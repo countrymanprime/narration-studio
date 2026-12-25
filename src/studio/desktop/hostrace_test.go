@@ -176,7 +176,7 @@ var stressReaders = []stressReader{
 	{"LineIdentityRead (no bridge)", func(h *Host) { _, _ = h.LineIdentityRead() }},
 	{"FindingsList", func(h *Host) { _, _ = h.FindingsList(FindingsQuery{}) }},
 	{"FindingsGet (unknown finding)", func(h *Host) { _, _ = h.FindingsGet("missing") }},
-	{"FindingsReview (unknown finding)", func(h *Host) { _, _ = h.FindingsReview("missing", "", "accepted", "") }},
+	{"FindingsReview (unknown finding)", func(h *Host) { _, _ = h.FindingsReview("missing", "", "accepted", "", "") }},
 	{"FindingsSetType (unknown finding)", func(h *Host) { _, _ = h.FindingsSetType("missing", "", "pron") }},
 	{"FindingsSummary", func(h *Host) { _, _ = h.FindingsSummary() }},
 	{"FindingsGoTo (unknown finding)", func(h *Host) { _, _ = h.FindingsGoTo("missing") }},
@@ -307,7 +307,18 @@ func TestBindingsSurviveProjectSwitchesUnderLoad(t *testing.T) {
 				return
 			}
 			var result map[string]any
-			if err := json.Unmarshal([]byte(raw), &result); err != nil || result["switched"] != true {
+			err = json.Unmarshal([]byte(raw), &result)
+			// A writer among the readers holds the project (#60), so the switch is refused. This test is about the reconfigure
+			// racing every binding, so it is then made past the guard.
+			if err == nil && result["reason"] == attachBusyReason {
+				host.mu.Lock()
+				next := host.config
+				next.projectFolder, next.projectName = projects[index%len(projects)], filepath.Base(projects[index%len(projects)])
+				host.configureLocked(next)
+				host.mu.Unlock()
+				continue
+			}
+			if err != nil || result["switched"] != true {
 				fail("ProjectSwitch %d = %s (%v), want switched", index, raw, err)
 				return
 			}

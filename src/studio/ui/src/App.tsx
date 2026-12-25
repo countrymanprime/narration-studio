@@ -51,6 +51,7 @@ import { attachRefusalClaimed } from './components/connection/attachRefusal';
 import { useChapterSync } from './hooks/useChapterSync';
 import { BackgroundChecks } from './components/recordingcheck/background/BackgroundChecks';
 import { useDawSession } from './daw/useDawSession';
+import { useStopAppAudioOnRecording } from './playback/useStopAppAudioOnRecording';
 import { useDawAwayTracker } from './components/connection/useDawAwayTracker';
 import { usePendingAction } from './hooks/usePendingAction';
 import { ChapterSyncConsentDialog } from './components/engine/ChapterSyncConsentDialog';
@@ -106,6 +107,7 @@ import { OPEN_LAYER_SELECTOR } from './overlay/overlayService';
 import { addressWithoutProject, pageOfPath } from './navigation/address';
 import { carryOutPathMove, type PathMove } from './navigation/openChapterIn';
 import { isSameProject } from './projectFolder';
+import { TO_PROJECT_PICKER } from './studio/journal/leaveGuard';
 import { historyAllowsCut, historyHoldsMove, isOtherProject, pageBoundaryKey, type HistoryEntryState, HISTORY_RESTORED } from './pageBoundaryKey';
 import { trace, traceId } from './api/tracing';
 import { DESKTOP_HOST_API_VERSION } from './hostApi';
@@ -361,6 +363,7 @@ function AppRoutes() {
   const dawSession = useDawSession();
   // The DAW's toast keeps its memory right while no page that says it is mounted (#4060).
   useDawAwayTracker();
+  useStopAppAudioOnRecording();
   const navigate = useNavigate();
   const location = useLocation();
   useEffect(() => {
@@ -1213,6 +1216,11 @@ function AppRoutes() {
   // A navigation drawer that was open closes a moment later and hands the focus back to its opener, outside the question, so the focus is put back inside it a
   // few times over the first moments, on Keep editing when that is the way to stay and on Cancel otherwise (#3404, and #3446 B2 for every variant).
   const questionOpen = pendingMove !== undefined;
+  // An editor drawn above dialogs gets out of the question's way, keeping what it holds, and may come back once it has closed (#3464).
+  useEffect(() => {
+    if (questionOpen) drafts.asked();
+    else drafts.stayed();
+  }, [questionOpen, drafts]);
   // What was held went away while the question was open (an editor closed itself): there is nothing left to ask about or to lose, so the move goes on.
   const nothingLeftToAsk = pendingMove !== undefined && !resolving && !settingsHeld && drafts.heldNow().length === 0;
   // A question asked under one project is dropped when the project changes: its move (a link to a chapter of that project, a page of it) is not the narrator's move in the other.
@@ -1405,7 +1413,7 @@ function AppRoutes() {
       setTimeout(() => guardedPickerRef.current(true), SETTLE_MS);
       return;
     }
-    const verdict = journal.checkLeave('');
+    const verdict = journal.checkLeave(TO_PROJECT_PICKER);
     if (verdict === 'allow') {
       openPickerPastSettings();
       return;
@@ -1433,7 +1441,7 @@ function AppRoutes() {
     if (leavesCompareRun(location.pathname, nextPath.split('?')[0], data.transcript.phase)) void api.transcriptReset().catch(() => {});
     carryOutPathMove(
       { path: next, state, after, write },
-      { projectFolder: data.projectFolder, chapterIds: slotChapters?.map((chapter) => chapter.id), navigate },
+      { projectFolder: data.projectFolder, chapterIds: slotChapters?.map((chapter) => chapter.id), from: location.pathname, navigate },
     );
   };
 
@@ -1630,6 +1638,7 @@ function AppRoutes() {
           onBack={data.projectFolder ? () => setProjectPickerOpen(false) : undefined}
           onSwitched={(path) => data.projectFolder && isSameProject(path, data.projectFolder) && setProjectPickerOpen(false)}
           currentName={data.projectFolder ? data.projectName : undefined}
+          openFolder={data.projectFolder || undefined}
           onOpenSettings={data.projectFolder ? undefined : openSettings}
           focusSettings={cameFromSettings.current}
         />
@@ -1804,6 +1813,7 @@ function AppRoutes() {
                                     navigate={(next) => moveTo(next, { write: true })}
                                     onImport={() => guardedNavigate('/')}
                                     projectFolder={data.projectFolder}
+                                    projectName={data.projectName}
                                   />,
                                 )}
                               />
@@ -1813,6 +1823,7 @@ function AppRoutes() {
                                   data.manuscript ? (
                                     <CompanionPage
                                       projectFolder={data.projectFolder}
+                                      projectName={data.projectName}
                                       onFixCredits={(anchor) => guardedNavigate(addressPath({ page: 'settings', anchor }))}
                                     />
                                   ) : (
@@ -1958,7 +1969,12 @@ function AppRoutes() {
     if (move.kind === 'picker') setProjectPickerOpen(true);
     else if (move.kind === 'action') move.run();
     else if (move.kind === 'path') {
-      carryOutPathMove(move, { projectFolder: data?.projectFolder ?? '', chapterIds: slotChapters?.map((chapter) => chapter.id), navigate });
+      carryOutPathMove(move, {
+        projectFolder: data?.projectFolder ?? '',
+        chapterIds: slotChapters?.map((chapter) => chapter.id),
+        from: location.pathname,
+        navigate,
+      });
     } else if (move.direction === -1) history.back();
     else history.forward();
   }

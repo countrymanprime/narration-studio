@@ -10,7 +10,8 @@ test.use({ viewport: { width: 1440, height: 900 } });
 
 const HELD_MS = 2500;
 const BUSY_MOVE = 'A take is already starting, so the reading stays where it is.';
-const record = (page: Page) => page.getByRole('button', { name: /^Record$/, includeHidden: true });
+// Busy during a start, the button says so in its name (#4355).
+const record = (page: Page) => page.getByRole('button', { name: /^Record(, starting\. Press to call it off)?$/, includeHidden: true });
 const stop = (page: Page) => page.getByRole('button', { name: /^Stop$/ });
 const reading = (page: Page) => page.locator('[data-booth-text] [data-state="cur"]').first().getAttribute('data-unit');
 const toasts = (page: Page) => page.getByText(BUSY_MOVE);

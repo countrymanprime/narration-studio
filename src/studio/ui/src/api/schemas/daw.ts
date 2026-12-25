@@ -165,7 +165,10 @@ export const wordTimesSchema = z.strictObject({
 export const dawRecordEndedSchema = z.strictObject({ undoSteps: z.number().int().nonnegative() }) satisfies z.ZodType<DawRecordEnded>;
 
 /** daw_project_edited. */
-export const dawProjectEditedSchema = z.strictObject({ changeCount: z.number().int().nonnegative() }) satisfies z.ZodType<DawProjectEdited>;
+export const dawProjectEditedSchema = z.strictObject({
+  changeCount: z.number().int().nonnegative(),
+  projectChanged: z.boolean(),
+}) satisfies z.ZodType<DawProjectEdited>;
 
 const DAW_PLAY_STATES = ['stopped', 'playing', 'recording'] as const satisfies readonly DawPlayState[];
 

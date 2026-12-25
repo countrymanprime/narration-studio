@@ -8,13 +8,14 @@ function focusFirst(targets: readonly (HTMLElement | null | undefined)[]): void 
 }
 
 import { countDialogOpen, markDialogClosed, recentDialogTarget, rememberClosedTarget } from './dialogClosed';
-import { ECHO_WINDOW_MS } from './echoGuard';
+import { ECHO_WINDOW_MS, keyJustPressed, pressIsClickThrough } from './echoGuard';
 import { pageTookFocusFrom } from './focusReturn';
 import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faXmark } from '@fortawesome/free-solid-svg-icons';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { hintOwnsEscape } from './hintLayer';
 import { IconButton } from './IconButton';
 import { OVERLAY_TITLE_CLASS } from './panelStyles';
@@ -26,6 +27,21 @@ function hasModalAbove(popup: HTMLElement): boolean {
   return Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).some(
     (other) => other !== popup && !popup.contains(other) && Boolean(popup.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING),
   );
+}
+
+type ActionsSlot = { row: HTMLElement | null; claim: () => () => void };
+const ActionsSlotContext = createContext<ActionsSlot | undefined>(undefined);
+
+/**
+ * The dialog's action row, filled from inside its body: for content that holds the state its own buttons read (the overlay service's dialogs, which pass
+ * no `actions`). The buttons are drawn in the same row as `actions`, so they never scroll with the body (#4398). Outside a `Dialog`, they stay where written.
+ */
+export function DialogActions({ children }: { children: ReactNode }) {
+  const slot = useContext(ActionsSlotContext);
+  const claim = slot?.claim;
+  useLayoutEffect(() => claim?.(), [claim]);
+  if (!slot) return <>{children}</>;
+  return slot.row ? createPortal(children, slot.row) : null;
 }
 
 type DialogProps = {
@@ -180,7 +196,17 @@ export function Dialog({
     return () => window.removeEventListener('blur', forget);
   }, []);
   const openedAt = useRef(Date.now());
+  // The Enter and Space pressed down here.
+  const pressedHere = useRef(new Set<string>());
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  // The action row a `DialogActions` in the body draws into, and how many ask for it.
+  const [actionsRow, setActionsRow] = useState<HTMLDivElement | null>(null);
+  const [claims, setClaims] = useState(0);
+  const claim = useCallback(() => {
+    setClaims((n) => n + 1);
+    return () => setClaims((n) => n - 1);
+  }, []);
+  const actionsSlot = useMemo(() => ({ row: actionsRow, claim }), [actionsRow, claim]);
   // The body element once it is in the DOM: the popup mounts after this component does, so a ref read in a mount effect would find nothing.
   const [bodyEl, setBodyEl] = useState<HTMLDivElement | null>(null);
   // One function for the dialog's life: an inline ref is detached and attached on every commit, and each pair is a state change, so every render would commit twice.
@@ -201,6 +227,8 @@ export function Dialog({
   }, [bodyEl]);
   // What had focus when the dialog mounted: the button that opened it.
   const [opener] = useState(() => openerAtMount(title));
+  // The key the control that raised this dialog was pressed with, until another key is pressed here.
+  const raisedBy = useRef(keyJustPressed(opener));
   // Opened by a control inside another dialog (a jump menu result), as against by a page key after one closed: only the former takes the closing one's place.
   const [openedFromDialog] = useState(() => Boolean(opener?.closest('[role=dialog], [role=alertdialog]')));
   const dismiss = escapeCloses ? (onClose ?? onEscape) : undefined;
@@ -394,6 +422,13 @@ export function Dialog({
         >
           <Parts.Popup
             ref={popupRef}
+            // The second click of a double click on the control that raised this dialog lands on whatever of it opened under the pointer: it presses nothing (#4027).
+            onClickCapture={(event) => {
+              // A popover or a dialog raised from inside this one is portaled out of its element but still bubbles here: not this dialog's to judge.
+              if (!event.currentTarget.contains(event.target as Node) || !pressIsClickThrough(event.currentTarget)) return;
+              event.preventDefault();
+              event.stopPropagation();
+            }}
             // Present while Enter and Space are held back (`holdEnter`): what a test waits on instead of a guessed delay. Not exposed to assistive technology.
             data-enter-held={holdEnter ? '' : undefined}
             data-take-key={takeKey}
@@ -407,7 +442,21 @@ export function Dialog({
                 if (holdEnter) begunInHold.current.add(event.key);
                 else if (!event.repeat) begunInHold.current.delete(event.key);
                 if (holdEnter || (openedHolding && event.repeat)) event.preventDefault();
-              }
+                // The keys' half of the second click (#4027): a key still held from the control that raised the dialog, or pressed on it twice, presses
+                // nothing here. A fresh press a moment later, or after any other key, is the narrator's own.
+                const doubled =
+                  !event.repeat &&
+                  raisedBy.current === event.key &&
+                  Date.now() - openedAt.current < ECHO_WINDOW_MS &&
+                  event.target instanceof HTMLButtonElement;
+                // A refused press is not one begun here, so its own repeats stay refused however long it is held.
+                if (!event.repeat) pressedHere.current[doubled ? 'delete' : 'add'](event.key);
+                const held = event.repeat && !pressedHere.current.has(event.key);
+                if (held || doubled) {
+                  event.preventDefault();
+                  begunInHold.current.add(event.key);
+                }
+              } else raisedBy.current = undefined;
               routeTabAcrossToasts(event, popupRef.current);
             }}
             onKeyUp={(event) => {
@@ -472,7 +521,7 @@ export function Dialog({
                     {description}
                   </Parts.Description>
                 )}
-                {children}
+                <ActionsSlotContext.Provider value={actionsSlot}>{children}</ActionsSlotContext.Provider>
               </div>
             </div>
             {hasContent(footer) && (
@@ -480,8 +529,9 @@ export function Dialog({
                 {footer}
               </div>
             )}
-            {hasContent(actions) && (
+            {(hasContent(actions) || claims > 0) && (
               <div
+                ref={setActionsRow}
                 data-dialog-actions
                 // The mocks' action row is 66 px under its divider (12 above a 38 px button, 16 below; the min-height counts the divider). Button is 32 px
                 // so the row keeps the mocks' height and centres the buttons in the 38 px band. The actions wrap onto a second line rather than

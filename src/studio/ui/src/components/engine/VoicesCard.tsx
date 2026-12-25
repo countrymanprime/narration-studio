@@ -1,4 +1,8 @@
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { BoothVoiceTrack } from '../../api/contracts/voiceTracks';
+import { withAddedVoices } from '../booth/voices/whoIsIn';
+import type { Notify } from '../primitives/Toast';
+import { NoTrackRow } from './NoTrackRow';
 import type { ManuscriptChapter } from '../../api/contracts/manuscript';
 import type { TrackHead } from '../../api/contracts/tracks';
 import type { TrackMapping } from '../../api/contracts/chapterTrackMap';
@@ -88,6 +92,7 @@ export function VoicesCard({
   onTrackCharacters,
   onNarratorCharacter,
   onNotAVoice,
+  notify,
   layoutInCard,
   bare = false,
 }: {
@@ -101,6 +106,8 @@ export function VoicesCard({
   onNarratorCharacter: (id: string) => void;
   /** Marks the child with this track GUID as not a voice (a music bed), or a voice again. */
   onNotAVoice: (guid: string, notAVoice: boolean, consequence?: string) => void;
+  /** Says what the "No track" row did; without it the row is not drawn. */
+  notify?: Notify;
   /** True while Chapter sync is not drawing its Layout row, so this card carries the switch. */
   layoutInCard: boolean;
   /** Draws no card of its own (no frame, no title): inside a Settings row, whose label is the title. The chapter picker sits above the table. */
@@ -142,9 +149,29 @@ export function VoicesCard({
       </Switch>
     </TooltipTarget>
   );
+  // The tracks the "No track" row added, by folder: listed before the narrator saves the project in the DAW, as the Booth lists them.
+  const [added, setAdded] = useState<{ folder: string; tracks: BoothVoiceTrack[] }>({ folder: '', tracks: [] });
+  const listed = current && added.folder === current.folder ? withAddedVoices(tracks, current.folder, added.tracks) : tracks;
+  // After the row's press the focus goes to the pencil of the voice it made or chose: the row may be gone.
+  const [focusVoice, setFocusVoice] = useState<{ chapter: string; guid: string }>();
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focusVoice) return;
+    // Another chapter was chosen meanwhile: the focus is not moved later, when the narrator comes back.
+    if (focusVoice.chapter !== current?.chapter.id) return setFocusVoice(undefined);
+    // The narrator moved on to another control while it ran: the focus stays where they put it.
+    const at = document.activeElement;
+    if (at && at !== document.body && !card.current?.contains(at)) return setFocusVoice(undefined);
+    const pencil = card.current?.querySelector<HTMLElement>(`[data-voice-edit="${focusVoice.guid}"]`);
+    if (!pencil) return;
+    pencil.focus();
+    setFocusVoice(undefined);
+  }, [focusVoice, listed, current?.chapter.id]);
   const voicesWith = (notVoiceGuids: string[]) =>
-    current ? folderVoices(tracks, current.folder, characters, { ...setup, notVoiceGuids }, setup.layout === 'folders' ? undefined : linkedTracks) : [];
+    current ? folderVoices(listed, current.folder, characters, { ...setup, notVoiceGuids }, setup.layout === 'folders' ? undefined : linkedTracks) : [];
   const voices = voicesWith(setup.notVoiceGuids);
+  // What the host records this chapter on, in either layout: a track another chapter is linked to is that chapter's own.
+  const ownVoices = current ? folderVoices(listed, current.folder, characters, setup, linkedTracks) : [];
   /** The folder's voices as they would stand with `guid` marked (or, not marked), for the notice a press gives. */
   const voicesAfter = (guid: string, marked: boolean) => {
     const id = guid.toLowerCase();
@@ -179,8 +206,8 @@ export function VoicesCard({
               This folder has no tracks yet.
             </p>
           ) : (
-            <div className="max-h-[min(60vh,26rem)] overflow-auto">
-              <Table label={`Voices of ${current?.chapter.title ?? ''}`} columns={narrow ? ['auto', '7.25rem'] : ['2.75rem', 'auto', 'auto', '5rem', '3rem']}>
+            <div ref={card} className="max-h-[min(60vh,26rem)] overflow-auto">
+              <Table label={`Voices of ${current?.chapter.title ?? ''}`} columns={narrow ? ['auto', '7.25rem'] : ['2.75rem', 'auto', 'auto', '5rem', '6.5rem']}>
                 <TableHead sticky>
                   <TableRow>
                     {!narrow && <TableHeader>Key</TableHeader>}
@@ -222,6 +249,23 @@ export function VoicesCard({
                       </TableCell>
                     </TableRow>
                   ))}
+                  {notify && current && (
+                    <NoTrackRow
+                      key={current.chapter.id}
+                      chapterId={current.chapter.id}
+                      voices={ownVoices}
+                      choices={ownVoices.filter((voice) => !voice.narrator && !voice.notVoice && savable(voice.name))}
+                      characters={characters}
+                      narrow={narrow}
+                      recording={recording}
+                      notify={notify}
+                      onAdded={(made) => {
+                        setAdded((now) => ({ folder: current.folder, tracks: [...(now.folder === current.folder ? now.tracks : []), ...made] }));
+                        if (made[0]) setFocusVoice({ chapter: current.chapter.id, guid: made[0].guid });
+                      }}
+                      onAssigned={(guid) => setFocusVoice({ chapter: current.chapter.id, guid })}
+                    />
+                  )}
                 </TableBody>
               </Table>
             </div>
@@ -267,7 +311,7 @@ function VoiceCharacters({ voice }: { voice: Voice }) {
       {voice.narrator && <span style={{ color: 'var(--text-muted)' }}>Narration, and as</span>}
       {voice.characters.map((character) => (
         // A chip is one unit: at a narrow width the chips wrap onto lines of their own, never in the middle of a name.
-        <span key={character.id} className="whitespace-nowrap">
+        <span key={character.id} className="inline-flex max-w-full min-w-0 whitespace-nowrap">
           <SpeakerTag label={character.name} speakerId={character.id} />
         </span>
       ))}
@@ -331,7 +375,7 @@ function CharacterPicker({
     const reason = 'Not a voice: it records no character. Turn it back on to choose one.';
     const buttonLabel = voice.name.trim() === '' ? `Choose who ${placeName} records` : `Choose who the ${shortName(placeName)} track records`;
     // IconButton shows its disabledReason as a tooltip itself.
-    return <IconButton label={buttonLabel} action="edit" size="sm" disabledReason={reason} />;
+    return <IconButton label={buttonLabel} action="edit" size="sm" data-voice-edit={voice.guid} disabledReason={reason} />;
   }
   const label = voice.narrator
     ? 'Choose the character the Narrator track also voices'
@@ -345,7 +389,7 @@ function CharacterPicker({
         : 'Shorten this track’s name in REAPER (120 characters at most) to choose who it records';
     return (
       <TooltipTarget text={reason}>
-        <IconButton label={label} action="edit" size="sm" disabledReason={reason} />
+        <IconButton label={label} action="edit" size="sm" data-voice-edit={voice.guid} disabledReason={reason} />
       </TooltipTarget>
     );
   }
@@ -363,7 +407,13 @@ function CharacterPicker({
   ];
   const elsewhere = (id: string) => voices.find((other) => other.guid !== voice.guid && other.characters.some((c) => c.id === id))?.name;
   return (
-    <Popover side="bottom" align="end" fitToWindow label={label} trigger={<IconButton label={label} action="edit" size="sm" aria-haspopup="dialog" />}>
+    <Popover
+      side="bottom"
+      align="end"
+      fitToWindow
+      label={label}
+      trigger={<IconButton label={label} action="edit" size="sm" data-voice-edit={voice.guid} aria-haspopup="dialog" />}
+    >
       <ul className="max-h-[18rem] min-w-[14rem] space-y-1 overflow-auto p-2" aria-label="Characters">
         {rows.length === 0 && <li className="text-sm">The Story Bible has no characters yet.</li>}
         {rows.map((character) => {

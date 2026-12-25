@@ -25,8 +25,8 @@ export const STOP_HEARING_LABEL = 'Stop hearing it';
 export type HearItApi = Pick<NarrationApi, 'findingsLoop' | 'findingsStopLoop'>;
 
 const ROLL = { pre: HEAR_AROUND_SECONDS, post: HEAR_AROUND_SECONDS };
-/** One Retry toast at a time: a newer press, or leaving the note, withdraws it. */
-const HEAR_TOPIC = 'proof-hear-it-retry';
+/** The one topic of what the Inspector's icon row says (#4108): a newer message replaces the last, and a newer press of Hear it, or leaving the note, withdraws it. */
+export const NOTE_ACTION_TOPIC = 'proof-note-action';
 const NO_TIME = 'This note has no time in its audio to play.';
 const NO_FILE = 'The app has no audio file for this note either.';
 const APP_FAILED = 'The audio file for this note could not be played.';
@@ -71,7 +71,7 @@ export function HearIt({
   onReadAgain?: () => void;
   /** The evidence changed: Hear it is off until the narrator takes the new evidence. */
   inert?: boolean;
-  /** What happened, for the row's status line; `undefined` clears it. */
+  /** What happened, for the row to say; `undefined` clears it. */
   onResult: (result: { message: string; failed: boolean } | undefined) => void;
 }) {
   const tracks = usePort('tracks');
@@ -92,7 +92,7 @@ export function HearIt({
     void stopAndSay(dawName, stopFailedToast, () => stopLoop.current().then(refusalOf));
   };
   // The newest press, so a Retry offered for an older one, or after the note was left, plays nothing.
-  const newest = useNewestPlay(HEAR_TOPIC);
+  const newest = useNewestPlay(NOTE_ACTION_TOPIC);
   const lastAsk = useRef(0);
   // The press whose app clip already failed to load: its error toast (with Retry) is the one to leave on screen, not the notice raised when `playThrough` returns.
   const clipFailed = useRef(0);
@@ -114,13 +114,13 @@ export function HearIt({
   useEffect(() => {
     if (playing !== 'app' || isPlaying) return;
     setPlaying(null);
-    // The clip ended: its "Playing" line goes with it.
+    // The clip ended: its "Playing" message goes with it.
     report.current(undefined);
     if (!loadError) return;
     // The press this clip belonged to: a Retry offered for it plays nothing once a newer press was made.
     const ask = lastAsk.current;
     clipFailed.current = ask;
-    overlay.toast(APP_FAILED, { tone: 'error', action: retryAction(() => newest.current(ask) && again.current()), topic: HEAR_TOPIC });
+    overlay.toast(APP_FAILED, { tone: 'error', action: retryAction(() => newest.current(ask) && again.current()), topic: NOTE_ACTION_TOPIC });
   }, [playing, isPlaying, loadError, newest]);
 
   const stop = () =>
@@ -194,6 +194,14 @@ export function HearIt({
         keepQuiet: quietWhileRecording(() => daw.projectState(), dawName),
         // A click that plays is never silent for long: a DAW that has not answered passes the note to the app.
         deadlineMs: PLAY_DEADLINE_MS,
+        // A DAW too slow to be waited for then says it records: the app's clip stops at once (#4117).
+        onLateRecording: (why) => {
+          if (!newest.current(press)) return;
+          player.stop();
+          setPlaying(null);
+          setResult(undefined);
+          overlay.toast(why, { tone: 'error', topic: NOTE_ACTION_TOPIC });
+        },
       });
       // The press ended in the app (a deadline, a refusal): the DAW is given up, so an older press's orphaned stop may run.
       if (by !== dawName) dawPlayOwner.release(token);
@@ -202,14 +210,16 @@ export function HearIt({
         if (newest.current(press)) setResult({ message: `Playing in ${dawName}, ${HEAR_AROUND_SECONDS} s either side.`, failed: false });
         return;
       }
-      // What did not play, and why, is a toast, never a line in the row. Retry only when nothing played: a note that fell back to the app and plays is not
+      // What did not play, and why, is an error toast. Retry only when nothing played: a note that fell back to the app and plays is not
       // offered a Retry, which would stop it. A press that was replaced says nothing.
       if (notice && newest.current(press) && clipFailed.current !== press)
         overlay.toast(
           notice,
-          by === null ? { tone: 'error', action: retryAction(() => newest.current(press) && again.current()), topic: HEAR_TOPIC } : { topic: HEAR_TOPIC },
+          by === null
+            ? { tone: 'error', action: retryAction(() => newest.current(press) && again.current()), topic: NOTE_ACTION_TOPIC }
+            : { topic: NOTE_ACTION_TOPIC },
         );
-      // The toast already says the app plays when it played in the DAW's place; the row says so only when there was no toast.
+      // The toast already says the app plays when it played in the DAW's place; the row says so only when there was none.
       if (by === APP && !notice) setResult({ message: `Playing in the app, ${HEAR_AROUND_SECONDS} s either side.`, failed: false });
     });
   again.current = () => void start();
@@ -220,8 +230,11 @@ export function HearIt({
       action={on ? 'stop' : 'play'}
       label={on ? STOP_HEARING_LABEL : `${HEAR_LABEL}, ${HEAR_AROUND_SECONDS} s either side`}
       aria-keyshortcuts="Space"
-      disabled={inert}
+      // What is playing can always be stopped, a changed evidence or not.
+      disabled={inert && !on}
       disabledReason={finding.time_range ? undefined : NO_TIME}
+      // A press that cannot play, by the button or by Space, answers with why.
+      onGatedPress={() => setResult({ message: NO_TIME, failed: false })}
       pending={action.isPending('hear')}
       onClick={() => void (on ? stop() : start())}
     />

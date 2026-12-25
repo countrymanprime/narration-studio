@@ -1,5 +1,7 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { useRef } from 'react';
+import { UNTITLED_CHAPTER } from '../../chapterHeading';
+import { hasVisibleText } from '../../visibleText';
 import { Button } from './Button';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
@@ -45,8 +47,10 @@ export function ChapterStepper({
   const [leaving, track] = useLeaving();
   const isAll = value === ALL_CHAPTERS;
   const index = chapters.findIndex((chapter) => chapter.id === value);
-  const label = isAll ? 'All chapters' : (chapters[index]?.name ?? '');
-  const items: Chapter[] = [...(allowAll ? [{ id: ALL_CHAPTERS, name: 'All chapters' }] : []), ...chapters];
+  // A chapter with a blank title is still named, in the picker and in its row.
+  const named = chapters.map((chapter) => (hasVisibleText(chapter.name) ? chapter : { ...chapter, name: UNTITLED_CHAPTER }));
+  const label = isAll ? 'All chapters' : (named[index]?.name ?? '');
+  const items: Chapter[] = [...(allowAll ? [{ id: ALL_CHAPTERS, name: 'All chapters' }] : []), ...named];
 
   const arrow = (direction: -1 | 1, name: string, icon: 'previousChapter' | 'nextChapter', key: string | undefined, atEnd: boolean) => {
     // The tip says why the arrow is off, or the key that does the same; with neither it is just the name.
@@ -123,7 +127,7 @@ export function ChapterStepper({
               // MenuPopup takes `initialFocus` at run time (MenuPopup.js) but its typings leave it out, so it goes in as a spread.
               {...{ initialFocus: () => popup.current?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]') ?? true }}
               finalFocus={() => menuFinalFocus(popup.current)}
-              className={`flex max-h-[min(20rem,var(--available-height))] min-w-[var(--anchor-width)] flex-col overflow-hidden rounded-[0.4rem] border border-[var(--line-strong)] bg-[var(--surface)] p-[0.35rem] shadow-[var(--shadow-lg)] outline-none ${POPUP_MOTION_CLASSES}`}
+              className={`flex max-h-[min(20rem,var(--available-height))] max-w-[min(32rem,var(--available-width))] min-w-[min(var(--anchor-width),var(--available-width))] flex-col overflow-hidden rounded-[0.4rem] border border-[var(--line-strong)] bg-[var(--surface)] p-[0.35rem] shadow-[var(--shadow-lg)] outline-none ${POPUP_MOTION_CLASSES}`}
             >
               <div className="min-h-0 flex-1 overflow-y-auto">
                 <BaseMenu.RadioGroup value={value} onValueChange={(next) => onChange(String(next))}>
@@ -136,19 +140,16 @@ export function ChapterStepper({
                       closeOnClick
                       className="flex w-full cursor-pointer items-center gap-2 rounded-[0.3rem] px-[0.55rem] py-[0.45rem] text-left text-[0.82rem] outline-none data-[checked]:font-semibold data-[highlighted]:bg-[var(--surface-2)]"
                     >
+                      {/* A long name ends in an ellipsis, so the popup stays in the window and the note stays on screen (#3838). */}
+                      <span className="min-w-0 flex-1 truncate" title={item.name}>
+                        {item.name}
+                      </span>
+                      {/* The note is muted and never wraps, so the names keep one left edge and the notes one right edge. */}
                       {item.detail ? (
-                        <>
-                          <span className="min-w-0 flex-1 truncate" title={item.name}>
-                            {item.name}
-                          </span>
-                          {/* The note is muted and never wraps, so the names keep one left edge and the notes one right edge. */}
-                          <span data-chapter-detail="" className="flex-none font-mono text-[0.72rem] font-normal text-[var(--text-muted)]">
-                            {item.detail}
-                          </span>
-                        </>
-                      ) : (
-                        item.name
-                      )}
+                        <span data-chapter-detail="" className="flex-none font-mono text-[0.72rem] font-normal text-[var(--text-muted)]">
+                          {item.detail}
+                        </span>
+                      ) : null}
                     </BaseMenu.RadioItem>
                   ))}
                 </BaseMenu.RadioGroup>

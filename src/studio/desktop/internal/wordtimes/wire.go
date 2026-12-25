@@ -57,11 +57,12 @@ func TableOf(view coverage.AlignmentView, saved tracks.Project, state bridge.Tra
 		}
 		words = append(words, w)
 	}
+	section := saved.SectionStarts()
 	live := make([]Live, 0, len(state.Items))
 	for _, it := range state.Items {
 		live = append(live, Live{
 			GUID: it.ItemGUID, SourceFile: it.SourceFile, Position: it.Position, Length: it.Length,
-			SourceStart: it.SourceOffset, PlayRate: it.PlayRate, Muted: it.Muted != nil && *it.Muted,
+			SourceStart: section(it.TakeGUID, it.SourceFile) + it.SourceOffset, PlayRate: it.PlayRate, Muted: it.Muted != nil && *it.Muted,
 		})
 	}
 	return Compute(Input{Words: words, Items: items, Live: live, ChangeCount: state.ChangeCount, RecordID: view.RecordID})

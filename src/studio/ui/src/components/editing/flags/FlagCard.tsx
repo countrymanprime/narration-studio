@@ -12,6 +12,7 @@ import { AddMarkersButton } from '../../engine/AddMarkers';
 import { useFlagActions } from './flagActions';
 import { useFlagNote } from './useFlagNote';
 import { bare, flagKindId, HEAR_MARGIN, notScoredText } from './flagText';
+import { returnToScript } from '../script/returnToScript';
 
 /** The recogniser's score for a word, as the port gave it: a number, or null with the reason it gave none. */
 interface WordScore {
@@ -109,10 +110,12 @@ export function FlagCard({ doc, chapterId, dp, flag, score = { conf: null, reaso
 
   const keys = it?.st === 'extra' ? run.map((i) => i.key) : it ? [it.key] : [];
   const pid = dp.p.id;
+  // The card takes its buttons with it: focus goes to the flagged word where it can hold it, else to the script, whose cursor is on it (#4513).
   const close = (): void => {
     onClose();
-    const target = flag.startsWith('dup:') ? undefined : document.querySelector<HTMLElement>(`[data-k="${CSS.escape(flag)}"]`);
-    target?.focus();
+    const word = flag.startsWith('dup:') ? undefined : document.querySelector<HTMLElement>(`[data-k="${CSS.escape(flag)}"]`);
+    word?.focus();
+    if (!word || document.activeElement !== word) returnToScript()?.focus({ preventScroll: true });
   };
   const onKeyDown = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape') return;
@@ -121,7 +124,7 @@ export function FlagCard({ doc, chapterId, dp, flag, score = { conf: null, reaso
   };
   const accepted = (): void => {
     accept(keys);
-    onClose();
+    close();
   };
   const hearIt = (): void => {
     if (!hear || !it || it.t0 == null) return;
@@ -206,7 +209,7 @@ export function FlagCard({ doc, chapterId, dp, flag, score = { conf: null, reaso
                 <Button size="sm" variant="secondary" onClick={accepted}>
                   It is right, accept
                 </Button>
-                <Button size="sm" {...gated(pickup, onClose)}>
+                <Button size="sm" {...gated(pickup, close)}>
                   Mark for pickup
                 </Button>
               </>

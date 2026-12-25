@@ -393,6 +393,13 @@
   },
   {
     "page": "booth",
+    "state": "start-waiting",
+    "viewport": "desktop",
+    "docName": "booth-start-waiting",
+    "caption": "Booth - a take on a slow connection to REAPER: Record is busy and a message says the Booth is waiting for REAPER to start the take"
+  },
+  {
+    "page": "booth",
     "state": "take-saved",
     "viewport": "desktop",
     "docName": "booth-take-saved",
@@ -502,6 +509,13 @@
     "viewport": "desktop",
     "docName": "settings-credits-leave-confirm",
     "caption": "Settings - leaving with a credits template edited and not saved asks Unsaved changes, names the credit template edit, and offers Save & continue, Discard & continue and Cancel"
+  },
+  {
+    "page": "settings",
+    "state": "credits-delete-confirm",
+    "viewport": "desktop",
+    "docName": "settings-credits-delete-confirm",
+    "caption": "Settings - Delete on a credits template asks first, names the template, and has Cancel focused"
   },
   {
     "page": "settings",

@@ -44,6 +44,8 @@ export type LiveGate = {
 };
 
 export type LiveTracks = {
+  /** What is shown is the saved project, painted on a first launch while the first live read is out (#4327): provisional, as a copy being checked is. */
+  savedOnly?: true;
   /** The project's tracks from the last read that answered; undefined before the first. */
   project?: TracksProject;
   /** Where they came from: REAPER now, or the saved project file. */

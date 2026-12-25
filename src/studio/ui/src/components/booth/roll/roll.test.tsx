@@ -9,7 +9,7 @@ import { createOverlayService } from '../../../overlay/overlayService';
 import { rollConfirmSpec } from './rollConfirm';
 import { rollPlan } from './rollPlan';
 import { createTakeHold } from './takeHold';
-import { LOOKUP_MS, START_BUSY, useRoll, type RollSession } from './useRoll';
+import { LOOKUP_MS, START_BUSY, useRoll, FROM_THE_END, type RollSession } from './useRoll';
 
 // The mock's setups: a roll REAPER keeps as a take, Audacity without backups (destructive), Audacity with backups (not).
 const withRoll = (base: DawCapabilities, punch: DawCapabilities['capabilities'][string]): DawCapabilities => ({
@@ -106,6 +106,7 @@ describe('useRoll', () => {
       body: 'Audacity will record over the audio from here, and what it replaces is not kept as a take.',
       confirmLabel: 'Roll again',
       cancelLabel: 'Keep recording',
+      safeDefault: true,
     });
     expect(actions.pause).toHaveBeenCalledTimes(1);
     act(() => dialog()!.answer(false));
@@ -226,6 +227,33 @@ describe('useRoll', () => {
     expect(actions.beginTake).toHaveBeenCalledExactlyOnceWith();
   });
 
+  it.each([true, false])('gives the voice back when the punch press ends (the voice chosen: %s)', async (chosen) => {
+    const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1 });
+    const releaseVoice = vi.fn();
+    Object.assign(actions, { releaseVoice });
+    actions.chooseVoice.mockResolvedValue(chosen);
+    await act(() => hook.result.current.startTake());
+    expect(releaseVoice).toHaveBeenCalled();
+  });
+
+  it('a punch press called off and replaced leaves the newer press its hold on the voice', async () => {
+    const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1 });
+    const releaseVoice = vi.fn();
+    Object.assign(actions, { releaseVoice });
+    const answers: Array<(chosen: boolean) => void> = [];
+    actions.chooseVoice.mockImplementation(() => new Promise<boolean>((resolve) => answers.push(resolve)));
+    let first: Promise<void> = Promise.resolve();
+    await act(async () => void (first = hook.result.current.startTake()));
+    act(() => hook.result.current.cancelStart());
+    await act(async () => void hook.result.current.startTake());
+    expect(answers).toHaveLength(2);
+    await act(async () => {
+      answers[0](true);
+      await first;
+    });
+    expect(releaseVoice).not.toHaveBeenCalled();
+  });
+
   it('a voice that cannot be chosen starts no take', async () => {
     const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1 });
     actions.chooseVoice.mockResolvedValue(false);
@@ -239,6 +267,36 @@ describe('useRoll', () => {
     await act(() => hook.result.current.startTake());
     expect(actions.refuse).toHaveBeenCalledWith(refused.message);
     expect(actions.clearStart).toHaveBeenCalledTimes(1);
+    expect(actions.beginTake).not.toHaveBeenCalled();
+  });
+
+  it('a press after a refused lookup says it records from the end until a take runs (#3320)', async () => {
+    const refused: BoothPunch = { outcome: 'refused', reason: 'stale', message: 'The recording has changed.' };
+    const { hook, actions, session } = setup(SETUPS.reaper, { recording: false, punchAt: 1, punchTarget: async () => refused });
+    await act(() => hook.result.current.startTake());
+    hook.rerender({ ...session, punchAt: null });
+    const said = () => actions.notify.mock.calls.filter(([sentence]) => sentence === FROM_THE_END).length;
+    // The first plain press starts no take (the DAW refuses it), so the one after it says so again.
+    await act(() => hook.result.current.startTake());
+    await act(() => hook.result.current.startTake());
+    expect(said()).toBe(2);
+    // A take ran, from the Booth or the DAW: the refusal is old news.
+    hook.rerender({ ...session, punchAt: null, recording: true });
+    hook.rerender({ ...session, punchAt: null, recording: false });
+    await act(() => hook.result.current.startTake());
+    expect(said()).toBe(2);
+  });
+
+  it('leaving closes the punch-in question (#3320)', async () => {
+    const { hook, actions, dialog } = setup(SETUPS.audacity, { recording: false, punchAt: 1 });
+    let done: Promise<unknown> = Promise.resolve();
+    act(() => {
+      done = hook.result.current.startTake();
+    });
+    await waitFor(() => expect(dialog()).toBeTruthy());
+    hook.unmount();
+    await done;
+    expect(dialog()).toBeUndefined();
     expect(actions.beginTake).not.toHaveBeenCalled();
   });
 
@@ -299,6 +357,16 @@ describe('useRoll', () => {
     await act(() => hook.result.current.startTake());
     expect(actions.refuse).toHaveBeenCalledWith(expect.stringContaining('could not be read'));
     expect(actions.beginTake).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['A'.repeat(10_000), `Recording over ¶ 1 on ${'A'.repeat(39)}…. `],
+    ['  ', 'Recording over ¶ 1.'],
+  ])('a huge or blank track name is cut or left out of the Recording over message (#3323)', async (trackName, said) => {
+    const punchTarget = async (): Promise<BoothPunch> => ({ outcome: 'found', trackGuid: 'T', trackName, start: 10, end: 15 });
+    const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1, punchTarget });
+    await act(() => hook.result.current.startTake());
+    expect(actions.notify.mock.calls.at(-1)![0]).toBe(said.trim());
   });
 
   describe('a lookup that is slow, never comes or comes late (the host is the other side)', () => {
@@ -477,6 +545,10 @@ describe('the-confirm-names-the-daw-from-the-capability', () => {
   ])('%s', (dawName, body) => {
     expect(rollConfirmSpec({ title: 't', confirmLabel: 'c', dawName, recording: true }).body).toBe(body);
   });
+  it('declares Cancel the safe answer, so the question opens on it and the first Enter answers it (#4218)', () => {
+    for (const recording of [true, false]) expect(rollConfirmSpec({ title: 't', confirmLabel: 'c', dawName: 'Audacity', recording }).safeDefault).toBe(true);
+  });
+
   it('cancel is Cancel when no take runs', () => {
     expect(rollConfirmSpec({ title: 't', confirmLabel: 'c', dawName: 'Audacity', recording: false }).cancelLabel).toBe('Cancel');
   });

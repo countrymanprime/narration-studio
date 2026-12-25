@@ -59,7 +59,7 @@ export function useRoomTone(port: { roomTone(mic: string): Promise<Measured<numb
 }
 
 /** Cold read (#2251 item 13): `on` while one runs; `mode` is whether the main button reads cold (chosen in the side menu), `setMode` changes it. */
-export type ColdReadToggle = { on: boolean; mode: boolean; setMode: (cold: boolean) => void; starting?: boolean };
+export type ColdReadToggle = { on: boolean; mode: boolean; setMode: (cold: boolean) => void; starting?: boolean; lockedReason?: string };
 
 type Mic = Pick<LevelsMenuProps, 'engine' | 'dawName' | 'reachable' | 'offReason' | 'device' | 'onDevice' | 'listen' | 'micNote' | 'levels' | 'recorderMeter'>;
 
@@ -84,6 +84,7 @@ export function BoothFooter({
   coldRead,
   voice,
   voiceFolders = false,
+  narratorOff = false,
   takeInDaw = false,
   dawName,
 }: {
@@ -111,6 +112,8 @@ export function BoothFooter({
   voice?: ReactNode;
   /** The chapter records on a folder of voices: the footer hints show the voice keys. */
   voiceFolders?: boolean;
+  /** The folder's Narrator track is marked as not a voice: the Narrator hint is struck through. */
+  narratorOff?: boolean;
   /** The running take was started in the DAW: Space and R cannot stop or roll it from here, so their hints are struck through. */
   takeInDaw?: boolean;
   /** What records, as `recorderName` words it: the struck hints' reasons name it. */
@@ -131,6 +134,7 @@ export function BoothFooter({
       ...(voiceFolders ? ['voiceFolders' as const] : []),
       ...(recording ? ['take' as const] : []),
       ...(takeInDaw ? ['takeInDaw' as const] : []),
+      ...(narratorOff ? ['narratorOff' as const] : []),
       // A cold read needs no voice, so the voice keys only explain then and their hints are struck through.
       ...(coldRead?.mode && !recording ? ['coldRead' as const] : []),
     ]),
@@ -161,7 +165,14 @@ export function BoothFooter({
               keymap={keymap}
               recording={recording}
               mainButton={
-                coldRead ? { cold: coldRead.mode, onChange: coldRead.setMode, locked: recording || coldRead.on || Boolean(coldRead.starting) } : undefined
+                coldRead
+                  ? {
+                      cold: coldRead.mode,
+                      onChange: coldRead.setMode,
+                      locked: recording || coldRead.on || Boolean(coldRead.starting),
+                      reason: coldRead.lockedReason,
+                    }
+                  : undefined
               }
               warn={Boolean(listenWhy)}
               level={level}

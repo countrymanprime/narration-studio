@@ -911,3 +911,36 @@ Host calls and answer KB per page on the mock (`page-bench.mjs --hours 17,40 --r
 | Proof | warm, first visit | 19 / 69 → 20 / 114 | 19 / 69 → 20 / 175 |
 
 Production, Schedule, Booth, Editing, Pickups, Master & QC and Settings warm visits do not change. A page that names lines makes one more call, and its first visit reads the ids the held chapter list used to carry; later visits read neither. Not measured: Windows, WebView2, the owner's machine.
+
+## Production counts notes from the summary (#3812)
+
+The Production pipeline's Proof cell read `FindingsList({})` to count each chapter's notes. `FindingsSummary`'s chapter entries now carry `total` and `cleared`, and Production reads those. Host reads on the same seeded books, `reads --runs 1` (bytes, and warm median ms over 9 calls), linux/amd64, 4 CPUs:
+
+| Book | `FindingsList({})`, no longer read by Production | `FindingsSummary` bytes, before → after | warm ms, before → after |
+| - | - | - | - |
+| 1 h | 218,473 | 349 → 424 | 0.3 → 0.3 |
+| 17 h | 3,208,815 | 1,867 → 2,967 | 4.5 → 4.7 |
+| 40 h | 7,513,762 | 4,059 → 6,634 | 10.2 → 10.9 |
+| 300 chapters | 3,277,854 | 11,540 → 18,440 | 5.7 → 7.0 |
+
+On the mock (`page-bench.mjs --hours 17,40 --runs 3 --pages Production`), whose book has only a handful of findings, Production's answers go from 164 to 160 KB cold and 91 to 88 KB warm at 17 h (242 to 239 and 145 to 141 at 40 h), with the same calls and no change in time.
+
+Proof still reads the list. Not measured: Windows and WebView2.
+
+## The chapter fingerprint kept between reads ([#4352](https://github.com/countrymanprime/narration-studio/issues/4352))
+
+2026-12-25, `main` at `f02396d` against the change, same seeded books (seeded by the change's code; the seed is the same), one 4 vCPU cloud container, `host-read-bench.mjs reads`, three processes a side and book. A profile of `PickupsOpenCount` on the 40 hour and 300 chapter books showed most of its time in the recording check's chapter fingerprints: every item hashed several times (a quarter of it in `fmt`), its source file `stat`ed once an item, and the garbage that made. The change hashes without `fmt`, asks each source file once a pass, and keeps a chapter's fingerprint under a SHA-256 of exactly the item values and source identities it is made from, so a change to either is another key.
+
+Milliseconds, first call \| warm median of 9, median over the processes:
+
+| Binding | 1 h | 17 h | 40 h | 300 chapters |
+| --- | --- | --- | --- | --- |
+| `PickupsOpenCount` | 6 \| 2.4 → 5 \| 1.1 | 84 \| 30.9 → 71 \| 17.2 | 198 \| 72.7 → 164 \| 38.9 | 352 \| 155.5 → 258 \| 65.0 |
+| `PickupsList` | 10 \| 3.0 → 8 \| 2.0 | 98 \| 37.6 → 90 \| 22.8 | 226 \| 91.3 → 205 \| 54.6 | 385 \| 176.6 → 328 \| 82.2 |
+| `ManuscriptChapters` | 6 \| 3.2 → 5 \| 2.1 | 68 \| 40.2 → 56 \| 26.5 | 166 \| 95.2 → 130 \| 61.6 | 352 \| 181.0 → 248 \| 86.1 |
+| `ProductionOverview` | 6 \| 3.5 → 6 \| 2.4 | 74 \| 44.9 → 61 \| 30.3 | 175 \| 108.3 → 139 \| 71.6 | 362 \| 199.1 → 274 \| 103.6 |
+| `ChapterSyncState` | 5 \| 2.2 → 3 \| 1.3 | 58 \| 31.7 → 46 \| 17.8 | 135 \| 74.6 → 108 \| 40.8 | 361 \| 189.3 → 268 \| 100.1 |
+
+- A warm count is 40 to 60 % cheaper at every size. It still grows with the book: what is left is mostly reading and hashing the saved project, the ledger, the findings and the manuscript, which is how a change to them is seen.
+- Held in memory after every read, three runs each, MB: 17 h 16.0–19.5 → 16.3–17.4, 40 h 36.7–36.9 → 36.8–40.9, 300 chapters 47.2–57.9 → 47.4–57.9. These are one saved version of each book. The kept fingerprints are bounded at 65,536 items, and hold none of the parsed project's text.
+- Not measured: the real app, Windows, a real REAPER, a book whose chapters have gaps (the seeded checks hear every word), and a book of many separate recordings (every seeded take shares one 2 s file, the best case for asking each source once).

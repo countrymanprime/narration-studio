@@ -31,7 +31,7 @@ import (
 
 const (
 	// replaceTimeout bounds one call that reaches the DAW or measures a stretch of their file (an MP3 is decoded first).
-	replaceTimeout = 60 * time.Second
+	replaceTimeout = 90 * time.Second
 	// maxTheirFileBytes is the largest file of theirs the app takes in: a whole chapter of 48 kHz 24-bit stereo WAV is under 1 GiB.
 	maxTheirFileBytes = 4 << 30
 	// maxReplaceSeconds is the longest stretch, of theirs or of the narrator's words, one replacement takes.
@@ -122,6 +122,10 @@ type replaceDeps struct {
 	newID   func() string
 	// tracksChanged is told after the DAW was asked to add a track (the other narrator's file gets its own): the live track list is read again. Nil is none.
 	tracksChanged func()
+	// items is the live read the words' range follows before it is sent; nil sends it as the saved project places it.
+	items splitLive
+	// section is where a live take's source section starts in its file.
+	section sectionStarts
 }
 
 // chapterFolder is the chapter's folder GUID, or "" with no folder or no way to read one.
@@ -159,6 +163,8 @@ func (h *Host) replaceDeps(svc hostServices) replaceDeps {
 		target:        replaceTargetLUFS(svc.settings),
 		tracksChanged: svc.tracksCache.Invalidate,
 		newID:         newReplacementID,
+		items:         h.rangeItems(svc, resolver),
+		section:       sectionStartsOf(svc),
 	}
 	return deps
 }
@@ -342,10 +348,11 @@ func (h *Host) ReplacePlan(chapterID string, firstToken, lastToken int, fileID s
 
 // replacePlanned is a plan and what DawReplaceRange needs beside it.
 type replacePlanned struct {
-	view     ReplacePlanView
-	resolved passagetakes.CutRange
-	narrator editlog.StoredNarrator
-	file     editlog.NarratorFile
+	alignment coverage.AlignmentView
+	view      ReplacePlanView
+	resolved  passagetakes.CutRange
+	narrator  editlog.StoredNarrator
+	file      editlog.NarratorFile
 }
 
 func replacePlanIn(ctx context.Context, deps replaceDeps, chapterID string, firstToken, lastToken int, fileID string, sourceStart, sourceEnd float64) (ReplacePlanView, error) {
@@ -403,7 +410,7 @@ func planReplacement(ctx context.Context, deps replaceDeps, chapterID string, fi
 	if measureIt {
 		measureLoudness(ctx, deps, file, &plan)
 	}
-	return replacePlanned{view: plan, resolved: resolved, narrator: narrator, file: file}, nil
+	return replacePlanned{view: plan, alignment: view, resolved: resolved, narrator: narrator, file: file}, nil
 }
 
 // measureLoudness fills the plan's loudness: their stretch's integrated loudness and the level change to the target, held to ±24 dB.
@@ -478,16 +485,20 @@ func dawReplaceRangeIn(ctx context.Context, deps replaceDeps, chapterID string, 
 	if deps.replacer == nil {
 		return answer(dawport.Refused(replaceNotConnected(deps.daw)), "")
 	}
-	from, to, refused, err := theirProjectSeconds(ctx, deps, planned.file, sourceStart, sourceEnd)
+	from, to, section, refused, err := theirProjectSeconds(ctx, deps, planned.file, sourceStart, sourceEnd)
 	if err != nil {
 		return answer(replaceRefusal(deps.daw, err), "")
 	}
 	if refused != nil {
 		return answer(*refused, "")
 	}
+	words, moved, err := followItem(ctx, deps.daw, deps.items, planned.alignment, planned.resolved.Request)
+	if err != nil || moved != nil {
+		return answer(refusedOr(moved), "")
+	}
 	id := deps.newID()
-	request := dawport.ReplaceRangeRequest{RangeRequest: planned.resolved.Request, SourceItemGUID: planned.file.Item, SourceStart: from,
-		SourceEnd: to, FadeMs: fadeMs, GainDB: gainDB, ID: id, Narrator: planned.narrator.Name, ChapterTrack: deps.chapterFolder(chapterID)}
+	request := dawport.ReplaceRangeRequest{RangeRequest: words, SourceItemGUID: planned.file.Item, SourceStart: from,
+		SourceEnd: to, FadeMs: fadeMs, GainDB: gainDB, ID: id, Narrator: planned.narrator.Name, ChapterTrack: deps.chapterFolder(chapterID), SourceSection: section}
 	got, err := deps.replacer.ReplaceRange(ctx, request)
 	if err != nil {
 		return answer(replaceRefusal(deps.daw, err), "")
@@ -511,17 +522,17 @@ func dawReplaceRangeIn(ctx context.Context, deps replaceDeps, chapterID string, 
 
 // theirProjectSeconds maps sourceStart..sourceEnd seconds of their file to project seconds on their item as the DAW reads it now: the
 // item must still be on their track, play their file, and cover the stretch.
-func theirProjectSeconds(ctx context.Context, deps replaceDeps, file editlog.NarratorFile, sourceStart, sourceEnd float64) (float64, float64, *dawport.Result, error) {
-	stale := func() (float64, float64, *dawport.Result, error) {
+func theirProjectSeconds(ctx context.Context, deps replaceDeps, file editlog.NarratorFile, sourceStart, sourceEnd float64) (float64, float64, float64, *dawport.Result, error) {
+	stale := func() (float64, float64, float64, *dawport.Result, error) {
 		result := dawport.RefusedStale(fmt.Sprintf(replaceTheirItemSentence, deps.daw))
-		return 0, 0, &result, nil
+		return 0, 0, 0, &result, nil
 	}
 	state, err := deps.theirs(ctx, file.Track)
 	if err != nil {
 		if errors.Is(err, bridge.ErrStale) {
 			return stale()
 		}
-		return 0, 0, nil, err
+		return 0, 0, 0, nil, err
 	}
 	for _, item := range state.Items {
 		if !strings.EqualFold(item.ItemGUID, file.Item) {
@@ -534,13 +545,15 @@ func theirProjectSeconds(ctx context.Context, deps replaceDeps, file editlog.Nar
 		if rate <= 0 {
 			rate = 1
 		}
-		from := item.Position + (sourceStart-item.SourceOffset)/rate
-		to := item.Position + (sourceEnd-item.SourceOffset)/rate
+		// Their seconds count from the start of their file, the item's offset from the start of its source section (#4553).
+		section := deps.section.of(item.TakeGUID, item.SourceFile)
+		from := item.Position + (sourceStart-section-item.SourceOffset)/rate
+		to := item.Position + (sourceEnd-section-item.SourceOffset)/rate
 		if from < item.Position-1e-6 || to > item.Position+item.Length+1e-6 {
 			result := dawport.RefusedStale(fmt.Sprintf("Their item in %s no longer plays that stretch of their file (it was trimmed or moved), so nothing changed.", deps.daw))
-			return 0, 0, &result, nil
+			return 0, 0, 0, &result, nil
 		}
-		return from, to, nil, nil
+		return from, to, section, nil, nil
 	}
 	return stale()
 }

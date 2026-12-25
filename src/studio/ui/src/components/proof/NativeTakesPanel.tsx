@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { refusedForRecording, registerAppAudio } from '../../playback/appAudio';
 import { ignoreKeyRepeat } from '../primitives/keyRepeat';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPlay, faStop } from '@fortawesome/free-solid-svg-icons';
@@ -10,6 +11,7 @@ import { Panel } from '../primitives/Panel';
 import { SectionLabel } from '../primitives/SectionLabel';
 import { Select } from '../primitives/Select';
 import type { ChapterWithLines } from '../../api/contracts/manuscript';
+import { focusIsLost, focusHoldingKeys } from '../../hooks/focusIsLost';
 
 /** A composed line id ("p-000001@abc123") back to the manuscript entity id it names (internal/recording.ParseLineID's
  * TS mirror: the last "@" is the separator, so a source checksum can never itself contain one that confuses parsing -
@@ -25,6 +27,16 @@ function useTakePlayer() {
   const audio = useRef<HTMLAudioElement | undefined>(undefined);
   const [playing, setPlaying] = useState<string>();
   useEffect(() => () => audio.current?.pause(), []);
+  useEffect(
+    () =>
+      registerAppAudio(() => {
+        if (!audio.current || audio.current.paused) return false;
+        audio.current.pause();
+        setPlaying(undefined);
+        return true;
+      }),
+    [],
+  );
   const element = () => {
     if (!audio.current) {
       audio.current = new Audio();
@@ -42,6 +54,7 @@ function useTakePlayer() {
         setPlaying(undefined);
         return;
       }
+      if (refusedForRecording()) return;
       player.src = api.mediaUrl(take.path);
       setPlaying(take.path);
       player.play().catch((reason: unknown) => {
@@ -85,6 +98,18 @@ export function NativeTakesPanel({ chapter, whenEmpty }: { chapter: ChapterWithL
     };
   }, [api]);
 
+  // Assigning moves the take out of the unassigned list, with its row: focus goes to the next unassigned take's Play, else to the moved one's (#4513).
+  const assigning = useRef<{ name: string; at: number } | null>(null);
+  useEffect(() => {
+    const sent = assigning.current;
+    if (!sent || state?.takes.find((take) => take.name === sent.name)?.lineId == null) return;
+    assigning.current = null;
+    if (!focusIsLost()) return;
+    const rest = document.querySelectorAll<HTMLElement>('[data-unassigned-play]');
+    const moved = document.querySelector<HTMLElement>(`[data-take-play="${CSS.escape(sent.name)}"]`);
+    focusHoldingKeys(rest[sent.at] ?? rest[sent.at - 1] ?? moved);
+  }, [state]);
+
   if (!state) return null;
   if (state.takes.length === 0) return <>{whenEmpty}</>;
 
@@ -113,7 +138,10 @@ export function NativeTakesPanel({ chapter, whenEmpty }: { chapter: ChapterWithL
     setError(undefined);
     void action()
       .then(setState)
-      .catch((reason: unknown) => setError(apiErrorMessage(reason)))
+      .catch((reason: unknown) => {
+        assigning.current = null;
+        setError(apiErrorMessage(reason));
+      })
       .finally(() => setBusy(undefined));
   };
 
@@ -131,6 +159,7 @@ export function NativeTakesPanel({ chapter, whenEmpty }: { chapter: ChapterWithL
                 <li key={take.name} className="flex flex-wrap items-center gap-2 py-1">
                   <Button
                     variant="ghost"
+                    data-take-play={take.name}
                     aria-label={`${playing ? 'Stop' : 'Play'} ${take.name}`}
                     aria-pressed={playing}
                     onClick={() => player.toggle(take)}
@@ -163,6 +192,7 @@ export function NativeTakesPanel({ chapter, whenEmpty }: { chapter: ChapterWithL
                 <li key={take.name} className="flex flex-wrap items-center gap-2 py-1">
                   <Button
                     variant="ghost"
+                    data-unassigned-play
                     aria-label={`${playing ? 'Stop' : 'Play'} ${take.name}`}
                     aria-pressed={playing}
                     onClick={() => player.toggle(take)}
@@ -184,7 +214,10 @@ export function NativeTakesPanel({ chapter, whenEmpty }: { chapter: ChapterWithL
                     variant="ghost"
                     disabled={!pendingAssign[take.name]}
                     pending={busy === take.name}
-                    onClick={() => run(take.name, () => api.recorderSetTakeLine(take.name, pendingAssign[take.name] ?? ''))}
+                    onClick={() => {
+                      assigning.current = { name: take.name, at: unassigned.indexOf(take) };
+                      run(take.name, () => api.recorderSetTakeLine(take.name, pendingAssign[take.name] ?? ''));
+                    }}
                   >
                     Assign
                   </Button>

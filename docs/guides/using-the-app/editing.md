@@ -98,6 +98,7 @@ The word playing is lit, and the text scrolls to keep it in sight until you scro
 again. When you play the project in the DAW instead, the lit word follows the DAW's play position, as long as the DAW
 reports one and the app is not playing its own audio. When the DAW stops, its last word stays lit until you move the
 cursor, and the bar reads **Play** again: Space plays from the cursor, not from the lit word.
+Editing reads where each word sits in the DAW again after each edit there, and when the DAW opens another project.
 
 A chapter has to be linked to a track (see [Linking chapters to tracks](navigation.md#linking-chapters-to-tracks)) for
 its words to carry the times they were heard at. A chapter with no audio to edit shows the script plain, with no word marked
@@ -155,7 +156,7 @@ With a screen reader, the script is one read-only text box. Each time the cursor
 (with ", not in the script" for a word that was only said), or "3 words selected, 00:00:23.100 to 00:00:24.050" for a selection, and "Selection cleared"
 when Esc lets the selection go. It waits for a quarter of a second without a key before it speaks, so holding ← or → says where the
 cursor stopped, not every word it passed. A flagged word says what its card says instead. When a dialog opened from the text closes
-(**Add note…**, **Mark as voice sample…**, and the delete, mute and effects dialogs), by Esc, **Cancel** or **Save**, focus is back on the text
+(**Add note…**, **Mark as voice sample…**, and the delete, mute and effects dialogs), by Esc, **Cancel** or **Save** (**Cancel** and Esc ask first when a note or label is typed: **Keep editing** or **Discard**), focus is back on the text
 and the selection is as you left it. Playback says "Playing" when it starts and "Stopped" when it ends.
 
 The key hints at the foot of the page name what **Enter** does where the cursor is: **Open flag card** on a flagged word, **Keep take (T picks which)** on any other word, and **Keep take** once T has opened the line's takes. Enter on a word that is not flagged keeps the take the keys are on, or the line's active take if T has not been pressed.
@@ -168,7 +169,8 @@ leaves Pickups.
 
 **Mark for pickup** on a word that Proof has a note about decides that note **Needs pickup**, so the line on Pickups is the
 note's own and Pickups can take you back to it; the message says "Added to Pickups, with its note on Proof." A word with no
-such note, or one whose note is fixed in the edit (words said and not written), is added to Pickups as a line of its own.
+such note, or one whose note is fixed in the edit (words said and not written), is added to Pickups as a line of its own. A
+note you had marked **Fix in edit** on Proof becomes **Needs pickup** the same way, and **Undo** gives Fix in edit back.
 
 The flag card's last button, an icon with the flag, is **Add marker in** your DAW: it puts one marker in the DAW on the note Proof has about the flagged words, the same button, label and gate as on [Proof](proof.md#going-to-a-note-in-the-daw) and [Pickups](pickups.md). A word with no note on Proof has nothing to put a marker on, so the button is off and its hint says so; it is off too, with the DAW's reason, while the DAW cannot add markers.
 
@@ -206,7 +208,7 @@ is a hairline. A chapter recorded quietly draws as tall as one that was normalis
 click or plosive does not make the rest small. Each bar is two layers, as in REAPER: a faint bar for the peak (the highest and lowest sample in each 20 ms) and a solid core inside it for the RMS (the average loudness of that 20 ms), on the same scale. The core is always shorter than the peak, and it shows how loud a word is as against how sharp its loudest sample is.
 While the chapter plays, the bars already played are in the accent colour and the rest grey, and a swell travels with the playhead, like a
 stadium wave: the bars just ahead of it rise, the ones under it stand up to half again their own height and the ones behind settle back, so
-the shape of the audio stays the same under it. A long recording the host is still reading shows the grey reading row in place of its waveform, and the page asks again every 15 seconds until it is there. While the waveform is still being read, a low row of grey bars stands in its place with a
+the shape of the audio stays the same under it. A long recording the host is still reading shows the grey reading row in place of its waveform, and the page asks again every 15 seconds until it is there. The chapter you asked for last is read before the ones still being read for an earlier ask, and opening another project stops the reads of the one you left. While the waveform is still being read, a low row of grey bars stands in its place with a
 swell crossing it from left to right about every second and a half. With **Motion** set to reduce in Settings (or Windows asking for
 it), nothing moves.
 
@@ -252,14 +254,17 @@ both ranges; the cut or effect goes on the whole words. Making it exact needs a 
 
 ## Deleting words and their audio
 
+The words of the chapter’s spoken title cannot be deleted, muted, given an effect or replaced here: those buttons are off
+for a selection that includes one. Leave them out of the selection, or change them in the DAW.
+
 **Delete words and audio** (Delete) asks first. The question names the words, where the cut starts and ends (moved to
 the nearest zero crossings), the track, and what happens to the gap: close it, so later audio on the track moves up, or
 leave room tone of the same length so the timing does not move. You also choose the crossfade at the join, how much audio to keep at each
 edge of the cut, and whether the cut audio is kept on a muted track named Cuts. The DAW makes the cut as one undo step; the recording file is not
-touched. The message that says what was cut has **Undo** with your Undo key beside it (`Ctrl+Z` unless you changed it), which takes the cut back from wherever you are; `F6` moves focus to the message. **Mute** keeps the audio and silences the words. The DAW names words by the script's words, so a word that was only said (in italics, not in the script) at the edge of your selection is left out: the question says so ("“um” was only said and is not in the script, so its audio stays.") and counts only the words that will be cut. A word that was only said between two script words is cut with them.
+touched. The message that says what was cut has **Undo** with your Undo key beside it (`Ctrl+Z` unless you changed it), which takes the cut back from wherever you are; `F6` moves focus to the message. **Mute** keeps the audio and silences the words. The DAW names words by the script's words, so a word that was only said (in italics, not in the script) at the edge of your selection is left out: the question says so ("“um” was only said and is not in the script, so its audio stays.") and counts only the words that will be cut. A word that was only said between two script words is cut with them. If another project opens before the DAW has finished a change, the app does not finish recording it and offers no Undo; a message says to check the earlier project in the DAW, where **Edit > Undo** takes the edit back if the DAW made it.
 
 Every question on this page keeps **Cancel** at the bottom left and its action at the bottom right, in view however far the
-question scrolls; when more of it is below them, a shadow over that row says so.
+question scrolls; while more of the question is below them, a shade just above them says so.
 
 ![Editing - Delete on four selected words: the question names the words, the cut and what the DAW will do](../../images/ui/editing-delete-dialog.webp)
 
@@ -322,7 +327,7 @@ words and choose **Replace with another narrator's audio** on the toolbar, or **
 word menu. It needs REAPER linked and answering; with another DAW the action is off and says why.
 
 The first time in a project, the dialog asks for the other narrator's name. You name each one once for the project; their name
-is what the script shows on the words their audio replaces. **Add a file of theirs…** opens a file dialog for their recording
+is what the script shows on the words their audio replaces. To add a name, type it in **Name another narrator** and press **Add** or Enter. **Add a file of theirs…** opens a file dialog for their recording
 (WAV, FLAC, MP3, OGG or AIFF). REAPER puts it on a muted track of its own, named for them, and plays it from where it is: the
 file is not copied into the project folder, so keep it where it was. A file that was moved or changed since is marked in the
 list, and Replace stays off until you put it back or add it again.
@@ -366,7 +371,7 @@ saves from the note, and **Esc** closes. So with the right character already cho
 
 ![Editing - Voice sample on four selected words: the character, the words with Play range, the label and note, and Save sample](../../images/ui/editing-voice-sample-dialog.webp)
 
-Under **Make primary** a short line says where the sample will be kept ("Kept in the project folder", "Kept in the DAW" or "Kept in the project folder and the DAW"), from **Voice sample storage** in the Recording & DAW section of [Settings](settings.md); the **?** beside it says what that means. If Settings cannot be read, the dialog says so and shows the project folder. With a region, saving adds a region named for the character and label to REAPER's project (one undo step in REAPER) and the sample plays whatever lies under it, so save the project in REAPER before expecting it to play; if REAPER cannot add it (it is recording, or not linked) nothing is saved and the dialog says so. If the sample cannot be saved after REAPER added the region, the region is deleted again; if REAPER will not delete it, a notice says the region stays.
+With a label or note typed, **Cancel**, Escape and the close button ask before they drop it (**Keep editing** or **Discard**). Under **Make primary** a short line says where the sample will be kept ("Kept in the project folder", "Kept in the DAW" or "Kept in the project folder and the DAW"), from **Voice sample storage** in the Recording & DAW section of [Settings](settings.md); the **?** beside it says what that means. If Settings cannot be read, the dialog says so and shows the project folder. With a region, saving adds a region named for the character and label to REAPER's project (one undo step in REAPER) and the sample plays whatever lies under it, so save the project in REAPER before expecting it to play; if REAPER cannot add it (it is recording, or not linked) nothing is saved and the dialog says so. If the sample cannot be saved after REAPER added the region, the region is deleted again; if REAPER will not delete it, a notice says the region stays.
 
 Saving copies the raw recording of those words, as it was before editing, with a short margin either side cut at a quiet point,
 into <!-- brand:identity.projectFolder -->narration-studio<!-- /brand -->/voice-samples in the project folder. Nothing leaves your computer, and the clip does not change if you
@@ -394,8 +399,8 @@ stay in the Story Bible.
 
 A dot with a hollow ring says the words changed since the sample was marked; the sample still plays. A dashed ring says the audio
 file is missing or changed; it cannot play, and the Story Bible has **Check again** and **Delete**. A sample whose last word is no
-longer in the chapter is drawn once above the script as "A voice sample whose words moved". Unlike the Booth, Editing does not
-check whether a take is recording before it plays a sample, so do not play one while you record.
+longer in the chapter is drawn once above the script as "A voice sample whose words moved". If a recording starts while a
+sample plays, it stops and the app says so; nothing plays while the recording lasts.
 
 ## Takes
 
@@ -432,7 +437,7 @@ with the kind's sample mark and **Review** to step through them) and, under **In
 breaths, clicks, plosives and noise. The tab's count adds the words found to the findings that pass the thresholds, and the
 Backups tab counts this chapter's backups.
 The kinds sit in three equal columns; under them, the chosen kind's heading says how many are left to fix, then its
-findings. Pick a strength, **Preview** to hear the first three findings with two seconds either side, and apply the change to
+findings. Two items that share an item ID (a track copied in from another project) still get findings of their own, each on its own recording. The app tells the two apart by their order in the project, so if you delete or reorder one, check the decisions on the other. Pick a strength, **Preview** to hear the first three findings with two seconds either side, and apply the change to
 the findings you selected. **Preview** and **Apply** stay at the foot of the drawer while the settings above them scroll. A gap reads **Fixed** once the chapter's cuts hold its trim (from here or from **Trim the gap**
 on Proof), so a gap is never trimmed twice. A finding decided **Needs pickup** or **Fix in edit** on Proof is still to be fixed, so it stays in the list. A clean-up action
 the DAW cannot do is off, with the DAW's reason.
@@ -476,7 +481,7 @@ With REAPER linked and open on this book's project, the page and REAPER's transp
 - One sound at a time: playing from a word stops a take that plays under a line (in REAPER, being asked, or in the app), and playing a take stops the script. A held Enter on a take's Play button presses it once, not with every key repeat.
 - A word with no place in the project (the audio before a trim, a stretch after a cut, a gap between paragraphs) moves nothing, and REAPER's cursor on such a place moves nothing on the page.
 
-While REAPER can play, the page plays the chapter through REAPER and never through the computer's output, so what you hear has REAPER's FX and level. The same holds for a take under a line and for the Voice sample dialog's **Play range**. If REAPER cannot play now (it is not connected, it has another project open, the switch is off, the word is not in its project, or it refuses), the app plays the same words itself and a message says why, for example "REAPER is not answering. Played in the app instead." While REAPER is recording nothing plays, so the room stays quiet. Playing from a word, or a take under a line, never waits on a check: it asks REAPER at once. A take that REAPER has not answered after 3 seconds plays in the app, with a message that REAPER did not answer. Playing from a word stops and says REAPER could not be followed, with **Retry**, when REAPER goes quiet for 3 seconds while the page follows it (10 seconds when the page is not yet following it, because a slow REAPER may still start the play). If REAPER answers after the app took over, the app stops REAPER's play so the two do not sound together. The same holds when a newer press is refused, or when its word has no place in REAPER's project: REAPER's older play is stopped before the app plays. While a Play is still waiting for REAPER's answer, a Stop pressed in REAPER at that moment ends the play about half a second after the answer (if the answer takes 3 seconds or more, the page says REAPER stopped answering), and a Play pressed in REAPER within 2 seconds after the app stopped a late answer, or within 10 seconds after a Stop while a Play was still waiting for REAPER, is not followed. After the app has given up a Play that REAPER never answered (REAPER stopped answering), a Play pressed in REAPER is not shown for about 20 seconds. A play that did nothing says why, with **Retry**. If REAPER stops answering while it plays for the page, playback stops and says so. With the built-in recorder, or Audacity, the app plays the audio itself, with no message.
+While REAPER can play, the page plays the chapter through REAPER and never through the computer's output, so what you hear has REAPER's FX and level. The same holds for a take under a line and for the Voice sample dialog's **Play range**. If REAPER cannot play now (it is not connected, it has another project open, the switch is off, the word is not in its project, or it refuses), the app plays the same words itself and a message says why, for example "REAPER is not answering. Played in the app instead." While REAPER is recording nothing plays, so the room stays quiet. If a recording starts while the app is playing, the app stops at once and says so; nothing starts while it lasts. The same holds when a slow REAPER says it is recording only after the app has started. Playing from a word, or a take under a line, never waits on a check: it asks REAPER at once. A take that REAPER has not answered after 3 seconds plays in the app, with a message that REAPER did not answer. Playing from a word stops and says REAPER could not be followed, with **Retry**, when REAPER goes quiet for 3 seconds while the page follows it (10 seconds when the page is not yet following it, because a slow REAPER may still start the play). If REAPER answers after the app took over, the app stops REAPER's play so the two do not sound together. The same holds when a newer press is refused, or when its word has no place in REAPER's project: REAPER's older play is stopped before the app plays. While a Play is still waiting for REAPER's answer, a Stop pressed in REAPER at that moment ends the play about half a second after the answer (if the answer takes 3 seconds or more, the page says REAPER stopped answering), and a Play pressed in REAPER within 2 seconds after the app stopped a late answer, or within 10 seconds after a Stop while a Play was still waiting for REAPER, is not followed. After the app has given up a Play that REAPER never answered (REAPER stopped answering), a Play pressed in REAPER is not shown for about 20 seconds. A play that did nothing says why, with **Retry**. If REAPER stops answering while it plays for the page, playback stops and says so. With the built-in recorder, or Audacity, the app plays the audio itself, with no message.
 
 ## When the DAW is not connected
 

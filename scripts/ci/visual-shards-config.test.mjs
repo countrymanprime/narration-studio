@@ -33,7 +33,7 @@ test('test-shards, the job name, the Vitest, visual and atlas splits and ci.yml 
   assert.match(testJob, new RegExp(`visual-shards\\.mjs split --shard "\\$SHARD/${n}"`));
   assert.match(testJob, new RegExp(`atlas-scope\\.mjs --shard="\\$SHARD/${n}"`));
   assert.ok(
-    ci.includes(`visual-shards: ${'$'}{{ github.event.pull_request.draft != true && needs.quality.outputs.ui-affected == 'true' && '${n}' || '0' }}`),
+    ci.includes(`visual-shards: ${'$'}{{ needs.tier.outputs.full != 'false' && needs.quality.outputs.ui-affected == 'true' && '${n}' || '0' }}`),
     `ci.yml must pass visual-shards '${n}' to ci-gate in the full tier`,
   );
   const vitest = ci.match(/vitest-shards: \$\{\{ needs\.quality\.outputs\.vitest-affected == 'true' && '(\d+)' \|\| '0' \}\}/g) ?? [];
@@ -44,7 +44,7 @@ test('test-shards, the job name, the Vitest, visual and atlas splits and ci.yml 
 test('the suite is split into at least four shards', () => {
   const n = /test-shards: .*'\[([\d,]+)\]' \|\| '\[1\]'/.exec(lintJob)[1].split(',').length;
   // Three shards ran 22.8 min of visual tests each (run 42182391318) against a 30 minute limit that a slow setup-playwright (9 min) broke.
-  assert.ok(n >= 4, `Test (Linux) has ${n} shards; fewer than 4 leaves each over 22 minutes of tests under a 30 minute limit (#3054)`);
+  assert.ok(n >= 4, `Test (Linux) has ${n} shards; fewer than 4 leaves each over 22 minutes of a shard's 30 minute budget in tests (#3054)`);
 });
 
 // "Re-run failed jobs" keeps the first attempt's uploads. download-artifact takes, of two with one name, the higher artifact ID, and IDs do not

@@ -196,6 +196,23 @@ func (a *Actions) RecordStop(ctx context.Context) (RecordStopped, error) {
 	return RecordStopped{Restored: int(numberAt(event.Fields, 2)), Kept: int(numberAt(event.Fields, 3)), UndoPoints: int(numberAt(event.Fields, 4))}, nil
 }
 
+// QueueRecordStop sends record_stop and leaves it in the commands folder until REAPER reads it, however long that takes: no wait, and
+// never taken back (#4355). It goes behind a record_start REAPER read and has not confirmed, which would otherwise record with nothing
+// queued to stop it. Leaving it is safe against a take the narrator starts by hand: record_stop stops only what this bridge started. Its
+// answer has nobody waiting for it. The file outlives this app, and a later client on the folder numbers its own commands after it (New).
+func (a *Actions) QueueRecordStop() error {
+	if err := a.allowed("record_stop"); err != nil {
+		return err
+	}
+	runID, _, _ := a.open(nil, false)
+	a.close(runID)
+	if _, err := a.client.Send("record_stop", []string{runID}); err != nil {
+		a.logFailure("record_stop", runID, "could not send")
+		return fmt.Errorf("could not send record_stop to REAPER: %w", err)
+	}
+	return nil
+}
+
 // VoiceSwitched is the voice track REAPER records on after SwitchVoice and the play position of the switch, in seconds.
 type VoiceSwitched struct {
 	TrackGUID string

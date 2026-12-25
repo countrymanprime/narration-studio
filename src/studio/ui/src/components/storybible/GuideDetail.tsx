@@ -59,6 +59,7 @@ import {
 } from './propertyDraft';
 import { HIT_AREA } from '../primitives/hitArea';
 import { IconButton } from '../primitives/IconButton';
+import { holdFocusOnSecondClick, isSecondClick } from '../primitives/echoGuard';
 import { TextField } from '../primitives/TextField';
 import {
   PANEL_BODY_CLASS,
@@ -68,10 +69,12 @@ import {
   PANEL_SCROLL_BODY_CLASS,
   PANEL_SUBTITLE_CLASS,
 } from '../primitives/panelStyles';
+import { useLockInFlight } from './lockInFlight';
 import { Relationships, type RelationRow } from './Relationships';
 import type { Notify } from '../primitives/Toast';
 import { useErrorToast } from '../../hooks/useErrorToast';
 import { hasVisibleText, isolatedIfRtl, visibleKey } from '../../visibleText';
+import { useRowRemoval } from '../../hooks/useRowRemoval';
 
 // What the form holds while an entry is being edited: the entry's own values, until the narrator changes them.
 // The says, does and knows properties of an entry whose type can speak are fields of their own (`talk`), so `properties` holds the rest.
@@ -185,7 +188,9 @@ function EntryFrame({
           <div className={PANEL_SUBTITLE_CLASS}>{subtitle}</div>
         </div>
         {/* The negative margin lets the 36 px buttons sit in the 50 px header without growing it, as PanelHeader does. */}
-        <div className="-my-[0.3125rem] flex flex-wrap items-center gap-2">{actions}</div>
+        <div className="-my-[0.3125rem] flex flex-wrap items-center gap-2" onMouseDown={holdFocusOnSecondClick}>
+          {actions}
+        </div>
       </div>
       <div className={`${PANEL_BODY_CLASS} ${PANEL_SCROLL_BODY_CLASS}`} tabIndex={0} role="group" aria-labelledby={titleId} aria-busy={busy || undefined}>
         {children}
@@ -199,12 +204,21 @@ function FindInManuscript({ name }: { name: string }) {
   const navigate = useGuardedNavigate();
   return (
     <TooltipTarget text="Find in the manuscript">
-      <IconButton label="Find in the manuscript" onClick={() => navigate(addressPath({ page: 'script', find: name }))}>
+      <IconButton label="Find in the manuscript" onClick={firstClickOnly(() => navigate(addressPath({ page: 'script', find: name })))}>
         <Icon name="find" />
       </IconButton>
     </TooltipTarget>
   );
 }
+
+/**
+ * The header's buttons take each other's places (Delete where Edit was, Find where Save was or where Lock was), so the second click of a
+ * double click does nothing on whichever one moved under the pointer (#4467).
+ */
+const firstClickOnly = (act: () => void) => (event: React.MouseEvent) => {
+  if (isSecondClick(event)) return;
+  act();
+};
 
 /** An Enter this soon after an add is the same keypress arriving twice. */
 const SAME_PRESS_MS = 600;
@@ -222,6 +236,7 @@ export function GuideDetail({
   entity,
   isNewDraft = false,
   onDiscardNewDraft,
+  onOpenEntry,
   onCreatedNewDraft,
   entities,
   reload,
@@ -241,6 +256,8 @@ export function GuideDetail({
   // "Draft"-category record.
   isNewDraft?: boolean;
   onDiscardNewDraft?: () => void;
+  /** Opens an entry as a press on its row does (asking about unsaved text first). */
+  onOpenEntry?: (id: string) => void;
   onCreatedNewDraft?: (id: string) => void;
   entities: GuideEntity[];
   reload: (selectId?: string) => Promise<void>;
@@ -260,6 +277,7 @@ export function GuideDetail({
   /** The command has been taken, so the page can drop it. */
   onCommandTaken?: () => void;
 }) {
+  const aliasRemoval = useRowRemoval();
   const api = useApi();
   const journal = useJournalOrOwn();
   const { types, failed: typesFailed, checkAgain: checkTypesAgain } = useGuideTypes(entities);
@@ -300,11 +318,18 @@ export function GuideDetail({
   // Every action that changes the Story Bible goes through this: one at a time, the control that started it says so, and the others
   // wait. Each is a Python process that rewrites the same file, so two at once could lose an update.
   const mutation = usePendingAction();
+  // A lock sent from an earlier panel of this entry holds its Lock and Edit too (#4522).
+  const locking = useLockInFlight(api, entity?.id);
   const pronunciationSources = usePronunciationSources();
-  // An action that outlives a switch to another entry must not pull the selection back to the one it started on when it reloads.
-  const currentId = useRef(entity?.id);
-  currentId.current = entity?.id;
-  const reloadFor = (id: string) => reload(currentId.current === id ? id : undefined);
+  // This panel is one entry's (keyed by it): a late answer finds it gone when the narrator has opened another. A reload after an action never
+  // names an entry, so the answer refreshes the list and leaves open what is open (#4522); what is said then names the entry it was for.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
   const { playingPreview, loadingPreview, playPreview } = usePreviewAudio({
     resetKey: entity,
     requestPreview: (aliasIndex) => {
@@ -327,6 +352,16 @@ export function GuideDetail({
     setShownId(entity?.id);
     setEditing(false);
   }
+  // The pressed button goes with the mode it changes, so focus is given where the narrator carries on (#4467): the name field on Edit, Edit
+  // on Save and Discard. Only when the press left focus nowhere.
+  const editButton = useRef<HTMLButtonElement>(null);
+  const focusAfter = useRef<'field' | 'edit'>(undefined);
+  useEffect(() => {
+    const target = focusAfter.current === 'field' && editing ? nameField.current : focusAfter.current === 'edit' && !editing ? editButton.current : null;
+    if (!target) return;
+    focusAfter.current = undefined;
+    if (!document.activeElement || document.activeElement === document.body) target.focus();
+  }, [editing]);
   // What was half done for one entry (an offer to merge, a relationship being written) is not carried to the next.
   useEffect(() => {
     setNameNote(undefined);
@@ -431,7 +466,12 @@ export function GuideDetail({
   // choosing its category rather than through the edit form.
   const canEdit = !locked && !isNewDraft;
   const editingDisabled = !canEdit || !editing;
+  const startEditing = () => {
+    focusAfter.current = 'field';
+    setEditing(true);
+  };
   const stopEditing = () => {
+    focusAfter.current = 'edit';
     setEditing(false);
     setPropertyError(undefined);
     setDraft(draftOf(entity, speaks));
@@ -478,6 +518,7 @@ export function GuideDetail({
     const done = await save('save', values, 'Entry saved.');
     // Text typed while the request was in flight was not in it: the editor stays open with it, as an edit still to save, rather than closing over it (#3457).
     if (done && JSON.stringify(draftNow.current) === sent) {
+      focusAfter.current = 'edit';
       setEditing(false);
       setNameNote(undefined);
     }
@@ -491,15 +532,25 @@ export function GuideDetail({
     return owner ? `“${name.trim()}” is already a name of ${owner.canonical_name}.` : undefined;
   };
 
+  // A failure the narrator has walked away from names the entry and offers the way back, through the usual unsaved-changes question (#4522).
+  const sayFailed = (done: string, error: unknown) => {
+    if (open.current) notify(describeApiError(error), 'error');
+    else
+      notify(`“${isolatedIfRtl(entity.canonical_name)}” was not ${done}: ${describeApiError(error)}`, 'error', {
+        label: 'Open',
+        onAction: () => onOpenEntry?.(entity.id),
+      });
+  };
+
   const save = async (key: string, values: Record<string, string>, message: string): Promise<boolean> =>
     (await mutation.run(key, async () => {
       try {
         await api.guideEdit(entity.id, values);
-        notify(message);
-        await reloadFor(entity.id);
+        notify(open.current ? message : `Saved “${isolatedIfRtl(entity.canonical_name)}”.`);
+        await reload();
         return true;
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        sayFailed('saved', error);
         return false;
       }
     })) ?? false;
@@ -549,7 +600,9 @@ export function GuideDetail({
       try {
         const id = await api.guideCreate(draft.name.trim(), category, []);
         notify('Entity created.');
-        onCreatedNewDraft?.(id);
+        // A draft the narrator has left is not opened over what they are on now.
+        if (open.current) onCreatedNewDraft?.(id);
+        else await reload();
       } catch (error) {
         notify(describeApiError(error), 'error');
       }
@@ -560,7 +613,7 @@ export function GuideDetail({
       try {
         await api.guideRescan(entity.id);
         notify('Occurrences rescanned.');
-        await reloadFor(entity.id);
+        await reload();
       } catch (error) {
         notify(describeApiError(error), 'error');
       }
@@ -568,11 +621,15 @@ export function GuideDetail({
   const setLocked = () =>
     mutation.run('lock', async () => {
       try {
-        await api.guideSetLocked(entity.id, !locked);
-        notify(locked ? 'Entry unlocked.' : 'Entry locked.');
-        await reloadFor(entity.id);
+        // Held until the entry is read back locked, not only until the host answers: until then the page still shows it unlocked.
+        await locking.during(entity.id, async () => {
+          await api.guideSetLocked(entity.id, !locked);
+          const now = locked ? 'unlocked' : 'locked';
+          notify(open.current ? `Entry ${now}.` : `“${isolatedIfRtl(entity.canonical_name)}” ${now}.`);
+          await reload();
+        });
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        sayFailed(locked ? 'unlocked' : 'locked', error);
       }
     });
   const setSpeakerColour = (index: number) =>
@@ -580,7 +637,7 @@ export function GuideDetail({
       try {
         await api.guideSetSpeakerColor(entity.id, index);
         notify(`Speaker colour ${index === 0 ? 'set to Automatic' : 'changed'} for ${isolatedIfRtl(entity.canonical_name)}.`);
-        await reloadFor(entity.id);
+        await reload();
       } catch (error) {
         notify(describeApiError(error), 'error');
       }
@@ -617,7 +674,7 @@ export function GuideDetail({
         undo: async () => {
           try {
             for (const index of restore) await api.guideFlagReview(...argsFor(index));
-            await reloadFor(id);
+            await reload();
             return { ok: true, value: null };
           } catch (error) {
             return refuse(error);
@@ -638,7 +695,7 @@ export function GuideDetail({
         { entry },
       );
       try {
-        await reloadFor(id);
+        await reload();
       } catch (error) {
         notify(describeApiError(error), 'error');
       }
@@ -649,7 +706,7 @@ export function GuideDetail({
     mutation.run(`unrelate:${row.key}`, async () => {
       try {
         await api.guideUnrelate(row.holderId, row.targetId, row.label);
-        await reloadFor(entity.id);
+        await reload();
       } catch (error) {
         notify(describeApiError(error), 'error');
       }
@@ -668,14 +725,14 @@ export function GuideDetail({
       } catch (error) {
         notify(describeApiError(error), 'error');
       }
-      await reloadFor(entity.id);
+      await reload();
     });
   };
   const addRelationship = (otherId: string, label: string) =>
     mutation.run('relate', async () => {
       try {
         await api.guideRelate(entity.id, otherId, label);
-        await reloadFor(entity.id);
+        await reload();
         return true;
       } catch (error) {
         notify(describeApiError(error), 'error');
@@ -718,7 +775,7 @@ export function GuideDetail({
         undo: async (undoId) => {
           try {
             await api.guideUnmerge(undoId);
-            await reloadFor(target.id);
+            await reload();
             return { ok: true, value: undoId };
           } catch (error) {
             return refuse(error);
@@ -740,7 +797,7 @@ export function GuideDetail({
         { entry },
       );
       try {
-        await reloadFor(target.id);
+        await reload();
       } catch (error) {
         notify(describeApiError(error), 'error');
       }
@@ -863,7 +920,12 @@ export function GuideDetail({
                 </Button>
               </TooltipTarget>
             ) : (
-              <Button variant="secondary" pending={mutation.isPending('review')} disabledReason={busyReason('review')} onClick={() => void markReviewed()}>
+              <Button
+                variant="secondary"
+                pending={mutation.isPending('review')}
+                disabledReason={busyReason('review')}
+                onClick={firstClickOnly(() => void markReviewed())}
+              >
                 Mark reviewed
               </Button>
             ))}
@@ -873,17 +935,22 @@ export function GuideDetail({
             <TooltipTarget text={busyReason('lock') || (locked ? 'Unlock entry' : 'Lock entry')}>
               <IconButton
                 label={locked ? 'Unlock entry' : 'Lock entry'}
-                pending={mutation.isPending('lock')}
+                pending={mutation.isPending('lock') || locking.pending}
                 disabledReason={busyReason('lock')}
-                onClick={() => void setLocked()}
+                onClick={firstClickOnly(() => void setLocked())}
               >
                 <FontAwesomeIcon icon={locked ? faLock : faLockOpen} />
               </IconButton>
             </TooltipTarget>
           )}
           {canEdit && !editing && (
-            <TooltipTarget text={mutation.isBusy ? BUSY_REASON : 'Edit this entry'}>
-              <IconButton label="Edit this entry" disabledReason={mutation.isBusy ? BUSY_REASON : ''} onClick={() => setEditing(true)}>
+            <TooltipTarget text={mutation.isBusy || locking.pending ? BUSY_REASON : 'Edit this entry'}>
+              <IconButton
+                ref={editButton}
+                label="Edit this entry"
+                disabledReason={mutation.isBusy || locking.pending ? BUSY_REASON : ''}
+                onClick={firstClickOnly(startEditing)}
+              >
                 <FontAwesomeIcon icon={faPen} />
               </IconButton>
             </TooltipTarget>
@@ -900,26 +967,26 @@ export function GuideDetail({
                   label="Save changes to this entry"
                   pending={mutation.isPending('save')}
                   disabledReason={busyReason('save')}
-                  onClick={() => void saveEntryShared()}
+                  onClick={firstClickOnly(() => void saveEntryShared())}
                   variant="primary"
                 >
                   <FontAwesomeIcon icon={faFloppyDisk} />
                 </IconButton>
               </TooltipTarget>
               <TooltipTarget text="Discard changes and stop editing">
-                <IconButton label="Discard changes" onClick={stopEditing}>
+                <IconButton label="Discard changes" onClick={firstClickOnly(stopEditing)}>
                   <FontAwesomeIcon icon={faXmark} />
                 </IconButton>
               </TooltipTarget>
               {/* Delete only exists in edit mode: unreachable from the read view, and set off from Save/Cancel by a divider
                   so it cannot be mis-clicked beside them (B5). A locked entry never reaches edit mode, so it never has one. */}
               <div className="ml-1 border-l pl-2" style={{ borderColor: 'var(--border)' }}>
-                <TooltipTarget text={mutation.isBusy ? BUSY_REASON : 'Delete entity'}>
+                <TooltipTarget text={mutation.isBusy ? BUSY_REASON : 'Delete entry'}>
                   <IconButton
-                    label="Delete entity"
+                    label="Delete entry"
                     variant="danger"
                     disabledReason={mutation.isBusy ? BUSY_REASON : ''}
-                    onClick={() => setConfirmation('delete')}
+                    onClick={firstClickOnly(() => setConfirmation('delete'))}
                   >
                     <FontAwesomeIcon icon={faTrash} />
                   </IconButton>
@@ -959,7 +1026,7 @@ export function GuideDetail({
           </p>
         )}
 
-        <div className="@container">
+        <div ref={aliasRemoval.ref} className="@container">
           <div className="mb-1.5 text-[0.82rem] font-medium text-[var(--text-muted)]">Names the app links in the text, and how I say each</div>
           <ul aria-label="Names" className={`${NAMES_GRID.shared} ${canEdit && editing ? NAMES_GRID.edit : NAMES_GRID.read}`}>
             {nameRows(entity).map((row) => {
@@ -983,7 +1050,7 @@ export function GuideDetail({
                     editing={canEdit && editing}
                     locked={locked}
                     sources={pronunciationSources}
-                    reload={() => reloadFor(entity.id)}
+                    reload={() => reload()}
                     notify={notify}
                     primary={aliasIndex === undefined}
                     badge={flagged && <StatusBadge tone={statusTone('needs_review')} label={statusLabel('needs_review')} />}
@@ -1010,10 +1077,15 @@ export function GuideDetail({
                           label={`Remove alias ${name}`}
                           disabledReason={busyReason(`alias:${name}`)}
                           pending={mutation.isPending(`alias:${name}`)}
-                          onClick={() =>
-                            void setAliasTexts(
-                              entity.aliases.filter((other) => other.text !== name).map((other) => other.text),
-                              `alias:${name}`,
+                          data-row-remove
+                          onClick={(event) =>
+                            aliasRemoval.remove(
+                              event,
+                              () =>
+                                void setAliasTexts(
+                                  entity.aliases.filter((other) => other.text !== name).map((other) => other.text),
+                                  `alias:${name}`,
+                                ),
                             )
                           }
                         >
@@ -1060,7 +1132,7 @@ export function GuideDetail({
           </ul>
           {canEdit && editing && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <div className="w-[12.5rem] max-w-full">
+              <div data-row-add className="w-[12.5rem] max-w-full">
                 <TextField
                   label="Add a name"
                   disabled={waiting('alias')}

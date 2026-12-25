@@ -5,7 +5,7 @@ import type { EditWordFxApi, WordFx } from '../../../api/contracts/wordFx';
 import { overlay } from '../../../overlay/overlayService';
 import type { FxRangeTarget } from '../../../ports/daw';
 import { usePort } from '../../../ports/usePort';
-import type { Command, Journal, Result } from '../../../studio/journal/createJournal';
+import { PROJECT_CHANGED, type StillOpen, type Command, type Journal, type Result } from '../../../studio/journal/createJournal';
 import { isolatedIfRtl } from '../../../visibleText';
 import { Button } from '../../primitives/Button';
 import { Checkbox } from '../../primitives/Checkbox';
@@ -133,8 +133,9 @@ export function setCommand(daw: Daw, target: FxRangeTarget, fx: WordFx, setting:
  */
 export function bypassCommand(daw: Daw, log: Log, onEffects: EffectHost['onEffects'], target: FxRangeTarget, fx: WordFx, bypass: boolean): Command<DawResult> {
   // A run that changes nothing in the DAW records nothing; an Undo puts the record back whatever the DAW answered.
-  const to = async (b: boolean, mustChange: boolean): Promise<Result<DawResult>> => {
+  const to = async (b: boolean, mustChange: boolean, stillOpen: StillOpen): Promise<Result<DawResult>> => {
     const res = okOrRefusal(await daw.bypassFxRange(target, b).catch(failed));
+    if (!(await stillOpen())) return PROJECT_CHANGED;
     if (!res.ok) return res;
     if (mustChange && !res.value.changed) return refusal('nothing_changed', res.value.message);
     const notKept = await recordBypass(log, onEffects, fx, b);
@@ -145,8 +146,8 @@ export function bypassCommand(daw: Daw, log: Log, onEffects: EffectHost['onEffec
     touches: [`editing/${target.chapterId}/wordfx`],
     daw: true,
     dawAction: (res) => actionOf(bypass ? 'bypass_fx' : 'enable_fx', res),
-    run: () => to(bypass, true),
-    undo: () => to(!bypass, false),
+    run: (stillOpen = () => true) => to(bypass, true, stillOpen),
+    undo: (_done, stillOpen = () => true) => to(!bypass, false, stillOpen),
   };
 }
 
@@ -172,9 +173,11 @@ export function compareCommand(
       const res = okOrRefusal(answer.result);
       return res.ok ? { ok: true, value: answer } : res;
     },
-    async undo() {
+    async undo(_done, stillOpen = () => true) {
       await daw.stopFxCompare().catch(failed);
+      if (!(await stillOpen())) return PROJECT_CHANGED;
       const res = okOrRefusal(await daw.bypassFxRange(target, was).catch(failed));
+      if (!(await stillOpen())) return PROJECT_CHANGED;
       if (!res.ok) return res;
       const notKept = fx.bypassed === was ? null : await recordBypass(log, onEffects, fx, was);
       return notKept ? refusal('record_failed', notKept) : res;
@@ -312,6 +315,9 @@ export function EffectSettings({
     return impactOf(others, cuts, total, span, fxCap.cap).over;
   }, [host.effects, fx.id, cuts, total, span, fxCap.cap]);
 
+  // Answering the over-cap question takes its buttons away: focus goes back to the box that raised it (#4513).
+  const bypassBox = useRef<HTMLDivElement>(null);
+  const focusBypass = () => bypassBox.current?.querySelector<HTMLElement>('[role="checkbox"], input')?.focus();
   const setBypass = (bypass: boolean, confirmed = false) => {
     if (!target) return;
     if (!bypass && !confirmed && overCap()) return setAsking(true);
@@ -370,17 +376,32 @@ export function EffectSettings({
         {ready && !settings.length ? <p className="m-0 text-[var(--text-muted)]">This effect lists no settings.</p> : null}
         {ready && read.truncated ? <p className="m-0 text-[length:var(--font-size-sm)] text-[var(--text-muted)]">Only the first settings are shown.</p> : null}
       </div>
-      <Checkbox checked={bypassed} disabled={!ready || phase !== 'idle'} onChange={(on) => setBypass(on)}>
-        Bypass this effect
-      </Checkbox>
+      <div ref={bypassBox} onKeyDownCapture={ignoreKeyRepeat}>
+        <Checkbox checked={bypassed} disabled={!ready || phase !== 'idle'} onChange={(on) => setBypass(on)}>
+          Bypass this effect
+        </Checkbox>
+      </div>
       {asking ? (
         <div role="alert" className="flex flex-col gap-2 rounded-[var(--radius-button)] bg-[var(--warn-soft)] p-2 text-[length:var(--font-size-sm)]">
           <span>Turning this on takes coverage over the {fmtPct(fxCap.cap)} cap.</span>
           <span className="flex gap-2">
-            <Button variant="secondary" size="sm" onClick={() => setAsking(false)}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                focusBypass();
+                setAsking(false);
+              }}
+            >
               Cancel
             </Button>
-            <Button size="sm" onClick={() => setBypass(false, true)}>
+            <Button
+              size="sm"
+              onClick={() => {
+                focusBypass();
+                setBypass(false, true);
+              }}
+            >
               Turn on anyway
             </Button>
           </span>

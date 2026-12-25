@@ -261,6 +261,35 @@ local function find_cuts()
   return named, false
 end
 
+local SHARED_GUID = 'Two items in the project share an id and both hold that range, so nothing was cut.'
+
+-- The item of guid that holds from..to project seconds. Items can share a GUID (a track copied in from another project), so the
+-- first one is not enough (#4463): the one that holds the range is taken, a piece on the Cuts track only when no other does, and
+-- two that hold it are refused, as nothing says which was meant. With none holding it, the first is answered, for the refusal
+-- the caller makes of it. Answers item, or nil and whether two held the range.
+local function find_item_holding(guid, from, to)
+  local cuts = find_cuts()
+  local first, held, parked = nil, nil, nil
+  for index = 0, reaper.CountMediaItems(0) - 1 do
+    local item = reaper.GetMediaItem(0, index)
+    if item_guid(item) == guid then
+      first = first or item
+      local start = reaper.GetMediaItemInfo_Value(item, 'D_POSITION')
+      local stop = start + reaper.GetMediaItemInfo_Value(item, 'D_LENGTH')
+      if from >= start - EDGE_TOLERANCE and to <= stop + EDGE_TOLERANCE then
+        if cuts and reaper.GetMediaItem_Track(item) == cuts then
+          parked = parked or item
+        elseif held then
+          return nil, true
+        else
+          held = item
+        end
+      end
+    end
+  end
+  return held or parked or first, false
+end
+
 -- Inside the undo block: the Cuts track found, keyed and muted, or added.
 local function ensure_cuts(track, keyed)
   if not track then
@@ -339,12 +368,12 @@ local function find_room_tone(track, first, last)
           local take = reaper.GetActiveTake(item)
           if take and not reaper.TakeIsMIDI(take) and start >= position - EDGE_TOLERANCE and ends <= item_end + EDGE_TOLERANCE then
             local rate = reaper.GetMediaItemTakeInfo_Value(take, 'D_PLAYRATE')
-            return {
-              file = reaper.GetMediaSourceFileName(reaper.GetMediaItemTake_Source(take), ''),
-              offset = reaper.GetMediaItemTakeInfo_Value(take, 'D_STARTOFFS') + (start - position) * rate,
-              rate = rate,
-              length = ends - start,
-            }
+            local file, section, section_length = core.take_audio(take)
+            local into = reaper.GetMediaItemTakeInfo_Value(take, 'D_STARTOFFS') + (start - position) * rate
+            -- A reversed take, or a region past the end of a section (which loops there), is not room tone to copy.
+            if file and not (section_length and into + (ends - start) * rate > section_length + 0.00001) then
+              return { file = file, offset = section + into, rate = rate, length = ends - start }
+            end
           end
         end
       end
@@ -455,7 +484,14 @@ local function delete_range(session_dir, run_id, guid_text, start_text, end_text
     end
   end
   local wanted = normalize_guid(guid_text)
-  local item = wanted ~= '' and find_item(wanted) or nil
+  local item, shared = nil, false
+  if wanted ~= '' then
+    item, shared = find_item_holding(wanted, first_cut, last_cut)
+  end
+  if shared then
+    event(session_dir, 'ERROR', run_id, SHARED_GUID)
+    return
+  end
   if not item then
     event(session_dir, 'ITEM_STALE', run_id, guid_text, 'item')
     return
@@ -1760,7 +1796,7 @@ local function watch_compare(current)
   reaper.defer(tick)
 end
 
-local function fx_range_compare(session_dir, run_id, item_text, take_text, name)
+local function fx_range_compare(session_dir, run_id, item_text, take_text, name, release_loop)
   if not range_chain(name) then
     event(session_dir, 'ERROR', run_id, BAD_CHAIN)
     return
@@ -1781,6 +1817,10 @@ local function fx_range_compare(session_dir, run_id, item_text, take_text, name)
   local item, take, slots = applied_chain(session_dir, run_id, item_text, take_text, name)
   if not item then
     return
+  end
+  -- A kept finding loop would repeat the Compare inside the note's window, and its late stop_loop would end it.
+  if release_loop then
+    release_loop()
   end
   if playing() then
     reaper.OnStopButton()
@@ -1996,7 +2036,7 @@ return function(registry)
     fx_range_bypass(ctx.session_dir, args[1] or '', args[2] or '', args[3] or '', args[4] or '', args[5] or '')
   end)
   registry.register('fx_range_compare', function(ctx, args)
-    fx_range_compare(ctx.session_dir, args[1] or '', args[2] or '', args[3] or '', args[4] or '')
+    fx_range_compare(ctx.session_dir, args[1] or '', args[2] or '', args[3] or '', args[4] or '', registry.navigation_release_loop)
   end)
   registry.register('stop_fx_compare', function(ctx, args)
     stop_fx_compare(ctx.session_dir, args[1] or '')

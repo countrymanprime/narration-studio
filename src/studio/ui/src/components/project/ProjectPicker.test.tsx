@@ -15,7 +15,7 @@ afterEach(() => {
 
 function renderPicker(
   overrides: Parameters<typeof createMockApi>[0] = {},
-  props: { onCreated?: () => void; onOpenSettings?: () => void; onBack?: () => void } = {},
+  props: { onCreated?: () => void; onOpenSettings?: () => void; onBack?: () => void; openFolder?: string } = {},
   seed: Parameters<typeof createMockApi>[1] = {},
 ) {
   const api = createMockApi(overrides, seed);
@@ -23,7 +23,13 @@ function renderPicker(
   render(
     <ApiProvider api={api}>
       <CommandRouter>
-        <ProjectPicker notify={notify} onCreated={props.onCreated ?? (() => undefined)} onOpenSettings={props.onOpenSettings} onBack={props.onBack} />
+        <ProjectPicker
+          notify={notify}
+          onCreated={props.onCreated ?? (() => undefined)}
+          onOpenSettings={props.onOpenSettings}
+          onBack={props.onBack}
+          openFolder={props.openFolder}
+        />
       </CommandRouter>
     </ApiProvider>,
   );
@@ -257,7 +263,7 @@ describe('ProjectPicker', () => {
       });
       await screen.findByText(arabic);
 
-      fireEvent.click(removeButton(arabic));
+      fireEvent.click(removeButton(arabic), { detail: 1 });
 
       expect(notify).toHaveBeenCalledWith(
         `Removed \u2068${arabic}\u2069 from recent projects. Its files are kept.`,
@@ -271,7 +277,7 @@ describe('ProjectPicker', () => {
       const removeRecentProject = vi.spyOn(api, 'removeRecentProject');
       await screen.findByText(VOLTAGE);
 
-      fireEvent.click(removeButton(VOLTAGE));
+      fireEvent.click(removeButton(VOLTAGE), { detail: 1 });
 
       expect(screen.queryByText(VOLTAGE)).toBeNull();
       expect(notify).toHaveBeenCalledWith(`Removed ${VOLTAGE} from recent projects. Its files are kept.`, 'info', expect.objectContaining({ label: 'Undo' }));
@@ -288,7 +294,7 @@ describe('ProjectPicker', () => {
       const { api, notify } = renderPicker();
       const removeRecentProject = vi.spyOn(api, 'removeRecentProject');
       await screen.findByText(VOLTAGE);
-      fireEvent.click(removeButton(VOLTAGE));
+      fireEvent.click(removeButton(VOLTAGE), { detail: 1 });
 
       act(() => notify.mock.calls[0]![2]!.onAction());
       await act(async () => {
@@ -303,11 +309,11 @@ describe('ProjectPicker', () => {
       const { api, notify } = renderPicker();
       const removeRecentProject = vi.spyOn(api, 'removeRecentProject');
       await screen.findByText(VOLTAGE);
-      fireEvent.click(removeButton(ALICE));
+      fireEvent.click(removeButton(ALICE), { detail: 1 });
       await act(async () => {
         await vi.advanceTimersByTimeAsync(REMOVE_UNDO_MS - 1_000);
       });
-      fireEvent.click(removeButton(VOLTAGE));
+      fireEvent.click(removeButton(VOLTAGE), { detail: 1 });
 
       act(() => notify.mock.calls[0]![2]!.onAction());
       await act(async () => {
@@ -330,7 +336,7 @@ describe('ProjectPicker', () => {
         </ApiProvider>,
       );
       await screen.findByText(VOLTAGE);
-      fireEvent.click(removeButton(VOLTAGE));
+      fireEvent.click(removeButton(VOLTAGE), { detail: 1 });
 
       unmount();
 
@@ -348,7 +354,7 @@ describe('ProjectPicker', () => {
         </ApiProvider>,
       );
       await screen.findByText(VOLTAGE);
-      fireEvent.click(removeButton(VOLTAGE));
+      fireEvent.click(removeButton(VOLTAGE), { detail: 1 });
       unmount();
 
       notify.mock.calls[0]![2]!.onAction();
@@ -360,7 +366,7 @@ describe('ProjectPicker', () => {
       const { api } = renderPicker();
       vi.spyOn(api, 'removeRecentProject').mockRejectedValue(new Error('could not update recent projects'));
       await screen.findByText(VOLTAGE);
-      fireEvent.click(removeButton(VOLTAGE));
+      fireEvent.click(removeButton(VOLTAGE), { detail: 1 });
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(REMOVE_UNDO_MS);
@@ -374,7 +380,7 @@ describe('ProjectPicker', () => {
       renderPicker();
       await screen.findByText(ALICE);
 
-      fireEvent.click(removeButton(ALICE));
+      fireEvent.click(removeButton(ALICE), { detail: 1 });
 
       await waitFor(() => expect(document.activeElement).toBe(removeButton(VOLTAGE)));
     });
@@ -382,10 +388,10 @@ describe('ProjectPicker', () => {
     it('moves focus to the recent-projects heading when the last recent project is removed', async () => {
       renderPicker();
       await screen.findByText(ALICE);
-      fireEvent.click(removeButton(ALICE));
+      fireEvent.click(removeButton(ALICE), { detail: 1 });
       await waitFor(() => expect(document.activeElement).toBe(removeButton(VOLTAGE)));
 
-      fireEvent.click(removeButton(VOLTAGE));
+      fireEvent.click(removeButton(VOLTAGE), { detail: 1 });
 
       await waitFor(() => expect(document.activeElement).toBe(screen.getByText('No recent projects yet.').closest('[tabindex="-1"]')));
     });
@@ -397,7 +403,7 @@ describe('ProjectPicker', () => {
       fireEvent.click(screen.getByRole('button', { name: `Open ${VOLTAGE}` }));
       expect(await screen.findByText('Error: the desktop host is not ready')).toBeTruthy();
 
-      fireEvent.click(removeButton(ALICE));
+      fireEvent.click(removeButton(ALICE), { detail: 1 });
 
       await waitFor(() => expect(screen.queryByText('Error: the desktop host is not ready')).toBeNull());
     });
@@ -513,5 +519,39 @@ describe('ProjectPicker', () => {
     await screen.findByRole('region', { name: 'Pinned and recent' });
     const column = screen.getByRole('heading', { level: 1, name: 'Choose your project' }).closest('.max-w-\\[47\\.5rem\\]')!;
     expect(column.className).not.toContain('justify-center');
+  });
+});
+
+// #4099: the list says which book is open, by the normalised folder, and choosing it is Back, not a switch.
+describe('ProjectPicker over an open project', () => {
+  it('marks the open row, whatever the spelling, and its Open only closes the picker', async () => {
+    const [first] = await createMockApi().projectRecents();
+    const switchProject = vi.fn(async () => ({ switched: true }));
+    const onBack = vi.fn();
+    // The other separator: the start-up path and the recent list spell one folder two ways.
+    const openFolder = first!.path.includes('\\') ? first!.path.replaceAll('\\', '/') : first!.path.replaceAll('/', '\\');
+    renderPicker({ switchProject, projectRunningDaw: async () => ({ linked: false, name: '', path: '' }) }, { onBack, openFolder });
+    const [row] = within(await recentList()).getAllByRole('listitem');
+    expect(row!.getAttribute('aria-current')).toBe('true');
+    expect(within(row!).getByText('Open here now')).toBeTruthy();
+    expect(screen.getAllByText('Open here now')).toHaveLength(1);
+    fireEvent.click(within(row!).getByRole('button', { name: `Open ${first!.name}` }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(switchProject).not.toHaveBeenCalled();
+  });
+
+  it('says both in one line when REAPER has the open project too', async () => {
+    const [first] = await createMockApi().projectRecents();
+    renderPicker({ projectRunningDaw: async () => ({ linked: true, name: first!.name, path: first!.path }) }, { openFolder: first!.path });
+    expect(await screen.findByText('Open here and in REAPER now')).toBeTruthy();
+    expect(screen.queryByText('Open here now')).toBeNull();
+  });
+
+  it('does not offer a second Open when REAPER spells a listed folder the other way', async () => {
+    const [first] = await createMockApi().projectRecents();
+    const path = first!.path.includes('\\') ? first!.path.replaceAll('\\', '/') : first!.path.replaceAll('/', '\\');
+    renderPicker({ projectRunningDaw: async () => ({ linked: true, name: first!.name, path }) });
+    expect((await screen.findByRole('status')).textContent).toContain('Its row is marked below.');
+    expect(screen.getAllByRole('button', { name: `Open ${first!.name}` })).toHaveLength(1);
   });
 });

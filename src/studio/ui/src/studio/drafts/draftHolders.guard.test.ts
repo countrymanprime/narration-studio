@@ -12,14 +12,13 @@ import { describe, expect, test } from 'vitest';
 const MODAL =
   'a modal dialog: the page behind it is inert and every exit is off while it is open (a browser Back is put back by the popstate guard in App.tsx), and Cancel or Escape is the narrator saying drop it';
 const MODAL_ASKS =
-  'a modal dialog: the page behind it is inert and every exit is off while it is open (a browser Back is put back by the popstate guard in App.tsx); its own Save keeps what was typed, a button that drops it says so, and Escape and the close button ask first (confirmDiscard)';
+  'a modal dialog: the page behind it is inert and every exit is off while it is open (a browser Back is put back by the popstate guard in App.tsx); its own Save keeps what was typed, a button that drops it says so, and Escape and the close button ask first (confirmDiscard, useExitGuard)';
 const MODAL_EVERY_EXIT_ASKS =
   "a modal dialog: the page behind it is inert and every exit is off while it is open (a browser Back is put back by the popstate guard in App.tsx); it has no button that drops what was typed, so Escape, the close button, Not now and Don't ask each ask first (confirmDiscard) and only Save keeps it";
 const BLUR = 'saves when it loses focus or on Enter, and an exit takes the focus off the field first (settleFocusedField in App.tsx), so nothing typed is left';
 const AT_ONCE = 'applies each change as it is made, so there is no draft';
 const FILTER = 'a search or filter box: it holds no work, and the list it narrows is whole again when it is empty';
 const KEPT = 'the draft is kept by the page or a store and comes back when the page is opened again';
-const POPOVER = 'a small popover form that a click outside or Escape closes on purpose, with a line or two typed';
 const INSIDE = 'a text box that only its consumers draw; every file that uses it registers itself, or is listed in PENDING until its screen does';
 
 const EXEMPT: Record<string, string> = {
@@ -31,22 +30,21 @@ const EXEMPT: Record<string, string> = {
   'editing/cleanup/CleanupInspector.tsx': BLUR,
   'editing/effects/CoverageStrip.tsx': BLUR,
   'editing/effects/EffectSettings.tsx': BLUR,
-  'editing/menu/marks/NoteDialog.tsx': MODAL,
+  'editing/menu/marks/NoteDialog.tsx': MODAL_ASKS,
   'editing/range/replace/ReplaceDialog.tsx': MODAL,
-  'editing/voicesample/VoiceSampleDialog.tsx': MODAL,
+  'editing/voicesample/VoiceSampleDialog.tsx': MODAL_ASKS,
   'engine/ChapterTagsDialog.tsx': MODAL,
   'engine/RenderConfigDialog.tsx': MODAL,
   'layout/JumpMenu.tsx': FILTER,
   'master/MasterToSpecPanel.tsx': 'a chapter title edited in the mastering job, which the job keeps as typed and sends with the run',
   'master/MasteringApprovalDialog.tsx': MODAL,
-  'pickups/list/AddPickup.tsx': POPOVER,
   'project/NewProjectDialog.tsx': MODAL_ASKS,
   'proof/CompareRun.tsx': AT_ONCE,
   'proof/ProoferSheet.tsx': 'a file chooser, no text',
   'proof/inspector/Inspector.tsx': KEPT,
   'proof/notes/NotesPanel.tsx': FILTER,
   'schedule/ContractPanel.tsx': BLUR,
-  'schedule/MilestoneDialog.tsx': MODAL,
+  'schedule/MilestoneDialog.tsx': MODAL_ASKS,
   'schedule/MilestoneTable.tsx': BLUR,
   'script/bookmarks/ui/BookmarkEditor.tsx': 'a popover that saves label and note when a field loses focus or the popover closes',
   'script/page/rail/threads/NoteTextarea.tsx': INSIDE,
@@ -111,7 +109,7 @@ describe('a dialog exempt because its exits ask first calls confirmDiscard (#340
   test('every entry that says Escape asks holds the question in its source', () => {
     const without = Object.entries(EXEMPT)
       .filter(([, reason]) => reason.includes('confirmDiscard'))
-      .filter(([name]) => !/confirmDiscard\(/.test(code(readFileSync(join(components, name), 'utf8'))))
+      .filter(([name]) => !/(confirmDiscard|useExitGuard)\(/.test(code(readFileSync(join(components, name), 'utf8'))))
       .map(([name]) => name);
     expect(Object.entries(EXEMPT).filter(([, reason]) => reason.includes('confirmDiscard')).length).toBeGreaterThanOrEqual(2);
     expect(without, 'the entry says Escape asks: call confirmDiscard in the file, or give it a reason that is true').toEqual([]);
@@ -240,6 +238,8 @@ const PROOF_MOVES: Replacer[] = [
   { file: 'proof/ProofPage.tsx', control: 'a clicked row in the notes list', asks: /guarded\(\(\) => \{\s*select\(id\)/ },
 ];
 const HOLDER_REPLACED_BY: Record<string, Replacer[]> = {
+  // Held by PickupsTable, which stays mounted while its popover closes, so no control on the page drops it.
+  'pickups/list/AddPickup.tsx': [],
   'settings/BackupsSection.tsx': SETTINGS_PANE,
   'settings/controls/MwKeyBody.tsx': SETTINGS_PANE,
   'settings/page/StoryBibleTypesPanel.tsx': SETTINGS_PANE,
@@ -262,7 +262,11 @@ const HOLDER_REPLACED_BY: Record<string, Replacer[]> = {
     ...SETTINGS_PANE,
     { file: 'settings/CreditsPanel.tsx', control: 'another template', asks: /onChange=\{\(id\) => id !== selectedId && guarded\(/ },
     { file: 'settings/CreditsPanel.tsx', control: 'New', asks: /guarded\(newTemplate\)/ },
-    { file: 'settings/CreditsPanel.tsx', control: 'Duplicate', asks: /guarded\(\(\) => void duplicateTemplate\(\)\)/ },
+    {
+      file: 'settings/CreditsPanel.tsx',
+      control: 'Duplicate',
+      asks: /guarded\(\(\) => selected && !moved\.quiet\(\) && void duplicateTemplate\(selected\.id\)\)/,
+    },
     { file: 'settings/controls/CreditsBody.tsx', control: 'Close credits editor', asks: /editing \? guarded\(\(\) => setEditing\(false\)\)/ },
   ],
 };

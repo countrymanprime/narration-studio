@@ -637,7 +637,9 @@ describe('wailsClient', () => {
     await expect(wailsClient.findingsReview({ id: 'f1', evidenceVersion: 'v1', status: 'dismissed', note: 'noise' })).resolves.toMatchObject({
       review: { status: 'dismissed' },
     });
-    expect(review).toHaveBeenCalledWith('f1', 'v1', 'dismissed', 'noise');
+    expect(review).toHaveBeenCalledWith('f1', 'v1', 'dismissed', 'noise', '');
+    await wailsClient.findingsReview({ id: 'f1', evidenceVersion: 'v1', status: 'accepted', note: '', fix: 'edit' });
+    expect(review).toHaveBeenLastCalledWith('f1', 'v1', 'accepted', '', 'edit');
     await expect(wailsClient.findingsSetType('f1', 'v1', 'pron')).resolves.toMatchObject({ review: { type: 'pron' } });
     expect(setType).toHaveBeenCalledWith('f1', 'v1', 'pron');
     await expect(wailsClient.findingsSummary()).resolves.toMatchObject({ dismissed: 1, analyzers: [], chapters: [] });
@@ -1423,7 +1425,7 @@ describe('the roll binding', () => {
 });
 
 describe('the delete range binding', () => {
-  const cut = { ok: true, changed: true, message: 'Deleted 1 word and their audio in REAPER.', undoSteps: 1 };
+  const cut = { ok: true, changed: true, message: 'Deleted 1 word and its audio in REAPER.', undoSteps: 1 };
 
   it('sends the chapter, the two tokens, the mode, the fade, the pad and the room tone, and decodes the DawResult', async () => {
     const deleteRange = vi.fn(() => Promise.resolve(JSON.stringify(cut)));

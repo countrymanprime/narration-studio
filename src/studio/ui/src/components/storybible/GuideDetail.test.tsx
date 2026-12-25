@@ -72,7 +72,7 @@ describe('Story Bible locked entries', () => {
     expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit this entry' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Save changes to this entry' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Delete entity' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete entry' })).toBeNull();
   });
 });
 
@@ -319,14 +319,14 @@ describe('Story Bible local TTS preview', () => {
 });
 
 describe('Story Bible delete confirmation', () => {
-  it('is a red alertdialog that keeps focus inside and hands it back to Delete entity on Escape', async () => {
+  it('is a red alertdialog that keeps focus inside and hands it back to Delete entry on Escape', async () => {
     const entity = WIRE_ENTITIES.find((row) => !row.locked);
     if (!entity) throw new Error('fixture must include an unlocked entity');
     const user = userEvent.setup();
     renderDetail(entity);
     // Delete only exists in edit mode.
     await user.click(screen.getByRole('button', { name: 'Edit this entry' }));
-    const opener = screen.getByRole('button', { name: 'Delete entity' });
+    const opener = screen.getByRole('button', { name: 'Delete entry' });
     await user.click(opener);
 
     const dialog = await screen.findByRole('alertdialog', { name: 'Delete entry' });
@@ -498,7 +498,7 @@ describe('mark-reviewed-in-the-detail', () => {
   it('mark-reviewed-clears-the-entry-and-its-names: the button calls guideMarkReviewed(id) and the list reloads', async () => {
     const { mark, reload } = renderReview(cat());
     fireEvent.click(screen.getByRole('button', { name: 'Mark reviewed' }));
-    await waitFor(() => expect(reload).toHaveBeenCalledWith('cheshire-cat'));
+    await waitFor(() => expect(reload).toHaveBeenCalledWith());
     expect(mark.mock.calls).toEqual([['cheshire-cat']]);
   });
 
@@ -591,7 +591,7 @@ describe('mark-reviewed-in-the-detail', () => {
     expect(row).toMatchObject({ label: 'Reviewed “Cheshire Cat”', touches: ['storyBible/entities/cheshire-cat'], undoable: true });
     expect((await journal.undoLast()).ok).toBe(true);
     expect(flag).toHaveBeenCalled();
-    expect(reload).toHaveBeenLastCalledWith('cheshire-cat');
+    expect(reload).toHaveBeenLastCalledWith();
   });
 
   it('a refusal is the host sentence in a toast, with no Undo offered', async () => {

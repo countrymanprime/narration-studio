@@ -183,5 +183,6 @@ func workspaceListFXChainsIn(ctx context.Context, svc hostServices) (workspaceFX
 // name, sorted, capped. It changes nothing and is refused (bridge.ErrUnavailable) offline or before the DAW port's
 // FX chains capability is on, exactly as list_fx_chains itself already is.
 func (h *Host) WorkspaceListFXChains() (string, error) {
-	return encodeBinding(workspaceListFXChainsIn(context.Background(), h.services()))
+	// The Add FX list is waited for on a slow link (bridge.PatientRead).
+	return encodeBinding(workspaceListFXChainsIn(bridge.PatientRead(context.Background()), h.services()))
 }

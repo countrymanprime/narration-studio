@@ -63,6 +63,8 @@ const STOP_RETRY_MS = 1_500;
  * only if the count has not moved since: the Booth that asked is gone, so its own counters cannot say whether a take or a start came after it.
  */
 let sessionEpoch = 0;
+/** Changes whenever any hook starts or joins a session, so a later stop can tell the session it meant from another. */
+export const listeningSessionEpoch = (): number => sessionEpoch;
 
 function sessionReducer(session: Session, action: SessionAction): Session {
   switch (action.kind) {
@@ -311,17 +313,30 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
     };
   }, [api, migrateLegacyDevice]);
 
+  // The chapter whose text could not be read, with why; `retryText` asks again.
+  const [unread, setUnread] = useState<{ chapterId: string; message: string }>();
+  const [textAttempt, setTextAttempt] = useState(0);
+  const retryText = useCallback(() => {
+    setUnread(undefined);
+    setError('');
+    setTextAttempt((n) => n + 1);
+  }, []);
   useEffect(() => {
     if (!chapterId) return;
     let live = true;
     void api
       .manuscriptParagraphs(chapterId)
       .then((paragraphs) => live && setLoaded({ chapterId, paragraphs }))
-      .catch((reason) => live && setError(errorText(reason)));
+      .catch((reason) => {
+        if (!live) return;
+        setError(errorText(reason));
+        setUnread({ chapterId, message: errorText(reason) });
+      });
     return () => {
       live = false;
     };
-  }, [api, chapterId]);
+  }, [api, chapterId, textAttempt]);
+  const textError = unread && unread.chapterId === chapterId ? unread.message : undefined;
 
   const paragraphs = loaded?.chapterId === chapterId ? loaded.paragraphs : undefined;
   const creditsKind = credits?.kind;
@@ -446,7 +461,8 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
         // that ended (and may have been replaced) while this was asking.
         if (asked === 'leave') {
           const host = await readHost();
-          if (endedSeen || (host && !ACTIVE_PHASES.includes(host.phase))) {
+          // Nor one a press started or joined while this was asking: it is that press's now.
+          if (endedSeen || sessionEpoch !== epochBefore || (host && !ACTIVE_PHASES.includes(host.phase))) {
             skipped.current = true;
             return true;
           }
@@ -748,6 +764,8 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
     engines,
     changeEngine,
     paragraphs,
+    textError,
+    retryText,
     rows,
     cursor,
     active,

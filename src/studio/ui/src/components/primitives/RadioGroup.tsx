@@ -1,6 +1,7 @@
 import { Radio as BaseRadio } from '@base-ui/react/radio';
 import { RadioGroup as BaseRadioGroup } from '@base-ui/react/radio-group';
 import { useId, type ReactNode } from 'react';
+import { ignoreChordPress } from './chordKeys';
 import { HIT_AREA } from './hitArea';
 import { TooltipTarget } from './Tooltip';
 
@@ -9,7 +10,8 @@ export type RadioOption<Value extends string> = {
   label: ReactNode;
   description?: ReactNode;
   disabled?: boolean;
-  /** Why a disabled option is off: a tooltip over it and its accessible description, with no text drawn in the page (design system, No in-flow instructions). */
+  /** Why a disabled option is off: a tooltip over it and its accessible description, with no text drawn in the page (design system, No in-flow instructions).
+   *  Pass `''` while there is none if it can arrive while the group is up. */
   reason?: string;
 };
 
@@ -69,6 +71,9 @@ function RadioItem({ value, label, description, disabled, reason }: RadioOption<
       <BaseRadio.Root
         value={value}
         disabled={disabled}
+        // A radio presses on Space's keyup.
+        onKeyDown={ignoreChordPress}
+        onKeyUp={ignoreChordPress}
         aria-describedby={[why ? reasonId : '', description ? descriptionId : ''].filter(Boolean).join(' ') || undefined}
         // Unselected fill is --surface-3 with the --border rim, not --surface, as the benchmark mocks draw it. The 16 px circle takes a press
         // 24 px each way (`HIT_AREA`), inside the 10 px between two options; the label beside it is part of the same target.
@@ -84,16 +89,18 @@ function RadioItem({ value, label, description, disabled, reason }: RadioOption<
     // matter"), not the name followed by its help text run together; aria-describedby adds it after the name.
     <div>
       {why ? (
-        <>
-          <span id={reasonId} className="sr-only">
-            {why}
-          </span>
-          <TooltipTarget text={why} className="flex">
-            {choice}
-          </TooltipTarget>
-        </>
-      ) : (
+        <span id={reasonId} className="sr-only">
+          {why}
+        </span>
+      ) : null}
+      {/* An option with a `reason` slot, empty or not, is wrapped from the start: a reason arriving must not replace the label just clicked,
+          which the take keys would read as a click-through. */}
+      {reason === undefined ? (
         choice
+      ) : (
+        <TooltipTarget text={why ?? ''} className="flex">
+          {choice}
+        </TooltipTarget>
       )}
       {description && (
         <div id={descriptionId} className="ms-[1.65rem] mt-0.5" style={{ color: 'var(--text-muted)' }}>

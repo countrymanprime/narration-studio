@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PICK_HOLD_MS } from './pickHold';
+import { PICK_HOLD_MAX_MS, PICK_HOLD_MS } from './pickHold';
 import type { ClaimEvent } from './router';
 import { STOP_GUARD_MS } from './stopGuard';
 import { createKeyboardSource } from './KeyboardSource';
@@ -156,6 +156,111 @@ describe('takeKeyClaim: an open picker keeps Enter (#4339)', () => {
     mount('<main id="page" tabindex="-1"></main>');
     expect(claim(at('#page'), 'Enter')).toBe('swallow');
     vi.useRealTimers();
+  });
+
+  // #4524: a busy page handles a press late. The hold is between the two presses, on the time each key was pressed, not on when the page got to it.
+  describe('a press the page handles late (#4524)', () => {
+    /** Claims an Enter on `target` from a real keydown, `waited` ms after the key was pressed. */
+    const pressed = (target: HTMLElement, pressedAt: number, waited: number, running = false) => {
+      let answer: unknown;
+      const listen = (event: Event) => {
+        answer = takeKeys.takeKeyClaim({ target: event.target, code: 'Enter', repeat: false, types: false }, running);
+      };
+      document.addEventListener('keydown', listen, true);
+      vi.setSystemTime(Date.now());
+      vi.advanceTimersByTime(Math.max(0, pressedAt + waited - performance.now()));
+      const event = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true });
+      Object.defineProperty(event, 'timeStamp', { value: pressedAt });
+      target.dispatchEvent(event);
+      document.removeEventListener('keydown', listen, true);
+      return answer;
+    };
+    const pick = () => {
+      vi.useFakeTimers();
+      mount('<div role="menu"><div id="x" role="menuitem" tabindex="-1">Chapter 2</div></div>');
+      const first = performance.now();
+      expect(pressed(at('#x'), first, 0)).toBeNull();
+      mount('<main id="page" tabindex="-1"></main>');
+      return first;
+    };
+
+    it.each([false, true])('ignores the second press of a double one, however late the page handles it (take running: %s)', (running) => {
+      const first = pick();
+      expect(pressed(at('#page'), first + 80, 700, running)).toBe('swallow');
+      vi.useRealTimers();
+    });
+
+    /** Both wait for the page: the first Enter is handled 700 ms after its press, the second (600 ms after the first) straight after it. */
+    const togetherAfterAStall = (running: boolean) => {
+      vi.useFakeTimers();
+      mount('<div role="menu"><div id="x" role="menuitem" tabindex="-1">Chapter 2</div></div>');
+      const first = performance.now();
+      expect(pressed(at('#x'), first, 700, running)).toBeNull();
+      mount('<main id="page" tabindex="-1"></main>');
+      return pressed(at('#page'), first + 600, 101, running);
+    };
+
+    it('stops a running take on a press made after the hold, though the page handles both presses together', () => {
+      expect(togetherAfterAStall(true)).toBe('take');
+      vi.useRealTimers();
+    });
+
+    it('with no take running, ignores a press the page handles just after the pick, however late it was pressed', () => {
+      expect(togetherAfterAStall(false)).toBe('swallow');
+      vi.useRealTimers();
+    });
+
+    it.each([false, true])('acts on a press made and handled after the hold (take running: %s)', (running) => {
+      const first = pick();
+      expect(pressed(at('#page'), first + 700, 0, running)).toBe('take');
+      vi.useRealTimers();
+    });
+  });
+
+  // #4536: with no take running, an Enter pressed before what was picked had been drawn never starts a take, however long the draw took.
+  describe('a press made before the pick was drawn (#4536)', () => {
+    const picked = () => {
+      // Frames held back: nothing is drawn until the test says so.
+      const frames: FrameRequestCallback[] = [];
+      vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => frames.push(run));
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
+      mount('<div role="menu"><div id="x" role="menuitem" tabindex="-1">Chapter 2</div></div>');
+      expect(claim(at('#x'), 'Enter')).toBeNull();
+      mount('<main id="page" tabindex="-1"></main>');
+      vi.advanceTimersByTime(PICK_HOLD_MS + 200);
+      /** Draws one frame. */
+      return () => frames.splice(0).forEach((run) => run(0));
+    };
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+    const pressNow = (running: boolean) => takeKeys.takeKeyClaim({ target: at('#page'), code: 'Enter', repeat: false, types: false }, running);
+
+    it('holds it while no take runs, and lets the take stop one that does', () => {
+      picked();
+      expect(pressNow(false)).toBe('swallow');
+      // A press apart from that one, the frames still not drawn.
+      vi.advanceTimersByTime(PICK_HOLD_MS);
+      expect(pressNow(true)).toBe('take');
+    });
+
+    it('acts on a press made once the pick is drawn, two frames after it', () => {
+      const frame = picked();
+      frame();
+      // One frame is not enough: the first runs before what was picked is painted.
+      vi.advanceTimersByTime(1);
+      expect(pressNow(false)).toBe('swallow');
+      frame();
+      vi.advanceTimersByTime(PICK_HOLD_MS);
+      expect(pressNow(false)).toBe('take');
+    });
+
+    it('does not stay held in a window that draws no frame', () => {
+      picked();
+      vi.advanceTimersByTime(PICK_HOLD_MAX_MS);
+      expect(pressNow(false)).toBe('take');
+    });
   });
 
   it('does not hold the answer to "Stop recording?": the take key stops the take at once (#4175)', () => {

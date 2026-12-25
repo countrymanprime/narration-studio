@@ -75,16 +75,23 @@ test('the toast goes at the next move: it outlives only the one it came with', a
   await expect(saved(page)).toHaveCount(0);
 });
 
-// A pickup session (opened from Pickups with "Open in Booth at this line"): Stop and leave says "Take saved · 1 pickup marked recorded" on the Pickups page it lands on, for the
-// toast's life and with no Undo (a plain Stop keeps its own toast and Undo; the pickup Undo path is #3545). It used to go quiet because the leave stop was `quiet` (#3529).
-test('Stop and leave in a pickup session says the take is saved and the pickup marked, with no Undo, on the Pickups page', async ({ page }) => {
-  await page.goto('/?mockCallLog=1');
-  await settlePage(page);
-  await page
+// A pickup session (opened from Pickups with "Open in Booth at this line"). Its Undo takes back the marks, then the take (#3545): the marks are the newer journal entry, and asking
+// for the take first was refused every time.
+const railPickups = (page: Page) =>
+  page
     .locator('aside:visible')
     .first()
-    .getByRole('button', { name: /^Pickups(, \d+)?$/ })
-    .click();
+    .getByRole('button', { name: /^Pickups(, \d+)?$/ });
+// The rail's button is named "Pickups, 3", or "Pickups" with nothing open.
+const openCount = async (page: Page) => Number((await railPickups(page).ariaSnapshot()).match(/Pickups, (\d+)/)?.[1] ?? 0);
+const marked = (page: Page) => page.getByText(/^Take saved · 1 pickup marked recorded$/);
+const undone = (page: Page) => page.locator('[data-toast-text]', { hasText: /^Removed the take\. 1 pickup is open again\.$/ });
+
+async function pickupTake(page: Page): Promise<number> {
+  await page.goto('/?mockCallLog=1');
+  await settlePage(page);
+  await railPickups(page).click();
+  const open = await openCount(page);
   await page.getByRole('region', { name: 'Pickups' }).getByRole('button', { name: 'Open in Booth at this line' }).first().click();
   await page
     .getByText(/^Pickups · \d+ open$/)
@@ -94,16 +101,39 @@ test('Stop and leave in a pickup session says the take is saved and the pickup m
   await expect(stop(page)).toBeVisible();
   await pastStartGuard(page);
   await page.waitForTimeout(2500);
+  return open;
+}
+
+test('Stop and leave in a pickup session, then Undo on the Pickups page, opens the line in its row and on the rail', async ({ page }) => {
+  const open = await pickupTake(page);
   await page.keyboard.press('Escape');
   await expect(question(page)).toContainText('Leaving the Booth for Pickups stops it and saves the take.');
   await question(page).getByRole('button', { name: 'Stop and leave' }).click();
   await expect.poll(() => new URL(page.url()).pathname).toBe('/pickups');
-  const toast = page.getByText(/^Take saved · 1 pickup marked recorded$/);
-  await expect(toast).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
-  await page.waitForTimeout(2500);
-  await expect(toast).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+  await expect(marked(page)).toBeVisible();
+  const recorded = page.getByRole('region', { name: 'Pickups' }).getByText('Recorded', { exact: true });
+  await expect(recorded).toHaveCount(1);
+  await expect.poll(() => openCount(page)).toBe(open - 1);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(undone(page)).toBeVisible();
+  await expect(recorded).toHaveCount(0);
+  await expect.poll(() => openCount(page)).toBe(open);
+});
+
+test('a plain Stop in a pickup session, then Undo, removes the take and opens the line, in the session and after it', async ({ page }) => {
+  const open = await pickupTake(page);
+  const session = page.getByRole('heading', { name: /^Pickups · \d+ open$/ });
+  const before = (await session.textContent()) ?? '';
+  await stop(page).click();
+  await expect(marked(page)).toBeVisible();
+  await expect(session).not.toHaveText(before);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(undone(page)).toBeVisible();
+  await expect(session).toHaveText(before);
+  // The Booth draws no rail: the count is read where the narrator goes next.
+  await page.keyboard.press('Escape');
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/pickups');
+  await expect.poll(() => openCount(page)).toBe(open);
 });
 
 // qa-breaker B1 (#3529): the passage map's run is written between the stop and the move. With it taking 6 s (longer than a toast lives), "Take saved" with Undo must still be

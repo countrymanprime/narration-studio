@@ -905,7 +905,7 @@ func TestDeleteRangeCutsTheWordsInOneUndoStep(t *testing.T) {
 		sent = command
 		return [][]string{{"RANGE_CUT", command[1], cutItem, "{00000009-0000-4000-8000-000000000009}", "1"}}
 	})
-	for words, message := range map[int]string{1: "Deleted 1 word and their audio in REAPER.", 3: "Deleted 3 words and their audio in REAPER.", 0: "Deleted the words and their audio in REAPER."} {
+	for words, message := range map[int]string{1: "Deleted 1 word and its audio in REAPER.", 3: "Deleted 3 words and their audio in REAPER.", 0: "Deleted the words and their audio in REAPER."} {
 		got, err := cut.DeleteRange(t.Context(), cutRequest(words, dawport.CutGap))
 		want := dawport.OK(message, true).WithUndoSteps(1)
 		if err != nil || !reflect.DeepEqual(got, want) {

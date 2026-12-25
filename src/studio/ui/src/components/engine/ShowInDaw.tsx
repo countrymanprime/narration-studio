@@ -111,7 +111,7 @@ export async function showInDaw(
 
 /**
  * The one source of "Show in {DAW}": the label, why it is off, and the call. `onResult` takes the sentence in place of a toast (Proof's inspector
- * shows it in its own status line). `when` is the caller's way of writing a position (see `showInDaw`).
+ * raises it on its row's one toast topic). `when` is the caller's way of writing a position (see `showInDaw`).
  */
 function useShowInDaw(
   target: ShowInDawTarget,

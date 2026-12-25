@@ -164,7 +164,9 @@ describe('the host start of the take', () => {
     await expect(pressed).resolves.toBe(false);
     expect(view.result.current.starting).toBe(false);
     expect(view.result.current.recording).toBe(false);
-    expect(view.onBlocked).toHaveBeenCalledWith(expect.objectContaining({ reason: expect.stringMatching(/gave up waiting for .* to start recording/) }));
+    // Not a failure the Booth can claim (#4355): it is said with Check again (`recordSlowLink.test.tsx`), never through the block dialog.
+    expect(view.result.current.reason).toMatch(/gave up waiting for .*, so it cannot tell whether the take started/);
+    expect(view.onBlocked).not.toHaveBeenCalled();
     expect(view.stops).not.toHaveBeenCalled();
   });
 

@@ -38,11 +38,13 @@ const OTHER_AWAITS: ReadonlyArray<{ head: string; why: string }> = [
   { head: 'control.toggle(', why: "the Record control's own waits are the limited ones in useRecordControl.ts" },
   { head: 'actionsRef.current.beginTake(', why: "the Booth's beginOnce, whose waits are limited" },
   { head: 'actionsRef.current.chooseVoice(', why: "the Booth's chooseVoice, whose host call is limited ('voiceChoice')" },
+  { head: 'text', why: "the chapter's text read (settleText): nothing is asked of the DAW yet, and a second press, a chapter change or leaving ends the wait" },
   { head: 'waiting', why: "the Booth's settleVoice, a voice choice still out, limited there ('voiceChoice')" },
   { head: 'lookUp(', why: 'the punch-target lookup, limited by LOOKUP_MS in useRoll.ts' },
   { head: 'latest.current.session.stopAndWait(', why: "a session stop in flight: the hook's own wait ends at STOP_WAIT_MS even if the host never says" },
   { head: 'ask(', why: "the narrator's own answer to a question, not a host wait" },
   { head: 'playTakeTone(', why: 'a fixed timer (TAKE_TONE_MS), not a host call' },
+  { head: 'stopUnseenTake(', why: "the stop of a take nobody can see; its recordStop is limited there ('recordStop')" },
   { head: 'stoppedRef.current', why: "the Booth's own bookkeeping callback after a stop, local work" },
   { head: 'dropUnheardTake(', why: "the Booth's stop of a take whose listening failed; its recordStop and undoLast are limited ('recordStop', 'undoLast')" },
 ];
@@ -112,8 +114,12 @@ const seconds = (file: string, name: string): number => {
 
 describe('each limit is above the host call it waits for', () => {
   const MARGIN_MS = 2_000;
-  it('the DAW start of a DAW engine: readAloudRecordStartTimeout plus the live track list wait', () => {
-    const host = seconds('bindings_readaloud_record.go', 'readAloudRecordStartTimeout') + seconds('tracks_live.go', 'tracksLiveTimeout');
+  it('the DAW start of a DAW engine: readAloudVoiceStartTimeout, then the stop behind a start the DAW never confirmed', () => {
+    expect(readFileSync(join(GO, 'bindings_readaloud_record.go'), 'utf8')).toContain(
+      'const readAloudVoiceStartTimeout = tracksLiveTimeout + 3*(bridge.DefaultAnswerTimeout+bridge.LateAnswerWait)',
+    );
+    const command = seconds('internal/bridge/navigation.go', 'DefaultAnswerTimeout') + seconds('internal/bridge/actions.go', 'LateAnswerWait');
+    const host = seconds('tracks_live.go', 'tracksLiveTimeout') + 3 * command + seconds('bindings_readaloud_record.go', 'readAloudRecordStartTimeout');
     expect(PRESS_LIMITS_MS.recordStart).toBeGreaterThanOrEqual(host + MARGIN_MS);
   });
   it("the app's own recorder start: recorderDevicesTimeout", () => {
@@ -138,12 +144,8 @@ describe('each limit is above the host call it waits for', () => {
   it('a roll: rollTimeout', () => {
     expect(PRESS_LIMITS_MS.roll).toBeGreaterThanOrEqual(seconds('bindings_daw_roll.go', 'rollTimeout') + MARGIN_MS);
   });
-  it('an undo: undoLastTimeout, which is writeCommandTimeout through the take request limit', () => {
-    is('bindings_daw_undo_last.go', 'undoLastTimeout', 'splitTakeTimeout');
-    is('bindings_daw_split.go', 'splitTakeTimeout', 'stackTakesTimeout');
-    is('bindings_daw_stack.go', 'stackTakesTimeout', 'deleteRangeTimeout');
-    is('bindings_daw_range.go', 'deleteRangeTimeout', 'takeRequestTimeout');
-    is('bindings_workspace_takes.go', 'takeRequestTimeout', 'writeCommandTimeout');
+  it('an undo: undoLastTimeout, which is writeCommandTimeout', () => {
+    is('bindings_daw_undo_last.go', 'undoLastTimeout', 'writeCommandTimeout');
     expect(PRESS_LIMITS_MS.undoLast).toBeGreaterThanOrEqual(writeCommand() + MARGIN_MS);
   });
   it('the Booth voice choice: laneCommandTimeout (the answer wait, the late wait and two live track list reads)', () => {

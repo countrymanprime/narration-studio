@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { CHAPTER_PICKER_OR_ROW } from '../releaseFocusToPage';
 import type { DawResult } from '../../../api/contracts/daw';
-import type { LeaveGuardStore } from '../../../studio/journal/leaveGuard';
+import { TO_PROJECT_PICKER, type LeaveGuardStore } from '../../../studio/journal/leaveGuard';
 import type { OverlayService } from '../../../overlay/overlayService';
 import { pageNameFor } from '../../layout/railPages';
 import { noAnswerSentence } from '../../../studio/dawNames';
-import { PRESS_LIMITS_MS } from '../record/pressLimits';
-import { CHAPTER_OPEN_ANYWAY, stopRecordingSpec } from './stopRecordingSpec';
+import { PRESS_LIMITS_MS, PRESS_NOTE_TOPIC } from '../record/pressLimits';
+import { CHAPTER_OPEN_ANYWAY, stopRecordingSpec, SWITCH_PROJECT } from './stopRecordingSpec';
 import { within } from '../../../within';
 
 /** The seam the Booth gives the guard: not a `DawClient`, only what leaving needs to know and do. */
@@ -29,6 +29,10 @@ export type BoothLeaveSession = {
   dawRecordingNow?: () => Promise<boolean>;
   /** Resolves when a start that is still out lands or fails, with whether a take is running then. The narrator's yes waits for it, so what it stops is a take. */
   settle?: () => Promise<boolean>;
+  /** Calls off the start that is out, for a leave that cannot wait for it: the take is stopped if the DAW starts it, after the page is gone too. */
+  callOffStart?: () => void;
+  /** The narrator said to stop and leave: what the page holds up about the start goes, so "Stopping the take…" is not behind it. */
+  quiet?: () => void;
   /** Writes what the take left behind (the passage map's run); called once the stop is confirmed and before `go`. Must not reject. */
   flush?: () => Promise<void>;
   /** Called when an attempt to stop and leave ends (the stop confirmed and the run written, just before `go`; or the DAW's end, a refusal, no answer): raises what `stopRecording({ deferTell })` held back and lets a later answer raise at once. */
@@ -78,6 +82,9 @@ type Deps = {
   overlay: Pick<OverlayService, 'confirm' | 'toast' | 'dismissTopic'>;
 };
 
+/** What a move is called in the question: the rail page it goes to, or the switch of project. */
+const destinationName = (next: string): string | undefined => (next === TO_PROJECT_PICKER ? SWITCH_PROJECT : pageNameFor(next));
+
 /**
  * Registers the Booth's leave guard while a take records and returns `leave`, the one way out the Booth's own exits take
  * (Escape, the setup chip, a chapter opened in Script) and, as the verdict's `decide`, the one the app shell uses for the nav, Back and Forward. `leave(next, go)` asks "Stop recording?" once, holds the take until
@@ -110,6 +117,8 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
   // narrator who closed it and pressed another exit would otherwise be ignored with nothing on screen (#3349).
   const waiting = useRef(false);
   const sayStopping = useCallback(() => {
+    sessionRef.current.quiet?.();
+    overlay.dismissTopic(PRESS_NOTE_TOPIC);
     overlay.toast('Stopping the take…', { topic: STOPPING_TOPIC, durationMs: STOPPING_TOAST_MS });
   }, [overlay]);
   const wakeOnEnd = useRef<(() => void) | null>(null);
@@ -167,7 +176,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
   // One at a time: a second caller while it is open is the same question, and does not move.
   const decide = useCallback(
     (next?: string): Promise<boolean> => {
-      const destination = next === undefined ? undefined : pageNameFor(next);
+      const destination = next === undefined ? undefined : destinationName(next);
       const endIsConfirmed = () => confirmedWithin(sessionRef.current.endConfirmed?.());
       const recordingInDaw = async (): Promise<boolean> => {
         try {
@@ -225,6 +234,13 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
             const settleWait = startOut ? LEAVE_WAIT_MS : LEAVE_STOP_WAIT_MS;
             const landed = sessionRef.current.settle ? await within(sessionRef.current.settle(), settleWait) : { value: true };
             if (gone.current) return false;
+            // A start still out past the wait is called off and left to stop itself (#4355): nothing failed, and no stop can be sent yet.
+            if (!landed && startOut && sessionRef.current.startPending) {
+              sessionRef.current.callOffStart?.();
+              answeredFor.current = mine;
+              answered.current = true;
+              return true;
+            }
             if (!landed) sentence = noAnswerSentence(now.daw.name);
             // `landed.value` false is "no take is running now": for a start that was pending that is nothing to stop. For a take that was running when the
             // narrator was asked it is not enough, because a DAW that went quiet reads the same: that case goes on to the stop, which checks the end (below).
@@ -316,7 +332,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
       const now = sessionRef.current;
       if (!now.recording && !asking.current && !now.endUnconfirmed?.()) return 'allow';
       return {
-        ask: stopRecordingSpec(now.daw.name, now.startedByApp ?? true, now.startPending, pageNameFor(next), unconfirmedEnd(now), now.takeKeys),
+        ask: stopRecordingSpec(now.daw.name, now.startedByApp ?? true, now.startPending, destinationName(next), unconfirmedEnd(now), now.takeKeys),
         decide: () => decide(next),
       };
     });

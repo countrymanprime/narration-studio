@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"math"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"desktop/internal/bridge"
@@ -35,15 +37,15 @@ func (f *fakeRangeCutter) DeleteRange(_ context.Context, request dawport.DeleteR
 
 // cutInREAPER is what dawport/reaper's rangeCutter answers a one-word cut: one undo step.
 func cutInREAPER() dawport.Result {
-	return dawport.OK("Deleted 1 word and their audio in REAPER.", true).WithUndoSteps(1)
+	return dawport.OK("Deleted 1 word and its audio in REAPER.", true).WithUndoSteps(1)
 }
 
 // deleteRangeHost is hideTakesHost's coverage-backed launch over coverageProject, with the cut_range role.
-func deleteRangeHost(t *testing.T, kind string, reach *daw.Reachability, role dawport.RangeCutter) *Host {
+func deleteRangeHost(t *testing.T, kind string, reach *daw.Reachability, role dawport.RangeCutter, more ...string) *Host {
 	t.Helper()
 	t.Setenv("APPDATA", t.TempDir())
 	host := newTestHost(t)
-	host.coverageLauncher, host.coverageAligner = fakeAlignedCoverageSidecarWithSkip(), fakeCoverageResults
+	host.coverageLauncher, host.coverageAligner = fakeAlignedCoverageSidecarWithSkip(more...), fakeCoverageResults
 	host.assets = newAssetRegistry(t.TempDir(), nil, whisperWithSmall(t, true), nil, nil)
 	next := host.config
 	next.projectFolder = coverageProject(t)
@@ -68,6 +70,7 @@ func deleteRangeHost(t *testing.T, kind string, reach *daw.Reachability, role da
 	}
 	host.reachability, host.rangeCutter = reach, role
 	host.mu.Unlock()
+	readAsSaved(t, host, "c-0001", nil)
 	return host
 }
 
@@ -127,7 +130,7 @@ func TestDawDeleteRangeAnswersAnEnginesOwnCutRangeReason(t *testing.T) {
 	host := deleteRangeHost(t, "REAPER", liveReachability(), nil)
 	support := dawport.Support{Message: "Turn on backups before cutting audio in Audacity."}
 	role := &fakeRangeCutter{answer: cutInREAPER()}
-	got, err := dawDeleteRangeIn(t.Context(), host.services(), support, role, host.editLog(), "c-0001", 0, 0, "close", 0, 0, false)
+	got, err := dawDeleteRangeIn(t.Context(), host.services(), support, role, host.rangeRead, host.editLog(), "c-0001", 0, 0, "close", 0, 0, false)
 	if err != nil || !reflect.DeepEqual(got, dawport.Refused(support.Message)) || len(role.cut) != 0 {
 		t.Fatalf("got %+v, %v; sent %v", got, err, role.cut)
 	}
@@ -465,5 +468,41 @@ func TestDawTrimRangeContractGoldenIsCurrent(t *testing.T) {
 			}
 			contractfile.Check(t, name, got)
 		})
+	}
+}
+
+// Two items can share a GUID (a track copied in from another project): the gap is cut from the one it is in (#4463).
+func TestDawTrimRangeTakesTheItemTheGapIsInWhenTwoShareAGUID(t *testing.T) {
+	twins := func(secondAt float64) splitLive {
+		return func(context.Context, string) ([]dawport.TrackItem, *dawport.Result, error) {
+			return []dawport.TrackItem{{ItemGUID: "{A}", Position: 0, Length: 10}, {ItemGUID: "{A}", Position: secondAt, Length: 10}}, nil, nil
+		}
+	}
+	trim := func(secondAt, start, end float64) (dawport.Result, []dawport.DeleteRangeRequest) {
+		role := &fakeRangeCutter{answer: trimInREAPER()}
+		got, err := dawTrimRangeIn(t.Context(), "REAPER", dawport.Support{Available: true}, role, twins(secondAt), "c-0001", "{A}", start, end, 12)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got, role.cut
+	}
+	if got, cut := trim(20, 22, 24); !got.OK || len(cut) != 1 || cut[0].Start != 22 || cut[0].End != 24 {
+		t.Errorf("a gap in the second item: %+v, sent %+v", got, cut)
+	}
+	if got, cut := trim(0, 2, 4); got.Refused != fmt.Sprintf(trimSharedSentence, "REAPER") || len(cut) != 0 {
+		t.Errorf("a gap both hold: %+v, sent %+v", got, cut)
+	}
+}
+
+// The chapter title is no manuscript paragraph, so no record of an edit to its words can be kept: the DAW is not asked (#4561).
+func TestDawDeleteRangeSendsNothingForTheChapterTitle(t *testing.T) {
+	role := &fakeRangeCutter{answer: cutInREAPER()}
+	host := deleteRangeHost(t, "REAPER", liveReachability(), role,
+		`COVERAGE_TOKEN|{"i":2,"p":null,"w":0,"text":"One","status":"heading","heard":null,"item":0,"start":2.0,"end":2.5}`)
+	for name, r := range map[string][2]int{"the title alone": {2, 2}, "body words and the title": {0, 2}} {
+		got := decodeDawResult(t)(host.DawDeleteRange("c-0001", r[0], r[1], "close", 0, 0, false))
+		if got.OK || len(role.cut) != 0 || !strings.Contains(got.Refused, "chapter title") {
+			t.Errorf("%s: DawDeleteRange = %+v, sent %v; want a refusal about the title and nothing sent", name, got, role.cut)
+		}
 	}
 }

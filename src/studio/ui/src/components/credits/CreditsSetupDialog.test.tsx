@@ -223,6 +223,18 @@ describe('CreditsSetupDialog', () => {
       await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
     });
 
+    it('two Escapes in one tick raise one question (#4497 BR-G)', async () => {
+      renderDialog();
+      const confirm = vi.spyOn(overlay, 'confirm').mockResolvedValue(false);
+      typeNarrator();
+      act(() => {
+        fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+        fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+      });
+      await waitFor(() => expect(confirm).toHaveBeenCalled());
+      expect(confirm).toHaveBeenCalledTimes(1);
+    });
+
     it('with nothing changed the dialog closes at once, and a typed narrator replaces the "Not set yet" line', async () => {
       const { api, onDone } = renderDialog();
       const dismiss = vi.spyOn(api, 'creditsSetupDismiss');

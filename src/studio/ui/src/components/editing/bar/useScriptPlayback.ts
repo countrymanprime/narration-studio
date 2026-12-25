@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { capitalised } from '../../../studio/dawNames';
-import { within } from '../../../within';
 import { dawNameOf, PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
 import { overlay } from '../../../overlay/overlayService';
 import { retryAction } from '../../primitives/Toast';
@@ -13,6 +12,7 @@ import type { WordClock } from '../follow/wordClock';
 import { useDawTransportSync, type RemotePlayer } from '../follow/useDawTransportSync';
 import { APP, playReadiness, playThrough, quietWhileRecording, type DawRead, type PlaybackProvider } from '../../../playback/providers';
 import { useNewestPlay } from '../../../playback/useNewestPlay';
+import { registerAppAudio } from '../../../playback/appAudio';
 import { HEADING_PARAGRAPH } from '../../../ports/alignment';
 import { usePort } from '../../../ports/usePort';
 import { fadeOutAndPause, STOP_FADE_SECONDS } from './playbackStop';
@@ -57,7 +57,7 @@ export interface ScriptPlaybackOptions {
   playlist: PlaylistSegment[];
   mediaUrl: (sourceFile: string) => string;
   /** Says something to the narrator; `retry`, given when nothing played, plays again. */
-  notify?: (text: string, retry?: () => void) => void;
+  notify?: (text: string, retry?: () => void, failed?: boolean) => void;
   /** The DAW to play through and follow, when there is one: the chapter's items as the alignment holds them, its closing cuts, and what the DAW can
    * do. Null `caps` (not answered yet) places nothing (no word table without them), so the app plays at once and says the DAW has not answered; a read that failed is said and asked again and the app plays; absent `sync` plays in the app. */
   sync?: {
@@ -85,7 +85,15 @@ export interface ScriptPlaybackOptions {
 export function useScriptPlayback({
   playlist,
   mediaUrl,
-  notify = (text, retry) => overlay.toast(text, retry ? { tone: 'error', action: retryAction(retry), topic: PLAY_TOPIC } : undefined),
+  // A play's own result (`failed` given) takes one topic, so "stopped playing" replaces the "Played in the app instead." still up; a passing
+  // remark ("No later word with audio.") takes none, so it never removes a play error and its Retry.
+  notify = (text, retry, failed) =>
+    overlay.toast(
+      text,
+      retry || failed !== undefined
+        ? { topic: PLAY_TOPIC, ...(retry || failed ? { tone: 'error' } : {}), ...(retry ? { action: retryAction(retry) } : {}) }
+        : undefined,
+    ),
   sync,
   sound,
   output,
@@ -127,19 +135,34 @@ export function useScriptPlayback({
 
   /** The app's own audio plays the page's play: an `error` from the audio element ends only such a play. */
   const appPlays = useRef(false);
-  const halt = useCallback(() => {
+  /** Ends the page's play and the app's audio; the DAW is not asked anything. */
+  const quietApp = useCallback(() => {
     appPlays.current = false;
     fading.current?.();
     fading.current = null;
     stopReport.clear();
     halted.current = true;
     asks.current += 1;
-    remoteRef.current?.stop();
     audioRef.current?.pause();
     stopAt.current = null;
     window.clearTimeout(stopTimer.current);
     live.current.dispatch({ type: 'play', t: null });
   }, [stopReport]);
+  const halt = useCallback(() => {
+    remoteRef.current?.stop();
+    quietApp();
+  }, [quietApp]);
+
+  // A recording stops the app's audio alone, as a late recording answer does (below).
+  useEffect(
+    () =>
+      registerAppAudio(() => {
+        if (!appPlays.current) return false;
+        quietApp();
+        return true;
+      }),
+    [quietApp],
+  );
 
   // A voice sample starting takes the audio: two sounds at once would be heard as one muddle (docs/prds/character-voice-samples.prd.md, Playback).
   useEffect(() => onSampleStart(halt), [halt]);
@@ -272,12 +295,22 @@ export function useScriptPlayback({
       // The "is the DAW recording" read is bounded: one that never answers does not hold the app's play back with no sound and no word (the DAW's own play keeps the
       // script's limits, `UNWATCHED_MS`).
       const quiet = now ? quietWhileRecording(() => daw.projectState(), name) : undefined;
-      const keepQuiet = quiet ? async () => (await within(quiet(), PLAY_DEADLINE_MS))?.value ?? null : undefined;
-      void playThrough(providers, t, { stillWanted: wanted, ...(keepQuiet ? { keepQuiet } : {}) }).then(({ by, notice }) => {
+      void playThrough(providers, t, {
+        stillWanted: wanted,
+        ...(quiet ? { keepQuiet: quiet, keepQuietDeadlineMs: PLAY_DEADLINE_MS } : {}),
+        // The app's audio alone is stopped: a stop asked of a DAW that records is refused, and would tell the narrator to stop it by hand.
+        onLateRecording: (why) => {
+          if (!wanted() || !appPlays.current) return;
+          quietApp();
+          say(why, undefined, true);
+        },
+      }).then(({ by, notice }) => {
         if (!wanted()) return;
         // Nothing played and a DAW was asked: the notice says why and offers the play again (no DAW means nothing to ask again).
         // Retry plays the same second to the same end, only while this is still the newest play and the page is still here.
         if (notice && by === null && now !== undefined) say(notice, () => newest.current(asked) && goAgain.current(t, stopsAt, word));
+        // The app played in the DAW's place: the notice takes the play's topic, so a later "stopped playing" replaces it.
+        else if (notice && by !== null) say(notice, undefined, false);
         else if (notice) say(notice);
         if (by !== null) return;
         // Nothing could play, and the DAW was never asked: what it was playing is not left running under the notice.
@@ -286,7 +319,7 @@ export function useScriptPlayback({
         if (live.current.state.playT === t) halt();
       });
     },
-    [cue, covers, start, halt, daw, stopReport, newest],
+    [cue, covers, start, halt, quietApp, daw, stopReport, newest],
   );
 
   goAgain.current = (t, stopsAt, word) => {

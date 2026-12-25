@@ -1,5 +1,5 @@
 import { plural } from '../../../plural';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useSharedSave, useUnsavedDraft } from '../../../studio/drafts/unsavedDrafts';
 import { MAX_REVIEW_NOTE_LENGTH, type FindingThreadAuthor, type FindingThreadChange, type FindingThreadMessage } from '../../../api/contracts/findings';
 import { describeApiError } from '../../../api/errorMessage';
@@ -13,6 +13,8 @@ import { IconButton } from '../../primitives/IconButton';
 import { SectionLabel } from '../../primitives/SectionLabel';
 import { ToggleGroup } from '../../primitives/ToggleGroup';
 import { formatDecidedAt } from '../findingFormat';
+import { useRowRemoval } from '../../../hooks/useRowRemoval';
+import { focusIsLost } from '../../../hooks/focusIsLost';
 
 /** The one host call the thread makes. */
 export type FindingThreadApi = Pick<NarrationApi, 'findingsThread'>;
@@ -27,11 +29,13 @@ function Message({
   disabled,
   onEdit,
   onDelete,
+  onRemoval,
 }: {
   message: FindingThreadMessage;
   disabled: boolean;
   onEdit: (text: string) => Promise<boolean>;
   onDelete: () => void;
+  onRemoval: ReturnType<typeof useRowRemoval>['remove'];
 }) {
   const [draft, setDraft] = useState<string>();
   const saveEdit = useSharedSave(async () => {
@@ -53,6 +57,14 @@ function Message({
     save: draft !== undefined && draft.trim() === '' ? undefined : saveEdit,
     discard: () => setDraft(undefined),
   });
+  // Save and Discard go with the editor: focus returns to the message's Edit button, so the page's single keys do not take the next press (#4493).
+  const box = useRef<HTMLDivElement>(null);
+  const wasEditing = useRef(false);
+  useLayoutEffect(() => {
+    const editing = draft !== undefined;
+    if (wasEditing.current && !editing && focusIsLost()) box.current?.querySelector<HTMLElement>('[data-note-edit]')?.focus();
+    wasEditing.current = editing;
+  }, [draft]);
   if (draft !== undefined)
     return (
       <div className="flex flex-col gap-1.5">
@@ -72,6 +84,7 @@ function Message({
   return (
     // A header line (who, when, edit and delete) over the message at the card's full width (alignment audit XPF-5).
     <div
+      ref={box}
       data-message={message.id}
       className={`flex flex-col gap-1 rounded-[var(--radius-card)] border px-2.5 py-1.5 text-sm ${message.who === 'proofer' ? 'border-transparent bg-[var(--info-soft)]' : 'border-[var(--border)] bg-[var(--surface)]'}`}
     >
@@ -81,8 +94,8 @@ function Message({
           {when(message.at)}
           {message.edited_at ? ' · edited' : ''}
         </span>
-        <IconButton action="edit" label="Edit this note" size="sm" disabled={disabled} onClick={() => setDraft(message.text)} />
-        <IconButton action="delete" label="Delete note" size="sm" disabled={disabled} onClick={onDelete} />
+        <IconButton action="edit" label="Edit this note" size="sm" disabled={disabled} data-note-edit onClick={() => setDraft(message.text)} />
+        <IconButton action="delete" label="Delete note" size="sm" disabled={disabled} data-row-remove onClick={(event) => onRemoval(event, onDelete)} />
       </div>
       <p className="[overflow-wrap:anywhere] whitespace-pre-wrap">{message.text}</p>
     </div>
@@ -103,6 +116,7 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
   const [who, setWho] = useState<FindingThreadAuthor>('proofer');
   const [reply, setReply] = useState('');
   const [failure, setFailure] = useState<string>();
+  const removal = useRowRemoval<HTMLElement>();
   const thread = finding.review.thread ?? [];
 
   const send = async (change: FindingThreadChange): Promise<boolean> => {
@@ -123,7 +137,20 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
     return saved;
   };
   const saveReply = useSharedSave(saveReplyNow);
-  const add = () => action.run('add', saveReply);
+  // Add note switches itself off once the box is empty, which drops focus to the page, where the next letter would decide the finding: it
+  // goes back to the box for a second note. A failed save keeps the text and the button, and focus stays on it (#4493).
+  const movedToBox = useRef(false);
+  const add = async (button: Element) => {
+    if (!(await action.run('add', saveReply))) return;
+    if (!focusIsLost() && document.activeElement !== button) return;
+    movedToBox.current = true;
+    removal.ref.current?.querySelector<HTMLElement>('[data-row-add] textarea')?.focus();
+  };
+  // An Enter still held from the press on Add note must not type blank lines into the box it moved to.
+  const dropHeldEnter = (event: KeyboardEvent) => {
+    if (!event.repeat) movedToBox.current = false;
+    else if (movedToBox.current && event.key === 'Enter') event.preventDefault();
+  };
   // A note typed and not yet added is held text: leaving the page asks first (#3400).
   useUnsavedDraft('finding-note-reply', {
     dirty: reply.trim() !== '',
@@ -166,7 +193,7 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
     });
 
   return (
-    <section aria-label="Notes on this finding" className="flex flex-col gap-2">
+    <section ref={removal.ref} aria-label="Notes on this finding" className="flex flex-col gap-2">
       <SectionLabel>Notes on this finding</SectionLabel>
       {thread.length ? (
         <div className="flex flex-col gap-1.5">
@@ -177,6 +204,7 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
               disabled={action.isPending(`delete-${message.id}`)}
               onEdit={(text) => send({ op: 'edit', messageId: message.id, text })}
               onDelete={() => void remove(message)}
+              onRemoval={removal.remove}
             />
           ))}
         </div>
@@ -196,7 +224,7 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
       {/* Add note sits on the box's bottom line, next to where the typing ends (alignment audit XPF-6). The textarea is inline, so it
           sits on a text baseline with a descender's gap under it: `align-bottom` closes that gap. */}
       <div className="flex items-end gap-2">
-        <div className="min-w-0 flex-1 [&_textarea]:align-bottom">
+        <div data-row-add onKeyDown={dropHeldEnter} className="min-w-0 flex-1 [&_textarea]:align-bottom">
           <Field
             label="Add a note"
             labelHidden
@@ -207,7 +235,13 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
             onChange={(value) => setReply([...value].slice(0, MAX_REVIEW_NOTE_LENGTH).join(''))}
           />
         </div>
-        <Button variant="secondary" size="sm" disabled={reply.trim() === ''} pending={action.isPending('add')} onClick={() => void add()}>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={reply.trim() === ''}
+          pending={action.isPending('add')}
+          onClick={(event) => void add(event.currentTarget)}
+        >
           Add note
         </Button>
       </div>

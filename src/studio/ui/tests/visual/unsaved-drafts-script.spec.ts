@@ -100,7 +100,8 @@ test('a reply typed under a note asks before the nav leaves, and Discard & conti
   await page.keyboard.press('Alt+ArrowLeft');
   await unsaved(page, 'Unsaved changes').getByRole('button', { name: 'Discard & continue' }).click();
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
-  expect(await page.evaluate(() => window.location.pathname)).not.toBe('/script');
+  // The Script page has a level-1 heading too, so the address is what says the Back went through (#4504).
+  await expect.poll(() => page.evaluate(() => window.location.pathname)).not.toBe('/script');
 });
 
 // Deleting a note takes the reply typed under it along (Undo brings the note back, not the text), so it asks first (#3400).

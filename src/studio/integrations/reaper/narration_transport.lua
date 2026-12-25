@@ -443,7 +443,7 @@ end
 
 -- The stretch play_range is playing, or nil (kept in the module's state, which the registered handlers share): any other play, a stop or a newer
 -- stretch replaces it, and REAPER stopped by the narrator drops it.
-local function play_from(session_dir, state, run_id, text, track_text)
+local function play_from(session_dir, state, run_id, text, track_text, release_loop)
   state.range = nil
   local seconds = seconds_from(text)
   if not seconds then
@@ -468,6 +468,9 @@ local function play_from(session_dir, state, run_id, text, track_text)
   else
     release_isolation(state)
   end
+  if release_loop then
+    release_loop()
+  end
   local play_state = reaper.GetPlayState()
   -- The app moves the cursor here: the stop guard must not put it back.
   core.cursor_moved()
@@ -484,13 +487,16 @@ local function play_from(session_dir, state, run_id, text, track_text)
   event(session_dir, 'TRANSPORT_PLAYING', run_id, string.format('%.6f', seconds))
 end
 
-local function stop_play(session_dir, state, run_id)
+local function stop_play(session_dir, state, run_id, release_loop)
   state.range = nil
   if recording() then
     event(session_dir, 'ERROR', run_id, RECORDING)
     return
   end
   release_isolation(state)
+  if release_loop then
+    release_loop()
+  end
   if reaper.GetPlayState() > 0 then
     reaper.OnStopButton()
   end
@@ -509,7 +515,7 @@ local RANGE_CURSOR_EPSILON = 0.01
 
 -- Plays the project from `start` and stops it at `end`, both project seconds: the DAW's own transport, so its sound is the project's with the
 -- narrator's FX chain. The stop is range_tick's, one tick after the play head passes the end, so it does not wait on the app.
-local function play_range(session_dir, state, run_id, start_text, end_text, track_text)
+local function play_range(session_dir, state, run_id, start_text, end_text, track_text, release_loop)
   local start, stop = seconds_from(start_text), seconds_from(end_text)
   if not start or not stop or stop <= start or stop - start > MAX_RANGE_SECONDS then
     event(session_dir, 'ERROR', run_id, 'The stretch to play is not a usable pair of times.')
@@ -531,6 +537,9 @@ local function play_range(session_dir, state, run_id, start_text, end_text, trac
     end
   else
     release_isolation(state)
+  end
+  if release_loop then
+    release_loop()
   end
   local play_state = reaper.GetPlayState()
   -- The app moves the cursor here: the stop guard must not put it back.
@@ -808,7 +817,7 @@ local function folder_end(folder, skip)
   return last
 end
 
-local function record_start(session_dir, state, run_id, guid_text, start_rule, folder_text, skip_text)
+local function record_start(session_dir, state, run_id, guid_text, start_rule, folder_text, skip_text, release_loop)
   if start_rule ~= '' and start_rule ~= 'end' and start_rule ~= 'chapter_end' then
     event(session_dir, 'ERROR', run_id, 'Unknown start rule: ' .. start_rule .. '.')
     return
@@ -861,6 +870,10 @@ local function record_start(session_dir, state, run_id, guid_text, start_rule, f
       event(session_dir, 'ERROR', run_id, 'The armed track is not inside the chapter folder.')
       return
     end
+  end
+  -- A kept finding loop would loop the take over the note's window.
+  if release_loop then
+    release_loop()
   end
   if start_rule == 'end' or start_rule == 'chapter_end' then
     -- Only now that every check passed. Like punch_to: scroll the view, do not seek playback, open no undo block. A cursor
@@ -999,7 +1012,7 @@ return function(registry)
     arm_only(ctx.session_dir, state, args[1] or '', args[2] or '', true, mode == 'monitor' and registry.monitor_lane or nil)
   end)
   registry.register('record_start', function(ctx, args)
-    record_start(ctx.session_dir, state, args[1] or '', args[2] or '', args[3] or '', args[4] or '', args[5] or '')
+    record_start(ctx.session_dir, state, args[1] or '', args[2] or '', args[3] or '', args[4] or '', args[5] or '', registry.navigation_release_loop)
   end)
   registry.register('record_stop', function(ctx, args)
     record_stop(ctx.session_dir, state, args[1] or '')
@@ -1015,13 +1028,13 @@ return function(registry)
     set_cursor(ctx.session_dir, args[1] or '', args[2] or '')
   end)
   registry.register('play_from', function(ctx, args)
-    play_from(ctx.session_dir, state, args[1] or '', args[2] or '', args[3] or '')
+    play_from(ctx.session_dir, state, args[1] or '', args[2] or '', args[3] or '', registry.navigation_release_loop)
   end)
   registry.register('play_range', function(ctx, args)
-    play_range(ctx.session_dir, state, args[1] or '', args[2] or '', args[3] or '', args[4] or '')
+    play_range(ctx.session_dir, state, args[1] or '', args[2] or '', args[3] or '', args[4] or '', registry.navigation_release_loop)
   end)
   registry.register('stop_play', function(ctx, args)
-    stop_play(ctx.session_dir, state, args[1] or '')
+    stop_play(ctx.session_dir, state, args[1] or '', registry.navigation_release_loop)
   end)
   registry.register('watch_transport', function(ctx, args)
     watch_transport(ctx.session_dir, state, args[1] or '', args[2] or '')
@@ -1057,6 +1070,18 @@ return function(registry)
   end
   -- The undo points the last recording this bridge started left, or nil: what narration_undo.lua's record_take may undo.
   -- forget is called once they are undone, so a second undo never reaches an older recording of the narrator's.
+  -- A pickup marker renamed while the take was still the last action leaves a point on top of it (#4450). `before` is the change
+  -- count and top label from before the rename; `open` counts, per marker, the marks over the take not yet taken back.
+  registry.transport_marked_over_take = function(before, marker, delta)
+    local last = state.last_take
+    if last and last.count == before.count and before.label == (last.top or last.label) then
+      last.count, last.top = reaper.GetProjectStateChangeCount(0), reaper.Undo_CanUndo2(0)
+      last.over = (last.over or 0) + 1
+      last.open = last.open or {}
+      local open = (last.open[marker] or 0) + delta
+      last.open[marker] = open ~= 0 and open or nil
+    end
+  end
   registry.transport_last_take = function()
     return state.last_take
   end

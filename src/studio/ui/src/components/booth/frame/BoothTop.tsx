@@ -1,3 +1,4 @@
+import { isolatedIfRtl } from '../../../visibleText';
 import { HeaderChip } from '../../primitives/HeaderChip';
 import type { ReactNode } from 'react';
 import type { Keymap } from '../../../input/keymap';
@@ -74,17 +75,19 @@ const REC_COLORS = { fill: 'var(--rec-fill)', text: 'var(--rec-text)', line: 'va
 
 /**
  * The Booth's top bar (the mock's `BoothTop`): the chapter bar and the progress line, the resume offer and the recording-setup
- * chip as slots (SN-O51, SN-O23), the REC pill only while a take runs, the text popover and the side-panel toggle. There is no Ready chip and
+ * chip as slots (SN-O51, SN-O23), the REC pill only while the recorder records, the text popover and the side-panel toggle. There is no Ready chip and
  * no exit button: Esc Exit is a reminder in the footer. It wraps, so a narrow window puts the progress and the chips on a second row
  * instead of over the chapter picker; the status chips and the two tools are one right-aligned group that wraps as a whole. Its chips
  * are one family, the 22 px pill of `HeaderChip`.
  */
 export function BoothTop({
+  project,
   chapter,
   progress,
   resume,
   setup,
   recording,
+  stopping = false,
   paused = false,
   startedIn,
   coldRead = false,
@@ -94,12 +97,16 @@ export function BoothTop({
   pickupsOpen,
   text,
 }: {
+  /** The open book's name; absent or empty draws nothing. */
+  project?: string;
   chapter?: ReactNode;
   /** The progress chips' texts, in order; none draws nothing. */
   progress: readonly string[];
   resume?: ReactNode;
   setup?: ReactNode;
   recording: boolean;
+  /** A stop is out, or the DAW records a called-off take the Booth is stopping: the pill shows and says so. */
+  stopping?: boolean;
   paused?: boolean;
   /** The take was started in the DAW (this name, as `recorderName` words it): the pill says so, since nothing else shows whose take it is until a key is pressed. */
   startedIn?: string;
@@ -134,10 +141,27 @@ export function BoothTop({
         ))}
       </span>
       {resume}
+      {project ? (
+        // After the chapter controls, so none of them moves when REC takes room. It takes what the row has left, up to its own width: whole where
+        // there is room, so two books of a series read apart, and cut short rather than pushing the bar onto a second row. In a short window it gives way to the
+        // side panel, as the progress line does.
+        <span className={`max-w-max min-w-0 flex-[1_1_0] ${GIVES_WAY_IN_A_SHORT_WINDOW}`} title={project}>
+          <span className="block truncate text-sm text-[var(--text-muted)]">
+            <span className="sr-only">Project: </span>
+            {isolatedIfRtl(project)}
+          </span>
+        </span>
+      ) : null}
       {/* The bar's tools are one group kept at the right edge: when the bar wraps they move to the next row together, never under Previous. */}
       <div data-booth-tools="" className="ml-auto flex flex-none items-center gap-2.5 whitespace-nowrap">
-        {recording ? <Badge shape="pill" label={['REC', startedIn, paused ? 'reading paused' : null].filter(Boolean).join(' · ')} colors={REC_COLORS} /> : null}
-        {coldRead && !recording ? <Badge shape="pill" label="Mic on · cold read" colors={COLD_COLORS} look="outline" /> : null}
+        {recording || stopping ? (
+          <Badge
+            shape="pill"
+            label={(stopping ? ['REC', 'stopping'] : ['REC', startedIn, paused ? 'reading paused' : null]).filter(Boolean).join(' · ')}
+            colors={REC_COLORS}
+          />
+        ) : null}
+        {coldRead && !recording && !stopping ? <Badge shape="pill" label="Mic on · cold read" colors={COLD_COLORS} look="outline" /> : null}
         {setup}
         {text ? <TextPopover {...text} /> : null}
         <IconButton

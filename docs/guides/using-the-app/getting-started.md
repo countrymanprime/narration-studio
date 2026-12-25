@@ -139,7 +139,7 @@ with an **Open** button. When it covers a project you have open, **Back** return
 ### When REAPER already has a project open
 
 When REAPER is running with a project that is linked to one of your recent projects, a bar above the list says so and
-that project's row is marked "Open in REAPER now"; its **Open** opens it. If that project is not in the list, the bar
+that project's row is marked "Open in REAPER now"; its **Open** opens it. With a project open, its own row is marked "Open here now" ("Open here and in REAPER now" when both are true), and its **Open** takes you back to it. If that project is not in the list, the bar
 offers **Open** itself. The app can tell only while it has a connection to REAPER, so the bar appears when you open the
 picker from **Switch project** with REAPER open on a different project, not when you start the app on its own.
 

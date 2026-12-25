@@ -327,6 +327,7 @@ export function createMockApi(
     project: WIRE_TRACKS_PROJECT,
     mappings: () => s.chapterTrackMappings,
     reaper: initial.reaper,
+    recording: dawControl.recording,
   };
   const workspace = createWorkspaceMock(workspaceDeps);
   // `?mockChapterRead=fails`: the read of one chapter's check state (Editing's chapter, Proof's chapter view) fails.
@@ -429,6 +430,7 @@ export function createMockApi(
   const { saveFinding, saveFileFindings, acceptedFindings, ...findings } = createFindingsMock(initial.findings ?? WIRE_FINDINGS, {
     rerunAfterFirstList: initial.findingsRerun,
     reaper: initial.reaper,
+    recording: dawControl.recording,
     // Only the default seed demonstrates the overlay; a caller supplying its own findings (most tests) opts out, as
     // it already does for WIRE_FINDINGS itself.
     ...(initial.findings ? {} : { lazySeed: workspaceOverlayFinding }),

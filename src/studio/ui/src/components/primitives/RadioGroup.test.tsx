@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { fireEvent, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -211,5 +211,56 @@ describe('RadioGroup', () => {
   it('draws every radio with the 24 px hit area', () => {
     render(<RadioGroup label="What is it?" value="reference" onChange={() => undefined} options={OPTIONS} />);
     for (const radio of screen.getAllByRole('radio')) expect(radio.className).toContain('after:min-h-6');
+  });
+});
+
+describe('RadioGroup, a reason that arrives', () => {
+  it('keeps the label that was on screen, so a press on it is not lost from the page', () => {
+    const group = (reason?: string) => (
+      <RadioGroup
+        label="Mode"
+        value="a"
+        onChange={() => undefined}
+        options={[{ value: 'a', label: 'Alpha', disabled: Boolean(reason), reason: reason ?? '' }]}
+      />
+    );
+    const { rerender } = render(group());
+    const label = screen.getByText('Alpha');
+    rerender(group('After this take.'));
+    expect(screen.getByText('Alpha')).toBe(label);
+    rerender(group());
+    expect(screen.getByText('Alpha')).toBe(label);
+  });
+});
+
+// #4197: a radio presses on Space's keyup, held keys or not.
+describe('RadioGroup and a chord', () => {
+  it.each(['ctrlKey', 'altKey', 'metaKey'])('keeps the choice when Space is pressed with %s', (held) => {
+    const onChange = vi.fn();
+    render(<RadioGroup label="What is it?" value="reference" onChange={onChange} options={OPTIONS} />);
+    const other = screen.getAllByRole('radio')[1]!;
+    other.focus();
+    onChange.mockClear();
+    fireEvent.keyDown(other, { key: ' ', [held]: true });
+    fireEvent.keyUp(other, { key: ' ', [held]: true });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+// The modifier may come up before Space does.
+describe('RadioGroup and a chord let go early', () => {
+  it('keeps the choice when Ctrl is up before Space', () => {
+    const onChange = vi.fn();
+    render(<RadioGroup label="What is it?" value="reference" onChange={onChange} options={OPTIONS} />);
+    const other = screen.getAllByRole('radio')[1]!;
+    other.focus();
+    onChange.mockClear();
+    fireEvent.keyDown(other, { key: ' ', ctrlKey: true });
+    fireEvent.keyUp(other, { key: ' ' });
+    expect(onChange).not.toHaveBeenCalled();
+    // The next plain Space is a press.
+    fireEvent.keyDown(other, { key: ' ' });
+    fireEvent.keyUp(other, { key: ' ' });
+    expect(onChange).toHaveBeenCalled();
   });
 });

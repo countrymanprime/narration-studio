@@ -1,6 +1,9 @@
 import { isolatedIfRtl } from '../../../visibleText';
-import { HELD_TOPIC } from '../record/useRecordControl';
-import { COLD_READ_NO_VOICE_REASON } from '../../../input/hints';
+import { HELD_TOPIC, START_GUARD_MS } from '../record/useRecordControl';
+import { NO_TAKE_UNCONFIRMED_VOICE, VOICE_KEY_START_OUT } from '../toastSentences';
+import { PRESS_NOTE_TOPIC } from '../record/pressLimits';
+import { calledOffOut, sayCalledOffAgain } from '../record/calledOffStart';
+import { COLD_READ_NO_VOICE_REASON, NARRATOR_OFF_REASON } from '../../../input/hints';
 import { claimFocusForPage, releaseFocusToPage } from '../releaseFocusToPage';
 import { retryAction, type ToastAction } from '../../primitives/Toast';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -13,10 +16,17 @@ import { useVoiceSetup } from '../../engine/voiceLayout';
 import { assignmentOf, folderChildren, folderVoices, type Voice } from '../../engine/voices';
 import { AbandonedRead, untilAbandoned } from '../../engine/useLiveTracks';
 import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
-import { withAddedVoices, type WhoCharacter } from './whoIsIn';
+import { voiceName, withAddedVoices, type WhoCharacter } from './whoIsIn';
+import { addMissingTracks } from './addMissingTracks';
+import { shortName } from '../../../studio/drafts/draftSentence';
 import type { BoothVoiceTrack } from '../../../api/contracts/voiceTracks';
 import { chapterLink } from '../../chapterTracks/chapterLink';
 import { isCharacter } from '../../../storyBibleTypes.selectors';
+
+/** A name in that message, cut so the two sentences stay within a toast's two lines. */
+const cut = (name: string) => shortName(name, 18);
+/** The topic of that message: the whole of it, when a take ends, takes the place of its first sentence at once rather than queue behind it. */
+const VOICE_GONE_TOPIC = 'booth-voice-gone';
 
 /** The id of the Booth's voice button. */
 export const VOICE_CONTROL_ID = 'bvoice';
@@ -35,6 +45,8 @@ export type BoothVoices = {
   voices: Voice[];
   /** What the chapter's link points at, which says why no voice is listed. */
   linkKind: ChapterLinkKind;
+  /** The folder's Narrator track is marked as not a voice, so no voice is the Narrator (#3581). */
+  narratorOff: boolean;
   /** The voice the next take, or the take running now, records on. */
   current?: Voice;
   /** A choice the host is answering: the control shows it as busy, and a press meanwhile is sent once it answers (the last one wins). */
@@ -62,8 +74,12 @@ export type BoothVoices = {
   arm: { state: 'armed' | 'not_armed' | 'several' | 'unknown'; count?: number };
   /** The voice the host records on: `current` without a choice still out. What acts on the DAW reads this, so a refused choice is never a change of voice. */
   confirmed?: Voice;
-  /** A voice key is to start a take once the host answers: Record reads busy meanwhile, so the take is not a surprise. */
+  /** A voice key is to start a take once the host answers: Record reads busy meanwhile. */
   takeQueued: boolean;
+  /** The take key while a key's take is owed (#4355): it is called off (`dropped`), or left alone for a double tap (`ignored`). `none` when none is owed. */
+  dropOwedTake: () => 'none' | 'ignored' | 'dropped';
+  /** Ends every press waiting on `whenChosen` without a take: the narrator called it off. */
+  dropWaiting: () => void;
   /** Reads the tracks, links and characters again (the voice list opening, a take stopping). */
   reload: () => void;
   /** Null when no choice is out. Otherwise it resolves once the host has answered every choice, true when the voice shown is the one it took: what a
@@ -87,6 +103,8 @@ export function useBoothVoices({
   onNoTrack,
   asking = false,
   heldInDaw,
+  startOut,
+  punchStarting,
 }: {
   chapterId: string;
   recording: boolean;
@@ -97,12 +115,16 @@ export function useBoothVoices({
   stopTake?: () => Promise<boolean>;
   /** A take the DAW started runs (adopted): the bridge switches the voice of a take it started only, so no voice is chosen meanwhile and this sentence says where to do it. */
   heldInDaw?: string;
+  /** True while a punch is starting on the passage's own voice: no voice is chosen until it has started. */
+  punchStarting?: () => boolean;
   /** Starts a take on the voice a key chose, once the host has accepted it: a voice key pressed with no take running records at once. */
   startTake?: () => Promise<unknown>;
   /** A key with no track behind it, pressed or answered once no take runs: the page asks who is in it. */
   onNoTrack?: (key: number) => void;
   /** The page's "Who is in Num N?" is open: a voice key does nothing until it closes. */
   asking?: boolean;
+  /** Whether a take is being started and not yet answered: a voice key then changes nothing and says so (#4355). Read at the press. */
+  startOut?: () => boolean;
 }): BoothVoices {
   const teleprompter = usePort('teleprompter');
   const storyBible = usePort('storyBible');
@@ -306,11 +328,52 @@ export function useBoothVoices({
     const children = folderChildren(tracks, link).filter((child) => !linkedTracks.includes(child.guid.toLowerCase()));
     return children.length > 0 && children.every((child) => setup.notVoiceGuids.includes(child.guid.toLowerCase())) ? 'marked' : 'empty';
   }, [link, tracks, trackState.reading, answered, chapterId, setup.notVoiceGuids, linkedTracks]);
+  const narratorOff =
+    !!link &&
+    !voices.some((voice) => voice.narrator) &&
+    folderChildren(tracks, link).some((child) => child.name.trim().toLowerCase() === 'narrator' && setup.notVoiceGuids.includes(child.guid.toLowerCase()));
   // Until the host's answer for this chapter arrives, the voice it records on with no choice made: the Narrator, else the first.
   const fromHost = hostVoice.chapterId === chapterId ? voices.find((voice) => voice.guid.toLowerCase() === hostVoice.guid.toLowerCase()) : undefined;
   const confirmed = fromHost ?? voices.find((voice) => voice.narrator) ?? voices[0];
   const asked = pressed?.chapterId === chapterId ? voices.find((voice) => voice.guid === pressed.guid) : undefined;
   const current = asked ?? confirmed;
+
+  // The voice the control showed was deleted in the DAW, so the Booth is on another one and says so (#3954). The one proof is a track that
+  // was in the DAW's live list and is not in a later one: a voice added and not yet read back, the saved file standing in for a DAW that does
+  // not answer, or a voice setup not loaded yet drop a voice from the list for a moment without it having gone.
+  // shortcut: only a deletion seen while the Booth is open is said; one made while another page shows would need the host to report it.
+  const inDaw = trackState.live.source === 'live' ? trackState.live.project?.tracks : undefined;
+  const shown = useRef<{ chapterId: string; link: string; guid: string; name: string; inDaw: boolean }>(undefined);
+  // A voice that went during a take: the whole message, with where the Booth is now, is said when the take ends.
+  const owed = useRef<{ chapterId: string; guid: string; gone: string }>(undefined);
+  useEffect(() => {
+    if (owed.current && !recording && current) {
+      // A deletion undone during the take leaves nothing to say.
+      const { guid } = owed.current;
+      if (owed.current.chapterId === chapterId && !voices.some((voice) => voice.guid === guid))
+        notify(`${owed.current.gone} The Booth is on “${isolatedIfRtl(cut(voiceName(current)))}” now.`, 'error', undefined, VOICE_GONE_TOPIC);
+      owed.current = undefined;
+    }
+    // Another chapter or another link is the narrator's own change.
+    const last = shown.current?.chapterId === chapterId && shown.current.link === link ? shown.current : undefined;
+    const has = (guid: string) => !!inDaw?.some((track) => track.guid.toLowerCase() === guid.toLowerCase());
+    const unlisted = last?.inDaw && !voices.some((voice) => voice.guid === last.guid);
+    // Not listed and the DAW has not answered: keep it, so a deletion proved by the next live read is still said.
+    if (unlisted && !inDaw) return;
+    if (!current) {
+      // The last voice went: the control already says there is none, so only the one that went is named.
+      if (unlisted && !has(last.guid)) {
+        notify(`“${isolatedIfRtl(cut(last.name))}” is no longer a voice of this chapter.`, 'error');
+        shown.current = undefined;
+      }
+      return;
+    }
+    shown.current = { chapterId, link, guid: current.guid, name: voiceName(current), inDaw: has(current.guid) || (last?.guid === current.guid && last.inDaw) };
+    if (!unlisted || has(last.guid)) return;
+    const gone = `“${isolatedIfRtl(cut(last.name))}” is no longer a voice of this chapter.`;
+    if (recording) owed.current = { chapterId, guid: last.guid, gone };
+    notify(recording ? gone : `${gone} The Booth is on “${isolatedIfRtl(cut(shown.current.name))}” now.`, 'error', undefined, VOICE_GONE_TOPIC);
+  }, [chapterId, link, current, voices, inDaw, recording, notify]);
 
   // The voice the host is answering for, and the one pressed since: a press while the host answers is not dropped but sent next, and
   // only the last of several such presses is (a narrator who presses Num 1 then Num 2 means Num 2).
@@ -320,6 +383,22 @@ export function useBoothVoices({
   coldNow.current = coldRead;
   const heldNow = useRef(heldInDaw);
   heldNow.current = heldInDaw;
+  const startOutNow = useRef(startOut);
+  startOutNow.current = startOut;
+  // The one refusal of a voice while a take is starting; once it records, a voice switches the recording as usual. A punch on its passage's voice
+  // holds every way of choosing, since each would move the punch to another track (#4380); any other start refuses a key (#4355).
+  const refusedForStart = useCallback(
+    (byKey: boolean) => {
+      if (recordingNow.current) return false;
+      // A press still waiting for a voice has sent nothing: a key then only chooses the voice it will record on (#3657).
+      if (!punchStarting?.() && !(byKey && waiting.current.length === 0 && startOutNow.current?.())) return false;
+      // A called-off start keeps its own message: nothing else takes its place while it is out.
+      if (calledOffOut()) sayCalledOffAgain();
+      else notify(VOICE_KEY_START_OUT, 'info', undefined, PRESS_NOTE_TOPIC);
+      return true;
+    },
+    [punchStarting, notify],
+  );
   const haveVoices = useRef(false);
   haveVoices.current = voices.length > 0;
   // What `createMissing` puts back, read when it runs and not when its caller rendered.
@@ -329,6 +408,7 @@ export function useBoothVoices({
   hasNarrator.current = voices.some((voice) => voice.narrator);
   // Set by a voice key pressed with no take running; the answer to the choice starts the take (see `send`).
   const recordOnChoice = useRef(false);
+  const owedAt = useRef(0);
   // The chapter the voices are of now, '' once the page is left: a choice answered after that starts nothing (a queued voice is still sent).
   const chapterNow = useRef(chapterId);
   useEffect(() => {
@@ -347,12 +427,15 @@ export function useBoothVoices({
       sending.current = voice;
       localChanges.current += 1;
       let accepted = false;
+      // The DAW never confirmed the choice (#4355): the take the key asked for is not started however late the answer is.
+      let unconfirmed = false;
       setChoosing(true);
       setEpoch((n) => n + 1);
       voiceTracks
         .boothVoiceSet(chapterId, voice.guid)
         .then((answer) => {
           accepted = answer.outcome !== 'refused';
+          unconfirmed = answer.reason === 'timeout';
           armUnconfirmed.current = answer.outcome === 'selected' && !answer.armed;
           if (answer.outcome === 'refused') {
             notify(answer.message ?? 'The voice was not changed.', 'error');
@@ -380,13 +463,17 @@ export function useBoothVoices({
           setChoosing(false);
           setPressed(null);
           setEpoch((n) => n + 1);
-          for (const done of waiting.current.splice(0)) done(accepted);
+          // A voice the DAW never confirmed starts no take, a waiting press's included (#4355); it is said once.
+          if (unconfirmed && accepted && waiting.current.length > 0) notify(NO_TAKE_UNCONFIRMED_VOICE, 'error');
+          for (const done of waiting.current.splice(0)) done(accepted && !unconfirmed);
           // A key pressed with no take running: the take starts on the voice the host now records on, unless a take began meanwhile.
           const start = recordOnChoice.current;
           recordOnChoice.current = false;
           setTakeQueued(false);
-          // Nor in Cold read mode, chosen since the key: a start pressed then would stop the cold read.
-          if (start && accepted && here && !coldNow.current && !recordingNow.current) void startTake?.();
+          // Nor once the page is left or another chapter is drawn (nobody there asked for this take), or in Cold read mode, chosen since the key.
+          if (!start || !accepted || !here || coldNow.current || recordingNow.current || startOutNow.current?.()) return;
+          if (unconfirmed) notify(NO_TAKE_UNCONFIRMED_VOICE, 'error');
+          else void startTake?.();
         });
     },
     [voiceTracks, chapterId, notify, refreshAll, startTake],
@@ -396,10 +483,12 @@ export function useBoothVoices({
     (voice: Voice, fromKey = false) => {
       if (coldNow.current) return notify(coldReadNoVoice(haveVoices.current), 'info');
       if (heldNow.current) return notify(heldNow.current, 'info', undefined, HELD_TOPIC);
+      if (refusedForStart(fromKey)) return;
       // Only a key records at once, and only when no take runs (a take that runs is switched live); a pick from the list leaves Record to the narrator.
       // A Record press already waiting is the one that records, and it may give up: a key meanwhile only chooses.
       if (fromKey && !recordingNow.current && waiting.current.length === 0) {
         recordOnChoice.current = true;
+        owedAt.current = Date.now();
         setTakeQueued(true);
       }
       // A voice chosen is the voice recorded: the stand-in for a character with no track ends.
@@ -408,7 +497,7 @@ export function useBoothVoices({
       if (sending.current) queued.current = voice;
       else send(voice);
     },
-    [send, notify, chapterId],
+    [send, notify, chapterId, refusedForStart],
   );
 
   // The key a stop is being answered for, and the voices as they are now (the stop's answer comes after a render).
@@ -425,6 +514,9 @@ export function useBoothVoices({
         notify(destinationFor(setup.layout).noVoiceKeys(linkKind), 'info');
         return;
       }
+      // The Narrator track is there but turned off: the key says why, as its struck hint does, and asks nothing (#3581).
+      if (n === 0 && narratorOff) return notify(`${NARRATOR_OFF_REASON}.`, 'info');
+      if (refusedForStart(true)) return;
       // Past the refusals the key acts: a popup still leaving (Escape on Record options a moment ago) must not give focus back to its trigger after it.
       claimFocusForPage();
       // "Who is in Num N?" is open: it is answered first, and a key behind it neither asks again nor switches a voice.
@@ -458,7 +550,7 @@ export function useBoothVoices({
           setStopping(false);
         });
     },
-    [voices, choose, notify, recording, stopTake, onNoTrack, asking, linkKind, setup.layout],
+    [voices, choose, notify, recording, stopTake, onNoTrack, asking, linkKind, setup.layout, refusedForStart, narratorOff],
   );
 
   const addOne = useCallback(
@@ -467,6 +559,8 @@ export function useBoothVoices({
         notify(coldReadNoVoice(haveVoices.current), 'info');
         return undefined;
       }
+      // An added track is chosen and armed.
+      if (refusedForStart(false)) return undefined;
       try {
         // A track named for a character records that character by name until it has an assignment; the add makes one, so the
         // character the name matches goes in it too, unless the name is assigned already (it then keeps what it had).
@@ -517,7 +611,7 @@ export function useBoothVoices({
         return undefined;
       }
     },
-    [voiceTracks, chapterId, notify, replace, setup.tracks, characters, refreshAll],
+    [voiceTracks, chapterId, notify, replace, setup.tracks, characters, refreshAll, refusedForStart],
   );
   const add = useCallback(async (name: string, characterIds: string[]) => (await addOne(name, characterIds)) !== undefined, [addOne]);
   // Makes the tracks the chapter's characters lack (#4228): a Narrator first when the folder has none, then one per character, stopping at the first refusal.
@@ -525,12 +619,10 @@ export function useBoothVoices({
   const createMissing = useCallback(
     async (people: ReadonlyArray<{ id: string; name: string }>): Promise<boolean> => {
       let back = currentGuid.current;
-      if (!hasNarrator.current) {
-        const made = await addOne('Narrator', []);
-        if (!made) return false;
-        back ||= made.guid;
-      }
-      for (const person of people) if (!(await addOne(person.name, [person.id]))) return false;
+      const narrated = hasNarrator.current;
+      const { made, failed } = await addMissingTracks(people, narrated, addOne);
+      if (failed !== undefined) return false;
+      if (!narrated) back ||= made[0].answer.guid;
       if (back) choose({ guid: back, name: '', key: '', narrator: false, notVoice: false, characters: [] });
       return true;
     },
@@ -543,6 +635,7 @@ export function useBoothVoices({
         notify(coldReadNoVoice(haveVoices.current), 'info');
         return false;
       }
+      if (refusedForStart(false)) return false;
       try {
         if (characterIds.length > 0) {
           const name = voice.name.trim();
@@ -558,7 +651,7 @@ export function useBoothVoices({
         return false;
       }
     },
-    [voiceTracks, setup, replace, choose, notify],
+    [voiceTracks, setup, replace, choose, notify, refusedForStart],
   );
 
   const standInFor = useCallback(
@@ -591,6 +684,7 @@ export function useBoothVoices({
       }
       // A take the DAW runs refuses the choice with a notice (`choose`): a key the Booth refuses is not one that acts, so it takes no focus (`byKey` asks the same first).
       if (heldNow.current) return notify(heldNow.current, 'info', undefined, HELD_TOPIC);
+      if (refusedForStart(true)) return;
       claimFocusForPage();
       // From the voice last pressed, so Num + twice while the host answers steps twice.
       const from = queued.current ?? sending.current ?? current;
@@ -600,7 +694,7 @@ export function useBoothVoices({
       );
       choose(voices[(at + by + voices.length) % voices.length], true);
     },
-    [voices, current, choose, notify, linkKind, setup.layout],
+    [voices, current, choose, notify, linkKind, setup.layout, refusedForStart],
   );
 
   const whenChosen = useCallback(() => {
@@ -608,6 +702,16 @@ export function useBoothVoices({
     recordOnChoice.current = false;
     setTakeQueued(false);
     return new Promise<boolean>((resolve) => waiting.current.push(resolve));
+  }, []);
+  const dropWaiting = useCallback(() => {
+    for (const done of waiting.current.splice(0)) done(false);
+  }, []);
+  const dropOwedTake = useCallback(() => {
+    if (!recordOnChoice.current) return 'none' as const;
+    if (Date.now() - owedAt.current < START_GUARD_MS) return 'ignored' as const;
+    recordOnChoice.current = false;
+    setTakeQueued(false);
+    return 'dropped' as const;
   }, []);
   const reload = refreshAll;
   const read = reaper?.chapterId === chapterId ? reaper : null;
@@ -673,10 +777,13 @@ export function useBoothVoices({
     folders: setup.layout === 'folders',
     voices,
     linkKind,
+    narratorOff,
     current,
     confirmed,
     takeQueued,
     whenChosen,
+    dropWaiting,
+    dropOwedTake,
     choosing,
     choose,
     byKey,

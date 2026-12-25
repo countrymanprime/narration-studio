@@ -221,6 +221,7 @@ func parseItem(n *node, projectFolder string) Item {
 	item.Supported = active.Supported
 	item.TakeGUID = active.GUID
 	item.SourceStart = active.SourceStart()
+	item.SectionStart = active.SectionStart()
 	item.PlayRate = active.Rate()
 	return item
 }

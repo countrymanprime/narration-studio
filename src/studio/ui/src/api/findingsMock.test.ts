@@ -83,8 +83,8 @@ describe('the browser mock findings store follows the host rules', () => {
       analyzers: ['story-bible', 'transcript-compare'],
       categories: ['entity', 'pronunciation', 'transcript_discrepancy'],
       chapters: [
-        { id: 'chapter-1', title: 'Chapter 1' },
-        { id: 'chapter-2', title: 'Chapter 2' },
+        { id: 'chapter-1', title: 'Chapter 1', total: 3, cleared: 0 },
+        { id: 'chapter-2', title: 'Chapter 2', total: 1, cleared: 1 },
       ],
     });
     expect(await createFindingsMock([]).findingsSummary()).toMatchObject({ total: 0, analyzers: [], chapters: [] });
@@ -182,6 +182,15 @@ describe("the browser mock's REAPER follows the host's navigation rules", () => 
       await expect(api.findingsGoTo('1a2b3c4d5e6f708192a3b4c5')).resolves.toMatchObject({ outcome: 'refused', reason });
       await expect(api.findingsLoop('1a2b3c4d5e6f708192a3b4c5')).resolves.toMatchObject({ outcome: 'refused', reason });
     }
+  });
+
+  it('refuses to loop while the mock DAW records a take, as the bridge does (#4109)', async () => {
+    const api = createMockApi({}, { daw: { transport: { playing: true, recording: true } } });
+    const finding = (await api.findingsList({})).findings.find((f) => f.source.item_guid && f.time_range?.source_start !== undefined);
+    await expect(api.findingsLoop(finding!.id)).resolves.toMatchObject({ outcome: 'refused', reason: 'recording' });
+    await expect(api.findingsGoTo(finding!.id)).resolves.toMatchObject({ outcome: 'refused', reason: 'recording' });
+    await api.findingsReview({ id: finding!.id, evidenceVersion: finding!.evidence_version ?? '', status: 'accepted', note: '' });
+    await expect(api.findingsAddMarker(finding!.id)).resolves.toMatchObject({ outcome: 'refused', reason: 'recording' });
   });
 });
 

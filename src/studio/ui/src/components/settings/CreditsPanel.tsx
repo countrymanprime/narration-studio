@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { isolatedIfRtl } from '../../visibleText';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
@@ -18,6 +18,8 @@ import { Highlight } from '../primitives/Highlight';
 import { StatusBadge } from '../primitives/StatusBadge';
 import { type Notify, retryAction } from '../primitives/Toast';
 import { plural, pluralWord, formatCount } from '../../plural';
+import { useQuietWindow } from '../../quietWindow';
+import { ignoreKeyRepeat } from '../primitives/keyRepeat';
 
 const KIND_LABEL: Record<string, string> = { opening: 'Opening', closing: 'Closing', chapter_announcement: 'Chapter announcement' };
 
@@ -98,17 +100,44 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
   const [previewScope, setPreviewScope] = useState<{ chapter: string; count: number }>();
   const [previewProblem, setPreviewProblem] = useState('');
   const [templatesFailed, setTemplatesFailed] = useState(false);
-  // Guards a second click while a template action or a value save is in flight: every button below that
-  // starts one of these disables until it ends, and the field being saved disables too.
+  // Guards a second click while a template action is in flight: every button below that starts one disables until it ends.
   const [busy, setBusy] = useState(false);
   // A Duplicate or a Delete is out: the editor is about to move onto another template, so what is typed now would be lost, and it is off until the list lands (#3461 round 15 BR-L).
   const [switching, setSwitching] = useState(false);
-  const [savingKey, setSavingKey] = useState<keyof CreditValues>();
+  const [savingValues, setSavingValues] = useState(false);
+  // The values as typed, ahead of the last render, and the one save of them that may be out: the fields stay on while it runs, and it sends what was typed meanwhile when it ends (#3522).
+  const latestValues = useRef<CreditValues>({});
+  const valuesSave = useRef<Promise<void> | null>(null);
+  // What the host last accepted or read out, and what is on its way there. Typed values that are neither are held like any unsaved draft.
+  const savedValues = useRef(latestValues.current);
+  const sendingValues = useRef<CreditValues>(null);
+  const [, redraw] = useReducer((count: number) => count + 1, 0);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
+  const showValues = useCallback((next: CreditValues) => {
+    latestValues.current = next;
+    setValues(next);
+  }, []);
   const [confirmingClear, setConfirmingClear] = useState(false);
+  // Delete asks first: a deleted template, a shipped one too, cannot be brought back (#4502).
+  const [confirmingDelete, setConfirmingDelete] = useState<CreditTemplate>();
+  // New puts focus in the Name field; a count, so pressing New again moves it there again.
+  const [newAsked, setNewAsked] = useState(0);
+  const editor = useRef<HTMLDivElement>(null);
+  const valueFields = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (newAsked > 0) editor.current?.querySelector('input')?.select();
+    if (newAsked > 0) editor.current?.querySelector('input')?.focus();
+  }, [newAsked]);
   const [clearing, setClearing] = useState(false);
 
   const guarded = useGuardedAction();
   const selected = templates.find((template) => template.id === selectedId);
+  const templatesNow = useRef(templates);
+  templatesNow.current = templates;
   // What the editor holds and which template it is on, as of the last render, for a save that resolves long after it started.
   const editorNow = useRef({ id: selectedId, name: draftName, kind: draftKind, body: draftBody });
   const templateDirtyNow = useRef(false);
@@ -139,14 +168,21 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
   const readValues = useCallback(async () => {
     const mine = ++valuesSeq.current;
     try {
+      // A read sent before a save has landed could answer with the old values.
+      await valuesSave.current;
       const projectValues = await withinSaveLimit(api.creditsProjectValues());
       if (mine !== valuesSeq.current) return;
-      setValues(projectValues.values);
+      // Values the host has not taken (a failed save) stay in the fields, for Retry to send.
+      if (latestValues.current === savedValues.current) {
+        savedValues.current = projectValues.values;
+        showValues(projectValues.values);
+      }
       setValuesLoaded(true);
       setValuesFailed(false);
       setDetected(projectValues.detected);
     } catch (error) {
-      if (mine !== valuesSeq.current) return;
+      // Nor after the narrator left: the notice and its Retry would turn up on the next page (#4497).
+      if (mine !== valuesSeq.current || !mounted.current) return;
       setValuesFailed(true);
       const notify = notifyNow.current;
       notify(
@@ -155,7 +191,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
         retryAction(() => void readValues()),
       );
     }
-  }, [api]);
+  }, [api, showValues]);
   // The template list alone, bounded by the save limit: a Retry or a late answer's read only refreshes the list and never moves the editor (`load` would put a New draft onto the first
   // template and drop what was typed in it) (#3461 round 10 C-3, C-5). The first read, or one that `reselect` asks for (after a Duplicate or a Delete), also puts the editor on a template
   // that is in the list. A read that fails or never answers says so with a Retry, and the editor stays off until a read lands (#3461 round 15 BR-K1).
@@ -176,7 +212,8 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
         return true;
       } catch (error) {
         // A read that was overtaken says nothing: the newer one decides what the narrator sees.
-        if (mine !== listSeq.current) return false;
+        // Nor after the narrator left (#4497).
+        if (mine !== listSeq.current || !mounted.current) return false;
         setTemplatesFailed(true);
         const notify = notifyNow.current;
         notify(
@@ -255,10 +292,18 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
     return () => {
       active = false;
     };
-  }, [api, draftBody, draftKind, values, narrator?.name]);
+    // The host renders from what it has saved, so the preview is asked again when a send ends (`savingValues`).
+  }, [api, draftBody, draftKind, values, savingValues, narrator?.name]);
+
+  // The template the host just answered with goes into the list at once: the read that follows can fail, and the picker and the editor must not stay on the text from before (#3488).
+  const keepTemplate = (template: CreditTemplate) =>
+    setTemplates((list) =>
+      list.some((item) => item.id === template.id) ? list.map((item) => (item.id === template.id ? template : item)) : [...list, template],
+    );
 
   const saveTemplateNow = async (): Promise<boolean> => {
-    if (hostTrim(editorNow.current.body) === '') return false;
+    const { body, name } = editorNow.current;
+    if (hostTrim(body) === '' || (name !== '' && hostTrim(name) === '')) return false;
     const seq = draftSeq.current;
     if (!selected && pendingCreates.current.has(seq)) {
       notify('Your first save of this template is still waiting for an answer. The template appears in the list when it lands.');
@@ -310,18 +355,27 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       const typed = editorNow.current;
       const stillHere = typed.id === sent.id;
       const typedSince = stillHere && (typed.name !== sent.name || typed.kind !== sent.kind || typed.body !== sent.body);
-      lastSent.current = sent;
-      if (stillHere) setTemplateDirty(typedSince);
+      lastSent.current = { ...sent, id: saved.id };
+      if (stillHere) {
+        setTemplateDirty(typedSince);
+        // A New template moves onto what was sent, so text typed while it saved is kept as an edit of it.
+        if (sent.id === '') baseline.current = { ...sent, id: saved.id };
+        setSelectedId(saved.id);
+      }
+      keepTemplate(saved);
       projectDataChanged();
       await load();
-      if (stillHere) setSelectedId(saved.id);
       return true;
     } catch (error) {
       // Saving the same template again writes the same body, so it is safe to repeat.
       notify(
-        apiErrorMessage(error),
+        `The template was not saved: ${apiErrorMessage(error)}`,
         'error',
-        retryAction(() => void saveTemplate()),
+        // Only while the editor is still on the draft that failed: a save sends what the editor holds, which would otherwise be another template's half-typed text (#4502).
+        retryAction(() => {
+          if (mounted.current && editorNow.current.id === sent.id && draftSeq.current === seq) void saveTemplate();
+          else notify('Nothing was saved: you have left that template.');
+        }),
       );
       return false;
     } finally {
@@ -342,6 +396,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       sent.id !== '' &&
       typed.id === sent.id &&
       hostTrim(typed.body) !== '' &&
+      (typed.name === '' || hostTrim(typed.name) !== '') &&
       (typed.name !== sent.name || typed.kind !== sent.kind || typed.body !== sent.body)
     )
       return saveOnce();
@@ -355,13 +410,27 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
     (savedText
       ? draftName !== savedText.name || draftKind !== savedText.kind || draftBody !== savedText.body
       : draftBody !== '' || (draftName !== NEW_TEMPLATE_NAME && draftName !== ''));
-  // A template with no text would replace a built-in with an empty one (and blank the credits that use it; a blank name is fine, the host names it by its kind): it cannot be saved, and the question offers only to keep
+  // A template with no text would replace a built-in with an empty one (and blank the credits that use it), and a name of spaces only cannot be told apart in the picker: neither can be saved, and the question offers only to keep
   // editing or discard (#3461 narrator smoke, finding 1; main saved it silently).
   const blankTemplate = hostTrim(draftBody) === '';
+  // Spaces only. An empty name is fine: the host names the template by its kind, and New starts that way.
+  const blankName = draftName !== '' && hostTrim(draftName) === '';
+  // Why Save template is off, on the button itself: a line under a field would move everything below it.
+  // A button off with a reason keeps the focus that pressed it, so a second Enter does nothing rather than landing in the text (#4502).
+  const saveBlocked =
+    !templatesLoaded || busy
+      ? ''
+      : !templateDirty
+        ? 'No changes to save.'
+        : blankName
+          ? 'Give the template a name.'
+          : blankTemplate
+            ? 'Type the template’s text.'
+            : '';
   useUnsavedDraft('credits-template', {
     dirty: draftHeld,
     label: 'your credit template edit',
-    ...(blankTemplate ? { needs: 'some text' } : { save: saveTemplate }),
+    ...(blankTemplate ? { needs: 'some text' } : blankName ? { needs: 'a name' } : { save: saveTemplate }),
     discard: () => setTemplateDirty(false),
   });
   const newTemplate = () => {
@@ -371,94 +440,141 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
     setDraftKind('opening');
     setDraftBody('');
     setTemplateDirty(true);
+    setNewAsked((count) => count + 1);
   };
-  const duplicateTemplate = async () => {
-    if (!selected) return;
+  // A Duplicate or a Delete moves the editor onto another template under the same two buttons, so the second click of a double click would act on that one too.
+  const moved = useQuietWindow();
+  // By id, so a Retry acts on the template that failed, whatever the editor is on by then.
+  const duplicateTemplate = async (id: string) => {
+    moved.start();
     setBusy(true);
     setSwitching(true);
     try {
-      const duplicate = await api.duplicateCreditsTemplate(selected.id);
+      const duplicate = await api.duplicateCreditsTemplate(id);
       // The Name field shows this name left to right (an input with no direction of its own), so the toast does too: first-strong would turn a name that starts with a right-to-left letter round and put the added "copy" on the other side (#4129).
       notify(`Duplicated as "${isolatedIfRtl(duplicate.name, 'ltr')}".`);
       projectDataChanged();
-      // The copy is only selected once the list that shows it has landed.
-      if (await load()) setSelectedId(duplicate.id);
+      keepTemplate(duplicate);
+      setSelectedId(duplicate.id);
+      await load();
     } catch (error) {
-      notify(apiErrorMessage(error), 'error');
+      notify(
+        `The template was not duplicated: ${apiErrorMessage(error)}`,
+        'error',
+        // The copy takes the editor, so it asks about what is typed there, as the button does.
+        retryAction(() => guarded(() => void duplicateTemplate(id))),
+      );
     } finally {
       setBusy(false);
       setSwitching(false);
     }
   };
-  const deleteTemplate = async () => {
-    if (!selected) return;
+  const deleteTemplate = async (gone: string) => {
+    moved.start();
     setBusy(true);
     setSwitching(true);
     try {
-      const gone = selected.id;
       await api.deleteCreditsTemplate(gone);
       notify('Credit template deleted.');
       // Deleting the template takes the text typed for it along: the button is the narrator's answer, so it does not ask to save a template about to go (#3404).
-      setTemplateDirty(false);
       // The editor leaves the deleted template at once, onto the next one that is left, and not only when the list read after it lands: that read can fail or time out, and until then a Save
-      // would send the id of a template that is gone and the text typed on it would be blanked by the list that finally lands (#3461 round 16 BR-M).
-      const rest = templates.filter((template) => template.id !== gone);
-      setTemplates(rest);
-      setSelectedId(rest[0]?.id ?? '');
+      // would send the id of a template that is gone and the text typed on it would be blanked by the list that finally lands (#3461 round 16 BR-M). An editor that is on
+      // another template by now (a Retry) stays there with what is typed in it.
+      if (editorNow.current.id === gone) {
+        setTemplateDirty(false);
+        setSelectedId(templatesNow.current.find((template) => template.id !== gone)?.id ?? '');
+      }
+      setTemplates((list) => list.filter((template) => template.id !== gone));
       projectDataChanged();
-      await load();
+      // Not `load`: its read moves a New draft onto the first template.
+      void readValues();
+      await readTemplates();
     } catch (error) {
-      notify(apiErrorMessage(error), 'error');
+      notify(
+        `The template was not deleted: ${apiErrorMessage(error)}`,
+        'error',
+        retryAction(() => void deleteTemplate(gone)),
+      );
     } finally {
       setBusy(false);
       setSwitching(false);
     }
   };
 
-  const saveValue = async (key: keyof CreditValues, value: string) => {
+  // Sends the latest values, and again for as long as more was typed while a send was out, so there is one save at a time (short of one that passed the limit).
+  const sendValues = () => {
+    // Not from a Retry notice that outlived the panel: the project may have changed under it.
+    if (valuesSave.current || !mounted.current) return;
+    // A read already out was answered before this write: it is out of date, whichever button sent the write.
+    valuesSeq.current += 1;
+    setSavingValues(true);
+    valuesSave.current = (async () => {
+      try {
+        let sent: CreditValues;
+        do {
+          sent = latestValues.current;
+          sendingValues.current = sent;
+          redraw();
+          await withinSaveLimit(api.saveCreditsProjectValues(sent));
+          savedValues.current = sent;
+          projectDataChanged();
+        } while (latestValues.current !== sent);
+      } catch (error) {
+        // Retry sends what the fields hold by then, never an older copy.
+        const why = error instanceof SaveTimeout ? 'the host did not answer' : apiErrorMessage(error);
+        notify(`The project values were not saved: ${why}`, 'error', retryAction(sendValues));
+      } finally {
+        valuesSave.current = null;
+        sendingValues.current = null;
+        setSavingValues(false);
+        redraw();
+      }
+    })();
+  };
+  const saveValue = (key: keyof CreditValues, value: string) => {
     if (!valuesLoaded) return;
     // A read of the values that was started before this edit would put the old value back when it lands: it is out of date from here (#3461 round 12 BR-E2).
     valuesSeq.current += 1;
-    const next = { ...values, [key]: value };
-    setValues(next);
-    setSavingKey(key);
-    try {
-      await api.saveCreditsProjectValues(next);
-      projectDataChanged();
-    } catch (error) {
-      // The same save again writes the same values.
-      notify(
-        apiErrorMessage(error),
-        'error',
-        retryAction(() => void saveValue(key, value)),
-      );
-    } finally {
-      setSavingKey((current) => (current === key ? undefined : current));
-    }
+    showValues({ ...latestValues.current, [key]: value });
+    sendValues();
   };
+  // Leaving (or switching project) with typed values not yet sent asks first: nothing is sent after the panel is gone, which could be to another project.
+  useUnsavedDraft('credits-values', {
+    // The refs, not `values`: before the first read its empty object is another one, and nothing is typed yet.
+    dirty: latestValues.current !== savedValues.current && latestValues.current !== sendingValues.current,
+    label: "this project's credit values",
+    save: async () => {
+      sendValues();
+      await valuesSave.current;
+      return latestValues.current === savedValues.current;
+    },
+    discard: () => showValues(sendingValues.current ?? savedValues.current),
+  });
   // Clear credits: every one of this project's values goes back to empty in one save, so the credits ask for them again. The template
   // library is the narrator's across projects and stays; a template is removed with Delete above.
   const clearValues = async () => {
+    // As `sendValues`: a Retry notice that outlived the panel must not clear whichever project is open now.
+    if (!mounted.current) return;
     valuesSeq.current += 1;
     setClearing(true);
     try {
-      setValues(await api.saveCreditsProjectValues({}));
+      savedValues.current = await api.saveCreditsProjectValues({});
+      showValues(savedValues.current);
       projectDataChanged();
       notify('Credits cleared for this project.');
       setConfirmingClear(false);
+      // The button that asked is off now, so focus goes to the first field, once the dialog has let it go.
+      setTimeout(() => valueFields.current?.querySelector('input')?.focus());
     } catch (error) {
       // Clearing is a save of empty values, so doing it again is the same save.
-      notify(
-        apiErrorMessage(error),
-        'error',
-        retryAction(() => void clearValues()),
-      );
+      // No Retry once the panel is gone: it would do nothing.
+      notify(`The credits were not cleared: ${apiErrorMessage(error)}`, 'error', mounted.current ? retryAction(() => void clearValues()) : undefined);
     } finally {
       setClearing(false);
     }
   };
   const acceptDetected = (key: keyof CreditValues, candidate: DetectedCandidate) => {
-    void saveValue(key, candidate.value);
+    saveValue(key, candidate.value);
   };
 
   const parts = useMemo(() => (preview ? previewParts(preview) : []), [preview]);
@@ -480,15 +596,19 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
           </div>
         )}
         {/* The template's short fields keep a field's width, not the row's, now the editor spans the row (XSE2-11). */}
-        <div className={`${CREDITS_FIELDS} flex flex-col gap-3`} data-credits-fields>
+        <div ref={editor} className={`${CREDITS_FIELDS} flex flex-col gap-3`} data-credits-fields>
           <div className="flex flex-wrap items-end gap-2">
             <Select
               label="Template"
               value={selectedId}
               disabled={busy || !templatesLoaded}
-              onChange={(id) => id !== selectedId && guarded(() => setSelectedId(id))}
+              onChange={(id) => id !== selectedId && guarded(() => setSelectedId(id), { settle: false })}
               fullWidth
-              options={templates.map((template) => ({ value: template.id, label: templateLabel(template) }))}
+              options={[
+                // A New draft is in no list yet, and the picker must not go on showing the template it came from.
+                ...(templatesLoaded && selectedId === '' ? [{ value: '', label: NEW_TEMPLATE_NAME }] : []),
+                ...templates.map((template) => ({ value: template.id, label: templateLabel(template) })),
+              ]}
             />
             <Button variant="secondary" size="sm" type="button" disabled={busy || !templatesLoaded} onClick={() => guarded(newTemplate)}>
               New
@@ -499,16 +619,28 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
               type="button"
               disabled={!selected || busy}
               pending={busy}
-              onClick={() => guarded(() => void duplicateTemplate())}
+              onClick={() => guarded(() => selected && !moved.quiet() && void duplicateTemplate(selected.id))}
+              // A held Enter would copy the copy, and on Delete take one template after another.
+              onKeyDown={ignoreKeyRepeat}
             >
               Duplicate
             </Button>
-            <Button variant="danger" size="sm" type="button" disabled={!selected || busy} pending={busy} onClick={() => void deleteTemplate()}>
+            <Button
+              variant="danger"
+              size="sm"
+              type="button"
+              disabled={!selected || busy}
+              pending={busy}
+              aria-haspopup="dialog"
+              onClick={() => !moved.quiet() && setConfirmingDelete(selected)}
+              onKeyDown={ignoreKeyRepeat}
+            >
               Delete
             </Button>
           </div>
           <Field
             label="Name"
+            invalid={templatesLoaded && templateDirty && blankName}
             value={draftName}
             disabled={!templatesLoaded || switching}
             onChange={(value) => {
@@ -542,16 +674,12 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
           }}
           hint={BODY_HINT[draftKind] ?? DEFAULT_BODY_HINT}
         />
-        <Button
-          variant="primary"
-          type="button"
-          className="self-start"
-          disabled={!templateDirty || busy || blankTemplate}
-          pending={busy}
-          onClick={() => void saveTemplate()}
-        >
-          Save template
-        </Button>
+        {/* The reason's wrapper takes the column's width otherwise. */}
+        <div className="self-start">
+          <Button variant="primary" type="button" disabled={!templatesLoaded} disabledReason={saveBlocked} pending={busy} onClick={() => void saveTemplate()}>
+            Save template
+          </Button>
+        </div>
       </section>
 
       <section aria-labelledby="credits-preview-heading" className={CREDITS_SECTION}>
@@ -598,19 +726,28 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
           </div>
         )}
         {/* Two short fields to a line once the editor has room for them (XSE2-11). */}
-        <div aria-busy={!valuesLoaded} className={`grid gap-3 @lg:grid-cols-2 ${valuesLoaded ? '' : 'opacity-60'}`}>
+        <div ref={valueFields} aria-busy={!valuesLoaded} className={`grid gap-3 @lg:grid-cols-2 ${valuesLoaded ? '' : 'opacity-60'}`}>
           {VALUE_FIELDS.map(({ key, label }) => {
             const candidate = detected.find((item) => item.token === detectedToken(key));
             const currentValue = values[key] ?? '';
             return (
-              <div key={key}>
-                <Field label={label} value={currentValue} disabled={savingKey === key || !valuesLoaded} onChange={(value) => void saveValue(key, value)} />
+              <div key={key} data-credit-value>
+                <Field label={label} value={currentValue} disabled={!valuesLoaded} onChange={(value) => saveValue(key, value)} />
                 {candidate && !currentValue && (
                   <p className="mt-1 flex items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
                     <span>
                       Detected from {candidate.source}: “{candidate.value}”{candidate.confidence === 'low' ? ' (check this)' : ''}.
                     </span>
-                    <IconButton action="useSuggestion" size="sm" className="flex-none" onClick={() => acceptDetected(key, candidate)} />
+                    <IconButton
+                      action="useSuggestion"
+                      size="sm"
+                      className="flex-none"
+                      onClick={(event) => {
+                        // This line goes with the press: focus moves to the field it filled.
+                        event.currentTarget.closest('[data-credit-value]')?.querySelector('input')?.focus();
+                        acceptDetected(key, candidate);
+                      }}
+                    />
                   </p>
                 )}
               </div>
@@ -642,12 +779,27 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
           variant="danger"
           className="self-start"
           type="button"
-          disabled={!VALUE_FIELDS.some(({ key }) => values[key]) || savingKey !== undefined}
+          disabled={!VALUE_FIELDS.some(({ key }) => values[key]) || savingValues}
           onClick={() => setConfirmingClear(true)}
         >
           Clear credits
         </Button>
       </section>
+
+      {confirmingDelete && (
+        <ConfirmDialog
+          title={`Delete “${isolatedIfRtl(confirmingDelete.name, 'ltr')}”?`}
+          body="It is deleted for all your projects and cannot be brought back, even if it came with the app. Text typed for it goes too."
+          confirmLabel="Delete template"
+          confirmVariant="danger"
+          focusCancel
+          confirm={() => {
+            setConfirmingDelete(undefined);
+            void deleteTemplate(confirmingDelete.id);
+          }}
+          cancel={() => setConfirmingDelete(undefined)}
+        />
+      )}
 
       {confirmingClear && (
         <ConfirmDialog

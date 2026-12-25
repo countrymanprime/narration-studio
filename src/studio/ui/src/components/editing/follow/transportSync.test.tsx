@@ -16,6 +16,7 @@ import { useDawPlayPosition } from './useDawPlayPosition';
 import { buildWordClock, type WordClock } from './wordClock';
 import { linear, wordTimesFor } from './wordTimesFixtures';
 import { ECHO_WINDOW_MS } from './echoGuard';
+import { setDawRecording } from '../../../playback/appAudio';
 import { dawPlayOwner } from '../../../playback/dawPlayOwner';
 import { LEASE_RENEW_MS, SILENT_MS } from './useDawTransportSync';
 import { READ_FAILED, type DawRead } from '../../../playback/providers';
@@ -59,7 +60,10 @@ function Harness({
   clock = CLOCK,
   pending = false,
   read,
+  toasts = false,
 }: {
+  /** The hook's own notices, as the page has them. */
+  toasts?: boolean;
   caps: DawCapabilities | null;
   clock?: WordClock | null;
   pending?: boolean;
@@ -69,10 +73,14 @@ function Harness({
   playback = useScriptPlayback({
     playlist: PLAYLIST,
     mediaUrl: (f) => f,
-    notify: (text, retry) => {
-      notices.push(text);
-      if (retry) retries.push(retry);
-    },
+    ...(toasts
+      ? {}
+      : {
+          notify: (text: string, retry?: () => void) => {
+            notices.push(text);
+            if (retry) retries.push(retry);
+          },
+        }),
     sync: { clock, clockPending: pending, caps, chapterId: 'chapter-1', ...(read ? { read } : {}) },
     stopTake,
   });
@@ -824,6 +832,68 @@ describe('a-linked-daw-that-cannot-play-hands-the-play-to-the-app', () => {
     await wait(PLAY_DEADLINE_MS);
     expect(audio.play).toHaveBeenCalled();
     expect(notices.join(' ')).toContain(FELL_BACK);
+  });
+  it('stops the app at once and says why when the state read answers recording after the app started (#4117)', async () => {
+    const api = createMockApi({}, { daw: {} });
+    let answer: (state: Awaited<ReturnType<typeof api.dawProjectState>>) => void = () => {};
+    api.dawProjectState = () => new Promise((resolve) => (answer = resolve));
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS['reaper-off']} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    await wait(10);
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(PLAY_DEADLINE_MS);
+    expect(state().playing).toBe(true);
+    audio.pause.mockClear();
+    await act(async () => answer({ savedAt: null, unsavedChanges: false, playState: 'recording', playPosition: 3 }));
+    expect(audio.pause).toHaveBeenCalled();
+    expect(state().playing).toBe(false);
+    expect(notices.at(-1)).toBe('REAPER is recording, so the app stopped playing. Stop recording first.');
+    expect(calls('stop')).toHaveLength(0);
+  });
+  it('the stop message replaces the "Played in the app instead" one, as an error (#4117)', async () => {
+    const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
+    const api = createMockApi({}, { daw: {} });
+    let answer: (state: Awaited<ReturnType<typeof api.dawProjectState>>) => void = () => {};
+    api.dawProjectState = () => new Promise((resolve) => (answer = resolve));
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS['reaper-off']} toasts />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    await wait(10);
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(PLAY_DEADLINE_MS);
+    await act(async () => answer({ savedAt: null, unsavedChanges: false, playState: 'recording', playPosition: 3 }));
+    const [fellBack, stopped] = toast.mock.calls.slice(-2);
+    expect(fellBack).toEqual([expect.stringContaining(FELL_BACK), { topic: 'editing-play-retry' }]);
+    expect(stopped).toEqual(['REAPER is recording, so the app stopped playing. Stop recording first.', { topic: 'editing-play-retry', tone: 'error' }]);
+    toast.mockRestore();
+  });
+  it('a recording stops the app play on the page, asks the DAW for no stop, and refuses the next (#4477)', async () => {
+    await ready(DAW_SETUPS['reaper-off']);
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    expect(state().playing).toBe(true);
+    audio.pause.mockClear();
+    audio.play.mockClear();
+    act(() => setDawRecording('REAPER'));
+    expect(audio.pause).toHaveBeenCalled();
+    expect(state().playing).toBe(false);
+    expect(calls('stop')).toHaveLength(0);
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(PLAY_DEADLINE_MS);
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(notices.at(-1)).toBe('REAPER is recording, so nothing plays. Stop recording first.');
+    act(() => setDawRecording(null));
   });
   it('plays the app when the DAW has another project open, and says so', async () => {
     mount();

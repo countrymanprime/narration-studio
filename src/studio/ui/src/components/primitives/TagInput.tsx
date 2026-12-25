@@ -4,6 +4,7 @@ import { faXmark } from '@fortawesome/free-solid-svg-icons';
 import { useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { HIT_AREA } from './hitArea';
 import { TooltipTarget } from './Tooltip';
+import { useRowRemoval } from '../../hooks/useRowRemoval';
 
 const TAG_FONT = "font-['IBM_Plex_Mono',monospace] text-[0.8rem]";
 // A term this long already reads as a mistake, not a vocabulary hint (src/studio/ui/src/components/primitives/TagInput.tsx's companion limit, V5).
@@ -53,6 +54,7 @@ export function TagInput({
 }) {
   const [draft, setDraft] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  const removal = useRowRemoval();
   const commit = (text: string) => {
     if (text.trim()) onAdd(text);
   };
@@ -87,7 +89,7 @@ export function TagInput({
     commit(draft.slice(0, start) + text + draft.slice(end));
   };
   return (
-    <div role="group" aria-label={label}>
+    <div ref={removal.ref} role="group" aria-label={label}>
       {/* The whole box is the field: a press anywhere in it that is not on a chip or a button puts the cursor in the typing box, which is
           one 19 px line inside it (alignment audit R3PC-6); a mouse convenience only, as the typing box is the keyboard's way in. The chips and the typing box wrap in their own column, rows 6 px apart, and the
           actions keep the top-right corner whatever the rows do (XPC-8). */}
@@ -110,10 +112,13 @@ export function TagInput({
                 type="button"
                 className={HIT_AREA}
                 aria-label={`Remove ${tag}`}
-                onClick={() => {
-                  onRemove(tag);
-                  inputRef.current?.focus();
-                }}
+                data-row-remove
+                onClick={(event) =>
+                  removal.remove(event, () => {
+                    onRemove(tag);
+                    inputRef.current?.focus();
+                  })
+                }
               >
                 <FontAwesomeIcon icon={faXmark} />
               </button>

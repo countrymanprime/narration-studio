@@ -1,5 +1,6 @@
 import { activates, HeldKeys, KEY_LIVE_MS, keyOf } from '../../input/heldKeys';
 import { openModalLayer, takesTypedText } from '../../input/targets';
+import { isSecondClick } from './echoGuard';
 import { HIT_AREA } from './hitArea';
 import { clamp } from '../../clamp';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
@@ -14,6 +15,7 @@ import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { faCircleExclamation, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { tabbables } from './tabbables';
 
 export type ToastTone = 'info' | 'error';
 /**
@@ -451,8 +453,6 @@ function ToastItem({
   // Focus or a pointer anywhere in the stack holds every toast in it (#4246): a screen-reader user on one toast's Dismiss, on the way to the next one's Undo, loses neither.
   const held = ownHold || regionHeld;
   const hold = () => setHeld(hover.current || focused.current);
-  // The second click of a double click (`detail` 2) is not a press: when the first click dismissed this toast's neighbour, the next toast took its place under the pointer and would take the second click (#4063).
-  const tooSoon = (event: { detail: number }) => event.detail >= 2;
   // A key held down repeats, and the repeats must not press the button again, nor press what focus is handed to (#4063). The owner knows which keys are held, and which one last activated a toast's button (Enter or
   // Space): the hand-back after a press waits for that one to come up. Another key pressed on the button meanwhile (a Shift) is held and has its repeats cancelled, but is not what the press waits for.
   const onButtonKey = (event: { repeat: boolean; code: string; key: string; preventDefault: () => void }) => {
@@ -703,7 +703,8 @@ function ToastItem({
           className={`min-h-6 ${compact ? 'max-w-[14ch]' : 'max-w-[40%]'} min-w-6 flex-none truncate py-0.5 text-left font-semibold underline underline-offset-2 ${HIT_AREA}`}
           onKeyDown={onButtonKey}
           onClick={(event) => {
-            if (tooSoon(event)) return;
+            // When the first click dismissed this toast's neighbour, this one took its place under the pointer (#4063).
+            if (isSecondClick(event)) return;
             pressed.current = true;
             const button = event.currentTarget;
             // Focus is handed back only when a key pressed the button (`detail` 0): a mouse press hands it nowhere, so focus the app moved is never a hold on a toast the narrator did not reach for (#4063).
@@ -741,7 +742,8 @@ function ToastItem({
           className="inline-flex size-[var(--button-height-sm)] flex-none items-center justify-center rounded-[var(--radius-button)] hover:opacity-75"
           onKeyDown={onButtonKey}
           onClick={(event) => {
-            if (tooSoon(event)) return;
+            // When the first click dismissed this toast's neighbour, this one took its place under the pointer (#4063).
+            if (isSecondClick(event)) return;
             pressed.current = true;
             // Dismissing the button that has focus must not drop focus on the page: it goes back to where it was before the toast, else to another toast's Dismiss, else to <main>.
             if (event.detail === 0 && document.activeElement === event.currentTarget) settle(true);
@@ -847,11 +849,6 @@ function useToastsOutOfReach(active: boolean): boolean {
   }, [active]);
   return out;
 }
-
-const TABBABLE =
-  'button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
-// shortcut: radio groups count as one stop per radio, so a wrap may land on a radio the browser would skip; upgrade when a dialog's last control is a radio group.
-const tabbables = (root: ParentNode): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter((el) => !el.closest('[hidden], [inert]'));
 
 /**
  * Tab inside a modal that lets toasts show (see `useToastsClearOfModal`) goes on from the dialog's last control to the toasts' controls and

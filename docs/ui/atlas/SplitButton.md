@@ -10,6 +10,7 @@ Storybook title: `Primitives/SplitButton`. Source: `src/components/primitives/Sp
 - Cold Read
 - Stopping
 - Pending
+- Pending Pressable
 
 ## Used by
 

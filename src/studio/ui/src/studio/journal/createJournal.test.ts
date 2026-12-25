@@ -73,13 +73,14 @@ describe('journal.act', () => {
     const stop = journal.subscribe(listener);
     const id = await added(journal, cmd('A', ['a']).command);
     expect(listener).toHaveBeenCalledTimes(1);
+    // An Undo tells them twice: that the row is running, and that it has gone.
     await journal.undo(id);
-    expect(listener).toHaveBeenCalledTimes(2);
-    journal.clear();
     expect(listener).toHaveBeenCalledTimes(3);
+    journal.clear();
+    expect(listener).toHaveBeenCalledTimes(4);
     stop();
     await added(journal, cmd('B', ['b']).command);
-    expect(listener).toHaveBeenCalledTimes(3);
+    expect(listener).toHaveBeenCalledTimes(4);
   });
 });
 
@@ -115,7 +116,7 @@ describe('journal.undo', () => {
     const { id } = result.value;
 
     expect(await journal.undo(id)).toEqual({ ok: true, value: undefined });
-    expect(undo).toHaveBeenCalledExactlyOnceWith({ id: 12 });
+    expect(undo).toHaveBeenCalledExactlyOnceWith({ id: 12 }, expect.any(Function));
     expect(await journal.entries()).toEqual([]);
 
     expect(await journal.undo(id)).toEqual({ ok: false, refusal: { code: 'already-undone', reason: 'Already undone.' } });
@@ -517,5 +518,105 @@ describe('an undo the DAW did not confirm (#4417)', () => {
     await journal.undo(id);
     await journal.undo(id);
     expect(undo).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('a change that waits for the DAW (#3752)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  const held = () => {
+    const down = vi.fn();
+    const onActWait = vi.fn(() => down);
+    const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'this', onActWait });
+    let finish: () => void = () => undefined;
+    const run = vi.fn(() => new Promise<Result<null>>((resolve) => (finish = () => resolve(ok(null)))));
+    const command: Command<null> = { label: 'Added a chain', touches: ['editing/1/wordfx'], waiting: 'Adding the effect', same: 'words 1-2', run };
+    return { journal, command, run, onActWait, down, finish: () => finish() };
+  };
+
+  it('says what it is doing until the answer comes, and makes the change once however often it is asked', async () => {
+    vi.useFakeTimers();
+    const h = held();
+    const first = h.journal.act(h.command);
+    const second = h.journal.act(h.command);
+    await vi.advanceTimersByTimeAsync(DAW_NOTICE_MS);
+    expect(h.onActWait).toHaveBeenCalledExactlyOnceWith('Adding the effect');
+    expect(h.down).not.toHaveBeenCalled();
+    h.finish();
+    expect(await second).toEqual(await first);
+    expect(h.run).toHaveBeenCalledOnce();
+    expect(h.down).toHaveBeenCalledOnce();
+    expect(await h.journal.entries()).toHaveLength(1);
+  });
+
+  it('makes both of two changes with one label that send different things', async () => {
+    const h = held();
+    const other = vi.fn(async () => ok(null));
+    void h.journal.act(h.command);
+    await h.journal.act({ ...h.command, same: 'words 9-10', run: other });
+    await h.journal.act({ ...h.command, same: undefined, run: other });
+    expect(h.run).toHaveBeenCalledOnce();
+    expect(other).toHaveBeenCalledTimes(2);
+    h.finish();
+  });
+
+  it('does not join a change still running from the project left behind', async () => {
+    const h = held();
+    void h.journal.act(h.command);
+    h.journal.clear();
+    void h.journal.act(h.command);
+    expect(h.run).toHaveBeenCalledTimes(2);
+  });
+
+  it('says nothing when the answer is quick, and can then be made again', async () => {
+    vi.useFakeTimers();
+    const h = held();
+    const first = h.journal.act(h.command);
+    h.finish();
+    await first;
+    await vi.advanceTimersByTimeAsync(DAW_NOTICE_MS);
+    expect(h.onActWait).not.toHaveBeenCalled();
+    const again = h.journal.act(h.command);
+    h.finish();
+    await again;
+    expect(h.run).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the history of an undo that is running or was not confirmed (#4417)', () => {
+  const cut = (label: string, undo?: Command<null>['undo']) =>
+    cmd(label, [`cuts/${label}`], { daw: true, dawAction: () => ({ kind: 'cut_range', steps: 1 }), ...(undo ? { undo } : {}) }).command;
+
+  it('says which row is running, to a list opened while it runs', async () => {
+    let finish: () => void = () => undefined;
+    const journal = setup(async () => 'this');
+    const id = await added(
+      journal,
+      cut('One', () => new Promise((resolve) => (finish = () => resolve(ok<unknown>(undefined))))),
+    );
+    const running = journal.undo(id);
+    expect(journal.shown()).toEqual([expect.objectContaining({ id, running: true })]);
+    await vi.waitFor(() => expect(finish.toString()).toContain('resolve'));
+    finish();
+    await running;
+    expect(journal.shown()).toEqual([]);
+  });
+
+  it('removes an unconfirmed row without undoing anything, and keeps older changes of its kind for the DAW', async () => {
+    const journal = setup(async () => 'this');
+    const cutId = await added(journal, cut('Older'));
+    const fx = cmd('Effect', ['fx/1'], { daw: true, dawAction: () => ({ kind: 'add_range_fx', steps: 1 }) });
+    const fxId = await added(journal, fx.command);
+    const lost = await added(
+      journal,
+      cut('Newer', async () => dawUndoRefusal({ message: 'Look.', refused: 'Look.', code: 'unconfirmed' })),
+    );
+    journal.forget(fxId);
+    expect(journal.has(fxId)).toBe(true);
+    await journal.undo(lost);
+    journal.forget(lost);
+    expect(journal.has(lost)).toBe(false);
+    expect((await journal.undo(fxId)).ok).toBe(true);
+    expect(await journal.undo(cutId)).toMatchObject({ ok: false, refusal: { code: 'daw-unchecked' } });
   });
 });

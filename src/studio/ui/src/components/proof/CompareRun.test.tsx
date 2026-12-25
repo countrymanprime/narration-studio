@@ -400,14 +400,14 @@ describe('CompareRun "may have changed since comparison"', () => {
 
   describe('hears the edits instead of asking every 30 s', () => {
     const quietApi = () => {
-      let emit: (edit: { changeCount: number }) => void = () => {};
+      let emit: (edit: { changeCount: number; projectChanged?: boolean }) => void = () => {};
       const off = vi.fn();
       const subscribeDawProjectEdited = vi.fn((listener: typeof emit) => ((emit = listener), off));
       const projectStateCheck = vi.fn().mockResolvedValue({ status: 'started' as const });
       const projectStateChangedSince = vi.fn(async (current: number, baseline: number) => ({ changed: current !== baseline }));
       return {
         api: createMockApi({ subscribeDawProjectEdited, projectStateCheck, projectStateChangedSince } as never),
-        emit: (edit: { changeCount: number }) => emit(edit),
+        emit: (edit: { changeCount: number; projectChanged?: boolean }) => emit(edit),
         off,
         projectStateCheck,
         projectStateChangedSince,
@@ -443,6 +443,21 @@ describe('CompareRun "may have changed since comparison"', () => {
       expect(screen.queryByText(/may have changed/)).toBeNull();
       act(() => emit({ changeCount: 42 }));
       await waitFor(() => expect(screen.getByText(/may have changed/)).toBeTruthy());
+    });
+
+    it('another project at the comparison’s own count shows the label (#3583)', async () => {
+      const { api, emit } = quietApi();
+      render(
+        <ApiProvider api={api}>
+          <CompareRun {...resultsProps()} />
+        </ApiProvider>,
+      );
+      await screen.findByText(/2 discrepancies/);
+      act(() => emit({ changeCount: 41, projectChanged: true }));
+      await waitFor(() => expect(screen.getByText(/may have changed/)).toBeTruthy());
+      // A later check that reads the baseline count does not clear it: that count is another project's.
+      await act(async () => emit({ changeCount: 41, projectChanged: false }));
+      expect(screen.getByText(/may have changed/)).toBeTruthy();
     });
 
     it('listens only while results are shown: when they close, an edit is not compared and no note shows', async () => {
@@ -977,5 +992,49 @@ describe('CompareRun starting values from Settings', () => {
       </ApiProvider>,
     );
     await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining(', abc (invalid), is not one this panel offers; starting on 60 s')));
+  });
+});
+
+describe('CompareRun focus when the phase changes (#4513)', () => {
+  const view = (state: Parameters<typeof CompareRun>[0]['state'], api = createMockApi()) => (
+    <ApiProvider api={api}>
+      <CompareRun
+        chapterTitle="Chapter 1"
+        state={state}
+        notify={vi.fn()}
+        dawFileLinked
+        reviewingLast={false}
+        onReviewLast={vi.fn()}
+        onCloseLast={vi.fn()}
+        foundHere={2}
+      />
+    </ApiProvider>
+  );
+  const running = { ...WIRE_TRANSCRIPT, phase: 'running' as const };
+  const success = { ...WIRE_TRANSCRIPT, phase: 'success' as const, rows: WIRE_DISCREPANCIES };
+
+  /** Starts in setup with focus on a setting, and lets the run begin: focus follows to the running block. */
+  function started() {
+    const api = createMockApi();
+    const { rerender } = render(view(WIRE_TRANSCRIPT, api));
+    screen.getByRole('button', { name: 'Tiny' }).focus();
+    rerender(view(running, api));
+    const block = document.activeElement as HTMLElement;
+    expect(block.contains(screen.getByRole('button', { name: 'Cancel' }))).toBe(true);
+    return { block, finish: () => rerender(view(success, api)) };
+  }
+
+  it('follows the block while it still has focus', () => {
+    const { finish } = started();
+    finish();
+    expect(document.activeElement?.contains(screen.getByRole('button', { name: 'New comparison' }))).toBe(true);
+  });
+
+  it('moves nothing once the narrator has pressed elsewhere', () => {
+    const { block, finish } = started();
+    fireEvent.pointerDown(document.body);
+    block.blur();
+    finish();
+    expect(document.activeElement).toBe(document.body);
   });
 });

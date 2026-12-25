@@ -1,7 +1,7 @@
 import type { DawResult } from '../../../api/contracts/daw';
 import type { EditStackMode, EditStacksApi } from '../../../api/contracts/editStacks';
 import type { DawClient, StackGroup } from '../../../ports/daw';
-import type { Command, Result } from '../../../studio/journal/createJournal';
+import { PROJECT_CHANGED, type Command, type Result } from '../../../studio/journal/createJournal';
 import type { StackPlan } from '../model/stacking';
 import type { StackActing } from './stackPlan';
 import { NO_BACKUP } from './stackText';
@@ -55,7 +55,9 @@ export function stackCommand(deps: StackDeps, how: StackActing, ask: StackAsk): 
     label: `Stacked ${plural(plan.takes, 'retry', 'retries')} as takes`,
     touches: [`editing/${chapterId}/stacks`],
     daw: how.kind !== 'recorder',
-    async run() {
+    waiting: how.kind !== 'recorder' ? 'Stacking the takes' : undefined,
+    same: JSON.stringify(['stack', chapterId, plan.groups.map(groupOf), plan.shift]),
+    async run(stillOpen = () => true) {
       let backupId: string | undefined;
       if (how.kind === 'steps') {
         if (!beforeStack.length || !plan.region) return refusal('no_backup', NO_BACKUP);
@@ -63,12 +65,14 @@ export function stackCommand(deps: StackDeps, how: StackActing, ask: StackAsk): 
           const done = await step.run({ chapterId, region: plan.region, label: 'Stack retries as takes' });
           if (!done.ok) return done;
           backupId = done.value.backupId;
+          if (!(await stillOpen())) return PROJECT_CHANGED;
         }
       }
       const res: DawResult =
         how.kind === 'recorder'
           ? { ok: true, changed: true, message: `Stacked ${plural(plan.takes, 'take', 'takes')} in the app.`, undoSteps: 0 }
           : await deps.daw.stackTakes({ chapterId, groups: plan.groups.map(groupOf), shift: plan.shift }).catch(failed);
+      if (!(await stillOpen())) return PROJECT_CHANGED;
       if (!res.ok) return refusal(res.code ?? 'daw_refused', res.refused ?? res.message);
       try {
         for (const g of plan.groups) {
@@ -104,11 +108,14 @@ export function unstackCommand(deps: StackDeps, how: StackActing, ask: StackAsk)
     label: `Moved ${plural(plan.takes, 'take', 'takes')} back to where ${plan.takes === 1 ? 'it was' : 'they were'} recorded`,
     touches: [`editing/${chapterId}/stacks`],
     daw: how.kind !== 'recorder',
-    async run() {
+    waiting: how.kind !== 'recorder' ? 'Unstacking the takes' : undefined,
+    same: JSON.stringify(['unstack', chapterId, plan.groups.map(groupOf), plan.shift]),
+    async run(stillOpen = () => true) {
       const res: DawResult =
         how.kind === 'recorder'
           ? { ok: true, changed: true, message: `Moved ${plural(plan.takes, 'take', 'takes')} back in the app.`, undoSteps: 0 }
           : await deps.daw.unstackTakes({ chapterId, groups: plan.groups.map(groupOf), shift: plan.shift }).catch(failed);
+      if (!(await stillOpen())) return PROJECT_CHANGED;
       if (!res.ok) return refusal(res.code ?? 'daw_refused', res.refused ?? res.message);
       try {
         for (const g of plan.groups) {

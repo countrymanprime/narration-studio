@@ -35,7 +35,7 @@ switching recorders is a choice in [Settings > Recording & DAW](settings.md). Wh
 is one answer on Production, the Booth and the Companion: the DAW's own sentence when it cannot.
 
 If the production overview or the book's chapter list cannot be read when the page opens, Production keeps its title and
-says "This page could not be loaded" with the reason and a **Retry** button, which reads both again. The chapter list is
+says "This page could not be loaded" with the reason (a chapter list nobody answers for is given up on after about 15 seconds) and a **Retry** button, which reads both again. The chapter list is
 the same one the Booth, Editing and the other pages use, so a rename or a re-split shows here too.
 
 ## Common tasks
@@ -160,6 +160,7 @@ When the panel knows the chapter's track, it can play that track's recorded audi
 Play/Pause and skip 30 seconds back or forward - and **Show in REAPER** (the icon button, the same one the chapter's row menu has) brings the track into
 view in your DAW itself. It is on only for a confirmed link to a track that is in the project, here and in the row menu alike: a suggested track, an ambiguous match or a missing track leaves it off, and a track deleted or renamed in REAPER since the last save counts as missing or shows its new name here as it does in the audio engine panel. Selecting needs REAPER linked and answering, and
 changes nothing else: no undo point, and REAPER's own selection is all it touches.
+A recording that starts in your DAW stops this playback, and Play starts nothing while it lasts.
 
 ![Production - a chapter's track slide-over on a confirmed link, with how the track was found](../../images/ui/production-track-panel.webp)
 

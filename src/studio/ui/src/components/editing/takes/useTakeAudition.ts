@@ -6,6 +6,7 @@ import { stopAndSay, stopFailedToast } from '../../../playback/stopAndSay';
 import type { DawCapabilities } from '../../../api/contracts/daw';
 import { overlay } from '../../../overlay/overlayService';
 import { useNewestPlay } from '../../../playback/useNewestPlay';
+import { registerAppAudio } from '../../../playback/appAudio';
 import { retryAction } from '../../primitives/Toast';
 import { usePort } from '../../../ports/usePort';
 import type { OutputPrefs } from '../../engine/outputPrefs';
@@ -33,7 +34,7 @@ export interface TakeAuditionOptions {
   /** Stops the chapter's playback before a take plays. */
   stopChapter: () => void;
   /** Says something to the narrator; `retry`, given only when nothing played, plays the take again. */
-  notify?: (text: string, retry?: () => void) => void;
+  notify?: (text: string, retry?: () => void, failed?: boolean) => void;
 }
 
 export interface TakeAudition {
@@ -60,7 +61,9 @@ export function useTakeAudition({
   output,
   passageOf,
   stopChapter,
-  notify = (text, retry) => overlay.toast(text, retry ? { tone: 'error', action: retryAction(retry), topic: TAKE_TOPIC } : undefined),
+  // One topic for every notice, so "stopped playing" replaces the "Played in the app instead." still up.
+  notify = (text, retry, failed) =>
+    overlay.toast(text, { topic: TAKE_TOPIC, ...(retry || failed ? { tone: 'error' } : {}), ...(retry ? { action: retryAction(retry) } : {}) }),
 }: TakeAuditionOptions): TakeAudition {
   const daw = usePort('daw');
   const player = useRangePlayer(mediaUrl, { pre: 0, post: 0 }, output);
@@ -114,6 +117,17 @@ export function useTakeAudition({
     stop();
     setStops((n) => n + 1);
   }, [stop]);
+
+  // The recording stops the take (the range player), and ends a comparison run with it.
+  useEffect(
+    () =>
+      registerAppAudio(() => {
+        if (shown.current.playing === null || shown.current.inDaw) return false;
+        stopFromOutside();
+        return true;
+      }),
+    [stopFromOutside],
+  );
 
   const play = useCallback(
     (take: LineTake) => {
@@ -202,12 +216,23 @@ export function useTakeAudition({
         stillWanted: () => asked.current === mine,
         deadlineMs: PLAY_DEADLINE_MS,
         ...(keepQuiet ? { keepQuiet } : {}),
+        onLateRecording: (why) => {
+          if (asked.current !== mine || shown.current.playing !== take.id) return;
+          // From outside the takes: a comparison run ends too, or it would start the next take over the recording.
+          stopFromOutside();
+          live.current.notify(why, undefined, true);
+        },
       }).then(({ by, notice }) => {
         // This press ended in the app or nowhere: it owns no preview, and an earlier take's preview that landed meanwhile is stopped now.
         if (by !== name) previewPlayOwner.release(token);
         if (asked.current === mine) {
           setAskingId(null);
-          if (by === null) setFailedId(take.id);
+          if (by === null) {
+            setFailedId(take.id);
+            // Nothing plays: a preview passed over for being slow had left the take showing Stop.
+            setPlaying(null);
+            setInDaw(false);
+          }
         }
         // Retry only when nothing played: a take that fell back to the app and plays is not offered a Retry, which would stop it.
         if (notice && asked.current === mine)
@@ -225,7 +250,7 @@ export function useTakeAudition({
           );
       });
     },
-    [daw, player, playing, inDaw, stop, newest, stopPreview],
+    [daw, player, playing, inDaw, stop, stopFromOutside, newest, stopPreview],
   );
   playAgain.current = play;
 

@@ -191,6 +191,17 @@ describe('add-note-writes-a-note-on-the-words', () => {
     return screen.findByRole('dialog', { name: 'Add a note' });
   };
 
+  it('closes without asking while the typed note is being saved', async () => {
+    vi.mocked(api.marksAdd).mockReturnValueOnce(new Promise(() => {}));
+    await open();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'Check the stress.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    await waitFor(() => expect(api.marksAdd).toHaveBeenCalledTimes(1));
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Note' }), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
   it('refuses empty text, then saves one note on the words and closes', async () => {
     const dialog = await open();
     fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
@@ -206,6 +217,22 @@ describe('add-note-writes-a-note-on-the-words', () => {
   it('changes nothing on Cancel', async () => {
     await open();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.marksAdd).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Cancel', () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))],
+    ['Escape', () => fireEvent.keyDown(screen.getByRole('textbox', { name: 'Note' }), { key: 'Escape' })],
+  ])('%s asks before dropping a typed note (#3495)', async (_, leave) => {
+    await open();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'Check the stress.' } });
+    leave();
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect((screen.getByRole('textbox', { name: 'Note' }) as HTMLTextAreaElement).value).toBe('Check the stress.');
+    leave();
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(api.marksAdd).not.toHaveBeenCalled();
   });
@@ -241,6 +268,13 @@ describe('add-note-writes-a-note-on-the-words', () => {
     it('on Cancel', async () => {
       await openFromMenu();
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await backOnScript();
+    });
+    it('on Discard, after the question', async () => {
+      await openFromMenu();
+      fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'Check the stress.' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
       await backOnScript();
     });
     it('on Save', async () => {
@@ -315,7 +349,13 @@ describe('mark-for-pickup-carries-the-finding', () => {
     select('p-1:1', 'p-1:2');
     const items = await itemsOn('p-1:1');
     await act(async () => item(items, 'mark-for-pickup').onSelect());
-    expect(api.findingsReview).toHaveBeenCalledWith({ id: 'linked', evidenceVersion: linked.evidence_version ?? '', status: 'accepted', note: '' });
+    expect(api.findingsReview).toHaveBeenCalledWith({
+      id: 'linked',
+      evidenceVersion: linked.evidence_version ?? '',
+      status: 'accepted',
+      note: '',
+      fix: 'pickup',
+    });
     expect(api.pickupsAdd).not.toHaveBeenCalled();
     expect(overlay.toastUndo).toHaveBeenCalledWith('Added to Pickups, with its note on Proof.', expect.any(Function), { entry: expect.any(Number) });
     const undo = vi.mocked(overlay.toastUndo).mock.calls[0][1];
@@ -383,5 +423,31 @@ describe('flag-card-reuses-them', () => {
     await act(async () => flagActions.markForPickup!(['p-1:0']));
     expect(api.pickupsAdd).toHaveBeenCalledWith(CHAPTER, expect.any(Number), 'Alice');
     expect(pickups).toHaveLength(1);
+  });
+});
+
+// #4445: a note decided Fix in edit is still marked: the press is a new decision, and Undo gives the earlier one back.
+describe('mark-for-pickup-on-a-note-decided-fix-in-edit', () => {
+  it('decides it Needs pickup, and Undo puts Fix in edit back', async () => {
+    const base = (await createMockApi().findingsList({})).findings[0]!;
+    const words = marksDoc().items.filter((i) => i.pid === 'p-1' && i.kind === 'w');
+    const linked = {
+      ...base,
+      id: 'linked',
+      category: 'transcript_discrepancy',
+      evidence: {},
+      review: { status: 'accepted' as const, fix: 'edit' as const },
+      manuscript: { chapter_id: CHAPTER, expected: `${words[1]!.text} ${words[2]!.text}`, span: { paragraph_id: 'p-1' } },
+    };
+    api.findingsList = vi.fn(async () => ({ findings: [linked], total: 1 }));
+    api.findingsReview = vi.fn(async (request) => ({ ...linked, review: { status: request.status, note: request.note, fix: request.fix } }));
+    mount();
+    select('p-1:1', 'p-1:2');
+    const items = await itemsOn('p-1:1');
+    await act(async () => item(items, 'mark-for-pickup').onSelect());
+    expect(api.findingsReview).toHaveBeenCalledWith(expect.objectContaining({ id: 'linked', status: 'accepted', fix: 'pickup' }));
+    const undo = vi.mocked(overlay.toastUndo).mock.calls[0][1];
+    await act(async () => void (await undo()));
+    expect(api.findingsReview).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'linked', status: 'accepted', fix: 'edit' }));
   });
 });

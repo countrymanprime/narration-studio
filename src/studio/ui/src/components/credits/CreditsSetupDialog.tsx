@@ -130,7 +130,8 @@ export function CreditsSetupDialog({
   const typed = state.fields.some((field) => (values[field.field] ?? '') !== (field.candidate?.value ?? ''));
   // While Save runs every way out is off, Escape and the close button too (a Discard answered then would still be followed by the save that is already out): the buttons are disabled, and so is this (#3461 round 6 B3).
   const leaving = (action: () => Promise<CreditsSetupState>) => async () => {
-    if (busy) return;
+    // A second Escape while the question is up (two in one tick) would answer it for two calls (#4497).
+    if (busy || asking.current) return;
     if (typed) {
       const question = new AbortController();
       asking.current = question;

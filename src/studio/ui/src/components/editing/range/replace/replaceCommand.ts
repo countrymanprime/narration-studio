@@ -2,7 +2,7 @@ import { dawUndoRefusal } from '../../../../studio/journal/createJournal';
 import type { DawResult } from '../../../../api/contracts/daw';
 import type { ReplaceAudioApi, Replacement } from '../../../../api/contracts/replace';
 import type { DawClient } from '../../../../ports/daw';
-import type { Command, Result } from '../../../../studio/journal/createJournal';
+import { PROJECT_CHANGED, type Command, type Result } from '../../../../studio/journal/createJournal';
 import { clock } from '../../../../clock';
 import { plural } from '../../../../plural';
 import { isolatedIfRtl } from '../../../../visibleText';
@@ -84,13 +84,14 @@ export function replaceCommand(deps: ReplaceDeps, ask: ReplaceAsk): Command<Repl
       // The DAW made the edit but the host could not record it: the message says so, and Undo stays the way back.
       return { ok: true, value: { id: answer.replacementId, message: result.message, undoSteps: result.undoSteps } };
     },
-    async undo({ id }) {
+    async undo({ id }, stillOpen = () => true) {
       // A call that fails here may still have run in the DAW, so it is not sent again (#4417).
       if (!dawUndone) {
         const res = await deps.daw.undoLast(REPLACE_KIND, 1).catch((e: unknown) => ({ ...failed(e), code: 'unconfirmed' as const }));
         if (!res.ok) return dawUndoRefusal(res);
         dawUndone = true;
       }
+      if (!(await stillOpen())) return PROJECT_CHANGED;
       if (!id) return { ok: true, value: id };
       try {
         deps.onReplacements((await deps.api.editingReplacementRemove(ask.chapterId, id)).replacements);

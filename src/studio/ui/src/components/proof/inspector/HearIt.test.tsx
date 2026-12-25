@@ -15,6 +15,7 @@ import { createMockDawClient } from '../../../ports/daw';
 import { PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
 import { overlay } from '../../../overlay/overlayService';
 import { dawPlayOwner } from '../../../playback/dawPlayOwner';
+import { setDawRecording } from '../../../playback/appAudio';
 
 afterEach(cleanup);
 
@@ -45,7 +46,7 @@ beforeEach(() => {
   });
 });
 
-/** The row's status line, as InspectorActions draws it. */
+/** What Hear it reports to its row, drawn so the tests can read it (InspectorActions says it as a toast). */
 function Harness(props: Omit<Parameters<typeof HearIt>[0], 'onResult'>) {
   const [result, setResult] = useState<{ message: string; failed: boolean }>();
   return (
@@ -480,7 +481,7 @@ describe('hear-it-plays-the-note-with-3-s-either-side', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
     const retry = toasted()[1]!.action!.onAction;
     unmount();
-    expect(dismiss).toHaveBeenCalledWith('proof-hear-it-retry');
+    expect(dismiss).toHaveBeenCalledWith('proof-note-action');
     retry();
     expect(api.findingsLoop).toHaveBeenCalledTimes(1);
   });
@@ -612,5 +613,58 @@ describe('hear-it-plays-the-note-with-3-s-either-side', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^Stop hearing it/ }));
     expect(pause).toHaveBeenCalled();
     await waitFor(() => expect(hear()).toBeTruthy());
+  });
+});
+
+describe('hear-it-while-the-evidence-is-changed', () => {
+  it('is off, but a note already playing can still be stopped', async () => {
+    const api: HearItApi = {
+      findingsLoop: vi.fn(async () => looping),
+      findingsStopLoop: vi.fn(async () => ({ outcome: 'stopped' as const, restored: 3, kept: 0 })),
+    };
+    const ui = (inert: boolean) => (
+      <ApiProvider api={createMockApi()}>
+        <Harness finding={placed()} api={api} dawName="REAPER" capabilities={DAW_SETUPS.reaper} inert={inert} />
+      </ApiProvider>
+    );
+    const { rerender } = render(ui(false));
+    await userEvent.click(hear());
+    await screen.findByRole('button', { name: 'Stop hearing it' });
+    rerender(ui(true));
+    await userEvent.click(screen.getByRole('button', { name: 'Stop hearing it' }));
+    expect(api.findingsStopLoop).toHaveBeenCalled();
+    await waitFor(() => expect((screen.getByRole('button', { name: /^Hear it/ }) as HTMLButtonElement).disabled).toBe(true));
+  });
+});
+
+describe('a-recording-daw-stops-the-clip', () => {
+  const STOPPED = 'REAPER is recording, so the app stopped playing. Stop recording first.';
+  afterEach(() => act(() => setDawRecording(null)));
+
+  it('stops at once and says why when a recording starts while the app plays the note (#4477)', async () => {
+    setup(placed(), refusedAs('not_running'));
+    await userEvent.click(hear());
+    await screen.findByRole('button', { name: /^Stop hearing it/ });
+    act(() => setDawRecording('REAPER'));
+    await waitFor(() => expect(hear()).toBeTruthy());
+    expect(toasted()).toEqual([STOPPED, expect.objectContaining({ tone: 'error' })]);
+  });
+
+  it('stops at once when the loop refusal saying so comes after the app took over (#4117)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let answer: (a: FindingNavigation) => void = () => {};
+      setup(placed(), () => new Promise<FindingNavigation>((resolve) => (answer = resolve)));
+      fireEvent.click(hear());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(PLAY_DEADLINE_MS);
+      });
+      expect(play).toHaveBeenCalledTimes(1);
+      await act(async () => answer(refusedAs('recording')));
+      await waitFor(() => expect(hear()).toBeTruthy());
+      expect(toasted()[0]).toBe(STOPPED);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

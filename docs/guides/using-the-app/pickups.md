@@ -30,7 +30,7 @@ The list is built each time the page opens, and again whenever you come back to 
 
 - **Speech**: a gap the [recording check](proof.md#one-chapter) found in a chapter (a missing passage, extra words, a
   misread), with the check's score, or **no score** and why. Only a chapter whose check is current adds lines; an unread
-  start or end of a chapter is unfinished recording, not a pickup.
+  start or end of a chapter is unfinished recording, not a pickup. A gap whose note you marked **Fix in edit** is not listed.
 - **Proof note**: a note you marked **Needs pickup** on [Proof](proof.md#a-note-and-your-decision).
 - **Audio**: a note about a sound (a mouth noise, a plosive, a breath) that you marked the same way.
 - **You**: a line you added by hand.
@@ -53,7 +53,7 @@ title ("Chapter 3: A Caucus-Race and a Long Tale"). The lines are grouped by cha
 - **Hear the original in context**, which plays the recording at this line with 3 seconds either side (press it again to
   stop; it is off, with the reason in its tooltip, for a line that has no place in the recording yet and for a chapter that is not linked to a track, or to a folder in a Voice folders project). With REAPER linked it plays through
   REAPER; when REAPER cannot play now, the app plays the line's recording and a message says why; when nothing can play, the message offers **Retry**. While REAPER is recording
-  nothing plays;
+  nothing plays, and if a recording starts while the app is playing (or a slow REAPER says so only afterwards), the app stops at once and says so;
 - **Open in Booth at this line** (Enter on a selected line), **Show in REAPER** (**Show in Audacity** with Audacity: the same button as on Editing, Proof and Production), which selects the note the line came from in your DAW and puts the edit cursor on its spot, **Mark recorded** (or **Mark open again**) and, set apart after a
   rule, **Remove from pickups**. With the built-in recorder there is no DAW, so **Show in** is not drawn. Otherwise it is off, with its reason in the hint, while the DAW cannot move to a place or when the line did not come from a note (a line you added by hand has no recording to show).
 
@@ -87,6 +87,9 @@ line recorded renames its marker. While the DAW is not answering, the app keeps 
 **Recorded** with **Not in the DAW yet** under it; it writes the change to the marker the next time it reads the list with the DAW
 answering.
 
+After [Stop and leave](booth.md#undoing-a-take) from a pickup session, the message here says the take is saved and what it marked. Its **Undo** opens those lines
+again in the list and in the sidebar's **Pickups** count, then takes the take back.
+
 ![Pickups - a line marked recorded while the DAW has not taken the change yet](../../images/ui/pickups-recorded-waiting.webp)
 
 Pressing a line's button again before the first press is answered does nothing, so a line is never removed or
@@ -114,7 +117,7 @@ list. It is off when the DAW is not reachable. An off button stays in the Tab or
 a screen reader reads it as the button's description. **Add a pickup by hand** asks for the time in the
 recording (`00:05:12`, or `5:12`; seconds run 00 to 59; a time typed with tenths or milliseconds, `5:12.5` or a position pasted from Proof, is kept to the nearest second, `00:05:13`; the longest is `99:59:59`) and the line to re-record (one line, up to 500 characters), and
 adds it to the chapter in view (with every chapter shown, a **Chapter** list under the title starts on the last chapter you
-stepped to, or the first, and you can pick another); with one chapter in view the form names it, and **Close** or Escape leaves it. The time box shows the shape, `hh:mm:ss`, in
+stepped to, or the first, and you can pick another); with one chapter in view the form names it, and **Close** or Escape leaves it. What you typed stays in the form when it closes and is there when you open it again, still for the chapter you typed it for (the **Chapter** list shows if you have since stepped to another). Leaving Pickups with something typed there asks first: **Save & continue** adds the line, **Discard & continue** drops it, **Cancel** stays. If **Save & continue** cannot add the line (no time, say), you stay on Pickups and the form opens again with what is missing marked. The time box shows the shape, `hh:mm:ss`, in
 grey until you type, and `5:12` becomes `00:05:12` when you leave the box. A line over 500 characters is refused under its box. A time or line the app cannot use is said once, under its box, which is marked as wrong until you change
 it; the form keeps what you typed. If the app refuses a line that looks right, a short message says why.
 

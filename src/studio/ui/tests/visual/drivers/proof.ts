@@ -158,13 +158,11 @@ export const proofDrivers: Record<string, Driver> = {
       .click();
     await inspector(page).getByRole('button', { name: 'Hear it, 3 s either side' }).click();
     await inspector(page).getByRole('button', { name: 'Stop hearing it' }).waitFor();
-    const where = inspector(page).getByText(/^Playing in REAPER, 3 s either side/);
-    await where.waitFor();
-    // The paragraph at the top of the window and the message under the row below it, at every width (below the wide layout the
-    // Inspector stacks under the queue, out of the window).
-    await inspector(page)
-      .getByRole('region', { name: 'In the script' })
-      .evaluate((region) => region.scrollIntoView({ block: 'start' }));
+    await statuses(page)
+      .getByText(/^Playing in REAPER, 3 s either side/)
+      .waitFor();
+    // The Inspector at the top of the window at every width (below the wide layout it stacks under the queue, out of the window).
+    await inspector(page).evaluate((panel) => panel.scrollIntoView({ block: 'start' }));
   },
   'treat-as-same': async (page) => {
     const button = await openMisread(page, 'misread', /Dinah/);
@@ -238,7 +236,7 @@ export const proofDrivers: Record<string, Driver> = {
       .locator('tr[data-row]')
       .filter({ hasText: /Partial pickup/ })
       .click();
-    await inspector(page).getByText('This note has no time in its audio to go to.').waitFor();
+    await inspector(page).locator('[aria-description="This note has no time in its audio to go to."]').waitFor();
   },
   // Issue #2251 item 30: the check card's findings, with the mock's line said twice.
   'check-findings': async (page) => {

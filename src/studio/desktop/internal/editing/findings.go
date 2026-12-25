@@ -30,12 +30,13 @@ const analyzerName = "editing"
 // a candidate spanning several is named fully in evidence["item_guids"]
 // instead - a deliberate simplification for a multi-item candidate, since
 // the contract's Source has no room for more than one).
-func EmptySpaceFinding(documentID, chapterID, chapterTitle string, candidate EmptySpaceCandidate, itemFiles map[string]string, itemTakes map[string]string, policy Policy) findings.Finding {
-	primaryItem, primaryTake, primaryFile := "", "", ""
-	if len(candidate.ItemGUIDs) > 0 {
-		primaryItem = candidate.ItemGUIDs[0]
-		primaryTake = itemTakes[primaryItem]
-		primaryFile = itemFiles[primaryItem]
+func EmptySpaceFinding(documentID, chapterID, chapterTitle string, candidate EmptySpaceCandidate, policy Policy) findings.Finding {
+	var source findings.Source
+	for _, part := range candidate.Parts {
+		if part.Kind == PartItemSilence {
+			source = findings.Source{File: part.File, ItemGUID: part.ItemGUID, TakeGUID: part.TakeGUID}
+			break
+		}
 	}
 	evidenceMap := map[string]any{
 		"class": "silence", "boundary": string(candidate.Class), "source": "items",
@@ -61,7 +62,7 @@ func EmptySpaceFinding(documentID, chapterID, chapterTitle string, candidate Emp
 	finding := findings.Finding{
 		SchemaVersion: findings.SchemaVersion,
 		Analyzer:      analyzerName,
-		Source:        findings.Source{File: primaryFile, ItemGUID: primaryItem, TakeGUID: primaryTake},
+		Source:        source,
 		TimeRange: &findings.TimeRange{
 			Start: candidate.Range.Start, End: candidate.Range.End,
 			SourceStart: sourceStart, SourceEnd: sourceEnd,
@@ -214,7 +215,7 @@ func EmptySpaceEvidenceVersion(candidate EmptySpaceCandidate) string {
 	parts := []string{"silence", string(candidate.Class)}
 	for _, part := range candidate.Parts {
 		if part.Kind == PartItemSilence {
-			parts = append(parts, string(part.Kind), part.ItemGUID, formatFloat(part.SourceStart), formatFloat(part.SourceEnd))
+			parts = append(parts, string(part.Kind), part.ItemKey, formatFloat(part.SourceStart), formatFloat(part.SourceEnd))
 		} else {
 			parts = append(parts, string(part.Kind), formatFloat(part.Length))
 		}
@@ -286,6 +287,6 @@ func ClassCandidateFinding(documentID, chapterID, chapterTitle string, item Item
 		Review:          findings.ReviewState{Status: findings.StatusUnreviewed},
 		EvidenceVersion: evidenceVersion,
 	}
-	finding.ID = findings.StableID(analyzerName, documentID, chapterID, class, item.ItemGUID, evidenceVersion)
+	finding.ID = findings.StableID(analyzerName, documentID, chapterID, class, item.name(), evidenceVersion)
 	return finding
 }

@@ -2,6 +2,7 @@ import type { Mark, MarkType } from '../../../../../api/contracts/marks';
 import { isAsk } from '../../data/script.selectors';
 import { useNoteKeys } from './noteKeys';
 import { NoteCard, type NoteActions } from './NoteCard';
+import { useRowRemoval } from '../../../../../hooks/useRowRemoval';
 
 /**
  * The Notes tab: a card per mark, the selected one first. Every mark is a threaded note that can be replied to, whatever its type;
@@ -26,8 +27,10 @@ export function ThreadsPanel({
   const list = [...marks].sort((a, b) => Number(b.id === selectedId) - Number(a.id === selectedId));
   // A card keeps its state (the reply, who wrote it, the edit being typed) for as long as the note lives: see `useNoteKeys`.
   const { keyOf, idsOf } = useNoteKeys(marks);
+  // One rule for the bins of the notes and of their messages: the cards move up under the pointer (#4466).
+  const removal = useRowRemoval();
   return (
-    <div className="flex flex-col gap-2">
+    <div ref={removal.ref} className="flex flex-col gap-2">
       {list.length === 0 ? (
         <p className="m-0 text-[0.88rem] text-balance text-[var(--text-muted)]">No notes in this chapter yet. Select text and choose Mark.</p>
       ) : (
@@ -44,6 +47,7 @@ export function ThreadsPanel({
               active={mark.id === selectedId}
               editing={at}
               actions={actions}
+              remove={removal.remove}
             />
           );
         })

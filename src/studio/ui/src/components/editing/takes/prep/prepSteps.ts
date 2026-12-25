@@ -1,7 +1,7 @@
 import type { DawResult } from '../../../../api/contracts/daw';
 import type { LevelMatchApplyResult, LevelMatchMetric } from '../../../../api/contracts/cleanup';
 import type { DawClient } from '../../../../ports/daw';
-import type { Command, Result } from '../../../../studio/journal/createJournal';
+import { PROJECT_CHANGED, type Command, type Result } from '../../../../studio/journal/createJournal';
 import { LEVEL_TOLERANCE_DB, TARGET_RMS_DB } from '../../model/estimates';
 import type { LinePassage } from '../types';
 
@@ -57,7 +57,7 @@ export function trimCommand(daw: DawClient, passage: LinePassage, step: TrimStep
     label: STEP_TEXT[step].entry,
     touches: [`takes/${passage.id}`],
     daw: true,
-    async run() {
+    async run(stillOpen = () => true) {
       let last: DawResult | null = null;
       let changed = false;
       for (const r of ranges) {
@@ -68,6 +68,7 @@ export function trimCommand(daw: DawClient, passage: LinePassage, step: TrimStep
           mode: 'close',
           fadeMs: TRIM_FADE_MS,
         });
+        if (!(await stillOpen())) return PROJECT_CHANGED;
         if (!result.ok) return refuse(result.refused ?? result.message, result.code ?? 'daw_refused');
         changed ||= result.changed;
         last = result;

@@ -5,7 +5,8 @@
 // (`notify(_, 'error')`, `overlay.toast(_, { tone: 'error' })` and `useErrorToast(_)`). Adding or removing one renumbers the ones after it.
 //
 // Retry belongs on a failure whose repeat is safe (a save of the same value, a read) and whose trigger the narrator cannot press again.
-// It never belongs on record, delete, duplicate, import, a DAW edit or a refusal.
+// It never belongs on record, delete, duplicate, import, a DAW edit or a refusal. The exception is a failed credits template
+// delete or duplicate (#4502, the designer's direction): the narrator already chose it, nothing was done, and the Retry acts on that template by its id.
 
 type RetryVerdict = 'yes' | 'no' | 'n/a';
 export type RetryJudgment = { retry: RetryVerdict; reason: string };
@@ -99,13 +100,13 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/storybible/source/PronunciationCandidates.tsx#1': yes(
     'Asking for the candidates again changes nothing; the toast carries Retry (added by the pronunciation rework).',
   ),
-  'src/components/booth/voices/useBoothVoices.ts#5': no(ED),
-  'src/components/booth/voices/useBoothVoices.ts#6': no(RF),
-  'src/components/booth/voices/useBoothVoices.ts#7': no(RF),
-  'src/components/booth/voices/useBoothVoices.ts#8': yes('Reading the voice setup back after a track was added changes nothing; Retry reads it again.'),
-  'src/components/booth/voices/useBoothVoices.ts#9': no(ED),
   'src/components/booth/voices/useBoothVoices.ts#10': no(ED),
   'src/components/booth/voices/useBoothVoices.ts#11': no(RF),
+  'src/components/booth/voices/useBoothVoices.ts#12': no(RF),
+  'src/components/booth/voices/useBoothVoices.ts#13': yes('Reading the voice setup back after a track was added changes nothing; Retry reads it again.'),
+  'src/components/booth/voices/useBoothVoices.ts#14': no(ED),
+  'src/components/booth/voices/useBoothVoices.ts#15': no(ED),
+  'src/components/booth/voices/useBoothVoices.ts#16': no(RF),
   'src/components/master/MasteringChain.tsx#2': no(BT),
   'src/components/layout/JumpMenu.tsx#1': no(
     'A search run as the narrator types: the next change of the query runs it again, and one toast per group replaces the last, so a Retry button would add nothing.',
@@ -117,13 +118,18 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/booth/bookmarks/useBoothBookmarks.ts#2': no(RF),
   'src/components/booth/frame/LevelsMenu.tsx#1': yes("The Booth's built-in input read: Retry reads it again."),
   'src/components/booth/frame/recorderMeter.ts#1': no(BT),
-  'src/components/booth/page/BoothNextPage.tsx#1': no(ED),
-  'src/components/booth/page/BoothNextPage.tsx#2': na(NA),
-  'src/components/booth/page/BoothNextPage.tsx#3': no(ED),
+  'src/components/booth/page/BoothNextPage.tsx#1': yes('A take waited for text that could not be read: Retry reads the chapter again, which changes nothing.'),
+  'src/components/booth/page/BoothNextPage.tsx#2': no(ED),
+  'src/components/booth/page/BoothNextPage.tsx#3': na(NA),
+  'src/components/booth/page/BoothNextPage.tsx#4': no(ED),
   'src/components/booth/leave/useBoothLeaveGuard.ts#1': no(RC),
   'src/components/booth/record/useRecordControl.ts#1': no(RC),
-  'src/components/booth/page/BoothNextPage.tsx#4': yes("The Booth's setup notice: Check again reads the DAW afresh, which changes nothing."),
-  'src/components/booth/page/BoothNextPage.tsx#5': no(
+  'src/components/booth/record/useRecordControl.ts#2': yes(
+    'A record start whose outcome is not known: Check again reads the DAW afresh, which starts nothing.',
+  ),
+  'src/components/booth/record/useRecordControl.ts#3': no(RC),
+  'src/components/booth/page/BoothNextPage.tsx#5': yes("The Booth's setup notice: Check again reads the DAW afresh, which changes nothing."),
+  'src/components/booth/page/BoothNextPage.tsx#6': no(
     "Says that the DAW would not arm the chapter's voice on entry or put its monitoring back on leaving: the voice list's own press arms again and the setup notice's Check again reads the DAW afresh, so a retry here would repeat a call the narrator has already moved past (#3428).",
   ),
   'src/components/booth/page/useBoothPage.ts#1': no(
@@ -175,9 +181,14 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/booth/voices/useBoothVoices.ts#1': yes(
     "The host's voice read changes nothing; Retry reads it again with the shared tracks (one toast for a run of failed reads).",
   ),
-  'src/components/booth/voices/useBoothVoices.ts#2': no(RF),
-  'src/components/booth/voices/useBoothVoices.ts#3': no(RF),
-  'src/components/booth/voices/useBoothVoices.ts#4': no(ED),
+  'src/components/booth/voices/useBoothVoices.ts#2': no('Says where the Booth is after a take, once its voice went: news, with no call to repeat.'),
+  'src/components/booth/voices/useBoothVoices.ts#3': no('Says the last voice track was deleted in the DAW: news, with no call to repeat.'),
+  'src/components/booth/voices/useBoothVoices.ts#4': no('Says a voice track was deleted in the DAW: news, with no call to repeat.'),
+  'src/components/booth/voices/useBoothVoices.ts#5': no(RF),
+  'src/components/booth/voices/useBoothVoices.ts#6': no(RF),
+  'src/components/booth/voices/useBoothVoices.ts#7': no(ED),
+  'src/components/booth/voices/useBoothVoices.ts#8': no(RC),
+  'src/components/booth/voices/useBoothVoices.ts#9': no(RC),
   'src/components/credits/CreditsSetupBanner.tsx#1': no(BT),
   'src/components/credits/CreditsSetupDialog.tsx#1': no(BT),
   'src/components/credits/CreditsSetupDialog.tsx#2': no(BT),
@@ -203,11 +214,15 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/editing/menu/marks/markCommands.ts#2': no(RF),
   'src/components/editing/menu/marks/markCommands.ts#3': no(RF),
   'src/components/editing/page/EditingBody.tsx#1': yes('Reading the finding a link names changes nothing; Retry reads it again.'),
+  'src/components/editing/voicesample/VoiceSampleDialog.tsx#1': no(
+    'A save refused after its dialog closed: the toast gives the reason, and saving again adds to the project, so it starts from the words again.',
+  ),
   'src/components/editing/range/cut/useCutWords.tsx#1': no(RF),
   'src/components/editing/range/cut/useCutWords.tsx#2': no(RF),
   'src/components/editing/range/cut/useCutWords.tsx#3': no(RF),
   'src/components/editing/range/cut/useCutWords.tsx#4': no(RF),
-  'src/components/editing/range/cut/useCutWords.tsx#5': no(ED),
+  'src/components/editing/range/cut/useCutWords.tsx#5': no(RF),
+  'src/components/editing/range/cut/useCutWords.tsx#6': no(ED),
   'src/components/editing/range/fx/useChooseInDaw.ts#1': no(RF),
   'src/components/editing/range/fx/useChooseInDaw.ts#2': no(RF),
   'src/components/editing/range/fx/useChooseInDaw.ts#3': no(BT),
@@ -253,6 +268,13 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/engine/AddMarkers.tsx#1': no(BT),
   'src/components/proof/useNoteContextMenu.ts#1': no(BT),
   'src/components/engine/ShowInDaw.tsx#1': no(BT),
+  'src/components/engine/useMissingSpeakers.ts#1': yes('Reading the chapter text and the Story Bible changes nothing; Retry reads them again.'),
+  'src/components/engine/NoTrackRow.tsx#1': no(ED),
+  'src/components/engine/NoTrackRow.tsx#2': no(ED),
+  'src/components/engine/NoTrackRow.tsx#3': no(ED),
+  'src/components/engine/NoTrackRow.tsx#4': no(ED),
+  'src/components/engine/NoTrackRow.tsx#5': no(ED),
+  'src/components/engine/NoTrackRow.tsx#6': no(ED),
   'src/components/engine/ChapterLinksTable.tsx#1': no(RF),
   'src/components/engine/ChapterLinksTable.tsx#2': no(
     'Adds a track or a chapter folder in REAPER (a DAW edit): a blind repeat after a create that half-happened could add a second one, and the row keeps its Create button for a deliberate press.',
@@ -290,8 +312,13 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/playback/stopAndSay.ts#1': no(
     'A stop the DAW refused, could not be asked or did not answer in `PLAY_DEADLINE_MS` (Hear it, Pickups, a take, the script: one `stopFailedToast`, one `stopAndSay`): the sentence says where to stop it, and the narrator does it there. A repeat would send another stop to a DAW that did not answer the first; on Proof the button goes back to Hear it, and a loop stopped after the note was left or after its deadline is said the same way.',
   ),
+  'src/playback/appAudio.ts#1': no("The app's audio was stopped because the DAW records: playing again would be refused until the take is stopped."),
+  'src/playback/appAudio.ts#2': no('A play refused because the DAW records: a Retry would be refused the same way until the take is stopped.'),
   'src/components/proof/inspector/HearIt.tsx#1': yes(
     "Hear it's clip could not be played in the app: Retry plays the note again (the conditional toast that says why a play did not happen, with the same Retry, is raised by a different call the scanner does not list).",
+  ),
+  'src/components/proof/inspector/HearIt.tsx#2': no(
+    "The DAW answered late that it records, so the note's clip was stopped: a Retry would be refused until the take is stopped.",
   ),
   'src/components/pickups/PickupsPage.tsx#1': na(NA),
   'src/components/pickups/PickupsPage.tsx#2': no(ED),
@@ -368,8 +395,8 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/settings/CreditsPanel.tsx#1': yes('Reading the project values again asks the host the same question, and the toast carries that Retry.'),
   'src/components/settings/CreditsPanel.tsx#2': yes('Reading the templates again asks the host the same question, and the toast carries that Retry.'),
   'src/components/settings/CreditsPanel.tsx#3': yes('Saving a credits template writes the same template again.'),
-  'src/components/settings/CreditsPanel.tsx#4': no(DS),
-  'src/components/settings/CreditsPanel.tsx#5': no(DS),
+  'src/components/settings/CreditsPanel.tsx#4': yes('Duplicating again copies the same template; the failed try made no copy.'),
+  'src/components/settings/CreditsPanel.tsx#5': yes('Deleting the same template again is the same delete, already confirmed.'),
   'src/components/settings/CreditsPanel.tsx#6': yes('Saving a credits value writes the same value again.'),
   'src/components/settings/CreditsPanel.tsx#7': yes('Clearing the credits values writes the same empty values again.'),
   'src/components/settings/DeliveryProfilesPanel.tsx#1': no(DS),
@@ -413,9 +440,11 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   ),
   'src/components/storybible/GuideDetail.tsx#1': no(RF),
   'src/components/storybible/GuideDetail.tsx#2': no(ED),
-  'src/components/storybible/GuideDetail.tsx#3': no(DS),
-  'src/components/storybible/GuideDetail.tsx#4': no(RC),
-  'src/components/storybible/GuideDetail.tsx#5': no(ED),
+  'src/components/storybible/GuideDetail.tsx#3': yes(
+    'An equal action: a Save or Lock that failed after the narrator left the entry offers Open, which goes back to it, where the control is pressed again.',
+  ),
+  'src/components/storybible/GuideDetail.tsx#4': no(DS),
+  'src/components/storybible/GuideDetail.tsx#5': no(RC),
   'src/components/storybible/GuideDetail.tsx#6': no(ED),
   'src/components/storybible/GuideDetail.tsx#7': no(RF),
   'src/components/storybible/GuideDetail.tsx#8': no(ED),

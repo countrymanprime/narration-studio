@@ -832,7 +832,8 @@ export const wailsClient: NarrationApi = {
   chapterTrackMatch: (chapterId) => decode(chapterTrackMatchSchema, 'ChapterTrackMatch', host.ChapterTrackMatch(chapterId)),
   findingsList: (query) => decode(findingsPageSchema, 'FindingsList', host.FindingsList(query)),
   findingsGet: (id) => decode(findingSchema, 'FindingsGet', host.FindingsGet(id)),
-  findingsReview: ({ id, evidenceVersion, status, note }) => decode(findingSchema, 'FindingsReview', host.FindingsReview(id, evidenceVersion, status, note)),
+  findingsReview: ({ id, evidenceVersion, status, note, fix }) =>
+    decode(findingSchema, 'FindingsReview', host.FindingsReview(id, evidenceVersion, status, note, fix ?? '')),
   findingsSetType: (id, evidenceVersion, type) => decode(findingSchema, 'FindingsSetType', host.FindingsSetType(id, evidenceVersion, type)),
   findingsThread: (id, change) =>
     decode(

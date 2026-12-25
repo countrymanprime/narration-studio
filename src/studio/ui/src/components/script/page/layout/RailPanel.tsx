@@ -3,13 +3,14 @@
 // that selects as the focus moves would ask again when the question hands the focus back). The tab is the page's
 // view state, so a lookup elsewhere on the page can switch it. Where the panel is a drawer its header shows, with a close button.
 
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useGuardedAction } from '../../../../studio/drafts/unsavedDrafts';
 import { PANEL_FRAME_CLASS } from '../../../primitives/panelStyles';
 import { IconButton } from '../../../primitives/IconButton';
 import { Tab, TabList, TabPanel, Tabs } from '../../../primitives/Tabs';
 import type { ScriptViewState } from '../data/scriptView';
 import { useScriptView } from '../data/useScriptData';
+import { DRAWER_FOCUS_DELAY_MS } from './useDrawerFocus';
 
 export type RailTab = ScriptViewState['tab'];
 
@@ -25,8 +26,45 @@ export function RailPanel({ body, onClose }: { body: (tab: RailTab) => ReactNode
   const [tab, update] = useScriptView((state) => state.tab);
   // Another tab unmounts the panel that holds a typed reply or pronunciation, so it asks first (#3404).
   const guarded = useGuardedAction();
+  const section = useRef<HTMLElement>(null);
+  const [asked] = useScriptView((state) => state.headingAsked);
+  // A look-up made before this panel was drawn (an earlier visit) asks nothing now.
+  const [before] = useState(asked);
+  /** Ends a wait for a heading that has not come: the narrator has gone on. */
+  const giveUp = useRef<() => void>(() => undefined);
+  useEffect(() => giveUp.current(), [tab]);
+  useEffect(() => {
+    const panel = section.current;
+    if (!panel || asked === before) return;
+    // The card can arrive after the ask (the entry is still being read), and a menu that asked gives focus back as it closes: both are waited for.
+    let take: ReturnType<typeof setTimeout> | undefined;
+    let left: Element | null = null;
+    const settle = setTimeout(() => (left = document.activeElement), DRAWER_FOCUS_DELAY_MS);
+    const find = (): boolean => {
+      const heading = panel.querySelector<HTMLElement>('[data-rail-heading]');
+      if (heading)
+        take = setTimeout(() => {
+          const at = document.activeElement;
+          // Still where the look-up left it: nowhere, in the panel, or where the closing menu put it.
+          if (!at || at === document.body || panel.contains(at) || at === left) heading.focus();
+          stop();
+        }, DRAWER_FOCUS_DELAY_MS);
+      return heading !== null;
+    };
+    const watch = new MutationObserver(() => find() && watch.disconnect());
+    const stop = () => {
+      watch.disconnect();
+      clearTimeout(settle);
+      clearTimeout(take);
+      document.removeEventListener('pointerdown', stop, true);
+    };
+    giveUp.current = stop;
+    document.addEventListener('pointerdown', stop, true);
+    if (!find()) watch.observe(panel, { childList: true, subtree: true });
+    return stop;
+  }, [asked, before]);
   return (
-    <section aria-label={RAIL_LABEL} className={`flex min-h-0 flex-1 flex-col overflow-hidden ${PANEL_FRAME_CLASS}`}>
+    <section ref={section} aria-label={RAIL_LABEL} className={`flex min-h-0 flex-1 flex-col overflow-hidden ${PANEL_FRAME_CLASS}`}>
       <div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2 min-[1281px]:hidden">
         <span className="text-xs font-semibold tracking-wide text-[var(--text-muted)] uppercase">Lookups and marks</span>
         <span className="flex-1" />

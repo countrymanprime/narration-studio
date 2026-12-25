@@ -23,7 +23,7 @@ three parts side by side:
   how many lines it attributed, with **Undo**. Run again with nothing new, it says so and changes nothing. To also have a model on this computer suggest a speaker for the lines this search leaves unknown, see [A local model for unknown speakers](#a-local-model-for-unknown-speakers). A name still in Needs Review is never a speaker until you file it under a type that speaks. Search matches are lit in their own yellow-green, and the current match has a ring. The header names the chapter in view and the line you are on, and has the **text settings** (font, size, line spacing, 1.7 at first, and column width: **Narrow**, **Medium**, **Wide** or **Full**, each the width's characters a line or the whole text area, whichever is less, in a column centred in the text area, the same column the [Booth](booth.md) reads in; the column grows and shrinks with the window up to that width and fills a text area too narrow for it). There is no search button: `Ctrl+F` searches the page through the [jump menu](navigation.md#jump-to-or-run) (see [Searching the script](#searching-the-script)). The reader opens where you left it in this project; a project you have not read yet opens at its first chapter. Where three highlights or names land on the same words, two keep their tint and the text stays readable: a Story
   Bible name gives up its tint first, a third highlight shows as an underline, and the line you have just gone to from a
   bookmark keeps one tint while it is lit.
-- **The rail** on the right, with three tabs: **Words**, **Story Bible** and **Notes**. Bookmarks are not a tab: go to one from the [jump menu](navigation.md#jump-to-or-run) (`Ctrl+F`, then type *bookmark*), and add, edit or delete one from the right-click menu (see [Bookmarks](#bookmarks)).
+- **The rail** on the right, with three tabs: **Words**, **Story Bible** and **Notes**. Bookmarks are not a tab: go to one from the [jump menu](navigation.md#jump-to-or-run) (`Ctrl+K`, then type *bookmark*), and add, edit or delete one from the right-click menu (see [Bookmarks](#bookmarks)).
 
 While the manuscript is being read, the page shows the same three columns as grey blocks; if it cannot be read, the page says so with **Retry**. If the text is read but something drawn over it is not (who speaks each line, your marks, the Story Bible's names, the prep states), the text is shown without it and a message says why, with **Retry**, which reads again what could not be read. The message leaves after a short while and comes back when the page reads again, such as when you return to it.
 
@@ -95,7 +95,11 @@ chapter list does the same from its **Chapters** button. A drawer opens inside t
 navigation stays usable; a press anywhere outside the drawer, or on the navigation, closes it.
 
 An old link to the Manuscript page (`/manuscript`, with a line or chapter after `#`) still works: it opens the Script
-page at the same place, as do the links from Proof and the Story Bible.
+page at the same place, as do the links from Proof and the Story Bible. A link or bookmark into a chapter far from where you are reading reads that chapter, then goes to the line; if you scroll or choose another place while it reads, the reader stays where you went.
+
+However you get to a line (a link, a bookmark, a search match or **Show in text** on a note), the reader brings it into view and marks it for a moment (a still tint with reduced motion). The keyboard is then on that line, so `Tab` goes on from there and a screen reader reads it, and the header names it until you scroll.
+
+**By keyboard.** `Tab` never moves your place: in the text it stops only on what is on screen, then goes on to the side panel; scroll first to reach a control further down. **Look up** opens the side panel on what it found and puts the keyboard on its heading; `Esc` or **Close** takes you back to the same words, still selected. Where the panel or the chapter list is a drawer over the text, `Tab` goes round inside it until you close it.
 
 ![Script - the reader on Chapter 1, the chapter list beside it and the rail on its Words tab](../../images/ui/script-reader.webp)
 
@@ -177,7 +181,7 @@ While a reply or an edit is typed, the list stays on the chapter it was typed in
 
 ## Bookmarks
 
-Press **B** to bookmark the line you are on (or use **Bookmark here** on the selection toolbar or the right-click menu). A ribbon in the reader's margin marks it; press the ribbon to edit its label and note, or right-click it for **Edit bookmark** and **Delete bookmark**. **Alt+[** and **Alt+]** go to the previous and next bookmark. The [jump menu](navigation.md#jump-to-or-run) lists every bookmark under **Bookmarks**, with **Bookmark here**, **Next bookmark** and **Previous bookmark**, so a bookmark is one search away.
+Press **B** to bookmark the line you are on (or use **Bookmark here** on the selection toolbar or the right-click menu). A ribbon in the reader's margin marks it; press the ribbon to edit its label and note, or right-click it for **Edit bookmark** and **Delete bookmark**. **Alt+[** and **Alt+]** go to the previous and next bookmark, counted from the line the header names. The [jump menu](navigation.md#jump-to-or-run) lists every bookmark under **Bookmarks**, with **Bookmark here**, **Next bookmark** and **Previous bookmark**, so a bookmark is one search away. Until its chapter's words are read, a bookmark with no label is listed as **Bookmark in** and the chapter's name. Choosing a bookmark whose text is no longer in the script says "The text this bookmark marked is no longer in the script."; the bookmark is kept until you delete it.
 
 A stopping place you set in the [Booth](booth.md#pages-and-your-stopping-place) with **Read to here** shows here too, as a chequered-flag ribbon, and in the jump menu as **Read to here: …**. Press it to give it a label and note, like any bookmark.
 

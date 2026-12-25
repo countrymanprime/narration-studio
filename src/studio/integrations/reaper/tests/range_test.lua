@@ -532,3 +532,41 @@ H.test('a gap trim sent after an earlier one of the same item is refused, cuttin
   H.eq(s:events(), { { 'ERROR', 't2', 'The range to cut is not inside that item.' } })
   unchanged(s, tracks, items)
 end)
+
+-- Two items can share a GUID (a track copied in from another project): the one that holds the range is cut (#4463). --
+
+H.test('of two items with one GUID, the one the range is in is cut', function()
+  local s, p = project()
+  local twin = s.fake:add_item(p.other, { position = 50, length = 10, source = 'ch2-b.wav', guid = p.item.guid })
+  s:send('delete_range', 'c1', twin.guid, '52', '54', 'close', '10')
+  H.eq(s:events()[1][1], 'RANGE_CUT')
+  H.eq(span(p.item), { 10, 20 }, 'the first item is untouched')
+  H.eq(span(twin), { 50, 2 })
+end)
+
+H.test('two items with one GUID that both hold the range are refused, and nothing changes', function()
+  local s, p = project()
+  s.fake:add_item(p.other, { position = 10, length = 20, source = 'ch1.wav', guid = p.item.guid })
+  refused(s, p, 'Two items in the project share an id and both hold that range, so nothing was cut.', p.item.guid, '14', '16', 'close', '10')
+end)
+
+-- Room tone marked over a take that plays a section of its file is copied from the file at the section's start too (#4557). --
+
+H.test('room tone over a section take is copied from the section, and a region past its end is not used', function()
+  for _, case in ipairs({ { 100, 'RANGE_CUT', 100 + 2 }, { 2.5, 'ERROR' } }) do
+    local s, p = project()
+    s.fake:add_region(2, 3, 'Room tone')
+    local take = p.intro.takes[1]
+    take.source = { file = '', parent = take.source, offset = case[1] == 100 and 100 or 30, length = case[1] == 100 and 600 or case[1] }
+    s:send('delete_range', 'c1', p.item.guid, '14', '16', 'gap', '0', '', '1')
+    H.eq(s:events()[1][1], case[2])
+    if case[3] then
+      for _, piece in ipairs(p.chapter.items) do
+        local source = piece.takes[1].source
+        if source.file == 'intro.wav' and not source.parent then
+          H.eq(piece.takes[1].startoffs, case[3])
+        end
+      end
+    end
+  end
+end)

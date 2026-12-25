@@ -81,7 +81,7 @@ import (
 // Keep this in lockstep with src/studio/ui/src/hostApi.ts.  The frontend rejects
 // an older host before bootstrapping so a partial update cannot run against a
 // binding contract it does not understand.
-const hostAPIVersion = 175
+const hostAPIVersion = 178
 
 // Host is the Wails binding boundary. The frontend invokes only this bound
 // object; it never receives a loopback port or an HTTP capability.
@@ -130,6 +130,9 @@ type Host struct {
 	// dawEditCount is the change count the last daw_project_edited carried (bindings_daw_projectedited.go), and dawEditSeen whether one was sent.
 	// +checklocks:mu
 	dawEditCount int
+	// dawEditProject is the project the DAW had open at that count.
+	// +checklocks:mu
+	dawEditProject string
 	// +checklocks:mu
 	dawEditSeen bool
 	// dawTracksRevision is the track-list revision the last daw_tracks_changed carried (bindings_daw_trackschanged.go), and dawTracksSeen whether one was sent.
@@ -152,10 +155,18 @@ type Host struct {
 	// ServiceShutdown knows whether to stop one before the app quits.
 	// +checklocks:mu
 	readAloudRecordingChapter string
+	// readAloudRecorder is the recorder that started it, for a stop while the DAW is too frozen to be resolved (#4355).
+	// +checklocks:mu
+	readAloudRecorder dawport.Recorder
 	// readAloudStarting counts ReadAloudRecordStart / ReadAloudRecordStartAt calls in flight: from the press until the chapter is held as
 	// recording (or the start failed). A voice chosen meanwhile is not armed in the DAW (#3429): the take is arming and starting on the old voice.
 	// +checklocks:mu
 	readAloudStarting int
+	// readAloudStartsOut holds the DAW record starts not yet answered, by readAloudStartSeq, for a shutdown to stop behind (#4355).
+	// +checklocks:mu
+	readAloudStartSeq uint64
+	// +checklocks:mu
+	readAloudStartsOut map[uint64]readAloudStartOut
 
 	// boothMonitorOwed is true once the Booth asked the DAW to turn an input monitoring on in this session (DawArmBoothVoice or BoothVoiceSet with the
 	// switch on) and no release has been answered since: a DAW that cannot be reached when the Booth is left may still hold it on, which the narrator is told.
@@ -184,6 +195,8 @@ type Host struct {
 	// build, where none ships. Set before the first configure, never after.
 	speakerModel localmodel.Asker
 	guideJob     *workJob
+	// holds counts the writes and starts in flight that keep the project attached (holdProject).
+	holds atomic.Int32
 	// extractionJob is the Story Bible's scan for suggestions (extraction_job.go); h.mu guards the pointer, the job its fields.
 	extractionJob *extractionScanJob
 	// measureJob measures the narrator's picked audio files (measure_job.go); measurePicked is every path the picker
@@ -472,6 +485,8 @@ type Host struct {
 	coverageRuns coverageWatch
 	// coverageLauncher is a seam for tests: nil means the recording check's sidecar starts under h.sidecars.
 	coverageLauncher coverage.Launcher
+	// rangeRead is a seam for tests: nil means a word range is followed with the live read every edit plans from (Host.rangeItems).
+	rangeRead splitLive
 	// coverageAligner is a seam for tests beside coverageLauncher: nil means the host's own aligner (recordingcoverage.Run).
 	coverageAligner func(recordingcoverage.Request) error
 	// installUpdate, quitApp, executable and pendingPath are seams for tests: nil or empty means the real thing.
@@ -724,6 +739,9 @@ func (h *Host) cleanStaleDownloads() {
 // not explicitly name development sidecars.
 func (h *Host) configureLocked(next config) {
 	next.repoRoot = layout.FindRoot(next.repoRoot)
+	if h.config.projectFolder != next.projectFolder {
+		sharedPeaksFlights.leave(h.config.projectFolder) // no read writes back into the folder switched away from
+	}
 	h.config = next
 	h.logConfigure()
 	h.settings = settings.New(h.config.repoRoot, h.config.projectFolder)
@@ -1616,6 +1634,9 @@ func (h *Host) idleLocked() bool {
 // may run between takes while the teleprompter follows a reading, below normal priority and on its share of the processors
 // (coverage.BackgroundCPUs). REAPER recording still holds it off (coverage.NextBackground). The caller holds h.mu.
 func (h *Host) idleLockedFor(background bool) bool {
+	if !background && h.holds.Load() > 0 { // a write or a start with no job of its own (holdProject)
+		return false
+	}
 	if h.manuscript != nil && !h.manuscript.CanSwitchProject() {
 		return false
 	}
@@ -2358,6 +2379,7 @@ func (h *Host) cancelWhisperInstall(id string) (map[string]any, error) {
 // installed nothing starts and the answer is asset_required (the first-use gate), so the narrator chooses to download it, to build with
 // the rules-only extraction this once, or to cancel. rulesOnly is that second choice.
 func (h *Host) startGuideBuild(rulesOnly bool) (map[string]any, error) {
+	defer h.holdProject()()
 	svc := h.services()
 	if svc.guide == nil {
 		return nil, fmt.Errorf("the Story Bible is unavailable")

@@ -6,7 +6,9 @@ import { useOverlay } from '../../../overlay/OverlayProvider';
 import { retryAction } from '../../primitives/Toast';
 import { NOT_WHILE_RECORDING } from '../../voicesamples/samplePlayerStore';
 import { HELD_TOPIC } from '../record/useRecordControl';
-import { takeToastOpener } from '../record/takeWords';
+import { TAKE_UNDONE, takeToastOpener } from '../record/takeWords';
+import { undoWithTake } from '../record/undoWithTake';
+import { announcePickupListChanged, onPickupListChanged } from '../../pickups/pickupListChanged';
 import { usePort } from '../../../ports/usePort';
 import { useJournalOrOwn } from '../../../studio/StudioProvider';
 import type { Result } from '../../../studio/journal/createJournal';
@@ -33,8 +35,8 @@ export type PickupSessionOptions = {
 
 /**
  * Where a take began and stopped, as indices into the chapter's sentences. `quiet`: leaving the Booth, no error toast and, unless `survivesMoves` is set, no toast and no Undo.
- * `survivesMoves`: the stop is the narrator's Stop and leave, so the sentence that says the take is saved is still shown, as a plain toast with no Undo, which the move does not take away (#3529). `undoTake` and
- * `entry`: the take's history entry, when a DAW stopped it; the toast's Undo takes the take back in the DAW before the marks.
+ * `survivesMoves`: the stop is the narrator's Stop and leave, so the sentence that says the take is saved is still shown, with its Undo, and the move does not take it away (#3529). `undoTake` and
+ * `entry`: the take's history entry, when a DAW stopped it; the toast's Undo takes the marks back and then the take in the DAW.
  */
 export type StoppedTake = {
   began: number;
@@ -95,6 +97,9 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
     };
   }, [pickups, overlay, active, key, attempt]);
 
+  // An Undo can come from the toast of a session already left ("Stop and open"): this one reads the list again when it changes.
+  useEffect(() => (active ? onPickupListChanged(() => setAttempt((n) => n + 1)) : undefined), [active]);
+
   const lines = useMemo(() => (active ? sessionLines(list, ids) : []), [active, list, ids]);
   const at = active ? (lines.find((item) => item.id === picked)?.id ?? lines[0]?.id ?? null) : null;
   const bars = useMemo(() => pickupBars(lines, chapterId), [lines, chapterId]);
@@ -132,6 +137,9 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
         return null;
       } catch (reason) {
         return apiErrorMessage(reason);
+      } finally {
+        // The rail counts the list, and an Undo may be pressed on any page.
+        announcePickupListChanged();
       }
     },
     [pickups, take],
@@ -161,22 +169,17 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
       }
       if (!quiet || survivesMoves) {
         const text = `${takeToastOpener(byDaw)} · ${plural(targets.length, 'pickup')} marked recorded`;
-        // Stop and leave: the sentence is shown on the page landed on, with no Undo (an Undo toast goes at the next move, and this one's Undo is #3545's to get right).
-        if (quiet) {
-          const say = () => overlay.toast(text);
-          if (later) later(say);
-          else say();
-          return targets.length;
-        }
+        const reopened = `${plural(targets.length, 'pickup')} ${targets.length === 1 ? 'is' : 'are'} open again`;
         const marks = marked.value.id;
-        const undo: Parameters<typeof overlay.toastUndo>[1] = async () => {
-          // The take goes first: while the DAW keeps it, its pickups stay recorded.
-          const take = undoTake ? await undoTake() : null;
-          if (take && !take.ok) return take;
-          const undone = await journal.undo(marks);
-          return undone.ok ? { ok: true } : undone;
-        };
-        overlay.toastUndo(text, undo, { entry: entry ?? marks });
+        const say = () =>
+          overlay.toastUndo(text, () => undoWithTake(journal, marks, undoTake, reopened), {
+            entry: entry ?? marks,
+            survivesMoves,
+            undone: undoTake ? `${TAKE_UNDONE} ${reopened}.` : `${reopened}.`,
+            showUndone: true,
+          });
+        if (quiet && later) later(say);
+        else say();
       }
       return targets.length;
     },

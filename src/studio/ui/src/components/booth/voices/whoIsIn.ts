@@ -5,13 +5,14 @@ import type { BoothVoiceTrack } from '../../../api/contracts/voiceTracks';
 import type { TrackHead } from '../../../api/contracts/tracks';
 import { shiftDigitOfPlace, type Voice } from '../../engine/voices';
 import { nameList, plural } from '../../../plural';
-import { hasVisibleText } from '../../../visibleText';
+import { hasVisibleText, stripBidi } from '../../../visibleText';
 import { trackName } from '../../tracks/trackName';
 
 /** A number-pad key as the Booth names it ("Num 3"). */
 export const keyName = (key: string) => `Num ${key}`;
 /** A track REAPER holds with a blank name is still a voice: it is named so a row and the control say something. */
-export const voiceName = (voice: Pick<Voice, 'name'>) => trackName(voice.name);
+// Bidi controls are dropped: an override in a name draws it reversed, which `<bdi>` does not stop (#2878).
+export const voiceName = (voice: Pick<Voice, 'name'>) => trackName(stripBidi(voice.name));
 /** How many lines a character speaks in the chapter ("1 line", "12 lines"). */
 export const lineCount = (lines: number) => `${plural(lines, 'line')}`;
 

@@ -110,7 +110,11 @@ func (s *steps) DeleteRange(ctx context.Context, request dawport.DeleteRangeRequ
 		e.did(stepDeleteWords, 1)
 		e.did(stepCloseUp, 0)
 	}
-	return e.done("Deleted " + words(request.Words) + " and their audio in Audacity."), nil
+	owner := " and their audio"
+	if request.Words == 1 {
+		owner = " and its audio"
+	}
+	return e.done("Deleted " + words(request.Words) + owner + " in Audacity."), nil
 }
 
 // ApplyFXToRange backs up the range, selects it, splits the clip at both ends (Split) and applies the narrator's macro to the

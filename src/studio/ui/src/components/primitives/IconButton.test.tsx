@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Button } from './Button';
 import { IconButton } from './IconButton';
 import { TooltipTarget } from './Tooltip';
 
@@ -247,5 +248,26 @@ describe('repeats (#4124)', () => {
     const button = screen.getByRole('button');
     for (const key of ['Enter', ' ']) expect(fireEvent.keyDown(button, { key, repeat: true })).toBe(true);
     expect(onKey).toHaveBeenCalledTimes(2);
+  });
+});
+
+// #3925: a caller that passes `disabled` with `pending` took the pointer off the button all the same.
+describe('a button both pending and disabled', () => {
+  it('stays enabled for the pointer and focus, and still presses nothing', () => {
+    const onClick = vi.fn();
+    render(
+      <>
+        <IconButton label="Retry" pending disabled onClick={onClick} />
+        <Button pending disabled onClick={onClick}>
+          Save
+        </Button>
+      </>,
+    );
+    for (const button of screen.getAllByRole<HTMLButtonElement>('button')) {
+      expect(button.disabled).toBe(false);
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(button);
+    }
+    expect(onClick).not.toHaveBeenCalled();
   });
 });

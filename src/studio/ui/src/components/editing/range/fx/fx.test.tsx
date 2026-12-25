@@ -209,6 +209,17 @@ afterEach(() => {
 });
 
 describe('the Add FX menu', () => {
+  // #3752: on a slow link the list takes many seconds, and that is not a failed read.
+  it('says it is still reading the effects while the list has not answered', async () => {
+    chains = { list: () => new Promise(() => undefined) };
+    mount();
+    await flush();
+    await select('p-1:0', 'p-1:1');
+    await openMenu();
+    expect(document.body.textContent).toContain('Still reading the effects from REAPER. Open Add FX again in a moment.');
+    expect(document.body.textContent).not.toContain('Could not ask the DAW');
+  });
+
   it('menu-lists-the-daws-own-chains: the bar lists the port under its source line and a disabled Manage item; a different port changes the menu with no change to the screen', async () => {
     mount();
     await flush();
@@ -476,6 +487,8 @@ describe('the underline and the marker', () => {
     const marker = screen.getByRole('button', { name: `${CHAINS[0]} on Alice was. Options` });
     fireEvent.click(marker);
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove the effect' }));
+    // The marker asks once its menu has closed.
+    await act(() => new Promise((done) => setTimeout(done)));
     await flush();
     expect(removed).toEqual([{ chapterId: 'chapter-1', firstToken: 0, lastToken: 1, chainName: CHAINS[0] }]);
     expect(log.effects).toEqual([]);
@@ -570,6 +583,8 @@ describe('the DAW variants', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: `${CHAINS[0]} on Alice was. Options` }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove the effect' }));
+    // The marker asks once its menu has closed.
+    await act(() => new Promise((done) => setTimeout(done)));
     await flush();
     expect(removed).toEqual([]);
     expect(log.effects).toEqual([]);

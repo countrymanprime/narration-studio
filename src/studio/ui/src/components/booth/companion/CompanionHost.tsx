@@ -24,6 +24,7 @@ const NO_DISMISSED: ReadonlySet<number> = new Set();
 
 type Props = {
   source: BoothSource;
+  projectName?: string;
   /** The Story Bible entries; the ones this chapter mentions are marked in the text. Chapter mode only. */
   entities?: GuideEntity[];
   /** The Story Bible's types, which colour the entries' marks. */
@@ -43,7 +44,7 @@ type Props = {
  *
  * Flags the session raised are kept as findings when it ends and when the Companion is left, as in the Booth.
  */
-export function CompanionHost({ source, entities = NO_ENTITIES, types = NO_TYPES, notes = NO_NOTES, onFullApp, onFixCredits }: Props) {
+export function CompanionHost({ source, projectName, entities = NO_ENTITIES, types = NO_TYPES, notes = NO_NOTES, onFullApp, onFixCredits }: Props) {
   const api = useApi();
   const chapter = source.kind === 'chapter' ? source.chapter : undefined;
   const session = useTeleprompterSession({
@@ -124,6 +125,7 @@ export function CompanionHost({ source, entities = NO_ENTITIES, types = NO_TYPES
         thisChapter={thisChapter}
         marks={marks}
         header={header}
+        projectName={projectName}
         onFullApp={onFullApp}
       />
     </CommandScope>

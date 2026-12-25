@@ -7,7 +7,7 @@ import type { BoothSource } from '../page/useBoothData';
 import { boothQuery, readBoothQuery } from '../page/boothQuery';
 import { creditsKindOf } from '../page/useBoothData';
 import { loadLastPlace, type LastPlace } from '../page/lastPlace';
-import { openingChapter, readLastReadWithinCap } from '../openingChapter';
+import { openingChapter, readWithinCap } from '../openingChapter';
 import { useFollowDawOnOpen } from '../page/useDawFollow';
 import { isCreditsChapter, isNarrationChapter } from '../../../chapterKinds';
 import { CompanionSkeleton } from './CompanionSkeleton';
@@ -24,6 +24,8 @@ type Props = {
   onFixCredits?: (anchor: 'narrator' | 'credits') => void;
   /** The open project's folder: keys the project's last chapter and the Booth's place in it (`loadLastPlace`). */
   projectFolder?: string;
+  /** The open book's name, shown under the header's title. */
+  projectName?: string;
 };
 
 /**
@@ -31,7 +33,7 @@ type Props = {
  * picker. With none in the address the chapter is `openingChapter`'s, the same order as the Booth's (a running session, the Booth's remembered chapter, the DAW's, the last read, the first with text); an unknown
  * chapter sends the narrator to `/booth`.
  */
-export function CompanionPage({ onFixCredits, projectFolder = '' }: Props) {
+export function CompanionPage({ onFixCredits, projectFolder = '', projectName }: Props) {
   const api = useApi();
   const readChapters = useReadChapters();
   const navigate = useNavigate();
@@ -50,11 +52,12 @@ export function CompanionPage({ onFixCredits, projectFolder = '' }: Props) {
 
   useEffect(() => {
     let live = true;
-    const lastReadRead = readLastReadWithinCap(api);
+    const lastReadRead = readWithinCap(api.readerState().then((state) => state.activeChapter));
+    const sessionRead = readWithinCap(api.teleprompterState());
     void Promise.all([
       readChapters(),
       lastReadRead.result,
-      api.teleprompterState().catch(() => undefined),
+      sessionRead.result,
       api.guideEntities().catch(() => NO_ENTITIES),
       api.guideTypes().catch(() => NO_TYPES),
       api.noteList().catch(() => NO_NOTES),
@@ -74,6 +77,7 @@ export function CompanionPage({ onFixCredits, projectFolder = '' }: Props) {
     return () => {
       live = false;
       lastReadRead.cancel();
+      sessionRead.cancel();
     };
   }, [api, readChapters, projectFolder]);
 
@@ -111,8 +115,8 @@ export function CompanionPage({ onFixCredits, projectFolder = '' }: Props) {
     };
   }, [api, creditsKind]);
 
-  if (!chapters) return <CompanionSkeleton />;
-  if (followingDaw) return <CompanionSkeleton status="Opening your chapter…" />;
+  if (!chapters) return <CompanionSkeleton projectName={projectName} />;
+  if (followingDaw) return <CompanionSkeleton projectName={projectName} status="Opening your chapter…" />;
   // A chapter the book does not list (a credits file with no template included) goes to the Booth with its id, which says so in its own panel.
   if (!chapter) return <Navigate to={asked ? addressPath({ page: 'booth', target: { chapter: asked } }) : '/booth'} replace />;
   const source: BoothSource | undefined = creditsKind
@@ -120,13 +124,18 @@ export function CompanionPage({ onFixCredits, projectFolder = '' }: Props) {
     : { kind: 'chapter', chapter };
   // The credits asked for are still being read, or have no text: the Booth says so for them.
   if (!source)
-    return creditsReadOf === creditsKind ? <Navigate to={addressPath({ page: 'booth', target: { chapter: chapter.id } })} replace /> : <CompanionSkeleton />;
+    return creditsReadOf === creditsKind ? (
+      <Navigate to={addressPath({ page: 'booth', target: { chapter: chapter.id } })} replace />
+    ) : (
+      <CompanionSkeleton projectName={projectName} />
+    );
   const toBooth = () => navigate(addressPath({ page: 'booth', target: { chapter: chapter.id } }));
   return (
     <div className="flex size-full flex-col">
       <CompanionHost
         key={chapter.id}
         source={source}
+        projectName={projectName}
         entities={source.kind === 'chapter' ? entities : undefined}
         types={source.kind === 'chapter' ? types : undefined}
         notes={source.kind === 'chapter' ? chapterNotes : undefined}

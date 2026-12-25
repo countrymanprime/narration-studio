@@ -14,8 +14,12 @@ import (
 	"desktop/internal/passagetakes"
 )
 
-// deleteRangeTimeout bounds one delete_range request: a single undo block in REAPER, like hide_takes.
-const deleteRangeTimeout = takeRequestTimeout
+// deleteRangeTimeout bounds one delete_range request: the patient read of the track's items, the chapter folder's track list, then
+// the command, a single undo block in REAPER.
+const deleteRangeTimeout = readThenWriteTimeout + bridge.DefaultAnswerTimeout + bridge.LateAnswerWait
+
+// trimRangeTimeout bounds DawTrimRange: the patient read of the track's items, then delete_range.
+const trimRangeTimeout = readThenWriteTimeout
 
 const (
 	// The mode, fade, pad and room-tone sentences are delete_range's own (bridge's badRange), so the page reads the same words whichever side refused.
@@ -45,7 +49,7 @@ func (h *Host) DawDeleteRange(chapterID string, firstToken int, lastToken int, m
 	ctx, cancel := context.WithTimeout(context.Background(), deleteRangeTimeout)
 	defer cancel()
 	run := h.runLog.Begin("delete_range", "chapter_id", chapterID)
-	result, err := dawDeleteRangeIn(ctx, svc, resolver.Support(dawport.CapCutRange), svc.rangeCutter, h.editLog(), chapterID, firstToken, lastToken, mode, fadeMs, padMs, roomTone)
+	result, err := dawDeleteRangeIn(ctx, svc, resolver.Support(dawport.CapCutRange), svc.rangeCutter, h.rangeItems(svc, resolver), h.editLog(), chapterID, firstToken, lastToken, mode, fadeMs, padMs, roomTone)
 	switch {
 	case err != nil:
 		run.End("error")
@@ -59,7 +63,7 @@ func (h *Host) DawDeleteRange(chapterID string, firstToken int, lastToken int, m
 
 // dawDeleteRangeIn is DawDeleteRange with the launch's cut_range support, role and edit log given. cutter is nil with no
 // live adapter.
-func dawDeleteRangeIn(ctx context.Context, svc hostServices, support dawport.Support, cutter dawport.RangeCutter, cuts *editlog.Service,
+func dawDeleteRangeIn(ctx context.Context, svc hostServices, support dawport.Support, cutter dawport.RangeCutter, live splitLive, cuts *editlog.Service,
 	chapterID string, firstToken, lastToken int, mode string, fadeMs, padMs int, roomTone bool) (dawport.Result, error) {
 	if !support.Available {
 		return dawport.Refused(support.Message), nil
@@ -99,7 +103,11 @@ func dawDeleteRangeIn(ctx context.Context, svc hostServices, support dawport.Sup
 	if cutter == nil {
 		return dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
 	}
-	request := dawport.DeleteRangeRequest{RangeRequest: resolved.Request, Mode: cutMode, FadeMs: fadeMs, PadMs: padMs, RoomTone: roomTone}
+	now, moved, err := followItem(ctx, name, live, view, resolved.Request)
+	if err != nil || moved != nil {
+		return refusedOr(moved), err
+	}
+	request := dawport.DeleteRangeRequest{RangeRequest: now, Mode: cutMode, FadeMs: fadeMs, PadMs: padMs, RoomTone: roomTone}
 	if cutMode == dawport.CutClose {
 		// The later audio of every voice inside the chapter's folder moves up with it (narration_range.lua).
 		request.ChapterTrack = chapterFolderTrack(svc, chapterID)
@@ -119,6 +127,7 @@ const (
 	trimItemStaleSentence = "That gap's item is no longer on this chapter's track in the %s project, so nothing was shortened. Read the project again."
 	trimOutsideSentence   = "That gap is no longer inside its item in the %s project, so nothing was shortened. Read the project again."
 	trimDoneSentence      = "Shortened the gap in %s."
+	trimSharedSentence    = "Two items in the %s project share an id and both hold that gap, so nothing was shortened. Shorten it in the DAW."
 )
 
 // DawTrimRange shortens a gap between words: it hides start..end project seconds of itemID, an item of chapterID, with fadeMs (0 to
@@ -133,7 +142,7 @@ const (
 func (h *Host) DawTrimRange(chapterID string, itemID string, start float64, end float64, fadeMs int) (string, error) {
 	svc := h.services()
 	resolver, _ := h.dawResolverFor(svc)
-	ctx, cancel := context.WithTimeout(context.Background(), deleteRangeTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), trimRangeTimeout)
 	defer cancel()
 	run := h.runLog.Begin("trim_range", "chapter_id", chapterID)
 	live := h.stackSourcesIn(svc, resolver.Support(dawport.CapTrackState)).live
@@ -176,19 +185,26 @@ func dawTrimRangeInFolder(ctx context.Context, name string, support dawport.Supp
 	if chapterTrack == "" && voiceTracksWithAudio(items) > 1 {
 		return rippleRefusal(name, "Shortening a gap"), nil
 	}
+	// Items can share a GUID (a track copied in from another project), so the one the gap is in is taken, not the first (#4463).
 	wanted := splitGUID(itemID)
 	var item *dawport.TrackItem
+	found, holding := false, 0
 	for i := range items {
-		if wanted != "" && splitGUID(items[i].ItemGUID) == wanted {
-			item = &items[i]
-			break
+		if wanted == "" || splitGUID(items[i].ItemGUID) != wanted {
+			continue
+		}
+		found = true
+		if start >= items[i].Position-gainTolerance && end <= items[i].Position+items[i].Length+gainTolerance {
+			item, holding = &items[i], holding+1
 		}
 	}
-	if item == nil {
+	switch {
+	case !found:
 		return dawport.RefusedStale(fmt.Sprintf(trimItemStaleSentence, name)), nil
-	}
-	if start < item.Position-gainTolerance || end > item.Position+item.Length+gainTolerance {
+	case holding == 0:
 		return dawport.RefusedStale(fmt.Sprintf(trimOutsideSentence, name)), nil
+	case holding > 1:
+		return dawport.Refused(fmt.Sprintf(trimSharedSentence, name)), nil
 	}
 	request := dawport.DeleteRangeRequest{RangeRequest: dawport.RangeRequest{ChapterID: chapterID, ItemGUID: item.ItemGUID, Start: start, End: end},
 		Mode: dawport.CutClose, FadeMs: fadeMs, ChapterTrack: chapterTrack}

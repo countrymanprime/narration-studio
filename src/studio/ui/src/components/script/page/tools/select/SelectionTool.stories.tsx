@@ -14,7 +14,7 @@ const meta = {
   title: 'Script/SelectionTool',
   component: SelectionTool,
   parameters: { layout: 'fullscreen' },
-  args: { selection: TOOL_SELECTION, onDismiss: fn(), onCompose: fn(), onDefineMarks: fn() },
+  args: { selection: TOOL_SELECTION, onDismiss: fn(), onCompose: fn(), onDefineMarks: fn(), onLookUp: fn() },
   decorators: [
     (Story) => (
       <ApiProvider api={createMockApi()}>
@@ -57,8 +57,8 @@ export const MarkMenuOpen: Story = {
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(body.getByRole('button', { name: 'Mark' }));
     await waitFor(async () => expect((await screen.findAllByRole('menuitem')).length).toBeGreaterThan(2));
-    await expect(screen.getByRole('menuitem', { name: 'Pronunciation (a word)' })).toBeVisible();
-    await expect(screen.getByRole('menuitem', { name: 'Define marks…' })).toBeVisible();
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Pronunciation (a word)' })).toBeVisible());
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Define marks…' })).toBeVisible());
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull());
   },
@@ -67,7 +67,8 @@ export const MarkMenuOpen: Story = {
 export const StoryBibleMenuOpen: Story = {
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement.ownerDocument.body).getByRole('button', { name: 'Story Bible' }));
-    await expect(await screen.findByRole('menuitem', { name: 'Character' })).toBeVisible();
+    const item = await screen.findByRole('menuitem', { name: 'Character' });
+    await waitFor(() => expect(item).toBeVisible());
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull());
   },

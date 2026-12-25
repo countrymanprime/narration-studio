@@ -1,4 +1,5 @@
-import { isolatedIfRtl } from '../../../visibleText';
+import { hasVisibleText, isolatedIfRtl } from '../../../visibleText';
+import { shortName } from '../../../studio/drafts/draftSentence';
 import { trackName as readable } from '../../tracks/trackName';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DawCapabilities, DawResult } from '../../../api/contracts/daw';
@@ -50,8 +51,12 @@ export type RollActions = TakeControls & {
   /** Null when no voice choice is out. Otherwise whether the press may go on once it is answered: false when it was refused or never answered (said
    * already), or the Booth was left. A press waits for it before anything is looked up, so a take is never on a voice the narrator was leaving. */
   settleVoice?: () => Promise<boolean> | null;
-  /** Whether the main button reads Cold read now: chosen after a press, it ends the press. */
-  coldMode?: () => boolean;
+  /** Null once the chapter's text is drawn; else whether the press may go on once it is (#4543). What is chosen is only known then. */
+  settleText?: () => Promise<boolean> | null;
+  /** The press waiting for the text was dropped: its wait and message go. */
+  dropTextWait?: () => void;
+  /** The press that had `chooseVoice` set the passage's voice has ended, started or not: the narrator may choose a voice again. */
+  releaseVoice?: () => void;
   /** Lets go of the phrase the narrator chose. */
   clearStart?: () => void;
   /** Moves the reading position to the phrase a roll started from. */
@@ -76,6 +81,9 @@ export const START_BUSY_MOVE = 'A take is already starting, so the reading stays
 
 const ROLL_PAUSE_MS = 700;
 
+/** Said by the press after a refused lookup, which records from the end of the audio though a word is still marked. */
+export const FROM_THE_END = 'Recording from the end of the chapter’s audio, not from the marked word.';
+
 /**
  * Roll again and a punch-in over the DAW's roll. One plan (`rollPlan`) decides every path: a roll the DAW keeps as a
  * take just runs, a destructive one asks once with the take held, a refused one
@@ -87,6 +95,15 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
   const asking = useRef(false);
+  // The open question is about a press on this chapter: dropping the press closes it, so it never stands over another page (#3320).
+  const questionOver = useRef(new AbortController());
+  // A refused lookup let the chosen start go while its word stays marked: the press that then records from the end says so (#3320).
+  const startLetGo = useRef(false);
+  // The press waiting for the chapter's text, by its number; a dropped one no longer matches `latestStart`.
+  const textWait = useRef<number | null>(null);
+  useEffect(() => {
+    if (session.recording) startLetGo.current = false;
+  }, [session.recording]);
   const hold = useRef(createTakeHold({ pause: () => actionsRef.current.pause(), resume: () => actionsRef.current.resume() }));
 
   const ask = useCallback(
@@ -96,7 +113,8 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
       const { recording } = sessionRef.current;
       const release = recording ? hold.current() : null;
       try {
-        return await overlay.confirm(rollConfirmSpec({ title, confirmLabel, dawName, recording }));
+        questionOver.current = new AbortController();
+        return await overlay.confirm(rollConfirmSpec({ title, confirmLabel, dawName, recording }), questionOver.current.signal);
       } finally {
         release?.();
         asking.current = false;
@@ -194,6 +212,8 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
     inFlight.current.clear();
     pressing.current = null;
     setLookingUp(false);
+    questionOver.current.abort();
+    actionsRef.current.dropTextWait?.();
   }, []);
   useEffect(() => {
     alive.current = true;
@@ -202,6 +222,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
       alive.current = false;
       latestStart.current += 1;
       lookups.clear();
+      questionOver.current.abort();
     };
   }, []);
   /** Ends the wait of start `mine`, unless a newer start owns it now. */
@@ -253,11 +274,25 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
    */
   const startTake = useCallback(
     async (from?: number) => {
+      if (!sessionRef.current.recording && actionsRef.current.echoesStop?.()) return;
+      const text = sessionRef.current.recording ? null : actionsRef.current.settleText?.();
+      if (text) {
+        if (pressing.current || textWait.current === latestStart.current) return;
+        // Not `pressing`: nothing is chosen yet, so the chapter's own placement must still move the reading (`pressUnderway`).
+        const wait = (textWait.current = ++latestStart.current);
+        setLookingUp(true);
+        let read: boolean;
+        try {
+          read = await text;
+        } finally {
+          if (textWait.current === wait) textWait.current = null;
+          endWait(wait);
+        }
+        if (!read || outdated(wait)) return;
+      }
+      // Read after the wait for the text: the chapter opens at its place only then.
       const s = sessionRef.current;
-      if (!s.recording && actionsRef.current.echoesStop?.()) return;
       const at = from ?? (s.chosen ? s.chosen() : s.punchAt);
-      const coldAtPress = actionsRef.current.coldMode?.() ?? false;
-      const coldSince = () => !coldAtPress && actionsRef.current.coldMode?.() === true;
       const waiting = s.recording ? null : actionsRef.current.settleVoice?.();
       if (waiting) {
         // Another press while one waits is that press.
@@ -271,9 +306,12 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
         } finally {
           endWait(wait);
         }
-        if (!go || outdated(wait) || coldSince()) return;
+        if (!go || outdated(wait)) return;
       }
+      // Another chosen start is a new choice; a plain press says it each time until a take runs, since a press can be refused.
+      if (at != null) startLetGo.current = false;
       if (at == null || at >= s.phraseCount) {
+        if (startLetGo.current && !s.recording) actionsRef.current.notify(FROM_THE_END, PRESS_NOTE_TOPIC);
         // A plain press is a press too: it joins another plain press (Space again), and a move to another phrase meanwhile is refused.
         if (s.recording) return actionsRef.current.beginTake();
         if (pressing.current) {
@@ -302,8 +340,8 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
       setLookingUp(true);
       try {
         const target = await lookUp(at);
-        // A newer start was chosen meanwhile, a take began (the Space key, the DAW's own Record), the Booth was left or Cold read was chosen: this answer is out of date.
-        if (outdated(mine) || coldSince()) return;
+        // A newer start was chosen meanwhile, a take began (the Space key, the DAW's own Record) or the Booth was left: this answer is out of date.
+        if (outdated(mine)) return;
         if (target.outcome === 'never_recorded') {
           // Not a punch: said, so a narrator never thinks earlier work is being recorded over.
           actionsRef.current.notify(
@@ -315,6 +353,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
         if (target.outcome !== 'found' || target.start === undefined) {
           actionsRef.current.refuse(sentenceOr(target.message, NOT_KNOWN));
           actionsRef.current.clearStart?.();
+          startLetGo.current = true;
           return;
         }
         const plan = rollPlan(s.capabilities);
@@ -326,17 +365,19 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
           return await actionsRef.current.beginTake();
         }
         if (plan.kind === 'confirm' && !(await ask(`Punch in at ¶ ${s.paragraphOf(at) + 1}?`, 'Punch in', plan.dawName))) return;
-        if (outdated(mine) || coldSince()) return;
+        if (outdated(mine)) return;
         if (target.trackGuid && actionsRef.current.chooseVoice && !(await actionsRef.current.chooseVoice(target.trackGuid))) return;
-        if (outdated(mine) || coldSince()) return;
+        if (outdated(mine)) return;
         // The narrator is told which track is recorded over before the take starts, never only after.
         actionsRef.current.notify(
-          `Recording over ¶ ${s.paragraphOf(at) + 1}${target.trackName ? ` on ${isolatedIfRtl(readable(target.trackName))}` : ''}.`,
+          `Recording over ¶ ${s.paragraphOf(at) + 1}${hasVisibleText(target.trackName) ? ` on ${isolatedIfRtl(shortName(readable(target.trackName as string), 40))}` : ''}.`,
           PRESS_NOTE_TOPIC,
         );
         return await actionsRef.current.beginTake(target.start);
       } finally {
         endWait(mine);
+        // A punch called off and replaced by a newer one must not let go of the newer one's voice.
+        if (mine === latestStart.current) actionsRef.current.releaseVoice?.();
       }
     },
     [ask, lookUp, endWait, joinsOrRefuses, punchable],

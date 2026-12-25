@@ -4,7 +4,7 @@
 // mark, the tab, the word, the entry, Find and the drawer are the SN-B70 view module's; the bookmark gone to is the page's own, as the
 // view module leaves bookmarks out. The `/script` route mounts it (App.tsx, SN-B8).
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { folderKey } from '../../../projectFolder';
 import { useOptionalStoreHandle } from '../../../studio/StudioProvider';
@@ -79,7 +79,7 @@ import { useScriptRegistry } from './registry/useScriptRegistry';
 import { openFind } from './tools/find/findState';
 import { useBookFind } from './tools/find/useBookFind';
 import { findWhere, type FindCount } from './registry/useScriptRegistry';
-import { getSelection, type ToolSelection } from './tools/select/getSelection';
+import { getSelection, selectPlace, type ToolSelection } from './tools/select/getSelection';
 import { lookupTarget } from './tools/select/lookupTarget';
 import { MarkComposer } from './tools/select/MarkComposer';
 import { MarksDialog } from './tools/select/MarksDialog';
@@ -173,10 +173,18 @@ type BookmarkPlace = {
   /** The bookmark last gone to; stepping goes on from it while it is in view. */
   at: string | null;
   /** A bookmark the reader is asked to scroll to, once. */
-  pending: { paragraphId: string; offset: number } | null;
+  pending: { chapterId: string; paragraphId: string; offset: number } | null;
   /** The bookmark whose ribbon pulses. */
   flash: string | null;
 };
+/** Whether a selection shows in the reader: its own words, not just some of a tall paragraph around them. */
+function onScreen({ paragraphId, rect }: { paragraphId: string; rect: DOMRect }): boolean {
+  const row = Array.from(document.querySelectorAll<HTMLElement>('[data-para]')).find((item) => item.dataset.para === paragraphId);
+  const view = row?.closest('[role="region"]')?.getBoundingClientRect();
+  // A reader of no height is one not measured.
+  return Boolean(view) && (!view!.height || (rect.bottom >= view!.top && rect.top <= view!.bottom));
+}
+
 const NO_PLACE: BookmarkPlace = { at: null, pending: null, flash: null };
 const NO_BOOKMARKS: readonly Bookmark[] = [];
 
@@ -223,7 +231,16 @@ function ScriptWorkspace({
   const [selectedMark] = useScriptView((state) => state.sel);
   const [spyAt] = useScriptView((state) => state.spyAt);
   const [pendingJump] = useScriptView((state) => state.pendingJump);
-  const [pendingPid] = useScriptView((state) => state.pendingPid);
+  const [storedPid] = useScriptView((state) => state.pendingPid);
+  // A line asked for on an earlier visit and never reached does not move the reader on this one (#4405): the reader is not handed it, even on
+  // the first draw, and it is cleared.
+  const [leftover, setLeftover] = useState(storedPid);
+  const pendingPid = storedPid === leftover ? null : storedPid;
+  useLayoutEffect(() => {
+    if (!leftover) return;
+    update({ pendingPid: null });
+    setLeftover(null);
+  }, [leftover, update]);
 
   // Only the line link decides from these, so it takes no ids older than the manuscript.
   const ownChapters = useMemo(() => withLines(withoutCredits(allChapters), lines.upToDate), [allChapters, lines.upToDate]);
@@ -266,7 +283,7 @@ function ScriptWorkspace({
   const showInRailNow = useShowInRail();
   const showInRail = useCallback((patch: Partial<ScriptViewState>) => showInRailNow(patch, openRailIfDrawer), [showInRailNow, openRailIfDrawer]);
   const showMark = useCallback(
-    (mark: Mark, scroll = true) => showInRail({ sel: mark.id, tab: 'marks', ...(scroll ? { pendingPid: mark.paragraphId } : {}) }),
+    (mark: Mark, scroll = true) => showInRail({ sel: mark.id, tab: 'marks', ...(scroll ? { pendingPid: mark } : {}) }),
     [showInRail],
   );
   const showWord = useCallback((word: string) => showInRail({ tab: 'pron', word }), [showInRail]);
@@ -277,7 +294,7 @@ function ScriptWorkspace({
   const goToChapter = useCallback((chapterId: string) => guarded(() => update({ pendingJump: chapterId, drawer: null })), [guarded, update]);
   const goToLink = useCallback(
     ({ chapterId, paragraphId }: { chapterId: string; paragraphId?: string }) =>
-      guarded(() => update(paragraphId ? { pendingPid: paragraphId, drawer: null } : { pendingJump: chapterId, drawer: null })),
+      guarded(() => update(paragraphId ? { pendingPid: { chapterId, paragraphId }, drawer: null } : { pendingJump: chapterId, drawer: null })),
     [guarded, update],
   );
   useDeepLink({ chapters: ownChapters, goTo: goToLink, notify });
@@ -297,10 +314,10 @@ function ScriptWorkspace({
   useEffect(() => () => clearTimeout(flashTimer.current), []);
   const goToBookmark = useCallback(
     (bookmark: Bookmark) => {
-      setPlace({ at: bookmark.id, pending: { paragraphId: bookmark.paragraphId, offset: bookmark.offset }, flash: bookmark.id });
+      if (bookmark.stale) return void overlay.toast('The text this bookmark marked is no longer in the script.');
+      setPlace({ at: bookmark.id, pending: bookmark, flash: bookmark.id });
       update({ drawer: null });
       clearTimeout(flashTimer.current);
-      flashTimer.current = setTimeout(() => setPlace((current) => ({ ...current, flash: null })), BOOKMARK_FLASH_MS);
     },
     [update],
   );
@@ -313,23 +330,38 @@ function ScriptWorkspace({
     },
     [addBookmark],
   );
-  /** The selection's start, else the first line of the chapter in view. */
+  /** The line the reader's header names. */
+  const lineInView = useRef<{ chapterId: string; paragraphId: string } | null>(null);
+  const onLineInView = useCallback((line: { chapterId: string; paragraphId: string }) => {
+    lineInView.current = line;
+  }, []);
+  /** The selection's start while it is on screen, else the line the header names, else the first line of the chapter in view. */
   const here = useCallback((): { chapterId: string; paragraphId: string; offset: number } | null => {
     const picked = getSelection();
-    if (picked && !picked.multi) return { chapterId: picked.chapterId, paragraphId: picked.paragraphId, offset: picked.start };
+    // A selection scrolled out of sight would put the bookmark where the narrator cannot see it go.
+    if (picked && !picked.multi && onScreen(picked)) return { chapterId: picked.chapterId, paragraphId: picked.paragraphId, offset: picked.start };
+    if (lineInView.current) return { ...lineInView.current, offset: 0 };
     const first = paragraphs.paragraphsOf(inViewRef.current)?.[0];
     return first ? { chapterId: first.chapterId, paragraphId: first.id, offset: 0 } : null;
   }, [paragraphs]);
   const list = bookmarks.bookmarks ?? NO_BOOKMARKS;
+  // A bookmark is named after its line's words, so its chapter is read even when the reader is far from it (#4405).
+  const { want } = paragraphs;
+  useEffect(() => list.forEach((bookmark) => want(bookmark.chapterId)), [list, want]);
   const stepFrom = useCallback((): Spot | null => {
+    const line = lineInView.current;
+    // The last bookmark gone to counts only while the header still names its line: it tells two bookmarks on one line apart.
     const last = list.find((bookmark) => bookmark.id === place.at);
-    if (last) return { chapterId: last.chapterId, paragraph: last.paragraph, offset: last.offset };
+    if (last && (!line || last.paragraphId === line.paragraphId)) return { chapterId: last.chapterId, paragraph: last.paragraph, offset: last.offset };
     const picked = getSelection();
     const index = (chapterId: string, paragraphId: string) => paragraphs.paragraphsOf(chapterId)?.find((row) => row.id === paragraphId)?.index ?? null;
-    if (picked && !picked.multi) return { chapterId: picked.chapterId, paragraph: index(picked.chapterId, picked.paragraphId), offset: picked.start };
-    const first = paragraphs.paragraphsOf(inViewRef.current)?.[0];
-    // From the top of a chapter, a bookmark further along its first line counts as ahead.
-    return first ? { chapterId: first.chapterId, paragraph: first.index, offset: -1 } : null;
+    // A selection scrolled away from the header's line is not where the narrator is.
+    if (picked && !picked.multi && (!line || picked.paragraphId === line.paragraphId))
+      return { chapterId: picked.chapterId, paragraph: index(picked.chapterId, picked.paragraphId), offset: picked.start };
+    // From the line's start, a bookmark further along it counts as ahead.
+    const chapterId = line?.chapterId ?? inViewRef.current;
+    const at = line ? index(line.chapterId, line.paragraphId) : (paragraphs.paragraphsOf(chapterId)?.[0]?.index ?? null);
+    return at === null ? null : { chapterId, paragraph: at, offset: -1 };
   }, [list, place.at, paragraphs]);
   useBookmarkCommands({
     bookmarks: list,
@@ -350,6 +382,10 @@ function ScriptWorkspace({
     const ribbon = document.querySelector<HTMLElement>(`[data-para] [data-bm="${editAfterAdd}"]`);
     if (!ribbon) return;
     setEditAfterAdd(null);
+    // The line can start above the reader (a tall paragraph, a long selection): the editor opens where the narrator sees it, not off the window.
+    // Focus first: focus moving into the reader ends its hold on a restored place, which would otherwise undo the scroll.
+    ribbon.focus({ preventScroll: true });
+    ribbon.scrollIntoView?.({ block: 'nearest' });
     ribbon.click();
   }, [editAfterAdd, list]);
 
@@ -418,15 +454,43 @@ function ScriptWorkspace({
 
   /* ---------- Registrations ---------- */
 
+  /** The words last looked up, while the panel that shows them is open: Escape or Close goes back to them. */
+  const lookedUp = useRef<ReaderSelection | null>(null);
+  const backToText = useCallback(() => {
+    const spot = lookedUp.current;
+    lookedUp.current = null;
+    // From the panel, or from the reader, where a closing drawer hands focus back to what had it. A press or a key in the text has forgotten the words already.
+    const at = document.activeElement;
+    if (!spot || (at && at !== document.body && !at.closest('[data-panel], #reader'))) return;
+    const paragraph = Array.from(document.querySelectorAll<HTMLElement>('p[data-pid]')).find((item) => item.dataset.pid === spot.paragraphId);
+    const row = paragraph?.closest<HTMLElement>('[data-para]');
+    if (!paragraph || !row) return;
+    row.tabIndex = -1;
+    row.focus({ preventScroll: true });
+    // Scrolled only if the narrator has wheeled the words out of sight meanwhile.
+    row.scrollIntoView?.({ block: 'nearest' });
+    selectPlace(paragraph, spot.start, spot.end);
+  }, []);
+  const wasDrawer = useRef(drawer);
+  useEffect(() => {
+    if (wasDrawer.current === 'rail' && !drawer) backToText();
+    wasDrawer.current = drawer;
+  }, [drawer, backToText]);
   const lookUp = useCallback(
     (text: string, picked: ReaderSelection) => {
+      // Kept only once the panel shows it: a narrator who answers Cancel to the unsaved question has looked nothing up.
+      const ask = () => {
+        lookedUp.current = picked;
+        openRailIfDrawer();
+        update((state) => ({ headingAsked: state.headingAsked + 1 }));
+      };
       const target = lookupTarget(text, entries.entries);
       // A single word opens its card on the Words tab, with what the dictionaries say (#2595).
-      if (target.tab === 'pron') showInRail({ tab: 'pron', word: target.word, missSel: picked });
-      else if ('entryId' in target) showInRail({ tab: 'bible', entryId: target.entryId, miss: null, missSel: null });
-      else showInRail({ tab: 'bible', entryId: null, miss: target.miss, missSel: picked });
+      if (target.tab === 'pron') showInRailNow({ tab: 'pron', word: target.word, missSel: picked }, ask);
+      else if ('entryId' in target) showInRailNow({ tab: 'bible', entryId: target.entryId, miss: null, missSel: null }, ask);
+      else showInRailNow({ tab: 'bible', entryId: null, miss: target.miss, missSel: picked }, ask);
     },
-    [entries.entries, showInRail],
+    [entries.entries, showInRailNow, openRailIfDrawer, update],
   );
   // The registry reads the match count when the menu opens or F3 is pressed, so it is a ref, not a dependency that registers the page again.
   const findCountRef = useRef<FindCount>({ steps: 0, total: 0, searching: false });
@@ -468,6 +532,14 @@ function ScriptWorkspace({
   const bookFind = useBookFind(findState.open, findState.q, searchBook);
   const matches = bookFind.matches;
   findCountRef.current = { steps: matches.length, total: bookFind.total, searching: bookFind.status === 'searching' };
+  // Asked to go somewhere else (a chapter, a link, a note, a bookmark, a match): what was looked up is no longer the place to return to, and the drawer
+  // that closes with the jump must not take the keyboard back there.
+  useLayoutEffect(() => {
+    if (pendingJump || pendingPid || place.pending) lookedUp.current = null;
+  }, [pendingJump, pendingPid, place.pending]);
+  useLayoutEffect(() => {
+    lookedUp.current = null;
+  }, [findState.asked]);
   // A screen reader hears where the search stands when its answer arrives and at each step.
   const findSaid = findState.open && bookFind.status !== 'searching' ? findWhere(findCountRef.current, findState.i, findState.q) : '';
   const lastSaid = useRef('');
@@ -606,7 +678,7 @@ function ScriptWorkspace({
             onShowInText={(id, shownChapter) => {
               const mark = marks.marks.find((row) => row.id === id);
               if (!mark) return;
-              const move = () => update({ pendingPid: mark.paragraphId, drawer: null });
+              const move = () => update({ pendingPid: mark, drawer: null });
               // Showing a note of the chapter the list is on asks nothing (the card stays, even while a typed reply keeps the list behind the reader); another chapter moves the reader away and asks.
               if (mark.chapterId === shownChapter) move();
               else guarded(move);
@@ -637,6 +709,9 @@ function ScriptWorkspace({
           <div
             id="reader"
             className={`relative flex h-full min-h-0 flex-col overflow-hidden ${PANEL_FRAME_CLASS}`}
+            // The narrator is back in the text: what was looked up is no longer the place to return to.
+            onPointerDownCapture={() => (lookedUp.current = null)}
+            onKeyDownCapture={() => (lookedUp.current = null)}
             onMouseUp={() => setSelection(getSelection())}
             onKeyUp={(event) => event.shiftKey && setSelection(getSelection())}
           >
@@ -664,9 +739,14 @@ function ScriptWorkspace({
                 onHandled={(request) => {
                   if (request === 'chapter') update({ pendingJump: null });
                   else if (request === 'paragraph') update({ pendingPid: null });
-                  else setPlace((current) => ({ ...current, pending: null }));
+                  else {
+                    setPlace((current) => ({ ...current, pending: null }));
+                    // The pulse is timed from arrival, so a chapter that is slow to read does not use it up.
+                    clearTimeout(flashTimer.current);
+                    flashTimer.current = setTimeout(() => setPlace((current) => ({ ...current, flash: null })), BOOKMARK_FLASH_MS);
+                  }
                 }}
-                flashParagraphId={place.flash ? (list.find((bookmark) => bookmark.id === place.flash)?.paragraphId ?? null) : null}
+                onLineInView={onLineInView}
                 find={readerFind}
                 activeMarkId={selectedMark}
                 renderGutter={renderGutter}
@@ -689,6 +769,7 @@ function ScriptWorkspace({
             <KeyHints id="skeys" hints={hints} />
           </div>
         }
+        onLeaveRail={backToText}
         rail={<RailPanel body={body} onClose={() => update({ drawer: null })} />}
       />
       <SelectionTool
@@ -697,6 +778,7 @@ function ScriptWorkspace({
         onCompose={(type, picked) => setComposing({ type, selection: picked })}
         onDefineMarks={() => setDefiningMarks(true)}
         onRecordHere={recordFromHere}
+        onLookUp={lookUp}
       />
       {composing && <MarkComposer type={composing.type} selection={composing.selection} onClose={() => setComposing(null)} />}
       {definingMarks && <MarksDialog saveMarkTypes={saveMarkTypes} onClose={() => setDefiningMarks(false)} />}

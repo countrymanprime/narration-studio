@@ -4145,6 +4145,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
     expect(wordTimesSchema.safeParse({ ...wholeTimes, words: [{ ...row, state: 'guessed' }] }).success).toBe(false);
     expect(wordTimesSchema.safeParse({ ...wholeTimes, words: null }).success).toBe(false);
     expect(dawProjectEditedSchema.safeParse({}).success).toBe(false);
+    expect(dawProjectEditedSchema.safeParse({ changeCount: 1 }).success).toBe(false);
     expect(await api.workspaceWordTimes('c1')).toEqual({ available: false, version: '', changeCount: 0, items: [], words: [] });
 
     const off = createMockApi({}, { daw: { reachable: false } });
