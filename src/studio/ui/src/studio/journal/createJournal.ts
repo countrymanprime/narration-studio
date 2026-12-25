@@ -28,6 +28,9 @@ export type Command<R> = {
   run(): Promise<Result<R>>;
   /** The inverse host command, given what `run` returned. It may answer a value the caller needs, such as a replacement id. */
   undo?(result: R): Promise<Result<unknown>>;
+  /** What the app says it is doing when `run` takes a while (a slow link to the DAW), such as `Adding the effect`; a second act of
+   *  the same change meanwhile joins the first, so it is made once. */
+  waiting?: string;
   /** Why a command with no `undo` has none (rule 7); a default sentence is used when it is left out. */
   notUndoableReason?: string;
 };
@@ -44,6 +47,8 @@ export type JournalOptions = {
   dawLastAction: DawLastAction;
   /** Called when an Undo of a DAW change has run for longer than `DAW_NOTICE_MS`; returns what takes the message down once it has finished. */
   onDawWait?: (label: string, id: number) => () => void;
+  /** Called when a command with `waiting` has run for longer than `DAW_NOTICE_MS`; returns what takes the message down once it answers. */
+  onActWait?: (doing: string) => () => void;
   /** Called as an Undo begins, before anything is asked. */
   onUndoStart?: (id: number) => void;
 };
@@ -122,7 +127,7 @@ function isResult(answer: unknown): answer is Result<unknown> {
 }
 
 export function createJournal(options: JournalOptions): Journal {
-  const { dawName, dawLastAction, onDawWait, onUndoStart } = options;
+  const { dawName, dawLastAction, onDawWait, onUndoStart, onActWait } = options;
   const leaveGuard = createLeaveGuard();
   let entries: Entry[] = [];
   let nextId = 0;
@@ -194,7 +199,27 @@ export function createJournal(options: JournalOptions): Journal {
     return daw ?? staticRefusal(entry) ?? sameThing(entry);
   }
 
-  async function act<R>(command: Command<R>): Promise<Result<{ id: number; value: R }>> {
+  // The commands with `waiting` that are running, by what they change.
+  const acting = new Map<string, Promise<Result<{ id: number; value: unknown }>>>();
+
+  function act<R>(command: Command<R>): Promise<Result<{ id: number; value: R }>> {
+    const { waiting } = command;
+    if (!waiting) return runAct(command);
+    const key = [command.label, ...command.touches].join('\n');
+    const running = acting.get(key) as Promise<Result<{ id: number; value: R }>> | undefined;
+    if (running) return running;
+    let settle: (() => void) | undefined;
+    const timer = onActWait ? setTimeout(() => (settle = onActWait(waiting)), DAW_NOTICE_MS) : undefined;
+    const run = runAct(command).finally(() => {
+      clearTimeout(timer);
+      settle?.();
+      acting.delete(key);
+    });
+    acting.set(key, run);
+    return run;
+  }
+
+  async function runAct<R>(command: Command<R>): Promise<Result<{ id: number; value: R }>> {
     const result = await command.run();
     if (!result.ok) return result;
     const { undo } = command;

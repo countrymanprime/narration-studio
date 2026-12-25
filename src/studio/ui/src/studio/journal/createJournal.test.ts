@@ -519,3 +519,46 @@ describe('an undo the DAW did not confirm (#4417)', () => {
     expect(undo).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('a change that waits for the DAW (#3752)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  const held = () => {
+    const down = vi.fn();
+    const onActWait = vi.fn(() => down);
+    const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'this', onActWait });
+    let finish: () => void = () => undefined;
+    const run = vi.fn(() => new Promise<Result<null>>((resolve) => (finish = () => resolve(ok(null)))));
+    const command: Command<null> = { label: 'Added a chain', touches: ['editing/1/wordfx'], waiting: 'Adding the effect', run };
+    return { journal, command, run, onActWait, down, finish: () => finish() };
+  };
+
+  it('says what it is doing until the answer comes, and makes the change once however often it is asked', async () => {
+    vi.useFakeTimers();
+    const h = held();
+    const first = h.journal.act(h.command);
+    const second = h.journal.act(h.command);
+    await vi.advanceTimersByTimeAsync(DAW_NOTICE_MS);
+    expect(h.onActWait).toHaveBeenCalledExactlyOnceWith('Adding the effect');
+    expect(h.down).not.toHaveBeenCalled();
+    h.finish();
+    expect(await second).toEqual(await first);
+    expect(h.run).toHaveBeenCalledOnce();
+    expect(h.down).toHaveBeenCalledOnce();
+    expect(await h.journal.entries()).toHaveLength(1);
+  });
+
+  it('says nothing when the answer is quick, and can then be made again', async () => {
+    vi.useFakeTimers();
+    const h = held();
+    const first = h.journal.act(h.command);
+    h.finish();
+    await first;
+    await vi.advanceTimersByTimeAsync(DAW_NOTICE_MS);
+    expect(h.onActWait).not.toHaveBeenCalled();
+    const again = h.journal.act(h.command);
+    h.finish();
+    await again;
+    expect(h.run).toHaveBeenCalledTimes(2);
+  });
+});

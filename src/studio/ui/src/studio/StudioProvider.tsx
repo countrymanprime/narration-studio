@@ -53,6 +53,10 @@ export function StudioProvider({
         const kind = DAW_ACTION_KINDS.find((k) => k === action?.kind);
         return kind ? dawRef.current.lastAction(kind) : 'unknown';
       },
+      onActWait: (doing) => {
+        overlay.toast(`${doing}. Waiting for ${nameRef.current}…`, { topic: 'daw-waiting', durationMs: TOAST_MAX_MS });
+        return () => overlay.dismissTopic('daw-waiting');
+      },
       onUndoStart: (id) => overlay.undoStarting(id),
       // A slow link answers long after the press, and a press that shows nothing reads as one that was lost.
       onDawWait: (_label, id) => {

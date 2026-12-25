@@ -111,6 +111,7 @@ export function applyCleanupCommand(
 ): Command<ApplyOutcome> {
   const todo = rows.filter((r) => !r.done);
   return {
+    waiting: 'Cleaning up',
     label: appliedLabel(kind, todo.length, params),
     touches: kind === 'gaps' ? ['cuts'] : [],
     daw: true,
