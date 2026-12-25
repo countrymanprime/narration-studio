@@ -30,7 +30,6 @@ func (s *Service) run(ctx context.Context, request Request, track tracks.Track, 
 
 	var audibleItems []ItemAudible
 	var classScans []itemClassScan
-	var itemFiles, itemTakes = map[string]string{}, map[string]string{}
 	cacheHits, decoded, failed, done := 0, 0, 0, 0
 	total := 0
 	for _, res := range resolutions {
@@ -92,14 +91,14 @@ func (s *Service) run(ctx context.Context, request Request, track tracks.Track, 
 			}
 		}
 		audible := ItemAudibleFromItem(item.GUID, source.TakeGUID, item.Position, source, scan)
+		audible.Key = scopeKey // a twin's findings name its own file and take, and keep their own ids
 		audibleItems = append(audibleItems, audible)
 		classScans = append(classScans, itemClassScan{audible: audible, scan: scan})
-		itemFiles[item.GUID], itemTakes[item.GUID] = source.File, source.TakeGUID
 		done++
 		s.reportProgress(request.ChapterID, done, total, cacheHits, decoded, failed)
 	}
 
-	s.composeAndPersist(request, audibleItems, classScans, itemFiles, itemTakes)
+	s.composeAndPersist(request, audibleItems, classScans)
 
 	phase := PhaseComplete
 	message := "Check complete."
@@ -193,7 +192,7 @@ type itemClassScan struct {
 // so a candidate the latest run did not reproduce is carried forward marked
 // NotInLatestRun rather than deleted - findings.Store.SaveAnalyzerFindings's
 // own rule).
-func (s *Service) composeAndPersist(request Request, items []ItemAudible, classScans []itemClassScan, itemFiles, itemTakes map[string]string) {
+func (s *Service) composeAndPersist(request Request, items []ItemAudible, classScans []itemClassScan) {
 	if s.findings == nil {
 		return
 	}
@@ -201,7 +200,7 @@ func (s *Service) composeAndPersist(request Request, items []ItemAudible, classS
 	fresh := []findings.Finding{}
 	if candidates, ok := ComposeEmptySpace(items, policy); ok {
 		for _, candidate := range candidates {
-			fresh = append(fresh, EmptySpaceFinding(request.DocumentID, request.ChapterID, request.ChapterTitle, candidate, itemFiles, itemTakes, policy))
+			fresh = append(fresh, EmptySpaceFinding(request.DocumentID, request.ChapterID, request.ChapterTitle, candidate, policy))
 		}
 	}
 	for _, item := range classScans {

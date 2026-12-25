@@ -177,6 +177,95 @@ H.test('loop_context needs the looping API', function()
   H.eq(s:events(), { { 'ERROR', 'l1', 'This REAPER version cannot loop a finding.' } })
 end)
 
+-- A play while a loop is kept (#4117): the transport's play takes its place, so the narrator's state goes back first.
+
+for _, case in ipairs({ { 'play_range', { '120', '125' } }, { 'play_from', { '120' } } }) do
+  local command, args = case[1], case[2]
+  H.test(command .. ' while a finding loop is kept puts back the time selection, loop points and repeat', function()
+    local s = scene()
+    s.fake.time_selection, s.fake.loop_points, s.fake.repeat_on = { 3, 7 }, { 2, 9 }, 0
+    s:send('loop_context', 'l1', ITEM, TAKE, '11', '15')
+    s:send(command, 'r1', args[1], args[2])
+    H.eq(s.fake.time_selection, { 3, 7 })
+    H.eq(s.fake.loop_points, { 2, 9 })
+    H.eq(s.fake.repeat_on, 0)
+    H.eq(s.fake.play_state, 1, 'the new play runs')
+    s:send('stop_loop', 's1')
+    H.eq(s:events()[3], { 'LOOP_STOPPED', 's1', '0', '0' }, 'the late stop of the loop has nothing to do')
+    H.eq(s.fake.play_state, 1, 'and leaves the new play running')
+  end)
+end
+
+-- Every refusal of a play leaves the loop as it is: the release comes only after the command is accepted.
+local function kept_loop(s)
+  H.eq(s.fake.repeat_on, 1)
+  H.eq(s.fake.time_selection, { 101, 105 })
+  H.eq(s.fake.loop_points, { 101, 105 })
+end
+
+for _, command in ipairs({ 'play_range', 'play_from' }) do
+  local function args(start, track)
+    if command == 'play_range' then
+      return start, tostring(tonumber(start) + 5), track
+    end
+    return start, track
+  end
+  for _, case in ipairs({
+    { 'REAPER records', '120', nil, 5 },
+    { 'the track is gone', '120', MISSING },
+    { 'the track has no audio there', '900', 'first' },
+  }) do
+    H.test(command .. ' refused because ' .. case[1] .. ' leaves the finding loop as it is', function()
+      local s = scene()
+      s:send('loop_context', 'l1', ITEM, TAKE, '11', '15')
+      s.fake.play_state = case[4] or s.fake.play_state
+      local track = case[3] == 'first' and s.fake.tracks[1].guid or case[3]
+      s:send(command, 'r1', args(case[2], track))
+      H.eq(s:events()[2][1], 'ERROR')
+      kept_loop(s)
+    end)
+  end
+end
+
+H.test('a play_range with a bad stretch leaves the finding loop as it is', function()
+  local s = scene()
+  s:send('loop_context', 'l1', ITEM, TAKE, '11', '15')
+  s:send('play_range', 'r1', '5', '5')
+  kept_loop(s)
+end)
+
+H.test('the narrator state is back before play_range seeks', function()
+  local s = scene()
+  s:send('loop_context', 'l1', ITEM, TAKE, '11', '15')
+  local seen
+  local move = s.fake.reaper.SetEditCurPos
+  s.fake.reaper.SetEditCurPos = function(...)
+    seen = s.fake.repeat_on
+    return move(...)
+  end
+  s:send('play_range', 'r1', '120', '125')
+  H.eq(seen, 0)
+end)
+
+H.test('stop_play while a finding loop is kept puts the narrator state back', function()
+  local s = scene()
+  s:send('loop_context', 'l1', ITEM, TAKE, '11', '15')
+  s:send('stop_play', 's1')
+  H.eq(s.fake.repeat_on, 0)
+  H.eq(s.fake.time_selection, { 0, 0 })
+end)
+
+H.test('record_start while a finding loop is kept records with the narrator state, not the loop', function()
+  local s = scene()
+  s:send('loop_context', 'l1', ITEM, TAKE, '11', '15')
+  s.fake.play_state = 0 -- the narrator stopped the loop in REAPER
+  s.fake.tracks[1].armed = true
+  s:send('record_start', 'r1', s.fake.tracks[1].guid)
+  H.eq(s.fake.repeat_on, 0)
+  H.eq(s.fake.time_selection, { 0, 0 })
+  H.eq(s.fake.loop_points, { 0, 0 })
+end)
+
 -- stop_loop -------------------------------------------------------------------------------------------------------
 
 H.test('stop_loop stops playback and restores the time selection, loop points and repeat the narrator had', function()

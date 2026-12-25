@@ -476,7 +476,7 @@ describe('stale waveforms', () => {
       const { api } = setup(workspacePeaks);
       const first = open(api, 'h-1');
       await act(() => vi.advanceTimersByTimeAsync(PEAKS_ANSWER_MS + 100));
-      expect(first.result.current).toEqual({ status: 'failed', reason: 'The host did not answer.' });
+      expect(first.result.current).toEqual({ status: 'failed', reason: 'The app did not answer.' });
       first.unmount();
       open(api, 'h-1');
       expect(workspacePeaks).toHaveBeenCalledTimes(2);

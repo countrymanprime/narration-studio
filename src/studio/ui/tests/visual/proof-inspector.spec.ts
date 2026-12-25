@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { proofDrivers } from './drivers/proof';
 import { settlePage } from './helpers/settle';
+import { statuses } from './helpers/toastQuery';
 
 // The Proof Inspector's layout, which the state captures show but do not measure (alignment audit R4TB-5, XPF-5, XPF-6, XPF-14, R3PF-9,
 // R3PF-14).
@@ -60,4 +61,109 @@ test('Proof / evidence that changed only in timing does not show two identical q
   const was = banner.locator('[data-was]');
   if ((await was.count()) > 0) expect(await was.innerText()).not.toBe(await banner.locator('[data-now]').innerText());
   await expect(banner, 'the banner says why the decision buttons are off').toContainText('wait until you take the new evidence');
+});
+
+// #4108: Hear it is pressed on every note, so it stands in one place, in view, whatever the note holds (one quoted line or several, takes at its
+// spot, a decision made), over all chapters and on one chapter.
+test('Proof / Hear it stands in one place for every note, in both views, without scrolling', async ({ page }) => {
+  const size = { width: 1440, height: 900 };
+  const tops = new Set<number>();
+  for (const state of ['default', 'takes-lanes']) {
+    await drive(page, size, state);
+    const panel = inspector(page);
+    const next = panel.getByRole('button', { name: 'Next note' });
+    const previous = panel.getByRole('button', { name: 'Previous note' });
+    while (await previous.isEnabled()) await previous.click();
+    for (;;) {
+      const box = (await panel.getByRole('button', { name: /^Hear it/ }).boundingBox())!;
+      expect(box.y + box.height, 'in view without scrolling').toBeLessThanOrEqual(size.height);
+      tops.add(Math.round(box.y));
+      if (!(await next.isEnabled())) break;
+      await next.click();
+    }
+  }
+  expect([...tops], 'one place').toHaveLength(1);
+});
+
+// Over one chapter, stepping scrolls the page to the note's row. The Inspector stands still beside it and scrolls inside itself: Hear it stays
+// where it was, each new note opens on its Script and Heard, and the takes scroll under the head and over the decision.
+for (const size of [
+  { width: 1440, height: 900 },
+  { width: 1180, height: 800 },
+]) {
+  test(`Proof / one chapter stepped through keeps Hear it, the quotes and the row in view / ${size.width}x${size.height}`, async ({ page }) => {
+    await drive(page, size, 'takes-lanes');
+    const panel = inspector(page);
+    const hear = panel.getByRole('button', { name: /^Hear it/ });
+    const previous = panel.getByRole('button', { name: 'Previous note' });
+    const next = panel.getByRole('button', { name: 'Next note' });
+    const band = page.locator('[data-decision-band]');
+    while (await previous.isEnabled()) await previous.click();
+    const at = async () => Math.round((await hear.boundingBox())!.y);
+    const first = await at();
+    let notes = 1;
+    let withTakes = 0;
+    for (; ; notes += 1) {
+      expect(await at(), 'Hear it in the same place').toBe(first);
+      const bandTop = (await band.boundingBox())!.y;
+      for (const quote of await panel.locator('[data-quote]').all()) {
+        const box = (await quote.boundingBox())!;
+        expect(box.y, 'the quote is below the row').toBeGreaterThan(first);
+        expect(box.y + box.height, 'the quote is above the decision').toBeLessThanOrEqual(bandTop);
+      }
+      await expect(page.getByRole('region', { name: 'Notes', exact: true }).locator('tr[aria-selected="true"]')).toBeInViewport();
+      const takes = panel.getByRole('region', { name: 'Takes at this spot' });
+      if ((await takes.count()) > 0) {
+        withTakes += 1;
+        await takes.getByRole('button').last().scrollIntoViewIfNeeded();
+        expect(await at(), 'Hear it stays as the takes scroll').toBe(first);
+        await expect(band).toBeInViewport({ ratio: 1 });
+      }
+      if (!(await next.isEnabled())) break;
+      await next.click();
+    }
+    expect(notes, 'notes stepped through').toBeGreaterThanOrEqual(4);
+    expect(withTakes, 'a note with takes among them').toBeGreaterThan(0);
+  });
+}
+
+test('Proof / what a press in the icon row says does not move the quotes', async ({ page }) => {
+  await drive(page, { width: 1440, height: 900 }, 'default');
+  const script = inspector(page).locator('[data-quote="script"]');
+  const before = (await script.boundingBox())!.y;
+  await inspector(page).getByRole('button', { name: 'Show in REAPER' }).click();
+  await statuses(page)
+    .getByText(/^Moved to/)
+    .waitFor();
+  expect((await script.boundingBox())!.y).toBe(before);
+});
+
+// qa-breaker on #4444: an absolute screen-reader label inside the scrolling note stretched the page, so scrolling to its end took the card away.
+for (const size of [
+  { width: 1440, height: 900 },
+  { width: 1180, height: 800 },
+  { width: 1280, height: 480 },
+]) {
+  test(`Proof / the page scrolled to its end keeps the Inspector's card in place / ${size.width}x${size.height}`, async ({ page }) => {
+    await drive(page, size, 'takes-lanes');
+    const card = inspector(page).locator('xpath=..');
+    const before = Math.round((await card.boundingBox())!.y);
+    const { scrolled, needed } = await inspector(page).evaluate((aside) => {
+      const grid = aside.parentElement!.parentElement!;
+      const area = grid.closest<HTMLElement>('.overflow-y-auto')!;
+      area.scrollTop = area.scrollHeight;
+      return { scrolled: area.scrollHeight, needed: grid.offsetHeight + 2 * Number.parseFloat(getComputedStyle(area).paddingTop) };
+    });
+    expect(scrolled, 'the page is no taller than what it shows').toBeLessThanOrEqual(Math.max(needed, size.height) + 1);
+    expect(Math.round((await card.boundingBox())!.y), 'the card has not moved').toBe(before);
+  });
+}
+
+test("Proof / a note's time is not cut with large text", async ({ page }) => {
+  await drive(page, { width: 1440, height: 900 }, 'default');
+  await page.addStyleTag({ content: 'html { font-size: 150% }' });
+  const cut = await inspector(page)
+    .getByRole('heading', { level: 2 })
+    .evaluate((heading) => heading.scrollWidth - heading.clientWidth);
+  expect(cut).toBeLessThanOrEqual(0);
 });

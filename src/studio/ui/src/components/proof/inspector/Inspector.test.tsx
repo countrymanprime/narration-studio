@@ -39,11 +39,18 @@ const decision = (name: RegExp) => screen.getByRole('button', { name });
 
 // #3114: jsdom has no layout, so this pins the structure; the real-page position is measured in the PR (Playwright, mock app).
 describe('decision-buttons-stay-at-the-panel-bottom', () => {
-  it('holds the Decision label and its four buttons in one band that sticks to the bottom edge', () => {
+  const stacked = () => vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ['beside the list, at the bottom of the note’s own scroll', false, 'bottom-0'],
+    ['stacked under it, at the bottom of the page', true, 'bottom-[calc(var(--page-gutter)*-1)]'],
+  ])('holds the Decision label and its four buttons in one band that sticks to the bottom edge: %s', (_, narrow, edge) => {
+    if (narrow) stacked();
     setup();
     const band = document.querySelector('[data-decision-band]') as HTMLElement;
     expect(band.className).toMatch(/\bsticky\b/);
-    expect(band.className).toContain('bottom-[calc(var(--page-gutter)*-1)]');
+    expect(band.className).toContain(edge);
     expect(within(band).getByText('Decision')).toBeTruthy();
     expect(within(band).getAllByRole('button')).toHaveLength(4);
   });
@@ -79,19 +86,27 @@ describe('toasts-clear-the-decision-band-when-the-panel-is-stacked', () => {
 });
 
 // #3158, #3231: a band over 40% of the window (360x500 with 2x text is about 321 px) is not pinned, so Tab to "Previous note" is not left behind it.
+// Beside the list the head is held too, so the two share that 40% (#4108). Every element here measures `height`.
 describe('a-band-too-tall-for-the-window-is-not-pinned', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
   it.each([
-    [140, true],
-    [321, false],
-  ])('with a %i px band at 500 px tall, pinned is %s', (height, pinned) => {
+    [false, 140, true],
+    [false, 321, false],
+    [true, 90, true],
+    [true, 140, false],
+  ])('beside the list %s, with %i px parts at 500 px tall, pinned is %s', (beside, height, pinned) => {
     vi.stubGlobal('innerHeight', 500);
+    vi.stubGlobal('matchMedia', () => ({ matches: beside, addEventListener: () => undefined, removeEventListener: () => undefined }));
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height } as DOMRect);
     setup();
     const band = document.querySelector('[data-decision-band]') as HTMLElement;
     expect(/\bsticky\b/.test(band.className)).toBe(pinned);
-    expect(document.querySelector('aside')!.className.includes('scroll-mb-40')).toBe(pinned);
-    vi.unstubAllGlobals();
+    expect(document.querySelector('[data-inspector-scroll]')!.className.includes('scroll-mb-40')).toBe(pinned);
+    // Too short a window: the whole card scrolls, head and all.
+    if (beside) expect(document.querySelector('aside')!.className.includes('overflow-y-auto')).toBe(!pinned);
   });
 });
 
@@ -185,6 +200,14 @@ describe('confidence-line-is-a-number-or-a-reason', () => {
 });
 
 describe('note-steps-and-banner-are-the-merged-ones', () => {
+  it('takes the note back to its top when the evidence changes, so the banner is seen', () => {
+    const t = setup();
+    const note = document.querySelector('[data-inspector-scroll]')!;
+    note.scrollTop = 200;
+    t.recheck(inspectorFinding({ version: 'v2', heard: 'I could not help it' }));
+    expect(note.scrollTop).toBe(0);
+  });
+
   it('raises the banner above the quotes and makes every decision and step inert', async () => {
     const t = setup();
     t.recheck(inspectorFinding({ version: 'v2', heard: 'I could not help it' }));

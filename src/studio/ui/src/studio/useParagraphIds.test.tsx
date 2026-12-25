@@ -43,9 +43,9 @@ describe('useParagraphIds', () => {
   it('fails a read the host never answers, as the chapter list does', async () => {
     vi.useFakeTimers();
     const view = mount(() => new Promise<ParagraphIds>(() => {}));
-    const rejected = expect(view.result.current.read()).rejects.toThrow('The host did not answer.');
+    const rejected = expect(view.result.current.read()).rejects.toThrow('The app did not answer.');
     await act(async () => vi.advanceTimersByTimeAsync(16_000));
     await rejected;
-    expect(view.result.current.lines.error?.message).toBe('The host did not answer.');
+    expect(view.result.current.lines.error?.message).toBe('The app did not answer.');
   });
 });
