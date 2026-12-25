@@ -7,6 +7,7 @@ import { StatusBadge } from '../../primitives/StatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../primitives/Table';
 import { TooltipTarget } from '../../primitives/Tooltip';
 import { NOTE_KIND, RESOLUTION_CHIP_CH, TYPE_CHIP_CH, groupByChapter, type NoteRow } from './noteRows';
+import { focusIsLost, focusHoldingKeys } from '../../../hooks/focusIsLost';
 
 /** A badge as wide as the longest word it can show, so a changed type or decision never moves the cells around it. */
 function FixedChip({ ch, children }: { ch: number; children: ReactNode }) {
@@ -121,11 +122,25 @@ export function NotesTable({
     body.current?.querySelector('tr[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
   }, [selectedId, selectedListed]);
 
+  // Clear filters goes with the empty state it is on: focus moves to the list's row, which holds the single keys until it is left (#4513).
+  const cleared = useRef(false);
+  useLayoutEffect(() => {
+    if (!cleared.current || rows.length === 0) return;
+    cleared.current = false;
+    if (focusIsLost()) focusHoldingKeys(body.current?.querySelector<HTMLElement>('tbody tr[data-row][tabindex="0"]'));
+  });
+
   if (rows.length === 0) {
     return total > 0 ? (
       <div className="flex flex-col items-center gap-3 p-8 text-center">
         <h3 className="text-base font-semibold">No notes match</h3>
-        <Button variant="secondary" onClick={onClearFilters}>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            cleared.current = true;
+            onClearFilters();
+          }}
+        >
           Clear filters
         </Button>
       </div>

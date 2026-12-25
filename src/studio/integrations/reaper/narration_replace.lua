@@ -43,6 +43,8 @@ local core = ...
 local event = core.event
 
 local UNDO_REPLACE = core.undo_label('replace_range')
+-- How far a section start or end may differ: the host sends six decimals.
+local SECTION_TOLERANCE = 0.00001
 local UNDO_RESTORE = core.undo_label('restore_replacement')
 local PREFIX = core.brand.identity.reaperExtPrefix
 local CUTS_KEY = 'P_EXT:' .. PREFIX .. 'cuts'
@@ -204,7 +206,8 @@ local function replace_tail(field)
   for part in (tostring(field or '') .. '|'):gmatch('([^|]*)|') do
     parts[#parts + 1] = part
   end
-  if #parts ~= 5 and #parts ~= 6 then
+  -- A seventh part is their section's start; the sixth, the folder, is then '' for none.
+  if #parts < 5 or #parts > 7 then
     return nil
   end
   return parts
@@ -212,7 +215,7 @@ end
 
 -- Their audio, checked before any change: { take, file, offset, rate } for source_start..source_end of their item, or nil and
 -- the refusal (an event tag and its fields).
-local function their_audio(source, track, cuts, source_start, source_end)
+local function their_audio(source, track, cuts, source_start, source_end, section_sent)
   local their_track = reaper.GetMediaItem_Track(source)
   if their_track == track then
     return nil, 'ERROR', 'Their audio must be on its own track, not on the track being changed.'
@@ -229,15 +232,22 @@ local function their_audio(source, track, cuts, source_start, source_end)
     return nil, 'ERROR', 'The stretch of their audio is not inside their item.'
   end
   local rate = reaper.GetMediaItemTakeInfo_Value(take, 'D_PLAYRATE')
-  local file = reaper.GetMediaSourceFileName(reaper.GetMediaItemTake_Source(take), '')
-  if not file or file == '' then
+  local file, section, section_length = core.take_audio(take)
+  if not file then
+    return nil, 'ERROR', 'Their take plays reversed, which cannot be used.'
+  end
+  if file == '' then
     return nil, 'ERROR', 'Their item has no audio to use.'
   end
-  return {
-    file = file,
-    rate = rate,
-    offset = reaper.GetMediaItemTakeInfo_Value(take, 'D_STARTOFFS') + (source_start - position) * rate,
-  }
+  -- The app placed the stretch with the section start of the saved project: another one now means another stretch.
+  if math.abs(section - section_sent) > SECTION_TOLERANCE then
+    return nil, 'ERROR', 'The section their take plays is not the one in the saved project. Save the project and try again.'
+  end
+  local into = reaper.GetMediaItemTakeInfo_Value(take, 'D_STARTOFFS') + (source_start - position) * rate
+  if section_length and into + (source_end - source_start) * rate > section_length + SECTION_TOLERANCE then
+    return nil, 'ERROR', 'That stretch runs past the end of the section their take plays.'
+  end
+  return { file = file, rate = rate, offset = section + into }
 end
 
 local function replace_range(session_dir, run_id, guid_text, start_text, end_text, source_text, tail)
@@ -295,7 +305,15 @@ local function replace_range(session_dir, run_id, guid_text, start_text, end_tex
     event(session_dir, 'ERROR', run_id, 'Those words are already replaced. Put your audio back first.')
     return
   end
-  local theirs, tag, refusal = their_audio(source, track, cuts, source_start, source_end)
+  local section_sent = 0
+  if parts[7] then
+    section_sent = finite(parts[7])
+    if not section_sent then
+      event(session_dir, 'ERROR', run_id, 'The section of their take is not a usable time.')
+      return
+    end
+  end
+  local theirs, tag, refusal = their_audio(source, track, cuts, source_start, source_end, section_sent)
   if not theirs then
     event(session_dir, tag, run_id, refusal)
     return

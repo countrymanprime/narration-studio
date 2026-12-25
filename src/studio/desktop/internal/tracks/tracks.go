@@ -123,6 +123,48 @@ func (take Take) Rate() float64 {
 	return take.PlayRate
 }
 
+// SectionStart is where the take's source SECTION starts in its file, 0 for a whole file.
+func (take Take) SectionStart() float64 {
+	if take.Section == nil {
+		return 0
+	}
+	return take.Section.StartPos
+}
+
+// SectionStarts answers the SectionStart of a take as the DAW names it now. REAPER's live start offset (D_STARTOFFS) counts from
+// the start of the section, while the saved project, findings and word times count from the start of the file, so a live offset
+// is only comparable with them once this is added (#4521, #4553). The take is looked up by its GUID; one the saved project does
+// not have (the new piece of a split) takes the start every saved take of its file shares, or 0 when they differ.
+func (project Project) SectionStarts() func(takeGUID, sourceFile string) float64 {
+	name := func(file string) string { return strings.ToLower(filepath.Base(strings.ReplaceAll(file, `\`, "/"))) }
+	guid := func(id string) string { return strings.ToUpper(strings.Trim(id, "{}")) }
+	byTake, byFile, mixed := map[string]float64{}, map[string]float64{}, map[string]bool{}
+	for _, track := range project.Tracks {
+		for _, item := range track.Items {
+			for _, take := range item.Takes {
+				start := take.SectionStart()
+				if take.GUID != "" {
+					byTake[guid(take.GUID)] = start
+				}
+				file := name(take.SourceFile)
+				if seen, ok := byFile[file]; ok && seen != start {
+					mixed[file] = true
+				}
+				byFile[file] = start
+			}
+		}
+	}
+	return func(takeGUID, sourceFile string) float64 {
+		if start, ok := byTake[guid(takeGUID)]; ok {
+			return start
+		}
+		if file := name(sourceFile); !mixed[file] {
+			return byFile[file]
+		}
+		return 0
+	}
+}
+
 // SourceStart is where the take's item starts in the source file: SOFFS, plus
 // the section's start when the source is a trimmed section of a larger file.
 func (take Take) SourceStart() float64 {
