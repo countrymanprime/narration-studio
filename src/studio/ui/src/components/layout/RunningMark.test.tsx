@@ -503,7 +503,20 @@ describe('the suspected lines of a take the Booth was left with', () => {
     await stopOnMark();
     await waitFor(() => expect(toasts(page)).toContain(NOT_ADDED));
     expect(toasts(page)).not.toContain('Take saved');
-    expect(page.overlay.getSnapshot().toasts.find((toast) => toast.text === NOT_ADDED)?.action?.label).toBe('Undo');
+    const said = page.overlay.getSnapshot().toasts.find((toast) => toast.text === NOT_ADDED);
+    expect(said?.action?.label).toBe('Undo');
+    expect(said?.tone).toBe('error');
+  });
+
+  it('wait while REAPER still records, though on a track the Booth does not follow', async () => {
+    const page = await leave();
+    page.api.readAloudReaperState = async () => ({ status: 'recording_elsewhere' as const, message: '', playing: true, recording: true });
+    await page.goTo('/booth');
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 500)));
+    expect(statuses(page)).toEqual(['unreviewed', 'unreviewed']);
+    expect(toasts(page).filter((text) => text.includes('Take saved'))).toEqual([]);
+    await page.reaper(false);
+    await waitFor(() => expect(toasts(page)).toContain(ADDED), { timeout: 3000 });
   });
 
   it('are not added to another project', async () => {

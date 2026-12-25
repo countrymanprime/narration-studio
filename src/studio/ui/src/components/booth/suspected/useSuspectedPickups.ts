@@ -63,7 +63,8 @@ export function useSuspectedPickups({ chapterId, flags }: { chapterId: string; f
       byDaw = false,
     }: SuspectedTake): Promise<number> => {
       const { chapterId: chapter, flags: all } = latest.current;
-      const read = keptLines(suspectedLines([...left, ...suspectedLines(all, paragraphIds)]));
+      // This page's own flag of a place comes first: a second listen may have cleared it since it was held.
+      const read = keptLines(suspectedLines([...suspectedLines(all, paragraphIds), ...left]));
       if (read.length === 0) return 0;
       // The pickup marks this same take has just journalled, when it marked any.
       const marks = saidSaved ? journal.newest()?.id : undefined;
@@ -128,7 +129,7 @@ export function useSuspectedPickups({ chapterId, flags }: { chapterId: string; f
       if (lost) {
         const say = () =>
           withTake && entry !== undefined
-            ? overlay.toastUndo(LEFT_LINES_NOT_ADDED, withTake, { entry, survivesMoves, undone: TAKE_UNDONE, showUndone: true })
+            ? overlay.toastUndo(LEFT_LINES_NOT_ADDED, withTake, { tone: 'error', entry, survivesMoves, undone: TAKE_UNDONE, showUndone: true })
             : overlay.toast(LEFT_LINES_NOT_ADDED, { tone: 'error' });
         if (quiet && later) later(say);
         else say();

@@ -1,6 +1,7 @@
 // The lines flagged in the app's take before the Booth was left with it still recording (#4560), held until whatever ends that take puts them on
 // Pickups: a later stop, or the app hearing the DAW ended it. A reload forgets them; they stay on Proof.
 import { useEffect, useRef } from 'react';
+import { useIsRecording } from '../../../daw/useIsRecording';
 import { isSameProject } from '../../../projectFolder';
 import { useAppTakeClaimed } from '../record/useRecordControl';
 import type { SuspectedFlag } from './suspectedLinesModel';
@@ -24,14 +25,18 @@ export const forgetLeftLines = (): void => {
   held = null;
 };
 
-/** Runs `run` on the held lines once the app's take is over and this page is not about to say so itself (`busy`). */
+/**
+ * Runs `run` on the held lines once the app's take is over and this page is not about to say so itself (`busy`). The claim also goes while the DAW still
+ * records (on another track, or another project): the take is over only when the DAW does not record.
+ */
 export function useLeftLinesAfterTake(project: string, busy: boolean, run: (left: readonly SuspectedFlag[]) => void): void {
   const claimed = useAppTakeClaimed();
+  const dawRecords = useIsRecording();
   const latest = useRef(run);
   latest.current = run;
   useEffect(() => {
-    if (claimed || busy) return;
+    if (claimed || busy || dawRecords) return;
     const left = takeLeftLines(project);
     if (left.length > 0) latest.current(left);
-  }, [claimed, busy, project]);
+  }, [claimed, busy, dawRecords, project]);
 }
