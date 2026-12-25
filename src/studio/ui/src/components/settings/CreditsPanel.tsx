@@ -494,7 +494,8 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
   };
   // Leaving (or switching project) with typed values not yet sent asks first: nothing is sent after the panel is gone, which could be to another project.
   useUnsavedDraft('credits-values', {
-    dirty: values !== savedValues.current && values !== sendingValues.current,
+    // The refs, not `values`: before the first read its empty object is another one, and nothing is typed yet.
+    dirty: latestValues.current !== savedValues.current && latestValues.current !== sendingValues.current,
     label: "this project's credit values",
     save: async () => {
       sendValues();

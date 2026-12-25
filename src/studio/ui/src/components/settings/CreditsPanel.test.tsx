@@ -1301,3 +1301,17 @@ describe('CreditsPanel: a values read answered before a later write (#3522)', ()
     expect(title().value).toBe('Typed');
   });
 });
+
+describe('CreditsPanel: nothing typed, nothing held (#3522)', () => {
+  it.each([
+    ['still out', () => new Promise<never>(() => {})],
+    ['failed', () => Promise.reject(new Error('no read'))],
+  ])('holds no draft and sends nothing while the values read is %s', async (_, read) => {
+    const { api } = renderPanel({ creditsProjectValues: read });
+    const save = vi.spyOn(api, 'saveCreditsProjectValues');
+    await act(async () => {});
+    expect(registry.heldNow()).toEqual([]);
+    await act(async () => void (await registry.save()));
+    expect(save).not.toHaveBeenCalled();
+  });
+});
