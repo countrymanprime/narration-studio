@@ -133,9 +133,10 @@ export function Inspector({
   const pinned = useBandPinned(band);
   const sideBySide = useMediaQuery('(min-width: 1180px)', true);
   useToastClearance(band, pinned && !sideBySide);
-  // The head and the icon row stay where they stand while the page scrolls (stepping over one chapter scrolls to the note's row, and takes are read by scrolling), only beside the list.
+  // The head and the icon row stay where they stand while the page scrolls (stepping over one chapter scrolls to the note's row, and takes are read by scrolling), only beside the list, and not under the
+  // changed-evidence banner: it is tall, has to be read with the note, and the row is off while it shows.
   const top = useRef<HTMLDivElement>(null);
-  const topPinned = useBandPinned(top) && sideBySide;
+  const topPinned = useBandPinned(top) && sideBySide && !evidence.change;
   const shown = evidence.shown;
   const inert = evidence.change !== null || evidence.isBusy;
   const fix = fixKindOf(shown);
