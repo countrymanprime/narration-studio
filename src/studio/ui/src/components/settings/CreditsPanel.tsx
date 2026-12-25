@@ -135,6 +135,8 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
 
   const guarded = useGuardedAction();
   const selected = templates.find((template) => template.id === selectedId);
+  const templatesNow = useRef(templates);
+  templatesNow.current = templates;
   // What the editor holds and which template it is on, as of the last render, for a save that resolves long after it started.
   const editorNow = useRef({ id: selectedId, name: draftName, kind: draftKind, body: draftBody });
   const templateDirtyNow = useRef(false);
@@ -210,7 +212,8 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
         return true;
       } catch (error) {
         // A read that was overtaken says nothing: the newer one decides what the narrator sees.
-        if (mine !== listSeq.current) return false;
+        // Nor after the narrator left (#4497).
+        if (mine !== listSeq.current || !mounted.current) return false;
         setTemplatesFailed(true);
         const notify = notifyNow.current;
         notify(
@@ -408,6 +411,8 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
   const blankTemplate = hostTrim(draftBody) === '';
   // Spaces only. An empty name is fine: the host names the template by its kind, and New starts that way.
   const blankName = draftName !== '' && hostTrim(draftName) === '';
+  // Why Save template is off, on the button itself: a line under a field would move everything below it.
+  const saveBlocked = !templateDirty || busy ? '' : blankName ? 'Give the template a name.' : blankTemplate ? 'Type the template’s text.' : '';
   useUnsavedDraft('credits-template', {
     dirty: draftHeld,
     label: 'your credit template edit',
@@ -425,13 +430,13 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
   };
   // A Duplicate or a Delete moves the editor onto another template under the same two buttons, so the second click of a double click would act on that one too.
   const moved = useQuietWindow();
-  const duplicateTemplate = async () => {
-    if (!selected || moved.quiet()) return;
+  // By id, so a Retry acts on the template that failed, whatever the editor is on by then.
+  const duplicateTemplate = async (id: string) => {
     moved.start();
     setBusy(true);
     setSwitching(true);
     try {
-      const duplicate = await api.duplicateCreditsTemplate(selected.id);
+      const duplicate = await api.duplicateCreditsTemplate(id);
       // The Name field shows this name left to right (an input with no direction of its own), so the toast does too: first-strong would turn a name that starts with a right-to-left letter round and put the added "copy" on the other side (#4129).
       notify(`Duplicated as "${isolatedIfRtl(duplicate.name, 'ltr')}".`);
       projectDataChanged();
@@ -442,7 +447,8 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
       notify(
         `The template was not duplicated: ${apiErrorMessage(error)}`,
         'error',
-        retryAction(() => void duplicateTemplate()),
+        // The copy takes the editor, so it asks about what is typed there, as the button does.
+        retryAction(() => guarded(() => void duplicateTemplate(id))),
       );
     } finally {
       setBusy(false);
@@ -457,14 +463,18 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
       await api.deleteCreditsTemplate(gone);
       notify('Credit template deleted.');
       // Deleting the template takes the text typed for it along: the button is the narrator's answer, so it does not ask to save a template about to go (#3404).
-      setTemplateDirty(false);
       // The editor leaves the deleted template at once, onto the next one that is left, and not only when the list read after it lands: that read can fail or time out, and until then a Save
-      // would send the id of a template that is gone and the text typed on it would be blanked by the list that finally lands (#3461 round 16 BR-M).
-      const rest = templates.filter((template) => template.id !== gone);
-      setTemplates(rest);
-      setSelectedId(rest[0]?.id ?? '');
+      // would send the id of a template that is gone and the text typed on it would be blanked by the list that finally lands (#3461 round 16 BR-M). An editor that is on
+      // another template by now (a Retry) stays there with what is typed in it.
+      if (editorNow.current.id === gone) {
+        setTemplateDirty(false);
+        setSelectedId(templatesNow.current.find((template) => template.id !== gone)?.id ?? '');
+      }
+      setTemplates((list) => list.filter((template) => template.id !== gone));
       projectDataChanged();
-      await load();
+      // Not `load`: its read moves a New draft onto the first template.
+      void readValues();
+      await readTemplates();
     } catch (error) {
       notify(
         `The template was not deleted: ${apiErrorMessage(error)}`,
@@ -543,11 +553,8 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
       setTimeout(() => valueFields.current?.querySelector('input')?.focus());
     } catch (error) {
       // Clearing is a save of empty values, so doing it again is the same save.
-      notify(
-        apiErrorMessage(error),
-        'error',
-        retryAction(() => void clearValues()),
-      );
+      // No Retry once the panel is gone: it would do nothing.
+      notify(`The credits were not cleared: ${apiErrorMessage(error)}`, 'error', mounted.current ? retryAction(() => void clearValues()) : undefined);
     } finally {
       setClearing(false);
     }
@@ -598,7 +605,7 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
               type="button"
               disabled={!selected || busy}
               pending={busy}
-              onClick={() => guarded(() => void duplicateTemplate())}
+              onClick={() => guarded(() => selected && !moved.quiet() && void duplicateTemplate(selected.id))}
               // A held Enter would copy the copy, and on Delete take one template after another.
               onKeyDown={ignoreKeyRepeat}
             >
@@ -618,7 +625,7 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
           </div>
           <Field
             label="Name"
-            error={templatesLoaded && templateDirty && blankName ? 'Give the template a name.' : undefined}
+            invalid={templatesLoaded && templateDirty && blankName}
             value={draftName}
             disabled={!templatesLoaded || switching}
             onChange={(value) => {
@@ -652,24 +659,27 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
           }}
           hint={BODY_HINT[draftKind] ?? DEFAULT_BODY_HINT}
         />
-        <Button
-          variant="primary"
-          type="button"
-          className="self-start"
-          disabled={!templateDirty || busy || blankTemplate || blankName}
-          pending={busy}
-          onClick={async () => {
-            const button = document.activeElement;
-            if (!(await saveTemplate())) return;
-            // The button goes off once all is saved, which drops focus: the template's text is the next place, unless the narrator has moved.
-            setTimeout(() => {
-              if (document.activeElement === document.body || (document.activeElement === button && (button as HTMLButtonElement).disabled))
-                editor.current?.parentElement?.querySelector('textarea')?.focus();
-            });
-          }}
-        >
-          Save template
-        </Button>
+        {/* The reason's wrapper takes the column's width otherwise. */}
+        <div className="self-start">
+          <Button
+            variant="primary"
+            type="button"
+            disabled={!saveBlocked && (!templateDirty || busy || blankTemplate)}
+            disabledReason={saveBlocked}
+            pending={busy}
+            onClick={async () => {
+              const button = document.activeElement;
+              if (!(await saveTemplate())) return;
+              // The button goes off once all is saved, which drops focus: the template's text is the next place, unless the narrator has moved.
+              setTimeout(() => {
+                if (document.activeElement === document.body || (document.activeElement === button && (button as HTMLButtonElement).disabled))
+                  editor.current?.parentElement?.querySelector('textarea')?.focus();
+              });
+            }}
+          >
+            Save template
+          </Button>
+        </div>
       </section>
 
       <section aria-labelledby="credits-preview-heading" className={CREDITS_SECTION}>
@@ -762,7 +772,7 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
       {confirmingDelete && (
         <ConfirmDialog
           title={`Delete “${isolatedIfRtl(confirmingDelete.name, 'ltr')}”?`}
-          body="The template and any text typed for it are gone for good, a template that came with the app too."
+          body="It is deleted for all your projects and cannot be brought back, even if it came with the app. Text typed for it goes too."
           confirmLabel="Delete template"
           confirmVariant="danger"
           focusCancel

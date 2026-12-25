@@ -262,7 +262,11 @@ const HOLDER_REPLACED_BY: Record<string, Replacer[]> = {
     ...SETTINGS_PANE,
     { file: 'settings/CreditsPanel.tsx', control: 'another template', asks: /onChange=\{\(id\) => id !== selectedId && guarded\(/ },
     { file: 'settings/CreditsPanel.tsx', control: 'New', asks: /guarded\(newTemplate\)/ },
-    { file: 'settings/CreditsPanel.tsx', control: 'Duplicate', asks: /guarded\(\(\) => void duplicateTemplate\(\)\)/ },
+    {
+      file: 'settings/CreditsPanel.tsx',
+      control: 'Duplicate',
+      asks: /guarded\(\(\) => selected && !moved\.quiet\(\) && void duplicateTemplate\(selected\.id\)\)/,
+    },
     { file: 'settings/controls/CreditsBody.tsx', control: 'Close credits editor', asks: /editing \? guarded\(\(\) => setEditing\(false\)\)/ },
   ],
 };
