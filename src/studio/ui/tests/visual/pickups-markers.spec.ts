@@ -23,8 +23,11 @@ test('Pickups / markers-partial-toast / the toast fits a 390 px window', async (
   await pickupsDrivers['markers-partial-toast']!(page);
   await page.setViewportSize({ width: 390, height: 844 });
   const toast = page.locator('[data-toast-stack]').getByText(/^Pickup markers for 3 of 4 lines/);
-  const box = (await toast.boundingBox())!;
-  expect(box.x).toBeGreaterThanOrEqual(0);
-  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  // The stack is placed again on the frame after a resize (`useToastPlacement`): until then the box is the one for the wide window (#4426).
+  await expect(async () => {
+    const box = (await toast.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+  }).toPass({ timeout: 5000 });
   await page.screenshot({ path: 'screenshots/pickups-markers-toast-390.png' });
 });
