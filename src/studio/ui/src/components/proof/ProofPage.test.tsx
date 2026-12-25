@@ -1194,3 +1194,22 @@ describe('the-fix-pressed-is-the-fix-saved', () => {
     });
   });
 });
+
+// #4445: a change of fix alone is a decision too: it is one journal entry, so it can be undone.
+describe('a-change-of-fix-alone-is-journalled', () => {
+  it('Needs pickup then Fix in edit is two entries, and undoing the last gives Needs pickup back', async () => {
+    const finding = inspectorFinding({ id: 'misread', manuscript: { chapter_id: 'chapter-1', expected: 'pink eyes', recorded: 'pale eyes' } });
+    const api = createMockApi({}, { findings: [finding] });
+    const { journal } = renderPage({ api, at: '/proof?chapter=chapter-1' });
+    const user = userEvent.setup();
+    await noteRows();
+    await user.click(await screen.findByRole('button', { name: /^Needs pickup/ }));
+    await waitFor(async () => expect(await journal.entries()).toHaveLength(1));
+    // Past the quiet window after a decision, where a second press is taken for an echo.
+    await new Promise((done) => setTimeout(done, 700));
+    await user.click(await screen.findByRole('button', { name: /^Fix in edit/ }));
+    await waitFor(async () => expect(await journal.entries()).toHaveLength(2));
+    expect((await journal.undoLast()).ok).toBe(true);
+    await waitFor(async () => expect((await noteRows())[0]!.textContent).toContain('Needs pickup'));
+  });
+});
