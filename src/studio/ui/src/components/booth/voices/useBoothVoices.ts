@@ -741,6 +741,8 @@ export function useBoothVoices({
   // swap between them, and a refusal is not repeated on every read.
   const armedByHand = useMemo(() => {
     if (!read || read.stamp.recording || read.stamp.asking !== asking || read.stamp.voice !== hostVoice.guid || read.stamp.epoch !== epoch) return null;
+    // A DAW given up on says nothing of what is armed: it does not end the wait for an unconfirmed choice's report (#4365).
+    if (read.status === 'unavailable') return null;
     if (read.status !== 'other_armed' && read.status !== 'several_armed') return { lane: '', key: '' };
     const armedNow = (read.armedTrackGuids ?? []).map((guid) => guid.toLowerCase());
     // Voices of this chapter other than the Booth's own: the folder track or another chapter's track armed beside them is not a lane change.
