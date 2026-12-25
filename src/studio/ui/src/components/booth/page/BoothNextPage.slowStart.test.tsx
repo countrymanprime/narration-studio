@@ -51,6 +51,7 @@ async function mount() {
   const recordStop = vi.fn(async () => ({ ok: true, changed: true, message: '', undoSteps: 1 }));
   const teleprompterStop = vi.fn(async () => {});
   const overlay = createOverlayService();
+  const seek = vi.fn(async () => {});
   // A project check that is slow to answer, so a start is not yet with the DAW.
   const check = { ms: 0 };
   const transports = new Set<(transport: DawTransport) => void>();
@@ -73,6 +74,7 @@ async function mount() {
       return { status: 'started' as const };
     }),
     teleprompterStop,
+    teleprompterSeek: seek,
     bootstrap: async () => {
       if (check.ms) await new Promise((done) => setTimeout(done, check.ms));
       return { ...(await pageApi().bootstrap()), dawFileLinked: true, dawReachable: true, dawProjectMatches: true };
@@ -107,6 +109,7 @@ async function mount() {
     view,
     show,
     teleprompterStop,
+    seek,
     records: async () => {
       await act(async () => transports.forEach((on) => on({ playing: true, recording: true, position: 3 })));
       await pass(50);
@@ -361,6 +364,33 @@ describe('what a slow start says', () => {
     expect(document.querySelectorAll('[data-flag]').length).toBe(0);
     await page.hear({ type: 'flag', id: 2, kind: 'skipped', start: 8, end: 9, heard: '' });
     expect(document.querySelectorAll('[data-flag]').length).toBe(1);
+  });
+
+  it('words heard while the project check is out do not move the reading (#4425)', async () => {
+    const page = await mount();
+    page.check.ms = 5000;
+    const place = () => document.querySelector('[data-reading-cursor], [aria-current]')?.textContent;
+    const before = place();
+    await page.takeKey();
+    await page.hear({ type: 'position', read: 8, committed: 8, status: 'listening', jump: null, skipped: null });
+    expect(page.recordStart).not.toHaveBeenCalled();
+    expect(place()).toBe(before);
+    await pass(5000);
+    await page.answer(OK);
+    expect(page.seek).toHaveBeenCalledTimes(1);
+  });
+
+  it('the reading is held after the take starts until the listening is back at the held word, or the wait runs out (#4425)', async () => {
+    const page = await mount();
+    const place = () => document.querySelector('[data-reading-cursor], [aria-current]')?.textContent;
+    const before = place();
+    await page.takeKey();
+    await page.hear({ type: 'position', read: 8, committed: 8, status: 'listening', jump: null, skipped: null });
+    await page.answer(OK);
+    expect(page.seek).toHaveBeenCalledTimes(1);
+    expect(place()).toBe(before);
+    await pass(2500);
+    expect(place()).not.toBe(before);
   });
 
   it('Stop is busy from the press to the answer, and pressing it again starts nothing', async () => {
