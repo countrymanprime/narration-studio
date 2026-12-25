@@ -65,9 +65,21 @@ if (typeof window !== 'undefined') {
 const DIALOG_SELECTOR = '[role="dialog"], [role="alertdialog"]';
 
 // The click that closes a dialog ends there (#4523): the second press of a double click on Cancel, Close or a confirm lands on whatever was
-// behind the dialog, and presses nothing. The system counts it (`detail` 2 or more), so a separate click a moment later works at once.
+// behind the dialog, and presses nothing. The same for any control the first click took away: a menu item, "Clear filters", a button another one
+// replaced, or one that now says the opposite ("Mark recorded" is "Mark open again") (#4611, #4612, #4618). The system counts it (`detail` 2 or
+// more), so a separate click a moment later works at once, and a control that stays as it was (a stepper, a menu kept open) takes every click. Rows
+// removed one by one inside a dialog or a slide-over are the exception: there the control goes and each click counts.
 if (typeof window !== 'undefined') {
+  const CONTROL_SELECTOR = 'button, a[href], [role="button"], [role^="menuitem"], [role="option"]';
+  const nameOf = (control: Element) => control.getAttribute('aria-label') ?? control.textContent;
   let begunInDialog = false;
+  let begun: { control: Element; name: string | null; dialog: Element | null; at: number } | undefined;
+  // Renamed, or gone from the page (or on its way out: a menu fading), other than from the dialog the second click is still in.
+  const changed = ({ control, name, dialog }: NonNullable<typeof begun>, target: Element | null) =>
+    nameOf(control) !== name ||
+    ((!control.isConnected || control.closest('[data-ending-style]') !== null) && !(dialog && dialog === target?.closest(DIALOG_SELECTOR)));
+  // When the press was made, not when a busy page got to it (#3633).
+  const madeAt = (event: Event) => Date.now() - Math.max(0, performance.now() - event.timeStamp);
   const swallow = (event: MouseEvent) => {
     const target = event.target instanceof Element ? event.target : null;
     const inDialog = !!target?.closest(DIALOG_SELECTOR);
@@ -75,11 +87,15 @@ if (typeof window !== 'undefined') {
       // The dim area around a dialog is the dialog's too: a press there may be the one that closes it.
       // `detail` 0 is a press by key: no double click of the mouse begins with it.
       begunInDialog = event.detail === 1 && (inDialog || !!target?.closest('[data-dialog-viewport], [data-dialog-backdrop]'));
+      const control = event.detail === 1 ? target?.closest(CONTROL_SELECTOR) : null;
+      begun = control ? { control, name: nameOf(control), dialog: control.closest(DIALOG_SELECTOR), at: madeAt(event) } : undefined;
       return;
     }
     // The system has counted it as a double click: the limit only rules out an old close. Longer than `GRACE_MS`, which a slow double click
     // (500 ms by default, up to 900 on Windows) would outlast.
-    if (!begunInDialog || inDialog || Date.now() - closedAt >= DOUBLE_CLICK_GRACE_MS) return;
+    const closedIt = begunInDialog && !inDialog && Date.now() - closedAt < DOUBLE_CLICK_GRACE_MS;
+    const tookItAway = !!begun && madeAt(event) - begun.at < DOUBLE_CLICK_GRACE_MS && changed(begun, target);
+    if (!closedIt && !tookItAway) return;
     event.preventDefault();
     event.stopImmediatePropagation();
   };

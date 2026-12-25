@@ -1,5 +1,4 @@
 import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
-import { ignoreKeyRepeat } from '../primitives/keyRepeat';
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faFileExport, faPlay, faRotateLeft, faTriangleExclamation, faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons';
@@ -557,7 +556,7 @@ export function CompareRun({
                 </span>
               ) : null}
               <CapabilityGate capability={gate}>
-                <Button variant="primary" onClick={() => void start()} onKeyDown={ignoreKeyRepeat}>
+                <Button variant="primary" onClick={() => void start()}>
                   <FontAwesomeIcon icon={faPlay} />
                   Start comparison
                 </Button>

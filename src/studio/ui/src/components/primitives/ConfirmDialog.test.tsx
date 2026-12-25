@@ -34,8 +34,8 @@ describe('ConfirmDialog holdEnter', () => {
       const button = screen.getByRole('button', { name: 'Stop and leave' });
       expect(fireEvent.keyDown(button, { key: 'Enter', cancelable: true })).toBe(true);
       expect(fireEvent.keyDown(button, { key: ' ', cancelable: true })).toBe(true);
-      // A repeat is only refused by a dialog that opened holding.
-      expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true, cancelable: true })).toBe(true);
+      // A held key is one press on every `Button`, whether the dialog holds or not (#4619).
+      expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true, cancelable: true })).toBe(false);
     }
   });
 });
@@ -485,11 +485,12 @@ describe('ConfirmDialog raised by a key', () => {
     expect(presses(cancel, key, true)).toBe(false);
   });
 
-  it('takes the key after another one, and a repeat of a press begun in the dialog', async () => {
+  it('takes the key after another one, and the button ignores its repeat', async () => {
     const cancel = await raise('Enter');
     presses(cancel, 'Tab');
     expect(presses(cancel, 'Enter')).toBe(true);
-    expect(presses(cancel, 'Enter', true)).toBe(true);
+    // A held key is one press on every `Button`, in a dialog too (#4619).
+    expect(presses(cancel, 'Enter', true)).toBe(false);
   });
 
   it('keeps refusing a second press that is then held past the window', async () => {
