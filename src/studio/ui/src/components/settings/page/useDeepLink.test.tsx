@@ -32,7 +32,24 @@ describe('useDeepLink', () => {
     rerender({ row: 'b' });
     vi.advanceTimersByTime(500);
     expect(setLit).not.toHaveBeenCalledWith(null);
+    // The second light lasts its own full time, then goes out.
+    vi.advanceTimersByTime(1699);
+    expect(setLit).not.toHaveBeenCalledWith(null);
+    vi.advanceTimersByTime(1);
+    expect(setLit).toHaveBeenCalledWith(null);
     unmount();
-    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('leaves neither fade running when the page is left while the second row is lit', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<div data-row="a"><button></button></div><div data-row="b"><button></button></div>';
+    const setLit = vi.fn();
+    const done = () => {};
+    const { rerender, unmount } = renderHook(({ row }) => useDeepLink(row, true, done, setLit), { initialProps: { row: 'a' } });
+    vi.advanceTimersByTime(100);
+    rerender({ row: 'b' });
+    unmount();
+    vi.advanceTimersByTime(5000);
+    expect(setLit).not.toHaveBeenCalledWith(null);
   });
 });
