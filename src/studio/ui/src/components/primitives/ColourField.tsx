@@ -1,6 +1,8 @@
 import { Radio as BaseRadio } from '@base-ui/react/radio';
+import type { BaseUIEvent } from '@base-ui/react/types';
 import { RadioGroup as BaseRadioGroup } from '@base-ui/react/radio-group';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement } from 'react';
+import { ignoreChordPress } from './chordKeys';
 import { isHexColour, isStoredHex, normaliseHex, toPickerValue } from './colourHex';
 import { Icon } from './Icon';
 import { Popover } from './Popover';
@@ -191,7 +193,12 @@ function SwatchRadio({ entry, pending, popover }: { entry: Entry; pending: boole
         onClick={(event: MouseEvent) => {
           if (event.detail === 0) popover?.pickAndClose(entry.key, 'space');
         }}
-        onKeyDown={(event: KeyboardEvent) => {
+        // A radio presses on Space's keyup, so the chord rule is on both (#4197).
+        onKeyUp={ignoreChordPress}
+        onKeyDown={(event: BaseUIEvent<KeyboardEvent<HTMLElement>>) => {
+          ignoreChordPress(event);
+          // An Enter with a key held picks nothing either.
+          if (event.key === 'Enter' && event.defaultPrevented) return;
           // While a save runs the group checks nothing, but it would still move focus on an arrow key, leaving focus on one swatch and the
           // check on another. The key stops here, so focus stays on the swatch being saved and the next key after the answer starts from it.
           if (pending && event.key.startsWith('Arrow')) event.stopPropagation();

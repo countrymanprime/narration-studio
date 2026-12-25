@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Button } from './Button';
 import { IconButton } from './IconButton';
+import { ignoreKeyRepeat } from './keyRepeat';
 import { Toolbar, ToolbarButton } from './Toolbar';
 
 afterEach(cleanup);
@@ -178,5 +179,34 @@ describe('Toolbar', () => {
     );
     expect(screen.getByRole('toolbar').className).toContain('gap-0');
     expect(screen.getByRole('toolbar').className).not.toContain('gap-1');
+  });
+});
+
+// #4197: a held Space clicks a toolbar item on every repeat unless the repeat is kept from Base UI.
+describe('a held Space on a toolbar button', () => {
+  it.each(['IconButton', 'Button'])('presses a %s once', (kind) => {
+    const onClick = vi.fn();
+    render(
+      <Toolbar label="Transport">
+        <ToolbarButton
+          render={
+            kind === 'IconButton' ? (
+              <IconButton label="Play" onClick={onClick} />
+            ) : (
+              <Button onClick={onClick} onKeyDown={ignoreKeyRepeat}>
+                Play
+              </Button>
+            )
+          }
+        />
+      </Toolbar>,
+    );
+    const button = screen.getByRole('button', { name: 'Play' });
+    button.focus();
+    fireEvent.keyDown(button, { key: ' ' });
+    fireEvent.keyDown(button, { key: ' ', repeat: true });
+    fireEvent.keyDown(button, { key: ' ', repeat: true });
+    fireEvent.keyUp(button, { key: ' ' });
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 });

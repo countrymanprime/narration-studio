@@ -73,6 +73,12 @@ export const PendingIsBusyAndFocusable: Story = {
     const button = within(canvasElement).getByRole('button', { name: 'Save changes' });
     await expect(button).toHaveAttribute('aria-busy', 'true');
     await expect(button).not.toBeDisabled();
+    // The pointer still lands on it (#3925): a button that let it through gave the second click of a double click to what is under it, which took focus.
+    const box = button.getBoundingClientRect();
+    // jsdom has no layout: the hit test runs in the atlas, in a real browser.
+    if (typeof document.elementFromPoint === 'function')
+      await expect(button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))).toBe(true);
+    await userEvent.dblClick(button);
     button.focus();
     await expect(button).toHaveFocus();
     await expect(args.onClick).not.toHaveBeenCalled();
