@@ -12,6 +12,7 @@ import type { WordClock } from '../follow/wordClock';
 import { useDawTransportSync, type RemotePlayer } from '../follow/useDawTransportSync';
 import { APP, playReadiness, playThrough, quietWhileRecording, type DawRead, type PlaybackProvider } from '../../../playback/providers';
 import { useNewestPlay } from '../../../playback/useNewestPlay';
+import { registerAppAudio } from '../../../playback/appAudio';
 import { HEADING_PARAGRAPH } from '../../../ports/alignment';
 import { usePort } from '../../../ports/usePort';
 import { fadeOutAndPause, STOP_FADE_SECONDS } from './playbackStop';
@@ -151,6 +152,17 @@ export function useScriptPlayback({
     remoteRef.current?.stop();
     quietApp();
   }, [quietApp]);
+
+  // A recording stops the app's audio alone, as a late recording answer does (below).
+  useEffect(
+    () =>
+      registerAppAudio(() => {
+        if (!appPlays.current) return false;
+        quietApp();
+        return true;
+      }),
+    [quietApp],
+  );
 
   // A voice sample starting takes the audio: two sounds at once would be heard as one muddle (docs/prds/character-voice-samples.prd.md, Playback).
   useEffect(() => onSampleStart(halt), [halt]);

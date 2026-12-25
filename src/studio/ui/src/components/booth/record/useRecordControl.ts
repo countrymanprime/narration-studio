@@ -1,6 +1,7 @@
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { logUi } from '../../../api/uiLog';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createQuietWindow } from '../../../quietWindow';
 import { forgetEchoClicks, pressAgeMs, pressIsClickThrough } from '../../primitives/echoGuard';
 import type { DawCapabilities, DawKind, DawProjectState, DawResult } from '../../../api/contracts/daw';
 import type { ReadAloudReaperReason, ReadAloudReaperStatus } from '../../../api/contracts/teleprompter';
@@ -13,7 +14,7 @@ import { playTakeTone } from '../takeTone';
 import { sentenceOr } from './sentenceOr';
 import { useHeldToast } from '../useHeldToast';
 import { takeEndedIn } from './takeWords';
-import { NOT_WHILE_RECORDING } from '../../voicesamples/samplePlayerStore';
+import { NOT_WHILE_RECORDING, stopSample } from '../../voicesamples/samplePlayerStore';
 import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
 import { limited, PRESS_LIMITS_MS, PRESS_NOTE_TOPIC, PRESS_TOPIC, recordStartLimit, START_GUARD_MS } from './pressLimits';
 import { calledOffOut, calledOffRecording, endCalledOff, subscribeCalledOff } from './calledOffStart';
@@ -194,25 +195,74 @@ const dropClaim = (): void => {
   appTakeChapterId = undefined;
   appTakeRunWritten = false;
 };
+// What a Booth left with a take still out held for it (its listening session, #3452): let go once the take is known over with no Booth open, unless a Booth has followed it since.
+let letGoLeftTake: (() => void) | null = null;
+/** The Booth is going while its take is still out: `letGo` runs once, when the take is known to be over. */
+export const holdLeftTake = (letGo: () => void): void => {
+  letGoLeftTake = letGo;
+  pollLeftTake();
+};
 // How many Booths are mounted, and the DAW whose transport is watched for the claim while none is: a take the app started and left running (Leave anyway) ends in the DAW with
 // no Booth to hear it, and a take the DAW starts after that is not the app's. The watch is outside any page: it asks the DAW itself (reachable, and not recording) before it drops.
 let mountedBooths = 0;
 let claimWatch: { daw: DawClient; off: () => void } | null = null;
-/** Drops the claim when the DAW answers that it is reachable and not recording, and no Booth is mounted (a Booth that is has its own reads, and may have pressed a take since). */
-const dropClaimIfIdle = (daw: DawClient): Promise<void> =>
+/** True only when the DAW answers that it is reachable and not recording: a read that fails or a quiet DAW says nothing. */
+const dawIdle = (daw: DawClient): Promise<boolean> =>
   Promise.all([daw.capabilities(), daw.projectState()]).then(
-    ([picture, state]) => {
-      if (picture.reachable && state.playState !== 'recording' && mountedBooths === 0) dropClaim();
-    },
-    () => undefined,
+    ([picture, state]) => picture.reachable && state.playState !== 'recording',
+    () => false,
   );
+/** Drops the claim when the DAW answers idle and no Booth is mounted (a Booth that is has its own reads) and no start was sent while it was asked. */
+const dropClaimIfIdle = async (daw: DawClient): Promise<void> => {
+  const asked = startsSent;
+  if ((await dawIdle(daw)) && mountedBooths === 0 && startsSent === asked) dropClaim();
+};
+// The end of a take can be learned with no event at all (lost, or pushed while the DAW was quiet), so a left take is also asked for on a timer (#3770).
+let leftPoll: number | undefined;
+/** Two idle answers in a row, as the Booth's own poll asks: one false stopped read ends no take and stops no listening (#4266). Only with no Booth open: a mounted one has its own reads, and its press starts a session of its own. */
+const pollLeftTake = (): void => {
+  window.clearInterval(leftPoll);
+  const daw = claimWatch?.daw;
+  const wanted = () => mountedBooths === 0 && (appTakeRunning || letGoLeftTake !== null);
+  if (!daw || !wanted()) return;
+  let idle = 0;
+  leftPoll = window.setInterval(() => {
+    if (!wanted()) return window.clearInterval(leftPoll);
+    const asked = startsSent;
+    void dawIdle(daw).then((answered) => {
+      idle = answered ? idle + 1 : 0;
+      if (idle < 2 || mountedBooths > 0 || startsSent !== asked) return;
+      dropClaim();
+      const letGo = letGoLeftTake;
+      letGoLeftTake = null;
+      letGo?.();
+    });
+  }, POLL_MS);
+};
 const watchClaim = (daw: DawClient): void => {
   if (claimWatch?.daw === daw) return;
   claimWatch?.off();
-  const off = daw.subscribeTransport?.((transport) => {
-    if (!transport.recording && appTakeRunning && mountedBooths === 0) void dropClaimIfIdle(daw);
+  const ask = () => {
+    if (appTakeRunning && mountedBooths === 0) void dropClaimIfIdle(daw);
+  };
+  const offTransport = daw.subscribeTransport?.((transport) => {
+    if (!transport.recording) ask();
   });
-  claimWatch = { daw, off: off ?? (() => undefined) };
+  // A DAW that answers again after a quiet: the stop it pushed meanwhile was no answer (#3770). Only the change back is acted on, not every picture:
+  // asking sends one too.
+  let quiet = false;
+  const offCapabilities = daw.subscribeCapabilities?.((picture) => {
+    const back = quiet && picture.reachable;
+    quiet = !picture.reachable;
+    if (back) ask();
+  });
+  claimWatch = {
+    daw,
+    off: () => {
+      offTransport?.();
+      offCapabilities?.();
+    },
+  };
 };
 const CHECK_AGAIN_LABEL = 'Check again';
 const NOT_RECORDING_AFTER_ALL = (daw: DawKind | undefined) => `${recorderNameCapital(daw)} is not recording now.`;
@@ -229,8 +279,8 @@ const within = (since: number, ms: number): boolean => {
   const span = now() - since;
   return span >= 0 && span < ms;
 };
-// When the last take started (on `now()`'s clock): a stop pressed inside START_GUARD_MS of it is ignored.
-let lastStartAt = 0;
+// Open for START_GUARD_MS after a take starts: a stop pressed inside it is ignored. Module-level, as the take outlives a Booth.
+const justStarted = createQuietWindow(START_GUARD_MS);
 // Whether the window after a stop is open, for the Record button to look resting. Module-level like `lastStopAt`: a chapter change or leaving and re-entering the Booth remounts the
 // page and its hook, while the guard stays up, so the look must stay with it.
 let resting = false;
@@ -256,6 +306,8 @@ let startsSent = 0;
 let runningStart = 0;
 /** Forgets a take the app started; for tests that share the module. */
 export const forgetAppTake = (): void => {
+  window.clearInterval(leftPoll);
+  letGoLeftTake = null;
   claimWatch?.off();
   claimWatch = null;
   mountedBooths = 0;
@@ -264,7 +316,7 @@ export const forgetAppTake = (): void => {
   appTakeRunning = false;
   appTakeChapterId = undefined;
   appTakeRunWritten = false;
-  lastStartAt = 0;
+  justStarted.reset();
   lastStopAt = 0;
   setResting(false);
   forgetEchoClicks();
@@ -272,7 +324,7 @@ export const forgetAppTake = (): void => {
 };
 /** Lets the next Stop through as if the start guard had passed; for tests that start and stop at once. */
 export const skipStartGuard = (): void => {
-  lastStartAt = 0;
+  justStarted.reset();
   lastStopAt = 0;
   setResting(false);
   forgetEchoClicks();
@@ -343,6 +395,7 @@ export function useRecordControl({
     return () => {
       alive.current = false;
       mountedBooths = Math.max(0, mountedBooths - 1);
+      pollLeftTake();
     };
   }, [daw]);
   const readsTracks = !!capabilities?.capabilities.track_state?.available;
@@ -499,6 +552,8 @@ export function useRecordControl({
       // The chapter the take began in, claimed by the first page that records it (#3712); a claim on the take itself is only a press's (`appTakeRunning`).
       appTakeChapterId ??= chapterId;
       recordedHere.current = true;
+      // This page follows the take now, and ends what goes with it itself.
+      letGoLeftTake = null;
     }
     wasRecording.current = recording;
   }, [recording, chapterId]);
@@ -1041,7 +1096,7 @@ export function useRecordControl({
         if (!how?.automatic) notify(heldInDawSentence(capabilitiesRef.current?.daw), HELD_TOPIC);
         return false;
       }
-      if (recordingRef.current && !how?.automatic && within(lastStartAt, START_GUARD_MS)) {
+      if (recordingRef.current && !how?.automatic && justStarted.quiet()) {
         notify(START_GUARD_SENTENCE, START_GUARD_TOPIC);
         return false;
       }
@@ -1053,6 +1108,9 @@ export function useRecordControl({
       const starting = !recordingRef.current;
       // What an earlier start said about itself is not true of this one.
       if (starting) {
+        // The narrator's own take takes the room: a voice sample still sounding stops here, quietly, so the recording it starts has nothing to stop
+        // and does not say "stop recording first" about the take just asked for (#4477).
+        stopSample();
         setRefused(null);
         held.release(PRESS_TOPIC);
       } else setStopPending(true);
@@ -1199,7 +1257,7 @@ export function useRecordControl({
             dropClaim();
           }
           if (starting) {
-            lastStartAt = now();
+            justStarted.start();
             // A take this page starts is this chapter's, whatever claim a take it never saw end left behind (the Booth was left while it ran, and it ended with no page to see it).
             appTakeChapterId = chapterId;
             // Only a press's own answer claims a take for the app, and a take it started is never one the DAW did.
