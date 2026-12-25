@@ -120,7 +120,8 @@ func (h *Host) stackSourcesReading(svc hostServices, trackState dawport.Support,
 				}
 				return nil, nil, bridge.ErrUnavailable
 			}
-			state, err := read(ctx, reader, guid)
+			// On a slow link this read is waited for, or the stack is never sent (#3752).
+			state, err := read(bridge.PatientRead(ctx), reader, guid)
 			if err != nil {
 				return nil, nil, err
 			}

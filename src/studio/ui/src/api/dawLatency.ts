@@ -114,8 +114,8 @@ type Fail = (args: readonly unknown[], api: NarrationApi) => unknown;
 type HostCall = { steps: Step[]; deadline?: number; overrun?: Fail };
 
 // The host's waits (src/studio/desktop/internal/bridge): 3 s for an answer, and 20 s more for a command REAPER has read that changes
-// something in it (`waitsLate`: every write, and the track list). A read keeps the 3 s, except the Booth's state read and the last action an Undo checks
-// (`bridge.PatientRead`), which are waited for as long as a change. A held command reads as one REAPER has read, as on the host's own slow link.
+// something in it (`waitsLate`: every write, and the track list). A read keeps the 3 s, except the Booth's state read, the last action an Undo checks and the reads
+// before Add FX and Stack (`bridge.PatientRead`), which are waited for as long as a change. A held command reads as one REAPER has read, as on the host's own slow link.
 const ANSWER_MS = 3_000;
 const LONG_MS = ANSWER_MS + 20_000;
 const TRACKS_LIVE_MS = 7_000;
@@ -153,10 +153,10 @@ const afterTracks = (fail: Fail, limit = ANSWER_MS): HostCall => ({ steps: [TRAC
 const SHORT_REFUSAL = one(answer(refused(NOT_ANSWERING)));
 /** A write the host waits the long wait for: past it REAPER has the command and has not confirmed it, which is never "not answering". */
 const LATE_REFUSAL = one(answer(refused(TOOK_NOT_CONFIRMED)), LONG_MS);
-/** A write with one short read before it (the track's state, the chain list, the play position): the read keeps the 3 s. */
+/** A write with one patient read before it (the track's state, the chain list): each is waited for as long as a change (#3752). */
 const READ_THEN_WRITE: HostCall = {
   steps: [
-    { limit: ANSWER_MS, fail: answer(refused(NOT_ANSWERING)) },
+    { limit: LONG_MS, fail: answer(refused(NOT_ANSWERING)) },
     { limit: LONG_MS, fail: answer(refused(TOOK_NOT_CONFIRMED)) },
   ],
 };
@@ -267,7 +267,7 @@ export const DAW_CALLS: Readonly<Record<string, HostCall>> = {
     5_000,
   ),
   chapterRegionsCreate: one(reject(TOOK_NOT_CONFIRMED), LONG_MS),
-  workspaceListFXChains: one(reject(NO_ANSWER)),
+  workspaceListFXChains: one(reject(NO_ANSWER), LONG_MS),
   workspaceProjectFx: one(reject(NO_ANSWER)),
   levelMatchApply: one(reject(TOOK_NOT_CONFIRMED), LONG_MS),
   dawUndoLast: one(

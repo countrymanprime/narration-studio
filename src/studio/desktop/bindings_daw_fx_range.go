@@ -117,7 +117,8 @@ func dawApplyFxToRangeIn(ctx context.Context, svc hostServices, support dawport.
 	if applier == nil {
 		return dawport.Refused(readAloudConnectionRefusal(name, reaperStandalone).Message), nil
 	}
-	names, truncated, err := chains(ctx)
+	// On a slow link this read is waited for, or the chain is never added (#3752).
+	names, truncated, err := chains(bridge.PatientRead(ctx))
 	if err != nil {
 		return fxRangeRefusal(name, err), nil
 	}
