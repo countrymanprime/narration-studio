@@ -389,6 +389,10 @@ describe('ChapterStepper double click', () => {
       expect(onStep).toHaveBeenCalledTimes(1);
       fireEvent.click(screen.getByRole('button', { name }), { detail: 1 });
       expect(onStep).toHaveBeenCalledTimes(2);
+      // Five quick clicks are counted 1 to 5: only the second is ignored.
+      onStep.mockClear();
+      for (const detail of [1, 2, 3, 4, 5]) fireEvent.click(screen.getByRole('button', { name }), { detail });
+      expect(onStep).toHaveBeenCalledTimes(4);
       cleanup();
     }
   });
