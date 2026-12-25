@@ -1250,8 +1250,20 @@
   {
     "name": "delete_range: a stale item GUID falls back to another item",
     "file": "narration_range.lua",
-    "find": "  local item = wanted ~= '' and find_item(wanted) or nil",
-    "replace": "  local item = reaper.GetMediaItem(0, 1)"
+    "find": "    item, shared = find_item_holding(wanted, first_cut, last_cut)",
+    "replace": "    item = reaper.GetMediaItem(0, 1)"
+  },
+  {
+    "name": "delete_range: of two items with one GUID the first is taken",
+    "file": "narration_range.lua",
+    "find": "  return held or parked or first, false",
+    "replace": "  return first, false"
+  },
+  {
+    "name": "delete_range: two items that both hold the range are not refused",
+    "file": "narration_range.lua",
+    "find": "          return nil, true",
+    "replace": "          held = item"
   },
   {
     "name": "delete_range: the Cuts track is not muted",
