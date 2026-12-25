@@ -1,4 +1,5 @@
 import { plural } from '../../../../../plural';
+import { pressIsClickThrough } from '../../../../primitives/echoGuard';
 import { useRowRemoval } from '../../../../../hooks/useRowRemoval';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Mark, MarkThreadAuthor, MarkType } from '../../../../../api/contracts/marks';
@@ -280,11 +281,12 @@ export function NoteCard({
             onChange={(event) => setReply(event.target.value)}
           />
           <div className="flex gap-1.5">
-            <Button variant="secondary" size="sm" onClick={addReply}>
+            {/* A message's bin going moves these up under the pointer: the second click of that double click sends nothing (#4466). */}
+            <Button variant="secondary" size="sm" onClick={() => !pressIsClickThrough() && addReply()}>
               Reply
             </Button>
             {asks && (
-              <Button size="sm" onClick={() => void send(actions.onResolve)}>
+              <Button size="sm" onClick={() => !pressIsClickThrough() && void send(actions.onResolve)}>
                 Mark resolved
               </Button>
             )}

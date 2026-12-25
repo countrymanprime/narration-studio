@@ -577,6 +577,21 @@ describe('the open edit follows its message, not its index (#3458, qa-breaker ro
     await waitFor(() => expect(document.activeElement).toBe(card(note.id).getByRole('textbox', { name: 'Add to this note' })));
   });
 
+  it('a double click on the last message’s bin does not send the reply that moved up under the pointer (#4466)', async () => {
+    const [first] = await api.manuscriptParagraphs('chapter-1');
+    const note = await api.marksAdd(first!.chapterId, first!.id, 0, 5, 'note', '');
+    await api.marksReply(note.id, 'you', 'r1');
+    const { user } = mount();
+    await screen.findByRole('article', { name: /^Note/ });
+    await user.type(card(note.id).getByRole('textbox', { name: 'Add to this note' }), 'typed');
+    const reply = vi.spyOn(api, 'marksReply');
+    fireEvent.click(card(note.id).getByRole('button', { name: 'Delete the message' }), { detail: 1 });
+    await waitFor(() => expect(card(note.id).queryByRole('button', { name: 'Delete the message' })).toBeNull());
+    fireEvent.click(card(note.id).getByRole('button', { name: 'Reply' }), { detail: 2 });
+    await act(async () => {});
+    expect(reply).not.toHaveBeenCalled();
+  });
+
   it('a clean editor keeps what is typed in it when a slow delete of an earlier message lands', async () => {
     const asked = await thread(4);
     const real = api.marksDeleteMessage.bind(api);
