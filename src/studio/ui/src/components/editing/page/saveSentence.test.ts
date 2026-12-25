@@ -28,6 +28,12 @@ describe('what Ctrl+S says', () => {
     expect(saveSentence([], { ok: true }, 'REAPER', []).text).toBe('Saved the project in REAPER.');
   });
 
+  it('does not call text typed while the save was out saved', () => {
+    expect(saveSentence([{ ...alice, since: true }], { ok: true }, 'REAPER', []).text).toBe(
+      'Saved “Alice” and the project in REAPER. What you typed since is not saved yet.',
+    );
+  });
+
   it('names two forms, and what it does not send', () => {
     expect(saveSentence([alice, { name: '“Bob”' }], { ok: true }, 'REAPER', []).text).toBe('Saved “Alice”, “Bob” and the project in REAPER.');
     expect(saveSentence([], { ok: true }, 'REAPER', ['Your reply is not sent yet.']).text).toBe('Saved the project in REAPER. Your reply is not sent yet.');

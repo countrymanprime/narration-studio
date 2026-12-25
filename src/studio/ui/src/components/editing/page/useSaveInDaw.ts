@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DawCapabilities, DawResult } from '../../../api/contracts/daw';
 import { overlay } from '../../../overlay/overlayService';
 import { useCommand } from '../../../input/useCommand';
-import { useUnsavedDrafts, type StayingSave } from '../../../studio/drafts/unsavedDrafts';
+import { SaveTimeout, useUnsavedDrafts, withinSaveLimit, type StayingSave } from '../../../studio/drafts/unsavedDrafts';
 import { useDawFileLinked } from '../../connection/dawFileLinked';
 import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
 import type { DawClient } from '../../../ports/daw';
@@ -66,6 +66,9 @@ function askToSave(daw: DawClient): Promise<DawResult> | undefined {
 /** The DAW's save alone, said in a toast on whichever page the narrator is (a second call while one is unanswered does nothing). */
 function startSave(daw: DawClient): void {
   void askToSave(daw)?.then((result) => {
+    // A newer answer replaces an earlier Ctrl+S's "was not saved"; one that said all was saved stays, since this one says nothing of the form.
+    if (saidFailed) overlay.dismissTopic(SAVE_ALL_TOPIC);
+    saidFailed = false;
     if (result.ok) overlay.toast(sayable(result.message, 'Saved the project.'));
     else overlay.toast(sayable(result.refused || result.message, NOT_SAVED), { tone: 'error' });
   });
@@ -77,6 +80,8 @@ export const SAY_DONE_AFTER_MS = 2_000;
 const SAVE_ALL_TOPIC = 'save-all';
 /** A Ctrl+S that saves forms is out: a second press sends nothing. */
 let savingAll = false;
+/** Whether the last Ctrl+S message about forms was an error. */
+let saidFailed = false;
 
 const listed = (items: string[]): string => (items.length < 3 ? items.join(' and ') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
 
@@ -102,7 +107,8 @@ export function saveSentence(
     if (saved.length) parts[failed.length ? 'push' : 'unshift'](`Saved ${listed(saved)}.`);
     if (daw?.unlinked) parts.push(`No ${dawName} project is linked.`);
   }
-  return { text: [...parts, ...notYet].join(' '), failed: failed.length > 0 || Boolean(daw && !daw.ok && !daw.unlinked) };
+  const since = forms.some((form) => form.since) ? ['What you typed since is not saved yet.'] : [];
+  return { text: [...parts, ...since, ...notYet].join(' '), failed: failed.length > 0 || Boolean(daw && !daw.ok && !daw.unlinked) };
 }
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -126,6 +132,7 @@ export function useSaveShortcut(): () => void {
     let part: DawPart | undefined;
     const say = () => {
       const { text, failed } = saveSentence(forms, part, dawName, notYet);
+      saidFailed = failed;
       overlay.toast(sayable(text, NOT_SAVED), { topic: SAVE_ALL_TOPIC, ...(failed ? { tone: 'error' as const } : {}) });
     };
     const project =
@@ -139,7 +146,12 @@ export function useSaveShortcut(): () => void {
     void Promise.all([
       project.then((answer) => void (part = answer)),
       ...saves.map((one) =>
-        one.catch((): StayingSave => ({ name: 'your changes', problem: 'the app could not save them.' })).then((form) => void forms.push(form)),
+        withinSaveLimit(one)
+          .catch((error: unknown): StayingSave => ({
+            name: 'your changes',
+            problem: error instanceof SaveTimeout ? 'the app is still waiting for an answer.' : 'the app could not save them.',
+          }))
+          .then((form) => void forms.push(form)),
       ),
     ]).then(() => {
       clearTimeout(slow);

@@ -72,14 +72,14 @@ export type UnsavedDraft = DraftLabel & {
    * was typed, never one that sends or starts something.
    */
   saveStaying?: () => Promise<StayingSave>;
-  /** What Ctrl+S says of a draft it does not save ("Your reply is not sent yet."); absent, "<label> is not saved yet." */
+  /** What Ctrl+S says of a draft it does not save ("Your reply is not sent yet."); absent, "Not saved yet: <brief label>." */
   notYet?: string;
   /** Drops the draft. The page is about to go, so this only has to settle what must not outlive it. */
   discard: () => void;
 };
 
-/** What a form's Ctrl+S save came to: how the message names it, and why it was not saved ("it needs a name."). */
-export type StayingSave = { name: string; problem?: string };
+/** What a form's Ctrl+S save came to: how the message names it, whether more was typed while it was out (`since`), and why it was not saved ("it needs a name."). */
+export type StayingSave = { name: string; problem?: string; since?: boolean };
 /** `saves`: one per form that is being saved where it stands. `notYet`: a sentence for each held draft that was left as it was. */
 export type StayingSaves = { saves: readonly Promise<StayingSave>[]; notYet: readonly string[] };
 
@@ -240,9 +240,7 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
     const held = dirtyNow();
     return {
       saves: held.flatMap((draft) => (draft.saveStaying ? [draft.saveStaying()] : [])),
-      notYet: held
-        .filter((draft) => !draft.saveStaying)
-        .map((draft) => draft.notYet ?? `${draft.label.charAt(0).toUpperCase()}${draft.label.slice(1)} is not saved yet.`),
+      notYet: held.filter((draft) => !draft.saveStaying).map((draft) => draft.notYet ?? `Not saved yet: ${draft.brief ?? draft.label}.`),
     };
   }, [dirtyNow]);
   const discard = useCallback((): DiscardResult => {

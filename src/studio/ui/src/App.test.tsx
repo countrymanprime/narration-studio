@@ -1762,8 +1762,8 @@ describe('App jump-menu Settings categories', () => {
 // holder. A new case that mounts the app again must find a mount to share or raise the budget with its cost measured.
 // What it does not see: the warm-up's own mount (cleared from the count, so the real mounts are 50 of them with it), a test that renders `<App />`
 // directly instead of through `renderApp`, and, with `-t` selecting a few cases, any overshoot (it can only fail on a full run of the block).
-// 13 to 17 for #3400: Save & continue over a slow, a failing and a silent save, and a blur-saved box, each needing its own `saveSettings` (about 1 s each warm); 17 to 20 for the engine panel link, an overlay dialog's link from dirty Settings, and test holders in an overlay dialog; 20 to 21 for a question whose holder went away; 21 to 22 for a question whose held set changes while it is open; 22 to 24 for a save that rejects with nothing useful and a dialog that closes itself on a guarded link; 24 to 30 for a save that rejects after the limit, a wire error, the focus after pointer events, a slow second Enter, and two failure reasons; 30 to 37 for the Story Bible screen of #3400: an entry edit held through the exits table, the in-page moves, a new entry, the unsaveable relationship row, the approval note, and text typed while the entry's own Save is in flight; 49 to 52 for #4099: a link held by the Unsaved changes question, a browser Back from dirty Settings onto an Editing chapter, Settings' Back to the page, and a held link dropped by a project switch, and Settings' Back held by the question (about 0.5 s each warm); 54 to 56 for #4617: Ctrl+S over an entry edit it saves, and over one it cannot (about 0.5 s each warm).
-const MOUNT_BUDGET = 56;
+// 13 to 17 for #3400: Save & continue over a slow, a failing and a silent save, and a blur-saved box, each needing its own `saveSettings` (about 1 s each warm); 17 to 20 for the engine panel link, an overlay dialog's link from dirty Settings, and test holders in an overlay dialog; 20 to 21 for a question whose holder went away; 21 to 22 for a question whose held set changes while it is open; 22 to 24 for a save that rejects with nothing useful and a dialog that closes itself on a guarded link; 24 to 30 for a save that rejects after the limit, a wire error, the focus after pointer events, a slow second Enter, and two failure reasons; 30 to 37 for the Story Bible screen of #3400: an entry edit held through the exits table, the in-page moves, a new entry, the unsaveable relationship row, the approval note, and text typed while the entry's own Save is in flight; 49 to 52 for #4099: a link held by the Unsaved changes question, a browser Back from dirty Settings onto an Editing chapter, Settings' Back to the page, and a held link dropped by a project switch, and Settings' Back held by the question (about 0.5 s each warm); 54 to 57 for #4617: Ctrl+S over an entry edit it saves, over one typed in while it is out, and over one it cannot (about 0.5 s each warm).
+const MOUNT_BUDGET = 57;
 describe('App Back and Forward', () => {
   // The first mount in a process pays for module initialisation and a cold JIT (the first case took 2.2 s alone and over 15 s with a dozen runs sharing four cores, about eight times a warm case),
   // which would otherwise land on whichever case runs first when only this block is run. It is paid here, with a limit of its own.
@@ -2117,16 +2117,38 @@ describe('App Back and Forward', () => {
       const dawSaveProject = vi.fn(createMockApi().dawSaveProject);
       await openStoryBible({ guideEdit, dawSaveProject });
       await typeEntryEdit();
+      // A space at the end of the name is sent trimmed, and a name half typed for Add a name stays (review of #4635).
+      const name = screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement;
+      fireEvent.change(name, { target: { value: `${name.value} ` } });
+      const alias = screen.getByRole('textbox', { name: 'Add a name' }) as HTMLInputElement;
+      fireEvent.change(alias, { target: { value: 'Half typed' } });
       const box = screen.getByRole('textbox', { name: 'Description' });
       box.focus();
       fireEvent.keyDown(box, { key: 's', code: 'KeyS', ctrlKey: true });
-      expect(await screen.findByText(/^Saved “.*Alice.*” and the project in REAPER\.$/)).toBeTruthy();
+      expect(await screen.findByText(/^Saved “.*Alice.*” and the project in REAPER\. Not saved yet: a name you are adding\.$/)).toBeTruthy();
+      expect(alias.value).toBe('Half typed');
+      fireEvent.change(alias, { target: { value: '' } });
       expect(guideEdit).toHaveBeenCalledOnce();
       expect(dawSaveProject).toHaveBeenCalledOnce();
       expect(screen.getByRole('textbox', { name: 'Description' })).toBe(box);
       expect(document.activeElement).toBe(box);
       fireEvent.click(screen.getByRole('button', { name: 'Add entry' }));
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    });
+
+    it('text typed while Ctrl+S is out is not reported as saved, and a second press sends nothing (#4617)', async () => {
+      let answer!: () => void;
+      const guideEdit = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+      await openStoryBible({ guideEdit: guideEdit as never });
+      await typeEntryEdit();
+      const box = screen.getByRole('textbox', { name: 'Description' });
+      box.focus();
+      fireEvent.keyDown(box, { key: 's', code: 'KeyS', ctrlKey: true });
+      fireEvent.change(box, { target: { value: 'Typed more since.' } });
+      fireEvent.keyDown(box, { key: 's', code: 'KeyS', ctrlKey: true });
+      expect(guideEdit).toHaveBeenCalledOnce();
+      await act(async () => answer());
+      expect(await screen.findByText(/What you typed since is not saved yet\.$/)).toBeTruthy();
     });
 
     it('Ctrl+S with a name the entry cannot save says why first, marks the field, and still saves the project (#4617)', async () => {
@@ -2137,7 +2159,7 @@ describe('App Back and Forward', () => {
       fireEvent.change(name, { target: { value: '' } });
       name.focus();
       fireEvent.keyDown(name, { key: 's', code: 'KeyS', ctrlKey: true });
-      expect(await screen.findByText(/^“.*Alice.*” was not saved: .+ The project in REAPER was saved\.$/)).toBeTruthy();
+      expect(await screen.findByText(/^“.*Alice.*” was not saved: it needs a name\. The project in REAPER was saved\.$/)).toBeTruthy();
       expect(name.getAttribute('aria-invalid')).toBe('true');
       expect(guideEdit).not.toHaveBeenCalled();
       expect(screen.getAllByRole('alert')).toHaveLength(1);
