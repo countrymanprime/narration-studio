@@ -352,6 +352,7 @@ func (s *Service) write(file reviewFile) error {
 	if err != nil {
 		return err
 	}
+	s.config.Reporter.KeepPrevious(path)
 	if err := persist.WriteFile(path, encoded, 0o600); err != nil {
 		return fmt.Errorf("could not write the %s file: %w", what, err)
 	}

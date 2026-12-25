@@ -19,7 +19,12 @@ const GUESS_HEIGHT = 800;
  * A list whose rows differ in height. Each drawn row carries `data-window-key={keyOf(index)}`, which is how it is measured; `estimate` is its
  * height until then. Both must answer from the same list for as long as the object is the same one (memoise it on the list).
  */
-export type RowSizes = { keyOf: (index: number) => string; estimate: (index: number) => number };
+export type RowSizes = {
+  keyOf: (index: number) => string;
+  estimate: (index: number) => number;
+  /** The rows drawn with a kept one, so the keyboard can leave it for the next or previous row that takes focus. Absent: only the kept one. */
+  with?: (index: number) => RowRange;
+};
 
 /** Where each row starts, and, last, where the list ends; `undefined` for rows of one height. */
 type Offsets = readonly number[] | undefined;
@@ -45,9 +50,9 @@ export type RowRange = { start: number; end: number };
 /**
  * The rows to draw for a view that starts `top` px into the rows and is `height` px tall: one range, or two when `keep` (a row that must stay
  * drawn wherever the view is, the one with focus, so scrolling away with the wheel never drops the keyboard to the page; -1 for none) lies
- * outside it. The kept row is drawn alone, not with every row between it and the view.
+ * outside it. `span` is the rows drawn with the kept one (itself included); they are drawn alone, not with every row between them and the view.
  */
-export function rowWindow(count: number, top: number, height: number, keep = -1, offsets?: readonly number[]): RowRange[] {
+export function rowWindow(count: number, top: number, height: number, keep = -1, offsets?: readonly number[], span?: RowRange): RowRange[] {
   if (count <= 0) return [];
   let start = Math.max(0, rowAt(offsets, count, top) - OVERSCAN);
   const bottom = top + height;
@@ -58,11 +63,11 @@ export function rowWindow(count: number, top: number, height: number, keep = -1,
   start = Math.min(start, count - 1);
   end = Math.max(end, start + 1);
   const view = { start, end };
-  if (keep < 0 || keep >= count || (keep >= start && keep < end)) return [view];
-  const kept = { start: keep, end: keep + 1 };
-  if (keep === end) return [{ start, end: end + 1 }];
-  if (keep === start - 1) return [{ start: keep, end }];
-  return keep < start ? [kept, view] : [view, kept];
+  if (keep < 0 || keep >= count) return [view];
+  const kept = span ?? { start: keep, end: keep + 1 };
+  if (kept.end < view.start) return [kept, view];
+  if (kept.start > view.end) return [view, kept];
+  return [{ start: Math.min(start, kept.start), end: Math.max(end, kept.end) }];
 }
 
 const scrolls = (element: Element): boolean => {
@@ -71,7 +76,7 @@ const scrolls = (element: Element): boolean => {
 };
 
 /** The nearest ancestor that scrolls vertically (the page's main area), or the window. */
-function scrollerOf(element: Element): HTMLElement | Window {
+export function scrollerOf(element: Element): HTMLElement | Window {
   for (let parent = element.parentElement; parent; parent = parent.parentElement) {
     if (scrolls(parent)) return parent;
   }
@@ -204,7 +209,9 @@ export function useRowWindow(count: number, keep: number, sizes?: RowSizes) {
     };
   }, [tracking, measure]);
 
-  const ranges: RowRange[] = windowed ? rowWindow(count, view.top, view.height, keep, offsets) : [{ start: 0, end: count }];
+  const ranges: RowRange[] = windowed
+    ? rowWindow(count, view.top, view.height, keep, offsets, keep < 0 ? undefined : sizes?.with?.(keep))
+    : [{ start: 0, end: count }];
   const drawn = ranges.map(({ start, end }) => `${start}-${end}`).join();
 
   // The view holds still (#4351): a row's height is an estimate until it is drawn, so drawing rows above the view, or learning their height, would move

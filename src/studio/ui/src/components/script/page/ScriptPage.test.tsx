@@ -519,7 +519,7 @@ describe('credits-cards-and-banner-stay', () => {
   it('marks the chapter that holds the retail sample and exactly its lines', async () => {
     const base = createMockApi();
     const chapter = withoutCredits((await base.manuscriptChapters()).chapters)[0]!;
-    const ids = chapter.paragraphIds ?? [];
+    const ids = (await base.manuscriptParagraphIds())[chapter.id] ?? [];
     const sample = {
       startParagraphId: ids[1]!.id,
       endParagraphId: ids[2]!.id,
@@ -578,7 +578,8 @@ describe('deep-links-from-other-pages', () => {
   it('#p<index> asks the reader for that paragraph and takes the hash off the address', async () => {
     const api = createMockApi();
     const chapters = (await api.manuscriptChapters()).chapters;
-    const target = chapters.find((chapter) => chapter.id !== chapters[0]!.id && (chapter.paragraphIds?.length ?? 0) > 1)!.paragraphIds![1]!;
+    const lines = await api.manuscriptParagraphIds();
+    const target = lines[chapters.find((chapter) => chapter.id !== chapters[0]!.id && (lines[chapter.id]?.length ?? 0) > 1)!.id]![1]!;
     const asked: string[] = [];
     function Probe() {
       const [pid] = useScriptView((state) => state.pendingPid);

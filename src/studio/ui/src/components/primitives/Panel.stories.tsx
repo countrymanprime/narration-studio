@@ -470,3 +470,56 @@ export const CapsTitle: Story = {
     await expect(px(subtitle.getBoundingClientRect().left - title.getBoundingClientRect().right)).toBe(10);
   },
 };
+
+// `band`: from 600 to 1179 px the card is one row, title, body, then the actions; narrower and from 1180 px it is the card above. The atlas draws it at a
+// wide and a narrow width; Pickups' session is the one that uses it (#4362).
+export const Band: Story = {
+  render: () => (
+    <div className="space-y-4">
+      <Heading title="Pickups" />
+      <Panel title="Pickup session" band actions={<Button variant="secondary">Copy</Button>}>
+        <div className="flex flex-wrap items-center gap-4 text-sm">
+          <span>Lines 3</span>
+          <Button>Open 3 in Booth</Button>
+        </div>
+      </Panel>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const panel = within(canvasElement).getByRole('region', { name: 'Pickup session' });
+    await expect(within(panel).getByRole('heading', { level: 2, name: 'Pickup session' })).toBeVisible();
+    if (!(await laidOut(canvasElement))) return;
+    const middle = (name: string) => {
+      const box = within(panel).getByRole('button', { name }).getBoundingClientRect();
+      return box.top + box.height / 2;
+    };
+    const width = window.innerWidth;
+    // One row in the band's widths: the action is level with the body's button.
+    if (width >= 600 && width < 1180) await expect(Math.abs(middle('Copy') - middle('Open 3 in Booth'))).toBeLessThanOrEqual(2);
+    else await expect(middle('Copy')).toBeLessThan(middle('Open 3 in Booth'));
+  },
+};
+
+// A long title in a band keeps its words and lets the body wrap to the next line rather than squeezing or overflowing the card.
+export const BandWithALongTitle: Story = {
+  render: () => (
+    <div className="space-y-4">
+      <Heading title="Pickups" />
+      <Panel
+        title="The pickup session for the very long running series, book three, chapter twenty seven"
+        band
+        actions={<Button variant="secondary">Copy</Button>}
+      >
+        <div className="flex flex-wrap items-center gap-4 text-sm">
+          <span>Lines 1,695</span>
+          <Button>Open 1,695 in Booth</Button>
+        </div>
+      </Panel>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    if (!(await laidOut(canvasElement))) return;
+    const panel = within(canvasElement).getByRole('region');
+    await expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
+  },
+};

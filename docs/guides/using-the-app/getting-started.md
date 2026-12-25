@@ -181,6 +181,7 @@ install.
 | A project is missing from the list | Its folder was moved or deleted, or it was removed with **×**. Open it with **Open folder…**; it returns to the list. |
 | No **Link** button in Settings, Recording & DAW (REAPER) | The project folder has no `.rpp`, or several. Save the REAPER project into the folder, or use **Choose a project file**. |
 | **REAPER is not connected.** (a toast, and the dialog of the same title) in the Booth | REAPER is closed or its bridge has not answered yet. **Open in REAPER and connect** in the dialog starts it; see [Recording](booth.md#recording). |
+| "Your … file could not be read, so the previous copy was used instead." | One of the files holding your work (notes, marks, the Story Bible, settings and the like) was damaged. The app put back the copy from before its last save, so check your latest change and redo it if it is missing. The damaged file is kept beside the original. If there is no usable copy, the message says a fresh file was started. |
 
 ---
 

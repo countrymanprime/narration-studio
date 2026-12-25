@@ -270,7 +270,13 @@ export const DAW_CALLS: Readonly<Record<string, HostCall>> = {
   workspaceListFXChains: one(reject(NO_ANSWER)),
   workspaceProjectFx: one(reject(NO_ANSWER)),
   levelMatchApply: one(reject(TOOK_NOT_CONFIRMED), LONG_MS),
-  dawUndoLast: one(answer(refused('REAPER took the undo but did not confirm it. Look in REAPER before you undo again.')), LONG_MS),
+  dawUndoLast: one(
+    answer({
+      ...refused('REAPER took the undo but did not confirm it. Look in REAPER, and use Edit > Undo there if it is still needed.'),
+      code: 'unconfirmed',
+    }),
+    LONG_MS,
+  ),
   dawSaveProject: LATE_REFUSAL,
   dawDeleteRange: afterTracks(answer(refused(TOOK_NOT_CONFIRMED)), LONG_MS),
   dawTrimRange: LATE_REFUSAL,

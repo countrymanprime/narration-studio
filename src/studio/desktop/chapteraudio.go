@@ -39,7 +39,7 @@ func chapterAudioFrom(setup voicetracks.State, project tracks.Project) tracks.Pr
 // edits, and plays_at counts it), but it does not decide where the next take starts, as it does not count toward the recorded length (#3557).
 // A setup that cannot be read, or a link that is not a folder, answers none (REAPER then counts every track, as before).
 func notVoiceTracksUnder(svc hostServices, link string) []string {
-	setup, err := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder}).Get()
+	setup, err := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder, Reporter: svc.settings.Reporter()}).Get()
 	if err != nil || len(setup.NotVoiceGUIDs) == 0 {
 		return nil
 	}

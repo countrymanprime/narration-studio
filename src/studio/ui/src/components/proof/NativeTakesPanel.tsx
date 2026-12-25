@@ -4,12 +4,12 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPlay, faStop } from '@fortawesome/free-solid-svg-icons';
 import { useApi } from '../../api/ApiContext';
 import { apiErrorMessage } from '../../api/errorMessage';
-import type { ManuscriptChapter } from '../../api/contracts/manuscript';
 import type { RecorderState, RecorderTake } from '../../api/contracts/recording';
 import { Button } from '../primitives/Button';
 import { Panel } from '../primitives/Panel';
 import { SectionLabel } from '../primitives/SectionLabel';
 import { Select } from '../primitives/Select';
+import type { ChapterWithLines } from '../../api/contracts/manuscript';
 
 /** A composed line id ("p-000001@abc123") back to the manuscript entity id it names (internal/recording.ParseLineID's
  * TS mirror: the last "@" is the separator, so a source checksum can never itself contain one that confuses parsing -
@@ -64,7 +64,7 @@ const TAKE_NAME = 'w-48 max-w-full min-w-0 truncate';
  * line) and can assign a not-yet-assigned take to one of this chapter's paragraphs (SetTakeLine, first
  * reachable from the UI here). No editing: this only organizes takes already on disk.
  */
-export function NativeTakesPanel({ chapter, whenEmpty }: { chapter: ManuscriptChapter; whenEmpty?: ReactNode }) {
+export function NativeTakesPanel({ chapter, whenEmpty }: { chapter: ChapterWithLines; whenEmpty?: ReactNode }) {
   const api = useApi();
   const [state, setState] = useState<RecorderState>();
   const [pendingAssign, setPendingAssign] = useState<Record<string, string>>({});

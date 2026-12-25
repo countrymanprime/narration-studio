@@ -3,7 +3,6 @@ import { keepFocusOnRemoval } from '../layout/keepFocusOnRemoval';
 import { headingName } from '../../chapterHeading';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { CoverageEngines, CoverageReason, CoverageResult, CoverageStartResult } from '../../api/contracts/coverage';
-import type { ManuscriptChapter } from '../../api/contracts/manuscript';
 import type { WhisperInstallJob } from '../../api/contracts/whisper';
 import { describeApiError } from '../../api/errorMessage';
 import { useAssetInstall } from '../../hooks/useAssetInstall';
@@ -38,7 +37,8 @@ import { RunningView } from './RunningView';
 import { CheckActivityPanel } from './CheckActivityPanel';
 import { summarizeActivity } from './activityView';
 import { plural } from '../../plural';
-import { useReadChapters } from '../../studio/useChapters';
+import { useReadChaptersWithLines } from '../../studio/useParagraphIds';
+import type { ChapterWithLines } from '../../api/contracts/manuscript';
 
 /** The dialog's section labels: the Chapters column, Audio to check. */
 const SECTION_LABEL = 'text-[length:var(--font-size-sm)] font-semibold uppercase';
@@ -46,7 +46,7 @@ const SECTION_LABEL = 'text-[length:var(--font-size-sm)] font-semibold uppercase
 /** A start the host held because a model it needs is not installed: the first-pass model, or the larger model of a second look. */
 type ModelAsk = Extract<CoverageStartResult, { status: 'asset_required' | 'recheck_asset_required' }>;
 
-type Loaded = { chapters: ManuscriptChapter[]; results: Record<string, CoverageResult>; engines: CoverageEngines };
+type Loaded = { chapters: ChapterWithLines[]; results: Record<string, CoverageResult>; engines: CoverageEngines };
 
 /**
  * Check recordings (mock pickups/CheckRecordings.tsx), the app's one recording check: how the check is made (`RunOptions`), the recorded
@@ -59,7 +59,7 @@ type Loaded = { chapters: ManuscriptChapter[]; results: Record<string, CoverageR
  * row's Show result, the dialog shows that chapter's full report (`CheckResult`); a refused chapter's row says why with the fix in place.
  */
 export function CheckRecordingsDialog({ preselected, onClosed, close }: { preselected: readonly string[]; onClosed?: () => void; close: () => void }) {
-  const readChapters = useReadChapters();
+  const readChapters = useReadChaptersWithLines();
   const coverage = usePort('coverage');
   const whisper = usePort('whisper');
   const overlay = useOverlay();

@@ -149,7 +149,7 @@ func chapterCreateOptionsIn(svc hostServices, creator dawport.TrackCreator) (cha
 		return out, nil
 	}
 	out.Folders = true
-	voices := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder})
+	voices := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder, Reporter: svc.settings.Reporter()})
 	setup, err := voices.Get()
 	if err != nil {
 		return out, err
@@ -171,7 +171,7 @@ func chapterCreateOptionsIn(svc hostServices, creator dawport.TrackCreator) (cha
 // choice is the remembered one. A name is cleaned like a track's name and kept once without case; the Narrator and Extras are never added twice, and
 // a chosen name the project does not know (the list the narrator ticked is older than the project) is left out, never made.
 func createChildren(svc hostServices, choice *chapterCreateChoice) ([]string, error) {
-	voices := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder})
+	voices := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder, Reporter: svc.settings.Reporter()})
 	setup, err := voices.Get()
 	if err != nil {
 		return nil, err
@@ -222,7 +222,7 @@ func rememberCreateChoice(svc hostServices, choice *chapterCreateChoice) string 
 	if choice == nil {
 		return ""
 	}
-	voices := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder})
+	voices := voicetracks.New(voicetracks.Config{Project: svc.config.projectFolder, Reporter: svc.settings.Reporter()})
 	setup, err := voices.Get()
 	if err == nil {
 		var remembered voicetracks.NewChapter

@@ -187,7 +187,7 @@ func TestFindingsSummaryCountsAndListsFacets(t *testing.T) {
 		t.Fatalf("counts = %+v", summary)
 	}
 	if strings.Join(summary.Analyzers, ",") != "take-review,transcript-compare" || len(summary.Chapters) != 2 ||
-		summary.Chapters[0] != (findings.ChapterFacet{ID: "chapter-1", Title: "Title of chapter-1"}) {
+		summary.Chapters[0] != (findings.ChapterFacet{ID: "chapter-1", Title: "Title of chapter-1", Total: 2}) || summary.Chapters[1].Total != 1 || summary.Chapters[1].Cleared != 0 {
 		t.Fatalf("facets = %+v / %+v", summary.Analyzers, summary.Chapters)
 	}
 }

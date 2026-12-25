@@ -144,6 +144,8 @@ export type BoothPageOptions = {
   micProblem?: () => string | null;
   /** The voice choice not yet answered (`BoothVoices.whenChosen`), or null: a take waits for it. */
   voiceChoiceOut?: () => Promise<boolean> | null;
+  /** True while a voice key is to start a take once the host answers: a take is starting, so the mode is settled. */
+  voiceTakeQueued?: () => boolean;
 };
 
 // A press outlives the page that began it: a chapter change mounts the next chapter's page, which adopts a take still recording. The press acts on nothing
@@ -165,6 +167,11 @@ const handListeningToPageOnScreen = (claim: ListeningClaim, recordId: string): b
 const UNFOLLOWED_WAIT_MS = 10_000;
 const UNFOLLOWED_TOPIC = 'booth-take-unfollowed';
 
+/** Why the mode cannot change while a take is starting (#4380). */
+export const MODE_SETTLED = 'Choose Record or Cold read after this take.';
+/** The same, while a cold read starts or runs. */
+export const COLD_SETTLED = 'Choose Record or Cold read after this cold read.';
+
 /**
  * The Booth page's behaviour over its parts: the reading position (from the voice while listening, else the keys and clicks), one take
  * (the Record control starts and stops it; the listening session, the timer and the passage map's run follow it), the roll, the resume
@@ -184,6 +191,7 @@ export function useBoothPage(options: BoothPageOptions) {
     escapeStoppedSample: options.escapeStoppedSample,
     onRecordBlocked: options.onRecordBlocked,
     voiceChoiceOut: options.voiceChoiceOut,
+    voiceTakeQueued: options.voiceTakeQueued,
   });
   extras.current = {
     onTakeStopped: options.onTakeStopped,
@@ -191,6 +199,7 @@ export function useBoothPage(options: BoothPageOptions) {
     escapeStoppedSample: options.escapeStoppedSample,
     onRecordBlocked: options.onRecordBlocked,
     voiceChoiceOut: options.voiceChoiceOut,
+    voiceTakeQueued: options.voiceTakeQueued,
   };
   // The Booth changes chapter without changing its address: an Undo toast about the last one's take or pickups is no longer true.
   useEffect(() => overlay.dismissUndo(), [overlay, recordId]);
@@ -573,11 +582,8 @@ export function useBoothPage(options: BoothPageOptions) {
     // A voice just pressed is shown before the DAW has answered for it (#3657): the take waits for that answer.
     const choice = extras.current.voiceChoiceOut?.();
     if (choice) {
-      const coldAtPress = latest.current.coldMode;
       const chosen = await limited('voiceChoice', choice);
       if (!current()) return false;
-      // Cold read chosen during the wait: the take asked for before it is not wanted any more.
-      if (latest.current.coldMode && !coldAtPress) return false;
       if (chosen.timedOut) {
         pressRefusal('The voice could not be set in time, so no take was started.');
         return false;
@@ -752,6 +758,8 @@ export function useBoothPage(options: BoothPageOptions) {
   };
   // The press under way, settled with whether its take is running: a second press, or a Stop that waits for listening, reads it.
   const starting = useRef<Promise<boolean> | null>(null);
+  /** True while a punch starts on the passage's own voice. */
+  const passageVoiceHeld = useRef(false);
   // A Stop was pressed while this press's listening was still starting.
   const stoppedWhileStarting = useRef(false);
   // Set while a press waits on a session another press is starting; a Stop ends the wait.
@@ -873,7 +881,9 @@ export function useBoothPage(options: BoothPageOptions) {
           setBeginning(false);
         }
       },
-      coldMode: () => latest.current.coldMode,
+      releaseVoice: () => {
+        passageVoiceHeld.current = false;
+      },
       settleVoice: () => {
         const out = extras.current.voiceChoiceOut?.();
         if (!out) return null;
@@ -887,6 +897,8 @@ export function useBoothPage(options: BoothPageOptions) {
       },
       chooseVoice: async (trackGuid) => {
         const token = pressToken.current;
+        // From here to the press's end the take's voice is the passage's: a voice key meanwhile would move the punch to another track (#4380).
+        passageVoiceHeld.current = true;
         // A voice pressed and not yet answered goes first, so the host never gets it after the passage's own voice.
         const out = extras.current.voiceChoiceOut?.();
         if (out) await limited('voiceChoice', out);
@@ -1013,6 +1025,14 @@ export function useBoothPage(options: BoothPageOptions) {
   }, [overlay]);
   // Record shows a press at once: from the press (the lookup of a chosen start, the checks, the start tone) until the take starts or is refused.
   const startPending = !recording && (roll.lookingUp || beginning);
+  // While a press is starting its mode is settled: the menu's choice is locked, and the jump menu and the mode switch change nothing (#4380).
+  const startPendingRef = useRef(startPending);
+  startPendingRef.current = startPending;
+  const modeSettled = useCallback(() => startPendingRef.current || Boolean(extras.current.voiceTakeQueued?.()), []);
+  // A take that records has its voice: a key from here switches the recording, whatever the press is still waiting for.
+  useEffect(() => {
+    if (recording) passageVoiceHeld.current = false;
+  }, [recording]);
 
   // The listening this page starts for a take it adopted from the DAW: in flight, whether it came up, whether it failed (null: nothing was asked for).
   const followAdoptedTake = (take: number, begin: () => Promise<{ ok: boolean; reason: string } | null>): void => {
@@ -1521,20 +1541,23 @@ export function useBoothPage(options: BoothPageOptions) {
   // The jump menu's cold read: it picks the Cold read mode and starts one (or stops the one that listens), so the button says what is happening.
   const coldReadFromJump = useCallback(async () => {
     const now = latest.current;
+    if (modeSettled()) return;
     // Right after a stop it starts nothing, so it does not change the mode either (#3633).
     if (!now.coldRead && echoesStop()) return;
     if (!now.coldRead && !now.recording) setColdMode(true);
     await toggleColdRead();
-  }, [toggleColdRead, echoesStop]);
+  }, [toggleColdRead, echoesStop, modeSettled]);
   // The main button's press, and Space's: a take, or, while the mode is Cold read, a cold read (a take that already runs is always stopped).
   const pressMain = useCallback(
     async (byEnter?: unknown) => {
       const now = latest.current;
       if (now.coldMode && !now.recording) {
+        // R starts a take in Cold read mode too: while it is starting, the main button starts no cold read over it.
+        if (modeSettled()) return notify(MODE_SETTLED);
         await toggleColdRead();
       } else await toggleTake(byEnter);
     },
-    [toggleColdRead, toggleTake],
+    [toggleColdRead, toggleTake, modeSettled, notify],
   );
   // A voice key with no track behind it stops the take before it asks who is in it (#2839): the narrator's own Stop, so the take is kept as
   // a Stop press keeps it. Answers whether no take runs afterwards.
@@ -1557,6 +1580,7 @@ export function useBoothPage(options: BoothPageOptions) {
   // from Record a cold read, from Cold read a take. Nothing new while a take or a cold read runs or is starting. A popup that is open closes first (`takeKeys.ts`), and a question has the key.
   const switchMode = useCallback(async () => {
     const now = latest.current;
+    if (modeSettled()) return notify(MODE_SETTLED);
     if (now.takeOut || now.coldRead || coldReadStarting.current || starting.current) return;
     // A mode switch right after a stop starts nothing, so it does not change the mode either (#3633).
     if (echoesStop()) return;
@@ -1565,11 +1589,9 @@ export function useBoothPage(options: BoothPageOptions) {
     claimFocusForPage();
     const cold = !now.coldMode;
     setColdMode(cold);
-    // The press below reads the mode before the next render: a press that waits must see the mode it was made in, or a later Cold read is missed.
-    latest.current.coldMode = cold;
     if (cold) await toggleColdRead();
     else await toggleTake();
-  }, [toggleColdRead, toggleTake, echoesStop, startRefused]);
+  }, [toggleColdRead, toggleTake, echoesStop, startRefused, modeSettled, notify]);
   // The take keys (`takeKeys.ts`): the router asks before the focused control has acted on the key, and the take runs after the open popup has closed. The main button's own press does not go through here.
   // A popup the take key closes hands the page its focus (`claimFocusForPage(true)`), not its trigger: the trigger would show its focus ring and tooltip over the text for the whole take.
   const closingPopup = useCallback(() => claimFocusForPage(true), []);
@@ -1655,7 +1677,15 @@ export function useBoothPage(options: BoothPageOptions) {
     position,
     /** Where a cold read hears the narrator; absent when none runs. */
     ghost,
-    coldRead: { on: coldRead, toggle: coldReadFromJump, disabledReason: coldReadReason, mode: coldMode, setMode: setColdMode, starting: coldStarting },
+    coldRead: {
+      on: coldRead,
+      toggle: coldReadFromJump,
+      disabledReason: coldReadReason ?? (startPending ? MODE_SETTLED : undefined),
+      mode: coldMode,
+      setMode: setColdMode,
+      starting: coldStarting || startPending,
+      lockedReason: coldRead || coldStarting ? COLD_SETTLED : recording || startPending ? MODE_SETTLED : undefined,
+    },
     browse,
     setBrowse,
     text,
@@ -1699,6 +1729,7 @@ export function useBoothPage(options: BoothPageOptions) {
     pressMain,
     /** A press is starting a take and nothing has answered yet: Record shows it. */
     startPending,
+    passageVoiceHeld: () => passageVoiceHeld.current,
     stopTake,
     /** R: roll again from the chosen phrase, or the current one; says why when no take runs. */
     punchAndRoll,

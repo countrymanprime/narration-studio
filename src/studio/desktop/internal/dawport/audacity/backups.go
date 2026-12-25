@@ -236,7 +236,7 @@ func (b *Backups) BackupAround(ctx context.Context, request dawport.BackupReques
 	table.Backups = append(table.Backups, Backup{
 		ID: id, GUID: request.GUID, ChapterID: request.ChapterID, Start: start, End: end, CreatedAt: b.now().UTC(), Label: request.Label,
 	})
-	if err := writeBackups(path, table); err != nil {
+	if err := writeBackups(path, table, b.config.Reporter); err != nil {
 		return dawport.Result{}, err
 	}
 	return dawport.OK(fmt.Sprintf("Backed up %s s of audio in Audacity.", seconds(end-start)), false), nil
@@ -326,7 +326,7 @@ func (b *Backups) stampRestored(path, id string) error {
 	for i := range table.Backups {
 		if table.Backups[i].ID == id {
 			table.Backups[i].Restored = &at
-			return writeBackups(path, table)
+			return writeBackups(path, table, b.config.Reporter)
 		}
 	}
 	return nil
@@ -409,7 +409,7 @@ func (b *Backups) Prune(ctx context.Context, retention time.Duration) ([]string,
 		return nil, nil
 	}
 	table.Backups = kept
-	return removed, writeBackups(path, table)
+	return removed, writeBackups(path, table, b.config.Reporter)
 }
 
 // keepRows writes the table without the rows already removed when a prune stops part way, so a row never outlives its track.
@@ -425,7 +425,7 @@ func (b *Backups) keepRows(path string, table backupsTable, removed []string, ca
 		}
 	}
 	table.Backups = rows
-	return errors.Join(cause, writeBackups(path, table))
+	return errors.Join(cause, writeBackups(path, table, b.config.Reporter))
 }
 
 // backupsRefusal answers a table that cannot be used with its sentence; any other error is returned.

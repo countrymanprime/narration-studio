@@ -1,8 +1,6 @@
-import { useCallback, useMemo } from 'react';
-import { usePort } from '../../../ports/usePort';
+import { useMemo } from 'react';
 import type { ManuscriptChapter } from '../../../types';
 import { openCheckRecordings } from '../../recordingcheck/openCheckRecordings';
-import { forgetPeaks } from '../ribbon/useRibbonPeaks';
 
 /** What the shared Check recordings button needs on the Editing page: this chapter, and the page's read of it once the dialog goes. */
 export type EditingRecordingCheck = { chapterIds: string[]; onClosed: () => void };
@@ -20,13 +18,7 @@ export function useRecordingCheck({
   chapter: ManuscriptChapter | undefined;
   onClosed: () => void;
 }): (EditingRecordingCheck & { open: () => void }) | undefined {
-  const workspace = usePort('workspace');
   const id = chapter?.id;
-  const closed = useCallback(() => {
-    if (!id) return;
-    // A check can re-align the chapter, so its kept waveform is read again next time.
-    forgetPeaks(workspace, id);
-    onClosed();
-  }, [id, workspace, onClosed]);
-  return useMemo(() => (id ? { chapterIds: [id], onClosed: closed, open: () => openCheckRecordings([id], { onClosed: closed }) } : undefined), [id, closed]);
+  // A check can re-align a chapter; `useRibbonPeaks` hears it end and reads that waveform again.
+  return useMemo(() => (id ? { chapterIds: [id], onClosed, open: () => openCheckRecordings([id], { onClosed }) } : undefined), [id, onClosed]);
 }

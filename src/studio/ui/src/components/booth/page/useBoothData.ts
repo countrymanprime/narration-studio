@@ -7,7 +7,7 @@ import type { RecordedThrough } from '../../../api/contracts/manuscript';
 import { recordedAtOf, type RecordedAt } from '../../../recordedThrough';
 import type { CreditsKind } from '../readerModel';
 import { isCreditsChapter, isNarrationChapter } from '../../../chapterKinds';
-import { openingChapter, readLastReadWithinCap } from '../openingChapter';
+import { openingChapter, readWithinCap } from '../openingChapter';
 import type { LastPlace } from './lastPlace';
 import type { BoothChapterTarget } from './boothQuery';
 import { attributeCue } from '../../../studio/commands/attributeCue';
@@ -101,8 +101,9 @@ export function useBoothData(target: BoothChapterTarget | null, kept: LastPlace 
   useEffect(() => {
     let live = true;
     const mine = ++recordedRead.current;
-    const lastReadRead = readLastReadWithinCap(manuscript);
-    void Promise.all([readChapters(attempt > 0), teleprompter.teleprompterState().catch(() => undefined), lastReadRead.result])
+    const lastReadRead = readWithinCap(manuscript.readerState().then((state) => state.activeChapter));
+    const sessionRead = readWithinCap(teleprompter.teleprompterState());
+    void Promise.all([readChapters(attempt > 0), sessionRead.result, lastReadRead.result])
       .then(([all, state, lastReadChapter]) => {
         if (!live) return;
         const narration = all.filter(isNarrationChapter);
@@ -119,6 +120,7 @@ export function useBoothData(target: BoothChapterTarget | null, kept: LastPlace 
     return () => {
       live = false;
       lastReadRead.cancel();
+      sessionRead.cancel();
     };
   }, [manuscript, readChapters, teleprompter, attempt]);
 

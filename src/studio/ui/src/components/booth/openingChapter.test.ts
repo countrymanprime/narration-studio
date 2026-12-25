@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { openingChapter, readLastReadWithinCap, type OpeningChapterInput } from './openingChapter';
+import { openingChapter, readWithinCap, type OpeningChapterInput } from './openingChapter';
 
 const CHAPTERS = [
   { id: 'credits-opening', title: 'Opening credits', isCredits: true },
@@ -81,23 +81,23 @@ describe('the one order for the chapter a page opens on (#4087)', () => {
   });
 });
 
-describe('the last-read read is bounded by the DAW answer cap (#4087)', () => {
+describe('a read the order can do without is bounded by the DAW answer cap (#4087, #4179)', () => {
   afterEach(() => vi.useRealTimers());
 
-  it('answers the chapter the read names', async () => {
-    const read = readLastReadWithinCap({ readerState: async () => ({ activeChapter: 'c2' }) });
+  it('answers what the read answers', async () => {
+    const read = readWithinCap(Promise.resolve('c2'));
     await expect(read.result).resolves.toBe('c2');
   });
 
   it('answers nothing when the read fails', async () => {
-    const read = readLastReadWithinCap({ readerState: async () => Promise.reject(new Error('no')) });
+    const read = readWithinCap(Promise.reject(new Error('no')));
     await expect(read.result).resolves.toBeUndefined();
   });
 
   it('answers nothing at 3.5 s for a read that never answers, and not before', async () => {
     vi.useFakeTimers();
     const settled = vi.fn();
-    void readLastReadWithinCap({ readerState: () => new Promise<never>(() => {}) }).result.then(settled);
+    void readWithinCap(new Promise<never>(() => {})).result.then(settled);
     await vi.advanceTimersByTimeAsync(3499);
     expect(settled).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(2);
@@ -106,7 +106,7 @@ describe('the last-read read is bounded by the DAW answer cap (#4087)', () => {
 
   it('cancel clears the timer', () => {
     vi.useFakeTimers();
-    const read = readLastReadWithinCap({ readerState: () => new Promise<never>(() => {}) });
+    const read = readWithinCap(new Promise<never>(() => {}));
     expect(vi.getTimerCount()).toBe(1);
     read.cancel();
     expect(vi.getTimerCount()).toBe(0);

@@ -12,11 +12,13 @@ import { jobBlock } from './check-manifest.mjs';
 const ci = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '.github', 'workflows', 'ci.yml'), 'utf8');
 const gate = jobBlock(ci, 'ci-passed') ?? '';
 
-test('ci.yml has exactly one gate job, and it needs quality and always runs', () => {
+// `!cancelled()`, not `always()`: an `always()` job still queues for a runner after its run is cancelled, and the run that replaced it
+// waits behind it (#4378). Not the default either: that skips the gate when a needed job failed, and a skipped required check passes.
+test('ci.yml has exactly one gate job, and it needs quality and runs unless its run is cancelled', () => {
   assert.ok(gate.length > 100, 'no ci-passed job');
   assert.equal((ci.match(/uses: \.\/\.github\/actions\/ci-gate/g) ?? []).length, 1, 'one job runs ci-gate');
   assert.match(gate, /needs: \[quality\]/);
-  assert.match(gate, /\n {4}if: always\(\)\n/);
+  assert.match(gate, /\n {4}if: \$\{\{ !cancelled\(\) \}\}\n/);
 });
 
 test('the gate reports `CI light passed` on a draft and `CI passed` otherwise', () => {

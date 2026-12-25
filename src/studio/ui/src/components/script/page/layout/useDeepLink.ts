@@ -4,8 +4,8 @@
 
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import type { ManuscriptChapter } from '../../../../api/contracts/manuscript';
 import { isListableChapter } from '../../../../state';
+import type { ChapterWithLines } from '../../../../api/contracts/manuscript';
 
 type Target = { chapterId: string; paragraphId?: string } | 'reference' | null;
 
@@ -21,8 +21,8 @@ const safeDecode = (text: string): string | null => {
 export const isDeepLinkShaped = (hash: string): boolean => /^#p\d+$/.test(hash) || (hash.startsWith('#c') && !hash.startsWith('#credits-'));
 
 /** What a hash points at among every chapter the host lists, reference chapters included; null for a hash that is not a deep link. */
-export function deepLinkTarget(hash: string, chapters: readonly ManuscriptChapter[]): Target {
-  let chapter: ManuscriptChapter | undefined;
+export function deepLinkTarget(hash: string, chapters: readonly ChapterWithLines[]): Target {
+  let chapter: ChapterWithLines | undefined;
   let paragraphId: string | undefined;
   if (/^#p\d+$/.test(hash)) {
     const index = Number(hash.slice(2));
@@ -43,7 +43,7 @@ export function useDeepLink({
   goTo,
   notify,
 }: {
-  chapters: readonly ManuscriptChapter[];
+  chapters: readonly ChapterWithLines[];
   goTo: (target: { chapterId: string; paragraphId?: string }) => void;
   notify: (message: string) => void;
 }): void {
@@ -56,6 +56,8 @@ export function useDeepLink({
       return;
     }
     if (handled.current === hash) return;
+    // A paragraph link is looked up by line, so it waits for the lines to be read (#3811).
+    if (/^#p\d+$/.test(hash) && chapters.some((chapter) => chapter.paragraphIds === undefined)) return;
     const target = deepLinkTarget(hash, chapters);
     if (target === null) {
       // A link shaped like a chapter or line that the manuscript lacks (removed since the link was made) is said so, once the list is read:

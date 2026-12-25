@@ -10,7 +10,8 @@ export type RadioOption<Value extends string> = {
   label: ReactNode;
   description?: ReactNode;
   disabled?: boolean;
-  /** Why a disabled option is off: a tooltip over it and its accessible description, with no text drawn in the page (design system, No in-flow instructions). */
+  /** Why a disabled option is off: a tooltip over it and its accessible description, with no text drawn in the page (design system, No in-flow instructions).
+   *  Pass `''` while there is none if it can arrive while the group is up. */
   reason?: string;
 };
 
@@ -88,16 +89,18 @@ function RadioItem({ value, label, description, disabled, reason }: RadioOption<
     // matter"), not the name followed by its help text run together; aria-describedby adds it after the name.
     <div>
       {why ? (
-        <>
-          <span id={reasonId} className="sr-only">
-            {why}
-          </span>
-          <TooltipTarget text={why} className="flex">
-            {choice}
-          </TooltipTarget>
-        </>
-      ) : (
+        <span id={reasonId} className="sr-only">
+          {why}
+        </span>
+      ) : null}
+      {/* An option with a `reason` slot, empty or not, is wrapped from the start: a reason arriving must not replace the label just clicked,
+          which the take keys would read as a click-through. */}
+      {reason === undefined ? (
         choice
+      ) : (
+        <TooltipTarget text={why ?? ''} className="flex">
+          {choice}
+        </TooltipTarget>
       )}
       {description && (
         <div id={descriptionId} className="ms-[1.65rem] mt-0.5" style={{ color: 'var(--text-muted)' }}>

@@ -877,3 +877,52 @@ With the 20-chapter book read through, a step or a jump to any chapter needs no 
 Limits: a decode already started is not interrupted, so a call made just after one started still shares the processor with it; a call out for more than 20 s no longer holds the background back; only the page's own calls are counted, not work the host does by itself; on a slow DAW link the background read waits longer. The other half of ranking row 8, a peaks read whose cost does not grow with the book, is still open (#3767).
 
 Not measured: Windows, a real REAPER, real speech audio.
+
+## The chapter list without paragraph ids (#3811)
+
+`ManuscriptChapters` no longer carries `paragraphIds`. `ManuscriptParagraphIDs` answers them, and only a page that names a line reads it (Script, the Story Bible, Proof, the recording check, Settings' retail sample, and a Booth link that names a line). The store holds the answer until a job ends or the text changes.
+
+Host reads, the same seeded books before and after, `reads --runs 3` (middle run's warm median, ms; bytes), linux/amd64, 4 CPUs:
+
+| Book | `ManuscriptChapters` bytes, before → after | warm ms, before → after | `ManuscriptParagraphIDs` bytes, warm ms |
+| - | - | - | - |
+| 1 h (3 chapters) | 4,803 → 1,266 | 3.5 → 3.5 | 3,484, 0.2 |
+| 17 h (44) | 64,200 → 12,816 | 48 → 43 | 51,085, 2.3 |
+| 40 h (103) | 149,698 → 29,461 | 104 → 99 | 119,584, 5.9 |
+| 300 chapters of 6 paragraphs | 140,345 → 84,809 | 256 → 196 | 53,701, 2.7 |
+
+Host calls and answer KB per page on the mock (`page-bench.mjs --hours 17,40 --runs 1`). The mock's synthetic book gave its chapters no paragraph ids before this change, so the "before" build was given them, as the host sent them. Its milliseconds say nothing about the host and are left out.
+
+| Page | Mode | 17 h calls / KB, before → after | 40 h calls / KB, before → after |
+| - | - | - | - |
+| Production | cold | 50 / 208 → 50 / 164 | 50 / 348 → 50 / 242 |
+| Schedule | cold | 26 / 139 → 26 / 94 | 26 / 225 → 26 / 119 |
+| Booth | cold | 64 / 206 → 64 / 161 | 64 / 292 → 64 / 186 |
+| Editing | cold | 60 / 323 → 60 / 279 | 60 / 409 → 60 / 304 |
+| Pickups | cold | 34 / 139 → 34 / 94 | 34 / 225 → 34 / 119 |
+| Master & QC | cold | 31 / 152 → 31 / 108 | 31 / 238 → 31 / 133 |
+| Delivery | cold | 29 / 148 → 29 / 104 | 29 / 234 → 29 / 128 |
+| Settings | cold | 48 / 188 → 48 / 143 | 48 / 305 → 48 / 199 |
+| Delivery | warm | 13 / 88 → 13 / 44 | 13 / 158 → 13 / 53 |
+| Script | cold | 37 / 237 → 38 / 237 | 37 / 325 → 38 / 325 |
+| Story Bible | cold | 36 / 152 → 37 / 152 | 36 / 238 → 37 / 238 |
+| Proof | cold | 42 / 188 → 43 / 188 | 42 / 274 → 43 / 274 |
+| Story Bible | warm, first visit | 19 / 39 → 20 / 83 | 19 / 39 → 20 / 144 |
+| Proof | warm, first visit | 19 / 69 → 20 / 114 | 19 / 69 → 20 / 175 |
+
+Production, Schedule, Booth, Editing, Pickups, Master & QC and Settings warm visits do not change. A page that names lines makes one more call, and its first visit reads the ids the held chapter list used to carry; later visits read neither. Not measured: Windows, WebView2, the owner's machine.
+
+## Production counts notes from the summary (#3812)
+
+The Production pipeline's Proof cell read `FindingsList({})` to count each chapter's notes. `FindingsSummary`'s chapter entries now carry `total` and `cleared`, and Production reads those. Host reads on the same seeded books, `reads --runs 1` (bytes, and warm median ms over 9 calls), linux/amd64, 4 CPUs:
+
+| Book | `FindingsList({})`, no longer read by Production | `FindingsSummary` bytes, before → after | warm ms, before → after |
+| - | - | - | - |
+| 1 h | 218,473 | 349 → 424 | 0.3 → 0.3 |
+| 17 h | 3,208,815 | 1,867 → 2,967 | 4.5 → 4.7 |
+| 40 h | 7,513,762 | 4,059 → 6,634 | 10.2 → 10.9 |
+| 300 chapters | 3,277,854 | 11,540 → 18,440 | 5.7 → 7.0 |
+
+On the mock (`page-bench.mjs --hours 17,40 --runs 3 --pages Production`), whose book has only a handful of findings, Production's answers go from 164 to 160 KB cold and 91 to 88 KB warm at 17 h (242 to 239 and 145 to 141 at 40 h), with the same calls and no change in time.
+
+Proof still reads the list. Not measured: Windows and WebView2.

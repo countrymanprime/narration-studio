@@ -16,7 +16,7 @@ On read, the host checks the file before using it: its shape, its version where 
 
 | Term | What happens |
 | --- | --- |
-| Kept aside | `persist.NarratorData`: the file is renamed to `<name>.corrupt-<timestamp>`, a fresh one is started, the host log records it and the narrator is told |
+| Kept aside | `persist.NarratorData`: the damaged file is kept as `<name>.corrupt-<timestamp>`, the [previous copy](#previous-copies) takes its place (a fresh one is started when there is none that decodes), the host log records it and the narrator is told |
 | Healed | `persist.Disposable`: the host log records it, the reader starts empty and the next save replaces the file |
 | Refused | The binding returns an error and the file is left as it is |
 | Read as absent | The reader starts empty without a log line, and the next save replaces the file |
@@ -26,6 +26,12 @@ A file that exists but cannot be opened at all (a sharing violation, a permissio
 Every write is a temp file in the same folder renamed over the old one, unless the row says otherwise. Writers that have moved onto `persist.WriteFile` (settings and recent projects so far) also flush the temp file and the folder to disk, and on Windows retry a rename that fails with "Access is denied" or a sharing violation for about half a second, because a scanner or a reader can hold the old file open.
 
 A hand edit of one of these files can change only the narrator's own data the app shows or judges by: a note, a mark, a status, a verdict. It must not make the app run a program, open or write a path, fetch a URL, or put markup into the page; a file that can is a vulnerability, reported as [SECURITY.md](../../SECURITY.md) says. The exception is a file whose job is to name a path the host opens, a command it runs or a URL it fetches: its row says so, and it also has its own row in the threat model, which bounds what the named target can do.
+
+## Previous copies
+
+Before it replaces a `persist.NarratorData` file, the host copies the current one to `<name>.previous` beside it (`persist.Reporter.KeepPrevious`), so every file marked Kept aside below has one from its second save on. A change the app does not make (a hand edit, another program) keeps none, so the copy can be older than the last change. **Remove voice data** and removing all voice samples remove the copy too. The copy is made and flushed before the file is replaced, so a crash between the two leaves the file whole. A current file that is not valid JSON is never copied over a good copy. A read uses the copy when the file does not decode, unless the file states a newer schema version than the copy. A file that is missing is never brought back, and the next save of a cleared file removes its old copy. A copy that was not used when its file was kept aside moves aside with it, as `<name>.corrupt-<timestamp>.previous`.
+
+Retention: the copy lives as long as its file. **Cleared on replace** and **Cleared on Clear** remove it with the file; otherwise it is safe to delete. It costs as much disk as the file, and a save of a 1.3 MB file writes about 4 ms slower for it (measured on Linux; not measured on Windows).
 
 ## Retention terms
 

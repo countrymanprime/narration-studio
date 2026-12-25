@@ -204,8 +204,8 @@ describe('Menu: a long reason', () => {
   });
 });
 
-describe('Menu: pageMenu', () => {
-  it('draws its popup inside the page main, where the default menu draws it in the body', async () => {
+describe('Menu: where its popup is drawn (#4374)', () => {
+  it('draws a page menu inside the main its trigger is in', async () => {
     const user = userEvent.setup();
     render(
       <main>
@@ -218,12 +218,24 @@ describe('Menu: pageMenu', () => {
     expect((await screen.findByRole('menu')).closest('main')).toBeTruthy();
   });
 
-  it('draws its popup outside any main by default', async () => {
+  it('draws an ordinary menu there too, inside a landmark', async () => {
     const user = userEvent.setup();
     render(
       <main>
         <Menu items={[{ key: 'a', label: 'One', onSelect: vi.fn() }]}>Tools</Menu>
       </main>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Tools' }));
+    expect((await screen.findByRole('menu')).closest('main')).toBeTruthy();
+  });
+
+  it('leaves a menu whose trigger is outside main, as in a dialog, in the body', async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <main />
+        <Menu items={[{ key: 'a', label: 'One', onSelect: vi.fn() }]}>Tools</Menu>
+      </>,
     );
     await user.click(screen.getByRole('button', { name: 'Tools' }));
     expect((await screen.findByRole('menu')).closest('main')).toBeNull();

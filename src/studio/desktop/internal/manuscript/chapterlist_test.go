@@ -42,45 +42,54 @@ func bookOf(t testing.TB, chapters, perChapter int) *Service {
 	return New(project)
 }
 
-func TestTheChapterListCarriesEachChaptersOwnParagraphIdsInOrder(t *testing.T) {
-	list, err := bookOf(t, 4, 3).ChaptersUnmeasured()
+func TestTheParagraphIDsReadCarriesEachChaptersOwnInOrderAndTheListNone(t *testing.T) {
+	service := bookOf(t, 4, 3)
+	list, err := service.ChaptersUnmeasured()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, chapter := range list {
-		ids, _ := chapter["paragraphIds"].([]map[string]any)
-		if i == len(list)-1 {
-			if ids == nil || len(ids) != 0 {
-				t.Fatalf("a chapter with no paragraphs carries %#v, want an empty list", chapter["paragraphIds"])
-			}
-			continue
+	byChapter, err := service.ParagraphIDs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(byChapter) != 3 {
+		t.Fatalf("%d chapters have ids, want the 3 with paragraphs", len(byChapter))
+	}
+	for _, chapter := range list {
+		if _, ok := chapter["paragraphIds"]; ok {
+			t.Fatalf("the chapter list carries paragraph ids again: %#v", chapter)
 		}
+		id := chapter["id"].(string)
 		var got []string
-		for _, id := range ids {
-			got = append(got, id["id"].(string))
+		for _, row := range byChapter[id] {
+			got = append(got, row["id"].(string))
 		}
-		want := []string{}
-		for p := 0; p < 3; p++ {
-			want = append(want, fmt.Sprintf("%s-p%03d", chapter["id"], p))
+		paragraphs, err := service.Paragraphs(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want []string
+		for _, paragraph := range paragraphs {
+			want = append(want, paragraph["id"].(string))
 		}
 		if !slices.Equal(got, want) {
-			t.Fatalf("chapter %v paragraph ids = %v, want %v", chapter["id"], got, want)
+			t.Fatalf("ids of %s = %v, want %v", id, got, want)
 		}
 	}
 }
 
-// The chapter list used to scan every paragraph for every chapter, so quadrupling the book took about sixteen times as long (#3560). The
-// median of several runs, against a limit between linear (4) and quadratic (16), so one slow run does not decide it.
-func TestTheChapterListGrowsWithTheBookNotWithItsSquare(t *testing.T) {
+// The ids of every chapter used to be found by scanning every paragraph for every chapter, so quadrupling the book took about sixteen times
+// as long (#3560). The median of several runs, against a limit between linear (4) and quadratic (16), so one slow run does not decide it.
+func TestTheParagraphIDsReadGrowsWithTheBookNotWithItsSquare(t *testing.T) {
 	median := func(chapters int) time.Duration {
 		service := bookOf(t, chapters, 5)
-		if _, err := service.ChaptersUnmeasured(); err != nil { // loads the file once
+		if _, err := service.ParagraphIDs(); err != nil { // loads the file once
 			t.Fatal(err)
 		}
 		runs := make([]time.Duration, 7)
 		for i := range runs {
 			start := time.Now()
-			if _, err := service.ChaptersUnmeasured(); err != nil {
+			if _, err := service.ParagraphIDs(); err != nil {
 				t.Fatal(err)
 			}
 			runs[i] = time.Since(start)
@@ -91,37 +100,6 @@ func TestTheChapterListGrowsWithTheBookNotWithItsSquare(t *testing.T) {
 	small, large := median(1000), median(4000)
 	if ratio := float64(large) / float64(small); ratio > 9 {
 		t.Fatalf("4,000 chapters took %.1fx as long as 1,000 (%v vs %v); linear is about 4x, quadratic about 16x", ratio, large, small)
-	}
-}
-
-func TestChaptersThatShareAnIdDoNotShareTheirParagraphIds(t *testing.T) {
-	service := bookOf(t, 2, 1)
-	list, err := service.ChaptersUnmeasured()
-	if err != nil || len(list) != 2 {
-		t.Fatalf("list = %v, %v", list, err)
-	}
-	// Two chapters with one id: the file below has the first chapter twice.
-	dup := filepath.Join(service.project, brand.ProjectFolder, "manuscript", "manuscript.json")
-	raw, _ := os.ReadFile(dup)
-	var data map[string]any
-	if err := json.Unmarshal(raw, &data); err != nil {
-		t.Fatal(err)
-	}
-	chapters := data["chapters"].([]any)
-	data["chapters"] = append(chapters, chapters[0])
-	raw, _ = json.Marshal(data)
-	if err := os.WriteFile(dup, append(raw, '\n'), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	list, err = service.ChaptersUnmeasured()
-	if err != nil {
-		t.Fatal(err)
-	}
-	first := list[0]["paragraphIds"].([]map[string]any)
-	last := list[len(list)-1]["paragraphIds"].([]map[string]any)
-	first[0]["id"] = "CHANGED"
-	if last[0]["id"] == "CHANGED" {
-		t.Fatal("two chapters with one id share their paragraph-id entries")
 	}
 }
 

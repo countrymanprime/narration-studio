@@ -29,6 +29,12 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
+// The reads the Booth resolves its microphone from. A press made before they are in is refused with "The microphone is still being read" (by design, for up to
+// 3 s), so a test that presses Record waits for them: on a loaded machine the button is enabled well before they answer (#4389).
+const MIC_READS = ['settingsForScope', 'teleprompterDevices', 'dawChoice', 'teleprompterReaperInput'] as const;
+/** The last mounted page's answers to `MIC_READS`, by name. */
+let micReads = new Map<string, unknown>();
+
 /** The router from inside it: a chapter link, as one elsewhere in the app would make it. */
 const driver = { go: (_to: string): void => undefined };
 function Driver() {
@@ -101,6 +107,18 @@ function mount(
     }),
     bootstrap: async () => ({ ...(await pageApi().bootstrap()), dawFileLinked: true, dawReachable: true, dawProjectMatches: sameProject }),
   } as Partial<NarrationApi>);
+  micReads = new Map();
+  const reads = micReads;
+  for (const name of MIC_READS) {
+    const answer = (api[name] as (...args: unknown[]) => unknown).bind(api);
+    Object.assign(api, {
+      [name]: (...args: unknown[]) => {
+        const out = answer(...args);
+        reads.set(name, out);
+        return out;
+      },
+    });
+  }
   const navigate = vi.fn();
   const overlay = createOverlayService();
   const dismissUndo = vi.spyOn(overlay, 'dismissUndo');
@@ -147,7 +165,11 @@ function mount(
   };
 }
 
-const ready = () => waitFor(() => expect((screen.getByRole('button', { name: /^Record$/ }) as HTMLButtonElement).disabled).toBe(false));
+const ready = async () => {
+  await waitFor(() => expect((screen.getByRole('button', { name: /^Record$/ }) as HTMLButtonElement).disabled).toBe(false));
+  await waitFor(() => expect([...micReads.keys()].sort()).toEqual([...MIC_READS].sort()));
+  await act(async () => void (await Promise.all(micReads.values())));
+};
 const stopShown = () => waitFor(() => expect(screen.getByRole('button', { name: /^Stop$/ })).toBeTruthy());
 
 describe("a take pressed in the app leaves the last take's message alone (intent A5)", () => {
