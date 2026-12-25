@@ -84,9 +84,15 @@ export interface ScriptPlaybackOptions {
 export function useScriptPlayback({
   playlist,
   mediaUrl,
-  // One topic for every notice, so "stopped playing" replaces the "Played in the app instead." still up.
+  // A play's own result (`failed` given) takes one topic, so "stopped playing" replaces the "Played in the app instead." still up; a passing
+  // remark ("No later word with audio.") takes none, so it never removes a play error and its Retry.
   notify = (text, retry, failed) =>
-    overlay.toast(text, { topic: PLAY_TOPIC, ...(retry || failed ? { tone: 'error' } : {}), ...(retry ? { action: retryAction(retry) } : {}) }),
+    overlay.toast(
+      text,
+      retry || failed !== undefined
+        ? { topic: PLAY_TOPIC, ...(retry || failed ? { tone: 'error' } : {}), ...(retry ? { action: retryAction(retry) } : {}) }
+        : undefined,
+    ),
   sync,
   sound,
   output,
@@ -291,7 +297,7 @@ export function useScriptPlayback({
         // Nothing played and a DAW was asked: the notice says why and offers the play again (no DAW means nothing to ask again).
         // Retry plays the same second to the same end, only while this is still the newest play and the page is still here.
         if (notice && by === null && now !== undefined) say(notice, () => newest.current(asked) && goAgain.current(t, stopsAt, word));
-        else if (notice) say(notice);
+        else if (notice) say(notice, undefined, false);
         if (by !== null) return;
         // Nothing could play, and the DAW was never asked: what it was playing is not left running under the notice.
         if (notAsked) halt();
