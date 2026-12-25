@@ -180,7 +180,7 @@ REAPER not confirming in time) is a message with **Check again** too.
 
 On a slow connection to REAPER a take can take a while to start. **Record** shows it is busy from the press, and after a
 second a message reads **Waiting for REAPER to start the take. Press again to call it off.** The message stays until the
-take starts or the start ends, the take timer counts from then, and the highlight stays where the take begins until then. What
+take starts or the start ends, the take timer counts from then, and the highlight stays where the take begins until then, and words read while it waits do not move it: the text follows from what you read once the take runs. What
 is heard before the take exists adds no suspected lines. One press starts one take. **Stop** shows it is busy the same way until
 REAPER answers, and another press does nothing meanwhile.
 

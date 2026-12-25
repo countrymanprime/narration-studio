@@ -83,6 +83,8 @@ const START: UnitPosition = { cur: 0, wcur: 0 };
 /** The offer stays long enough to Tab to its button, then goes: the narrator is reading on. */
 const CHECK_OFFER_MS = 10_000;
 const CHECK_OFFER_TOPIC = 'booth-check-offer';
+// How long the reading is held for the listening to say it is back at the word a take began on.
+const SEEK_ECHO_MS = 2000;
 /** Something open over the Booth that Escape closes first: a dialog, a menu or a popover. */
 const OPEN_OVER = '[role="dialog"],[role="alertdialog"],[role="menu"]';
 /** How long after the shell's question closed a page still mounted means the narrator stayed. */
@@ -255,9 +257,11 @@ export function useBoothPage(options: BoothPageOptions) {
   const listening = session.active && !!script;
   // A cold read (#2251 item 13) listens with no take: what it hears is the ghost, never the reading position.
   const coldRead = session.active && session.coldRead;
-  // While a start is with the DAW the reading stays where the take will begin, whatever the listening already hears (#4355), and after a start that
-  // made no take until that listening has gone.
+  // From the press until the take runs and the listening is back at the held word, the reading stays where the take will begin, whatever the listening
+  // already hears (#4355, #4425), and after a press that made no take until that listening has gone.
   const [startOut, setStartOut] = useState(false);
+  // The same press as state, for Record's pending look.
+  const [beginning, setBeginning] = useState(false);
   const following = listening && !coldRead && !startOut;
   // Ids of the suspected lines heard before a take existed: they are of no take (#4355).
   const [heardBeforeTake, setHeardBeforeTake] = useState<ReadonlySet<number>>(new Set());
@@ -338,9 +342,9 @@ export function useBoothPage(options: BoothPageOptions) {
   );
   const control = useRecordControl({ chapterId: recordId, notify, onBlocked: blocked, onStopped: keepTake, onStarted: startedAt });
   useLayoutEffect(() => {
-    if (control.starting || control.calledOffElsewhere) setStartOut(true);
-    else if (control.recording || !session.active) setStartOut(false);
-  }, [control.starting, control.calledOffElsewhere, control.recording, session.active]);
+    if (!control.recording && (beginning || control.starting || control.calledOffElsewhere)) setStartOut(true);
+    else if (!session.active) setStartOut(false);
+  }, [beginning, control.starting, control.calledOffElsewhere, control.recording, session.active]);
   const heardFlags = session.session.flags;
   useLayoutEffect(() => {
     // Each listening session starts its ids again.
@@ -494,7 +498,9 @@ export function useBoothPage(options: BoothPageOptions) {
     setLocal(next);
     setBrowse(false);
     const target = positionOf(now.paragraphs, now.units, next);
-    const word = target && now.following ? scriptWordAt(now.spans, now.paragraphs, target) : null;
+    // A take that runs is listened to even while the reading is still held for the seek back (#4425): a move made then is sought too, and ends the hold.
+    const sought = now.following || (now.recording && now.listening && !now.coldRead);
+    const word = target && sought ? scriptWordAt(now.spans, now.paragraphs, target) : null;
     if (word !== null) now.session.seek(word);
   }, []);
 
@@ -832,27 +838,38 @@ export function useBoothPage(options: BoothPageOptions) {
   const stoppedWhileStarting = useRef(false);
   // Set while a press waits on a session another press is starting; a Stop ends the wait.
   const stopJoinerWait = useRef<(() => void) | null>(null);
-  // The same press as state, for Record's pending look.
-  const [beginning, setBeginning] = useState(false);
   // Which press is current: leaving the Booth or changing chapter makes every press in flight stale (see `beginOnce`).
   const pressToken = useRef(0);
   // Which take is running: a roll's answer is for the take it was asked in.
   const takeSeq = useRef(0);
-  // The script word the reading was on when the DAW was given the start, to put the listening back there if it moved on meanwhile.
-  const heldWord = useRef<number | null>(null);
-  useEffect(() => {
-    if (control.starting) heldWord.current = realWord();
-  }, [control.starting, realWord]);
+  // The take runs: listening that moved on while the press waited is put back on the held word, and the reading is held until it says it is there
+  // (or, should the seek be lost, for SEEK_ECHO_MS).
+  const seeking = useRef(false);
+  const heardElsewhere = useCallback((): boolean => {
+    const now = latest.current;
+    if (!now.session.active || !now.session.session.script) return false;
+    // The tracker's own word, not the paced one, which is still a step behind just after a report.
+    const heard = positionInScript(now.spans, now.paragraphs, now.session.session.cursor);
+    const unit = heard && unitAtPosition(now.paragraphs, now.units, heard);
+    return Boolean(unit && (unit.cur !== now.at.cur || unit.wcur !== now.at.wcur));
+  }, []);
   useEffect(() => {
     if (!recording) return;
-    const word = heldWord.current;
-    heldWord.current = null;
-    const now = latest.current;
-    if (word === null || !now.session.active || !now.session.session.script) return;
-    const heardNow = positionInScript(now.spans, now.paragraphs, now.session.cursor);
-    const unit = heardNow && unitAtPosition(now.paragraphs, now.units, heardNow);
-    if (unit && (unit.cur !== now.at.cur || unit.wcur !== now.at.wcur)) now.session.seek(word);
-  }, [recording, realWord]);
+    const word = realWord();
+    if (word === null || !heardElsewhere()) return setStartOut(false);
+    seeking.current = true;
+    latest.current.session.seek(word);
+    const giveUp = setTimeout(() => setStartOut(false), SEEK_ECHO_MS);
+    return () => {
+      seeking.current = false;
+      clearTimeout(giveUp);
+    };
+  }, [recording, realWord, heardElsewhere]);
+  useEffect(() => {
+    if (!seeking.current || heardElsewhere()) return;
+    seeking.current = false;
+    setStartOut(false);
+  }, [session.session.cursor, heardElsewhere]);
   useEffect(() => {
     takeSeq.current += 1;
     // The roll's timeout advice (press R again) is stale once the take is over.
