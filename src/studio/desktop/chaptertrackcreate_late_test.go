@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -40,17 +41,23 @@ func (f *slowCreator) CreateFolderTrack(_ context.Context, name string, children
 type slowEngine struct {
 	rpp     string
 	creator *slowCreator
+	// silent answers no read while it is true of the number of creates sent; extra is listed whether or not the create landed.
+	silent func(sent int) bool
+	extra  []dawport.LiveTrack
 }
 
 func (e slowEngine) ReadTracks(context.Context) (dawport.LiveTracks, error) {
-	var tracks []dawport.LiveTrack
+	if e.silent != nil && e.silent(len(e.creator.names)) {
+		return dawport.LiveTracks{}, bridge.ErrNoAnswer
+	}
+	tracks := append([]dawport.LiveTrack(nil), e.extra...)
 	if e.creator.landed {
 		name := e.creator.names[0]
 		if len(e.creator.children) == 0 {
-			tracks = []dawport.LiveTrack{{Index: 0, GUID: lateFolderGUID, Name: name}}
+			tracks = append(tracks, dawport.LiveTrack{Index: len(tracks), GUID: lateFolderGUID, Name: name})
 		} else {
-			tracks = []dawport.LiveTrack{{Index: 0, GUID: lateFolderGUID, Name: name, FolderDelta: 1},
-				{Index: 1, GUID: lateChildGUID, Name: e.creator.children[0], FolderDelta: -1}}
+			tracks = append(tracks, dawport.LiveTrack{Index: len(tracks), GUID: lateFolderGUID, Name: name, FolderDelta: 1},
+				dawport.LiveTrack{Index: len(tracks) + 1, GUID: lateChildGUID, Name: e.creator.children[0], FolderDelta: -1})
 		}
 	}
 	return dawport.LiveTracks{ProjectPath: e.rpp, Total: len(tracks), Tracks: tracks}, nil
@@ -83,7 +90,7 @@ func wantLinked(t *testing.T, got map[string]any) {
 }
 
 func TestAChapterTrackREAPERMadeButDidNotConfirmIsLinked(t *testing.T) {
-	for _, err := range []error{bridge.ErrAnswerLate, bridge.ErrNoAnswer, context.DeadlineExceeded} {
+	for _, err := range []error{bridge.ErrAnswerLate, fmt.Errorf("%w: %w", bridge.ErrAnswerLate, context.DeadlineExceeded)} {
 		press, creator, _ := slowCreate(t, err, true)
 		wantLinked(t, press())
 		if len(creator.names) != 1 {
@@ -130,5 +137,65 @@ func TestAChapterTrackCommandREAPERNeverReadIsSentAgain(t *testing.T) {
 	press()
 	if len(creator.names) != 2 {
 		t.Fatalf("sent %d times, want twice", len(creator.names))
+	}
+}
+
+const oldTrackGUID, chapterTwo = "{00000006-0000-4000-8000-000000000006}", "Chapter II: The Pool of Tears"
+
+// A read that fell back to the saved project says nothing of what the create made: nothing is adopted from it, or against it.
+func TestAChapterTrackIsNotAdoptedAcrossASilentRead(t *testing.T) {
+	old := []dawport.LiveTrack{{Index: 0, GUID: oldTrackGUID, Name: chapterTwo}}
+	for name, c := range map[string]struct {
+		silent func(int) bool
+		extra  []dawport.LiveTrack
+		saved  []string
+	}{
+		"deleted unsaved, silent after the create": {silent: func(sent int) bool { return sent > 0 }, saved: []string{chapterTwo}},
+		"an unsaved track, silent before it":       {silent: func(sent int) bool { return sent == 0 }, extra: old},
+	} {
+		host, ids := newTestHostForChapterMatch(t)
+		if c.saved != nil {
+			writeRpp(t, host, c.saved...)
+		}
+		creator := &slowCreator{fakeCreator: fakeCreator{err: bridge.ErrAnswerLate}}
+		lister := slowEngine{rpp: filepath.Join(host.config.projectFolder, "Alice.rpp"), creator: creator, silent: c.silent, extra: c.extra}
+		if c.saved != nil {
+			// The engine lists nothing before the create: the saved track was deleted and not saved.
+			lister.extra = nil
+		}
+		svc := hostWithLiveTracks(host, lister)
+		for press := range 2 {
+			answer, err := chapterTrackCreateIn(t.Context(), svc, creator, createAvailable(), ids[1], nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, linked := answer.(chapterTrackCreated); linked {
+				t.Errorf("%s, press %d: linked a track this app cannot tell it made: %+v", name, press+1, answer)
+			}
+		}
+		if len(creator.names) != 1 {
+			t.Errorf("%s: sent %d times, want once", name, len(creator.names))
+		}
+	}
+}
+
+// A track some chapter is linked to meanwhile is that chapter's.
+func TestALateTrackLinkedToAnotherChapterIsNotTaken(t *testing.T) {
+	press, creator, host := slowCreate(t, bridge.ErrAnswerLate, false)
+	press()
+	creator.landed = true
+	documentID, store, err := mappingContext(host.services())
+	if err != nil {
+		t.Fatal(err)
+	}
+	chapters, err := host.manuscript.Chapters()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.SetChapter(documentID, chapters[0]["id"].(string), "Chapter I", lateFolderGUID); err != nil {
+		t.Fatal(err)
+	}
+	if got := press(); got["outcome"] != trackCreateRefused {
+		t.Fatalf("got %v, want the other chapter's link kept", got)
 	}
 }
