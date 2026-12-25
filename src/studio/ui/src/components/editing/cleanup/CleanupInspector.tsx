@@ -123,7 +123,8 @@ export function CleanupInspector(p: CleanupInspectorProps) {
           {p.previewNote?.playing ? 'Stop preview' : 'Preview'}
         </Button>
         <span className="flex-1" />
-        <Button pending={p.busy} disabled={!p.selected || reason !== null} onClick={p.onApply}>
+        {/* It keeps focus while it applies, so a held Enter must not apply a second time once it is free (#4513). */}
+        <Button pending={p.busy} disabled={!p.selected || reason !== null} onClick={p.onApply} onKeyDown={ignoreKeyRepeat}>
           Apply to {p.selected} selected
         </Button>
         {p.repairTools}

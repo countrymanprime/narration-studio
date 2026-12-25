@@ -410,6 +410,13 @@ describe('the Clean up tab', () => {
     drawer.remove();
   });
 
+  it('ignores the repeats of a held Enter on Apply, which keeps focus while it applies (#4513)', async () => {
+    mount();
+    await screen.findByRole('button', { name: /^Gaps 2/ });
+    const apply = screen.getByRole('button', { name: 'Apply to 2 selected' });
+    expect(fireEvent.keyDown(apply, { key: 'Enter', repeat: true })).toBe(false);
+  });
+
   it('none selected applies nothing', async () => {
     mount();
     await screen.findByRole('button', { name: /^Gaps 2/ });

@@ -11,6 +11,12 @@ export function focusIsLost(): boolean {
 export function focusHoldingKeys(element: HTMLElement | null | undefined): void {
   if (!element) return;
   element.setAttribute('data-owns-keys', '');
-  element.addEventListener('blur', () => element.removeAttribute('data-owns-keys'), { once: true });
+  const release = () => {
+    // The window losing focus blurs the control too, and gives it back with the window: it still holds the keys then.
+    if (document.activeElement === element) return;
+    element.removeAttribute('data-owns-keys');
+    element.removeEventListener('blur', release);
+  };
+  element.addEventListener('blur', release);
   element.focus();
 }
