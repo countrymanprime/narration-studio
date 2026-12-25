@@ -112,3 +112,24 @@ func TestASaveDuringARestoreLeavesNoEmptyCopy(t *testing.T) {
 		t.Fatalf("left behind: %v", kept)
 	}
 }
+
+// A file that cannot be read at the second look is left where it is, not moved aside on the strength of the first.
+func TestAFileThatCannotBeReadAfterTheWaitIsLeftAlone(t *testing.T) {
+	reporter, recorded := newReporter()
+	path := filepath.Join(t.TempDir(), "settings.json")
+	write(t, path, "{")
+	reporter.settle = func() {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if outcome := reporter.ReadJSON(path, "settings", NarratorData, decodeObject); outcome != Unreadable {
+		t.Fatalf("outcome %v", outcome)
+	}
+	if kept, _ := filepath.Glob(path + ".corrupt-*"); len(kept) != 0 || len(recorded.notices) != 0 {
+		t.Fatalf("kept aside %v, told %v", kept, recorded.notices)
+	}
+}
