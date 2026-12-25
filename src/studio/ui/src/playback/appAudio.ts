@@ -53,6 +53,8 @@ export function withdrawStoppedNotice(): void {
 
 /** Says a press played nothing because the DAW records: a play button's and a play key's one sentence. It takes the topic "stopped playing" has, so one stands. */
 export function sayNothingPlays(): void {
+  // An earlier press's "nothing plays" (with its Retry) goes, so the one recording is said once.
+  for (const topic of noticeTopics) overlay.dismissTopic(topic);
   overlay.toast(recordingSentence(recording ?? 'the DAW'), { tone: 'error', topic: STOPPED_TOPIC });
 }
 

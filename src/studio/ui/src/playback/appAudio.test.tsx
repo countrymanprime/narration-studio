@@ -13,7 +13,15 @@ import { useSamplePlayer } from '../components/voicesamples/useSamplePlayer';
 import { playTestSound } from '../components/voicesamples/testSound';
 import { playSample, samplePlayerState, stopSample } from '../components/voicesamples/samplePlayerStore';
 import { APP, playThrough } from './providers';
-import { recordingSentence, refusedForRecording, registerAppAudio, registerPlayNotice, setDawRecording, stoppedForRecordingSentence } from './appAudio';
+import {
+  recordingSentence,
+  refusedForRecording,
+  registerAppAudio,
+  registerPlayNotice,
+  sayNothingPlays,
+  setDawRecording,
+  stoppedForRecordingSentence,
+} from './appAudio';
 import { useStopAppAudioOnRecording } from './useStopAppAudioOnRecording';
 
 // #4477: nothing the app plays may end up in a take.
@@ -107,6 +115,14 @@ describe('a-recording-stops-what-the-app-plays', () => {
     expect(dismiss).not.toHaveBeenCalled();
     setDawRecording(null);
     expect(dismiss).toHaveBeenCalledWith('recording-stopped-audio');
+    dismiss.mockRestore();
+  });
+
+  it('a refused press says it once: a page notice of the same recording is taken away', () => {
+    const dismiss = vi.spyOn(overlay, 'dismissTopic');
+    undo.push(registerPlayNotice('a-play'));
+    sayNothingPlays();
+    expect(dismiss).toHaveBeenCalledWith('a-play');
     dismiss.mockRestore();
   });
 
