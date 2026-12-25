@@ -14,7 +14,7 @@
    centred in the space between the groups. The first group has no heading, so no rule (the brand block is above it); no rule while the rail is open
    over the page, where the heading shows. AppShell's rail panel carries `icon-rail`; its headings are `relative`. */
 @media (max-width: 1359px) {
-  .icon-rail:not(:hover, :has(:focus-visible)) [role='group']:not(:first-child) > .section-label::after {
+  .icon-rail:is([data-shut], :not(:hover, :has(:focus-visible))) [role='group']:not(:first-child) > .section-label::after {
     content: '';
     position: absolute;
     /* As wide as an item's highlight and centred in the heading's space, where it sat 31 px under the last item and 8 px over the next
@@ -30,12 +30,12 @@
   /* In the icon rail a page's count and its lock stay on show, at the icon's top right corner: the count as an 8 px accent dot (its
      number is in the item's name), the lock at its own 11 px, so a locked page does not look available (alignment audit cause N).
      The open rail draws them at the item's end as the wide rail does. */
-  .icon-rail:not(:hover, :has(:focus-visible)) :is([data-nav-count], [data-nav-lock]) {
+  .icon-rail:is([data-shut], :not(:hover, :has(:focus-visible))) :is([data-nav-count], [data-nav-lock]) {
     position: absolute;
     top: 0.375rem;
     left: 2.25rem;
   }
-  .icon-rail:not(:hover, :has(:focus-visible)) [data-nav-count] {
+  .icon-rail:is([data-shut], :not(:hover, :has(:focus-visible))) [data-nav-count] {
     width: 0.5rem;
     min-width: 0;
     height: 0.5rem;

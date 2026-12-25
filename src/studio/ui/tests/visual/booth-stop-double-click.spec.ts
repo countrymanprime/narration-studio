@@ -193,3 +193,27 @@ for (const size of [
     });
   }
 }
+
+// #4598: below 1360 px the rail opens over the page on hover; choosing a page in it closes it, so it does not cover the arrows.
+test('a chapter arrow is reached straight after choosing its page in the side navigation at 960', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/');
+  await settlePage(page);
+  for (const [name, arrow] of [
+    ['Proof', 'Next chapter'],
+    ['Editing', 'Previous chapter'],
+  ] as const) {
+    await page.mouse.move(600, 500);
+    const item = page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name });
+    await item.hover();
+    await item.click();
+    const picker = page.getByRole('button', { name: /^Chapter: / });
+    await expect(picker).toBeVisible();
+    // Editing steps back from a later chapter.
+    if (arrow === 'Previous chapter') await page.keyboard.press('Alt+ArrowDown');
+    const before = await picker.getAttribute('aria-label');
+    const box = (await page.getByRole('button', { name: arrow }).boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(picker).not.toHaveAttribute('aria-label', before!);
+  }
+});
