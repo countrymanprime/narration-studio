@@ -156,6 +156,8 @@ type Config struct {
 	Project string
 	// Chapters answers the manuscript's chapters in reading order.
 	Chapters func() ([]Chapter, error)
+	// ChapterIDs answers the same chapters' ids in the same order, for OpenCount, which needs no line or length; nil asks Chapters.
+	ChapterIDs func() ([]string, error)
 	// Speech answers a chapter's recording check.
 	Speech func(chapterID string) Speech
 	// Findings is the project's findings store; nil adds no proof or audio pickups.
@@ -204,7 +206,9 @@ func (s *Service) List() (List, error) {
 }
 
 // OpenCount is how many pickups of the list are not done: List's answer counted, without finishing the done states that
-// wait for the DAW, so it writes nothing to the DAW or the list file.
+// wait for the DAW, so it writes nothing to the DAW or the list file. It is asked on every page change (the navigation's
+// badge), so it leaves out what only the drawn list needs: each chapter's lines and recorded length, and a pickup's place
+// in the DAW project while the DAW lists no marker to compare it with (#4352).
 func (s *Service) OpenCount() (int, error) {
 	if s.config.Project == "" {
 		return 0, nil
@@ -215,18 +219,48 @@ func (s *Service) OpenCount() (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	list, err := s.build(file)
+	counting := s.counting()
+	list, err := counting.build(file)
 	if err != nil {
 		return 0, err
 	}
 	open := 0
-	for _, pickup := range s.finish(file, list, nil).Pickups {
+	for _, pickup := range counting.finish(file, list, nil).Pickups {
 		if !pickup.Done {
 			open++
 		}
 	}
 	return open, nil
 }
+
+// counting is s reading only what a count of the list needs, with the DAW's markers as they are listed now: a listing that
+// arrived while the count was built would otherwise mark pickups done that were never placed.
+func (s *Service) counting() *Service {
+	config := s.config
+	if ids := config.ChapterIDs; ids != nil {
+		config.Chapters = func() ([]Chapter, error) {
+			listed, err := ids()
+			chapters := make([]Chapter, len(listed))
+			for i, id := range listed {
+				chapters[i] = Chapter{ID: id}
+			}
+			return chapters, err
+		}
+	}
+	if markers, listed := s.markers(); listed {
+		config.DAW = listedMarkers(markers)
+	} else {
+		config.DAW, config.Locate = nil, nil
+	}
+	return &Service{config: config, now: s.now}
+}
+
+// listedMarkers is one listing held for one count, which writes nothing.
+type listedMarkers []Marker
+
+func (m listedMarkers) Reachable() bool           { return true }
+func (m listedMarkers) Markers() ([]Marker, bool) { return m, true }
+func (listedMarkers) SetDone(float64, bool) error { return errors.New("a count writes no marker") }
 
 // Add stores a line the narrator typed, in a chapter at a time in its recording, and answers the list. The line is
 // text only, never opened; the same line in the same chapter is one pickup, and adding a removed one shows it again.
