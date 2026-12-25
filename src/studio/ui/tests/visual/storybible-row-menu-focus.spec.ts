@@ -41,5 +41,5 @@ test('Story Bible / closing Delete entry asked from the panel Delete button puts
   await storybibleDrivers['delete-confirm']!(page);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('alertdialog', { name: 'Delete entry' })).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Delete entity' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Delete entry' })).toBeFocused();
 });

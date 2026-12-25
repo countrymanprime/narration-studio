@@ -59,6 +59,7 @@ import {
 } from './propertyDraft';
 import { HIT_AREA } from '../primitives/hitArea';
 import { IconButton } from '../primitives/IconButton';
+import { isSecondClick } from '../primitives/echoGuard';
 import { TextField } from '../primitives/TextField';
 import {
   PANEL_BODY_CLASS,
@@ -200,12 +201,21 @@ function FindInManuscript({ name }: { name: string }) {
   const navigate = useGuardedNavigate();
   return (
     <TooltipTarget text="Find in the manuscript">
-      <IconButton label="Find in the manuscript" onClick={() => navigate(addressPath({ page: 'script', find: name }))}>
+      <IconButton label="Find in the manuscript" onClick={firstClickOnly(() => navigate(addressPath({ page: 'script', find: name })))}>
         <Icon name="find" />
       </IconButton>
     </TooltipTarget>
   );
 }
+
+/**
+ * The header's buttons take each other's places (Delete where Edit was, Find where Save was or where Lock was), so the second click of a
+ * double click does nothing on whichever one moved under the pointer (#4467).
+ */
+const firstClickOnly = (act: () => void) => (event: React.MouseEvent) => {
+  if (isSecondClick(event)) return;
+  act();
+};
 
 /** An Enter this soon after an add is the same keypress arriving twice. */
 const SAME_PRESS_MS = 600;
@@ -329,6 +339,16 @@ export function GuideDetail({
     setShownId(entity?.id);
     setEditing(false);
   }
+  // The pressed button goes with the mode it changes, so focus is given where the narrator carries on (#4467): the name field on Edit, Edit
+  // on Save and Discard. Only when the press left focus nowhere.
+  const editButton = useRef<HTMLButtonElement>(null);
+  const focusAfter = useRef<'field' | 'edit'>(undefined);
+  useEffect(() => {
+    const target = focusAfter.current === 'field' && editing ? nameField.current : focusAfter.current === 'edit' && !editing ? editButton.current : null;
+    if (!target) return;
+    focusAfter.current = undefined;
+    if (!document.activeElement || document.activeElement === document.body) target.focus();
+  }, [editing]);
   // What was half done for one entry (an offer to merge, a relationship being written) is not carried to the next.
   useEffect(() => {
     setNameNote(undefined);
@@ -433,7 +453,12 @@ export function GuideDetail({
   // choosing its category rather than through the edit form.
   const canEdit = !locked && !isNewDraft;
   const editingDisabled = !canEdit || !editing;
+  const startEditing = () => {
+    focusAfter.current = 'field';
+    setEditing(true);
+  };
   const stopEditing = () => {
+    focusAfter.current = 'edit';
     setEditing(false);
     setPropertyError(undefined);
     setDraft(draftOf(entity, speaks));
@@ -480,6 +505,7 @@ export function GuideDetail({
     const done = await save('save', values, 'Entry saved.');
     // Text typed while the request was in flight was not in it: the editor stays open with it, as an edit still to save, rather than closing over it (#3457).
     if (done && JSON.stringify(draftNow.current) === sent) {
+      focusAfter.current = 'edit';
       setEditing(false);
       setNameNote(undefined);
     }
@@ -877,7 +903,7 @@ export function GuideDetail({
                 label={locked ? 'Unlock entry' : 'Lock entry'}
                 pending={mutation.isPending('lock')}
                 disabledReason={busyReason('lock')}
-                onClick={() => void setLocked()}
+                onClick={firstClickOnly(() => void setLocked())}
               >
                 <FontAwesomeIcon icon={locked ? faLock : faLockOpen} />
               </IconButton>
@@ -885,7 +911,7 @@ export function GuideDetail({
           )}
           {canEdit && !editing && (
             <TooltipTarget text={mutation.isBusy ? BUSY_REASON : 'Edit this entry'}>
-              <IconButton label="Edit this entry" disabledReason={mutation.isBusy ? BUSY_REASON : ''} onClick={() => setEditing(true)}>
+              <IconButton ref={editButton} label="Edit this entry" disabledReason={mutation.isBusy ? BUSY_REASON : ''} onClick={firstClickOnly(startEditing)}>
                 <FontAwesomeIcon icon={faPen} />
               </IconButton>
             </TooltipTarget>
@@ -902,26 +928,26 @@ export function GuideDetail({
                   label="Save changes to this entry"
                   pending={mutation.isPending('save')}
                   disabledReason={busyReason('save')}
-                  onClick={() => void saveEntryShared()}
+                  onClick={firstClickOnly(() => void saveEntryShared())}
                   variant="primary"
                 >
                   <FontAwesomeIcon icon={faFloppyDisk} />
                 </IconButton>
               </TooltipTarget>
               <TooltipTarget text="Discard changes and stop editing">
-                <IconButton label="Discard changes" onClick={stopEditing}>
+                <IconButton label="Discard changes" onClick={firstClickOnly(stopEditing)}>
                   <FontAwesomeIcon icon={faXmark} />
                 </IconButton>
               </TooltipTarget>
               {/* Delete only exists in edit mode: unreachable from the read view, and set off from Save/Cancel by a divider
                   so it cannot be mis-clicked beside them (B5). A locked entry never reaches edit mode, so it never has one. */}
               <div className="ml-1 border-l pl-2" style={{ borderColor: 'var(--border)' }}>
-                <TooltipTarget text={mutation.isBusy ? BUSY_REASON : 'Delete entity'}>
+                <TooltipTarget text={mutation.isBusy ? BUSY_REASON : 'Delete entry'}>
                   <IconButton
-                    label="Delete entity"
+                    label="Delete entry"
                     variant="danger"
                     disabledReason={mutation.isBusy ? BUSY_REASON : ''}
-                    onClick={() => setConfirmation('delete')}
+                    onClick={firstClickOnly(() => setConfirmation('delete'))}
                   >
                     <FontAwesomeIcon icon={faTrash} />
                   </IconButton>
