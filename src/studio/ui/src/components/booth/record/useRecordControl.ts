@@ -178,6 +178,10 @@ export const appTakeChapter = (): string | undefined => appTakeChapterId;
 // Whether the claiming page already wrote this take's passage-map run (it was left mid-take by the narrator's choice and flushed). The chapter opened again with the take
 // still running does not start a second, overlapping run for the same take (#3720); the claim ending, or a new claim, resets it.
 let appTakeRunWritten = false;
+// The project this window's Booth last read, and the one the claimed take was started in: a take left recording outlives a project switch, and its undo
+// entry belongs to the project it was made in (#4533).
+let bookFolder: string | undefined;
+let appTakeProject: string | undefined;
 /** True when the take this app started and has not seen end already has its run written, by the page that was left. */
 export const appTakeRunIsWritten = (): boolean => appTakeRunWritten;
 /** The page that began the take was left mid-take and wrote its run. */
@@ -194,6 +198,65 @@ const dropClaim = (): void => {
   appTakeRunning = false;
   appTakeChapterId = undefined;
   appTakeRunWritten = false;
+  claimChanged();
+};
+const claimListeners = new Set<() => void>();
+const claimChanged = (): void => claimListeners.forEach((listener) => listener());
+const subscribeClaim = (listener: () => void): (() => void) => {
+  claimListeners.add(listener);
+  return () => void claimListeners.delete(listener);
+};
+/** A take this app started, not known to be over, with no Booth open: it may still be recording and no page says so (#4533). */
+const takeLeft = (): boolean => appTakeRunning && mountedBooths === 0;
+export const useLeftTake = (): boolean => useSyncExternalStore(subscribeClaim, takeLeft);
+// The header's stop of a take no page owns, from its call until the DAW's own word of it has had time to arrive: a Booth opened meanwhile hears the take
+// end and must not say the DAW stopped it, since the header already says it was saved.
+let leftStop: Promise<boolean> | null = null;
+/** What a taken stop of a left take answered, and the project the take was started in. */
+export type LeftTakeStopped = { result: DawResult; project: string | undefined };
+/**
+ * Stops the take no page owns (the header's Stop); null when the DAW refused or left the call unanswered past its limit, and `late` then hears a stop it takes after all.
+ * A stop the DAW takes ends the claim and lets go of what was held for the take.
+ */
+export const stopLeftTake = async (daw: DawClient, late: (stopped: LeftTakeStopped) => void): Promise<LeftTakeStopped | null> => {
+  const chapterId = appTakeChapterId;
+  const project = appTakeProject;
+  let settle: (ok: boolean) => void = () => {};
+  const mine = new Promise<boolean>((resolve) => (settle = resolve));
+  leftStop = mine;
+  const forget = () => {
+    if (leftStop === mine) leftStop = null;
+  };
+  const taken = (result: DawResult): LeftTakeStopped => {
+    // A Booth opened while the stop was out follows the take itself.
+    if (mountedBooths === 0 && appTakeChapterId === chapterId) {
+      dropClaim();
+      const letGo = letGoLeftTake;
+      letGoLeftTake = null;
+      letGo?.();
+    }
+    return { result, project };
+  };
+  const asked = await limited(
+    'recordStop',
+    // Heard whenever it comes, past the limit too: a Booth that hears the take end waits for this.
+    daw.recordStop().then(
+      (result) => {
+        settle(result.ok);
+        if (result.ok) setTimeout(forget, POLL_MS);
+        else forget();
+        return result;
+      },
+      (error: unknown) => {
+        settle(false);
+        forget();
+        throw error;
+      },
+    ),
+    (result) => result.ok && late(taken(result)),
+  ).catch(() => null);
+  if (!asked || asked.timedOut || !asked.value.ok) return null;
+  return taken(asked.value);
 };
 // What a Booth left with a take still out held for it (its listening session, #3452): let go once the take is known over with no Booth open, unless a Booth has followed it since.
 let letGoLeftTake: (() => void) | null = null;
@@ -391,10 +454,12 @@ export function useRecordControl({
   useEffect(() => {
     alive.current = true;
     mountedBooths += 1;
+    claimChanged();
     watchClaim(daw);
     return () => {
       alive.current = false;
       mountedBooths = Math.max(0, mountedBooths - 1);
+      claimChanged();
       pollLeftTake();
     };
   }, [daw]);
@@ -518,6 +583,7 @@ export function useRecordControl({
       .bootstrap()
       .then((data) => {
         if (!live) return;
+        bookFolder = data.projectFolder;
         setLinkSeq(mine);
         const facts = { dawFileLinked: data.dawFileLinked, launcherPath: data.runtime.Reaper?.launcherPath ?? '' };
         // The host reports "does not match" as false while nothing is linked or the DAW is silent: only a linked, heard DAW that disagrees is a refusal.
@@ -747,8 +813,9 @@ export function useRecordControl({
       });
     // Whether the end is believed is asked at once, held or not: the leave guard reads it (`endUnconfirmed`).
     markEnd(read);
+    const byHeader = leftStop;
     const say = () =>
-      void read.then(() => {
+      void read.then(async () => {
         if (reachableRef.current === false) lostTake.current = byDaw ? 'daw' : 'app';
         if (reachableRef.current === false) notifyRef.current(lostInDaw(daw_), TAKE_TOPIC);
         else {
@@ -759,7 +826,7 @@ export function useRecordControl({
             if (alive.current) dropClaim();
             else void dropClaimIfIdle(daw);
           }
-          announceEnd(daw_, byDaw);
+          if (!(await byHeader)) announceEnd(daw_, byDaw);
         }
       });
     // A stop the app is sending: the take ended all the same, but saying so waits until it answers (`appStop`).
@@ -987,6 +1054,12 @@ export function useRecordControl({
       const unstopped = (why: string) => {
         logUi('ui.record', `The late take was not stopped: ${why}`);
         overlay.toast(unseenTakeNotStopped(how, why, name), { tone: 'error' });
+        // Still the app's take and no press holds it: claimed, so it can be stopped once the Booth is left (#4533).
+        appTakeRunning = true;
+        appTakeProject = bookFolder;
+        appTakeChapterId = chapterId;
+        claimChanged();
+        pollLeftTake();
       };
       // Bounded for a caller that waits for it; the stop's own answer is heard whenever it comes.
       return limited(
@@ -1003,7 +1076,7 @@ export function useRecordControl({
         ),
       );
     },
-    [daw, overlay],
+    [daw, overlay, chapterId],
   );
 
   /**
@@ -1021,6 +1094,7 @@ export function useRecordControl({
         // A take the DAW seemed to start by itself, running now, is this very start: the app sent it, so it is the app's (the next Stop reaches the DAW).
         if (recordingRef.current && startedInDawRef.current) {
           appTakeRunning = true;
+          appTakeProject = bookFolder;
           appTakeChapterId = chapterId;
           runningStart = Math.max(runningStart, seq);
           setStartedInDaw(false);
@@ -1262,6 +1336,7 @@ export function useRecordControl({
             appTakeChapterId = chapterId;
             // Only a press's own answer claims a take for the app, and a take it started is never one the DAW did.
             appTakeRunning = true;
+            appTakeProject = bookFolder;
             setStartedInDaw(false);
             appTakeRunWritten = false;
           }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // SN-X41: the suggestion row, the confidence chip, the list and the accepted claims, ported from the research mock's
 // tests/extraction.test.tsx (the review queue, the confidence tooltip and the Story Bible page's suggestion cases).
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -457,5 +457,14 @@ describe('accepted-claims-are-labelled-read-only', () => {
     unmount();
     const { container } = render(wrap(<AcceptedClaims entryId="nobody" suggestions={claims} onGoToEvidence={onGoToEvidence} lineLabel={lineLabel} />));
     expect(container.querySelector('[data-claims]')).toBeNull();
+  });
+});
+
+describe('discarding a suggestion edit', () => {
+  it('puts focus back on Edit, not on the page (#4468)', async () => {
+    renderRow(one((s) => s.status === 'needs-verification'));
+    fireEvent.click(screen.getByRole('button', { name: /^Edit/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard edit' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Edit/ })));
   });
 });

@@ -1,0 +1,76 @@
+// @vitest-environment jsdom
+// Focus stays in a panel whose controls are replaced or switched off by what they do, and only when the narrator did not move it (#4468).
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { useRef } from 'react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { useKeepFocusInside } from './useKeepFocusInside';
+
+afterEach(cleanup);
+
+function Panel({ names, off = '', grouped = false }: { names: string[]; off?: string; grouped?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useKeepFocusInside(ref);
+  const buttons = names.map((name) => (
+    <button key={name} type="button" disabled={name === off}>
+      {name}
+    </button>
+  ));
+  return (
+    <>
+      <button type="button">Outside</button>
+      <div ref={ref}>
+        {grouped ? (
+          <div role="group" aria-label="Decisions">
+            {buttons}
+          </div>
+        ) : (
+          buttons
+        )}
+      </div>
+    </>
+  );
+}
+
+const button = (name: string) => screen.getByRole('button', { name });
+/** The observer answers in a microtask. */
+const settled = () => act(async () => {});
+const focus = (name: string) => act(() => button(name).focus());
+
+describe('useKeepFocusInside', () => {
+  it('moves to the same-named button of the same group when the pressed one is replaced', async () => {
+    const view = render(<Panel grouped names={['One', 'Two']} />);
+    focus('Two');
+    view.rerender(<Panel grouped names={['Other', 'Three']} />);
+    await settled();
+    expect(document.activeElement).toBe(button('Other'));
+  });
+
+  it('waits for a button switched off while saving, and comes back to it', async () => {
+    const view = render(<Panel names={['One', 'Two']} />);
+    focus('Two');
+    view.rerender(<Panel names={['One', 'Two']} off="Two" />);
+    act(() => button('Two').blur());
+    await settled();
+    expect(document.activeElement).toBe(document.body);
+    view.rerender(<Panel names={['One', 'Two']} />);
+    await settled();
+    expect(document.activeElement).toBe(button('Two'));
+  });
+
+  it('leaves focus alone once the narrator has gone elsewhere, seen at the next change', async () => {
+    const view = render(<Panel names={['One']} />);
+    focus('One');
+    act(() => button('Outside').focus());
+    view.rerender(<Panel names={['Two']} />);
+    await settled();
+    expect(document.activeElement).toBe(button('Outside'));
+  });
+
+  it('has nothing to do with no button left', async () => {
+    const view = render(<Panel names={['One']} />);
+    focus('One');
+    view.rerender(<Panel names={[]} />);
+    await settled();
+    expect(document.activeElement).toBe(document.body);
+  });
+});

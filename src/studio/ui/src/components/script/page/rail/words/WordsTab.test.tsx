@@ -411,6 +411,8 @@ describe('a-word-that-is-no-story-element (#2595)', () => {
     await userEvent.type(await screen.findByLabelText('Pronunciation of Dinah for my dictionary'), 'DY-nuh{Enter}');
     await userEvent.click(await screen.findByRole('button', { name: 'Remove DY-nuh from my dictionary' }));
     const field = await screen.findByLabelText('Pronunciation of Dinah for my dictionary');
+    // The record's button went with it: focus is in the box to type it again, not on the page (#4468).
+    await waitFor(() => expect(document.activeElement).toBe(field));
     expect((await api.pronunciationCandidates('Dinah')).candidates).toEqual([]);
     expect((field as HTMLInputElement).maxLength).toBe(200);
   });
