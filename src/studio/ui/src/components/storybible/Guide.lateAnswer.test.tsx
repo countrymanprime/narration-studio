@@ -16,7 +16,7 @@ import source from './GuideDetail.tsx?raw';
 afterEach(cleanup);
 
 /** A host call that answers when the test says. */
-function held<K extends 'guideEdit' | 'guideSetLocked'>(api: ReturnType<typeof createMockApi>, call: K) {
+function held<K extends 'guideEdit' | 'guideSetLocked' | 'guideEntities'>(api: ReturnType<typeof createMockApi>, call: K) {
   let settle: (failure?: Error) => void = () => undefined;
   const gate = new Promise<void>((resolve, reject) => (settle = (failure) => (failure ? reject(failure) : resolve())));
   const real = api[call].bind(api) as (...args: unknown[]) => Promise<unknown>;
@@ -103,7 +103,7 @@ describe('a late answer for another entry', () => {
     expectLeftAlone(box);
   });
 
-  it('that failed names the entry and offers Open, which asks about the typed text first', async () => {
+  it('that failed names the entry and offers Open, which goes to its row', async () => {
     const { api, notify } = await renderGuide();
     const answer = held(api, 'guideSetLocked');
     await openEntry('Alice');
@@ -115,9 +115,6 @@ describe('a late answer for another entry', () => {
     const offered = notify.mock.calls.find((call) => call[1] === 'error')![2] as { label: string; onAction: () => void };
     expect(offered.label).toBe('Open');
     await act(async () => offered.onAction());
-    // Text is typed in Caterpillar, so it asks first.
-    const question = await screen.findByRole('alertdialog', { name: 'Unsaved changes' }).catch(() => null);
-    if (question) fireEvent.click(screen.getByRole('button', { name: 'Discard & continue' }));
     await waitFor(() => expect(heading('Alice')).not.toBeNull());
     await waitFor(() => expect(document.activeElement?.closest('[data-entry-id]')?.getAttribute('data-entry-id')).toBe('alice'));
   });
@@ -183,6 +180,20 @@ describe('a late answer for another entry', () => {
     press('Edit this entry');
     expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
     await answer();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Unlock entry' })).not.toBeNull());
+  });
+
+  it('Edit stays held after the Lock answers until the entry is read back locked', async () => {
+    const { api } = await renderGuide();
+    const answer = held(api, 'guideSetLocked');
+    await openEntry('Alice');
+    press('Lock entry');
+    await openEntry('Caterpillar');
+    await openEntry('Alice');
+    const read = held(api, 'guideEntities');
+    await answer();
+    expect(screen.getByRole('button', { name: 'Edit this entry' }).getAttribute('aria-disabled')).toBe('true');
+    await read();
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Unlock entry' })).not.toBeNull());
   });
 

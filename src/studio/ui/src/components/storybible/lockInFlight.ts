@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 
 /**
- * Which entries have a Lock or Unlock still on its way to the host, whichever panel sent it (#4522). A panel is drawn per entry, so the one
+ * Which entries have a Lock or Unlock not yet read back from the host, whichever panel sent it (#4522). A panel is drawn per entry, so the one
  * the narrator comes back to knows nothing of the press, and would offer Edit on an entry about to be locked: the lock's answer then closed
  * the form over what was being typed. Kept per host client, outside the page, so it holds across leaving the page.
  */

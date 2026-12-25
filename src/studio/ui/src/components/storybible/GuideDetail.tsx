@@ -621,10 +621,13 @@ export function GuideDetail({
   const setLocked = () =>
     mutation.run('lock', async () => {
       try {
-        await locking.during(entity.id, () => api.guideSetLocked(entity.id, !locked));
-        const now = locked ? 'unlocked' : 'locked';
-        notify(open.current ? `Entry ${now}.` : `“${isolatedIfRtl(entity.canonical_name)}” ${now}.`);
-        await reload();
+        // Held until the entry is read back locked, not only until the host answers: until then the page still shows it unlocked.
+        await locking.during(entity.id, async () => {
+          await api.guideSetLocked(entity.id, !locked);
+          const now = locked ? 'unlocked' : 'locked';
+          notify(open.current ? `Entry ${now}.` : `“${isolatedIfRtl(entity.canonical_name)}” ${now}.`);
+          await reload();
+        });
       } catch (error) {
         sayFailed(locked ? 'unlocked' : 'locked', error);
       }
