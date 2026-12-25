@@ -5,7 +5,8 @@
 // (`notify(_, 'error')`, `overlay.toast(_, { tone: 'error' })` and `useErrorToast(_)`). Adding or removing one renumbers the ones after it.
 //
 // Retry belongs on a failure whose repeat is safe (a save of the same value, a read) and whose trigger the narrator cannot press again.
-// It never belongs on record, delete, duplicate, import, a DAW edit or a refusal.
+// It never belongs on record, delete, duplicate, import, a DAW edit or a refusal. The exception is a failed credits template
+// delete or duplicate (#4502, the designer's direction): the narrator already chose it, nothing was done, and the Retry acts on that template by its id.
 
 type RetryVerdict = 'yes' | 'no' | 'n/a';
 export type RetryJudgment = { retry: RetryVerdict; reason: string };
@@ -213,6 +214,9 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/editing/menu/marks/markCommands.ts#2': no(RF),
   'src/components/editing/menu/marks/markCommands.ts#3': no(RF),
   'src/components/editing/page/EditingBody.tsx#1': yes('Reading the finding a link names changes nothing; Retry reads it again.'),
+  'src/components/editing/voicesample/VoiceSampleDialog.tsx#1': no(
+    'A save refused after its dialog closed: the toast gives the reason, and saving again adds to the project, so it starts from the words again.',
+  ),
   'src/components/editing/range/cut/useCutWords.tsx#1': no(RF),
   'src/components/editing/range/cut/useCutWords.tsx#2': no(RF),
   'src/components/editing/range/cut/useCutWords.tsx#3': no(RF),
@@ -264,6 +268,13 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/engine/AddMarkers.tsx#1': no(BT),
   'src/components/proof/useNoteContextMenu.ts#1': no(BT),
   'src/components/engine/ShowInDaw.tsx#1': no(BT),
+  'src/components/engine/useMissingSpeakers.ts#1': yes('Reading the chapter text and the Story Bible changes nothing; Retry reads them again.'),
+  'src/components/engine/NoTrackRow.tsx#1': no(ED),
+  'src/components/engine/NoTrackRow.tsx#2': no(ED),
+  'src/components/engine/NoTrackRow.tsx#3': no(ED),
+  'src/components/engine/NoTrackRow.tsx#4': no(ED),
+  'src/components/engine/NoTrackRow.tsx#5': no(ED),
+  'src/components/engine/NoTrackRow.tsx#6': no(ED),
   'src/components/engine/ChapterLinksTable.tsx#1': no(RF),
   'src/components/engine/ChapterLinksTable.tsx#2': no(
     'Adds a track or a chapter folder in REAPER (a DAW edit): a blind repeat after a create that half-happened could add a second one, and the row keeps its Create button for a deliberate press.',
@@ -384,8 +395,8 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/settings/CreditsPanel.tsx#1': yes('Reading the project values again asks the host the same question, and the toast carries that Retry.'),
   'src/components/settings/CreditsPanel.tsx#2': yes('Reading the templates again asks the host the same question, and the toast carries that Retry.'),
   'src/components/settings/CreditsPanel.tsx#3': yes('Saving a credits template writes the same template again.'),
-  'src/components/settings/CreditsPanel.tsx#4': no(DS),
-  'src/components/settings/CreditsPanel.tsx#5': no(DS),
+  'src/components/settings/CreditsPanel.tsx#4': yes('Duplicating again copies the same template; the failed try made no copy.'),
+  'src/components/settings/CreditsPanel.tsx#5': yes('Deleting the same template again is the same delete, already confirmed.'),
   'src/components/settings/CreditsPanel.tsx#6': yes('Saving a credits value writes the same value again.'),
   'src/components/settings/CreditsPanel.tsx#7': yes('Clearing the credits values writes the same empty values again.'),
   'src/components/settings/DeliveryProfilesPanel.tsx#1': no(DS),

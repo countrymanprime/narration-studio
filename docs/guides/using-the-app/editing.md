@@ -156,7 +156,7 @@ With a screen reader, the script is one read-only text box. Each time the cursor
 (with ", not in the script" for a word that was only said), or "3 words selected, 00:00:23.100 to 00:00:24.050" for a selection, and "Selection cleared"
 when Esc lets the selection go. It waits for a quarter of a second without a key before it speaks, so holding ← or → says where the
 cursor stopped, not every word it passed. A flagged word says what its card says instead. When a dialog opened from the text closes
-(**Add note…**, **Mark as voice sample…**, and the delete, mute and effects dialogs), by Esc, **Cancel** or **Save**, focus is back on the text
+(**Add note…**, **Mark as voice sample…**, and the delete, mute and effects dialogs), by Esc, **Cancel** or **Save** (**Cancel** and Esc ask first when a note or label is typed: **Keep editing** or **Discard**), focus is back on the text
 and the selection is as you left it. Playback says "Playing" when it starts and "Stopped" when it ends.
 
 The key hints at the foot of the page name what **Enter** does where the cursor is: **Open flag card** on a flagged word, **Keep take (T picks which)** on any other word, and **Keep take** once T has opened the line's takes. Enter on a word that is not flagged keeps the take the keys are on, or the line's active take if T has not been pressed.
@@ -208,7 +208,7 @@ is a hairline. A chapter recorded quietly draws as tall as one that was normalis
 click or plosive does not make the rest small. Each bar is two layers, as in REAPER: a faint bar for the peak (the highest and lowest sample in each 20 ms) and a solid core inside it for the RMS (the average loudness of that 20 ms), on the same scale. The core is always shorter than the peak, and it shows how loud a word is as against how sharp its loudest sample is.
 While the chapter plays, the bars already played are in the accent colour and the rest grey, and a swell travels with the playhead, like a
 stadium wave: the bars just ahead of it rise, the ones under it stand up to half again their own height and the ones behind settle back, so
-the shape of the audio stays the same under it. A long recording the host is still reading shows the grey reading row in place of its waveform, and the page asks again every 15 seconds until it is there. While the waveform is still being read, a low row of grey bars stands in its place with a
+the shape of the audio stays the same under it. A long recording the host is still reading shows the grey reading row in place of its waveform, and the page asks again every 15 seconds until it is there. The chapter you asked for last is read before the ones still being read for an earlier ask, and opening another project stops the reads of the one you left. While the waveform is still being read, a low row of grey bars stands in its place with a
 swell crossing it from left to right about every second and a half. With **Motion** set to reduce in Settings (or Windows asking for
 it), nothing moves.
 
@@ -253,6 +253,9 @@ both ranges; the cut or effect goes on the whole words. Making it exact needs a 
 ![Editing - a range drawn on the waveform with an edge inside a word, zoomed in: the two handles, the arrows at its ends, the partly covered word and the sub-word preview](../../images/ui/editing-range.webp)
 
 ## Deleting words and their audio
+
+The words of the chapter’s spoken title cannot be deleted, muted, given an effect or replaced here: those buttons are off
+for a selection that includes one. Leave them out of the selection, or change them in the DAW.
 
 **Delete words and audio** (Delete) asks first. The question names the words, where the cut starts and ends (moved to
 the nearest zero crossings), the track, and what happens to the gap: close it, so later audio on the track moves up, or
@@ -368,7 +371,7 @@ saves from the note, and **Esc** closes. So with the right character already cho
 
 ![Editing - Voice sample on four selected words: the character, the words with Play range, the label and note, and Save sample](../../images/ui/editing-voice-sample-dialog.webp)
 
-Under **Make primary** a short line says where the sample will be kept ("Kept in the project folder", "Kept in the DAW" or "Kept in the project folder and the DAW"), from **Voice sample storage** in the Recording & DAW section of [Settings](settings.md); the **?** beside it says what that means. If Settings cannot be read, the dialog says so and shows the project folder. With a region, saving adds a region named for the character and label to REAPER's project (one undo step in REAPER) and the sample plays whatever lies under it, so save the project in REAPER before expecting it to play; if REAPER cannot add it (it is recording, or not linked) nothing is saved and the dialog says so. If the sample cannot be saved after REAPER added the region, the region is deleted again; if REAPER will not delete it, a notice says the region stays.
+With a label or note typed, **Cancel**, Escape and the close button ask before they drop it (**Keep editing** or **Discard**). Under **Make primary** a short line says where the sample will be kept ("Kept in the project folder", "Kept in the DAW" or "Kept in the project folder and the DAW"), from **Voice sample storage** in the Recording & DAW section of [Settings](settings.md); the **?** beside it says what that means. If Settings cannot be read, the dialog says so and shows the project folder. With a region, saving adds a region named for the character and label to REAPER's project (one undo step in REAPER) and the sample plays whatever lies under it, so save the project in REAPER before expecting it to play; if REAPER cannot add it (it is recording, or not linked) nothing is saved and the dialog says so. If the sample cannot be saved after REAPER added the region, the region is deleted again; if REAPER will not delete it, a notice says the region stays.
 
 Saving copies the raw recording of those words, as it was before editing, with a short margin either side cut at a quiet point,
 into <!-- brand:identity.projectFolder -->narration-studio<!-- /brand -->/voice-samples in the project folder. Nothing leaves your computer, and the clip does not change if you

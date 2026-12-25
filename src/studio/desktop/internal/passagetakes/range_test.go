@@ -105,3 +105,15 @@ func TestCutRangeAllCutHoldsOnlyWhenEveryParagraphWordIsCut(t *testing.T) {
 		t.Fatal("a title word reads as cut")
 	}
 }
+
+// An edit over the title is refused; a backup's window over it is not.
+func TestOnlyAnEditRefusesTheChapterTitle(t *testing.T) {
+	view := rangeView()
+	view.Tokens[1].ParagraphID = nil
+	if _, refused := ResolveRange(view, "c-1", 0, 2); refused == nil || refused.Refused != rangeInTitleSentence {
+		t.Fatalf("an edit = %+v", refused)
+	}
+	if window, refused := ResolveWindow(view, "c-1", 0, 2); refused != nil || window.Request.Start != 11 || window.Request.End != 13 {
+		t.Fatalf("a backup = %+v, %+v", window, refused)
+	}
+}
