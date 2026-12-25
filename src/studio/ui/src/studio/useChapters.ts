@@ -47,7 +47,12 @@ export function useChapters(enabled = true, refreshKey = 0): { chapters: readonl
   const [refused, setRefused] = useState<{ generation: number; error: Error }>();
   useEffect(() => {
     if (!store || !enabled || held !== undefined || error !== undefined) return;
-    void store.ensure('chapters').catch((e: Error) => setRefused({ generation, error: e }));
+    // A superseded ask (the store was reset meanwhile) gives up late too, and must not replace the newer one's refusal.
+    let live = true;
+    void store.ensure('chapters').catch((e: Error) => live && setRefused({ generation, error: e }));
+    return () => {
+      live = false;
+    };
   }, [store, enabled, held, error, generation]);
   const gaveUp = held === undefined && refused?.generation === generation ? refused.error : undefined;
   useEffect(() => {

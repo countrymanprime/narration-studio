@@ -257,4 +257,15 @@ describe('useChapters when the store gives up on its read (#4219, #4189)', () =>
     await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
     expect(result.current.list.chapters).toBeDefined();
   });
+
+  it('still says so when the store is reset while the read is out', async () => {
+    vi.useFakeTimers();
+    const api = createMockApi();
+    api.manuscriptChapters = vi.fn(() => new Promise<never>(() => {}));
+    const { result } = renderHook(() => ({ list: useChapters(), store: useStoreHandle() }), { wrapper: withProvider(api) });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(3_000)));
+    act(() => result.current.store.reset());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(result.current.list.error?.message).toBe('The host did not answer.');
+  });
 });
