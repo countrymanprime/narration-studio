@@ -93,6 +93,7 @@ import { dialogChapterName } from '../../chapterTracks/useChapterLinkActions';
 import { handFocusToPage } from '../../primitives/focusReturn';
 import { MODE_SETTLED, useBoothPage } from './useBoothPage';
 import type { StoppedTake } from '../pickups/usePickupSession';
+import { saveColdMode } from './coldMode';
 import { loadLastPlace, type LastPlace } from './lastPlace';
 import { saveSharedChapter } from '../../../sharedChapter';
 import { openingChapter } from '../openingChapter';
@@ -179,6 +180,8 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
   const dawHoldsTake = useRef(false);
   // Set by the session once the app's take has started or run, and kept for this visit to the Booth: the narrator has acted here, so a late answer from the DAW (even after the take) does not choose their chapter.
   const takeBusy = useRef(false);
+  // A chapter change ended a cold read; the next chapter's session says so (#4210).
+  const coldReadEnded = useRef(false);
   useReleaseBoothMonitorOnLeave(
     (sentence) => sayDawArming(overlay, sentence),
     () => dawHoldsTake.current,
@@ -191,6 +194,11 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
   const pickupIds = useMemo(() => (pickupKey ? pickupKey.split(',') : []), [pickupKey]);
   // The line the session is on, kept here so it survives the chapter change a jump to another chapter's line makes.
   const [pickAt, setPickAt] = useState<string | null>(null);
+  // Coming to the Booth at a chapter or a line (Record in Booth, Open in Booth) is coming to record: the main button says Record again, so nobody
+  // reads a passage into a cold read by mistake. The nav item names no chapter and keeps the choice (`coldMode.ts`).
+  useState(() => {
+    if (asked !== null || pickupIds.length > 0) saveColdMode(projectFolder, false);
+  });
   // What the page shows; it follows the address unless a take runs, when the session asks first (`BoothSession`).
   const [shown, setShown] = useState(asked);
   // True from the first commit of a session: until then the page reads what the address says, so a chapter chosen at open (the kept one, the DAW's) is the first one
@@ -358,6 +366,7 @@ function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: str
         measurements={measurements}
         holdsTake={dawHoldsTake}
         takeBusy={takeBusy}
+        coldReadEnded={coldReadEnded}
       />
     </>
   );
@@ -368,6 +377,7 @@ type SessionProps = {
   holdsTake: { current: boolean };
   /** Set by the session: the app's take is starting or running, or the DAW records. */
   takeBusy: { current: boolean };
+  coldReadEnded: { current: boolean };
   source: BoothSource;
   from?: BoothStart;
   /** What the address asks for now, and how the page takes it on. */
@@ -416,6 +426,7 @@ function BoothSession({
   measurements,
   holdsTake,
   takeBusy,
+  coldReadEnded,
 }: SessionProps) {
   const overlay = useOverlay();
   const journal = useJournal();
@@ -479,6 +490,7 @@ function BoothSession({
     dropOwedTake: () => dropOwedTake.current(),
     dropVoiceWait: () => dropVoiceWait.current(),
     chapterOpening,
+    coldReadEnded,
     leavingBooth: () => typeof window !== 'undefined' && window.location.pathname !== homePath.current,
     undoKeys: undoGesture ? gestureKeys(undoGesture) : undefined,
     undoShortcut: undoGesture ? gestureAriaShortcut(undoGesture) : undefined,

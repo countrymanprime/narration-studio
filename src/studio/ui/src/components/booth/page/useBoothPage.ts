@@ -57,6 +57,7 @@ import { bodyParagraphIndex, estimatedSpans, positionAtOffset, positionInScript,
 import type { BoothStart } from './boothQuery';
 import { timerText } from '../frame/progressLine';
 import { useTakeClock } from './useTakeClock';
+import { loadColdMode, saveColdMode } from './coldMode';
 import { claimListening, joinListening, type ListeningClaim, ownsListening, releaseListening, unclaimListening } from '../listening/listeningClaims';
 import { useTextChoices } from './useTextChoices';
 import { useHeldToast, useWaitingNote } from '../useHeldToast';
@@ -76,12 +77,14 @@ import {
   rollLandedSentence,
   rollTimeoutSentence,
   TAKE_UNFOLLOWED,
+  COLD_READ_CHAPTER_CHANGED,
 } from '../toastSentences';
 
 const START: UnitPosition = { cur: 0, wcur: 0 };
 /** The offer stays long enough to Tab to its button, then goes: the narrator is reading on. */
 const CHECK_OFFER_MS = 10_000;
 const CHECK_OFFER_TOPIC = 'booth-check-offer';
+const COLD_ENDED_TOPIC = 'booth-cold-read-ended';
 /** Something open over the Booth that Escape closes first: a dialog, a menu or a popover. */
 const OPEN_OVER = '[role="dialog"],[role="alertdialog"],[role="menu"]';
 /** How long after the shell's question closed a page still mounted means the narrator stayed. */
@@ -104,6 +107,8 @@ export type BoothPageOptions = {
   chapterOpening?: () => boolean;
   /** The address is outside the Booth already (the page is going): a start is ignored, a stop never is. */
   leavingBooth?: () => boolean;
+  /** Kept by the page across chapters: set when a chapter change ends a cold read, for the next chapter's session to say. */
+  coldReadEnded?: { current: boolean };
   /** Whether the page is ready for a take: its listening has read the microphone settings and devices, the state in which a normal press works (`useListeningMic`). */
   listeningReady?: () => boolean;
   /** The narrator's Undo key, shown on "Take saved"'s Undo as Editing's delete shows it (`ToastAction.keys`, `shortcut`): screen-reader walkthrough of #4253. */
@@ -187,7 +192,7 @@ export const COLD_SETTLED = 'Choose Record or Cold read after this cold read.';
  * line, the keys (`useCommand`, none listened for here), the right-click menu, and every way out through `useBoothLeaveGuard`.
  */
 export function useBoothPage(options: BoothPageOptions) {
-  const { listeningReady, chapterOpening, leavingBooth } = options;
+  const { listeningReady, chapterOpening, leavingBooth, coldReadEnded: ended } = options;
   const { recordId, title, credits, paragraphs, session, daw, guard, overlay, from, navigate, exitTo, projectFolder = '' } = options;
   // Read when a take is saved, from the render that saved it.
   const undoHint = useRef<{ keys?: readonly string[]; shortcut?: string }>({});
@@ -430,10 +435,17 @@ export function useBoothPage(options: BoothPageOptions) {
   // The take is stopping because the reading reached the end of the chapter: its stop says the take is saved.
   const endOfChapter = useRef(false);
 
-  // Which job the main button does (record, or a cold read): chosen in the side menu, kept until the narrator picks the other.
-  const [coldMode, setColdMode] = useState(false);
-  // Another project is another book: the choice does not follow it, so a lone Space records there.
-  useEffect(() => setColdMode(false), [projectFolder]);
+  // Which job the main button does (record, or a cold read): chosen in the side menu, kept until the narrator picks the other (`coldMode.ts`).
+  const [coldMode, setColdModeState] = useState(() => loadColdMode(projectFolder));
+  const setColdMode = useCallback(
+    (cold: boolean) => {
+      saveColdMode(projectFolder, cold);
+      setColdModeState(cold);
+    },
+    [projectFolder],
+  );
+  // Another project is another book, with a choice of its own.
+  useEffect(() => setColdModeState(loadColdMode(projectFolder)), [projectFolder]);
   const checkGate = useCheckRecordingsGate();
   // The offer was made while the DAW could check; once it cannot, the offer goes, as the other pages' buttons go off at once.
   useEffect(() => {
@@ -1598,13 +1610,21 @@ export function useBoothPage(options: BoothPageOptions) {
   }, [coldRead, noteStop]);
   useEffect(
     () => () => {
-      if (!latest.current.coldRead) return;
+      const cold = latest.current.coldRead;
+      // Another chapter ends a cold read, running or still starting: the next chapter's session says so. Leaving the Booth says nothing (#4210).
+      if (ended && (cold || coldReadStarting.current)) ended.current = true;
+      if (!cold) return;
       latest.current.session.stop();
       // The page remounts for the next chapter, so the effect above is not there to see this end: it is a stop too (#3633).
       noteStop();
     },
-    [recordId, noteStop],
+    [recordId, noteStop, ended],
   );
+  useEffect(() => {
+    if (!ended?.current) return;
+    ended.current = false;
+    overlay.toast(COLD_READ_CHAPTER_CHANGED, { topic: COLD_ENDED_TOPIC });
+  }, [ended, overlay]);
 
   // F11: the window's fullscreen; a window the Booth made fullscreen goes back when the Booth is left.
   useFullscreenKey();
@@ -1699,7 +1719,7 @@ export function useBoothPage(options: BoothPageOptions) {
     if (!now.coldRead && echoesStop()) return;
     if (!now.coldRead && !now.recording) setColdMode(true);
     await toggleColdRead();
-  }, [toggleColdRead, echoesStop, modeSettled]);
+  }, [toggleColdRead, echoesStop, modeSettled, setColdMode]);
   // The main button's press, and Space's: a take, or, while the mode is Cold read, a cold read (a take that already runs is always stopped).
   const pressMain = useCallback(
     async (byEnter?: unknown) => {
@@ -1754,7 +1774,7 @@ export function useBoothPage(options: BoothPageOptions) {
     setColdMode(cold);
     if (cold) await toggleColdRead();
     else await toggleTake();
-  }, [toggleColdRead, toggleTake, echoesStop, startRefused, modeSettled, notify]);
+  }, [toggleColdRead, toggleTake, echoesStop, startRefused, modeSettled, notify, setColdMode]);
   // The take keys (`takeKeys.ts`): the router asks before the focused control has acted on the key, and the take runs after the open popup has closed. The main button's own press does not go through here.
   // A popup the take key closes hands the page its focus (`claimFocusForPage(true)`), not its trigger: the trigger would show its focus ring and tooltip over the text for the whole take.
   const closingPopup = useCallback(() => claimFocusForPage(true), []);
