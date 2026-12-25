@@ -65,6 +65,8 @@ export type UnsavedDraft = DraftLabel & {
   save?: () => Promise<boolean>;
   /** The leave question is about to be put: an editor drawn above dialogs (a popover) closes itself here, keeping what it holds. */
   onAsk?: () => void;
+  /** The question has closed and this draft is still held: an editor that closed for it, and could not save, shows itself again here. */
+  onStay?: () => void;
   /** Drops the draft. The page is about to go, so this only has to settle what must not outlive it. */
   discard: () => void;
 };
@@ -84,6 +86,8 @@ type Registry = {
   save: () => Promise<SaveResult>;
   /** The shell is about to put the leave question: every held draft's `onAsk` runs. */
   asked: () => void;
+  /** The question has closed: every draft still held gets `onStay`. */
+  stayed: () => void;
   /** Drops every held draft; one that throws is named in `failed` and the rest are still dropped. */
   discard: () => DiscardResult;
   /** The shell sets these: `ask` runs `run` now, or after the question when something is held; `go` is the shell's guarded move. */
@@ -214,6 +218,9 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
   const asked = useCallback(() => {
     for (const draft of dirtyNow()) draft.onAsk?.();
   }, [dirtyNow]);
+  const stayed = useCallback(() => {
+    for (const draft of dirtyNow()) draft.onStay?.();
+  }, [dirtyNow]);
   const discard = useCallback((): DiscardResult => {
     discards.current += 1;
     const failed: HeldDraft[] = [];
@@ -236,8 +243,8 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
     return true;
   }, []);
   const value = useMemo(
-    () => ({ heldNow, join, leave, save, asked, discard, setShell, ask, go, version }),
-    [version, heldNow, join, leave, save, asked, discard, setShell, ask, go],
+    () => ({ heldNow, join, leave, save, asked, stayed, discard, setShell, ask, go, version }),
+    [version, heldNow, join, leave, save, asked, stayed, discard, setShell, ask, go],
   );
   return <DraftsContext.Provider value={value}>{children}</DraftsContext.Provider>;
 }
@@ -263,6 +270,7 @@ export function useUnsavedDraft(id: string, draft: UnsavedDraft): void {
       ...latest.current,
       save: latest.current.save ? () => latest.current.save?.() ?? Promise.resolve(false) : undefined,
       onAsk: () => latest.current.onAsk?.(),
+      onStay: () => latest.current.onStay?.(),
       discard: () => latest.current.discard(),
     }));
     // `many` is a function the editor makes anew on every render: it is read through `latest`, and is not a reason to join again.
@@ -274,7 +282,7 @@ export function useUnsavedDraft(id: string, draft: UnsavedDraft): void {
 }
 
 /** For the app shell: what is held now, the one Save and the one Discard that reach every holder, and the hooks it plugs its guarded moves into. */
-export function useUnsavedDrafts(): Pick<Registry, 'heldNow' | 'save' | 'asked' | 'discard' | 'setShell'> {
+export function useUnsavedDrafts(): Pick<Registry, 'heldNow' | 'save' | 'asked' | 'stayed' | 'discard' | 'setShell'> {
   const registry = useContext(DraftsContext);
   return useMemo(
     () =>
@@ -282,6 +290,7 @@ export function useUnsavedDrafts(): Pick<Registry, 'heldNow' | 'save' | 'asked' 
         heldNow: () => [],
         save: async () => ({ saved: true, failed: [], kept: [], late: [] }),
         asked: () => {},
+        stayed: () => {},
         discard: () => ({ failed: [] }),
         setShell: () => {},
       },

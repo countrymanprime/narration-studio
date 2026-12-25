@@ -23,6 +23,7 @@ export function useAddPickup({
   onDone,
   open,
   onAsk,
+  onRefused,
 }: {
   chapterId: string;
   /** The chapters a line can go to: a line held for one that has left the manuscript goes to the chapter in view. */
@@ -30,10 +31,12 @@ export function useAddPickup({
   /** Adds the line; rejects with the host's words when it refuses. */
   onAdd: (chapterId: string, time: number, line: string) => Promise<unknown>;
   onDone: () => void;
-  /** Whether the form is on screen: a send from the leave question can find it closed, and says why in a toast. */
+  /** Whether the form is on screen. */
   open: boolean;
   /** The leave question is about to be put: the form closes, since a popover sits above it. */
   onAsk: () => void;
+  /** Shows the form again, once the leave question has closed on a send that did not go through. */
+  onRefused: () => void;
 }) {
   const overlay = useOverlay();
   const [typed, setTyped] = useState<Typed>(NOTHING);
@@ -41,9 +44,11 @@ export function useAddPickup({
   /* What is wrong, said once: under the field it is about, which the popover holds (rule 7: one surface, never the toast as well), marks it invalid and describes it;
      typing in the field clears it. */
   const [problem, setProblem] = useState<Problem | null>(null);
+  /* A send that failed with the form closed: it came from the leave question, and the form is shown once that has closed. */
+  const refused = useRef(false);
   const refuse = (field: Problem['field'], text: string) => {
     setProblem({ field, text });
-    if (!open) overlay.toast(text, { tone: 'error' });
+    refused.current = !open;
     return false;
   };
   const latest = useRef(typed);
@@ -82,6 +87,7 @@ export function useAddPickup({
       return true;
     } catch (error) {
       overlay.toast(reasonSentence(error), { tone: 'error' });
+      refused.current = !open;
       return false;
     } finally {
       setBusy(false);
@@ -94,6 +100,11 @@ export function useAddPickup({
     dirty: typed.time !== '' || typed.line.trim() !== '',
     save: submit,
     onAsk,
+    onStay: () => {
+      if (!refused.current) return;
+      refused.current = false;
+      onRefused();
+    },
     discard: () => {
       setTyped(NOTHING);
       setProblem(null);

@@ -267,6 +267,7 @@ export function PickupsTable({
     onDone: () => closeAdd(),
     open: adding,
     onAsk: () => closeAdd(),
+    onRefused: () => setAdding(true),
   });
   const closeAdd = () => {
     setAdding(false);

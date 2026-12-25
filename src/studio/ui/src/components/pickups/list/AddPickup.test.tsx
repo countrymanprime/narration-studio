@@ -19,7 +19,7 @@ const CHAPTERS = [
 
 /** The form with its draft held beside it, as the table holds it. */
 function Form({ onAdd, onDone, everyChapter }: { onAdd: Parameters<typeof useAddPickup>[0]['onAdd']; onDone: () => void; everyChapter?: boolean }) {
-  const form = useAddPickup({ chapterId: 'c1', chapters: CHAPTERS, onAdd, onDone, open: true, onAsk: () => {} });
+  const form = useAddPickup({ chapterId: 'c1', chapters: CHAPTERS, onAdd, onDone, open: true, onAsk: () => {}, onRefused: () => {} });
   return <AddPickup form={form} chapterId="c1" chapterName="Chapter 1" chapters={CHAPTERS} everyChapter={everyChapter} onClose={onDone} />;
 }
 
@@ -264,7 +264,7 @@ describe('add-pickup-typed-text-is-held (#3464)', () => {
       setOpen(false);
       form.closed();
     };
-    const form = useAddPickup({ chapterId: view, chapters: CHAPTERS, onAdd, onDone: close, open, onAsk: () => close() });
+    const form = useAddPickup({ chapterId: view, chapters: CHAPTERS, onAdd, onDone: close, open, onAsk: () => close(), onRefused: () => setOpen(true) });
     const drafts = useUnsavedDrafts();
     registry = drafts;
     const [said, setSaid] = useState('');
@@ -286,6 +286,7 @@ describe('add-pickup-typed-text-is-held (#3464)', () => {
         <button onClick={() => void drafts.save().then((result) => setSaid(result.saved ? 'saved' : 'not saved'))}>Save all</button>
         <button onClick={() => drafts.discard()}>Discard all</button>
         <button onClick={() => drafts.asked()}>Ask</button>
+        <button onClick={() => drafts.stayed()}>Stay</button>
         <output data-testid="said">{said}</output>
         {open ? <AddPickup form={form} chapterId={view} chapterName={view} chapters={CHAPTERS} onClose={close} /> : null}
       </>
@@ -366,13 +367,13 @@ describe('add-pickup-typed-text-is-held (#3464)', () => {
     expect(said()).toBe('nothing');
   });
 
-  it('a Save from the leave question that cannot go through says why, and the form keeps it', async () => {
+  it('a Save from the leave question that cannot go through shows the form again with the reason', async () => {
     const { user, press } = hosted();
     await user.type(lineBox(), 'A line');
     await press('Close');
     await press('Save all');
+    await press('Stay');
     expect(await screen.findByText('Type the time like 00:05:12.')).toBeTruthy();
-    await press('Open');
     expect(lineBox().value).toBe('A line');
   });
 

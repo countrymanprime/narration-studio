@@ -1215,9 +1215,10 @@ function AppRoutes() {
   // A navigation drawer that was open closes a moment later and hands the focus back to its opener, outside the question, so the focus is put back inside it a
   // few times over the first moments, on Keep editing when that is the way to stay and on Cancel otherwise (#3404, and #3446 B2 for every variant).
   const questionOpen = pendingMove !== undefined;
-  // An editor drawn above dialogs gets out of the question's way, keeping what it holds (#3464).
+  // An editor drawn above dialogs gets out of the question's way, keeping what it holds, and may come back once it has closed (#3464).
   useEffect(() => {
     if (questionOpen) drafts.asked();
+    else drafts.stayed();
   }, [questionOpen, drafts]);
   // What was held went away while the question was open (an editor closed itself): there is nothing left to ask about or to lose, so the move goes on.
   const nothingLeftToAsk = pendingMove !== undefined && !resolving && !settingsHeld && drafts.heldNow().length === 0;

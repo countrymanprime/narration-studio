@@ -65,6 +65,13 @@ export const pickupsStates: StateEntry[] = [
   },
   {
     page: 'pickups',
+    state: 'add-popover-refused',
+    description:
+      'Pickups after Save & continue on a line with no time: still on Pickups, the form shown again with "Type the time like 00:05:12." under the time box',
+    ...REFLOW,
+  },
+  {
+    page: 'pickups',
     state: 'markers-partial-toast',
     description:
       'Pickups after Add 3 as markers (the button counts only the lines with a place) with one line added by hand (it has no place in the recording): the toast says "Pickup markers for 3 of 4 lines are in REAPER. 1 line has no place in the recording yet and was left out."',

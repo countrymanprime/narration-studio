@@ -75,6 +75,15 @@ export const pickupsDrivers: Record<string, Driver> = {
     await clickNav(page, 'Script');
     await page.getByRole('alertdialog').waitFor();
   },
+  // Save & continue on a line that cannot be added: the form comes back once the question has closed.
+  'add-popover-refused': async (page) => {
+    await openPickups(page);
+    await list(page).getByRole('button', { name: 'Add a pickup by hand' }).click();
+    await page.getByRole('textbox', { name: 'Line to re-record' }).fill('She looked up and saw the cat');
+    await clickNav(page, 'Script');
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Save & continue' }).click();
+    await page.getByText('Type the time like 00:05:12.').waitFor();
+  },
   // A line added by hand has no place in the recording yet, so it gets no marker: the toast counts the placed lines against the session.
   'markers-partial-toast': async (page) => {
     await openPickups(page);
