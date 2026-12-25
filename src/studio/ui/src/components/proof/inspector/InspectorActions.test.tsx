@@ -148,8 +148,7 @@ describe('open-in-script-and-booth-are-links-not-moves', () => {
       ['Show in REAPER', 'This note has no time in its audio to go to.'],
       ['Add marker in REAPER', 'This note has no time in its audio to put a marker at.'],
     ]) {
-      expect(button(name!).getAttribute('aria-describedby')).toBeTruthy();
-      expect(document.getElementById(button(name!).getAttribute('aria-describedby')!.split(' ')[0]!)?.textContent).toBe(sentence);
+      expect(button(name!).getAttribute('aria-description')).toBe(sentence);
     }
     await userEvent.click(button('Show in REAPER'));
     expect(t.goTo).not.toHaveBeenCalled();

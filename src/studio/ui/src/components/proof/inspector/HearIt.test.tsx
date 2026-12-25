@@ -480,7 +480,7 @@ describe('hear-it-plays-the-note-with-3-s-either-side', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
     const retry = toasted()[1]!.action!.onAction;
     unmount();
-    expect(dismiss).toHaveBeenCalledWith('proof-hear-it-retry');
+    expect(dismiss).toHaveBeenCalledWith('proof-note-action');
     retry();
     expect(api.findingsLoop).toHaveBeenCalledTimes(1);
   });

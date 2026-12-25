@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { proofDrivers } from './drivers/proof';
 import { settlePage } from './helpers/settle';
+import { statuses } from './helpers/toastQuery';
 
 // The Proof Inspector's layout, which the state captures show but do not measure (alignment audit R4TB-5, XPF-5, XPF-6, XPF-14, R3PF-9,
 // R3PF-14).
@@ -60,4 +61,40 @@ test('Proof / evidence that changed only in timing does not show two identical q
   const was = banner.locator('[data-was]');
   if ((await was.count()) > 0) expect(await was.innerText()).not.toBe(await banner.locator('[data-now]').innerText());
   await expect(banner, 'the banner says why the decision buttons are off').toContainText('wait until you take the new evidence');
+});
+
+// #4108: Hear it is pressed on every note, so it stands in one place, in view, whatever the note holds (one quoted line or several, takes at its
+// spot, a decision made), over all chapters and on one chapter.
+test('Proof / Hear it stands in one place for every note, in both views, without scrolling', async ({ page }) => {
+  const size = { width: 1440, height: 900 };
+  const tops = new Set<number>();
+  for (const state of ['default', 'takes-lanes']) {
+    await drive(page, size, state);
+    const panel = inspector(page);
+    const next = panel.getByRole('button', { name: 'Next note' });
+    const previous = panel.getByRole('button', { name: 'Previous note' });
+    while (await previous.isEnabled()) await previous.click();
+    for (;;) {
+      // The place in the Inspector: over one chapter, stepping scrolls the page to the note's row, and the Inspector goes with it.
+      const box = (await panel.getByRole('button', { name: /^Hear it/ }).boundingBox())!;
+      const top = (await panel.boundingBox())!.y;
+      expect(box.y, 'in view').toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height, 'in view').toBeLessThanOrEqual(size.height);
+      tops.add(Math.round(box.y - top));
+      if (!(await next.isEnabled())) break;
+      await next.click();
+    }
+  }
+  expect([...tops], 'one place').toHaveLength(1);
+});
+
+test('Proof / what a press in the icon row says does not move the quotes', async ({ page }) => {
+  await drive(page, { width: 1440, height: 900 }, 'default');
+  const script = inspector(page).locator('[data-quote="script"]');
+  const before = (await script.boundingBox())!.y;
+  await inspector(page).getByRole('button', { name: 'Show in REAPER' }).click();
+  await statuses(page)
+    .getByText(/^Moved to/)
+    .waitFor();
+  expect((await script.boundingBox())!.y).toBe(before);
 });

@@ -184,6 +184,12 @@ The Inspector shows:
 - its time and its type. The type is a list: if the check named the wrong kind of problem, choose the right one, and your
   choice is kept with the note;
 - the arrows to step to the previous or next note on the list (a chip, the search or the In view filter can hide notes; the keys skip them);
+- **Hear it** (Space), which plays the note with 3 s either side (see [Hearing a note](#hearing-a-note)), **Show in** and
+  **Add marker in** your DAW, each followed by your DAW's name (see [Going to a note in the DAW](#going-to-a-note-in-the-daw)), on a
+  misread of one word for one word the equals button (see [The same word, said your way](#the-same-word-said-your-way)), **Open this
+  chapter in Script** and **Open this chapter in Booth**, and **Reopen** once the note is decided. The row stands right under the
+  time and type, so **Hear it** is in the same place for every note; what a press did is said in a message that floats over
+  the page;
 - what the script says and what was heard, on a shaded background (they are quotes, not boxes to type in), with the
   difference marked: a word the reading lacks struck through on red, a word heard instead on green;
 - **In the script**: the note's paragraph with its words marked, and the paragraphs before and after it, shorter and greyed,
@@ -194,10 +200,6 @@ The Inspector shows:
   the DAW), its length and whether it is active or kept; the kept take's card is tinted green. **Manage takes in Editing** opens the chapter on
   [Editing](editing.md) with the note's words selected and the takes of its line open, where takes are chosen;
 - **Trim the gap to 1.2 s**, on a gap note not decided yet (see [Trimming a gap](#trimming-a-gap));
-- **Hear it** (Space), which plays the note with 3 s either side (see [Hearing a note](#hearing-a-note)), **Show in** and
-  **Add marker in** your DAW, each followed by your DAW's name (see [Going to a note in the DAW](#going-to-a-note-in-the-daw)), on a
-  misread of one word for one word the equals button (see [The same word, said your way](#the-same-word-said-your-way)), **Open this
-  chapter in Script** and **Open this chapter in Booth**, and **Reopen** once the note is decided;
 - the decisions, **Needs pickup**, **Fix in edit**, **Fine as read** and **Defer** (keys P, E, W and D) as four equal buttons in two
   columns, each with its key, the decision taken outlined; an optional note with the decision (a box with a placeholder,
   up to 2,000 characters), and the check's confidence, or why it has none. All four work on any note. Whether a note
@@ -262,7 +264,7 @@ off, with the reason, when the DAW cannot cut a range or the gap is already 1.2 
 **Hear it** plays the note with 3 s of the recording before and after it, so you can judge by ear whether it needs a pickup
 or is fine as read. With a DAW that can loop a note (REAPER, Audacity), it loops there, through your DAW's own output, until
 you press the button again (it reads **Stop hearing it** while it plays) or select another note. When the DAW is not
-connected, cannot place the note or refuses, the app plays the note's recording itself, once. The message under the row says
+connected, cannot place the note or refuses, the app plays the note's recording itself, once. A message says
 where it is playing. When the app plays it in the DAW's place, a message says why; when nothing can play, the message offers **Retry**. While the DAW is recording nothing plays, and that message says so; a note with no time in its
 recording cannot be heard, and the button says why.
 
@@ -270,11 +272,11 @@ recording cannot be heard, and the button says why.
 
 ## Going to a note in the DAW
 
-**Show in** your DAW selects the note's item there and puts the edit cursor on its spot; the Inspector says where it
+**Show in** your DAW selects the note's item there and puts the edit cursor on its spot; a message says where it
 went. **Add marker in** your DAW puts one marker on the note's spot, whatever you decided about the note. The marker is
 named like the ones a chapter's [comparison
 export](#comparing-the-recording-with-the-script) adds, so Export markers does not add it a second time, and if the spot
-already has one nothing is added: the Inspector says "A marker is already at 00:03:41.000." It is the one button the Editing flag card and the Pickups panel use too, so its label and its reason when it is off are the same on all three; in the right-click menu the entry is off for the reason the button is. Apart from **Trim the gap**, it is the only control here that changes your project, and one Undo in
+already has one nothing is added: a message says "A marker is already at 00:03:41.000." It is the one button the Editing flag card and the Pickups panel use too, so its label and its reason when it is off are the same on all three; in the right-click menu the entry is off for the reason the button is. Apart from **Trim the gap**, it is the only control here that changes your project, and one Undo in
 the DAW removes it.
 
 With Audacity there are no items: **Show in Audacity** selects the compared track and puts the cursor at the note's time.
@@ -285,10 +287,10 @@ On a note whose type is **mouth** (a click), **plosive** or **breath**, **Repair
 
 ![Proof - a click note: Repair in REAPER in the Inspector's row, its menu open on Cleanup tools](../../images/ui/proof-repair-in-reaper.webp)
 
-Each follows what your DAW offers: when it does not offer one, or is not answering, the control is off and the reason is
-under the row. A note found by an older check that did not record its item cannot be placed; run the check again. A note
+Each follows what your DAW offers: when it does not offer one, or is not answering, the control is off and its hint says
+why. A note found by an older check that did not record its item cannot be placed; run the check again. A note
 with no time in its recording has no spot to show, so **Show in** is off too. When
-the DAW refuses (the note's item was deleted or trimmed, or the DAW is recording), nothing changes and the Inspector says
+the DAW refuses (the note's item was deleted or trimmed, or the DAW is recording), nothing changes and an error message says
 why.
 
 ## Keys

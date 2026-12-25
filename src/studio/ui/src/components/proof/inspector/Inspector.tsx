@@ -148,18 +148,19 @@ export function Inspector({
 
   // A line said twice is a second take, fixed on Editing (issue #2251 item 30): the chapter to open it in.
   const saidTwice = onOpenEditing && repeatOf(shown) ? shown.manuscript?.chapter_id : undefined;
+  const heading = shown.time_range ? noteTime(shown.time_range.start) : repeatOf(shown) ? 'Said twice' : categoryLabel(shown.category);
 
   return (
     <aside
       aria-label="Note"
       className={`flex flex-col gap-3 ${pinned ? '[&>:not([data-decision-band])_:is(button,a,input,select,textarea)]:scroll-mb-40' : ''}`}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="font-['IBM_Plex_Mono',ui-monospace,monospace] text-base font-semibold">
-          {shown.time_range ? noteTime(shown.time_range.start) : repeatOf(shown) ? 'Said twice' : categoryLabel(shown.category)}
+      {/* One line, whatever the note is called: a wrapped head would move Hear it under it (#4108). */}
+      <div className="flex items-center gap-2">
+        <h2 className="min-w-0 truncate font-['IBM_Plex_Mono',ui-monospace,monospace] text-base font-semibold" title={heading}>
+          {heading}
         </h2>
         {typeControl ?? <span className="text-sm text-[var(--text-muted)]">{shownFindingNoteType(shown)}</span>}
-        <span className="flex-1" />
         <NoteSteps canPrev={evidence.canPrev && !evidence.change} canNext={evidence.canNext && !evidence.change} onStep={step} />
       </div>
       {evidence.change && <EvidenceChangedBanner change={evidence.change} onUseNewEvidence={evidence.useNewEvidence} />}
