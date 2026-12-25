@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OverlayProvider } from '../../overlay/OverlayProvider';
 import { createOverlayService, type OverlayService } from '../../overlay/overlayService';
 import { createJournal, JOURNAL_LIMIT, type Journal } from '../../studio/journal/createJournal';
 import { openHistoryPanel } from './HistoryPanel';
+import { ECHO_WINDOW_MS } from '../primitives/echoGuard';
 
 let service: OverlayService;
 let journal: Journal;
@@ -204,9 +205,41 @@ describe('HistoryPanel, removing the rows an unconfirmed undo leaves (#4417)', (
     expect(service.getSnapshot().toasts.map((t) => t.text)).not.toContain('Look first.');
     const next = within(dialog).getByRole('button', { name: 'Remove from history' });
     await waitFor(() => expect(document.activeElement).toBe(next));
+    // A press that follows at once is the echo of the first; a fresh one a moment later is the narrator's own.
+    await new Promise((resolve) => setTimeout(resolve, ECHO_WINDOW_MS + 50));
     await userEvent.click(next);
     await waitFor(() => expect(within(dialog).queryByText('Older cut')).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, ECHO_WINDOW_MS + 50));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(within(dialog).queryByText('Added a bookmark')).toBeNull());
+  });
+});
+
+describe('HistoryPanel, the press after a removal (#4417)', () => {
+  const lost = async () => ({ ok: false as const, refusal: { code: 'daw-unconfirmed', reason: 'Look first.' } });
+  const opened = async () => {
+    const undone = vi.fn(async () => ({ ok: true as const, value: 1 }));
+    await journal.act({ label: 'Added a bookmark', touches: ['bookmarks/1'], run: async () => ({ ok: true, value: 1 }), undo: undone });
+    const made = await journal.act({ label: 'Cut words', touches: ['a'], daw: true, run: async () => ({ ok: true, value: 1 }), undo: lost });
+    if (!made.ok) throw new Error('act refused');
+    await journal.undo(made.value.id);
+    const { dialog } = await mount();
+    return { dialog, undone, remove: await within(dialog).findByRole('button', { name: 'Remove from history' }) };
+  };
+
+  it('a double press removes the row and does not undo the next one', async () => {
+    const { dialog, undone, remove } = await opened();
+    await userEvent.dblClick(remove);
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(within(dialog).queryByText('Cut words')).toBeNull());
+    expect(undone).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, ECHO_WINDOW_MS + 50));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(undone).toHaveBeenCalledOnce());
+  });
+
+  it('a held key repeats nothing', async () => {
+    const { remove } = await opened();
+    expect(fireEvent.keyDown(remove, { key: 'Enter', repeat: true })).toBe(false);
   });
 });

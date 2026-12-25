@@ -3,7 +3,9 @@ import { JOURNAL_LIMIT, type Journal } from '../../studio/journal/createJournal'
 import { useOverlay } from '../../overlay/OverlayProvider';
 import { UNDO_REFUSED_TOPIC, type OverlayService } from '../../overlay/overlayService';
 import { Button } from '../primitives/Button';
+import { ECHO_WINDOW_MS, pressAgeMs } from '../primitives/echoGuard';
 import { KeyChord } from '../primitives/KeyCap';
+import { ignoreKeyRepeat } from '../primitives/keyRepeat';
 import { StatusBadge } from '../primitives/StatusBadge';
 import { useJournalEntries, type JournalRow } from './useJournalEntries';
 
@@ -29,7 +31,13 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
   const rows = useJournalEntries(journal);
   const listId = useId();
 
+  // When the last row was removed. The next row then slides under the pointer and takes the focus, so the second half of a double press
+  // would act on a change nobody aimed at: for a moment the rows' buttons take no press.
+  const removedWhen = useRef(-Infinity);
+  const isEcho = () => Date.now() - pressAgeMs() - removedWhen.current < ECHO_WINDOW_MS;
+
   const undo = async (row: JournalRow) => {
+    if (isEcho()) return;
     const result = await journal.undo(row.id);
     if (result.ok) overlay.sayUndone(row.label, row.id);
     else overlay.sayUndoRefused(result.refusal.reason);
@@ -46,6 +54,8 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
   }, [rows]);
 
   const forget = (row: JournalRow) => {
+    if (isEcho()) return;
+    removedWhen.current = Date.now() - pressAgeMs();
     removedAt.current = rows?.findIndex((r) => r.id === row.id) ?? null;
     journal.forget(row.id);
     // Its "did not confirm" message is about a row that is gone.
@@ -74,7 +84,14 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
                   <StatusBadge tone={row.daw ? 'success' : 'neutral'} label={row.daw ? dawName : 'App'} />
                   <span className="ml-auto">
                     {row.removable ? (
-                      <Button variant="secondary" size="sm" aria-label="Remove from history" aria-describedby={sentenceId} onClick={() => forget(row)}>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        aria-label="Remove from history"
+                        aria-describedby={sentenceId}
+                        onClick={() => forget(row)}
+                        onKeyDown={ignoreKeyRepeat}
+                      >
                         Remove
                       </Button>
                     ) : (
@@ -85,6 +102,7 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
                         pending={row.running}
                         aria-describedby={row.refusal !== null ? sentenceId : undefined}
                         onClick={() => void undo(row)}
+                        onKeyDown={ignoreKeyRepeat}
                       >
                         Undo
                       </Button>
