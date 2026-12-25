@@ -848,3 +848,32 @@ Ranked by the wait a narrator meets, longest first. Background work with no meas
 | 9 | `WorkspaceAlignment` | 52 ms warm at 40 h, 118 at 300 chapters; slower than on 2026-11-20 | Bisect the change |
 
 Not measured in this run: Windows and WebView2, a real REAPER, a real recogniser's results or real audio, a cold operating-system file cache, the mock page bench (`page-bench.mjs`), and the retention passes.
+
+### After: the other chapters' waveforms are read only while the host is idle (#4350)
+
+2026-12-24, same container and seeded books. Every chapter is still read, nearest first, as the owner chose in #3773. A background read now starts only when the page has had no host call out for 100 ms (`whenHostIdle`).
+
+40 chapters of 20-minute recordings (`--chapters 40 --audio 20`), nothing decoded yet: Editing is opened and **Next chapter** pressed five times while the background read runs. Waits of every host call but `WorkspacePeaks`, about 490 a run, one figure for each of two runs:
+
+| Build | Summed wait, s | p90, ms | Peaks reads | Last peaks answer, s |
+| - | - | - | - | - |
+| Before: every chapter, 150 ms apart | 207, 234 | 935, 1048 | 42 | 26, 31 |
+| Only the neighbouring chapters (tried, not kept) | 173, 195 | 709, 807 | 8 | 26, 26 |
+| After: every chapter, while idle | 154, 149 | 622, 617 | 42 | 31, 30 |
+
+`page_times.py`, first visit to Editing, before → after:
+
+| | 1 h | 17 h | 40 h | 300 chapters |
+| - | - | - | - | - |
+| `WorkspacePeaks` calls | 6 → 6 | 47 → 47 | 106 → 106 | 303 → 303 |
+| Their summed wait, s | 1.0 → 0.8 | 4.1 → 2.8 | 10.1 → 7.2 | 49.6 → 45.8 |
+| Every call's summed wait, s | 12.9 → 15.2 | 35.4 → 31.0 | 63.9 → 60.2 | 55.9 → 52.2 |
+| Last answer after the press, s | 10.2 → 10.1 | 11.1 → 15.3 | 25.9 → 35.5 | 95.6 → 122.7 |
+
+So the whole book takes longer to read. In the 40-chapter load above, the narrator's other reads waited no longer. In the `page_times.py` visits, the calls other than peaks (every call less peaks) went from 11.9 to 14.4 s at 1 hour, 31.3 to 28.2 s at 17 hours, 53.8 to 53.0 s at 40 hours and 6.3 to 6.4 s at 300 chapters; these are single visits, so the 1 hour rise was not told apart from noise. On these `--size` books the page refuses most `WorkspacePeaks` answers and reads them again on a later visit ([#4364](https://github.com/countrymanprime/narration-studio/issues/4364)).
+
+With the 20-chapter book read through, a step or a jump to any chapter needs no read, as before.
+
+Limits: a decode already started is not interrupted, so a call made just after one started still shares the processor with it; a call out for more than 20 s no longer holds the background back; only the page's own calls are counted, not work the host does by itself; on a slow DAW link the background read waits longer. The other half of ranking row 8, a peaks read whose cost does not grow with the book, is still open (#3767).
+
+Not measured: Windows, a real REAPER, real speech audio.
