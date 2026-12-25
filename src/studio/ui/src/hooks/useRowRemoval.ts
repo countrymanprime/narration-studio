@@ -17,6 +17,8 @@ export function useRowRemoval<T extends HTMLElement = HTMLDivElement>(
   group = 'true',
   /** How the target takes focus: a page whose letters save a decision passes `focusHoldingKeys`. */
   take: (target: HTMLElement) => void = (target) => target.focus(),
+  /** Where focus goes when the last row went and the list has no Add: asked with the list. */
+  fallback?: (list: HTMLElement) => HTMLElement | null,
 ) {
   // JSX writes a bare `data-row-remove` as "true".
   const buttons = `[data-row-remove="${group}"]`;
@@ -42,7 +44,8 @@ export function useRowRemoval<T extends HTMLElement = HTMLDivElement>(
     const target =
       rows[press.index] ??
       rows[press.index - 1] ??
-      (add?.matches('button, input, textarea') ? add : add?.querySelector<HTMLElement>('button, input, textarea'));
+      (add?.matches('button, input, textarea') ? add : add?.querySelector<HTMLElement>('button, input, textarea')) ??
+      fallback?.(list);
     // A row's button that is off while the removal is saved cannot take focus yet: keep the press for the draw that switches it on.
     if (target?.matches(':disabled')) return;
     pressed.current = null;
