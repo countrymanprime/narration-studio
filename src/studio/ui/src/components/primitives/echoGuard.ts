@@ -109,8 +109,11 @@ export function pressIsClickThrough(over?: Node): boolean {
  * `pressIsClickThrough(over)` for the mouse going down, which comes before the click is noted: the second (or a later) press of a double click that began
  * outside `over`. For what acts on the press itself, before any click: selecting a word, a menu that opens on it (#4276).
  */
-export const mouseDownIsClickThrough = (event: { detail: number }, over: Node): boolean =>
-  isSecondClick(event) && !!sequence && !sequence.path.includes(over) && Date.now() - pressAgeMs() - sequence.at < DOUBLE_CLICK_MAX_MS;
+export const mouseDownIsClickThrough = (event: { detail: number; timeStamp: number }, over: Node): boolean => {
+  // The mousedown's own age: nothing has noted this press yet, and a busy page may handle it long after it was made (#3633).
+  const age = Math.max(0, performance.now() - event.timeStamp);
+  return isSecondClick(event) && !!sequence && !sequence.path.includes(over) && Date.now() - age - sequence.at < DOUBLE_CLICK_MAX_MS;
+};
 
 /**
  * For a button that takes the place of the one just pressed (Download becomes Cancel, Export becomes Done). A double click lands its second
