@@ -58,6 +58,24 @@ const DOUBLE_CLICK_MAX_MS = 1000;
 const SAME_GESTURE_MS = 80;
 
 /**
+ * Puts focus on a button because the pressed one has gone, and holds off Enter and Space there for a double press' length: the second Enter of
+ * a double press would press a button the narrator never chose (#4523).
+ */
+export function handFocusAfterPress(target: HTMLElement): void {
+  const at = Date.now();
+  const hold = (event: KeyboardEvent) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (Date.now() - at < ECHO_WINDOW_MS) return event.preventDefault();
+    target.removeEventListener('keydown', hold);
+    target.removeEventListener('keyup', hold);
+  };
+  target.addEventListener('keydown', hold);
+  // Space presses a button on the way up.
+  target.addEventListener('keyup', hold);
+  target.focus();
+}
+
+/**
  * Whether this click is the second (or a later) one of a double click, as the system counts it. A key press has none. For a row whose buttons
  * move under the pointer as they are pressed, or a press that must not be made twice: two separate clicks are two presses.
  */

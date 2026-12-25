@@ -59,7 +59,7 @@ import {
 } from './propertyDraft';
 import { HIT_AREA } from '../primitives/hitArea';
 import { IconButton } from '../primitives/IconButton';
-import { holdFocusOnSecondClick, isSecondClick } from '../primitives/echoGuard';
+import { handFocusAfterPress, holdFocusOnSecondClick, isSecondClick } from '../primitives/echoGuard';
 import { TextField } from '../primitives/TextField';
 import {
   PANEL_BODY_CLASS,
@@ -220,6 +220,8 @@ const firstClickOnly = (act: () => void) => (event: React.MouseEvent) => {
   act();
 };
 
+const DISCARD_WAITS = 'Saving. Wait for it to finish.';
+
 /** An Enter this soon after an add is the same keypress arriving twice. */
 const SAME_PRESS_MS = 600;
 
@@ -368,7 +370,7 @@ export function GuideDetail({
   useEffect(() => {
     if (focusAfter.current !== 'reviewed' || (entity && entryFlagged(entity))) return;
     focusAfter.current = undefined;
-    if (!document.activeElement || document.activeElement === document.body) editButton.current?.focus();
+    if (editButton.current && (!document.activeElement || document.activeElement === document.body)) handFocusAfterPress(editButton.current);
   }, [entity]);
   useEffect(() => {
     if (!onHeldEdit.current || !entity?.locked) return;
@@ -994,11 +996,11 @@ export function GuideDetail({
                   <FontAwesomeIcon icon={faFloppyDisk} />
                 </IconButton>
               </TooltipTarget>
-              <TooltipTarget text="Discard changes and stop editing">
+              <TooltipTarget text={mutation.isPending('save') ? DISCARD_WAITS : 'Discard changes and stop editing'}>
                 <IconButton
                   label="Discard changes"
                   // The save has already gone: Discard cannot call it back, so it waits (#4523).
-                  disabledReason={mutation.isPending('save') ? 'Saving. Wait for it to finish.' : ''}
+                  disabledReason={mutation.isPending('save') ? DISCARD_WAITS : ''}
                   onClick={firstClickOnly(stopEditing)}
                 >
                   <FontAwesomeIcon icon={faXmark} />

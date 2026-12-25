@@ -39,3 +39,25 @@ test('Story Bible / a double click on Cancel in Delete entry presses nothing beh
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   expect(pressedBehind).toBe(false);
 });
+
+for (const name of ['Reject this suggestion', 'Accept this suggestion']) {
+  test(`Story Bible / a double Enter on the last suggestion does not open the editor: ${name}`, async ({ page }) => {
+    await openStoryBible(page, 'White Rabbit');
+    const reject = page.getByRole('button', { name: 'Reject this suggestion', exact: true });
+    const before = await reject.count();
+    for (let left = before; left > 1; left -= 1) {
+      // From the end: the mock refuses to accept a later suggestion ("the Queen" is another entry's name), so the first is the one left.
+      await reject.last().click();
+      await expect(reject).toHaveCount(left - 1);
+    }
+    // Past the quiet window of the rejections above, so the next press is its own.
+    await page.waitForTimeout(600);
+    await page.getByRole('button', { name, exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(150);
+    await page.keyboard.press('Enter');
+    await expect(reject).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Edit this entry' })).toBeFocused();
+    await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toBeHidden();
+  });
+}
