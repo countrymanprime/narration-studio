@@ -11,7 +11,7 @@ const STALL_MS = 1_400;
 
 const recording = (page: Page) => page.evaluate(() => Boolean(window.__NARRATION_MOCK_DAW__?.state().recording));
 
-type Stall = 'none' | 'after the first is handled' | 'before the first';
+type Stall = 'none' | 'after the first is handled' | 'while the pick is drawn' | 'before the first';
 
 /**
  * Two Enters `gap` ms apart with the page busy for `STALL_MS`: from just after it has handled the first (a slow render of what was picked), or from before the first (a page
@@ -33,6 +33,15 @@ async function twoEnters(page: Page, gap: number, stall: Stall): Promise<{ apart
       };
       (window as unknown as { stallSoon: () => void }).stallSoon = () => void window.setTimeout(busy, 0);
       if (kind === 'before the first') (window as unknown as { stallSoon: () => void }).stallSoon();
+      if (kind !== 'while the pick is drawn') return;
+      // Busy the moment the picker starts to close, before the frame that would draw it: a slow draw of what was picked. (The list stops the key's propagation, so a
+      // later key listener would never hear it.)
+      const closing = new MutationObserver(() => {
+        if (seen.length === 0 || !document.querySelector('[data-popover-popup][data-ending-style]')) return;
+        closing.disconnect();
+        busy();
+      });
+      closing.observe(document.body, { subtree: true, childList: true, attributes: true });
     },
     [stall, STALL_MS] as const,
   );
@@ -69,6 +78,7 @@ async function openVoiceList(page: Page): Promise<void> {
 const CASES = [
   { name: 'close together, the page stalling after the first', gap: 80, stall: 'after the first is handled', acts: { stopped: false, running: false } },
   { name: '700 ms apart into one frozen page', gap: 700, stall: 'before the first', acts: { stopped: false, running: true } },
+  { name: '700 ms apart, the draw of the pick freezing the page', gap: 700, stall: 'while the pick is drawn', acts: { stopped: false, running: true } },
   { name: '700 ms apart with no stall', gap: 700, stall: 'none', acts: { stopped: true, running: true } },
 ] as const;
 

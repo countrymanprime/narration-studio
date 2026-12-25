@@ -4,7 +4,6 @@ import (
 	"desktop/internal/brand"
 	"desktop/internal/chaptermatch"
 	"desktop/internal/manuscript"
-	"desktop/internal/recordedthrough"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -243,9 +242,9 @@ func TestLinkingAndUnlinkingAChapterNeverTakesAMeasuredRead(t *testing.T) {
 	var fractions, lengths, throughs int
 	host.manuscript.SetRecordedFractions(func() map[string]float64 { fractions++; return nil })
 	host.manuscript.SetRecordedLengths(func() map[string]manuscript.RecordedLength { lengths++; return nil })
-	host.manuscript.SetRecordedThrough(func([]string, map[string]manuscript.RecordedLength) (map[string]recordedthrough.Through, map[string]float64) {
+	host.manuscript.SetRecordedThrough(func([]string, map[string]manuscript.RecordedLength) manuscript.Recorded {
 		throughs++
-		return nil, nil
+		return manuscript.Recorded{}
 	})
 	measured := func() int { return fractions + lengths + throughs }
 

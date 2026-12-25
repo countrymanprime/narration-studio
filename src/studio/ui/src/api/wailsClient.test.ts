@@ -1423,7 +1423,7 @@ describe('the roll binding', () => {
 });
 
 describe('the delete range binding', () => {
-  const cut = { ok: true, changed: true, message: 'Deleted 1 word and their audio in REAPER.', undoSteps: 1 };
+  const cut = { ok: true, changed: true, message: 'Deleted 1 word and its audio in REAPER.', undoSteps: 1 };
 
   it('sends the chapter, the two tokens, the mode, the fade, the pad and the room tone, and decodes the DawResult', async () => {
     const deleteRange = vi.fn(() => Promise.resolve(JSON.stringify(cut)));
