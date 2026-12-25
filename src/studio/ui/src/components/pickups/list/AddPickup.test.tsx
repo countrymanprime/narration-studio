@@ -359,7 +359,7 @@ describe('add-pickup-typed-text-is-held (#3464)', () => {
     let finish!: () => void;
     const { user, press, said } = hosted(vi.fn(() => new Promise<void>((resolve) => (finish = resolve))));
     await user.type(lineBox(), 'A line');
-    await user.type(screen.getByRole('textbox', { name: 'Time in the recording' }), '5:12{Enter}');
+    await user.type(screen.getByRole('textbox', { name: 'Time in the recording' }), '5:12.5{Enter}');
     await user.tab();
     finish();
     await press('Held?');

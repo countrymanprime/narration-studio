@@ -74,7 +74,8 @@ export function useAddPickup({
       // Anything changed while the line was being added is not what was added: it stays, and so does the form.
       // The time box rewrites 5:12 as 00:05:12 when it is left, which may be while this is out: the same time is not new text.
       const now = latest.current;
-      if (parseClock(now.time) === at && now.line === line && now.chapter === chapter) {
+      const seconds = parseClock(now.time);
+      if (seconds !== null && Math.round(seconds) === Math.round(at) && now.line === line && now.chapter === chapter) {
         setTyped(NOTHING);
         onDone();
       }
