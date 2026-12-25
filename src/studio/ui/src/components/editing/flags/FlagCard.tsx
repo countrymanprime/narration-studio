@@ -6,6 +6,7 @@ import { Button } from '../../primitives/Button';
 import { Icon } from '../../primitives/Icon';
 import { KindChip } from '../../primitives/KindChip';
 import type { KindId } from '../../../kinds/kindMap';
+import { returnToScript } from '../script/returnToScript';
 import type { ChapterDoc, DocItem } from '../model';
 import type { DocPara } from '../script/types';
 import { AddMarkersButton } from '../../engine/AddMarkers';
@@ -108,6 +109,14 @@ export function FlagCard({ doc, chapterId, dp, flag, score = { conf: null, reaso
   useEffect(() => {
     if (label) overlay.announce(label);
   }, [label]);
+
+  // Close it for real, so an Undo brings the flag back and no card, and hand the keyboard on when the card's button took it away (#4055).
+  useEffect(() => {
+    if (!gone) return;
+    onClose();
+    const at = document.activeElement;
+    if (!at || at === document.body || at.tagName === 'MAIN') returnToScript()?.focus();
+  }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!shape) return null;
 

@@ -544,3 +544,20 @@ H.test('a gap trim sent after an earlier one of the same item is refused, cuttin
   H.eq(s:events(), { { 'ERROR', 't2', 'The range to cut is not inside that item.' } })
   unchanged(s, tracks, items)
 end)
+
+-- Two items can share a GUID (a track copied in from another project): the one that holds the range is cut (#4463). --
+
+H.test('of two items with one GUID, the one the range is in is cut', function()
+  local s, p = project()
+  local twin = s.fake:add_item(p.other, { position = 50, length = 10, source = 'ch2-b.wav', guid = p.item.guid })
+  s:send('delete_range', 'c1', twin.guid, '52', '54', 'close', '10')
+  H.eq(s:events()[1][1], 'RANGE_CUT')
+  H.eq(span(p.item), { 10, 20 }, 'the first item is untouched')
+  H.eq(span(twin), { 50, 2 })
+end)
+
+H.test('two items with one GUID that both hold the range are refused, and nothing changes', function()
+  local s, p = project()
+  s.fake:add_item(p.other, { position = 10, length = 20, source = 'ch1.wav', guid = p.item.guid })
+  refused(s, p, 'Two items in the project share an id and both hold that range, so nothing was cut.', p.item.guid, '14', '16', 'close', '10')
+end)

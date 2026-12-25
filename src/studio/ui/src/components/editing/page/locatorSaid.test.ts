@@ -45,3 +45,21 @@ describe('the locator names added words', () => {
     expect(cutWordsOf(found, { keys: [extra.key] })).toEqual({ firstToken: 7, lastToken: 7 });
   });
 });
+
+// The page's aligner can match an added word to a script word nobody heard; its audio is still the added word's.
+describe('an added word matched to a script word', () => {
+  it('is named by its added index', () => {
+    const doc = docFromHeard([{ id: 'p-1', text: 'Alice sat' }], {
+      heard: {
+        engine: { id: 'e', name: 'E' },
+        words: [
+          { text: 'Alice', item: 0, off0: 0, off1: 0.4, conf: 0.9, paragraphId: 'p-1', ordinal: 0 },
+          { text: 'sat', item: 0, off0: 1, off1: 1.4, conf: 0.9, added: true, said: 3 },
+        ],
+      },
+    });
+    const word = doc.items.find((i) => i.src?.said === 3)!;
+    expect(word.kind).not.toBe('x');
+    expect(locatorOf(doc, { workspace: { tokens: [], items: [] } } as unknown as ChapterRead).said?.(word.key)).toBe(3);
+  });
+});

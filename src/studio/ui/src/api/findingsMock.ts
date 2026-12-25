@@ -21,6 +21,7 @@ import type {
 import {
   defaultFindingNoteType,
   FINDING_CATEGORIES,
+  FINDING_FIXES,
   FINDING_NOTE_TYPES,
   FINDING_THREAD_AUTHORS,
   MAX_REVIEW_NOTE_LENGTH,
@@ -292,9 +293,10 @@ export function createFindingsMock(
       foldLazySeed();
       return wireClone(find(id));
     },
-    findingsReview: async ({ id, evidenceVersion, status, note }) => {
+    findingsReview: async ({ id, evidenceVersion, status, note, fix }) => {
       foldLazySeed();
       if (!STATUSES.includes(status)) throw new Error(`review status "${status}" is not recognised`);
+      if (fix && (status !== 'accepted' || !FINDING_FIXES.includes(fix))) throw new Error(`review fix "${fix}" does not go with status "${status}"`);
       if ([...note].length > MAX_REVIEW_NOTE_LENGTH) throw new Error(`a note can be at most ${MAX_REVIEW_NOTE_LENGTH} characters`);
       const current = find(id);
       if ((current.evidence_version ?? '') !== evidenceVersion) {
@@ -302,7 +304,7 @@ export function createFindingsMock(
       }
       const timestamp = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
       const kept = { ...(current.review.type ? { type: current.review.type } : {}), ...(current.review.thread ? { thread: current.review.thread } : {}) };
-      const decided: Finding = { ...current, review: { ...(note ? { status, note, timestamp } : { status, timestamp }), ...kept } };
+      const decided: Finding = { ...current, review: { ...(note ? { status, note, timestamp } : { status, timestamp }), ...(fix ? { fix } : {}), ...kept } };
       store = store.map((finding) => (finding.id === id ? decided : finding));
       return wireClone(decided);
     },
