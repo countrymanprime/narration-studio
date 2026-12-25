@@ -8,7 +8,7 @@ function focusFirst(targets: readonly (HTMLElement | null | undefined)[]): void 
 }
 
 import { countDialogOpen, markDialogClosed, recentDialogTarget, rememberClosedTarget } from './dialogClosed';
-import { ECHO_WINDOW_MS } from './echoGuard';
+import { ECHO_WINDOW_MS, pressIsClickThrough } from './echoGuard';
 import { pageTookFocusFrom } from './focusReturn';
 import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
@@ -394,6 +394,12 @@ export function Dialog({
         >
           <Parts.Popup
             ref={popupRef}
+            // The second click of a double click on the control that raised this dialog lands on whatever of it opened under the pointer: it presses nothing (#4027).
+            onClickCapture={(event) => {
+              if (!pressIsClickThrough(event.currentTarget)) return;
+              event.preventDefault();
+              event.stopPropagation();
+            }}
             // Present while Enter and Space are held back (`holdEnter`): what a test waits on instead of a guessed delay. Not exposed to assistive technology.
             data-enter-held={holdEnter ? '' : undefined}
             data-take-key={takeKey}

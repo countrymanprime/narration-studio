@@ -4,6 +4,7 @@ import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { headingName } from '../../chapterHeading';
 import { chapterRecordedDetail } from '../../recordedThrough';
 import { loadSharedChapter, saveSharedChapter } from '../../sharedChapter';
+import { useQuietWindow } from '../../quietWindow';
 import { useLayoutClass } from '../../hooks/useLayoutClass';
 import { useGuardedAction } from '../../studio/drafts/unsavedDrafts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -142,7 +143,9 @@ export function ProofPage({
   // Set while a row is pressed (it opens the row's chapter) or selected for the right-click menu (it does not).
   const opening = useRef(false);
   const inspectorPanel = useRef<HTMLDivElement>(null);
-  const decisionClock = useRef({ id: '', at: 0 });
+  // How long after a saved decision a press for another note is ignored.
+  const decidedId = useRef('');
+  const decisionWindow = useQuietWindow(350);
   // Under 1180 px the Inspector stacks under the queue, a page or more down: a pressed note brings it into view, so the press shows its
   // result (alignment audit XPF-9). A note stepped to with the keys does not move the page.
   const stacked = useLayoutClass().narrow;
@@ -632,7 +635,7 @@ export function ProofPage({
                 order={order}
                 onSelect={pickNote}
                 onChanged={changed}
-                decisionClock={decisionClock}
+                decisionGuard={{ lastId: decidedId, window: decisionWindow }}
                 onOpenScript={goToScript}
                 onOpenBooth={goToBooth}
                 onOpenEditing={(chapterId, findingId) => goToEditing(chapterId, findingId)}

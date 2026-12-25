@@ -351,3 +351,59 @@ describe('ConfirmDialog takeKey="act" (a question the Booth\'s take key answers)
     expect(without.children.length).toBeGreaterThan(1);
   });
 });
+
+// #4027: the control that raises a question can have the question's way on open under it, and the second click of a double click pressed it unread.
+describe('ConfirmDialog opened by a double click', () => {
+  const confirm = vi.fn();
+  const danger = vi.fn();
+  function Page({ removeOpener = false }: { removeOpener?: boolean }) {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        {!(open && removeOpener) && (
+          <button type="button" onClick={() => setOpen(true)}>
+            Raise
+          </button>
+        )}
+        {open && (
+          <ConfirmDialog
+            title="Unsaved changes"
+            body="Save them?"
+            confirmLabel="Save & continue"
+            confirm={confirm}
+            dangerLabel="Discard & continue"
+            danger={danger}
+            cancel={() => setOpen(false)}
+          />
+        )}
+      </>
+    );
+  }
+  const raise = async (removeOpener?: boolean) => {
+    confirm.mockClear();
+    danger.mockClear();
+    render(<Page removeOpener={removeOpener} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Raise' }), { detail: 1 });
+    return await screen.findByRole('alertdialog');
+  };
+  const button = (name: string) => screen.getByRole('button', { name });
+
+  it.each([false, true])('presses nothing with the second or third click of the count that raised it (opener removed: %s)', async (removeOpener) => {
+    await raise(removeOpener);
+    fireEvent.click(button('Discard & continue'), { detail: 2 });
+    fireEvent.click(button('Save & continue'), { detail: 3 });
+    fireEvent.click(button('Cancel'), { detail: 2 });
+    expect(danger).not.toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+  });
+
+  it('takes a click of its own, and a double click that began inside it', async () => {
+    await raise();
+    fireEvent.click(button('Discard & continue'), { detail: 1 });
+    expect(danger).toHaveBeenCalledTimes(1);
+    fireEvent.click(button('Save & continue'), { detail: 1 });
+    fireEvent.click(button('Save & continue'), { detail: 2 });
+    expect(confirm).toHaveBeenCalledTimes(2);
+  });
+});

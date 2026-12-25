@@ -53,13 +53,17 @@ const SAME_GESTURE_MS = 80;
  * - for a key, it came within `SAME_GESTURE_MS` of that click (an Enter on a button is a click).
  * Nothing stands: a key a moment later, a single click, or a press on a control that is still there goes through. For a click "the click before" is the one before its own; for a key it
  * is the last click. False when no press is being handled (a call from a timer or after an await).
+ *
+ * `over` is a layer that opened over the control (a dialog raised by it): a click before that was outside the layer is as gone as one that left the page, so the
+ * second click of a double click does not answer a question nobody has read (#4027). Clicks only: a layer's keys are its own (`holdEnter`).
  */
-export function pressIsClickThrough(): boolean {
+export function pressIsClickThrough(over?: Node): boolean {
   if (!handling || performance.now() - handling.seen > 50) return false;
   const isClick = handling.type === 'click';
   // A click that continues a count (`detail` 2 or more) continues the sequence the control that left began, whichever control the clicks before it landed on; a key follows the last click.
   const before = isClick ? (handling.detail >= 2 ? (handling.sequence ?? previous) : previous) : current;
-  if (!wentAway(before)) return false;
+  const covered = isClick && !!over && before?.target instanceof Node && !over.contains(before.target);
+  if (!before || (!covered && !wentAway(before))) return false;
   const since = Date.now() - pressAgeMs() - (isClick && handling.detail >= 2 ? (previous?.at ?? before.at) : before.at);
   return isClick ? handling.detail >= 2 && since < DOUBLE_CLICK_MAX_MS : since < SAME_GESTURE_MS;
 }

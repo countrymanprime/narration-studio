@@ -1,6 +1,7 @@
 import { Radio as BaseRadio } from '@base-ui/react/radio';
 import { RadioGroup as BaseRadioGroup } from '@base-ui/react/radio-group';
 import { useId, type ReactNode } from 'react';
+import { ignoreChordPress } from './chordKeys';
 import { HIT_AREA } from './hitArea';
 import { TooltipTarget } from './Tooltip';
 
@@ -69,6 +70,9 @@ function RadioItem({ value, label, description, disabled, reason }: RadioOption<
       <BaseRadio.Root
         value={value}
         disabled={disabled}
+        // A radio presses on Space's keyup.
+        onKeyDown={ignoreChordPress}
+        onKeyUp={ignoreChordPress}
         aria-describedby={[why ? reasonId : '', description ? descriptionId : ''].filter(Boolean).join(' ') || undefined}
         // Unselected fill is --surface-3 with the --border rim, not --surface, as the benchmark mocks draw it. The 16 px circle takes a press
         // 24 px each way (`HIT_AREA`), inside the 10 px between two options; the label beside it is part of the same target.
