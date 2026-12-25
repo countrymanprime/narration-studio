@@ -224,6 +224,10 @@ function ScriptWorkspace({
   const [spyAt] = useScriptView((state) => state.spyAt);
   const [pendingJump] = useScriptView((state) => state.pendingJump);
   const [pendingPid] = useScriptView((state) => state.pendingPid);
+  // A line asked for on an earlier visit and never reached does not move the reader on this one (#4405).
+  useState(() => {
+    if (pendingPid) update({ pendingPid: null });
+  });
 
   // Only the line link decides from these, so it takes no ids older than the manuscript.
   const ownChapters = useMemo(() => withLines(withoutCredits(allChapters), lines.upToDate), [allChapters, lines.upToDate]);
@@ -300,7 +304,6 @@ function ScriptWorkspace({
       setPlace({ at: bookmark.id, pending: bookmark, flash: bookmark.id });
       update({ drawer: null });
       clearTimeout(flashTimer.current);
-      flashTimer.current = setTimeout(() => setPlace((current) => ({ ...current, flash: null })), BOOKMARK_FLASH_MS);
     },
     [update],
   );
@@ -667,7 +670,12 @@ function ScriptWorkspace({
                 onHandled={(request) => {
                   if (request === 'chapter') update({ pendingJump: null });
                   else if (request === 'paragraph') update({ pendingPid: null });
-                  else setPlace((current) => ({ ...current, pending: null }));
+                  else {
+                    setPlace((current) => ({ ...current, pending: null }));
+                    // The pulse is timed from arrival, so a chapter that is slow to read does not use it up.
+                    clearTimeout(flashTimer.current);
+                    flashTimer.current = setTimeout(() => setPlace((current) => ({ ...current, flash: null })), BOOKMARK_FLASH_MS);
+                  }
                 }}
                 flashParagraphId={place.flash ? (list.find((bookmark) => bookmark.id === place.flash)?.paragraphId ?? null) : null}
                 find={readerFind}

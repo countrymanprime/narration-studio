@@ -411,6 +411,17 @@ export function Reader(props: ReaderProps) {
     held.current = null;
     restoring.current = false;
   };
+  /** Ends a line or bookmark request still waiting for its chapter's text: the narrator has since gone somewhere else (#4405). */
+  const giveUp = (): void => {
+    if (pendingPid) onHandled?.('paragraph');
+    if (pendingBm) onHandled?.('bookmark');
+  };
+  /** The narrator's own input at the reader. */
+  const takeOver = (): void => {
+    release();
+    giveUp();
+  };
+  const asked = useRef<readonly unknown[]>([]);
   const rowOf = (paragraphId: string): HTMLElement | null =>
     Array.from(scroller.current?.querySelectorAll<HTMLElement>('[data-para]') ?? []).find((row) => row.dataset.para === paragraphId) ?? null;
 
@@ -448,6 +459,13 @@ export function Reader(props: ReaderProps) {
     const root = scroller.current;
     if (!root) return;
     if (pendingJump || pendingPid || pendingBm) release();
+    // The newest request wins: one that arrives while an older one waits ends the older.
+    const now = [pendingJump, pendingPid, pendingBm] as const;
+    const fresh = now.map((request, i) => request !== null && request !== asked.current[i]);
+    asked.current = now;
+    const stale = fresh.includes(true) ? fresh.map((isFresh, i) => !isFresh && now[i] !== null) : [];
+    if (stale[1]) onHandled?.('paragraph');
+    if (stale[2]) onHandled?.('bookmark');
     let jumped = false;
     if (pendingJump) {
       const at = indexOf.get(pendingJump);
@@ -471,11 +489,16 @@ export function Reader(props: ReaderProps) {
       const at = indexOf.get(spot.chapterId);
       if (at !== undefined && (!reach(at) || !paragraphsOf(spot.chapterId))) return;
       const row = rowOf(spot.paragraphId);
-      if (row) scroll(row);
+      if (row) {
+        scroll(row);
+        // Held like a jump: text of the chapters above can arrive after the scroll and would push the line away.
+        const bound = root.querySelector<HTMLElement>(`[data-bound][data-ch="${spot.chapterId}"]`);
+        if (bound) held.current = { chapterId: spot.chapterId, offset: root.scrollTop - bound.offsetTop };
+      }
       onHandled?.(request);
     };
-    if (pendingPid) honour(pendingPid, 'paragraph', (row) => (root.scrollTop = row.offsetTop - 100));
-    if (pendingBm)
+    if (pendingPid && !stale[1]) honour(pendingPid, 'paragraph', (row) => (root.scrollTop = row.offsetTop - 100));
+    if (pendingBm && !stale[2])
       honour(pendingBm, 'bookmark', (row) => {
         const text = row.querySelector<HTMLElement>('p[data-pid]');
         if (text) root.scrollTop = Math.max(0, row.offsetTop + measureLineTop(zoom)(text, pendingBm.offset) - 120);
@@ -507,7 +530,7 @@ export function Reader(props: ReaderProps) {
     if (at < 0 || !reach(at)) return;
     const match = root.querySelector<HTMLElement>('.a-find-cur');
     if (!match) return;
-    release();
+    takeOver();
     findShown.current = key;
     root.scrollTop += (match.getBoundingClientRect().top - root.getBoundingClientRect().top) / zoom - root.clientHeight / 3;
     // A different current match, a match chosen again, a chapter drawn or text read; the key above keeps one choice from moving the reader twice.
@@ -581,10 +604,10 @@ export function Reader(props: ReaderProps) {
         aria-label="Script reader. Up and down arrows scroll. Left and right arrows change the prep state of the chapter in view."
         className="relative min-h-0 flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
         onScroll={onScroll}
-        onWheel={release}
-        onPointerDown={release}
-        onTouchStart={release}
-        onKeyDownCapture={release}
+        onWheel={takeOver}
+        onPointerDown={takeOver}
+        onTouchStart={takeOver}
+        onKeyDownCapture={takeOver}
         // Focus moving into the reader (Tab, a screen reader's browse mode) scrolls the focused control into view with no key, wheel or pointer at the reader:
         // the narrator is moving it, so the held place is let go and what follows is saved.
         onFocus={() => ownFocus.current || release()}

@@ -275,8 +275,38 @@ describe('scroll requests', () => {
     late.c6 = [paragraph('p6', 'c6', 'The far line.', 0)];
     rerender(at({ paragraphsOf: (id) => late[id] }));
     expect(document.querySelector('[data-para="p6"]')).not.toBeNull();
-    expect(scrolls.get(scroller())).toBeGreaterThan(0);
+    const row = document.querySelector('[data-para="p6"]') as HTMLElement;
+    expect(scrolls.get(scroller())).toBeGreaterThan(row.offsetTop - 200);
     expect(onHandled).toHaveBeenCalledWith(kind);
+  });
+
+  it.each([
+    ['the narrator scrolls', () => fireEvent.wheel(scroller()), {}],
+    ['a chapter is chosen', () => {}, { pendingJump: 'c2' }],
+  ] as const)('ends a waiting line request when %s, so its text arriving moves nothing (#4405)', (_, act_, next) => {
+    const late: Record<string, ManuscriptParagraph[] | undefined> = {};
+    let pid: Props['pendingPid'] = spot('c3', 'p5');
+    const onHandled = vi.fn((request: string) => {
+      if (request === 'paragraph') pid = null;
+    });
+    const at = (extra: Partial<Props>) => <Reader {...props({ onHandled, pendingPid: pid, paragraphsOf: (id) => late[id], ...extra })} />;
+    const { rerender } = render(at({}));
+    act_();
+    rerender(at(next));
+    expect(onHandled).toHaveBeenCalledWith('paragraph');
+    const before = scrolls.get(scroller());
+    Object.assign(late, paras);
+    rerender(at({}));
+    expect(scrolls.get(scroller())).toBe(before);
+  });
+
+  it('keeps a line it scrolled to when text above the chapter arrives afterwards', () => {
+    const { rerender } = render(<Reader {...props({ pendingPid: spot('c3', 'p5') })} />);
+    const bound = document.querySelector('[data-bound][data-ch="c3"]') as HTMLElement;
+    const offset = scrolls.get(scroller())! - bound.offsetTop;
+    tops.set(bound, 8000);
+    rerender(<Reader {...props({ pendingPid: null })} />);
+    expect(scrolls.get(scroller())).toBe(8000 + offset);
   });
 
   it('clears a request whose target is not in the manuscript', () => {
