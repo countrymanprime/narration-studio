@@ -94,10 +94,10 @@ export async function playThrough<R>(providers: readonly PlaybackProvider<R>[], 
   // With a deadline, the DAW-is-recording read starts with the DAW's play and shares its one budget: a DAW that answers neither hands the note to the
   // app after 3 s in all, and the read still has the whole 3 s to answer, so a DAW that records is heard.
   const quietRead =
-    rule.keepQuiet && quietMs !== undefined && tried.length > 1
+    rule.keepQuiet && rule.deadlineMs !== undefined && tried.length > 1
       ? within(
           askQuiet().catch(() => null),
-          quietMs,
+          quietMs!,
         )
       : undefined;
   for (const [index, provider] of tried.entries()) {
@@ -109,7 +109,15 @@ export async function playThrough<R>(providers: readonly PlaybackProvider<R>[], 
     }
     if (index > 0 && rule.keepQuiet) {
       // A read of the DAW's state that never answers does not hold the app back (as one that fails does not).
-      const asked = quietRead ? await quietRead : { value: await askQuiet() };
+      // With no limit on the play, the read is asked only now, when a later provider is about to play.
+      const asked = quietRead
+        ? await quietRead
+        : quietMs === undefined
+          ? { value: await askQuiet() }
+          : await within(
+              askQuiet().catch(() => null),
+              quietMs,
+            );
       const quiet = asked?.value ?? (recording ? recordingSentence(tried[0]!.name) : null);
       if (quiet) return { by: null, notice: quiet, passed: whys };
     }

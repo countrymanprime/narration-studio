@@ -206,7 +206,8 @@ export function useTakeAudition({
         ...(keepQuiet ? { keepQuiet } : {}),
         onLateRecording: (why) => {
           if (asked.current !== mine || shown.current.playing !== take.id) return;
-          stop();
+          // From outside the takes: a comparison run ends too, or it would start the next take over the recording.
+          stopFromOutside();
           live.current.notify(why, undefined, true);
         },
       }).then(({ by, notice }) => {
@@ -232,7 +233,7 @@ export function useTakeAudition({
           );
       });
     },
-    [daw, player, playing, inDaw, stop, newest, stopPreview],
+    [daw, player, playing, inDaw, stop, stopFromOutside, newest, stopPreview],
   );
   playAgain.current = play;
 

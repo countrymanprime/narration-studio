@@ -536,8 +536,11 @@ describe('a-late-recording-answer-stops-the-apps-take', () => {
     });
     expect(audio.play).toHaveBeenCalledTimes(1);
     audio.pause.mockClear();
+    const stops = result.current.stops;
     answer({ ok: false, changed: false, message: 'REAPER is recording.', undoSteps: 0, refused: 'REAPER is recording.', code: 'recording' });
     await flush();
+    // Counted as a stop from outside, which ends a comparison run (useTakeCompare).
+    expect(result.current.stops).toBe(stops + 1);
     expect(audio.pause).toHaveBeenCalled();
     expect(result.current.playingId).toBeNull();
     expect(notices.at(-1)).toBe('REAPER is recording, so the app stopped playing. Stop recording first.');
