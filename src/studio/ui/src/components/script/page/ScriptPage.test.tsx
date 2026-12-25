@@ -23,6 +23,7 @@ import type { NarrationApi } from '../../../types';
 import { TooltipProvider } from '../../primitives/Tooltip';
 import type { ScriptViewState } from './data/scriptView';
 import { useScriptView } from './data/useScriptData';
+import { saveReaderPosition } from './reader/readerPosition';
 import { DRAWER_FOCUS_DELAY_MS } from './layout/useDrawerFocus';
 import { ScriptPage, type ScriptPageProps } from './ScriptPage';
 import { chaptersOf } from '../../../api/chaptersOf';
@@ -751,16 +752,26 @@ describe('bookmarks-from-the-jump-menu', () => {
     await waitFor(() => expect(providedCommands().find((row) => row.id === `bookmark.go.${bookmark.id}`)?.label).toContain(line.text.slice(0, 12)));
   });
 
-  it('forgets a line never reached when the page is left and opened again (#4405)', async () => {
+  it('opens at the remembered place, not at a line never reached, when the page is left and opened again (#4405)', async () => {
+    const tops = new WeakMap<Element, number>();
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockReturnValue(0);
+    vi.spyOn(Element.prototype, 'scrollTop', 'get').mockImplementation(function (this: Element) {
+      return tops.get(this) ?? 0;
+    });
+    vi.spyOn(Element.prototype, 'scrollTop', 'set').mockImplementation(function (this: Element, value: number) {
+      tops.set(this, value);
+    });
     const api = createMockApi();
+    const chapterId = (await api.manuscriptChapters()).chapters[1]!.id;
     const first = mount({ api });
     await firstHeading();
-    act(() => setView({ pendingPid: { chapterId: 'gone-later', paragraphId: 'p-1' } }));
     first.unmount();
+    saveReaderPosition({ chapterId, offset: 40 }, DEFAULT_PROJECT_FOLDER);
     act(() => setView({ pendingPid: { chapterId: 'gone-later', paragraphId: 'p-1' } }));
     mount({ api });
     await firstHeading();
-    await waitFor(() => expect(view.pendingPid).toBeNull());
+    expect(document.querySelector<HTMLElement>('section[aria-label="Reader"] [role="region"]')!.scrollTop).toBe(40);
+    expect(view.pendingPid).toBeNull();
   });
 
   it('Next bookmark with none says No bookmarks yet.', async () => {
