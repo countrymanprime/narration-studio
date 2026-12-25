@@ -260,7 +260,7 @@ edge of the cut, and whether the cut audio is kept on a muted track named Cuts. 
 touched. The message that says what was cut has **Undo** with your Undo key beside it (`Ctrl+Z` unless you changed it), which takes the cut back from wherever you are; `F6` moves focus to the message. **Mute** keeps the audio and silences the words. The DAW names words by the script's words, so a word that was only said (in italics, not in the script) at the edge of your selection is left out: the question says so ("“um” was only said and is not in the script, so its audio stays.") and counts only the words that will be cut. A word that was only said between two script words is cut with them. If another project opens before the DAW has finished a change, the app does not finish recording it and offers no Undo; a message says to check the earlier project in the DAW, where **Edit > Undo** takes the edit back if the DAW made it.
 
 Every question on this page keeps **Cancel** at the bottom left and its action at the bottom right, in view however far the
-question scrolls; when more of it is below them, a shadow over that row says so.
+question scrolls; while more of the question is below them, a shade just above them says so.
 
 ![Editing - Delete on four selected words: the question names the words, the cut and what the DAW will do](../../images/ui/editing-delete-dialog.webp)
 
