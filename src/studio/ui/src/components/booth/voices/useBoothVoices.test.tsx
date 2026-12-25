@@ -2027,3 +2027,44 @@ describe('a new lane that the DAW would not arm (#3670)', () => {
     await waitFor(() => expect(hook.current.current?.name).toBe('Queen of Hearts'));
   });
 });
+
+// #4365: a read on a slow link answers after the voices have been read again, which asks the DAW again.
+describe('the arm read on a slow DAW link', () => {
+  type Answer = Awaited<ReturnType<ReturnType<typeof createMockApi>['readAloudReaperState']>>;
+  const ARMED: Answer = { status: 'ready', message: 'Ready.', playing: false, recording: false };
+
+  async function slow() {
+    const api = createMockApi({}, { voiceFolders: true });
+    const held: Array<(answer: Answer) => void> = [];
+    api.readAloudReaperState = () => new Promise<Answer>((resolve) => held.push(resolve));
+    const booth = await mount({ voiceFolders: true }, false, api);
+    await waitFor(() => expect(held.length).toBeGreaterThan(0));
+    const asked = () => held.length;
+    // Answered as of the voice the Booth has, so that a ready lane reads as armed.
+    const answer = (index: number, value: Answer) => act(async () => held[index]?.({ ...value, trackGuid: booth.hook.current.current?.guid }));
+    return { ...booth, asked, answer };
+  }
+
+  it('shows an answer although a newer read is already out', async () => {
+    const { hook, rerender, asked, answer } = await slow();
+    const first = asked() - 1;
+    const before = hook.current.arm.state;
+    // A read of the tracks again asks the DAW again.
+    await act(async () => hook.current.reload());
+    await waitFor(() => expect(asked()).toBeGreaterThan(first + 1));
+    await rerender({});
+    expect(before).toBe('unknown');
+    await answer(first, ARMED);
+    expect(hook.current.arm.state).toBe('armed');
+  });
+
+  it('never lets an older answer replace a newer one', async () => {
+    const { hook, asked, answer } = await slow();
+    const first = asked() - 1;
+    await act(async () => hook.current.reload());
+    await waitFor(() => expect(asked()).toBeGreaterThan(first + 1));
+    await answer(asked() - 1, ARMED);
+    await answer(first, { ...ARMED, status: 'several_armed', armedCount: 2 });
+    expect(hook.current.arm.state).toBe('armed');
+  });
+});

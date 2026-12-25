@@ -1,6 +1,7 @@
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { logUi } from '../../../api/uiLog';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useOrderedDawRead } from '../useOrderedDawRead';
 import { createQuietWindow } from '../../../quietWindow';
 import { forgetEchoClicks, pressAgeMs, pressIsClickThrough } from '../../primitives/echoGuard';
 import type { DawCapabilities, DawKind, DawProjectState, DawResult } from '../../../api/contracts/daw';
@@ -968,19 +969,9 @@ export function useRecordControl({
     };
   }, [daw, recording, reads, projectAsk]);
 
-  // An answer is shown unless a newer read's already was: on a slow DAW link the timer asks again before the read out has answered, and dropping it
-  // then would leave the control with no answer for as long as the link stays slow (#3647). Another chapter or setup, or a take starting or ending, drops
-  // the reads out: what was asked before says nothing of now (#4365).
-  const shownRead = useRef(0);
-  const readScope = useRef(0);
-  // How many reads the DAW has answered, to tell a slow read the DAW has answered others since from a DAW that has gone quiet.
-  const heardReads = useRef(0);
-  useEffect(
-    () => () => {
-      readScope.current += 1;
-    },
-    [teleprompter, chapterId, readsTracks, recording],
-  );
+  // The chapter's lane, read through useOrderedDawRead: a slow answer is shown (#3647); another chapter or setup, or a take starting or
+  // ending, drops the reads out, as what was asked before says nothing of now (#4365).
+  const askLane = useOrderedDawRead<Awaited<ReturnType<typeof teleprompter.readAloudReaperState>>>([teleprompter, chapterId, readsTracks, recording]);
   useEffect(() => {
     if (!readsTracks) {
       // What the DAW last said about this chapter is not kept once the setup stops reading tracks (the DAW stopped answering, or this setup
@@ -988,36 +979,18 @@ export function useRecordControl({
       setMatch(null);
       return;
     }
-    let newest = true;
-    const scope = readScope.current;
     const mine = ++readSeq.current;
-    const heard = heardReads.current;
-    const wanted = () => scope === readScope.current && mine > shownRead.current;
-    // A read given up on (or failed) with a newer one out says nothing if the DAW has answered since it was asked. If it has not, the DAW is
-    // quiet and it is said: with the timer shorter than the host's wait, no give-up is ever the newest read.
-    const stale = () => !newest && heardReads.current !== heard;
-    teleprompter
-      .readAloudReaperState(chapterId)
-      .then(({ status, reason, message, armedCount }) => {
-        // The host answers a DAW it gave up on as `unavailable`, not as a failed call.
-        const quiet = status === 'unavailable';
-        if (!quiet) heardReads.current += 1;
-        if (!wanted() || (quiet && stale())) return;
-        shownRead.current = mine;
+    return askLane(
+      () => teleprompter.readAloudReaperState(chapterId),
+      (state) => {
         setMatchSeq(mine);
+        // A failed read leaves the tracks unknown, as before the first read: Record then says what the host says at the press.
+        if (!state) return setMatch(null);
+        const { status, reason, message, armedCount } = state;
         setMatch({ chapterId, message, tracks: tracksOf(status, reason), status, ...(armedCount === undefined ? {} : { armedCount }) });
-      })
-      // A failed read leaves the tracks unknown, as before the first read: Record then says what the host says at the press.
-      .catch(() => {
-        if (!wanted() || stale()) return;
-        shownRead.current = mine;
-        setMatchSeq(mine);
-        setMatch(null);
-      });
-    return () => {
-      newest = false;
-    };
-  }, [teleprompter, chapterId, readsTracks, reads, recording]);
+      },
+    );
+  }, [teleprompter, chapterId, readsTracks, reads, recording, askLane]);
 
   // The DAW reports a take this app did not start (the narrator pressed Record there): a second start would fight it, so Record says so first.
   const base: ChapterRecordState = match?.chapterId === chapterId ? match : { tracks: 'unread', message: '' };
