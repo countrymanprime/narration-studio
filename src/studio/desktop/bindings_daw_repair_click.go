@@ -99,7 +99,8 @@ func dawRepairClickIn(ctx context.Context, name string, support dawport.Support,
 	}
 	// The DAW places each from the take's start offset, so the section's start comes off what is sent.
 	for i := range request.Clicks {
-		request.Clicks[i].Start -= start
+		// Never below 0: a time within the tolerance before the section would be.
+		request.Clicks[i].Start = max(0, request.Clicks[i].Start-start)
 		request.Clicks[i].End -= start
 	}
 	request.ItemGUID, request.TakeGUID = take.ItemGUID, take.TakeGUID

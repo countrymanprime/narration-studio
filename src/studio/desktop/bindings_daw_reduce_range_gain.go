@@ -103,7 +103,8 @@ func dawReduceRangeGainIn(ctx context.Context, name string, support dawport.Supp
 	}
 	// The DAW places each from the take's start offset, so the section's start comes off what is sent.
 	for i := range request.Stretches {
-		request.Stretches[i].Start -= start
+		// Never below 0: a time within the tolerance before the section would be.
+		request.Stretches[i].Start = max(0, request.Stretches[i].Start-start)
 		request.Stretches[i].End -= start
 	}
 	request.ItemGUID, request.TakeGUID = take.ItemGUID, take.TakeGUID

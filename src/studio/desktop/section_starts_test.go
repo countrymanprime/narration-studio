@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"desktop/internal/dawport"
@@ -34,8 +35,16 @@ func TestASectionTakeIsSentTimesFromItsSectionStart(t *testing.T) {
 	deps := replaceDeps{daw: "REAPER", section: section, theirs: func(context.Context, string) (dawport.TrackState, error) {
 		return dawport.TrackState{Items: items}, nil
 	}}
-	from, to, refused, err := theirProjectSeconds(t.Context(), deps, editlog.NarratorFile{Item: "{I}", Path: "their.wav"}, 40, 43)
-	if err != nil || refused != nil || from != 10 || to != 13 {
-		t.Errorf("replace: %v to %v, %+v, %v; want 10 to 13", from, to, refused, err)
+	// The bridge lays their audio from the whole file at this item's offset, so Replace is refused on a section take.
+	_, _, refused, err := theirProjectSeconds(t.Context(), deps, editlog.NarratorFile{Item: "{I}", Path: "their.wav"}, 40, 43)
+	if err != nil || refused == nil || refused.Refused != fmt.Sprintf(replaceSectionSentence, "REAPER") {
+		t.Errorf("replace: %+v, %v; want the section refusal", refused, err)
+	}
+	// A time within the tolerance before the section is not sent below 0.
+	odd := sectionStarts(func(string, string) float64 { return 30.1234567 })
+	click = &fakeClickRepairer{answer: dawport.OK("ok", true)}
+	got, err = dawRepairClickIn(t.Context(), "REAPER", available(), click, live, odd, "c-0001", "{T}", []DawClick{{Start: 30.123456, End: 30.128}})
+	if err != nil || !got.OK || len(click.sent) != 1 || click.sent[0].Clicks[0].Start != 0 {
+		t.Errorf("click at the section's edge: %+v, %v, sent %+v; want a start of 0", got, err, click.sent)
 	}
 }
