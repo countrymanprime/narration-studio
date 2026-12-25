@@ -2,11 +2,13 @@
 // line the keyboard is on) and then one more, Shift+Left gives one back, and with words selected Right and Left move to the next word. A selection stays in
 // its paragraph, as a mark does. It is the browser's own selection, so the toolbar, the menu and the marks read it as they read a mouse's.
 import { getSelection, selectPlace } from './getSelection';
+import { openContextMenu } from '../../../../primitives/openContextMenu';
 
 export type WordStep = 'extend' | 'shrink' | 'next' | 'previous';
 type Span = { start: number; end: number };
 
-const WORD = /[\p{L}\p{N}]+(?:['\u2019-][\p{L}\p{N}]+)*/gu;
+// Marks belong to their letter: a decomposed accent, a vowel sign or a Hebrew point never ends a word.
+const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['\u2019-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu;
 const wordsOf = (text: string): Span[] => Array.from(text.matchAll(WORD), (match) => ({ start: match.index, end: match.index + match[0].length }));
 
 /** The selection after `step` from `from`, or `from` where the paragraph has no further word. Null for a paragraph with no words. */
@@ -36,6 +38,12 @@ function selectShown(paragraph: HTMLElement, span: Span, view: DOMRect): boolean
   selectPlace(paragraph, span.start, span.end);
   const box = window.getSelection()?.getRangeAt(0).getBoundingClientRect?.();
   return !box?.height || (box.top >= view.top && box.bottom <= view.bottom);
+}
+
+function outOfSight(scroller: HTMLElement): boolean {
+  const box = window.getSelection()?.getRangeAt(0).getBoundingClientRect?.();
+  const view = scroller.getBoundingClientRect();
+  return Boolean(box?.height) && (box!.bottom <= view.top || box!.top >= view.bottom);
 }
 
 /** The current search match of a paragraph, as offsets in its text. The reader's layers can split one match over several elements. */
@@ -87,8 +95,10 @@ function acrossLines(paragraph: HTMLElement, step: 'next' | 'previous', scroller
  * Answers the words now selected, or null when the step selected nothing (no selection to move, or one across paragraphs).
  */
 export function selectWords(step: WordStep, scroller: HTMLElement, from: string | undefined, left: Words | null): (Words & { text: string }) | null {
-  const picked = getSelection();
+  let picked = getSelection();
   if (picked?.multi) return null;
+  // Words scrolled wholly out of sight (F3, the wheel) are left where they are: Shift with an arrow then begins on what is on screen.
+  if (picked && (step === 'extend' || step === 'shrink') && outOfSight(scroller)) picked = null;
   let found: { paragraph: HTMLElement; span: Span } | null = null;
   if (picked) {
     const paragraph = paragraphIn(scroller, picked.paragraphId);
@@ -125,6 +135,6 @@ export function openSelectionMenu(): boolean {
   const line = (range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement)?.closest('p[data-pid]');
   if (!line) return false;
   const box = range.getBoundingClientRect?.() ?? line.getBoundingClientRect();
-  line.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: box.left, clientY: box.bottom }));
+  openContextMenu(line, box);
   return true;
 }

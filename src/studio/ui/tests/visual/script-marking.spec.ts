@@ -68,6 +68,8 @@ for (const size of [
         .first()
         .press('Enter');
       await expect(page.locator('.a-find-cur').first()).toBeInViewport();
+      // An Enter straight after the one that answered the jump menu is taken for its echo (`dialogClosed.ts`); no narrator is this fast.
+      await page.waitForTimeout(600);
       const before = await chapters.innerHTML();
       await page.keyboard.press('Shift+ArrowRight');
       expect(await selected(page)).toBe('Alice was');
@@ -130,6 +132,93 @@ for (const size of [
       await page.keyboard.type('bookmark');
       await expect(page.getByRole('option').first()).toBeVisible();
       await expect(page.getByText('Nothing matches')).toHaveCount(0);
+    });
+
+    test('no plain arrow changes a prep state while any text is highlighted', async ({ page }) => {
+      await open(page);
+      const chapters = page.getByRole('list', { name: 'Chapters', includeHidden: true });
+      const line = reader(page).locator('p[data-pid="p-10"]');
+      const before = await chapters.innerHTML();
+      // A triple click (the whole line, no toolbar), everything, and a range over two paragraphs.
+      const routes = [
+        () => line.click({ clickCount: 3 }),
+        () => page.keyboard.press('Control+KeyA'),
+        () =>
+          line.evaluate((el) => {
+            const next = el.ownerDocument.querySelector('p[data-pid="p-11"]')!;
+            getSelection()!.setBaseAndExtent(el, 0, next, next.childNodes.length);
+          }),
+      ];
+      for (const highlight of routes) {
+        await reader(page).focus();
+        await highlight();
+        expect((await selected(page)).length).toBeGreaterThan(0);
+        await reader(page).evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('ArrowLeft');
+        await page.keyboard.press('ArrowRight');
+        await page.waitForTimeout(300);
+        expect(await chapters.innerHTML()).toBe(before);
+        await page.evaluate(() => getSelection()!.removeAllRanges());
+      }
+    });
+
+    test('closing the menu opened by Shift+F10 gives the keyboard back to the line', async ({ page }) => {
+      await open(page);
+      await page.keyboard.press('Shift+ArrowRight');
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Escape');
+      await expect(reader(page).locator('[data-para]:focus')).toHaveCount(1);
+      const line = await reader(page).locator('[data-para]:focus').getAttribute('data-para');
+      await page.keyboard.press('Shift+F10');
+      await expect(page.getByRole('menuitem', { name: 'Mark as' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(reader(page).locator(`[data-para="${line}"]`)).toBeFocused();
+    });
+
+    test('from a chapter heading, Shift and Right select the first words under it', async ({ page }) => {
+      await open(page);
+      await page.keyboard.press('Alt+ArrowDown');
+      await page.waitForTimeout(400);
+      await page.keyboard.press('Shift+ArrowRight');
+      await expect.poll(() => selected(page)).toMatch(/^\S+$/);
+    });
+
+    test('after F3 the next Shift and Right start at the current match', async ({ page }) => {
+      await open(page);
+      await page.keyboard.press('Control+KeyF');
+      await page.keyboard.type('Alice was');
+      await page
+        .getByRole('option', { name: /Alice was/ })
+        .first()
+        .press('Enter');
+      await page.keyboard.press('Shift+ArrowRight');
+      await expect.poll(() => selected(page)).toBe('Alice was');
+      for (let i = 0; i < 3; i++) await page.keyboard.press('F3');
+      await page.waitForTimeout(500);
+      await page.keyboard.press('Shift+ArrowRight');
+      await expect(page.locator('.a-find-cur').first()).toBeInViewport();
+    });
+
+    test('B with words selected takes the toolbar away with them', async ({ page }) => {
+      await open(page);
+      await page.keyboard.press('Shift+ArrowRight');
+      await page.keyboard.press('b');
+      await expect(page.getByRole('dialog', { name: 'Edit bookmark' })).toBeVisible();
+      await expect(toolbar(page)).toBeHidden();
+    });
+
+    test('the whole jump menu lists a bookmark once', async ({ page }) => {
+      await open(page);
+      await page.keyboard.press('b');
+      await expect(page.getByRole('dialog', { name: 'Edit bookmark' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog', { name: 'Edit bookmark' })).toBeHidden();
+      await page.keyboard.press('Control+KeyK');
+      await expect(page.getByRole('combobox').first()).toBeFocused();
+      await page.keyboard.type('bookmark');
+      await expect(page.getByRole('option', { name: /^Bookmark: / })).toBeVisible();
+      await expect(page.getByRole('option', { name: /chapter 1/i })).toHaveCount(1);
     });
 
     test('the current search match has a ring', async ({ page }) => {

@@ -391,6 +391,9 @@ function ScriptWorkspace({
     onGoTo: goToBookmark,
     onHere: () => {
       const spot = here();
+      // The bookmark's editor takes the keyboard, so the words and their toolbar go.
+      window.getSelection()?.removeAllRanges();
+      setSelection(null);
       if (spot) void bookmarkAt(spot);
     },
     stepFrom,

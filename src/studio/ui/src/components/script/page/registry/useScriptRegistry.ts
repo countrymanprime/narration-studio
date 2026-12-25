@@ -64,6 +64,18 @@ const layerOpen = (target: EventTarget | null) => (target instanceof Element && 
 const isReader = (target: EventTarget | null) =>
   target instanceof Element && (target.hasAttribute('data-para') || target.querySelector(':scope > [data-reader]') !== null);
 
+/** The reader, a line of it, or anything in its text but a field: where Shift and the arrows select words. */
+const inReader = (target: EventTarget | null) =>
+  isReader(target) || (target instanceof Element && target.closest('[data-reader]') !== null && target.closest(EDITABLE) === null);
+
+/** The line the keyboard is on (a row, a link or a match in it), or the first after a chapter's heading; none for the reader itself. */
+const lineAt = (target: Element): string | undefined => {
+  const own = (target.closest('[data-para]') ?? target).querySelector(':scope > p[data-pid]');
+  const column = target.closest('[data-reader]');
+  const after = column && Array.from(column.querySelectorAll('p[data-pid]')).find((p) => target.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING);
+  return (own ?? after)?.getAttribute('data-pid') ?? undefined;
+};
+
 /** Escape closes Find when no menu is open and no drawer shows; else it closes the drawer, as the mock's does. A menu closes itself. */
 const escapePatch =
   (otherLayerOpen: boolean) =>
@@ -190,7 +202,8 @@ export function useScriptRegistry(options: ScriptRegistryOptions): void {
 
   // The chapter in view, or the first, as the reader's own key handling has it.
   const stepPrep = (delta: 1 | -1, target: EventTarget | null) => {
-    if (!isReader(target)) return;
+    // Never while words are highlighted, a triple click's or the chapter card's among them: an arrow then is about the words.
+    if (!isReader(target) || window.getSelection()?.isCollapsed === false) return;
     const order = stops ?? chapterList;
     const chapter = order.find((row) => row.id === currentChapterId()) ?? order[0];
     if (chapter) void commands.stepPrep(chapter, delta);
@@ -199,10 +212,10 @@ export function useScriptRegistry(options: ScriptRegistryOptions): void {
   /** The words Escape last dropped: the next Shift+arrow starts there again. */
   const left = useRef<Words | null>(null);
   const stepSelection = (step: WordStep, target: EventTarget | null): boolean => {
-    if (!isReader(target)) return false;
+    if (!inReader(target)) return false;
     const scroller = document.querySelector<HTMLElement>('[data-reader]')?.parentElement;
-    // A line the keyboard is on (a link, a bookmark, a match), else the one B would bookmark.
-    const line = (target as Element).querySelector(':scope > p[data-pid]')?.getAttribute('data-pid') ?? latest.current.startLine?.();
+    // The line the keyboard is on, else the one B would bookmark.
+    const line = lineAt(target as Element) ?? latest.current.startLine?.();
     const words = scroller && selectWords(step, scroller, line, left.current);
     if (!words) return false;
     left.current = null;
@@ -216,7 +229,7 @@ export function useScriptRegistry(options: ScriptRegistryOptions): void {
 
   useCommand('script.escape', (e) => {
     // Words selected are dropped first; the next Escape closes what is open.
-    const picked = isReader(e.target) ? getSelection() : null;
+    const picked = inReader(e.target) ? getSelection() : null;
     if (picked) {
       left.current = picked.multi ? null : picked;
       window.getSelection()?.removeAllRanges();

@@ -1,6 +1,6 @@
 import type { ComponentPropsWithRef } from 'react';
 import { MARK_TEXT_MAX } from '../../../../../api/contracts/marks';
-import { savesOnCtrlEnter } from './savesOnCtrlEnter';
+import { savesOnCtrlEnter } from '../../../../../input/savesOnCtrlEnter';
 
 /** The one text box of a note or a reply, at the note limit. A card holds two kinds of it (a reply and an edit), so they share the look. */
 export function NoteTextarea({

@@ -21,6 +21,14 @@ describe('stepWords', () => {
     expect(words(stepWords(TEXT, at('she'), 'next'))).toBe('she');
     expect(words(stepWords(TEXT, at('she'), 'extend'))).toBe('she');
   });
+  it('keeps a letter and its marks in one word', () => {
+    const marked = 'cafe\u0301 \u05e9\u05b8\u05c1\u05dc\u05d5\u05b9\u05dd';
+    const first = stepWords(marked, null, 'extend')!;
+    expect(marked.slice(first.start, first.end)).toBe('cafe\u0301');
+    const next = stepWords(marked, first, 'next')!;
+    expect(next.end).toBe(marked.length);
+  });
+
   it('has nothing to select in a paragraph with no words', () => {
     expect(stepWords('— …', null, 'extend')).toBeNull();
   });

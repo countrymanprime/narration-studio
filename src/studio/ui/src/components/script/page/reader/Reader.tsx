@@ -759,7 +759,7 @@ export function Reader(props: ReaderProps) {
         onKeyDown={(event) => {
           if (event.key === 'Tab') return onTab(event);
           if ((event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) && openSelectionMenu()) return event.preventDefault();
-          if (event.key === 'Enter' && (event.target === event.currentTarget || (event.target as Element).hasAttribute('data-para'))) {
+          if (event.key === 'Enter' && !(event.target as Element).closest('a, button, input, select, textarea')) {
             const tools = selectionToolbarButton();
             if (tools) return tabTo(event, tools);
           }

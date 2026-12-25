@@ -7,7 +7,7 @@ import { Dialog } from '../../../../primitives/Dialog';
 import { FIELD_LABEL_CLASSES, Field } from '../../../../primitives/Field';
 import { Select } from '../../../../primitives/Select';
 import type { ReaderSelection } from '../../registry/contextProvider';
-import { savesOnCtrlEnter } from '../../rail/threads/savesOnCtrlEnter';
+import { savesOnCtrlEnter } from '../../../../../input/savesOnCtrlEnter';
 
 const TITLE_SHOWN = 60;
 export const QUERY_NEEDED = 'Write the question first.';

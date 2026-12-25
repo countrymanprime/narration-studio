@@ -1,5 +1,5 @@
 import { ContextMenu as BaseContextMenu } from '@base-ui/react/context-menu';
-import { useId, useState } from 'react';
+import { useId, useState, useRef } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import { faCheck } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -248,7 +248,22 @@ export function ContextMenu({
   // Its items take no press while it leaves (`useLeaving`).
   const [leaving, track] = useLeaving();
   const [anchor, setAnchor] = useState<VirtualAnchor>();
+  // What had the keyboard when the menu opened gets it back: left to Base UI it goes to the area's first control, a chip in the text far from the words.
+  const openedFrom = useRef<HTMLElement | null>(null);
+  const handBack = () => {
+    const was = openedFrom.current;
+    if (!was?.isConnected) return true;
+    // Focused here: handed to Base UI, a line that is no tab stop gives the keyboard to the first control inside it. Never from a control a chosen item
+    // has moved to.
+    window.setTimeout(() => {
+      const at = document.activeElement;
+      if (at === null || at === document.body || at.closest('[role="menu"]')) was.focus({ preventScroll: true });
+    });
+    return false;
+  };
   const opened = (event: MouseEvent) => {
+    const had = document.activeElement;
+    openedFrom.current = had instanceof HTMLElement && had !== document.body && event.currentTarget.contains(had) ? had : null;
     const box = textBoxAt(event.clientX, event.clientY);
     setAnchor(box ? { getBoundingClientRect: () => box } : undefined);
     onOpen?.(event);
@@ -263,7 +278,7 @@ export function ContextMenu({
         <BaseContextMenu.Positioner collisionPadding={8} className="z-[var(--z-popover)]" {...beside}>
           <BaseContextMenu.Popup
             tabIndex={0}
-            finalFocus={focusPageOnClose ? () => handFocusToPage() : undefined}
+            finalFocus={focusPageOnClose ? () => handFocusToPage() : handBack}
             className={`max-h-[var(--available-height)] w-64 overflow-y-auto rounded-[0.4rem] border border-[var(--line-strong)] bg-[var(--surface)] p-[0.35rem] shadow-[var(--shadow-lg)] outline-none ${POPUP_MOTION_CLASSES}`}
           >
             <Runs items={items} reasonId={reasonId} leaving={leaving} />

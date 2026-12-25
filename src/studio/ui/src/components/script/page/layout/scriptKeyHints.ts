@@ -24,14 +24,12 @@ export const SCRIPT_FOOTER_SPEC: readonly HintSpec[] = [
 const WORDS_FOOTER_SPEC: readonly HintSpec[] = [
   { id: 'script.prep.prev', with: ['script.prep.next'], label: 'word' },
   { id: 'script.select.shrink', with: ['script.select.extend'], label: 'select words' },
+  { id: 'script.escape', label: 'clear' },
   { id: 'bookmark.here', label: 'bookmark' },
   { id: 'jump.page', label: 'search' },
 ];
-/** The toolbar's own keys, which no command holds. */
-const TOOLBAR_HINTS: readonly KeyHintItem[] = [
-  { keys: ['Enter'], label: 'toolbar' },
-  { keys: ['Esc'], label: 'clear' },
-];
+/** The way into the toolbar, which no command holds. */
+const TOOLBAR_HINT: KeyHintItem = { keys: ['Enter'], label: 'toolbar' };
 
 /** The caps of commands drawn as one chord: a key with the modifiers of the one before is drawn without them ("Alt [ ]"). Null when a command has no gesture. */
 function chord(commandIds: readonly CommandId[], keymap: Keymap): string[] | null {
@@ -52,6 +50,8 @@ export function scriptKeyHints(keymap: Keymap, words = false): KeyHintItem[] {
     const keys = chord([id, ...more], keymap);
     if (keys) hints.push({ keys, label, id: `hint-${id}` });
   }
-  if (words) hints.splice(3, 0, ...TOOLBAR_HINTS);
+  // Before "clear", or last where that key is unbound.
+  const clear = hints.findIndex((hint) => hint.label === 'clear');
+  if (words) hints.splice(clear < 0 ? hints.length : clear, 0, TOOLBAR_HINT);
   return hints;
 }
