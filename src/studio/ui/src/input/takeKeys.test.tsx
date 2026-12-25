@@ -161,10 +161,10 @@ describe('takeKeyClaim: an open picker keeps Enter (#4339)', () => {
   // #4524: a busy page handles a press late. The hold is between the two presses, on the time each key was pressed, not on when the page got to it.
   describe('a press the page handles late (#4524)', () => {
     /** Claims an Enter on `target` from a real keydown, `waited` ms after the key was pressed. */
-    const pressed = (target: HTMLElement, pressedAt: number, waited: number) => {
+    const pressed = (target: HTMLElement, pressedAt: number, waited: number, running = false) => {
       let answer: unknown;
       const listen = (event: Event) => {
-        answer = claim(event.target, 'Enter');
+        answer = takeKeys.takeKeyClaim({ target: event.target, code: 'Enter', repeat: false, types: false }, running);
       };
       document.addEventListener('keydown', listen, true);
       vi.setSystemTime(Date.now());
@@ -184,20 +184,35 @@ describe('takeKeyClaim: an open picker keeps Enter (#4339)', () => {
       return first;
     };
 
-    it('ignores the second press of a double one, however late the page handles it', () => {
+    it.each([false, true])('ignores the second press of a double one, however late the page handles it (take running: %s)', (running) => {
       const first = pick();
-      expect(pressed(at('#page'), first + 80, 700)).toBe('swallow');
+      expect(pressed(at('#page'), first + 80, 700, running)).toBe('swallow');
       vi.useRealTimers();
     });
 
-    it('takes a press made after the hold, though the page handles both presses together', () => {
+    /** Both wait for the page: the first Enter is handled 700 ms after its press, the second (600 ms after the first) straight after it. */
+    const togetherAfterAStall = (running: boolean) => {
       vi.useFakeTimers();
       mount('<div role="menu"><div id="x" role="menuitem" tabindex="-1">Chapter 2</div></div>');
       const first = performance.now();
-      // The first Enter waited 700 ms for the page; the second, pressed 600 ms after it, is handled straight after.
-      expect(pressed(at('#x'), first, 700)).toBeNull();
+      expect(pressed(at('#x'), first, 700, running)).toBeNull();
       mount('<main id="page" tabindex="-1"></main>');
-      expect(pressed(at('#page'), first + 600, 101)).toBe('take');
+      return pressed(at('#page'), first + 600, 101, running);
+    };
+
+    it('stops a running take on a press made after the hold, though the page handles both presses together', () => {
+      expect(togetherAfterAStall(true)).toBe('take');
+      vi.useRealTimers();
+    });
+
+    it('with no take running, ignores a press the page handles just after the pick, however late it was pressed', () => {
+      expect(togetherAfterAStall(false)).toBe('swallow');
+      vi.useRealTimers();
+    });
+
+    it.each([false, true])('acts on a press made and handled after the hold (take running: %s)', (running) => {
+      const first = pick();
+      expect(pressed(at('#page'), first + 700, 0, running)).toBe('take');
       vi.useRealTimers();
     });
   });

@@ -58,13 +58,13 @@ function focusedAnswerButton(code: string): HTMLButtonElement | null {
 const pressedNow = (): number => performance.now() - pressAgeMs();
 
 /** The answer for one take gesture: `take`, or `null` where a question or a text field keeps the key. */
-export function takeKeyClaim(event: ClaimEvent): CommandClaim {
+export function takeKeyClaim(event: ClaimEvent, takeRunning = false): CommandClaim {
   const enter = event.code === 'Enter' || event.code === 'NumpadEnter';
   const plainEnter = enter && !event.modified;
   const at = pressedNow();
   // The rest of a double press whose first Enter chose something (#4262): it reaches nothing, neither the take nor a dialog the choice just opened, and each press of a burst holds again.
   // "Stop recording?" is not held: the take key is its answer at once, a double Enter on a jump menu row included (owner's decision, #4175).
-  if (plainEnter && pickHeld(at) && !pickerOpen() && !document.querySelector('[data-take-key="act"]:not([data-ending-style])')) {
+  if (plainEnter && pickHeld(at, takeRunning) && !pickerOpen() && !document.querySelector('[data-take-key="act"]:not([data-ending-style])')) {
     if (!event.repeat) holdAgain(at);
     return 'swallow';
   }
@@ -135,6 +135,8 @@ export function useTakeKey(
   onHeld?: () => void,
   /** An Enter was ignored as the second press of a double one, after a pick (`pickHold.ts`): the page says so where that matters. */
   onPickHeld?: () => void,
+  /** Whether a take or a cold read runs now, so that Enter would stop it: decides how the double-press hold counts (`pickHeld`). */
+  takeRunning?: () => boolean,
 ): { run: () => void; claims: CommandClaims } {
   const cancelRetry = useRef<() => void>(() => {});
   // The follow-up Escapes of a close that is still under way do not outlive the Booth.
@@ -180,13 +182,14 @@ export function useTakeKey(
   }, [act, closing, inQuestion, onHeld]);
   const claims = useCallback<CommandClaims>(
     (event) => {
-      const claim = takeKeyClaim(event);
+      const running = takeRunning?.() ?? false;
+      const claim = takeKeyClaim(event, running);
       claimed.current = claim && !event.repeat ? gestureName(event) : '';
       const enter = (event.code === 'Enter' || event.code === 'NumpadEnter') && !event.modified && !event.repeat;
-      if (claim === 'swallow' && enter && pickHeld(pressedNow()) && !pickerOpen() && !questionLayerOpen()) onPickHeld?.();
+      if (claim === 'swallow' && enter && pickHeld(pressedNow(), running) && !pickerOpen() && !questionLayerOpen()) onPickHeld?.();
       return claim;
     },
-    [onPickHeld],
+    [onPickHeld, takeRunning],
   );
   return { run, claims };
 }
