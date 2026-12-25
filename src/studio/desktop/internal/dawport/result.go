@@ -17,8 +17,12 @@ const CodeStale = "stale"
 // the recording either (a page that cannot read the DAW's project state must not guess).
 const CodeRecording = "recording"
 
+// CodeUnconfirmed is the refusal code for a change the DAW took and did not confirm: it may still land, so the page does not offer it again.
+const CodeUnconfirmed = "unconfirmed"
+
 // Result is what one call to the DAW answered, the shape every role that changes the project returns on the wire.
-// A refused call changed nothing: Refused holds the reason and Message repeats it, so the UI shows Message either way.
+// A refused call changed nothing, except one with CodeUnconfirmed, which may still land. Refused holds the reason and Message repeats
+// it, so the UI shows Message either way.
 type Result struct {
 	OK      bool   `json:"ok"`
 	Changed bool   `json:"changed"`

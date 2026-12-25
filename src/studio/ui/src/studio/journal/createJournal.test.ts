@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createJournal, DAW_NOTICE_MS, DAW_SLOW_MS, type Command, type DawLastAction, type Journal, type Result } from './createJournal';
+import { createJournal, dawUndoRefusal, DAW_NOTICE_MS, DAW_SLOW_MS, type Command, type DawLastAction, type Journal, type Result } from './createJournal';
 
 const ok = <R>(value: R): Result<R> => ({ ok: true, value });
 const refuse = (reason: string, code = 'refused'): Result<never> => ({ ok: false, refusal: { code, reason } });
@@ -492,5 +492,30 @@ describe('a DAW that answers late (#3752)', () => {
     expect(journal.newest()).toBeNull();
     const { id } = await dawEntry(journal);
     expect(journal.newest()).toEqual({ id, label: 'Cut words' });
+  });
+});
+
+describe('an undo the DAW did not confirm (#4417)', () => {
+  it('is not sent again, and the change before it stays behind it', async () => {
+    const journal = setup(async () => 'this');
+    const older = cmd('Cut words', ['cuts/1'], { daw: true, dawAction: () => ({ kind: 'cut_range', steps: 1 }) });
+    const olderId = await added(journal, older.command);
+    const undo = vi.fn(async () => dawUndoRefusal({ message: 'Look first.', refused: 'Look first.', code: 'unconfirmed' }));
+    const id = await added(journal, cmd('Cut more words', ['cuts/2'], { daw: true, dawAction: () => ({ kind: 'cut_range', steps: 1 }), undo }).command);
+
+    expect(await journal.undo(id)).toMatchObject({ ok: false, refusal: { reason: 'Look first.' } });
+    expect(await journal.undoLast()).toMatchObject({ ok: false, refusal: { code: 'daw-unchecked' } });
+    expect(await journal.undo(olderId)).toMatchObject({ ok: false, refusal: { code: 'daw-came-after' } });
+    expect(undo).toHaveBeenCalledOnce();
+    expect(older.undo).not.toHaveBeenCalled();
+  });
+
+  it('a plain refusal can be tried again', async () => {
+    const journal = setup(async () => 'this');
+    const undo = vi.fn(async () => dawUndoRefusal({ message: 'REAPER is recording.' }));
+    const id = await added(journal, cmd('Cut words', ['cuts/1'], { daw: true, undo }).command);
+    await journal.undo(id);
+    await journal.undo(id);
+    expect(undo).toHaveBeenCalledTimes(2);
   });
 });

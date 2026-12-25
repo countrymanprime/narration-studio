@@ -62,6 +62,7 @@ Undo refuses with a reason and changes nothing. The checks run in this order, an
 | --- | --- | --- |
 | The entry is gone, or an app change's Undo is already running | `already-undone` | `Already undone.` |
 | The command has no inverse | `not-undoable` | Its `notUndoableReason`, else `This change cannot be undone in the app.`, or for a DAW change `This change was made in <DAW> and the app cannot undo it. Use Edit > Undo in <DAW>.` |
+| The DAW took this entry's undo and did not confirm it (`dawport.CodeUnconfirmed`) | `daw-unchecked` | `<DAW> did not confirm this undo. Look in <DAW>, and use Edit > Undo there if it is still needed.` The entry stays, so the changes before it are not offered. |
 | A DAW entry and any entry came after it | `daw-came-after` | `Undo '<newest later label>' first. It came after this.` |
 | A DAW entry and the DAW reports another last action, or the entry named none | `daw-last-action` | `<DAW>'s last action is not this one, so it was left alone. Use Edit > Undo in <DAW>.` |
 | A DAW entry and the DAW cannot tell, or does not answer | `daw-unchecked` | `The app could not check <DAW>'s last action, so nothing was undone. Try again, or use Edit > Undo in <DAW>.` |

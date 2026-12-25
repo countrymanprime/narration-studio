@@ -1,3 +1,4 @@
+import { dawUndoRefusal } from '../../../../studio/journal/createJournal';
 import type { DawResult } from '../../../../api/contracts/daw';
 import type { ReplaceAudioApi, Replacement } from '../../../../api/contracts/replace';
 import type { DawClient } from '../../../../ports/daw';
@@ -54,6 +55,8 @@ export function replaceLabel(words: number, narrator: string, start: number): st
  * after that, Put my audio back is the way back.
  */
 export function replaceCommand(deps: ReplaceDeps, ask: ReplaceAsk): Command<ReplaceDone> {
+  // The DAW has taken the edit back: a retry that only has the record left to forget does not ask it again (#4417).
+  let dawUndone = false;
   return {
     label: replaceLabel(ask.words, ask.narrator, ask.start),
     touches: [`editing/${ask.chapterId}/replacements`],
@@ -82,8 +85,12 @@ export function replaceCommand(deps: ReplaceDeps, ask: ReplaceAsk): Command<Repl
       return { ok: true, value: { id: answer.replacementId, message: result.message, undoSteps: result.undoSteps } };
     },
     async undo({ id }) {
-      const res = await deps.daw.undoLast(REPLACE_KIND, 1).catch(failed);
-      if (!res.ok) return refusal('daw_refused', res.refused ?? res.message);
+      // A call that fails here may still have run in the DAW, so it is not sent again (#4417).
+      if (!dawUndone) {
+        const res = await deps.daw.undoLast(REPLACE_KIND, 1).catch((e: unknown) => ({ ...failed(e), code: 'unconfirmed' as const }));
+        if (!res.ok) return dawUndoRefusal(res);
+        dawUndone = true;
+      }
       if (!id) return { ok: true, value: id };
       try {
         deps.onReplacements((await deps.api.editingReplacementRemove(ask.chapterId, id)).replacements);
