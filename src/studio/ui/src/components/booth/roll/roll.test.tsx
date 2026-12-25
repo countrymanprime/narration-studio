@@ -270,15 +270,21 @@ describe('useRoll', () => {
     expect(actions.beginTake).not.toHaveBeenCalled();
   });
 
-  it('the press after a refused lookup says it records from the end, once (#3320)', async () => {
+  it('a press after a refused lookup says it records from the end until a take runs (#3320)', async () => {
     const refused: BoothPunch = { outcome: 'refused', reason: 'stale', message: 'The recording has changed.' };
     const { hook, actions, session } = setup(SETUPS.reaper, { recording: false, punchAt: 1, punchTarget: async () => refused });
     await act(() => hook.result.current.startTake());
     hook.rerender({ ...session, punchAt: null });
+    const said = () => actions.notify.mock.calls.filter(([sentence]) => sentence === FROM_THE_END).length;
+    // The first plain press starts no take (the DAW refuses it), so the one after it says so again.
     await act(() => hook.result.current.startTake());
     await act(() => hook.result.current.startTake());
-    expect(actions.notify.mock.calls.filter(([said]) => said === FROM_THE_END)).toHaveLength(1);
-    expect(actions.beginTake).toHaveBeenCalledTimes(2);
+    expect(said()).toBe(2);
+    // A take ran, from the Booth or the DAW: the refusal is old news.
+    hook.rerender({ ...session, punchAt: null, recording: true });
+    hook.rerender({ ...session, punchAt: null, recording: false });
+    await act(() => hook.result.current.startTake());
+    expect(said()).toBe(2);
   });
 
   it('leaving closes the punch-in question (#3320)', async () => {

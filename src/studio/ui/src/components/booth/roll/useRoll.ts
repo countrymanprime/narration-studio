@@ -94,6 +94,9 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
   const questionOver = useRef(new AbortController());
   // A refused lookup let the chosen start go while its word stays marked: the press that then records from the end says so (#3320).
   const startLetGo = useRef(false);
+  useEffect(() => {
+    if (session.recording) startLetGo.current = false;
+  }, [session.recording]);
   const hold = useRef(createTakeHold({ pause: () => actionsRef.current.pause(), resume: () => actionsRef.current.resume() }));
 
   const ask = useCallback(
@@ -281,10 +284,10 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
         }
         if (!go || outdated(wait)) return;
       }
-      const letGo = startLetGo.current;
-      startLetGo.current = false;
+      // Another chosen start is a new choice; a plain press says it each time until a take runs, since a press can be refused.
+      if (at != null) startLetGo.current = false;
       if (at == null || at >= s.phraseCount) {
-        if (letGo && !s.recording) actionsRef.current.notify(FROM_THE_END, PRESS_NOTE_TOPIC);
+        if (startLetGo.current && !s.recording) actionsRef.current.notify(FROM_THE_END, PRESS_NOTE_TOPIC);
         // A plain press is a press too: it joins another plain press (Space again), and a move to another phrase meanwhile is refused.
         if (s.recording) return actionsRef.current.beginTake();
         if (pressing.current) {
