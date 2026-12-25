@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import type { Bookmark } from '../../../../api/contracts/bookmarks';
 import { overlay } from '../../../../overlay/overlayService';
 import { usePort } from '../../../../ports/usePort';
-import { useJournal, useStoreHandle, useStudio } from '../../../../studio/StudioProvider';
+import { useJournal, useStoreGeneration, useStoreHandle, useStudio } from '../../../../studio/StudioProvider';
 import { addBookmark, editBookmark, removeBookmark, type BookmarkSpot } from '../../../../studio/commands/bookmarks';
 import type { Result } from '../../../../studio/journal/createJournal';
 
@@ -34,9 +34,17 @@ export function useBookmarks(): BookmarksModel {
   const bookmarks = useStudio((s) => s.slots.bookmarks);
   const env = useMemo(() => ({ journal, port, store }), [journal, port, store]);
 
+  // A mount reads the list now (a re-import may have changed it). A read that fails is recorded in the store's `errors`, which no page shows for bookmarks.
   useEffect(() => {
-    void store.load('bookmarks');
+    void store.load('bookmarks').catch(() => undefined);
   }, [store]);
+  // The store was emptied (an attach, or the bootstrap naming the project) with this hook mounted: ask again (#4194). Not after a failure, so a host that is down is not read in a loop.
+  const generation = useStoreGeneration(store);
+  const held = bookmarks !== undefined;
+  const failed = useStudio((s) => s.errors.bookmarks !== undefined);
+  useEffect(() => {
+    if (!held && !failed) void store.ensure('bookmarks').catch(() => undefined);
+  }, [store, generation, held, failed]);
 
   const add = useCallback(
     async (spot: BookmarkSpot, { undo = true }: { undo?: boolean } = {}) => {

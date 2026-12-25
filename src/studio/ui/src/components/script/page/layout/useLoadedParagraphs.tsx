@@ -14,14 +14,16 @@ const ChapterReader = memo(function ChapterReader({
   onRead,
 }: {
   chapterId: string;
-  onRead: (id: string, list: readonly ManuscriptParagraph[]) => void;
+  onRead: (id: string, list: readonly ManuscriptParagraph[] | undefined) => void;
 }) {
-  const { value } = useParagraphs(chapterId);
+  const { value, status } = useParagraphs(chapterId);
   // A speaker chip is an inline block: drawn after the text it would wrap it again, so the text waits for the chapter's cues (read or failed).
   const cuesSettled = useChapterCues(chapterId).status !== 'loading';
   useEffect(() => {
     if (value && cuesSettled) onRead(chapterId, value);
-  }, [chapterId, value, cuesSettled, onRead]);
+    // A failed read that holds no text (it may have been another project's, #4220): the page's copy goes too.
+    else if (!value && status === 'error') onRead(chapterId, undefined);
+  }, [chapterId, value, status, cuesSettled, onRead]);
   return null;
 });
 
@@ -40,7 +42,15 @@ export function useLoadedParagraphs(chapterOrder: readonly string[]): LoadedPara
   const [wanted, setWanted] = useState<readonly string[]>([]);
   const [loaded, setLoaded] = useState<Loaded>({});
   const want = useCallback((chapterId: string) => setWanted((list) => (list.includes(chapterId) ? list : [...list, chapterId])), []);
-  const onRead = useCallback((id: string, list: readonly ManuscriptParagraph[]) => setLoaded((map) => (map[id] === list ? map : { ...map, [id]: list })), []);
+  const onRead = useCallback(
+    (id: string, list: readonly ManuscriptParagraph[] | undefined) =>
+      setLoaded((map) => {
+        if (map[id] === list) return map;
+        if (list) return { ...map, [id]: list };
+        return Object.fromEntries(Object.entries(map).filter(([chapter]) => chapter !== id));
+      }),
+    [],
+  );
   const paragraphsOf = useCallback((chapterId: string) => loaded[chapterId], [loaded]);
   const all = useMemo(() => chapterOrder.flatMap((id) => loaded[id] ?? []), [chapterOrder, loaded]);
   const readers = useMemo(() => wanted.map((id) => <ChapterReader key={id} chapterId={id} onRead={onRead} />), [wanted, onRead]);
