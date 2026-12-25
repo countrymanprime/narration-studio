@@ -309,8 +309,10 @@ export function GuideDetail({
   const [nameNote, setNameNote] = useState<{ text: string; ownerId?: string; blank?: boolean }>();
   const [nameError, setNameError] = useState<string>();
   // What Ctrl+S refused is marked on its field and said once, in the shortcut's message.
-  const [quiet, setQuiet] = useState(false);
-  useErrorToast(quiet ? undefined : nameError);
+  // One flag per field: typing in the name must not let a property's old error pop up.
+  const [quietName, setQuietName] = useState(false);
+  const [quietProperty, setQuietProperty] = useState(false);
+  useErrorToast(quietName ? undefined : nameError);
   const [confirmation, setConfirmation] = useState<'delete'>();
   const nameField = useRef<HTMLInputElement>(null);
   const [ttsPrompt, setTtsPrompt] = useState<{ preview: Extract<GuidePreview, { status: 'asset_required' }>; aliasIndex?: number }>();
@@ -473,10 +475,24 @@ export function GuideDetail({
   // An entry being edited holds typed text until Save; leaving the page asks first (#3400). An edit put back as it was holds nothing.
   const saveEntryRef = useRef<() => Promise<boolean>>(undefined);
   const saveEntryStayingRef = useRef<() => Promise<StayingSave>>(undefined);
-  /** The entry's save now out, from either way of saving. */
-  const sending = useRef<Promise<unknown>>(undefined);
-  /** What Ctrl+S last sent. */
-  const lastSent = useRef<string>(undefined);
+  /** The entry's save now out, from either way of saving: the values it sent, and why it did not save ('' once saved). */
+  const sending = useRef<{ sent: string; result: Promise<string> }>(undefined);
+  /** The values last saved, so a message said late does not call text unsaved that a later Save stored. */
+  const lastSaved = useRef<string>(undefined);
+  // What waited for a save goes on only once its reload is drawn and merged: sooner, it would read the entry from before it.
+  const redrawn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+  const track = (sent: string, result: Promise<string>) => {
+    const running = {
+      sent,
+      result: result
+        .then((problem) => {
+          if (problem === '') lastSaved.current = sent;
+          return problem;
+        })
+        .finally(() => sending.current === running && (sending.current = undefined)),
+    };
+    sending.current = running;
+  };
   // The entry's own Save and the question's Save & continue share one request (#3404).
   const saveEntryShared = useSharedSave(() => saveEntryRef.current?.() ?? Promise.resolve(true));
   useUnsavedDraft('story-bible-entry', {
@@ -545,10 +561,12 @@ export function GuideDetail({
   const saveEntry = async (): Promise<boolean> => {
     // A save Ctrl+S has out is waited for, not reported as a failure.
     if (sending.current) {
-      await sending.current;
+      await sending.current.result;
+      await redrawn();
       return saveEntryRef.current!();
     }
-    setQuiet(false);
+    setQuietName(false);
+    setQuietProperty(false);
     // Saving leaves edit mode and takes along a draft beside this one that cannot be saved (a half-filled relationship row, an approval note): the entry's own Save
     // refuses as the question does (#3400 D1), and says which part cannot be saved. Ctrl+S, which leaves the editor open, takes nothing along.
     const loose = drafts.heldNow().filter((held) => !held.saveable);
@@ -566,7 +584,10 @@ export function GuideDetail({
     if (!('values' in toSend)) return false;
     const sent = JSON.stringify(draft);
     const run = save('save', toSend.values, 'Entry saved.', draft);
-    sending.current = run.finally(() => (sending.current = undefined));
+    track(
+      JSON.stringify(valuesOf(draft, speaks)),
+      run.then((ok) => (ok ? '' : 'it could not be saved.')),
+    );
     const done = await run;
     // Text typed while the request was in flight was not in it: the editor stays open with it, as an edit still to save, rather than closing over it (#3457).
     if (done && JSON.stringify(draftNow.current) === sent) {
@@ -579,34 +600,42 @@ export function GuideDetail({
   // Ctrl+S (#4617): the same checks and the same values, but the editor stays open and the one message is the shortcut's.
   const saveEntryStaying = async (): Promise<StayingSave> => {
     const name = `“${isolatedIfRtl(shortName(entity.canonical_name, 32))}”`;
-    if (sending.current) {
-      const before = lastSent.current;
-      await sending.current;
-      // The same text as the save just waited for is not sent twice.
-      if (before && JSON.stringify(valuesOf(draftNow.current, speaks)) === before && draftBase.current !== undefined) return { name };
-      return saveEntryStayingRef.current!();
+    // Said by the name it has now: a rename is the one thing the old name would hide.
+    const answered = (problem: string): StayingSave =>
+      problem === ''
+        ? {
+            name: `“${isolatedIfRtl(shortName(draftNow.current.name.trim(), 32))}”`,
+            since: () => JSON.stringify(valuesOf(draftNow.current, speaks)) !== lastSaved.current,
+          }
+        : { name, problem };
+    const out = sending.current;
+    if (out) {
+      const problem = await out.result;
+      await redrawn();
+      // The same text is not sent twice: this press gets that save's own answer. Newer text is sent after it.
+      return JSON.stringify(valuesOf(draftNow.current, speaks)) === out.sent ? answered(problem) : saveEntryStayingRef.current!();
     }
-    setQuiet(true);
+    setQuietName(true);
+    setQuietProperty(true);
     const toSend = entryToSend();
     if (!('values' in toSend)) return { name, problem: toSend.why };
     const sent = JSON.stringify(valuesOf(draft, speaks));
-    lastSent.current = sent;
-    const run = mutation.run('save', async () => {
-      try {
-        await api.guideEdit(entity.id, toSend.values);
-        draftBase.current = draft;
-        await reload();
-        return '';
-      } catch (error) {
-        return apiErrorMessage(error);
-      }
-    });
-    sending.current = run.finally(() => (sending.current = undefined));
+    const run = mutation
+      .run('save', async () => {
+        try {
+          await api.guideEdit(entity.id, toSend.values);
+          draftBase.current = draft;
+          await reload();
+          return '';
+        } catch (error) {
+          return apiErrorMessage(error);
+        }
+      })
+      .then((problem) => problem ?? 'another change to this entry is still being saved.');
+    track(sent, run);
     const problem = await run;
-    if (problem !== '') return { name, problem: problem ?? 'another change to this entry is still being saved.' };
-    // A second Ctrl+S while this was out sent nothing, so the message must not read as if what was typed since is saved.
-    // Said by the name it has now: a rename is the one thing the old name would hide.
-    return { name: `“${isolatedIfRtl(shortName(draft.name.trim(), 32))}”`, since: () => JSON.stringify(valuesOf(draftNow.current, speaks)) !== sent };
+    await redrawn();
+    return answered(problem);
   };
   saveEntryStayingRef.current = saveEntryStaying;
   saveEntryRef.current = saveEntry;
@@ -955,7 +984,7 @@ export function GuideDetail({
               aria-invalid={nameError ? true : undefined}
               value={draft.name}
               onChange={(name) => {
-                setQuiet(false);
+                setQuietName(false);
                 setNameError(undefined);
                 setDraft({ ...draft, name });
               }}
@@ -1292,7 +1321,7 @@ export function GuideDetail({
           rows={draft.properties}
           editing={editing && canEdit}
           error={propertyError}
-          quiet={quiet}
+          quiet={quietProperty}
           onChange={(properties) => {
             setPropertyError(undefined);
             setDraft({ ...draft, properties });
