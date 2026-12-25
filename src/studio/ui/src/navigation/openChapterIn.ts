@@ -1,3 +1,4 @@
+import { saveColdMode } from '../components/booth/page/coldMode';
 import { saveSharedChapter } from '../sharedChapter';
 import { pageOfPath, readAddress, type AddressPage } from './address';
 
@@ -67,6 +68,17 @@ export function openChapterIn(projectFolder: string, destination: string, chapte
   if (chapter && projectFolder && chapterIds?.includes(chapter)) saveSharedChapter(projectFolder, chapter);
 }
 
+/**
+ * A click on another page that opens the Booth at a chapter or a line (Record in Booth, Open in Booth) is coming to record: the main button says
+ * Record again, so nobody reads a passage into a cold read by mistake. The nav item names no chapter, and Back is no click: both keep the choice.
+ */
+function arriveToRecord(projectFolder: string, destination: string, from: string): void {
+  const [path, search = ''] = destination.split('?');
+  if (path !== '/booth' || from === '/booth') return;
+  const read = readAddress('booth', { search: `?${search}`, hash: '' });
+  if (read.kind === 'address' && read.address.page === 'booth' && (read.address.target || read.address.pickups)) saveColdMode(projectFolder, false);
+}
+
 /** A move to a path the app carries out. `write` is true only when the narrator's click opened it (a link, a menu row): a Back the app recovers itself, or a return to where the narrator came from, is not a choice. */
 export type PathMove = { path: string; state?: unknown; after?: () => void; write: boolean };
 
@@ -76,9 +88,18 @@ export type PathMove = { path: string; state?: unknown; after?: () => void; writ
  */
 export function carryOutPathMove(
   move: PathMove,
-  to: { projectFolder: string; chapterIds: readonly string[] | undefined; navigate: (path: string, options?: { state: unknown }) => void },
+  to: {
+    projectFolder: string;
+    chapterIds: readonly string[] | undefined;
+    /** The page the move leaves. */
+    from: string;
+    navigate: (path: string, options?: { state: unknown }) => void;
+  },
 ): void {
-  if (move.write) openChapterIn(to.projectFolder, move.path, to.chapterIds);
+  if (move.write) {
+    openChapterIn(to.projectFolder, move.path, to.chapterIds);
+    arriveToRecord(to.projectFolder, move.path, to.from);
+  }
   to.navigate(move.path, move.state === undefined ? undefined : { state: move.state });
   move.after?.();
 }
