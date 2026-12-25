@@ -1,5 +1,6 @@
 import { useCallback, useRef } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
+import { logUi } from '../../../api/uiLog';
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { usePort } from '../../../ports/usePort';
 import { decideLinked, restoreLinked, type LinkedChange } from '../../../studio/commands/reviewFinding';
@@ -7,7 +8,7 @@ import { useJournalOrOwn } from '../../../studio/StudioProvider';
 import type { Result } from '../../../studio/journal/createJournal';
 import { keptLines, suspectedLines, toFlagSave, type SuspectedFlag } from './suspectedLinesModel';
 import { plural } from '../../../plural';
-import { TAKE_UNDONE, takeToastOpener } from '../record/takeWords';
+import { LEFT_LINES_NOT_ADDED, TAKE_UNDONE, takeToastOpener } from '../record/takeWords';
 import { linkTakeEntry, undoWithTake } from '../record/undoWithTake';
 import { announcePickupListChanged } from '../../pickups/pickupListChanged';
 
@@ -19,6 +20,8 @@ import { announcePickupListChanged } from '../../pickups/pickupListChanged';
  */
 export type SuspectedTake = {
   paragraphIds: ReadonlySet<string>;
+  /** Lines held from before the Booth was left with this take still recording (`leftTakeLines`); added whatever this page read. */
+  left?: readonly SuspectedFlag[];
   quiet?: boolean;
   survivesMoves?: number;
   /** As on a pickup session's take: the sentence is raised when the move happens. */
@@ -48,9 +51,20 @@ export function useSuspectedPickups({ chapterId, flags }: { chapterId: string; f
   latest.current = { chapterId, flags };
 
   const takeStopped = useCallback(
-    async ({ paragraphIds, quiet = false, survivesMoves, later, saidSaved = false, undoTake, entry, byDaw = false }: SuspectedTake): Promise<number> => {
+    async ({
+      paragraphIds,
+      left = [],
+      quiet = false,
+      survivesMoves,
+      later,
+      saidSaved = false,
+      undoTake,
+      entry,
+      byDaw = false,
+    }: SuspectedTake): Promise<number> => {
       const { chapterId: chapter, flags: all } = latest.current;
-      const read = keptLines(suspectedLines(all, paragraphIds));
+      // This page's own flag of a place comes first: a second listen may have cleared it since it was held.
+      const read = keptLines(suspectedLines([...suspectedLines(all, paragraphIds), ...left]));
       if (read.length === 0) return 0;
       // The pickup marks this same take has just journalled, when it marked any.
       const marks = saidSaved ? journal.newest()?.id : undefined;
@@ -59,10 +73,18 @@ export function useSuspectedPickups({ chapterId, flags }: { chapterId: string; f
       let refused = '';
       try {
         // The host answers each line with its stored decision, so a dismissed or accepted line is known before anything changes.
-        const stored = await teleprompter.teleprompterSaveFlags(
-          chapter,
-          read.map((flag) => toFlagSave(flag, false)),
-        );
+        // Held lines can be another chapter's than this page's.
+        const chapters = [...new Set(read.map((flag) => (left.length > 0 ? flag.chapterId : chapter)))];
+        const stored = [];
+        for (const id of chapters) {
+          const mine = chapters.length === 1 ? read : read.filter((flag) => flag.chapterId === id);
+          stored.push(
+            ...(await teleprompter.teleprompterSaveFlags(
+              id,
+              mine.map((flag) => toFlagSave(flag, false)),
+            )),
+          );
+        }
         const fresh = stored.filter((item) => item.review.status === 'unreviewed');
         if (fresh.length > 0) {
           // The accepted lines are one journal entry, so Ctrl+Z and History take them back with the toast's Undo; the first refusal stops it.
@@ -97,9 +119,22 @@ export function useSuspectedPickups({ chapterId, flags }: { chapterId: string; f
       } catch (reason) {
         refused = apiErrorMessage(reason);
       }
-      if (refused) overlay.toast(refused, { tone: 'error' });
-      if (changed.length === 0 || (quiet && !survivesMoves)) return changed.length;
+      // Held lines that did not go on say so in one sentence, which is this step's message (it still carries the take's Undo).
+      const lost = left.length > 0 && changed.length === 0 && refused !== '';
+      if (lost) logUi('ui.record', `The lines held from a left take were not added to Pickups: ${refused}`);
+      else if (refused) overlay.toast(refused, { tone: 'error' });
+      const spoken = lost ? read.length : changed.length;
+      if (spoken === 0 || (quiet && !survivesMoves)) return spoken;
       const withTake = saidSaved ? undefined : undoTake;
+      if (lost) {
+        const say = () =>
+          withTake && entry !== undefined
+            ? overlay.toastUndo(LEFT_LINES_NOT_ADDED, withTake, { tone: 'error', entry, survivesMoves, undone: TAKE_UNDONE, showUndone: true })
+            : overlay.toast(LEFT_LINES_NOT_ADDED, { tone: 'error' });
+        if (quiet && later) later(say);
+        else say();
+        return spoken;
+      }
       const text = saidSaved ? lines(changed.length) : `${takeToastOpener(byDaw)} · ${lines(changed.length)}`;
       const reopened = `${plural(changed.length, 'suspected line')} removed from Pickups`;
       if (marks !== undefined) linkTakeEntry(journal, marks, { id: journalEntry, reopened });
@@ -112,7 +147,7 @@ export function useSuspectedPickups({ chapterId, flags }: { chapterId: string; f
         });
       if (quiet && later) later(say);
       else say();
-      return changed.length;
+      return spoken;
     },
     [teleprompter, findings, overlay, journal],
   );

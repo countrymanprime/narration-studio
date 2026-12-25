@@ -68,7 +68,8 @@ import { SetupChip, type SetupProblem } from '../record/SetupChip';
 import { useProjectDawChoiceState } from '../../settings/data/useProjectDaw';
 import { useCurrentProjectTool } from '../../engine/useProjectTool';
 import { useSuspectedPickups } from '../suspected/useSuspectedPickups';
-import type { SuspectedFlag } from '../suspected/suspectedLinesModel';
+import { holdLeftLines, takeLeftLines, useLeftLinesAfterTake } from '../suspected/leftTakeLines';
+import { keptLines, suspectedLines, type SuspectedFlag } from '../suspected/suspectedLinesModel';
 import { BoothSidePanel, useBoothSideOpen } from '../side/BoothSidePanel';
 import { boothDecorations, markAtWord } from '../side/decorations';
 import { comingUpWords } from '../side/nearby';
@@ -532,6 +533,7 @@ function BoothSession({
   // The pickup session and the bookmarks need the page's reading position, and the page tells them of takes and right-clicks.
   const parts = useRef<{
     takeStopped?: (take: StoppedTake) => Promise<number>;
+    takeLeft?: (take: { began: number; stopped: number }) => void;
     menuItems?: (target: Element) => ContextMenuItem[];
     escapeStoppedSample?: () => boolean;
     recordBlocked?: (block: RecordBlock, byEnter: boolean) => void;
@@ -587,6 +589,7 @@ function BoothSession({
     navigate,
     exitTo,
     onTakeStopped: (take) => parts.current.takeStopped?.(take),
+    onTakeLeft: (take) => parts.current.takeLeft?.(take),
     menuItems: (target) => parts.current.menuItems?.(target) ?? [],
     escapeStoppedSample: () => parts.current.escapeStoppedSample?.() ?? false,
     onRecordBlocked: (block, byEnter) => parts.current.recordBlocked?.(block, byEnter),
@@ -618,12 +621,21 @@ function BoothSession({
   });
   // A take that read over a suspected line puts it on the shared pickup list; the pickup session's toast, when it had one, said it was saved.
   const suspected = useSuspectedPickups({ chapterId: recordId, flags: source.kind === 'credits' ? NO_FLAGS : page.flags });
+  const readBetween = ({ began, stopped }: { began: number; stopped: number }) =>
+    new Set(units.slice(Math.min(began, stopped), Math.max(began, stopped) + 1).map((unit) => unit.paragraphId));
+  // Left with the app's take still recording: what it has flagged so far is held for whatever ends the take (#4560).
+  parts.current.takeLeft = (take) =>
+    holdLeftLines(projectFolder, source.kind === 'credits' ? NO_FLAGS : keptLines(suspectedLines(page.flags, readBetween(take))));
+  // The take that was left ended with this page not following it.
+  useLeftLinesAfterTake(projectFolder, control.recording, (left) => void suspected.takeStopped({ paragraphIds: new Set(), left, survivesMoves: 1 }));
   parts.current.takeStopped = async (take) => {
+    // Taken before any wait: this stop is the one that says them.
+    const left = takeLeftLines(projectFolder);
     const marked = await pickups.takeStopped(take);
-    const read = units.slice(Math.min(take.began, take.stopped), Math.max(take.began, take.stopped) + 1);
     // The take's Undo rides on the first toast that says it is saved: the pickup session's when it marked any, else this one.
     const added = await suspected.takeStopped({
-      paragraphIds: new Set(read.map((unit) => unit.paragraphId)),
+      paragraphIds: readBetween(take),
+      left,
       quiet: take.quiet,
       survivesMoves: take.survivesMoves,
       later: take.later,

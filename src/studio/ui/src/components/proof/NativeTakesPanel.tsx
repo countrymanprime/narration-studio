@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { refusedForRecording, registerAppAudio } from '../../playback/appAudio';
-import { ignoreKeyRepeat } from '../primitives/keyRepeat';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPlay, faStop } from '@fortawesome/free-solid-svg-icons';
 import { useApi } from '../../api/ApiContext';
@@ -163,7 +162,6 @@ export function NativeTakesPanel({ chapter, whenEmpty }: { chapter: ChapterWithL
                     aria-label={`${playing ? 'Stop' : 'Play'} ${take.name}`}
                     aria-pressed={playing}
                     onClick={() => player.toggle(take)}
-                    onKeyDown={ignoreKeyRepeat}
                   >
                     <FontAwesomeIcon icon={playing ? faStop : faPlay} />
                   </Button>
@@ -196,7 +194,6 @@ export function NativeTakesPanel({ chapter, whenEmpty }: { chapter: ChapterWithL
                     aria-label={`${playing ? 'Stop' : 'Play'} ${take.name}`}
                     aria-pressed={playing}
                     onClick={() => player.toggle(take)}
-                    onKeyDown={ignoreKeyRepeat}
                   >
                     <FontAwesomeIcon icon={playing ? faStop : faPlay} />
                   </Button>

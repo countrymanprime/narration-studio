@@ -16,7 +16,6 @@ import { plural } from '../../../../plural';
 import { hasVisibleText } from '../../../../visibleText';
 import { clamp } from '../../../../clamp';
 import { focusIsLost } from '../../../../hooks/focusIsLost';
-import { ignoreKeyRepeat } from '../../../primitives/keyRepeat';
 
 /** The fades at each seam the dialog offers, in milliseconds (the host takes 0 to 500); 10 ms is the cut's default seam. */
 const REPLACE_FADES = [0, 5, 10, 25, 50] as const;
@@ -290,14 +289,7 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
                 }))}
               />
             </Captioned>
-            <Button
-              type="button"
-              variant="secondary"
-              pending={busy === 'file'}
-              disabled={!!busy || !narrator}
-              onClick={() => void addFile()}
-              onKeyDown={ignoreKeyRepeat}
-            >
+            <Button type="button" variant="secondary" pending={busy === 'file'} disabled={!!busy || !narrator} onClick={() => void addFile()}>
               Add a file of theirs…
             </Button>
           </div>
@@ -320,7 +312,6 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
             pending={busy === 'narrator'}
             disabled={!!busy || !hasVisibleText(newName)}
             onClick={() => void addNarrator()}
-            onKeyDown={ignoreKeyRepeat}
           >
             Add
           </Button>

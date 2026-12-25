@@ -141,6 +141,7 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
 
   useBookmarkCommands({
     bookmarks: bookmarks ?? [],
+    failure: model.failure,
     chapters,
     lineText,
     onGoTo,

@@ -386,6 +386,7 @@ function ScriptWorkspace({
   }, [list, place.at, paragraphs]);
   useBookmarkCommands({
     bookmarks: list,
+    failure: bookmarks.failure,
     chapters: named,
     lineText,
     onGoTo: goToBookmark,
@@ -747,6 +748,7 @@ function ScriptWorkspace({
               <Reader
                 chapters={chapters}
                 paragraphsOf={paragraphs.paragraphsOf}
+                failureOf={paragraphs.failureOf}
                 onNeedParagraphs={paragraphs.want}
                 sources={{
                   marks: marks.marks,

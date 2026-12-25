@@ -6,7 +6,6 @@ import { SectionLabel } from '../../primitives/SectionLabel';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../primitives/Table';
 import type { ProjectFxState } from './useProjectFx';
 import { trackName } from '../../tracks/trackName';
-import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
 
 export const NO_PROJECT_FX = 'has no FX on its tracks or its master track.';
 export const READING_PROJECT_FX = 'Reading the FX in the DAW…';
@@ -49,7 +48,6 @@ export function ProjectFx({ state, dawName }: { state: ProjectFxState; dawName: 
         <Button
           variant="secondary"
           size="sm"
-          onKeyDown={ignoreKeyRepeat}
           pending={reading && pressed}
           disabled={reading}
           onClick={() => {

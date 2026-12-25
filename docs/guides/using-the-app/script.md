@@ -25,7 +25,7 @@ three parts side by side:
   bookmark keeps one tint while it is lit.
 - **The rail** on the right, with three tabs: **Words**, **Story Bible** and **Notes**. Bookmarks are not a tab: go to one from the [jump menu](navigation.md#jump-to-or-run) (`Ctrl+K`, then type *bookmark*), and add, edit or delete one from the right-click menu (see [Bookmarks](#bookmarks)).
 
-While the manuscript is being read, the page shows the same three columns as grey blocks; if it cannot be read, the page says so with **Retry**. If the text is read but something drawn over it is not (who speaks each line, your marks, the Story Bible's names, the prep states), the text is shown without it and a message says why, with **Retry**, which reads again what could not be read. The message leaves after a short while and comes back when the page reads again, such as when you return to it.
+While the manuscript is being read, the page shows the same three columns as grey blocks; if it cannot be read, the page says so with **Retry**. If the text is read but something drawn over it is not (who speaks each line, your marks, the Story Bible's names, the prep states), the text is shown without it and a message says why, with **Retry**, which reads again what could not be read. The message leaves after a short while and comes back when the page reads again, such as when you return to it. A chapter whose own text cannot be read says so where the text would be, with the reason and **Retry**, and keeps saying it until the text is there. The other chapters are not affected.
 
 ![Script - the dialogue cues could not be read: the text without speaker chips, and a message that says why, with Retry](../../images/ui/script-cue-read-failed.webp)
 
@@ -174,7 +174,7 @@ record it in the Booth or set its prep state (**My prep** opens the states besid
   **Look up** on selected words with no entry shows them as a card instead, with their definition from where **Definitions from** says, **Create an entry**
   (the kinds are the Story Bible's own types) and the **Definition**, **Forvo** and **YouGlish** pages.
 - **Notes** lists the chapter's marks, each a thread you can reply to, resolve or reopen, with the note and the replies; one goes to its
-  place in the text. A question for the author is a note like the others. A reply or an edit not yet saved, and a pronunciation typed under **Save to my dictionary** and not yet saved, are asked about when you leave the Script, open another chapter in its list, switch the side panel's tab (the arrow keys move along the tabs, and Enter or Space opens one), pick another word, or look something else up in the text, which would replace the card they are typed in (**Unsaved changes**, with **Save & continue**, **Discard & continue** and **Cancel**).
+  place in the text. A question for the author is a note like the others. A reply or an edit not yet saved, and a pronunciation typed under **Save to my dictionary** and not yet saved, are asked about when you leave the Script, open another chapter in its list, switch the side panel's tab (the arrow keys move along the tabs, and Enter or Space opens one), pick another word, or look something else up in the text, which would replace the card they are typed in (**Unsaved changes**, with **Save & continue**, **Discard & continue** and **Keep editing**).
 
 While a reply or an edit is typed, the list stays on the chapter it was typed in even when the text scrolls into the next one, and says so in a line above the cards (*Showing the chapter you are typing in.*, in a line that is always there so the list does not move) until it is added, saved or discarded. The open edit stays on its own message when an earlier message is deleted or its deletion is undone, and the **Type** of a note cannot be changed while a reply under it is being added. One jump does not ask: a note in another chapter chosen in the jump menu (`Ctrl+K`) while a reply is held opens that note in the reader, the list stays on the held chapter, and the note shows once the reply is added or discarded.
 
@@ -182,7 +182,7 @@ While a reply or an edit is typed, the list stays on the chapter it was typed in
 
 ![Script - Delete the note with a reply typed under it asks first: the reply is not added yet and goes with the note](../../images/ui/script-note-delete-confirm.webp)
 
-![Script - leaving with a pronunciation typed and not saved asks Unsaved changes, names it, and offers Save & continue, Discard & continue and Cancel](../../images/ui/script-rail-leave-confirm.webp)
+![Script - leaving with a pronunciation typed and not saved asks Unsaved changes, names it, and offers Save & continue, Discard & continue and Keep editing](../../images/ui/script-rail-leave-confirm.webp)
 
 ![Script - the rail's Story Bible tab: the entries met in this chapter](../../images/ui/script-rail-story-bible.webp)
 
@@ -199,6 +199,8 @@ Press **B** to bookmark the line you are on (or use **Bookmark here** on the sel
 A stopping place you set in the [Booth](booth.md#pages-and-your-stopping-place) with **Read to here** shows here too, as a chequered-flag ribbon, and in the jump menu as **Read to here: …**. Press it to give it a label and note, like any bookmark.
 
 ![Script - B pressed in the reader: the bookmark's ribbon in the margin and the Bookmark added message](../../images/ui/script-bookmark.webp)
+
+If your bookmarks cannot be read, **B**, **Alt+[** and **Alt+]** say why, with **Retry**, and the [jump menu](navigation.md#jump-to-or-run) shows "The bookmarks could not be read" with **Retry**, which reads them again with the menu still open. It is never reported as having no bookmarks.
 
 ## First-use tips
 
