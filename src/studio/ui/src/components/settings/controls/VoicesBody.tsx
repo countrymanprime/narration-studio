@@ -51,6 +51,7 @@ function VoiceFolders() {
       onTrackCharacters={voices.setTrackCharacters}
       onNarratorCharacter={voices.setNarratorCharacter}
       onNotAVoice={voices.setNotAVoice}
+      notify={notify}
       layoutInCard={false}
       bare
     />

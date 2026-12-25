@@ -410,6 +410,12 @@ is not a voice, such as a music bed or room tone. The row stays in the list, dim
 characters to choose, and the Booth does not offer it: Record never arms it, and a folder whose tracks are all turned off is refused in either layout: Record says to turn one back on in this card (in Flat, or to link the chapter to a track of its own). Turning a voice off or on says so in a message, and when keys moved it names the voices whose key changed ("Keys now: 1 Hatter"), says key 0 has no track when the Narrator goes with no other, and says when no voice is left. Hovering the **i** on the Voice column, the **Not a voice** badge or a marked row's disabled edit button says what each means. The **?** beside the chapter picker says what the switch does (it is there once a chapter is linked to a folder). Turn the switch back on and it is a voice again. The mark follows
 the track if you rename it in REAPER, and it holds for every chapter folder that track is in. In a window 30 rem (480 px) wide or less the Key column goes, a track's characters sit under its name, and the switch sits beside the edit button. While a take is recording the Voice switches are disabled (a tooltip says why): stop the take first.
 
+When a character speaks in the chosen chapter and no voice records them, the last row of the card reads **No track** and names them. Its
+first button adds a track in REAPER for each (and a **Narrator** track if the folder has none); the voice the chapter records on stays as it
+was. Its second button puts all of them on a track the folder already has: pick the track from the list. To move only one character, use the
+pencil on a voice's row. A message says what was done, and both buttons are off, with the reason on hover, during a take or when REAPER is
+not answering. Save the project in REAPER to keep new tracks.
+
 ![The Voices card for a Voice folders project: Chapter 1's tracks with their keys and characters](../../images/ui/engine-panel-voices.webp)
 
 ![A track's character list open on the Voices card](../../images/ui/engine-panel-voices-picker.webp)

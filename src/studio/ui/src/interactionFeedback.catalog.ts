@@ -67,6 +67,8 @@ for (const rows of AREAS) {
  * The list may only shrink: a new one needs a reason a reviewer accepts, and a narrator's action never belongs here.
  */
 export const SILENT_CATCHES: Record<string, string> = {
+  'src/components/engine/NoTrackRow.tsx#1':
+    'The voice read before tracks are added: a folder with no voice yet refuses it, and then there is no voice to put back.',
   'src/components/editing/range/cut/useCutWords.tsx#1':
     "The cut records read again after a history change: a failed read leaves the cuts on screen, and the page's own read says when they cannot be read.",
   'src/studio/store/keyedCache.ts#1':

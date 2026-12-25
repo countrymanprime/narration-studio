@@ -17,6 +17,7 @@ import { assignmentOf, folderChildren, folderVoices, type Voice } from '../../en
 import { AbandonedRead, untilAbandoned } from '../../engine/useLiveTracks';
 import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
 import { withAddedVoices, type WhoCharacter } from './whoIsIn';
+import { addMissingTracks } from './addMissingTracks';
 import type { BoothVoiceTrack } from '../../../api/contracts/voiceTracks';
 import { chapterLink } from '../../chapterTracks/chapterLink';
 import { isCharacter } from '../../../storyBibleTypes.selectors';
@@ -567,12 +568,10 @@ export function useBoothVoices({
   const createMissing = useCallback(
     async (people: ReadonlyArray<{ id: string; name: string }>): Promise<boolean> => {
       let back = currentGuid.current;
-      if (!hasNarrator.current) {
-        const made = await addOne('Narrator', []);
-        if (!made) return false;
-        back ||= made.guid;
-      }
-      for (const person of people) if (!(await addOne(person.name, [person.id]))) return false;
+      const narrated = hasNarrator.current;
+      const { made, failed } = await addMissingTracks(people, narrated, addOne);
+      if (failed !== undefined) return false;
+      if (!narrated) back ||= made[0].answer.guid;
       if (back) choose({ guid: back, name: '', key: '', narrator: false, notVoice: false, characters: [] });
       return true;
     },
