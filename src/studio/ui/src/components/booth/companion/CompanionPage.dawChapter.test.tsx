@@ -210,3 +210,27 @@ describe('a last-read read that never answers (#4087)', () => {
     expect(shown()).toBe('chapter-1');
   });
 });
+
+describe('a session read that never answers (#4179)', () => {
+  const never = () => new Promise<never>(() => {});
+
+  it('holds the Companion for the DAW cap (3.5 s) and no longer, then opens a chapter', async () => {
+    vi.useFakeTimers();
+    render(tree(createMockApi({ dawPlace: dawOn(''), teleprompterState: never })));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(3400)));
+    expect(spies.shellProps).not.toHaveBeenCalled();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
+    expect(shown()).toBe('chapter-1');
+  });
+
+  it('leaving the Companion clears the caps of reads that never answer, and the DAW is not asked afterwards', async () => {
+    vi.useFakeTimers();
+    const dawPlace = vi.fn(dawOn(''));
+    const view = render(tree(createMockApi({ dawPlace, readerState: never, teleprompterState: never })));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+    view.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(4000)));
+    expect(dawPlace).not.toHaveBeenCalled();
+  });
+});
