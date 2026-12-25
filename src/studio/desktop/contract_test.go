@@ -770,15 +770,15 @@ func TestContractCreditsChangedIsABooleanForTheLibraryAndTheProjectValues(t *tes
 	}
 	asked("false")
 	contractfile.Check(t, "credits-changed-default", false)
-	if _, err := host.CreditsSaveProjectValues("", "", "", "", "", "", "", "", "", "   "); err != nil {
+	if _, err := host.CreditsSaveProjectValues("   ", "", "", "", "", "", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	asked("false")
-	if _, err := host.CreditsSaveProjectValues("Alice", "", "", "", "", "", "", "", "", ""); err != nil {
+	if _, err := host.CreditsSaveProjectValues("Alice", "", "", "", "", "", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	asked("true")
-	if _, err := host.CreditsSaveProjectValues("", "", "", "", "", "", "", "", "", ""); err != nil {
+	if _, err := host.CreditsSaveProjectValues("", "", "", "", "", "", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	asked("false")

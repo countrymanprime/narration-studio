@@ -67,7 +67,7 @@ func decodeInto(t *testing.T, encoded string, target any) {
 
 func TestCreditsChapterAnnouncementsRendersOnePerNarrationChapter(t *testing.T) {
 	host := hostWithExtras(t, 10)
-	if _, err := host.CreditsSaveProjectValues("Alice", "", "", "", "", "", "", "", "", ""); err != nil {
+	if _, err := host.CreditsSaveProjectValues("Alice", "", "", "", "", "", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 

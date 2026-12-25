@@ -650,7 +650,7 @@ The credits are chapters, so the chapter menu lists **Opening credits** first an
 ([Settings, Credits](settings.md#credits)) has an opening or a closing template. The text is the first template of each kind filled
 in with the project's values, exactly as Settings previews it. If a value is missing, for example no narrator name yet, the
 placeholder shows in brackets (such as [Narrator]) and a chip on the top bar says how many tokens have no value; it opens the
-Credits settings. You can still record.
+Credits settings, or the **Narrator name** setting when the name is all that is missing. You can still record.
 
 ![Booth - the closing credits, with the warning chip for tokens that have no value](../../images/ui/booth-credits.webp)
 

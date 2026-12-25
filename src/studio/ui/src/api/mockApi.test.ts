@@ -58,7 +58,8 @@ describe('createMockApi chapters and paragraphs seed', () => {
 describe('mockApi credits preview (renderMockCredits)', () => {
   it('keeps an optional {…} segment, with its own punctuation, when every token inside it resolves', async () => {
     const api = createMockApi();
-    await api.saveCreditsProjectValues({ title: 'Bad Ideas Look Great in Neon', author: 'A. Writer', narrator: 'Sam' });
+    await api.saveCreditsProjectValues({ title: 'Bad Ideas Look Great in Neon', author: 'A. Writer' });
+    await api.saveSettings('General', 'project', { narrator_name: 'Sam' });
 
     const result = await api.creditsPreview('[Title], written by [Author]{, narrated by [Narrator]}.');
 

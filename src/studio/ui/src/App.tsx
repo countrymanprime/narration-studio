@@ -1837,7 +1837,7 @@ function AppRoutes() {
                                     <CompanionPage
                                       projectFolder={data.projectFolder}
                                       projectName={data.projectName}
-                                      onFixCredits={() => guardedNavigate(addressPath({ page: 'settings', anchor: 'credits' }))}
+                                      onFixCredits={(anchor) => guardedNavigate(addressPath({ page: 'settings', anchor }))}
                                     />
                                   ) : (
                                     <Navigate to="/" replace />

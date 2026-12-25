@@ -1,3 +1,4 @@
+import { creditsFixAnchor } from '../../creditsFix';
 import { Link } from 'react-router-dom';
 import type { ChapterStatus } from '../../types';
 import { STATUS_LABELS, STATUS_ORDER } from '../../chapterStatus';
@@ -66,8 +67,8 @@ export function CreditsRowPanel({
           // The values are filled in on Settings' Credits section, so the warning says where (R3PR1-10).
           <p role="alert" style={{ color: 'var(--danger-text)' }}>
             {warning}.{' '}
-            <Link className={`font-semibold underline ${HIT_AREA}`} to={addressPath({ page: 'settings', anchor: 'credits' })}>
-              Fill in under Settings &gt; Credits
+            <Link className={`font-semibold underline ${HIT_AREA}`} to={addressPath({ page: 'settings', anchor: creditsFixAnchor(row.unresolved) })}>
+              Fill in under Settings &gt; {creditsFixAnchor(row.unresolved) === 'narrator' ? 'Narrator name' : 'Credits'}
             </Link>
           </p>
         )}
