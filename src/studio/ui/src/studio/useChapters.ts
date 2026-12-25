@@ -4,11 +4,13 @@ import { usePort } from '../ports/usePort';
 import { useOptionalStoreHandle } from './StudioProvider';
 
 const noSubscribe = () => () => undefined;
+const NOT_READ = 'The chapter list could not be read just now. Try again.';
 
 /**
  * The chapter list every page reads, from the store's `chapters` slot (#3658): loaded once, shared by whoever mounts, and read again when what it holds
  * changes (a job ends, a chapter's status or kind, a track link, a layout, a DAW, a sync, a record end, or the window gaining focus). Mounting a page
- * does not read it again. `undefined` until the first read answers; a failed read keeps the last list and sets `error`.
+ * does not read it again. `undefined` until the first read answers; a failed read keeps the last list and sets `error`. A read this hook asked for that
+ * the store gave up on (no answer, or the project never named) is `error` too while nothing is held, so no reader is left waiting for ever.
  *
  * A caller that asks for the list again (a dialog's Check again) bumps `refreshKey`: the slot is read now, not served.
  *
@@ -42,10 +44,26 @@ export function useChapters(enabled = true, refreshKey = 0): { chapters: readonl
     () => store?.generation() ?? 0,
     () => 0,
   );
+  // The store records a failed read, not a reader it gave up on. That refusal is this hook's, until a reset (a project switch) asks again.
+  const [refused, setRefused] = useState<{ generation: number; error: Error }>();
   useEffect(() => {
     if (!store || !enabled || held !== undefined || error !== undefined) return;
-    void store.ensure('chapters').catch(() => undefined);
+    // A superseded ask (the store was reset meanwhile) gives up late too, and must not replace the newer one's refusal.
+    let live = true;
+    // The store can also resolve with nothing held. Once is a read a newer one superseded (a write's), which the second ask joins; twice (three answers from
+    // another project each time) is a give-up too, in `useReadChapters`' words.
+    const read = () => store.ensure('chapters').then(() => store.getState().slots.chapters !== undefined);
+    void read()
+      .then((held) => held || read())
+      .then((held) => {
+        if (!held) throw new Error(NOT_READ);
+      })
+      .catch((e: Error) => live && setRefused({ generation, error: e }));
+    return () => {
+      live = false;
+    };
   }, [store, enabled, held, error, generation]);
+  const gaveUp = held === undefined && refused?.generation === generation ? refused.error : undefined;
   useEffect(() => {
     if (store && enabled && refreshKey > 0) void store.load('chapters').catch(() => undefined);
   }, [store, enabled, refreshKey]);
@@ -60,7 +78,7 @@ export function useChapters(enabled = true, refreshKey = 0): { chapters: readonl
       live = false;
     };
   }, [store, manuscript, enabled, refreshKey]);
-  return { chapters: store ? held : own, error: store ? error : ownError };
+  return { chapters: store ? held : own, error: store ? (error ?? gaveUp) : ownError };
 }
 
 /**
@@ -79,7 +97,7 @@ export function useReadChapters(project?: string, settled = true): (fresh?: bool
       if (!store) return (await manuscript.manuscriptChapters()).chapters;
       await (fresh ? store.load('chapters', { project, afterWrite: fresh === 'afterWrite' }) : store.ensure('chapters', { project, settled }));
       const held = store.getState().slots.chapters;
-      if (!held) throw store.getState().errors.chapters ?? new Error('The chapter list could not be read just now. Try again.');
+      if (!held) throw store.getState().errors.chapters ?? new Error(NOT_READ);
       return [...held];
     },
     [store, manuscript, project, settled],

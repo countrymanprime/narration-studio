@@ -1135,7 +1135,7 @@ describe('the host says which project a list was read from (#4040)', () => {
       const { store, read } = await rig();
       read.mockImplementation(() => new Promise(() => undefined)); // the host never answers
       const asked = store.ensure('a');
-      const outcome = expect(asked).rejects.toThrow('The host did not answer.');
+      const outcome = expect(asked).rejects.toThrow('The app did not answer.');
       const before = read.mock.calls.length;
       for (let i = 0; i < 20; i += 1) {
         store.reset();
@@ -1717,7 +1717,7 @@ describe('one host read per record at a time (#4202)', () => {
       const { store } = make({ a: { schema: isCount, load } });
       const readers = [store.load('a'), store.ensure('a'), store.load('a')].map((r) => r.catch((e: Error) => e.message));
       await vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS + 1_000);
-      expect(await Promise.all(readers)).toEqual(Array(3).fill('The host did not answer.'));
+      expect(await Promise.all(readers)).toEqual(Array(3).fill('The app did not answer.'));
       expect(load).toHaveBeenCalledTimes(3);
       await vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS);
       expect(load).toHaveBeenCalledTimes(3);
@@ -1958,7 +1958,7 @@ describe('an attach costs one read of the chapter list (#4193)', () => {
       await vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS - 200 - 500); // 14.5 s after the reader started
       expect(outcome).toBe('pending');
       await vi.advanceTimersByTimeAsync(1_000); // 15.5 s
-      expect(outcome).toBe('The host did not answer.');
+      expect(outcome).toBe('The app did not answer.');
     } finally {
       vi.useRealTimers();
     }
@@ -1978,7 +1978,7 @@ describe('an attach costs one read of the chapter list (#4193)', () => {
       await vi.advanceTimersByTimeAsync(READ_GIVES_UP_MS - 1_000);
       expect(outcome).toBe('pending');
       await vi.advanceTimersByTimeAsync(1_500);
-      expect(outcome).toBe('The host did not answer.');
+      expect(outcome).toBe('The app did not answer.');
     } finally {
       vi.useRealTimers();
     }
@@ -3065,8 +3065,8 @@ describe('what an older read does once a newer one superseded it', () => {
       expect(store.getState().slots.a).toBeUndefined(); // the mount read answered, and was floored
       expect(store.getState().errors.a).toBeUndefined();
       await vi.advanceTimersByTimeAsync(14_000);
-      expect(await asked).toBe('The host did not answer.');
-      expect(store.getState().errors.a?.message).toBe('The host did not answer.');
+      expect(await asked).toBe('The app did not answer.');
+      expect(store.getState().errors.a?.message).toBe('The app did not answer.');
       expect(onError).toHaveBeenCalledTimes(1);
       late({ count: 7 }); // the host answers at last
       await vi.advanceTimersByTimeAsync(0);
@@ -3082,7 +3082,7 @@ describe('what an older read does once a newer one superseded it', () => {
 // timer in the same turn, so the timer cannot fire after the epoch has moved.
 describe('the give-up of a hung read records a failure only for the read after a write that nothing else answered', () => {
   const hang = () => new Promise<never>(() => undefined);
-  const HUNG = 'The host did not answer.';
+  const HUNG = 'The app did not answer.';
   // A good first read, then a host that stops answering.
   const answersOnce = () => vi.fn().mockResolvedValueOnce({ count: 1 }).mockImplementation(hang);
   const caught = (read: Promise<void>) => read.then(() => 'resolved').catch((e: Error) => e.message);
