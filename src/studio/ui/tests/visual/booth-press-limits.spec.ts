@@ -5,13 +5,22 @@
 import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
 import { showChapterTop } from './helpers/viewTop';
-import { goToPage } from './drivers/shared';
+import { chooseMicrophone, goToPage } from './drivers/shared';
 import { pastStartGuard } from './helpers/startGuard';
 
 test.use({ viewport: { width: 1440, height: 900 } });
 test.setTimeout(120_000);
 
-type Hung = 'lookup' | 'modelCheck' | 'listening' | 'voiceChoice' | 'recordStart' | 'recordStartLate' | 'listeningFailsLate' | 'listeningAnswersAfterStop';
+type Hung =
+  | 'lookup'
+  | 'modelCheck'
+  | 'listening'
+  | 'voiceChoice'
+  | 'recordStart'
+  | 'recordStartLate'
+  | 'listeningFailsLate'
+  | 'listeningAnswersAfterStop'
+  | 'listeningAnswersLate';
 type Calls = { stops: number; starts: number; hangs: number };
 // Busy during a start, the button says so in its name (#4355).
 const record = (page: Page) => page.getByRole('button', { name: /^Record(, starting\. Press to call it off)?$/, includeHidden: true });
@@ -29,7 +38,7 @@ const timesSaid = (page: Page, text: RegExp) =>
 const calls = (page: Page) => page.evaluate(() => (window as unknown as { __calls: Calls }).__calls);
 
 /** Opens the Booth with the named host call hanging once (the first press) and answering normally after; `recordStartLate` answers after 95 s. */
-async function openWith(page: Page, hung: Hung): Promise<void> {
+async function openWith(page: Page, hung: Hung, address = '/'): Promise<void> {
   await page.addInitScript((which) => {
     const w = window as unknown as { __calls: Calls; __armed: boolean; __NARRATION_MOCK_OVERRIDES__: Record<string, unknown> };
     w.__calls = { stops: 0, starts: 0, hangs: 0 };
@@ -51,6 +60,13 @@ async function openWith(page: Page, hung: Hung): Promise<void> {
     if (which === 'lookup') overrides.boothPunchTarget = () => (hangOnce() ? new Promise(() => {}) : Promise.resolve({ outcome: 'found', start: 12, end: 20 }));
     if (which === 'listeningFailsLate')
       overrides.teleprompterStart = () => new Promise((_resolve, reject) => setTimeout(() => reject(new Error('the model failed to load')), 14_000));
+    if (which === 'listeningAnswersLate') {
+      // Answers after the limit, while the kept take records; the stops the host is asked for are counted.
+      overrides.teleprompterStart = () => new Promise((resolve) => setTimeout(() => resolve({ status: 'started' }), 48_000));
+      overrides.teleprompterStop = async () => {
+        w.__calls.hangs += 1;
+      };
+    }
     if (which === 'listeningAnswersAfterStop') {
       // Answers only after the kept take has been stopped; the stops the host is asked for are counted.
       overrides.teleprompterStart = () => new Promise((resolve) => setTimeout(() => resolve({ status: 'started' }), 52_000));
@@ -80,7 +96,7 @@ async function openWith(page: Page, hung: Hung): Promise<void> {
     }
     w.__NARRATION_MOCK_OVERRIDES__ = overrides;
   }, hung);
-  await page.goto('/');
+  await page.goto(address);
   await settlePage(page);
   await goToPage(page, 'Booth');
   await expect(record(page)).toBeEnabled();
@@ -183,6 +199,29 @@ test('a kept take stopped before the listening answers leaves no session running
   const before = (await calls(page)).hangs;
   // The listening answers at 52 s: the take is over, so it is stopped.
   await expect.poll(async () => (await calls(page)).hangs, { timeout: 15_000 }).toBeGreaterThan(before);
+});
+
+test('a listening that comes up after the limit is stopped, and the kept take runs on (#3389)', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openWith(page, 'listeningAnswersLate');
+  await arm(page);
+  await page.keyboard.press('Space');
+  await expect(page.getByText(/The take is kept, but the text will not follow it/).first()).toBeVisible({ timeout: 48_000 });
+  const before = (await calls(page)).hangs;
+  await expect.poll(async () => (await calls(page)).hangs, { timeout: 12_000 }).toBeGreaterThan(before);
+  await expect(stop(page)).toBeVisible();
+  expect(await dawRecording(page)).toBe(true);
+});
+
+test('with the built-in recorder the 10 s sentence claims nothing is recording (#3389)', async ({ page }) => {
+  test.setTimeout(60_000);
+  await openWith(page, 'listening', '/?mockEngine=builtin');
+  // The built-in recorder listens before it records, so a take needs a microphone chosen in Record options.
+  await chooseMicrophone(page);
+  await arm(page);
+  await page.keyboard.press('Space');
+  await expect(page.getByText('The text is not following yet.', { exact: true }).first()).toBeVisible({ timeout: 13_000 });
+  await expect(page.getByText(/still recording/)).toHaveCount(0);
 });
 
 test('a lookup of the chosen start that never answers ends the press with one error and no "Starting from" beside it', async ({ page }) => {
