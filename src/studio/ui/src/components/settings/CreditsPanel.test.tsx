@@ -1268,3 +1268,36 @@ describe('CreditsPanel: after a slow host answers (#3522)', () => {
     expect((screen.getByLabelText('Body') as HTMLTextAreaElement).disabled).toBe(true);
   });
 });
+
+describe('CreditsPanel: a values read answered before a later write (#3522)', () => {
+  const title = () => screen.getByLabelText('Title') as HTMLInputElement;
+  /** A failed Title save, then a read that took its values then and answers when `answer` is called. */
+  const failedThenReading = async () => {
+    const rendered = renderPanel();
+    await waitFor(() => expect(title().disabled).toBe(false));
+    vi.spyOn(rendered.api, 'saveCreditsProjectValues').mockRejectedValueOnce(new Error('disk full'));
+    await act(async () => void fireEvent.change(title(), { target: { value: 'Typed' } }));
+    const early = await rendered.api.creditsProjectValues();
+    let answer: () => Promise<void> = async () => {};
+    vi.spyOn(rendered.api, 'creditsProjectValues').mockImplementationOnce(() => new Promise((resolve) => (answer = async () => resolve(early))));
+    fireEvent.click(screen.getByRole('button', { name: 'New' }));
+    fireEvent.change(screen.getByLabelText('Body'), { target: { value: 'x' } });
+    return { ...rendered, answer: () => act(() => answer()) };
+  };
+
+  it('does not put them back after Retry', async () => {
+    const { notify, answer } = await failedThenReading();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Save template' })));
+    const retry = notify.mock.calls.find((call) => call[1] === 'error')![2] as { onAction: () => void };
+    await act(async () => retry.onAction());
+    await answer();
+    expect(title().value).toBe('Typed');
+  });
+
+  it('does not put them back after Save & continue', async () => {
+    const { answer } = await failedThenReading();
+    await act(async () => void (await registry.save()));
+    await answer();
+    expect(title().value).toBe('Typed');
+  });
+});

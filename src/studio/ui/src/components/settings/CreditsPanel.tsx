@@ -111,6 +111,11 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
   const savedValues = useRef(latestValues.current);
   const sendingValues = useRef<CreditValues>(null);
   const [, redraw] = useReducer((count: number) => count + 1, 0);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
   const showValues = useCallback((next: CreditValues) => {
     latestValues.current = next;
     setValues(next);
@@ -452,7 +457,10 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
 
   // Sends the latest values, and again for as long as more was typed while a send was out, so there is one save at a time (short of one that passed the limit).
   const sendValues = () => {
-    if (valuesSave.current) return;
+    // Not from a Retry notice that outlived the panel: the project may have changed under it.
+    if (valuesSave.current || !mounted.current) return;
+    // A read already out was answered before this write: it is out of date, whichever button sent the write.
+    valuesSeq.current += 1;
     setSavingValues(true);
     valuesSave.current = (async () => {
       try {
