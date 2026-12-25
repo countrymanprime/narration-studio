@@ -23,6 +23,7 @@ export const summarizeTrack = (track: Track, mappings: readonly TrackMapping[]):
     unsupportedCount: track.items.filter((item) => item.sourceAvailable && !item.supported).length,
     span: track.items.length ? { start: Math.min(...track.items.map((item) => item.position)), end: Math.max(...ends) } : null,
     linkedChapterId: mappings.find((mapping) => mapping.trackGuid === track.guid)?.chapterId ?? '',
+    ...(track.notSaved ? { notSaved: true } : {}),
   };
 };
 

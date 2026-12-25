@@ -31,6 +31,8 @@ export type Track = {
   depth: number;
   /** True for a folder parent. The children are the tracks after it with a greater depth. */
   isFolder: boolean;
+  /** True for a track on the DAW's live list that the saved project file does not have yet (#3416). Set by TracksLive only. */
+  notSaved?: boolean;
 };
 
 /** A track without its items: what the outline (`ChapterTrackSummary`) and a full `Track` both have, and all that naming, ordering and nesting a track need. */

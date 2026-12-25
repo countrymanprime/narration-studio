@@ -144,6 +144,21 @@ describe('ChapterTrackPanel states (alignment audit)', () => {
     expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
   });
 
+  // #3416: a track the app just created in a project that is not saved is linked, not missing, even when the links were read from the saved file.
+  it('says Linked, Not saved yet for a track REAPER has and the saved file does not', async () => {
+    const api = createMockApi();
+    const { link, track } = await confirmedFixture(api);
+    const live = await api.tracksLive();
+    vi.spyOn(api, 'tracksLive').mockResolvedValue({
+      ...live,
+      project: { ...live.project, tracks: live.project.tracks.map((t) => (t.guid === link.track!.trackGuid ? { ...t, notSaved: true } : t)) },
+    });
+    renderPanel(api, { ...link, status: 'none', track: null, warnings: ['confirmed-track-missing'] }, track);
+    expect(await screen.findByText('Linked · Not saved yet')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/As of last save/)).toBeNull();
+  });
+
   // #3363: a chapter with several confirmed links is "Several tracks", as the Engine row says, and Show in REAPER says why it is off.
   it('says a chapter linked to several tracks is that, and why Show in REAPER is off', async () => {
     const api = createMockApi();

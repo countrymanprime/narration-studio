@@ -173,6 +173,8 @@ export type ChapterTrackSummary = {
   unsupportedCount: number;
   span: { start: number; end: number } | null;
   linkedChapterId: string;
+  /** Carried from `Track.notSaved` in a page's outline of the live list; the host's ChapterTrackLinks and the copy of an earlier run have none. */
+  notSaved?: boolean;
 };
 
 /** One narration chapter's link state: the matcher's answer, every confirmed link it holds (a missing track's too), and
@@ -190,6 +192,8 @@ export type ChapterTrackLink = {
    * link is not a folder. `isVoice` is false for a track some chapter is linked to. The pages' own copies of that rule move onto
    * this field in the store PR that follows. */
   members: ChapterMember[];
+  /** Added in the page (`followLiveTracks`), never on the wire: the linked track is on the DAW's live list and not in the saved file. */
+  notSaved?: boolean;
 };
 
 /** One direct child of a chapter's linked folder. */

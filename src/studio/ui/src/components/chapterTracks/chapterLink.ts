@@ -41,6 +41,9 @@ export function linkStateOf(link: ChapterLink, trackExists: boolean): ChapterLin
   return link.state;
 }
 
+/** Said beside Linked for a track the DAW has and the saved project file does not yet (#3416), on every surface that draws the link. */
+export const NOT_SAVED_YET = 'Not saved yet';
+
 /** The state's name as a label, in the project's words: a Voice folders chapter is linked to folders, not tracks. Every surface words a state through this. */
 export function linkStateLabel(state: ChapterLinkState, folders: boolean): string {
   if (folders && state === 'several') return 'Several folders';

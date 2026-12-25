@@ -9,7 +9,7 @@ import { hm } from '../../schedule/dates';
 import { WPH } from '../../schedule/estimates';
 import { chapterCheckStatusText, type ChapterCheckStatus } from '../chapterCheckStatus';
 import { plural } from '../../../plural';
-import { linkStateLabel } from '../../chapterTracks/chapterLink';
+import { linkStateLabel, NOT_SAVED_YET } from '../../chapterTracks/chapterLink';
 import { destinationFor } from '../../engine/destination';
 import type { VoiceTracksLayout } from '../../../api/contracts/voiceTracks';
 
@@ -72,6 +72,8 @@ export const COLUMN_LABEL: Record<PipelineColumn, string> = {
 export type PipelineSources = {
   /** `chapterCheckStatus` per chapter: the recording check's freshness, read without a click. */
   checks?: Readonly<Record<string, ChapterCheckStatus>>;
+  /** Chapters linked to a track the DAW has and the saved file does not: their length is not measured yet, and the track is not missing (#3416). */
+  notSaved?: ReadonlySet<string>;
   /** Notes cleared and notes in all per chapter (SN-Q2's counters). A chapter with no entry, or none in all, has no notes. */
   proof?: Readonly<Record<string, { cleared: number; total: number }>>;
   /** Prep per chapter, from the prep completeness summary. */
@@ -151,13 +153,22 @@ function throughWords(chapter: { recordedThrough?: RecordedThrough; recordedSeco
   };
 }
 
-function recordedFigure(name: string, chapter: ProductionChapter, estimate: string, layout: VoiceTracksLayout): RecordedFigure {
+function recordedFigure(name: string, chapter: ProductionChapter, estimate: string, layout: VoiceTracksLayout, notSaved: boolean): RecordedFigure {
   const words = throughWords(chapter);
-  const figure = measuredFigure(name, chapter, estimate, layout);
+  const figure = measuredFigure(name, chapter, estimate, layout, notSaved);
   return words ? { ...figure, label: `${figure.label}, ${words.label}`, tip: `${figure.tip} · ${words.tip}` } : figure;
 }
 
-function measuredFigure(name: string, chapter: ProductionChapter, estimate: string, layout: VoiceTracksLayout): RecordedFigure {
+function measuredFigure(name: string, chapter: ProductionChapter, estimate: string, layout: VoiceTracksLayout, notSaved: boolean): RecordedFigure {
+  if (notSaved) {
+    const { noun } = destinationFor(layout);
+    return {
+      kind: 'none',
+      text: NOT_SAVED_YET,
+      label: `${name}: ${NOT_SAVED_YET.toLowerCase()}`,
+      tip: `The linked ${noun} is in REAPER but not in the saved project. Save the project to keep it`,
+    };
+  }
   const seconds = audibleSeconds(chapter.recordedSeconds);
   const of = estimate === DASH ? ', no estimate' : ` of ${aboutHours(estimate)} estimated`;
   if (seconds !== null && hasAudio(seconds)) {
@@ -313,7 +324,7 @@ export function buildPipelineRows(chapters: readonly ProductionChapter[], source
       id: chapter.id,
       name,
       parts: chapterParts(chapter),
-      recorded: recordedFigure(name, chapter, estimate, layout),
+      recorded: recordedFigure(name, chapter, estimate, layout, !!sources.notSaved?.has(chapter.id)),
       estimate,
       current: currentColumn(chapter.status, open),
       cells,

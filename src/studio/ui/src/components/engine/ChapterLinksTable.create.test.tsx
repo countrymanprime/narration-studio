@@ -647,3 +647,14 @@ describe('ChapterLinksTable: create is off against a copy that is not proved cur
     expect(button.getAttribute('aria-description')).not.toBe('Reading tracks…');
   });
 });
+
+it('draws Not saved yet beside a linked track the saved file does not have (#3416)', async () => {
+  const [first, ...rest] = WIRE_TRACKS_PROJECT.tracks;
+  const api = createMockApi({
+    chapterTrackMapList: async () => ({ documentId: 'doc', mappings: [wireLink(first!.guid, WIRE_CHAPTERS[0].id)] }),
+  });
+  const harness = renderTable({ api, tracks: [{ ...first!, notSaved: true }, ...rest] });
+  expect(await screen.findByText('Not saved yet')).toBeTruthy();
+  act(() => harness.setTracks([first!, ...rest]));
+  expect(screen.queryByText('Not saved yet')).toBeNull();
+});

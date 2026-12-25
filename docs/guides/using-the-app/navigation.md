@@ -318,7 +318,10 @@ To check a link again, press Change and then the check on the track it already h
 To add a track for a chapter that has none, press the **+** button on its row (**Create a track for this chapter**). REAPER adds a track
 named after the chapter after every other track, the chapter is linked to it, and a message says what was made. The new track is armed and every other track is disarmed, so it is the one armed track; nothing else in the
 project changes, the project is not saved, and one Undo in REAPER takes the track back (whether it also puts the earlier arm back is not yet recorded). While REAPER records or waits to record, no track is added. The button is only on a row with no link: a chapter
-whose track is missing keeps Change and Clear. While REAPER records, or when it is closed or not answering, nothing is added and a
+whose track is missing keeps Change and Clear. Until you save the project in REAPER, the row reads **Not saved yet** beside the track's name,
+as do the chapter's **Rec.** column on [Production](production.md) and its track panel; so does any linked track REAPER has and the saved project
+does not. It reads **Track missing** instead once REAPER's list no longer has the track, or when REAPER is not answering and only the saved
+project can be read. While REAPER records, or when it is closed or not answering, nothing is added and a
 message says why. Nothing is added either when the chapter is already linked to a track, or when a track or folder already has the
 name the new one would get: link that one with the track picker instead. While one track is being added, the other rows' buttons are off.
 If the project's last folder was left open in REAPER, that folder is closed on its last track first, so the new track is never inside

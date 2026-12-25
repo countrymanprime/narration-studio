@@ -375,3 +375,11 @@ describe('the Rec. figure and the Record cell agree about audio', () => {
     expect(cellOf(1).text).toBe('1%');
   });
 });
+
+describe('a chapter linked to a track not saved yet (#3416)', () => {
+  it('says Not saved yet where the saved file would call the track missing', () => {
+    const missing = chapter('c1', { recordedSeconds: null, recordedUnavailable: 'track_missing' });
+    expect(rowsOf([missing])[0]!.recorded).toMatchObject({ kind: 'none', text: 'Track missing' });
+    expect(rowsOf([missing], { notSaved: new Set(['c1']) })[0]!.recorded).toMatchObject({ kind: 'none', text: 'Not saved yet' });
+  });
+});

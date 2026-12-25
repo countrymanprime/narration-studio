@@ -653,6 +653,21 @@ describe('the row menu keeps the features the mock has none for', () => {
     await waitFor(() => expect(contextItemsFor(row)?.find((item) => item.key === 'goto')?.unavailable).toMatch(/linked to this chapter is missing/));
   });
 
+  // #3416: the board's recorded length is read from the saved file, which does not have a track that was just created.
+  it('says Not saved yet for a linked track REAPER has and the saved file does not', async () => {
+    const base = createMockApi({}, { chapterSync: 'activity' });
+    const linkedGuid = (await base.chapterTrackLinks()).chapters.find((chapter) => chapter.status === 'confirmed')?.links[0]?.trackGuid;
+    const tracksLive = async () => {
+      const answer = await base.tracksLive();
+      const tracks = answer.project.tracks.map((track) => (track.guid === linkedGuid ? { ...track, notSaved: true } : track));
+      return { ...answer, project: { ...answer.project, tracks } };
+    };
+    await renderPage({ overrides: { tracksLive }, initial: { chapterSync: 'activity' } });
+    const table = await pipeline();
+    await waitFor(() => expect(within(table).getByRole('img', { name: /: not saved yet/ })).toBeTruthy());
+    expect(within(table).queryByRole('img', { name: /recorded track missing/ })).toBeNull();
+  });
+
   it('asks REAPER once when Show in REAPER is pressed again while the first press is out', async () => {
     let release: () => void = () => {};
     const trackSelectInReaper = vi.fn(

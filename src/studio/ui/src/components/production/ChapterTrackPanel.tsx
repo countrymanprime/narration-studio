@@ -3,7 +3,7 @@ import { ignoreKeyRepeat } from '../primitives/keyRepeat';
 import { linkFailureSentence } from '../chapterTracks/linkFailure';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { LiveTracksLine } from '../engine/LiveTracksStatus';
-import { linkStateLabel } from '../chapterTracks/chapterLink';
+import { linkStateLabel, NOT_SAVED_YET } from '../chapterTracks/chapterLink';
 import { useVoiceLayout } from '../engine/voiceLayout';
 import { destinationFor, READING_TRACKS } from '../engine/destination';
 import { ShowInDawButton } from '../engine/ShowInDaw';
@@ -184,10 +184,11 @@ export function ChapterTrackPanel({
           {trackSummary && (
             <section aria-labelledby="chapter-track-facts" className="space-y-1.5">
               {/* A missing track's figures are what the project said before it went, never a healthy reading under the red box (R3PR1-1). */}
-              <SectionLabel as="h3" id="chapter-track-facts">
-                {missing ? 'Last known, as of save' : 'As of last save'} {formatWhen(savedAt)}
+              {/* A track the saved file does not have has nothing as of a save, and no items to count (#3416). */}
+              <SectionLabel as="h3" id="chapter-track-facts" className={link.notSaved ? 'sr-only' : undefined}>
+                {link.notSaved ? 'Link details' : `${missing ? 'Last known, as of save' : 'As of last save'} ${formatWhen(savedAt)}`}
               </SectionLabel>
-              <Fact label="Items" value={`${trackSummary.playableCount} playable of ${trackSummary.itemCount}`} />
+              {!link.notSaved && <Fact label="Items" value={`${trackSummary.playableCount} playable of ${trackSummary.itemCount}`} />}
               {trackSummary.missingSourceCount > 0 && <Fact label="Missing sources" value={String(trackSummary.missingSourceCount)} />}
               {trackSummary.span && <Fact label="Span" value={`${clock(trackSummary.span.start)} to ${clock(trackSummary.span.end)}`} />}
               {link.track && (
@@ -376,7 +377,10 @@ function Header({ chapterTitle, link, trackSummary }: { chapterTitle: string; li
           {trackSummary && <div style={{ color: 'var(--text-muted)' }}>Track {trackSummary.index + 1}</div>}
         </div>
       </div>
-      <SectionLabel>{STATE_LABEL[state.kind]}</SectionLabel>
+      <SectionLabel>
+        {STATE_LABEL[state.kind]}
+        {(state.kind === 'linked' || state.kind === 'renamed') && state.notSaved && ` · ${NOT_SAVED_YET}`}
+      </SectionLabel>
     </div>
   );
 }

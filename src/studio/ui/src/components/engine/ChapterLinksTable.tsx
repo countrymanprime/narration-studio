@@ -25,7 +25,7 @@ import type { ChapterTrackCreateResult } from '../../api/contracts/chapterTrackM
 import { chapterNameLookup } from '../chapterTracks/useChapterNameOf';
 import { useVoiceLayout, useVoiceSetup } from './voiceLayout';
 import { childNames, destinationFor, tracksNotReadWhy } from './destination';
-import { linkStateLabel } from '../chapterTracks/chapterLink';
+import { linkStateLabel, NOT_SAVED_YET } from '../chapterTracks/chapterLink';
 import { LiveTracksRefresh, LiveTracksStatus } from './LiveTracksStatus';
 import type { LiveTracks } from './useLiveTracks';
 import { folderChildren, folderLinkLabel, kindInWords as kindWords, wordsCount } from './voices';
@@ -456,6 +456,11 @@ function ChapterLinkRow({
             >
               <bdi>{linkedName}</bdi>
             </span>
+            {row.notSaved && (
+              <span className="flex-none text-xs" style={{ color: 'var(--text-muted)' }}>
+                {NOT_SAVED_YET}
+              </span>
+            )}
             {unplayable && (
               // A chapter is never silently linked to a track whose audio cannot play: a missing source file or an item that is not audio.
               <TooltipTarget text={UNPLAYABLE}>

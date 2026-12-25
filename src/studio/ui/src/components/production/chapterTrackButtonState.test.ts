@@ -193,3 +193,21 @@ describe('followLiveTracks before the live list is read (#3363)', () => {
     expect(followLiveTracks(one, undefined)).toBe(one);
   });
 });
+
+describe('a track the DAW has and the saved file does not (#3416)', () => {
+  const links = [{ trackGuid: '{T}', chapterId: 'c-1', chapterTitle: 'Chapter 6', confirmedAt: '2026-01-01T00:00:00Z' }];
+  const live = [{ guid: '{T}', name: 'CHAPTER SIX', index: 5, notSaved: true }];
+
+  it('is linked and not saved, whether or not the links were read from the saved file', () => {
+    const merged: ChapterTrackLink = { ...base, status: 'confirmed', track, links };
+    const fromFile: ChapterTrackLink = { ...base, links, warnings: ['confirmed-track-missing'] };
+    for (const link of [merged, fromFile]) {
+      expect(chapterTrackButtonState(followLiveTracks(link, live))).toEqual({ kind: 'linked', trackName: 'CHAPTER SIX', trackGuid: '{T}', notSaved: true });
+    }
+  });
+
+  it('is missing once the live list has no such track', () => {
+    const link: ChapterTrackLink = { ...base, status: 'confirmed', track, links };
+    expect(chapterTrackButtonState(followLiveTracks(link, [])).kind).toBe('missing');
+  });
+});

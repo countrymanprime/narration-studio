@@ -325,6 +325,7 @@ export function ProductionPage({
       wph,
       layout,
       pickups: pickupsByChapter,
+      notSaved: new Set((trackLinkRows ?? []).filter((entry) => entry.notSaved).map((entry) => entry.chapterId)),
       // A chapter's Prep is the Script page's prep record, the credits' included ("My prep" on their card). Absent until read: "Not measured yet".
       prep: prepSource,
       checks: Object.fromEntries(
