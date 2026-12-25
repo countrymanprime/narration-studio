@@ -65,15 +65,16 @@ export function NoTrackRow({
   const missing = useMissingSpeakers(chapterId, voices, notify);
   // Set by a choice in the track menu: its button goes with the row, so the menu must not hand focus on as it closes (#4503).
   const chose = useRef(false);
+  const [busy, setBusy] = useState<'adding' | 'assigning'>();
   // A save that failed leaves the row: focus goes back to the button it was chosen from, not to the page behind the panel.
   const [back, setBack] = useState(false);
   const actions = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!back || busy) return;
-    actions.current?.querySelector<HTMLElement>('button:last-of-type')?.focus();
+    // The existing-track button is the second of the two, each in a wrapper of its own.
+    actions.current?.querySelectorAll('button')[1]?.focus();
     setBack(false);
   }, [back, busy]);
-  const [busy, setBusy] = useState<'adding' | 'assigning'>();
   // Without the saved setup and the characters, speakers who have a track look missing, and an assignment would replace what was saved.
   if (!loaded || characters.length === 0 || (missing.length === 0 && !busy)) return null;
 
