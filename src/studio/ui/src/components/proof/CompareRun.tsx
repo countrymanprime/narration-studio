@@ -1,6 +1,6 @@
 import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
 import { ignoreKeyRepeat } from '../primitives/keyRepeat';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faFileExport, faPlay, faRotateLeft, faTriangleExclamation, faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons';
 import type { TranscriptState, TranscriptStartResult, WhisperInstallJob } from '../../types';
@@ -393,12 +393,32 @@ export function CompareRun({
     shownPhase.current = phase;
     if (pressedHere.current && focusIsLost()) phaseBlock.current?.focus({ preventScroll: true });
   }, [phase]);
+  useEffect(() => {
+    // Gone elsewhere: a comparison that finishes later moves nothing.
+    const gone = (event: Event) => {
+      if (event.target instanceof Node && !phaseBlock.current?.contains(event.target)) pressedHere.current = false;
+    };
+    document.addEventListener('focusin', gone);
+    document.addEventListener('pointerdown', gone, true);
+    return () => {
+      document.removeEventListener('focusin', gone);
+      document.removeEventListener('pointerdown', gone, true);
+    };
+  }, []);
+  // The block holds the page's keys only while it has focus itself; the buttons inside pass them through as before.
   const phaseProps = {
     ref: phaseBlock,
     tabIndex: -1,
-    'data-owns-keys': true,
     onClickCapture: () => {
       pressedHere.current = true;
+    },
+    onFocus: (event: FocusEvent<HTMLDivElement>) => {
+      if (event.target === event.currentTarget) event.currentTarget.setAttribute('data-owns-keys', '');
+    },
+    onBlur: (event: FocusEvent<HTMLDivElement>) => event.currentTarget.removeAttribute('data-owns-keys'),
+    // Space on the block would scroll the page, and the block with it, out of sight.
+    onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
+      if (event.key === ' ' && event.target === event.currentTarget) event.preventDefault();
     },
   };
   return (

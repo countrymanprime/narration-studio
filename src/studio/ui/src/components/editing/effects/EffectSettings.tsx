@@ -376,7 +376,7 @@ export function EffectSettings({
         {ready && !settings.length ? <p className="m-0 text-[var(--text-muted)]">This effect lists no settings.</p> : null}
         {ready && read.truncated ? <p className="m-0 text-[length:var(--font-size-sm)] text-[var(--text-muted)]">Only the first settings are shown.</p> : null}
       </div>
-      <div ref={bypassBox}>
+      <div ref={bypassBox} onKeyDownCapture={ignoreKeyRepeat}>
         <Checkbox checked={bypassed} disabled={!ready || phase !== 'idle'} onChange={(on) => setBypass(on)}>
           Bypass this effect
         </Checkbox>

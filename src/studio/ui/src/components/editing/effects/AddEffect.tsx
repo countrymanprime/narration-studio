@@ -8,6 +8,7 @@ import type { ChooseState } from '../range/fx/useChooseInDaw';
 import { ChooseInDaw } from './ChooseInDaw';
 import { focusIsLost } from '../../../hooks/focusIsLost';
 import { focusDrawerTab } from '../drawer/focusDrawerTab';
+import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
 
 /** Choose in the DAW as Add an effect offers it: the button's DAW, why it is off for these words ('' when on), where it is, and its steps. */
 export interface AddEffectChoose {
@@ -87,13 +88,14 @@ export function AddEffect({
         </p>
       ) : null}
       <div className="flex items-center gap-2">
-        <Button disabled={!!note} aria-describedby={note ? 'addfx-note' : undefined} onClick={onAdd}>
+        <Button disabled={!!note} aria-describedby={note ? 'addfx-note' : undefined} onClick={onAdd} onKeyDown={ignoreKeyRepeat}>
           {over ? 'Add anyway' : 'Add effect'}
         </Button>
         {choose ? (
           <Button
             variant="secondary"
             data-choose-open
+            onKeyDown={ignoreKeyRepeat}
             pending={choose.state.phase === 'opening'}
             disabled={!hasSelection || !!choose.reason || choose.state.phase !== 'idle'}
             aria-describedby={!hasSelection ? 'addfx-note' : choose.reason ? 'choosefx-note' : undefined}

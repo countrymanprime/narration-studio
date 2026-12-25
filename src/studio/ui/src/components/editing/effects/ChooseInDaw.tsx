@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ChooseState } from '../range/fx/useChooseInDaw';
 import { Button } from '../../primitives/Button';
 import { HelpButton } from '../../primitives/HelpButton';
+import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
 
 /** How long without an answer before the panel says it cannot tell what is chosen, in milliseconds. */
 export const CHOOSE_QUIET_MS = 6000;
@@ -35,6 +36,7 @@ export function ChooseInDaw({
   // The pressed button stays focusable while the DAW is asked, so a failure leaves focus on it (#4513).
   const [pressed, setPressed] = useState<'keep' | 'cancel' | 'check'>();
   const step = (which: 'keep' | 'cancel' | 'check', act: () => void) => ({
+    onKeyDown: ignoreKeyRepeat,
     pending: busy && pressed === which,
     disabled: busy && pressed !== which,
     onClick: () => {

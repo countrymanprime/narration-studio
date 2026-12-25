@@ -45,6 +45,7 @@ import { useRowRemoval } from '../../../hooks/useRowRemoval';
 import { FindingRow } from './FindingRow';
 import { addressPath } from '../../../navigation/address';
 import { ARRIVE_CLASSES } from '../../primitives/changeHighlight';
+import { focusHoldingKeys } from '../../../hooks/focusIsLost';
 
 const STATE_TONE: Record<'none' | 'checking' | 'current' | 'stale', StatusTone> = {
   none: statusTone('not_checked'),
@@ -163,8 +164,8 @@ export function CheckCard({
   const noRecording = !hasRecording(chapter.recordedSeconds) && chapter.recordedUnavailable ? noRecordingWhy(chapter.recordedUnavailable, layout) : undefined;
 
   // A decided finding leaves the list being looked at: focus goes to the same button on the next one, or to the filter once none is left.
-  const accepting = useRowRemoval<HTMLElement>(undefined, 'accept');
-  const ignoring = useRowRemoval(accepting.ref, 'ignore');
+  const accepting = useRowRemoval<HTMLElement>(undefined, 'accept', focusHoldingKeys);
+  const ignoring = useRowRemoval(accepting.ref, 'ignore', focusHoldingKeys);
   const decide = async (id: string, action: () => Promise<string | void>) => {
     setBusy(true);
     setError('');
@@ -347,7 +348,7 @@ export function CheckCard({
         <div className="flex flex-col gap-2" data-findings>
           <div className="flex flex-wrap items-center gap-2">
             <b>Check findings · {all.length}</b>
-            <div role="group" aria-label="Filter findings" data-row-add className="flex gap-1.5">
+            <div role="group" aria-label="Filter findings" data-row-add onKeyDownCapture={ignoreKeyRepeat} className="flex gap-1.5">
               {FILTERS.map(({ key, label }) => (
                 <Pill key={key} label={`${label} ${tally[key]}`} active={filter === key} onClick={() => setFilter(key)} />
               ))}
@@ -362,8 +363,14 @@ export function CheckCard({
                   resolved={resolved[finding.id]}
                   busy={busy}
                   {...(finding.paragraphId ? { editing: addressPath({ page: 'editing', chapter: chapterId, passage: finding.paragraphId }) } : {})}
-                  onAccept={(event) => accepting.remove(event, () => accept(finding.id))}
-                  onIgnore={(event) => ignoring.remove(event, () => ignore(finding.id))}
+                  onAccept={(event) => {
+                    ignoring.forget();
+                    accepting.remove(event, () => accept(finding.id));
+                  }}
+                  onIgnore={(event) => {
+                    accepting.forget();
+                    ignoring.remove(event, () => ignore(finding.id));
+                  }}
                 />
               ))}
             </ul>

@@ -15,6 +15,7 @@ import type { ReplaceAsk } from './replaceCommand';
 import { plural } from '../../../../plural';
 import { hasVisibleText } from '../../../../visibleText';
 import { clamp } from '../../../../clamp';
+import { focusIsLost } from '../../../../hooks/focusIsLost';
 
 /** The fades at each seam the dialog offers, in milliseconds (the host takes 0 to 500); 10 ms is the cut's default seam. */
 const REPLACE_FADES = [0, 5, 10, 25, 50] as const;
@@ -165,8 +166,8 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
     try {
       const change = await api.replaceNarratorAdd(name);
       const added = change.narrators.find((n) => n.name.toLowerCase() === name.toLowerCase());
-      // The name box empties and Add switches off, so focus goes to the list the new name is in (#4513).
-      focusAfterRemove.current = true;
+      // The name box empties and Add switches off, so focus goes to the list the new name is in, unless it has moved elsewhere (#4513).
+      focusAfterRemove.current = focusIsLost() || (nameBox.current?.parentElement?.contains(document.activeElement) ?? false);
       take(change.narrators, { narrator: added?.id });
       setNewName('');
       setNote('');

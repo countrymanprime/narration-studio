@@ -169,6 +169,15 @@ test.describe('no press leaves focus on the page', () => {
     await expect.poll(() => lost(page)).toBe(false);
   };
 
+  async function expectLettersDecideNothing(page: Page): Promise<void> {
+    const pressed = () => page.getByRole('complementary', { name: 'Note' }).locator('[aria-pressed="true"]').allTextContents();
+    const before = await pressed();
+    await page.keyboard.type('pewd');
+    await settlePage(page);
+    expect(await pressed()).toEqual(before);
+    await expect(page.getByText(/^Saved|Needs pickup\. |Fine as read\. /)).toHaveCount(0);
+  }
+
   for (const answer of ['Accept', 'Ignore']) {
     test(`Proof: ${answer} on the check card moves to the next finding's`, async ({ page }) => {
       await start(page, proofDrivers['check-findings']);
@@ -178,6 +187,7 @@ test.describe('no press leaves focus on the page', () => {
       await expect(buttons).toHaveCount(count - 1);
       if (count > 1) await expect(buttons.first()).toBeFocused();
       else await kept(page);
+      await expectLettersDecideNothing(page);
     });
   }
 
@@ -209,6 +219,7 @@ test.describe('no press leaves focus on the page', () => {
     await list.getByPlaceholder('Find in notes').fill('no such words');
     await press(page, list.getByRole('button', { name: 'Clear filters' }));
     await expect(list.locator('tbody tr[data-row][tabindex="0"]')).toBeFocused();
+    await expectLettersDecideNothing(page);
   });
 
   test('Editing: accepting from a flag card goes to the script', async ({ page }) => {

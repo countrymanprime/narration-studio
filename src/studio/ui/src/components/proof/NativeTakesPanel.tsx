@@ -11,7 +11,7 @@ import { Panel } from '../primitives/Panel';
 import { SectionLabel } from '../primitives/SectionLabel';
 import { Select } from '../primitives/Select';
 import type { ChapterWithLines } from '../../api/contracts/manuscript';
-import { focusIsLost } from '../../hooks/focusIsLost';
+import { focusIsLost, focusHoldingKeys } from '../../hooks/focusIsLost';
 
 /** A composed line id ("p-000001@abc123") back to the manuscript entity id it names (internal/recording.ParseLineID's
  * TS mirror: the last "@" is the separator, so a source checksum can never itself contain one that confuses parsing -
@@ -107,7 +107,7 @@ export function NativeTakesPanel({ chapter, whenEmpty }: { chapter: ChapterWithL
     if (!focusIsLost()) return;
     const rest = document.querySelectorAll<HTMLElement>('[data-unassigned-play]');
     const moved = document.querySelector<HTMLElement>(`[data-take-play="${CSS.escape(sent.name)}"]`);
-    (rest[sent.at] ?? rest[sent.at - 1] ?? moved)?.focus();
+    focusHoldingKeys(rest[sent.at] ?? rest[sent.at - 1] ?? moved);
   }, [state]);
 
   if (!state) return null;

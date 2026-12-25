@@ -7,7 +7,7 @@ import { StatusBadge } from '../../primitives/StatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../primitives/Table';
 import { TooltipTarget } from '../../primitives/Tooltip';
 import { NOTE_KIND, RESOLUTION_CHIP_CH, TYPE_CHIP_CH, groupByChapter, type NoteRow } from './noteRows';
-import { focusIsLost } from '../../../hooks/focusIsLost';
+import { focusIsLost, focusHoldingKeys } from '../../../hooks/focusIsLost';
 
 /** A badge as wide as the longest word it can show, so a changed type or decision never moves the cells around it. */
 function FixedChip({ ch, children }: { ch: number; children: ReactNode }) {
@@ -122,12 +122,12 @@ export function NotesTable({
     body.current?.querySelector('tr[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
   }, [selectedId, selectedListed]);
 
-  // Clear filters goes with the empty state it is on: focus moves to the list's row, which the single keys do not decide from (#4513).
+  // Clear filters goes with the empty state it is on: focus moves to the list's row, which holds the single keys until it is left (#4513).
   const cleared = useRef(false);
   useLayoutEffect(() => {
     if (!cleared.current || rows.length === 0) return;
     cleared.current = false;
-    if (focusIsLost()) body.current?.querySelector<HTMLElement>('tbody tr[data-row][tabindex="0"]')?.focus();
+    if (focusIsLost()) focusHoldingKeys(body.current?.querySelector<HTMLElement>('tbody tr[data-row][tabindex="0"]'));
   });
 
   if (rows.length === 0) {
