@@ -47,9 +47,17 @@ export function bookmarkTitle(bookmark: Bookmark, lineText: LineText): string {
   return label || (bookmark.stale ? STALE_TITLE : bookmarkSnippet(bookmark, lineText));
 }
 
-/** The jump menu's line for a bookmark: "Bookmark: …", or "Read to here: …" for a stopping place. */
-export function bookmarkMenuLabel(bookmark: Bookmark, lineText: LineText): string {
+/** What a bookmark is called while its chapter's words are not read yet, so its row is never blank. */
+export function bookmarkListTitle(bookmark: Bookmark, lineText: LineText, chapter: string): string {
   const title = bookmarkTitle(bookmark, lineText);
+  const unread = bookmark.kind === 'stop' ? title === STOP_TITLE : !title;
+  return unread && chapter ? `${bookmark.kind === 'stop' ? STOP_TITLE : 'Bookmark'} in ${chapter}` : title;
+}
+
+/** The jump menu's line for a bookmark: "Bookmark: …", or "Read to here: …" for a stopping place. */
+export function bookmarkMenuLabel(bookmark: Bookmark, lineText: LineText, chapter = ''): string {
+  const title = bookmarkListTitle(bookmark, lineText, chapter);
+  if (title !== bookmarkTitle(bookmark, lineText)) return title;
   if (bookmark.kind !== 'stop') return `Bookmark: ${title}`;
   return title.startsWith(STOP_TITLE) ? title : `${STOP_TITLE}: ${title}`;
 }

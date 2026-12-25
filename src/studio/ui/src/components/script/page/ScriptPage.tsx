@@ -306,6 +306,7 @@ function ScriptWorkspace({
   useEffect(() => () => clearTimeout(flashTimer.current), []);
   const goToBookmark = useCallback(
     (bookmark: Bookmark) => {
+      if (bookmark.stale) return void overlay.toast('The text this bookmark marked is no longer in the script.');
       setPlace({ at: bookmark.id, pending: bookmark, flash: bookmark.id });
       update({ drawer: null });
       clearTimeout(flashTimer.current);
@@ -332,15 +333,23 @@ function ScriptWorkspace({
   // A bookmark is named after its line's words, so its chapter is read even when the reader is far from it (#4405).
   const { want } = paragraphs;
   useEffect(() => list.forEach((bookmark) => want(bookmark.chapterId)), [list, want]);
+  /** The line the reader's header names. */
+  const lineInView = useRef<{ chapterId: string; paragraphId: string } | null>(null);
+  const onLineInView = useCallback((line: { chapterId: string; paragraphId: string }) => {
+    lineInView.current = line;
+  }, []);
   const stepFrom = useCallback((): Spot | null => {
+    const line = lineInView.current;
+    // The last bookmark gone to counts only while the header still names its line: it tells two bookmarks on one line apart.
     const last = list.find((bookmark) => bookmark.id === place.at);
-    if (last) return { chapterId: last.chapterId, paragraph: last.paragraph, offset: last.offset };
+    if (last && (!line || last.paragraphId === line.paragraphId)) return { chapterId: last.chapterId, paragraph: last.paragraph, offset: last.offset };
     const picked = getSelection();
     const index = (chapterId: string, paragraphId: string) => paragraphs.paragraphsOf(chapterId)?.find((row) => row.id === paragraphId)?.index ?? null;
     if (picked && !picked.multi) return { chapterId: picked.chapterId, paragraph: index(picked.chapterId, picked.paragraphId), offset: picked.start };
-    const first = paragraphs.paragraphsOf(inViewRef.current)?.[0];
-    // From the top of a chapter, a bookmark further along its first line counts as ahead.
-    return first ? { chapterId: first.chapterId, paragraph: first.index, offset: -1 } : null;
+    // From the line's start, a bookmark further along it counts as ahead.
+    const chapterId = line?.chapterId ?? inViewRef.current;
+    const at = line ? index(line.chapterId, line.paragraphId) : (paragraphs.paragraphsOf(chapterId)?.[0]?.index ?? null);
+    return at === null ? null : { chapterId, paragraph: at, offset: -1 };
   }, [list, place.at, paragraphs]);
   useBookmarkCommands({
     bookmarks: list,
@@ -682,7 +691,7 @@ function ScriptWorkspace({
                     flashTimer.current = setTimeout(() => setPlace((current) => ({ ...current, flash: null })), BOOKMARK_FLASH_MS);
                   }
                 }}
-                flashParagraphId={place.flash ? (list.find((bookmark) => bookmark.id === place.flash)?.paragraphId ?? null) : null}
+                onLineInView={onLineInView}
                 find={readerFind}
                 activeMarkId={selectedMark}
                 renderGutter={renderGutter}
