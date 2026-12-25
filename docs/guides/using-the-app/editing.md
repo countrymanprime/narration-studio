@@ -254,6 +254,8 @@ both ranges; the cut or effect goes on the whole words. Making it exact needs a 
 
 ## Deleting words and their audio
 
+With no range selected, the buttons of the bar under the script act on the word under the cursor, as their keys do.
+
 **Delete words and audio** (Delete) asks first. The question names the words, where the cut starts and ends (moved to
 the nearest zero crossings), the track, and what happens to the gap: close it, so later audio on the track moves up, or
 leave room tone of the same length so the timing does not move. You also choose the crossfade at the join, how much audio to keep at each

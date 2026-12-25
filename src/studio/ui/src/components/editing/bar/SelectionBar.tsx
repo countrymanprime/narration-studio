@@ -38,6 +38,9 @@ export function SelectionBar({
   const summary = summarize(doc, keys, [], (s) => s);
   const has = summary.items.length > 0;
   const allCut = has && summary.items.every((i) => i.cut);
+  // The buttons act on what their keys do: the selection, or else the word under the cursor (#4563).
+  const acted = state.sel ? summary : summarize(doc, selected, [], (s) => s);
+  const actedAllCut = acted.items.length > 0 && acted.items.every((i) => i.cut);
   const cursorItem = state.cursor ? doc.items[doc.index.get(state.cursor) ?? -1] : undefined;
   const at = (state.held ? null : state.playT) ?? (has ? summary.start : (cursorItem?.t0 ?? 0));
   const low = summary.audible.filter(isLow).length;
@@ -104,7 +107,7 @@ export function SelectionBar({
       <div data-bar-actions className="ml-auto flex flex-none items-center gap-2">
         {actions.map((a) => (
           <span key={a.id} className="contents">
-            {a.render({ doc, keys, summary, allCut, place: 'bar', narrow })}
+            {a.render({ doc, keys: selected, summary: acted, allCut: actedAllCut, place: 'bar', narrow })}
           </span>
         ))}
       </div>
