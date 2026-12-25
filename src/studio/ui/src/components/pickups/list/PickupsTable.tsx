@@ -17,7 +17,7 @@ import { StatusBadge } from '../../primitives/StatusBadge';
 import { statusLabel, statusTone } from '../../../kinds/statusTone';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableSpacer } from '../../primitives/Table';
 import { useRowWindow, type RowSizes } from '../../../hooks/rowWindow';
-import { AddPickup } from './AddPickup';
+import { AddPickup, useAddPickup } from './AddPickup';
 import { pickupTime, groupByChapter, inScope, sourceLabel, sourceTitle, pickupKind, typeLabel, ALL_SCOPE, type ChapterRef } from './pickupRows';
 import { reasonSentence } from '../../../api/errorMessage';
 import { formatCount } from '../../../plural';
@@ -260,6 +260,19 @@ export function PickupsTable({
 
   // A pickup is added to a chapter with text to re-read, so the credits are never the target.
   const addTo = chapters.find((chapter) => chapter.id === currentChapterId && !chapter.credits) ?? chapters.find((chapter) => !chapter.credits) ?? chapters[0];
+  const addForm = useAddPickup({
+    chapterId: addTo?.id ?? '',
+    chapters: chapters.filter((chapter) => !chapter.credits),
+    onAdd,
+    onDone: () => closeAdd(),
+    open: adding,
+    onAsk: () => closeAdd(),
+    onRefused: () => setAdding(true),
+  });
+  const closeAdd = () => {
+    setAdding(false);
+    addForm.closed();
+  };
 
   const removedRun = useRef<{ count: number; at: number } | null>(null);
   /* A press on a line whose last change has not been answered is ignored: a second Remove would be refused ("not in the list") and a second Mark recorded would flip the first back. */
@@ -389,14 +402,20 @@ export function PickupsTable({
           {/* The one Check recordings (#2833), an icon button here for want of room; its DAW gate is shared. */}
           <CheckRecordingsButton variant="icon" chapterIds={chaptersToCheck} />
           {read.kind === 'ready' ? (
-            <Popover label="Add a pickup by hand" open={adding} onOpenChange={setAdding} trigger={<IconButton action="add" label="Add a pickup by hand" />}>
+            <Popover
+              label="Add a pickup by hand"
+              open={adding}
+              onOpenChange={(open) => (open ? setAdding(true) : closeAdd())}
+              trigger={<IconButton action="add" label="Add a pickup by hand" />}
+            >
               {addTo ? (
                 <AddPickup
+                  form={addForm}
                   chapterId={addTo.id}
                   chapterName={addTo.name}
-                  choices={scope === ALL_SCOPE ? chapters.filter((chapter) => !chapter.credits) : undefined}
-                  onAdd={onAdd}
-                  onDone={() => setAdding(false)}
+                  chapters={chapters.filter((chapter) => !chapter.credits)}
+                  everyChapter={scope === ALL_SCOPE}
+                  onClose={closeAdd}
                 />
               ) : (
                 <p className="m-0 max-w-[18rem] text-[var(--text-muted)]">

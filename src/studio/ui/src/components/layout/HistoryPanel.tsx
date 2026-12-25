@@ -1,13 +1,17 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { JOURNAL_LIMIT, type Journal } from '../../studio/journal/createJournal';
 import { useOverlay } from '../../overlay/OverlayProvider';
-import type { OverlayService } from '../../overlay/overlayService';
+import { UNDO_REFUSED_TOPIC, type OverlayService } from '../../overlay/overlayService';
 import { Button } from '../primitives/Button';
+import { IconButton } from '../primitives/IconButton';
+import { ECHO_WINDOW_MS, pressAgeMs } from '../primitives/echoGuard';
 import { KeyChord } from '../primitives/KeyCap';
+import { ignoreKeyRepeat } from '../primitives/keyRepeat';
 import { StatusBadge } from '../primitives/StatusBadge';
+import { useRowRemoval } from '../../hooks/useRowRemoval';
 import { useJournalEntries, type JournalRow } from './useJournalEntries';
 
-type HistoryJournal = Pick<Journal, 'entries' | 'subscribe' | 'undo'>;
+type HistoryJournal = Pick<Journal, 'entries' | 'shown' | 'forget' | 'subscribe' | 'undo'>;
 
 export const HISTORY_TITLE = 'Undo history';
 
@@ -29,25 +33,52 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
   const rows = useJournalEntries(journal);
   const listId = useId();
 
-  // The rows whose Undo is still running: it can wait on the DAW.
-  const [running, setRunning] = useState<ReadonlySet<number>>(new Set());
+  // When the last row was removed. The next row then slides under the pointer and takes the focus, so the second half of a double press
+  // would act on a change nobody aimed at: for a moment the rows' buttons take no press.
+  const removedWhen = useRef(-Infinity);
+  const isEcho = () => Date.now() - pressAgeMs() - removedWhen.current < ECHO_WINDOW_MS;
 
   const undo = async (row: JournalRow) => {
-    setRunning((was) => new Set(was).add(row.id));
+    if (isEcho()) return;
     const result = await journal.undo(row.id);
-    setRunning((was) => new Set([...was].filter((id) => id !== row.id)));
     if (result.ok) overlay.sayUndone(row.label, row.id);
     else overlay.sayUndoRefused(result.refusal.reason);
+  };
+
+  // The one rule for a row's remove button (#4466). Its `ref` is left off: the next row may offer Undo, so focus is placed below.
+  const removal = useRowRemoval();
+
+  // Where a removed row stood, so the keyboard goes on to the button of the row that took its place; with none to take, to the panel.
+  // shortcut: a button the DAW's answer disables a moment later still drops the focus, as an ordinary Undo does here.
+  const removedAt = useRef<number | null>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (removedAt.current === null) return;
+    const items = list.current?.querySelectorAll('li') ?? [];
+    const next = items[Math.min(removedAt.current, items.length - 1)]?.querySelector<HTMLButtonElement>('button:not(:disabled)');
+    (next ?? root.current?.closest<HTMLElement>('[role="dialog"]'))?.focus();
+    removedAt.current = null;
+  }, [rows]);
+
+  const forget = (row: JournalRow) => {
+    if (isEcho()) return;
+    removedWhen.current = Date.now() - pressAgeMs();
+    removedAt.current = rows?.findIndex((r) => r.id === row.id) ?? null;
+    journal.forget(row.id);
+    // Its "did not confirm" message is about a row that is gone.
+    overlay.dismissTopic(UNDO_REFUSED_TOPIC);
+    overlay.toast(`Removed from the history. Nothing changed in ${dawName}.`);
   };
 
   return (
     // What there is comes first (the empty sentence or the list), the key that undoes the newest change last, in key caps as everywhere
     // else (alignment audit R4SM-19, XSL-13).
-    <div className="flex flex-col gap-3">
+    <div ref={root} className="flex flex-col gap-3">
       {rows && rows.length === 0 ? <p>Nothing to undo yet.</p> : null}
       {rows && rows.length >= JOURNAL_LIMIT ? <p className="text-[var(--text-muted)]">{`History keeps the newest ${JOURNAL_LIMIT} changes.`}</p> : null}
       {rows && rows.length > 0 ? (
-        <ul aria-label="Changes, newest first" className="flex flex-col gap-3">
+        <ul ref={list} aria-label="Changes, newest first" className="flex flex-col gap-3">
           {rows.map((row) => {
             const sentenceId = `${listId}-${row.id}`;
             return (
@@ -60,16 +91,28 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
                   </time>
                   <StatusBadge tone={row.daw ? 'success' : 'neutral'} label={row.daw ? dawName : 'App'} />
                   <span className="ml-auto">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={row.refusal !== null}
-                      pending={running.has(row.id)}
-                      aria-describedby={row.refusal !== null ? sentenceId : undefined}
-                      onClick={() => void undo(row)}
-                    >
-                      Undo
-                    </Button>
+                    {row.removable ? (
+                      <IconButton
+                        action="remove"
+                        label="Remove from history"
+                        size="sm"
+                        data-row-remove
+                        aria-describedby={sentenceId}
+                        onClick={(event) => removal.remove(event, () => forget(row))}
+                      />
+                    ) : (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={row.refusal !== null && !row.running}
+                        pending={row.running}
+                        aria-describedby={row.refusal !== null ? sentenceId : undefined}
+                        onClick={() => void undo(row)}
+                        onKeyDown={ignoreKeyRepeat}
+                      >
+                        Undo
+                      </Button>
+                    )}
                   </span>
                 </div>
                 {row.refusal !== null ? (

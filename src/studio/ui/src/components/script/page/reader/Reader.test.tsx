@@ -634,12 +634,121 @@ describe('clicks', () => {
 });
 
 describe('the bookmark gutter slot', () => {
-  it('gives each paragraph its slot and flashes the one jumped to', () => {
+  it('gives each paragraph its slot', () => {
     const renderGutter = (p: ManuscriptParagraph) => <i data-slot={p.id} />;
-    const { container } = render(<Reader {...props({ renderGutter, flashParagraphId: 'p4' })} />);
+    const { container } = render(<Reader {...props({ renderGutter })} />);
     expect(container.querySelectorAll('[data-slot]')).toHaveLength(5);
-    expect(container.querySelector('[data-para="p4"]')?.classList.contains('flash')).toBe(true);
-    expect(container.querySelector('[data-para="p3"]')?.classList.contains('flash')).toBe(false);
+  });
+});
+
+// #4473: one rule for every way of arriving at a line.
+describe('arriving at a line', () => {
+  const row = (id: string) => document.querySelector<HTMLElement>(`[data-para="${id}"]`)!;
+  const headerLine = () => screen.getByText(/^¶/).textContent;
+  const find = (request: number) => ({ matches: [{ paragraphId: 'p4', chapterId: 'c2', start: 0, end: 1 }], current: 0, request });
+
+  it.each<[string, Partial<Props>]>([
+    ['a link or a note', { pendingPid: spot('c2', 'p4') }],
+    ['a bookmark', { pendingBm: { ...spot('c2', 'p4'), offset: 0 } }],
+    ['a search line', { find: find(1) }],
+  ])('%s marks the line for a moment and puts the keyboard on it', (_, request) => {
+    const { rerender } = render(<Reader {...props()} />);
+    rerender(<Reader {...props(request)} />);
+    expect(document.activeElement).toBe(row('p4'));
+    expect(row('p4').tabIndex).toBe(-1);
+    expect(row('p4').classList.contains('flash')).toBe(true);
+    expect(row('p3').classList.contains('flash')).toBe(false);
+    act(() => void vi.advanceTimersByTime(1600));
+    expect(row('p4').classList.contains('flash')).toBe(false);
+    // Still focusable after focus leaves, so a dialog closed over it can hand focus back.
+    act(() => row('p4').blur());
+    act(() => row('p4').focus());
+    expect(document.activeElement).toBe(row('p4'));
+  });
+
+  it('stops the line before it being focusable when another is arrived at', () => {
+    const { rerender } = render(<Reader {...props({ pendingPid: spot('c2', 'p4') })} />);
+    rerender(<Reader {...props({ pendingPid: spot('c3', 'p5') })} />);
+    expect(row('p4').hasAttribute('tabindex')).toBe(false);
+  });
+
+  it.each<[string, Partial<Props>]>([
+    ['a line', { pendingPid: spot('c2', 'p4') }],
+    ['a search match', { find: find(1) }],
+  ])('leaves the keyboard in a field the narrator moved to while %s was still being read', (_, request) => {
+    const late: Record<string, ManuscriptParagraph[] | undefined> = {};
+    const page = (extra: Partial<Props>) => (
+      <>
+        <textarea aria-label="Reply" />
+        <Reader {...props({ paragraphsOf: (id) => late[id], ...extra })} />
+      </>
+    );
+    const { rerender } = render(page({}));
+    rerender(page(request));
+    act(() => screen.getByLabelText('Reply').focus());
+    Object.assign(late, paras);
+    rerender(page({ ...request, paragraphsOf: (id) => late[id] }));
+    expect(document.activeElement).toBe(screen.getByLabelText('Reply'));
+    expect(row('p4').classList.contains('flash')).toBe(true);
+  });
+
+  it('leaves the keyboard in a menu opened while the line was still being read', () => {
+    const late: Record<string, ManuscriptParagraph[] | undefined> = {};
+    const page = (extra: Partial<Props>) => (
+      <>
+        <div role="menu">
+          <button role="menuitem">Go to this chapter</button>
+        </div>
+        <Reader {...props({ paragraphsOf: (id) => late[id], ...extra })} />
+      </>
+    );
+    const { rerender } = render(page({}));
+    const request = spot('c2', 'p4');
+    rerender(page({ pendingPid: request }));
+    act(() => screen.getByRole('menuitem').focus());
+    Object.assign(late, paras);
+    rerender(page({ pendingPid: request, paragraphsOf: (id) => late[id] }));
+    expect(document.activeElement).toBe(screen.getByRole('menuitem'));
+  });
+
+  it('stays where the narrator was, marking nothing, for a search still showing from an earlier visit', () => {
+    window.localStorage.setItem(READER_POSITION_KEY, JSON.stringify({ chapterId: 'c3', offset: 0 }));
+    render(<Reader {...props({ find: find(3) })} />);
+    expect(scroller().scrollTop).toBe(document.querySelector<HTMLElement>('[data-bound][data-ch="c3"]')!.offsetTop);
+    expect(document.activeElement).toBe(document.body);
+    expect(document.querySelector('.flash')).toBeNull();
+  });
+
+  it('marks and focuses nothing for the place the reader restores by itself', () => {
+    window.localStorage.setItem(READER_POSITION_KEY, JSON.stringify({ chapterId: 'c2', offset: 100 }));
+    render(<Reader {...props()} />);
+    expect(document.activeElement).toBe(document.body);
+    expect(document.querySelector('.flash')).toBeNull();
+  });
+
+  it('marks the same search line again when it is chosen again', () => {
+    const { rerender } = render(<Reader {...props()} />);
+    rerender(<Reader {...props({ find: find(1) })} />);
+    act(() => void vi.advanceTimersByTime(1600));
+    rerender(<Reader {...props({ find: find(2) })} />);
+    expect(row('p4').classList.contains('flash')).toBe(true);
+  });
+
+  it('names the line arrived at in the header until the narrator scrolls', () => {
+    const { rerender } = render(<Reader {...props()} />);
+    rerender(<Reader {...props({ pendingPid: spot('c2', 'p4') })} />);
+    expect(headerLine()).toBe('¶ 2 of 2');
+    rerender(<Reader {...props({ pendingPid: null })} />);
+    expect(headerLine()).toBe('¶ 2 of 2');
+    scrollTo(scroller().scrollTop - 30);
+    expect(headerLine()).toBe('¶ 1 of 2');
+  });
+
+  it('puts the line at the top edge of a reader too low for the usual gap above it', () => {
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(110);
+    const { rerender } = render(<Reader {...props()} />);
+    rerender(<Reader {...props({ pendingPid: spot('c2', 'p4') })} />);
+    expect(scroller().scrollTop).toBe(row('p4').offsetTop);
   });
 });
 
@@ -680,7 +789,8 @@ describe('Find', () => {
       return { top, left: 0, right: 0, bottom: top, width: 0, height: 0, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
     });
     const matches = [{ paragraphId: 'p4', start: 2, end: 6 }];
-    const { rerender } = render(<Reader {...props({ find: { matches, current: 0, request: 1 } })} />);
+    const { rerender } = render(<Reader {...props()} />);
+    rerender(<Reader {...props({ find: { matches, current: 0, request: 1 } })} />);
     expect(scrolls.get(scroller())).toBe(600);
     scrollTo(0);
     // The same match, not chosen again: the narrator's scroll stands.

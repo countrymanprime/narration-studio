@@ -20,7 +20,7 @@ export type ParaProps = {
   findCurrent?: number;
   /** The selected mark, when it is in this paragraph. */
   activeMarkId?: string | null;
-  /** Pulses the gutter: the bookmark just gone to is in this paragraph. */
+  /** Pulses the line: the narrator has just arrived at it. */
   flash?: boolean;
   /** The bookmark ribbons, drawn in the left gutter. With no slot the gutter is empty. */
   renderGutter?: (paragraph: ManuscriptParagraph) => ReactNode;
@@ -156,7 +156,7 @@ export const Para = memo(function Para({
       data-para={paragraph.id}
       data-ch={paragraph.chapterId}
       data-just-changed={flash ? '' : undefined}
-      className={`relative py-1.5 ${flash ? `flash ${CHANGE_HIGHLIGHT_CLASSES}` : ''}`}
+      className={`relative py-1.5 focus-visible:outline-2 focus-visible:outline-[var(--focus)] ${flash ? `flash ${CHANGE_HIGHLIGHT_CLASSES}` : ''}`}
     >
       {/* Centred in the text's 24 px inset: a ribbon's glyph keeps 6 px from the panel edge and from the first letter (XSC-21). */}
       <div data-gutter="" className="absolute inset-y-0 left-[-20px] w-4">

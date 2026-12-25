@@ -19,7 +19,6 @@ const BLUR = 'saves when it loses focus or on Enter, and an exit takes the focus
 const AT_ONCE = 'applies each change as it is made, so there is no draft';
 const FILTER = 'a search or filter box: it holds no work, and the list it narrows is whole again when it is empty';
 const KEPT = 'the draft is kept by the page or a store and comes back when the page is opened again';
-const POPOVER = 'a small popover form that a click outside or Escape closes on purpose, with a line or two typed';
 const INSIDE = 'a text box that only its consumers draw; every file that uses it registers itself, or is listed in PENDING until its screen does';
 
 const EXEMPT: Record<string, string> = {
@@ -39,7 +38,6 @@ const EXEMPT: Record<string, string> = {
   'layout/JumpMenu.tsx': FILTER,
   'master/MasterToSpecPanel.tsx': 'a chapter title edited in the mastering job, which the job keeps as typed and sends with the run',
   'master/MasteringApprovalDialog.tsx': MODAL,
-  'pickups/list/AddPickup.tsx': POPOVER,
   'project/NewProjectDialog.tsx': MODAL_ASKS,
   'proof/CompareRun.tsx': AT_ONCE,
   'proof/ProoferSheet.tsx': 'a file chooser, no text',
@@ -240,6 +238,8 @@ const PROOF_MOVES: Replacer[] = [
   { file: 'proof/ProofPage.tsx', control: 'a clicked row in the notes list', asks: /guarded\(\(\) => \{\s*select\(id\)/ },
 ];
 const HOLDER_REPLACED_BY: Record<string, Replacer[]> = {
+  // Held by PickupsTable, which stays mounted while its popover closes, so no control on the page drops it.
+  'pickups/list/AddPickup.tsx': [],
   'settings/BackupsSection.tsx': SETTINGS_PANE,
   'settings/controls/MwKeyBody.tsx': SETTINGS_PANE,
   'settings/page/StoryBibleTypesPanel.tsx': SETTINGS_PANE,
