@@ -467,6 +467,8 @@ export interface DawMockControl {
   editInDaw(): void;
   /** `daw_project_edited` is sent with the counter as it is, not raised: it models the host's first poll after a start or a relink, a count the page already holds repeated. */
   reportProjectCount(): void;
+  /** The DAW opens another project whose change counter happens to equal the one held: `daw_project_edited` says the project changed. */
+  openAnotherProjectInDaw(): void;
   /** The narrator stopped, in the DAW itself, a take this app started: the transport stops and `daw_record_ended` is sent with the undo points it left. */
   endTakeInDaw(undoSteps?: number): void;
   /** The narrator pressed Record inside the DAW: a take this app did not start. */
@@ -713,10 +715,13 @@ export function createDawMock(seed: DawMockSeed = {}, script?: DawMockScript): D
     changeQuietly: () => {},
     editInDaw: () => {
       sync.changeCount += 1;
-      for (const on of editSubs) on({ changeCount: sync.changeCount });
+      for (const on of editSubs) on({ changeCount: sync.changeCount, projectChanged: false });
     },
     reportProjectCount: () => {
-      for (const on of editSubs) on({ changeCount: sync.changeCount });
+      for (const on of editSubs) on({ changeCount: sync.changeCount, projectChanged: false });
+    },
+    openAnotherProjectInDaw: () => {
+      for (const on of editSubs) on({ changeCount: sync.changeCount, projectChanged: true });
     },
     startInDaw: () => {
       appTake = null;

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -65,5 +66,25 @@ func TestAChapterMoveThatLeavesTheChangeCountSendsNoEditEvent(t *testing.T) {
 	host.pollDawProjectEdited()
 	if got := emissions(); len(got) != 2 || got[1] != 42 {
 		t.Fatalf("a real edit must send exactly one daw_project_edited with the new count, got %v", got)
+	}
+}
+
+func TestAProjectReopenedAtTheSameCountIsReported(t *testing.T) {
+	host, reach := newTestHostWithHeartbeat(t)
+	host.ctx = context.Background()
+	var sent []dawProjectEdited
+	emitEventSink = func(name string, data any) {
+		if name == "daw_project_edited" {
+			sent = append(sent, data.(dawProjectEdited))
+		}
+	}
+	t.Cleanup(func() { emitEventSink = nil })
+	for _, project := range []string{"a.rpp", "a.rpp", "b.rpp", "b.rpp"} {
+		reach.Record(heartbeat(project, "41", "0", "0.000000"))
+		host.pollDawProjectEdited()
+	}
+	want := []dawProjectEdited{{ChangeCount: 41}, {ChangeCount: 41, ProjectChanged: true}}
+	if !slices.Equal(sent, want) {
+		t.Fatalf("got %v, want %v", sent, want)
 	}
 }

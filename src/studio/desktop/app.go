@@ -130,6 +130,8 @@ type Host struct {
 	// dawEditCount is the change count the last daw_project_edited carried (bindings_daw_projectedited.go), and dawEditSeen whether one was sent.
 	// +checklocks:mu
 	dawEditCount int
+	// dawEditProject is the project the DAW had open at that count.
+	dawEditProject string
 	// +checklocks:mu
 	dawEditSeen bool
 	// dawTracksRevision is the track-list revision the last daw_tracks_changed carried (bindings_daw_trackschanged.go), and dawTracksSeen whether one was sent.
