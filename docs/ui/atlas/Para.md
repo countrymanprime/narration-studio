@@ -9,6 +9,8 @@ Storybook title: `Script/Reader/Para`. Source: `src/components/script/page/reade
 - Plain Text
 - Marks Of Each Style
 - Overlapping Marks
+- Three Deep
+- Three Deep Lit
 - Name Mentions
 - Speaker Chips
 - Find Matches

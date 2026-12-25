@@ -663,3 +663,53 @@ func TestExtractionScanShowsPartsReadAndCountsThoseThatFailed(t *testing.T) {
 		}
 	}
 }
+
+// cancellingBible presses Cancel while the scan is adding its first entry, and records what the job said then.
+type cancellingBible struct {
+	*apply.FakeBible
+	press func()
+}
+
+func (b *cancellingBible) Create(name, category string, aliases []string, description string) (string, error) {
+	if b.press != nil {
+		b.press()
+		b.press = nil
+	}
+	return b.FakeBible.Create(name, category, aliases, description)
+}
+
+// Adding what a source found is a stage of its own: it says where it is, and Cancel stops it (#3660).
+func TestExtractionScanSaysWhatItIsAddingAndCancelStopsIt(t *testing.T) {
+	ran := &scanLog{}
+	var raws []extractionport.Raw
+	for _, name := range []string{"Brook", "Cole", "Dara"} {
+		raws = append(raws, scanRaw(extraction.Payload{Kind: extraction.KindEntry, Name: name, Type: "Character"}, 0.9, "", ""))
+	}
+	host, fake, _ := scanHost(t, scanSource{name: extractionport.Gliner, runs: true, extract: offers(ran, "gliner", raws...)})
+	said := ""
+	host.extractionBible = &cancellingBible{FakeBible: fake, press: func() {
+		said = decodeScanJob(t)(host.ExtractionScanState()).Message
+		decodeScanJob(t)(host.ExtractionScanCancel())
+	}}
+	if _, err := host.ExtractionScan([]string{extractionport.Gliner}); err != nil {
+		t.Fatal(err)
+	}
+	job := waitScan(t, host)
+	if want := "Adding entries: 0 of 3"; said != want {
+		t.Fatalf("said %q, want %q", said, want)
+	}
+	if job.Phase != "cancelled" || job.Added != 3 || len(fake.Entities) != 4 {
+		t.Fatalf("job %+v with %d entries", job, len(fake.Entities))
+	}
+	if cole := storedAbout(t, host, "Cole"); cole.Applied != nil || cole.Status != extraction.StatusNeedsVerification {
+		t.Fatalf("Cole is listed as %+v", cole)
+	}
+
+	// The next scan finds nothing new and still adds what was left.
+	if _, err := host.ExtractionScan([]string{extractionport.Gliner}); err != nil {
+		t.Fatal(err)
+	}
+	if job := waitScan(t, host); job.Phase != "success" || len(fake.Entities) != 6 {
+		t.Fatalf("job %+v with %d entries", job, len(fake.Entities))
+	}
+}

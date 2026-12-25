@@ -33,6 +33,7 @@ type perfBook struct {
 	Checked    int // chapters with a recording check, from the first
 	Checks     int // complete checks of each checked chapter; every one leaves a ledger record and a stored result
 	Audio      int // minutes of recording in each chapter's own 48 kHz 24-bit WAV; 0 keeps the one shared 2 s file (#4042)
+	TakeFiles  int // 1 gives every take a 5 s 48 kHz 24-bit WAV of its own, as separate recordings are (#3273); it replaces audio
 }
 
 // perfBookSpecEnv and perfBookDirEnv turn TestSeedAPerfBook on: the folder to write and what to put in it.
@@ -47,14 +48,14 @@ func parsePerfBook(spec string) (perfBook, error) {
 	book := perfBook{Paragraphs: 40, Items: 100, Checked: -1, Checks: 1}
 	fields := map[string]*int{
 		"chapters": &book.Chapters, "paragraphs": &book.Paragraphs, "items": &book.Items,
-		"tracks": &book.Tracks, "checked": &book.Checked, "checks": &book.Checks, "audio": &book.Audio,
+		"tracks": &book.Tracks, "checked": &book.Checked, "checks": &book.Checks, "audio": &book.Audio, "take-files": &book.TakeFiles,
 	}
 	for _, pair := range strings.Fields(spec) {
 		name, value, _ := strings.Cut(pair, "=")
 		field, known := fields[name]
 		number, err := strconv.Atoi(value)
 		if !known || err != nil || number < 0 {
-			return perfBook{}, fmt.Errorf("%q is not one of chapters, paragraphs, items, tracks, checked, checks, audio with a whole number", pair)
+			return perfBook{}, fmt.Errorf("%q is not one of chapters, paragraphs, items, tracks, checked, checks, audio, take-files with a whole number", pair)
 		}
 		*field = number
 	}
@@ -193,8 +194,15 @@ func writePerfBookBase(dir string, book perfBook) error {
 			}
 		}
 		for k := range book.Items {
+			offset := (5 * k) % span
+			if book.TakeFiles > 0 {
+				file, offset = fmt.Sprintf("Media/take-%06d.wav", item+1), 0
+				if err := writeSparseWAV(filepath.Join(dir, filepath.FromSlash(file)), perfAudioRate, 5); err != nil {
+					return err
+				}
+			}
 			fmt.Fprintf(&rpp, "    <ITEM\n      POSITION %d\n      LENGTH 5\n      IGUID %s\n      NAME \"take-%d\"\n      SOFFS %d\n      PLAYRATE 1 1 0 -1 0 0.0025\n      GUID %s\n      <SOURCE WAVE\n        FILE %q\n      >\n    >\n",
-				5*k, perfGUID(1_000_000+item), item, (5*k)%span, perfGUID(5_000_000+item), file)
+				5*k, perfGUID(1_000_000+item), item, offset, perfGUID(5_000_000+item), file)
 			item++
 		}
 		rpp.WriteString("  >\n")
@@ -483,7 +491,7 @@ func TestAPerfBookSpecReadsItsSizesAndRefusesWhatItDoesNotKnow(t *testing.T) {
 		refused    bool
 	}{
 		{"chapters alone take the defaults", "chapters=44", perfBook{Chapters: 44, Paragraphs: 40, Items: 100, Checked: 44, Checks: 1}, false},
-		{"every option", "chapters=300 paragraphs=6 items=5 tracks=20 checked=10 checks=3 audio=60", perfBook{300, 6, 5, 20, 10, 3, 60}, false},
+		{"every option", "chapters=300 paragraphs=6 items=5 tracks=20 checked=10 checks=3 audio=60 take-files=1", perfBook{300, 6, 5, 20, 10, 3, 60, 1}, false},
 		{"more checked than chapters is every chapter", "chapters=2 checked=9", perfBook{Chapters: 2, Paragraphs: 40, Items: 100, Checked: 2, Checks: 1}, false},
 		{"no chapter checked", "chapters=2 checked=0", perfBook{Chapters: 2, Paragraphs: 40, Items: 100, Checks: 1}, false},
 		{"empty", "", perfBook{}, true},

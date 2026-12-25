@@ -10,6 +10,7 @@ import type { ProjectAttachState } from '../api/contracts/system';
 import { dawShortName, StudioProvider, useJournal, useStoreHandle, useStudio } from './StudioProvider';
 import { createHostEvents, createSlots } from './slots';
 import { createStudioStore } from './store/createStudioStore';
+import { overlay, TOAST_MAX_MS } from '../overlay/overlayService';
 import { chaptersOf } from '../api/chaptersOf';
 
 afterEach(cleanup);
@@ -180,5 +181,25 @@ describe('createHostEvents wired by the provider', () => {
     ended();
     await Promise.resolve();
     expect(load).toHaveBeenCalledOnce();
+  });
+});
+
+describe('an Undo that asks for the DAW (#3752)', () => {
+  it('takes down the question about the change at the press', async () => {
+    const { result } = renderHook(() => useJournal(), { wrapper: wrapper('REAPER') });
+    const made = await result.current.act({
+      label: 'Recorded a take',
+      touches: ['takes/1'],
+      daw: true,
+      dawAction: () => ({ kind: 'record_take', steps: 1 }),
+      run: async () => ({ ok: true, value: 1 }),
+      undo: async () => ({ ok: true, value: 1 }),
+    });
+    if (!made.ok) throw new Error('act refused');
+    overlay.toast('Check this recording against the script?', { topic: 'check', durationMs: TOAST_MAX_MS });
+    overlay.toastUndo('Take saved.', () => new Promise(() => undefined), { entry: made.value.id, clears: ['check'] });
+    const undoing = result.current.undo(made.value.id);
+    expect(overlay.getSnapshot().toasts.map((t) => t.text)).toEqual(['Take saved.']);
+    await act(async () => void (await undoing));
   });
 });

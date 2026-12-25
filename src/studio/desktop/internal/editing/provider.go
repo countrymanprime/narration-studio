@@ -60,6 +60,10 @@ func (p *SignalProvider) Signals(ctx context.Context, chapter stages.ChapterCont
 		return p.service.renderSignals(chapter, view, now)
 	}
 
+	// The three analyzers ask about the same items, and a chapter's items are often cuts of one recording: each file is read once.
+	if view.Identify == nil {
+		view.Identify = evidence.OncePerPass(p.service.config.Project, p.service.identify)
+	}
 	coverage, _, basisRecordIDs, err := p.service.gatherCoverage(chapter, view, AnalyzerSilence, AnalyzerVersion)
 	if err != nil {
 		return nil, err
@@ -158,7 +162,7 @@ func (s *Service) gatherCoverage(chapter stages.ChapterContext, view stages.Evid
 			continue
 		}
 		coverage.HasAnalyzableItems = true
-		identity, err := evidence.Identify(res.Source.File, s.config.Project)
+		identity, err := view.Identify(res.Source.File)
 		if err != nil {
 			coverage.UnsupportedReasons = append(coverage.UnsupportedReasons, ReasonMissingFile)
 			continue

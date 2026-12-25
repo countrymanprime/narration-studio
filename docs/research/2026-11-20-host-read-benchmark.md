@@ -180,6 +180,47 @@ The second pass takes 0 to 5 ms for the previews and 0 to 1 ms for the runs at e
 
 The helper costs about 5 to 12 µs more per run start at the cap, and about twice the old loop for the one-time prune of a folder far over it (it removes through an `os.Root`, with a look at each file before it goes). The benchmark is committed: `go -C src/studio/desktop test ./internal/runlog -run xxx -bench BenchmarkBegin -benchtime=200x -count=5` (`-benchtime=1x` for the first `Begin`). After that prune the folder is held at 20 files (a file written in the last hour is never removed, so a burst of more than 20 runs within an hour keeps them until the hour has passed), so the one-time cost is paid on the first run after the upgrade.
 
+### The Editing checks (#3273, #3361)
+
+`node scripts/dev/host-read-bench.mjs editing <book> [--scan N]` moves the first N chapters of a copy to the editing stage and times their Editing checks, a repeat check of the first one and `StageRecommendations`, the read that runs the editing signals (`reads` on a seeded book never reaches them). Seed with `--checked 0` and either `--take-files 1` (each take its own recording) or `--audio 9` (a chapter's takes share one). 100 takes a chapter, one run each, warm page cache, milliseconds, before → after. Before is `main` at `77213b0` with the benchmark added; after is `207e3e2` (#4341, #4346 and #4347). One later commit changes what is measured: `727982f` (#4346) makes a check read a recording shared by its items once, which takes the repeat check with one recording per chapter from 26 to 13 ms at 3 chapters and from 129 to 112 ms at 44; the other rows were not re-run for it.
+
+The 3 and 44 chapter books, with every checked chapter in the editing stage:
+
+| What | Chapters checked (ledger records) | A file per take | One recording per chapter |
+| --- | --- | --- | --- |
+| Repeat check of one chapter | 3 (900) | 568 → 29 | 558 → 26 |
+| | 10 of 44 (3,000) | 1,894 → 53 | 1,822 → 48 |
+| | 44 (13,200) | 9,129 → 135 | 9,214 → 129 |
+| First checks of all of them | 3 | 2,474 → 2,038 | 3,432 → 3,232 |
+| | 10 of 44 | 14,700 → 6,563 | 18,095 → 9,800 |
+| | 44 | 228,715 → 28,111 | 247,324 → 40,432 |
+| `StageRecommendations`, warm | 3 | 155 → 87 | 142 → 44 |
+| | 10 of 44 | 817 → 579 | 778 → 425 |
+| | 44 | 3,491 → 2,441 | 3,236 → 1,857 |
+
+The 40 hour (103 chapter) and 300 chapter books, with 10 chapters in the editing stage (3,000 records). Checking every chapter of these was not run: before the change its time grows with the chapters times the records.
+
+| What | Book | A file per take | One recording per chapter |
+| --- | --- | --- | --- |
+| Repeat check of one chapter | 103 chapters | 1,814 → 60 | 1,909 → 59 |
+| | 300 chapters | 1,939 → 97 | 1,877 → 89 |
+| First checks of the 10 | 103 chapters | 14,727 → 6,534 | 19,024 → 9,797 |
+| | 300 chapters | 15,595 → 6,928 | 19,672 → 9,743 |
+| `StageRecommendations`, warm | 103 chapters | 1,230 → 949 | 1,178 → 835 |
+| | 300 chapters | 908 → 652 | 834 → 509 |
+
+`reads` on checked 3 and 44 chapter books, warm median, `main` → the change:
+
+| Binding | 3 chapters | 44 chapters |
+| --- | --- | --- |
+| `ManuscriptChapters` | 4.5 → 4.5 | 49.9 → 51.6 |
+| `ChapterSyncState` | 3.5 → 3.5 | 35.5 → 36.2 |
+| `WorkspacePeaks(c-0001)` | 3.9 → 3.8 | 25.9 → 26.7 |
+| `StageRecommendations` | 0.8 → 0.8 | 9.7 → 10.0 |
+
+- A check still reads and hashes every ledger record once (about 8.5 µs a record, worked out from the repeat-check rows), and a pass still samples every source file it asks about once (about 0.12 ms a file): the content rule of #3863 accepts no unchanged size and modification time in their place.
+- Not measured: Windows, where opening thousands of small files costs more.
+
 ## The real app
 
 Seconds after the launch command, per launch.
@@ -807,6 +848,35 @@ Ranked by the wait a narrator meets, longest first. Background work with no meas
 | 9 | `WorkspaceAlignment` | 52 ms warm at 40 h, 118 at 300 chapters; slower than on 2026-11-20 | Bisect the change |
 
 Not measured in this run: Windows and WebView2, a real REAPER, a real recogniser's results or real audio, a cold operating-system file cache, the mock page bench (`page-bench.mjs`), and the retention passes.
+
+### After: the other chapters' waveforms are read only while the host is idle (#4350)
+
+2026-12-24, same container and seeded books. Every chapter is still read, nearest first, as the owner chose in #3773. A background read now starts only when the page has had no host call out for 100 ms (`whenHostIdle`).
+
+40 chapters of 20-minute recordings (`--chapters 40 --audio 20`), nothing decoded yet: Editing is opened and **Next chapter** pressed five times while the background read runs. Waits of every host call but `WorkspacePeaks`, about 490 a run, one figure for each of two runs:
+
+| Build | Summed wait, s | p90, ms | Peaks reads | Last peaks answer, s |
+| - | - | - | - | - |
+| Before: every chapter, 150 ms apart | 207, 234 | 935, 1048 | 42 | 26, 31 |
+| Only the neighbouring chapters (tried, not kept) | 173, 195 | 709, 807 | 8 | 26, 26 |
+| After: every chapter, while idle | 154, 149 | 622, 617 | 42 | 31, 30 |
+
+`page_times.py`, first visit to Editing, before → after:
+
+| | 1 h | 17 h | 40 h | 300 chapters |
+| - | - | - | - | - |
+| `WorkspacePeaks` calls | 6 → 6 | 47 → 47 | 106 → 106 | 303 → 303 |
+| Their summed wait, s | 1.0 → 0.8 | 4.1 → 2.8 | 10.1 → 7.2 | 49.6 → 45.8 |
+| Every call's summed wait, s | 12.9 → 15.2 | 35.4 → 31.0 | 63.9 → 60.2 | 55.9 → 52.2 |
+| Last answer after the press, s | 10.2 → 10.1 | 11.1 → 15.3 | 25.9 → 35.5 | 95.6 → 122.7 |
+
+So the whole book takes longer to read. In the 40-chapter load above, the narrator's other reads waited no longer. In the `page_times.py` visits, the calls other than peaks (every call less peaks) went from 11.9 to 14.4 s at 1 hour, 31.3 to 28.2 s at 17 hours, 53.8 to 53.0 s at 40 hours and 6.3 to 6.4 s at 300 chapters; these are single visits, so the 1 hour rise was not told apart from noise. On these `--size` books the page refuses most `WorkspacePeaks` answers and reads them again on a later visit ([#4364](https://github.com/countrymanprime/narration-studio/issues/4364)).
+
+With the 20-chapter book read through, a step or a jump to any chapter needs no read, as before.
+
+Limits: a decode already started is not interrupted, so a call made just after one started still shares the processor with it; a call out for more than 20 s no longer holds the background back; only the page's own calls are counted, not work the host does by itself; on a slow DAW link the background read waits longer. The other half of ranking row 8, a peaks read whose cost does not grow with the book, is still open (#3767).
+
+Not measured: Windows, a real REAPER, real speech audio.
 
 ## The chapter list without paragraph ids (#3811)
 

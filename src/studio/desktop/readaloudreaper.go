@@ -70,7 +70,8 @@ var _ dawport.ItemlessStateReader = (*bridge.Actions)(nil)
 // a chapter the manuscript does not have is an error. It reads, and changes nothing in REAPER.
 func (h *Host) ReadAloudReaperState(chapterID string) (string, error) {
 	svc := h.services()
-	return encodeBinding(readAloudReaperStateIn(context.Background(), svc, trackStateReaderFrom(svc), chapterID))
+	// The page shows this read and keeps what it has until the answer comes: a REAPER on a slow link is waited for (#3647).
+	return encodeBinding(readAloudReaperStateIn(bridge.PatientRead(context.Background()), svc, trackStateReaderFrom(svc), chapterID))
 }
 
 // trackStateReaderFrom asks svc's DAW port resolver for the Track state role: nil, exactly as

@@ -61,6 +61,20 @@ var perfReads = []perfRead{
 	{"SystemSettingsForScope(project)", func(h *Host) (string, error) { return h.SystemSettingsForScope("project") }},
 }
 
+// perfReadsNamed are the reads of perfReads called names, in that order. A name that is not there fails the test.
+func perfReadsNamed(t *testing.T, names ...string) []perfRead {
+	t.Helper()
+	found := make([]perfRead, len(names))
+	for i, name := range names {
+		index := slices.IndexFunc(perfReads, func(read perfRead) bool { return read.name == name })
+		if index < 0 {
+			t.Fatalf("perfReads has no read called %q", name)
+		}
+		found[i] = perfReads[index]
+	}
+	return found
+}
+
 // readCost is what one call of a read binding cost the host: the files it read and decoded and the record folders it
 // listed (persist.Work), what it allocated, how long it took and the size of its answer. The counts are of the whole
 // process, so nothing else may run beside the call.
@@ -201,8 +215,7 @@ func TestTheSlowReadsStayInsideTheirBudgetsOnA44ChapterBook(t *testing.T) {
 	dir := t.TempDir()
 	seedPerfBook(t, dir, budgetBook)
 	for _, budget := range readBudgets {
-		index := slices.IndexFunc(perfReads, func(read perfRead) bool { return read.name == budget.name })
-		read := perfReads[index]
+		read := perfReadsNamed(t, budget.name)[0]
 		host := freshPerfHost(t, dir)
 		first := costOf(t, host, read)
 		warm := costOf(t, host, read)

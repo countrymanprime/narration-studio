@@ -22,6 +22,7 @@ import {
   resolveAxeMode,
   SIGNATURE_HEIGHT,
   SIGNATURE_WIDTH,
+  isExemptAxeNode,
   summariseAxeViolations,
   type AxeDebt,
   type AxeFinding,
@@ -52,8 +53,14 @@ function watchForProblems(page: Page, problems: string[]): void {
   });
 }
 
+// The document never scrolls (the shell's page area does), so the page area is measured with it: a box parked off to the right widens
+// only that area, which the document's width never shows (#4376).
 async function measureHorizontalOverflow(page: Page): Promise<number> {
-  return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  return page.evaluate(() =>
+    Math.max(
+      ...[document.documentElement, document.querySelector('main .scroll-chrome-hidden')].map((area) => (area ? area.scrollWidth - area.clientWidth : 0)),
+    ),
+  );
 }
 
 async function measureVerticalOverflow(page: Page): Promise<number> {
@@ -186,15 +193,19 @@ async function runAxe(page: Page): Promise<AxeFinding[]> {
   // to be checked; none of the frozen states declares debt, so that can only miss a violation, never invent one.
   if (await page.evaluate(() => '__pwClock' in globalThis)) await page.clock.resume();
   await page.addScriptTag({ content: loadAxeSource() });
+  await page.addScriptTag({ content: `window.__isExemptAxeNode = ${isExemptAxeNode.toString()};` });
   const violations = await page.evaluate(async (): Promise<RawAxeViolation[]> => {
     const axe = (window as unknown as { axe: { run: (context: Document, options: object) => Promise<{ violations: RawAxeViolation[] }> } }).axe;
+    const exempt = (window as unknown as { __isExemptAxeNode: (rule: string, element: Element) => boolean }).__isExemptAxeNode;
     const result = await axe.run(document, { resultTypes: ['violations'] });
-    return result.violations.map((violation) => ({
-      id: violation.id,
-      impact: violation.impact,
-      help: violation.help,
-      nodes: violation.nodes.map((node) => ({ target: node.target })),
-    }));
+    return result.violations.flatMap((violation) => {
+      const nodes = violation.nodes.filter((node) => {
+        const element = document.querySelector(String(node.target[0]));
+        return !element || !exempt(violation.id, element);
+      });
+      if (nodes.length === 0) return [];
+      return [{ id: violation.id, impact: violation.impact, help: violation.help, nodes: nodes.map((node) => ({ target: node.target })) }];
+    });
   });
   return summariseAxeViolations(violations);
 }

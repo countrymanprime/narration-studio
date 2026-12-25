@@ -220,8 +220,15 @@ func itemPeaks(sources *peaksSources, project tracks.Project, item coverage.Alig
 	if err != nil {
 		return WorkspacePeaksItem{Index: item.Index, Reason: "this item's waveform could not be computed"}
 	}
+	// The item starts after its recording's last sample: there is nothing to draw, and the page says why.
+	if peaks.Buckets == 0 {
+		return WorkspacePeaksItem{Index: item.Index, Reason: noAudioInRange}
+	}
 	return WorkspacePeaksItem{Index: item.Index, Peaks: &peaks}
 }
+
+// noAudioInRange is the reason of an item whose played range holds none of its recording.
+const noAudioInRange = "this item has no audio: it starts after its recording ends"
 
 // errPeaksPending answers a read whose call gave up waiting: the read itself goes on.
 var errPeaksPending = errors.New("the recording is still being read")
