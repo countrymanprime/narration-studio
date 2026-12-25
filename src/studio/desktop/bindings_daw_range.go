@@ -17,6 +17,9 @@ import (
 // deleteRangeTimeout bounds one delete_range request: a single undo block in REAPER, like hide_takes.
 const deleteRangeTimeout = takeRequestTimeout
 
+// trimRangeTimeout bounds DawTrimRange: the patient read of the track's items, then delete_range.
+const trimRangeTimeout = readThenWriteTimeout
+
 const (
 	// The mode, fade, pad and room-tone sentences are delete_range's own (bridge's badRange), so the page reads the same words whichever side refused.
 	cutBadModeSentence    = "The cut mode must be close or gap."
@@ -133,7 +136,7 @@ const (
 func (h *Host) DawTrimRange(chapterID string, itemID string, start float64, end float64, fadeMs int) (string, error) {
 	svc := h.services()
 	resolver, _ := h.dawResolverFor(svc)
-	ctx, cancel := context.WithTimeout(context.Background(), deleteRangeTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), trimRangeTimeout)
 	defer cancel()
 	run := h.runLog.Begin("trim_range", "chapter_id", chapterID)
 	live := h.stackSourcesIn(svc, resolver.Support(dawport.CapTrackState)).live

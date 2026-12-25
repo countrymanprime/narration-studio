@@ -47,11 +47,12 @@ The dependency-cruiser rules are in `src/studio/ui/.dependency-cruiser.mjs` and 
 
 ## The journal and undo
 
-`createJournal` (`journal/createJournal.ts`) takes `{ dawName, dawLastAction, onDawWait?, onUndoStart? }`. It imports neither the store, the overlay nor the DAW port: the DAW's name and its last-action check are injected by `StudioProvider`.
+`createJournal` (`journal/createJournal.ts`) takes `{ dawName, dawLastAction, onDawWait?, onUndoStart?, onActWait? }`. It imports neither the store, the overlay nor the DAW port: the DAW's name and its last-action check are injected by `StudioProvider`.
 
 A change is a `Command<R>`: `{ label, touches, daw?, dawAction?, run, undo?, notUndoableReason? }`.
 
 - **`act(command)`** runs `run`. A refusal is returned unchanged and journals nothing. On success it adds one entry holding the label, the `touches` keys, the DAW flag and an inverse closure over the value `run` returned, and answers `{ id, value }` so a toast can offer Undo for exactly that entry. One narrator action is one entry, even when it calls several host commands.
+- **A slow change.** A command with `waiting` says it after `DAW_NOTICE_MS` until `run` answers (`onActWait`, a toast from `StudioProvider`), and a second `act` of the same label and keys joins the first. Add and remove FX, Stack, Unstack, Split and Clean up's Apply name one.
 - **Memory only.** The journal keeps the newest 40 entries (`JOURNAL_LIMIT`). It starts empty at launch, is not persisted, and `clear()` empties it on a project switch. A crash loses the journal and no data, because the host already wrote the change.
 - **A change that outlives its project.** A project switch can land while a command waits for the DAW. `act` takes a mark of the open project (`projectMark`) and hands it to `run` (and, at Undo, to `undo`): a command that writes a record, or asks the DAW again, after awaiting the DAW asks it first and stops with `PROJECT_CHANGED`. A change that finishes after another project opened gets no entry, so no Undo there, and the refusal says so. After an attach the mark waits to hear which project it was: attaching the same one again stops nothing.
 - **The inverse is a host command.** `undo(result)` is a closure the command passes, usually a second port call. For UI-only state it is the previous value of the changed path. Redo is not built: an undone entry leaves the journal.

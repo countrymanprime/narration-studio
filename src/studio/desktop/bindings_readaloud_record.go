@@ -38,6 +38,10 @@ const laneCommandTimeout = bridge.DefaultAnswerTimeout + bridge.LateAnswerWait +
 // command the DAW never read still fails at the usual wait.
 const writeCommandTimeout = 2*bridge.DefaultAnswerTimeout + bridge.LateAnswerWait
 
+// readThenWriteTimeout bounds a binding whose read is a bridge.PatientRead before its one command: both are waited for as long as a
+// change. With less, a slow read leaves the command too little, and a change that then lands is reported as not confirmed (#3752).
+const readThenWriteTimeout = 2 * (bridge.DefaultAnswerTimeout + bridge.LateAnswerWait)
+
 // readAloudVoiceStartTimeout bounds a whole record start: the live track list read that resolves the chapter's voice (tracksLiveTimeout),
 // then the arm, the punch's cursor move and the start, each with the bridge's usual wait and its late wait for a command REAPER has read
 // (bridge.LateAnswerWait, #3752). A shorter bound gave up on a slow link while REAPER went on to record (#4355).
