@@ -2074,7 +2074,9 @@
     "file": "narration_media_file.lua",
     "find": "  if path:match('^[\\\\/][\\\\/]') then\n    return false\n  end\n",
     "replace": "",
-    "equivalent_on": ["win32"],
+    "equivalent_on": [
+      "win32"
+    ],
     "why": "no path that starts with two slashes passes the drive-letter check where the separator is a backslash"
   },
   {
@@ -4012,8 +4014,8 @@
   {
     "name": "the host's list of tracks that are not a voice is ignored by record_start",
     "file": "narration_transport.lua",
-    "find": "      args[5] or '',\n      registry.navigation_release_loop",
-    "replace": "      '',\n      registry.navigation_release_loop"
+    "find": "args[4] or '', args[5] or '', registry.navigation_release_loop)",
+    "replace": "args[4] or '', '', registry.navigation_release_loop)"
   },
   {
     "name": "the chapter folder can be left out of its own audio",
