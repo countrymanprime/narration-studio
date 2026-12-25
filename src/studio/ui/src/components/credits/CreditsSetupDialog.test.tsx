@@ -192,12 +192,7 @@ describe('CreditsSetupDialog', () => {
       const confirm = vi.spyOn(overlay, 'confirm').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
       typeNarrator();
       leave();
-      await waitFor(() =>
-        expect(confirm).toHaveBeenCalledWith(
-          expect.objectContaining({ title: 'Discard what you typed?', cancelLabel: 'Keep editing' }),
-          expect.any(AbortSignal),
-        ),
-      );
+      await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Discard what you typed?', cancelLabel: 'Keep editing' })));
       expect(dismiss).not.toHaveBeenCalled();
       expect(screen.getByLabelText('Narrator')).toHaveProperty('value', 'Sam Reader');
       leave();
@@ -205,7 +200,12 @@ describe('CreditsSetupDialog', () => {
       expect(dismiss).toHaveBeenCalledTimes(1);
     });
 
-    it('while Save runs Escape, the close button, Not now and Don’t ask do nothing and ask nothing (#3461 round 6 B3)', async () => {
+    // #4497 (council round 4 on #4529): the dialog may be left while its Save is unanswered, and the save carries on.
+    it.each([
+      ['the close button', () => fireEvent.click(screen.getByRole('button', { name: 'Close' }))],
+      ['Escape', () => fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })],
+      ['Not now', () => fireEvent.click(screen.getByRole('button', { name: 'Not now' }))],
+    ])('%s leaves at once while Save runs, asking nothing, and the late answer is not applied twice', async (_name, leave) => {
       let finish: (state: CreditsSetupState) => void = () => {};
       const creditsSetupSave = vi.fn(() => new Promise<CreditsSetupState>((resolve) => (finish = resolve)));
       const { api, onDone } = renderDialog(STATE, { creditsSetupSave });
@@ -214,13 +214,13 @@ describe('CreditsSetupDialog', () => {
       typeNarrator();
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(creditsSetupSave).toHaveBeenCalledTimes(1));
-      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
-      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(screen.getByRole('button', { name: /^Don.t ask for this project$/ })).toHaveProperty('disabled', true);
+      await act(async () => leave());
+      expect(onDone).toHaveBeenCalledWith({ ...STATE, needed: false });
       expect(confirm).not.toHaveBeenCalled();
-      expect(dismiss).not.toHaveBeenCalled();
-      finish({ ...STATE, needed: false });
-      await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+      expect(dismiss).toHaveBeenCalledWith('session');
+      await act(async () => finish({ ...STATE, needed: false, fields: [] }));
+      expect(onDone).toHaveBeenCalledTimes(1);
     });
 
     it('two Escapes in one tick raise one question (#4497 BR-G)', async () => {
@@ -274,25 +274,12 @@ describe('CreditsSetupDialog', () => {
       expect(screen.getByLabelText('Narrator')).toHaveProperty('value', 'Corrected Reader');
     });
 
-    it('a late answer under an open Discard question closes the question, finishes the setup, and no question is orphaned and no dismiss is sent (#3461 round 12 BR-E1)', async () => {
-      const { api, onDone, answer } = await saveGivenUp();
-      const dismiss = vi.spyOn(api, 'creditsSetupDismiss');
-      let closedUnanswered = false;
-      const confirm = vi.spyOn(overlay, 'confirm').mockImplementation(
-        (_spec, until) =>
-          new Promise<boolean>((resolve) => {
-            until?.addEventListener('abort', () => {
-              closedUnanswered = true;
-              resolve(false);
-            });
-          }),
-      );
+    it('text typed after a save that did not finish asks, and Discard leaves with the save still out (#4497 E6)', async () => {
+      const { onDone } = await saveGivenUp();
+      vi.spyOn(overlay, 'confirm').mockResolvedValue(true);
+      fireEvent.change(screen.getByLabelText('Narrator'), { target: { value: 'Corrected Reader' } });
       fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
-      await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
-      await act(async () => answer());
-      await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
-      expect(closedUnanswered).toBe(true);
-      expect(dismiss).not.toHaveBeenCalled();
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith({ ...STATE, needed: false }));
     });
 
     it('a setup save that never answers gives the dialog back at the limit with the typed values kept, and a second Save sends nothing (#3461 round 11 BR-D)', async () => {
@@ -303,7 +290,7 @@ describe('CreditsSetupDialog', () => {
       try {
         fireEvent.click(screen.getByRole('button', { name: 'Save' }));
         await act(async () => {});
-        expect(screen.getByRole('button', { name: 'Not now' })).toHaveProperty('disabled', true);
+        expect(screen.getByRole('button', { name: /^Don.t ask for this project$/ })).toHaveProperty('disabled', true);
         await act(async () => void vi.advanceTimersByTime(15_001));
       } finally {
         vi.useRealTimers();
