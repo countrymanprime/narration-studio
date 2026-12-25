@@ -50,11 +50,13 @@ export function useChapters(enabled = true, refreshKey = 0): { chapters: readonl
     if (!store || !enabled || held !== undefined || error !== undefined) return;
     // A superseded ask (the store was reset meanwhile) gives up late too, and must not replace the newer one's refusal.
     let live = true;
-    // The store can also resolve with nothing held (three answers from another project): that is a give-up too, in `useReadChapters`' words.
-    void store
-      .ensure('chapters')
-      .then(() => {
-        if (!store.getState().slots.chapters) throw new Error(NOT_READ);
+    // The store can also resolve with nothing held. Once is a read a newer one superseded (a write's), which the second ask joins; twice (three answers from
+    // another project each time) is a give-up too, in `useReadChapters`' words.
+    const read = () => store.ensure('chapters').then(() => store.getState().slots.chapters !== undefined);
+    void read()
+      .then((held) => held || read())
+      .then((held) => {
+        if (!held) throw new Error(NOT_READ);
       })
       .catch((e: Error) => live && setRefused({ generation, error: e }));
     return () => {

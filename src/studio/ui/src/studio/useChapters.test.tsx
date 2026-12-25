@@ -228,7 +228,7 @@ describe('useReadChapters when the host is on a project the window has not heard
 describe('useChapters when the store gives up on its read (#4219, #4189)', () => {
   afterEach(() => vi.useRealTimers());
 
-  it('says the host did not answer for a read that never answers, and takes the list a later one brings', async () => {
+  it('says the app did not answer for a read that never answers, and takes the list a later one brings', async () => {
     vi.useFakeTimers();
     const api = createMockApi();
     const real = api.manuscriptChapters.bind(api);
@@ -277,5 +277,26 @@ describe('useChapters when the store gives up on its read (#4219, #4189)', () =>
     vi.spyOn(result.current.store, 'ensure').mockResolvedValue();
     rerender({ on: true });
     await waitFor(() => expect(result.current.list.error?.message).toBe('The chapter list could not be read just now. Try again.'));
+  });
+
+  it('says nothing when its read is superseded by a read after a write that is still out', async () => {
+    const api = createMockApi();
+    const real = api.manuscriptChapters.bind(api);
+    const answers: Array<() => void> = [];
+    api.manuscriptChapters = vi.fn(async () => {
+      await new Promise<void>((resolve) => answers.push(resolve));
+      return real();
+    });
+    const { result } = renderHook(() => ({ list: useChapters(), store: useStoreHandle() }), { wrapper: withProvider(api) });
+    await waitFor(() => expect(answers).toHaveLength(1));
+    act(() => void result.current.store.load('chapters', { afterWrite: true }));
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => {
+      answers[0]!();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(result.current.list.error).toBeUndefined();
+    await act(async () => answers[1]!());
+    await waitFor(() => expect(result.current.list.chapters).toBeDefined());
   });
 });
