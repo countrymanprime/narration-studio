@@ -48,7 +48,7 @@ function runScript({ apt }) {
     };
     // sudo runs only what the fakes stand for: a wrapper (`env`, `sh -c`) or a path (`/usr/bin/apt-get`) is logged as refused, so a command that
     // would run on the host cannot slip past the checks below, and a refusal fails the test.
-    fake('sudo', `echo "sudo $*" >> "${log}"\nif [ "$1" = tee ]; then cat > /dev/null; exit 0; fi\ncase "$1" in */*|env|sh|bash|command|nice|ionice|xargs|exec) echo "refused: sudo $*" >> "${log}"; exit 97 ;; esac\nexec "$@"`);
+    fake('sudo', `echo "sudo $*" >> "${log}"\nif [ "$1" = tee ]; then cat > /dev/null; exit 0; fi\nif [ "$1" = cp ]; then exit 0; fi\ncase "$1" in */*|env|sh|bash|command|nice|ionice|xargs|exec) echo "refused: sudo $*" >> "${log}"; exit 97 ;; esac\nexec "$@"`);
     // Every apt front end logs; `install` answers as the scenario says. `removal` plans a removal and only goes through without --no-remove.
     const aptFake = `echo "\${0##*/} $*" >> "${log}"
 case "$*" in
@@ -109,6 +109,10 @@ test('the cached libraries go in as one apt transaction that cannot remove or do
   assert.match(installs[0], /libasound2-data_1\.2_all\.deb .*libasound2t64_1\.2_amd64\.deb/, 'every cached file in that one call');
   assert.ok(installs[0].includes('--no-remove'), 'apt may not remove an installed package to solve the set');
   assert.ok(installs[0].includes('--no-install-recommends'), 'only the cached files and what they need');
+  // #4476: apt fetched every package again although its path was given. It reads the file from its own cache, and may not reach the network.
+  assert.ok(installs[0].includes('--no-download'), 'the cached install fetches nothing');
+  const copied = calls.findIndex((call) => /^sudo cp .*libasound2-data_1\.2_all\.deb .*libasound2t64_1\.2_amd64\.deb \/var\/cache\/apt\/archives\/$/.test(call));
+  assert.ok(copied >= 0 && copied < calls.indexOf(installs[0]), "every cached file is in apt's cache before the install");
   assertSafe(calls);
 });
 
@@ -126,4 +130,9 @@ test('a cache apt refuses (a downgrade, a removal, a failure) leaves the image a
     assert.deepEqual(calls.slice(refused + 1, network).filter((call) => !call.startsWith('sudo ')), ['dpkg --configure -a'], `${apt}: the recovery is only dpkg --configure -a`);
     assertSafe(calls);
   }
+});
+
+test('a stalled fetch is given up so that checkout can retry it (#4476)', () => {
+  const workflow = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '.github', 'workflows', '_quality.yml'), 'utf8');
+  assert.match(workflow, /\nenv:\n  GIT_HTTP_LOW_SPEED_LIMIT: '1000'\n  GIT_HTTP_LOW_SPEED_TIME: '60'\n/, 'set for every job of the workflow');
 });
