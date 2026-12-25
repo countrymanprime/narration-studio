@@ -17,14 +17,18 @@ export type QuietWindow = {
 
 /** A window on its own: for state that outlives a mount (a module-level guard). */
 export function createQuietWindow(ms: number = QUIET_MS): QuietWindow {
-  let until = 0;
+  let since: number | null = null;
   return {
     start: () => {
-      until = Date.now() + ms;
+      since = Date.now();
     },
-    quiet: () => Date.now() < until,
+    // A clock set back makes the span negative: the window is over, not open for as long as the clock was set back.
+    quiet: () => {
+      const span = since === null ? -1 : Date.now() - since;
+      return span >= 0 && span < ms;
+    },
     reset: () => {
-      until = 0;
+      since = null;
     },
   };
 }
