@@ -12,6 +12,13 @@ const onScreen = (page: Page, selector: string) =>
     return box.top >= 0 && box.bottom <= window.innerHeight && box.left >= 0 && box.right <= window.innerWidth;
   }, selector);
 
+const wordInBox = (page: Page) =>
+  page.evaluate(() => {
+    const box = document.querySelector('[data-booth-text]')?.getBoundingClientRect();
+    const word = document.querySelector('[data-current]')?.getBoundingClientRect();
+    return !!box && !!word && word.top >= box.top && word.bottom <= box.bottom;
+  });
+
 for (const size of [
   { width: 1440, height: 900 },
   { width: 960, height: 600 },
@@ -70,3 +77,39 @@ test('a focus that only passes through an off-screen chip does not move the view
   await page.waitForTimeout(1_500);
   expect(await moved()).toBe(before);
 });
+
+// A take brings the word being read back into the text box, however the view was moved away from it (#4264).
+for (const [how, away] of [
+  [
+    'the wheel',
+    async (page: Page) => {
+      await page.locator('[data-booth-text]').hover();
+      await page.mouse.wheel(0, 2_000);
+    },
+  ],
+  [
+    'a chip reached by Tab',
+    async (page: Page) => {
+      for (let presses = 0; presses < 40; presses += 1) {
+        await page.keyboard.press('Tab');
+        if (await page.evaluate(() => document.activeElement?.hasAttribute('data-speaker-chip') && !document.querySelector('[data-current]:focus'))) {
+          await page.waitForTimeout(1_000);
+          if (!(await wordInBox(page))) return;
+        }
+      }
+    },
+  ],
+] as const) {
+  test(`Record brings the word being read back after ${how} took the view away`, async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 600 });
+    await page.goto('/');
+    await settlePage(page);
+    await goToPage(page, 'Booth');
+    await boothChapterReady(page);
+    await expect.poll(() => wordInBox(page)).toBe(true);
+    await away(page);
+    await expect.poll(() => wordInBox(page)).toBe(false);
+    await page.getByRole('button', { name: /^Record$/ }).click();
+    await expect.poll(() => wordInBox(page), { timeout: 5_000 }).toBe(true);
+  });
+}
