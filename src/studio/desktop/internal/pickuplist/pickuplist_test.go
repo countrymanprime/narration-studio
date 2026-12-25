@@ -479,3 +479,38 @@ func TestNoProjectIsAnEmptyList(t *testing.T) {
 		t.Fatal("added with no project")
 	}
 }
+
+func TestAGapDecidedFixInEditLeavesTheList(t *testing.T) {
+	f := newFixture(t)
+	gap := f.speech["c-0001"].Gaps[0]
+	f.findings = append(f.findings, findings.Finding{
+		ID: "f-gap", Analyzer: "recording-check", Category: findings.CategoryPickup, ConfidenceReason: coverage.ConfNoWordScores,
+		Manuscript: &findings.Manuscript{ChapterID: "c-0001"}, Evidence: map[string]any{"gap_id": gap.ID, "evidence_key": "rec-1"},
+		Review: findings.ReviewState{Status: findings.StatusAccepted, Fix: findings.FixEdit},
+	})
+	list := mustList(t)(f.service().List())
+	for _, pickup := range list.Pickups {
+		if pickup.ID == speechID("c-0001", gap.ID) || pickup.FindingID == "f-gap" {
+			t.Fatalf("an edit is still listed: %+v", pickup)
+		}
+	}
+	if len(list.Pickups) != 3 {
+		t.Fatalf("pickups = %d, want 3", len(list.Pickups))
+	}
+}
+
+// A gap accepted on the check card stores no fix: a repeat reads as an edit by its kind, and its line stays all the same.
+func TestAGapAcceptedWithNoStoredFixStaysListed(t *testing.T) {
+	f := newFixture(t)
+	gap := f.speech["c-0001"].Gaps[0]
+	f.findings = append(f.findings, findings.Finding{
+		ID: "f-gap", Analyzer: "recording-check", Category: findings.CategoryDuplicateRead, ConfidenceReason: coverage.ConfNoWordScores,
+		Manuscript: &findings.Manuscript{ChapterID: "c-0001"}, Evidence: map[string]any{"gap_id": gap.ID, "evidence_key": "rec-1"},
+		Review: findings.ReviewState{Status: findings.StatusAccepted},
+	})
+	list := mustList(t)(f.service().List())
+	if len(list.Pickups) != 4 {
+		t.Fatalf("pickups = %d, want 4", len(list.Pickups))
+	}
+	find(t, list, speechID("c-0001", gap.ID))
+}

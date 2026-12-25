@@ -169,7 +169,8 @@ leaves Pickups.
 
 **Mark for pickup** on a word that Proof has a note about decides that note **Needs pickup**, so the line on Pickups is the
 note's own and Pickups can take you back to it; the message says "Added to Pickups, with its note on Proof." A word with no
-such note, or one whose note is fixed in the edit (words said and not written), is added to Pickups as a line of its own.
+such note, or one whose note is fixed in the edit (words said and not written), is added to Pickups as a line of its own. A
+note you had marked **Fix in edit** on Proof becomes **Needs pickup** the same way, and **Undo** gives Fix in edit back.
 
 The flag card's last button, an icon with the flag, is **Add marker in** your DAW: it puts one marker in the DAW on the note Proof has about the flagged words, the same button, label and gate as on [Proof](proof.md#going-to-a-note-in-the-daw) and [Pickups](pickups.md). A word with no note on Proof has nothing to put a marker on, so the button is off and its hint says so; it is off too, with the DAW's reason, while the DAW cannot add markers.
 
@@ -323,7 +324,7 @@ words and choose **Replace with another narrator's audio** on the toolbar, or **
 word menu. It needs REAPER linked and answering; with another DAW the action is off and says why.
 
 The first time in a project, the dialog asks for the other narrator's name. You name each one once for the project; their name
-is what the script shows on the words their audio replaces. **Add a file of theirs…** opens a file dialog for their recording
+is what the script shows on the words their audio replaces. To add a name, type it in **Name another narrator** and press **Add** or Enter. **Add a file of theirs…** opens a file dialog for their recording
 (WAV, FLAC, MP3, OGG or AIFF). REAPER puts it on a muted track of its own, named for them, and plays it from where it is: the
 file is not copied into the project folder, so keep it where it was. A file that was moved or changed since is marked in the
 list, and Replace stays off until you put it back or add it again.

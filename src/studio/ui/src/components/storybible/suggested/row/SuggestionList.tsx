@@ -17,8 +17,8 @@ export function SuggestionList({ title, suggestions, contextOf, ...row }: ListPr
   // Accept and Reject take their row with them and the next one moves under the pointer (#4523). With no suggestion left, the entry's Edit.
   const list = useRef<HTMLDivElement>(null);
   const edit = (from: HTMLElement) => from.closest('section')?.querySelector<HTMLElement>('button[aria-label="Edit this entry"]') ?? null;
-  const accepting = useRowRemoval(list, 'accept', edit);
-  const rejecting = useRowRemoval(list, 'reject', edit);
+  const accepting = useRowRemoval(list, 'accept', undefined, edit);
+  const rejecting = useRowRemoval(list, 'reject', undefined, edit);
   // The empty list keeps its place in the page, hidden, so the press that emptied it can still say where focus goes.
   if (!suggestions.length) return <div ref={list} hidden />;
   return (

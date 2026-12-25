@@ -60,7 +60,7 @@ import { prefetchMatch } from '../../connection/chapterMatchCache';
 import { useChapterTrackProject } from '../../chapterTracks/ChapterTrackState';
 import { recordSetupFor } from '../record/recordSetupModel';
 import { notWhileRecording, type RecordBlock } from '../record/useRecordControl';
-import { COLD_READ_CHAPTER_CHANGED, heldInDawSentence, startWaitingSentence } from '../toastSentences';
+import { COLD_READ_CHAPTER_CHANGED, heldInDawSentence, startWaitingSentence, TEXT_NOT_READ, WAITING_FOR_TEXT } from '../toastSentences';
 import { PRESS_NOTE_TOPIC, PRESS_TOPIC } from '../record/pressLimits';
 import { useStaleToasts } from './useStaleToasts';
 import { SetupChip, type SetupProblem } from '../record/SetupChip';
@@ -76,8 +76,10 @@ import { referenceOf } from '../side/referenceOf';
 import { useBoothReference } from '../side/useBoothReference';
 import { useTeleprompterSession } from '../useTeleprompterSession';
 import { boothQuery, readBoothQuery, readPickupIds, type BoothStart, type BoothChapterTarget } from './boothQuery';
-import { LoadError } from '../../layout/LoadError';
+import { LoadError, LoadErrorPanel } from '../../layout/LoadError';
 import { BoothSkeleton } from './BoothSkeleton';
+import { LoadingRegion, Skeleton } from '../../primitives/Skeleton';
+import { retryAction } from '../../primitives/Toast';
 import { BoothUnavailable } from './BoothUnavailable';
 import { BoothGutter, BoothMessage } from './BoothMessage';
 import { CreditsWarning } from './CreditsWarning';
@@ -175,6 +177,8 @@ function chapterControlInUse(): string {
 
 /** The credits are no manuscript chapter, so nothing read in them is a suspected line to save (#3320). */
 const NO_FLAGS: readonly SuspectedFlag[] = [];
+const TEXT_WAIT_TOPIC = 'booth-text-wait';
+const TEXT_WAIT_SAYS_MS = 1000;
 const COLD_ENDED_TOPIC = 'booth-cold-read-ended';
 
 function BoothLoaded({ navigate, exitTo, projectFolder }: { navigate: (next: string) => void; exitTo: string; projectFolder: string }) {
@@ -459,6 +463,38 @@ function BoothSession({
     [source, session.paragraphs, cues, entities, types],
   );
   const recordId = chapterId;
+  // The chapter's text is drawn (the credits' comes with their preview): until then nothing stands in for it, and a take waits for it (#4543).
+  const textReady = source.kind === 'credits' || session.paragraphs !== undefined;
+  const textFailed = !textReady && session.textError !== undefined;
+  const textState = useRef({ ready: textReady, failed: textFailed, retry: session.retryText });
+  textState.current = { ready: textReady, failed: textFailed, retry: session.retryText };
+  const textWaiters = useRef<((read: boolean) => void)[]>([]);
+  const sayTextNotRead = () => overlay.toast(TEXT_NOT_READ, { tone: 'error', topic: TEXT_WAIT_TOPIC, action: retryAction(() => textState.current.retry()) });
+  const textRead = () => {
+    if (textState.current.ready) return null;
+    if (textState.current.failed) {
+      sayTextNotRead();
+      return Promise.resolve(false);
+    }
+    const waiting = setTimeout(() => overlay.toast(WAITING_FOR_TEXT, { topic: TEXT_WAIT_TOPIC }), TEXT_WAIT_SAYS_MS);
+    return new Promise<boolean>((resolve) => textWaiters.current.push(resolve)).finally(() => clearTimeout(waiting));
+  };
+  const dropTextWait = () => {
+    overlay.dismissTopic(TEXT_WAIT_TOPIC);
+    textWaiters.current.splice(0).forEach((resolve) => resolve(false));
+  };
+  // Leaving the chapter drops a press that still waits for its text.
+  useEffect(() => dropTextWait, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!textReady && !textFailed) return;
+    overlay.dismissTopic(TEXT_WAIT_TOPIC);
+    const waiting = textWaiters.current.splice(0);
+    if (waiting.length === 0) return;
+    if (textFailed) sayTextNotRead();
+    // A turn later, so the chapter has opened at its place before the take reads where it is.
+    // Not cancelled by a cleanup: the waiters are already taken, and a dropped press is refused by its own number.
+    setTimeout(() => waiting.forEach((resolve) => resolve(textReady)), 0);
+  }, [textReady, textFailed]); // eslint-disable-line react-hooks/exhaustive-deps
   // The pickup session and the bookmarks need the page's reading position, and the page tells them of takes and right-clicks.
   const parts = useRef<{
     takeStopped?: (take: StoppedTake) => Promise<number>;
@@ -495,6 +531,8 @@ function BoothSession({
     dropOwedTake: () => dropOwedTake.current(),
     dropVoiceWait: () => dropVoiceWait.current(),
     chapterOpening,
+    textRead,
+    dropTextWait,
     coldReadEnded,
     leavingBooth: () => typeof window !== 'undefined' && window.location.pathname !== homePath.current,
     undoKeys: undoGesture ? gestureKeys(undoGesture) : undefined,
@@ -597,7 +635,7 @@ function BoothSession({
   useChapterResume({
     chapter,
     paragraphs,
-    unitCount: units.length,
+    unitCount: textReady ? units.length : 0,
     projectFolder,
     returnTo,
     explicit: !!from || pickupIds.length > 0,
@@ -1024,7 +1062,7 @@ function BoothSession({
                   />
                 </fieldset>
               }
-              progress={progress}
+              progress={textReady ? progress : []}
               pickupsOpen={pickups.active ? pickups.open : null}
               resume={
                 source.kind === 'credits' ? (
@@ -1074,53 +1112,65 @@ function BoothSession({
             <div className="relative flex min-h-0 flex-1">
               {/* The text column holds the setup notices in a row under the text, so the side panel beside it runs down to the footer. */}
               <div className="grid min-w-0 flex-1 grid-rows-[minmax(0,1fr)_auto]">
-                <BoothText
-                  paragraphs={paragraphs}
-                  position={page.position}
-                  ghost={page.ghost}
-                  browse={page.browse}
-                  onBrowse={page.setBrowse}
-                  onSeek={(paragraphId, word) => {
-                    page.seek(paragraphId, word);
-                    // A Story Bible name or a marked word shows its reference in the side panel; any other word clears it.
-                    const name = entityAtWord(paragraphs, decorated.decorations, paragraphId, word);
-                    const entryId = name ? entities.find((item) => item.canonical_name === name)?.id : undefined;
-                    const noteId = markAtWord(paragraphs, marks, paragraphId, word)?.id;
-                    if (entryId || noteId) referenced.show({ entryId, noteId });
-                    else referenced.clear();
-                  }}
-                  onNote={(noteId) => referenced.show({ noteId })}
-                  onBackground={referenced.clear}
-                  speakers={[...cast.inChapter, ...cast.elsewhere].map((character) => character.name)}
-                  speakerColour={colourOf}
-                  onSetSpeaker={setSpeaker}
-                  decorations={textDecorations}
-                  notes={decorated.notes}
-                  pickupLines={pickups.bars}
-                  size={page.text.size}
-                  font={page.text.fontFamily}
-                  width={page.text.column}
-                  viewRef={page.view}
-                  pageStarts={pageStarts}
-                  margin={
-                    chapter ? (
-                      <>
-                        <PageBreaks breaks={breaks} />
-                        {bookmarks.bookmarks ? (
-                          <BookmarkRibbons
-                            chapterId={chapter.id}
-                            bookmarks={bookmarks.bookmarks}
-                            paragraphs={paragraphs}
-                            units={units}
-                            flashId={bookmarks.flashId}
-                            onUpdate={bookmarks.update}
-                            onRemove={bookmarks.remove}
-                          />
-                        ) : null}
-                      </>
-                    ) : undefined
-                  }
-                />
+                {textFailed ? (
+                  <BoothGutter>
+                    <LoadErrorPanel title="The chapter’s text could not be read" message={session.textError ?? ''} retry={session.retryText} />
+                  </BoothGutter>
+                ) : !textReady ? (
+                  <LoadingRegion label="Loading the chapter’s text" status="Reading the chapter’s text…" className="flex flex-col gap-6 p-[var(--page-gutter)]">
+                    <Skeleton className="h-9 w-full" />
+                    <Skeleton className="h-9 w-11/12" />
+                    <Skeleton className="h-9 w-4/5" />
+                  </LoadingRegion>
+                ) : (
+                  <BoothText
+                    paragraphs={paragraphs}
+                    position={page.position}
+                    ghost={page.ghost}
+                    browse={page.browse}
+                    onBrowse={page.setBrowse}
+                    onSeek={(paragraphId, word) => {
+                      page.seek(paragraphId, word);
+                      // A Story Bible name or a marked word shows its reference in the side panel; any other word clears it.
+                      const name = entityAtWord(paragraphs, decorated.decorations, paragraphId, word);
+                      const entryId = name ? entities.find((item) => item.canonical_name === name)?.id : undefined;
+                      const noteId = markAtWord(paragraphs, marks, paragraphId, word)?.id;
+                      if (entryId || noteId) referenced.show({ entryId, noteId });
+                      else referenced.clear();
+                    }}
+                    onNote={(noteId) => referenced.show({ noteId })}
+                    onBackground={referenced.clear}
+                    speakers={[...cast.inChapter, ...cast.elsewhere].map((character) => character.name)}
+                    speakerColour={colourOf}
+                    onSetSpeaker={setSpeaker}
+                    decorations={textDecorations}
+                    notes={decorated.notes}
+                    pickupLines={pickups.bars}
+                    size={page.text.size}
+                    font={page.text.fontFamily}
+                    width={page.text.column}
+                    viewRef={page.view}
+                    pageStarts={pageStarts}
+                    margin={
+                      chapter ? (
+                        <>
+                          <PageBreaks breaks={breaks} />
+                          {bookmarks.bookmarks ? (
+                            <BookmarkRibbons
+                              chapterId={chapter.id}
+                              bookmarks={bookmarks.bookmarks}
+                              paragraphs={paragraphs}
+                              units={units}
+                              flashId={bookmarks.flashId}
+                              onUpdate={bookmarks.update}
+                              onRemove={bookmarks.remove}
+                            />
+                          ) : null}
+                        </>
+                      ) : undefined
+                    }
+                  />
+                )}
                 <div>
                   {linkProblem && capabilities ? (
                     <ChapterLinkNotice
@@ -1188,7 +1238,8 @@ function BoothSession({
             // While a notice is up its chip names the problem and its dialog says the rest: the footer does not show it a third time. A press's own sentence
             // (a refusal, a limit) is said by its message, so the footer does not repeat it (#3322).
             quietWhy={noticeShown || control.told}
-            listenWhy={listeningProblem({ ...session, modelNotInstalled: modelState === 'missing', recording: control.recording })}
+            // A text that could not be read says so in its own place; the footer's line is about listening.
+            listenWhy={textFailed ? undefined : listeningProblem({ ...session, modelNotInstalled: modelState === 'missing', recording: control.recording })}
             mic={{
               engine: standalone ? 'builtin' : 'daw',
               // The built-in recorder's own meter: only when it is what records, not for a project with no recorder at all.

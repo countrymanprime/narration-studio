@@ -15,6 +15,8 @@ import { ECHO_WINDOW_MS, handFocusAfterPress, pressIsClickThrough } from '../com
 export function useRowRemoval<T extends HTMLElement = HTMLDivElement>(
   list?: RefObject<T | null>,
   group = 'true',
+  /** How the target takes focus: a page whose letters save a decision passes `focusHoldingKeys`. */
+  take: (target: HTMLElement) => void = (target) => target.focus(),
   /** Where focus goes when the last row went and the list has no Add: asked with the list. */
   fallback?: (list: HTMLElement) => HTMLElement | null,
 ) {
@@ -49,7 +51,7 @@ export function useRowRemoval<T extends HTMLElement = HTMLDivElement>(
     pressed.current = null;
     // A control outside the rows is one the narrator was not pressing: it does not take the second press of the same key.
     if (target && !inList) handFocusAfterPress(target);
-    else target?.focus();
+    else if (target) take(target);
   });
 
   const remove = useCallback(
@@ -65,5 +67,10 @@ export function useRowRemoval<T extends HTMLElement = HTMLDivElement>(
     [ref, buttons],
   );
 
-  return { ref, remove };
+  /** Drops a press still waiting for its row to go, for a row with a second way out: a removal that failed must not move focus later. */
+  const forget = useCallback(() => {
+    pressed.current = null;
+  }, []);
+
+  return { ref, remove, forget };
 }
