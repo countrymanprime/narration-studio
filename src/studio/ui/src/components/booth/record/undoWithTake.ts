@@ -23,13 +23,13 @@ export async function undoWithTake(
   const later = laterEntries.get(journal)?.get(left);
   const back = [`${reopened}.`];
   if (later && journal.has(later.id)) {
-    const undone = await journal.undo(later.id);
+    const undone = await journal.undo(later.id, { join: true });
     if (!undone.ok) return undone;
     back.push(`${later.reopened}.`);
   }
-  if (!undoTake) return journal.undo(left);
+  if (!undoTake) return journal.undo(left, { join: true });
   if (journal.has(left)) {
-    const undone = await journal.undo(left);
+    const undone = await journal.undo(left, { join: true });
     if (!undone.ok) return undone;
   }
   const take = await undoTake();

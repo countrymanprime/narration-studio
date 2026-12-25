@@ -314,6 +314,26 @@ describe('a pickup session in the Booth', () => {
     expect(toasts().join()).not.toContain('Already undone');
   });
 
+  it('the toast Undo during a running Ctrl+Z waits for it and still removes the take', async () => {
+    const { h, journal, removeTake, pressUndo } = await stopOverDawTake();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const setDone = h.api.pickupsSetDone.getMockImplementation()!;
+    h.api.pickupsSetDone.mockImplementation(async (id: string, done: boolean) => {
+      await held;
+      return setDone(id, done);
+    });
+    let keys: Promise<unknown> = Promise.resolve();
+    act(() => void (keys = journal.undoLast()));
+    await pressUndo();
+    await act(async () => {
+      release();
+      await keys;
+    });
+    await waitFor(() => expect(removeTake).toHaveBeenCalledTimes(1));
+    expect(toasts().join()).not.toContain('Already undone');
+  });
+
   // #3545: the rail counts from the list, so it is told when the marks are written and when they are taken back.
   it('tells the rail when a take marks pickups and when its Undo opens them', async () => {
     const changed = vi.fn();

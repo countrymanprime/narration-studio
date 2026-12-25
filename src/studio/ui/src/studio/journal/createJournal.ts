@@ -63,7 +63,8 @@ type HistoryRow = {
 export type Journal = LeaveGuardStore & {
   /** Runs the command; a refusal is returned unchanged and journals nothing. */
   act<R>(command: Command<R>): Promise<Result<{ id: number; value: R }>>;
-  undo(id: number): Promise<Result<unknown>>;
+  /** `join`: a press that goes on to more work waits for an Undo of this entry already running, as a second press on a DAW change does (#3545). */
+  undo(id: number, options?: { join?: boolean }): Promise<Result<unknown>>;
   undoLast(): Promise<Result<unknown>>;
   /** The change `undoLast` would take back now. Read without asking the DAW, so a key press can name it at once. */
   newest(): { id: number; label: string } | null;
@@ -212,10 +213,10 @@ export function createJournal(options: JournalOptions): Journal {
     return { ok: true, value: { id: entry.id, value: result.value } };
   }
 
-  function undo(id: number): Promise<Result<unknown>> {
+  function undo(id: number, { join = false } = {}): Promise<Result<unknown>> {
     const entry = entries.find((e) => e.id === id);
     const running = undoing.get(id);
-    if (running && entry?.daw) return running;
+    if (running && (join || entry?.daw)) return running;
     if (!entry || running) return Promise.resolve(refusal('already-undone', 'Already undone.'));
     onUndoStart?.(entry.id);
     const run = runUndo(entry).finally(() => undoing.delete(id));
