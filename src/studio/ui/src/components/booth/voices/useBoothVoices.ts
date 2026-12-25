@@ -332,18 +332,25 @@ export function useBoothVoices({
   const asked = pressed?.chapterId === chapterId ? voices.find((voice) => voice.guid === pressed.guid) : undefined;
   const current = asked ?? confirmed;
 
-  // The voice the control showed is gone from the chapter (removed in the DAW, or no longer a voice): the Booth is then on another one, so
-  // it says so (#3954). A change of chapter or of its link is the narrator's own, and with no voice left the control says why.
-  // shortcut: only what is removed while the Booth is open is said; a removal made while another page shows would need the host to report it.
-  const shown = useRef<{ chapterId: string; link: string; guid: string; name: string }>(undefined);
+  // The voice the control showed was deleted in the DAW, so the Booth is on another one and says so (#3954). The one proof is a track that
+  // was in the DAW's live list and is not in a later one: a voice added and not yet read back, the saved file standing in for a DAW that does
+  // not answer, or a voice setup not loaded yet drop a voice from the list for a moment without it having gone.
+  // shortcut: only a deletion seen while the Booth is open is said; one made while another page shows would need the host to report it.
+  const inDaw = trackState.live.source === 'live' ? trackState.live.project?.tracks : undefined;
+  const shown = useRef<{ chapterId: string; link: string; guid: string; name: string; inDaw: boolean }>(undefined);
   useEffect(() => {
-    const last = shown.current;
+    // Another chapter or another link is the narrator's own change.
+    const last = shown.current?.chapterId === chapterId && shown.current.link === link ? shown.current : undefined;
+    const has = (guid: string) => !!inDaw?.some((track) => track.guid.toLowerCase() === guid.toLowerCase());
+    const unlisted = last?.inDaw && !voices.some((voice) => voice.guid === last.guid);
+    // Not listed and the DAW has not answered: keep it, so a deletion proved by the next live read is still said.
+    if (unlisted && !inDaw) return;
     if (!current) return;
-    shown.current = { chapterId, link, guid: current.guid, name: voiceName(current) };
-    if (!last || last.chapterId !== chapterId || last.link !== link || voices.some((voice) => voice.guid === last.guid)) return;
+    shown.current = { chapterId, link, guid: current.guid, name: voiceName(current), inDaw: has(current.guid) || (last?.guid === current.guid && last.inDaw) };
+    if (!unlisted || has(last.guid)) return;
     const gone = `“${isolatedIfRtl(shortName(last.name, 40))}” is no longer a voice of this chapter.`;
     notify(recording ? gone : `${gone} The Booth is on “${isolatedIfRtl(shortName(shown.current.name, 40))}” now.`, 'error');
-  }, [chapterId, link, current, voices, recording, notify]);
+  }, [chapterId, link, current, voices, inDaw, recording, notify]);
 
   // The voice the host is answering for, and the one pressed since: a press while the host answers is not dropped but sent next, and
   // only the last of several such presses is (a narrator who presses Num 1 then Num 2 means Num 2).

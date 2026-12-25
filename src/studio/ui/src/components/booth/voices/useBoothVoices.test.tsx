@@ -1101,6 +1101,43 @@ describe("the Booth's voices", () => {
     expect(notify).toHaveBeenCalledTimes(1);
   });
 
+  // A voice drops from the list for a moment without having gone: no message.
+  it('says nothing when a voice just added is not in the track list yet', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.tracksLive.bind(api);
+    api.tracksLive = async () => {
+      await new Promise((r) => setTimeout(r, 40));
+      return real();
+    };
+    const { hook, notify } = await mount({ voiceFolders: true }, false, api);
+    await act(async () => void (await hook.current.add('March Hare', [])));
+    await act(async () => new Promise((r) => setTimeout(r, 120)));
+    expect(hook.current.current?.name).toBe('March Hare');
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('says nothing when the saved file stands in for a DAW that does not answer', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    const real = api.tracksLive.bind(api);
+    let quiet = false;
+    api.tracksLive = async () => {
+      const answer = await real();
+      if (!quiet) return answer;
+      const tracks = answer.project.tracks.filter((track) => track.name !== 'White Rabbit');
+      return { ...answer, source: 'saved', reason: 'not_running', project: { ...answer.project, tracks } };
+    };
+    const { hook, notify } = await mount({ voiceFolders: true }, false, api);
+    await act(async () => hook.current.byKey(1));
+    await waitFor(() => expect(hook.current.choosing).toBe(false));
+    quiet = true;
+    api.tracksStamp = async () => ({ saved: 'ffffffffffffffff', live: 'absent', revision: '' });
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await waitFor(() => expect(hook.current.current?.name).toBe('Narrator'));
+    expect(notify).not.toHaveBeenCalled();
+  });
+
   it('a Narrator marked as not a voice is reported as marked, not missing', async () => {
     const api = createMockApi({}, { voiceFolders: true });
     const first = await mount({}, false, api);

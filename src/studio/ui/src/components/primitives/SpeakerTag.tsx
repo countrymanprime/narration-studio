@@ -32,7 +32,9 @@ export function SpeakerTag({ label, speakerId, colorOverride, onActivate, descri
   if (!onActivate)
     return (
       <span data-speaker-tag className={classes} style={style} aria-description={description}>
-        <span className="min-w-0 truncate">{label}</span>
+        <span className="min-w-0 truncate" title={label}>
+          {label}
+        </span>
       </span>
     );
   const activate = (event: MouseEvent | KeyboardEvent) => {
@@ -55,7 +57,9 @@ export function SpeakerTag({ label, speakerId, colorOverride, onActivate, descri
         activate(event);
       }}
     >
-      <span className="min-w-0 truncate">{label}</span>
+      <span className="min-w-0 truncate" title={label}>
+        {label}
+      </span>
     </span>
   );
 }
