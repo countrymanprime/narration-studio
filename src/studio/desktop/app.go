@@ -737,6 +737,9 @@ func (h *Host) cleanStaleDownloads() {
 // not explicitly name development sidecars.
 func (h *Host) configureLocked(next config) {
 	next.repoRoot = layout.FindRoot(next.repoRoot)
+	if h.config.projectFolder != next.projectFolder {
+		sharedPeaksFlights.leave(h.config.projectFolder) // no read writes back into the folder switched away from
+	}
 	h.config = next
 	h.logConfigure()
 	h.settings = settings.New(h.config.repoRoot, h.config.projectFolder)
