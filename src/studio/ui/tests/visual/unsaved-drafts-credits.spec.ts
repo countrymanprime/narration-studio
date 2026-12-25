@@ -26,7 +26,7 @@ test('Switch project over an unsaved credits template asks; Cancel keeps the edi
   await switchProject(page);
   const question = unsaved(page, 'Unsaved changes');
   await expect(question).toContainText('Save or discard your credit template edit before leaving?');
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(page.getByRole('textbox', { name: 'Body' })).toHaveValue('Typed but not saved.');
   await expect(picker(page)).toHaveCount(0);
 });
@@ -52,8 +52,8 @@ test('a change inside Settings asks too: another category over an unsaved credit
     .getByRole('navigation', { name: 'Settings categories' })
     .getByRole('button', { name: /^Appearance/ })
     .click();
-  await expect(unsaved(page, 'Unsaved changes')).toContainText('before leaving?');
-  await unsaved(page, 'Unsaved changes').getByRole('button', { name: 'Cancel' }).click();
+  await expect(unsaved(page, 'Unsaved changes')).toContainText('before you continue?');
+  await unsaved(page, 'Unsaved changes').getByRole('button', { name: 'Keep editing' }).click();
   await expect(page.getByRole('textbox', { name: 'Body' })).toHaveValue('Typed but not saved.');
 });
 
@@ -69,8 +69,8 @@ test('changing or clearing the Settings search over a credits template opened fr
   for (const next of ['theme', '']) {
     await search.fill(next);
     const question = unsaved(page, 'Unsaved changes');
-    await expect(question).toContainText('Save or discard your credit template edit before leaving?');
-    await question.getByRole('button', { name: 'Cancel' }).click();
+    await expect(question).toContainText('Save or discard your credit template edit before you continue?');
+    await question.getByRole('button', { name: 'Keep editing' }).click();
     await expect(search).toHaveValue('credits');
     await expect(page.getByRole('textbox', { name: 'Body' })).toHaveValue('Typed but not saved.');
   }

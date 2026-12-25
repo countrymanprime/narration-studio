@@ -76,7 +76,7 @@ export function describeHeld(held: readonly DraftLabel[], room = ROOM): string {
 }
 
 /**
- * The question put when the narrator is about to leave, or to go on to something that replaces the editor (one phrase for both, "before leaving?"): its sentence and whether Save is offered.
+ * The question put when the narrator is about to leave, or to go on to something that replaces the editor ("before leaving?" for an exit; `before` says otherwise, "you continue" for a change inside the page): its sentence and whether Save is offered.
  * Every draft saveable: "Save or discard …". Any that cannot be saved: "Discard …", with a way to keep editing, and no Save (#3400 D1: only a Discard drops text).
  */
 /** `before` is what the narrator is about to do, when it is not leaving ("the message is deleted"). */

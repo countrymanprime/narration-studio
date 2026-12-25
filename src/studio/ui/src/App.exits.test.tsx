@@ -129,7 +129,7 @@ describe('every exit of a page that holds a draft asks (#3400)', () => {
     it(`${name}: Cancel keeps the page and the draft, and Save & continue saves it, then leaves`, async () => {
       await mount();
       await exit.go();
-      fireEvent.click(within(await question()).getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       await waitFor(() => expect(window.location.pathname).toBe('/script'));
       expect(screen.getByRole('heading', { name: 'Probe page' })).toBeTruthy();
@@ -159,7 +159,7 @@ describe('an exit with a field that takes the focus back on blur still ends in a
       await mount();
       act(() => screen.getByLabelText('Blur-save field').focus());
       await exit.go();
-      fireEvent.click(within(await question()).getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       expect(window.location.pathname).toBe('/script');
       expect(probe.saves).not.toHaveBeenCalled();
@@ -192,7 +192,7 @@ describe('closing the window with a registered draft held asks, and the host is 
     const host = await mountWithHost();
     host.request();
     expect(host.windowCloseAsked).toHaveBeenCalledTimes(1);
-    fireEvent.click(within(await question()).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
     await waitFor(() => expect(host.windowCloseAnswer).toHaveBeenCalledWith(false));
     expect(host.windowCloseAnswer).not.toHaveBeenCalledWith(true);
     expect(probe.saves).not.toHaveBeenCalled();
@@ -234,7 +234,7 @@ describe('closing the window with a registered draft held asks, and the host is 
       await waitFor(() => expect(host.windowCloseGuard).toHaveBeenLastCalledWith(true));
       host.request();
       // The blur is what reports the edit as held; the close must wait for it, then ask.
-      fireEvent.click(within(await question()).getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
       await waitFor(() => expect(host.windowCloseAnswer).toHaveBeenCalledWith(false));
       expect(host.windowCloseAnswer).not.toHaveBeenCalledWith(true);
       expect(probe.saves).not.toHaveBeenCalled();
@@ -248,7 +248,7 @@ describe('closing the window with a registered draft held asks, and the host is 
     act(() => screen.getByLabelText('Blur-save field').focus());
     await waitFor(() => expect(host.windowCloseGuard).toHaveBeenLastCalledWith(true));
     host.request();
-    fireEvent.click(within(await question()).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
     await waitFor(() => expect(host.windowCloseAnswer).toHaveBeenCalledWith(false));
   });
 
@@ -269,7 +269,7 @@ describe('a stop after an entry the router never numbered restores to where the 
     });
     await waitFor(() => expect(window.location.hash).toBe('#a'));
     act(() => window.history.go(-2));
-    fireEvent.click(within(await question()).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     await waitFor(() => expect(window.location.pathname).toBe('/script'));
     expect(screen.getByRole('heading', { name: 'Probe page' })).toBeTruthy();

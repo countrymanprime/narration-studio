@@ -22,7 +22,7 @@ test('Switch project over a pasted key asks, names the key, and Cancel keeps it'
   await pasteKey(page);
   await switchProject(page);
   await expect(unsaved(page)).toContainText('Save or discard the key you entered before leaving?');
-  await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
+  await unsaved(page).getByRole('button', { name: 'Keep editing' }).click();
   await expect(page.getByRole('textbox', { name: 'Merriam-Webster key' })).toHaveValue('pasted-key-123');
   await expect(picker(page)).toHaveCount(0);
 });
@@ -42,12 +42,12 @@ test('another category and the Settings search ask over a pasted key, and the ty
     .getByRole('navigation', { name: 'Settings categories' })
     .getByRole('button', { name: /^Appearance/ })
     .click();
-  await expect(unsaved(page)).toContainText('before leaving?');
-  await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(unsaved(page)).toContainText('before you continue?');
+  await unsaved(page).getByRole('button', { name: 'Keep editing' }).click();
   await expect(page.getByRole('textbox', { name: 'Merriam-Webster key' })).toHaveValue('pasted-key-123');
   await page.getByRole('textbox', { name: 'Search settings' }).fill('abc');
   await expect(unsaved(page)).toBeVisible();
-  await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
+  await unsaved(page).getByRole('button', { name: 'Keep editing' }).click();
   await expect(page.getByRole('textbox', { name: 'Merriam-Webster key' })).toHaveValue('pasted-key-123');
   // Cancel keeps the key, and the box reads what the results are for again (#3456).
   await expect(page.getByRole('textbox', { name: 'Search settings' })).toHaveValue('');
@@ -76,7 +76,7 @@ test('collapsing Advanced over a pasted key asks, and Cancel keeps the key', asy
   await pasteKey(page);
   await page.getByRole('button', { name: /Advanced/ }).click();
   await expect(unsaved(page)).toBeVisible();
-  await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
+  await unsaved(page).getByRole('button', { name: 'Keep editing' }).click();
   await expect(page.getByRole('textbox', { name: 'Merriam-Webster key' })).toHaveValue('pasted-key-123');
 });
 
@@ -98,7 +98,7 @@ test('browser Back over a hash-only Settings entry asks over a pasted key, and C
   const before = page.url();
   await page.goBack();
   await expect(unsaved(page)).toBeVisible();
-  await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
+  await unsaved(page).getByRole('button', { name: 'Keep editing' }).click();
   await expect(page).toHaveURL(before);
   await expect(page.getByRole('textbox', { name: 'Merriam-Webster key' })).toHaveValue('pasted-key-123');
 });
@@ -124,7 +124,7 @@ test('a typed hash change of Settings asks over a pasted key', async ({ page }) 
     window.location.hash = '#category-appearance';
   });
   await expect(unsaved(page)).toBeVisible();
-  await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
+  await unsaved(page).getByRole('button', { name: 'Keep editing' }).click();
   await expect(page.getByRole('textbox', { name: 'Merriam-Webster key' })).toHaveValue('pasted-key-123');
 });
 
@@ -156,13 +156,13 @@ for (const reloadAfter of [false, true]) {
     const before = page.url();
     await page.goBack();
     await expect(unsaved(page)).toBeVisible();
-    await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
+    await unsaved(page).getByRole('button', { name: 'Keep editing' }).click();
     await expect(page).toHaveURL(before);
     await expect(page.getByRole('textbox', { name: 'Merriam-Webster key' })).toHaveValue('pasted-key-123');
     await page.goBack();
     await expect(unsaved(page)).toBeVisible();
     await expect(page).toHaveURL(before);
-    await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
+    await unsaved(page).getByRole('button', { name: 'Keep editing' }).click();
     // One Back that is answered with Discard reaches the previous distinct entry and not two.
     await page.goBack();
     await unsaved(page).getByRole('button', { name: 'Discard & continue' }).click();
@@ -194,7 +194,7 @@ test('typed hash from a middle entry with a pasted key: Cancel restores the addr
     window.location.hash = '#category-recording';
   });
   await expect(unsaved(page)).toBeVisible();
-  await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
+  await unsaved(page).getByRole('button', { name: 'Keep editing' }).click();
   await expect(page).toHaveURL(before);
   await expect(page.getByRole('textbox', { name: 'Merriam-Webster key' })).toHaveValue('pasted-key-123');
   await page.evaluate(() => {
@@ -210,11 +210,11 @@ test('after Discard on a category change the Search box is empty, and Escape the
   await pasteKey(page);
   const search = page.getByRole('textbox', { name: 'Search settings' });
   await search.fill('a');
-  await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
+  await unsaved(page).getByRole('button', { name: 'Keep editing' }).click();
   await expect(search).toHaveValue('');
   // Changed once more over the same held key: the box still reads what the results are for.
   await search.fill('bc');
-  await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
+  await unsaved(page).getByRole('button', { name: 'Keep editing' }).click();
   await expect(search).toHaveValue('');
   await page
     .getByRole('navigation', { name: 'Settings categories' })
@@ -234,7 +234,7 @@ test('Escape in Search over a key among the results, then Cancel, puts the appli
   await search.focus();
   await page.keyboard.press('Escape');
   await expect(unsaved(page)).toBeVisible();
-  await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
+  await unsaved(page).getByRole('button', { name: 'Keep editing' }).click();
   await expect(search).toHaveValue('Merriam');
   await search.focus();
   await page.keyboard.press('Escape');
@@ -248,7 +248,7 @@ test('a Back while the Search question is open, then Cancel, leaves the box empt
   await expect(unsaved(page)).toBeVisible();
   await page.evaluate(() => window.history.back());
   await expect(unsaved(page)).toBeVisible();
-  await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
+  await unsaved(page).getByRole('button', { name: 'Keep editing' }).click();
   await expect(search).toHaveValue('');
 });
 
@@ -265,10 +265,10 @@ test('switching Settings category or searching with an unsaved page-setting edit
     .getByRole('button', { name: /^Appearance/ })
     .click();
   await expect(unsaved(page)).toBeVisible();
-  await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
+  await unsaved(page).getByRole('button', { name: 'Keep editing' }).click();
   await expect(box).toHaveValue('7');
   await page.getByRole('textbox', { name: 'Search settings' }).fill('abc');
   await expect(unsaved(page)).toBeVisible();
-  await unsaved(page).getByRole('button', { name: 'Cancel' }).click();
+  await unsaved(page).getByRole('button', { name: 'Keep editing' }).click();
   await expect(box).toHaveValue('7');
 });

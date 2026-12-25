@@ -21,7 +21,7 @@ test('a note being written on a Proof finding asks Unsaved changes on Alt+Left, 
   await page.keyboard.press('Alt+ArrowLeft');
   const question = unsaved(page, 'Unsaved changes');
   await expect(question).toContainText('Save or discard the note you are writing before leaving?');
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(page.getByRole('textbox', { name: 'Add a note' })).toHaveValue('Typed but not saved.');
 });
 
@@ -39,8 +39,8 @@ test('another finding over a typed Proof note asks Unsaved changes', async ({ pa
   await page.getByRole('textbox', { name: 'Add a note' }).blur();
   await page.keyboard.press('ArrowDown');
   const question = unsaved(page, 'Unsaved changes');
-  await expect(question).toContainText('Save or discard the note you are writing before leaving?');
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(question).toContainText('Save or discard the note you are writing before you continue?');
+  await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(page.getByRole('textbox', { name: 'Add a note' })).toHaveValue('Typed but not saved.');
 });
 
@@ -70,8 +70,8 @@ test('Undo of a decision over a note typed on another finding asks Unsaved chang
   await decideThenType(page);
   await page.getByRole('button', { name: 'Undo' }).click();
   const question = unsaved(page, 'Unsaved changes');
-  await expect(question).toContainText('before leaving?');
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(question).toContainText('before you continue?');
+  await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(page.getByRole('textbox', { name: 'Add a note' })).toHaveValue('Typed on the next finding.');
 });
 
@@ -93,7 +93,7 @@ test('Open in Editing from a check finding asks when a note is typed, and Cancel
   await page.getByRole('link', { name: 'Open in Editing: Said twice' }).click();
   const question = unsaved(page, 'Unsaved changes');
   await expect(question).toBeVisible();
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(page.getByRole('textbox', { name: 'Add a note' })).toHaveValue('Typed before the link.');
 });
 
@@ -109,7 +109,7 @@ test('Undo of a decision on the open finding over its own typed note asks nothin
     .click();
   const stepping = unsaved(page, 'Unsaved changes');
   await expect(stepping).toBeVisible();
-  await stepping.getByRole('button', { name: 'Cancel' }).click();
+  await stepping.getByRole('button', { name: 'Keep editing' }).click();
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: 'Add a note' })).toHaveValue('Typed on this finding.');

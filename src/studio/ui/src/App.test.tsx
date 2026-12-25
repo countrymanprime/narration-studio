@@ -1265,7 +1265,7 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
       expect(host.windowCloseAsked).toHaveBeenCalledTimes(1);
       expect(await screen.findByText('Save or discard changes before leaving?')).toBeTruthy();
       expect(host.windowCloseAnswer).not.toHaveBeenCalled();
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
       await waitFor(() => expect(host.windowCloseAnswer).toHaveBeenCalledWith(false));
       expect(host.windowCloseAnswer).not.toHaveBeenCalledWith(true);
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
@@ -1434,9 +1434,9 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
     // With an unsaved change, a switch asks first and the scope does not move until it is confirmed.
     fireEvent.change(await within(check).findByRole('textbox', { name: 'Longest run of missing words allowed' }), { target: { value: '5' } });
     fireEvent.click(within(scope).getByRole('button', { name: 'This project' }));
-    expect(await screen.findByText('Save or discard changes before leaving?')).toBeTruthy();
+    expect(await screen.findByText('Save or discard changes before you continue?')).toBeTruthy();
     // Like the shell's question with the same title, it opens on Cancel, not on the dialog body.
-    await waitFor(() => expect(document.activeElement).toBe(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' })));
+    await waitFor(() => expect(document.activeElement).toBe(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Keep editing' })));
     expect(within(scope).getByRole('button', { name: 'Global', hidden: true }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Discard & continue' }));
     await waitFor(() => expect(within(scope).getByRole('button', { name: 'This project' }).getAttribute('aria-pressed')).toBe('true'));
@@ -1930,14 +1930,14 @@ describe('App Back and Forward', () => {
       headerSwitch();
       expect(await screen.findByText('Save or discard changes before leaving Settings?')).toBeTruthy();
       expect(screen.queryByRole('heading', { name: 'Choose your project' })).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
       await waitFor(() => expect(screen.queryByText('Save or discard changes before leaving Settings?')).toBeNull());
       expect(screen.queryByRole('heading', { name: 'Choose your project' })).toBeNull();
       expect(keptEdit()).toBeTruthy();
       await runFromJump('Switch project…');
       expect(await screen.findByText('Save or discard changes before leaving Settings?')).toBeTruthy();
       expect(screen.queryByRole('heading', { name: 'Choose your project' })).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
       expect(keptEdit()).toBeTruthy();
     });
 
@@ -1958,7 +1958,7 @@ describe('App Back and Forward', () => {
       'dirty Settings': {
         hold: dirtySettings,
         question: async () => screen.findByText('Save or discard changes before leaving Settings?'),
-        keep: () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })),
+        keep: () => fireEvent.click(screen.getByRole('button', { name: 'Keep editing' })),
         stillHeld: () => expect(keptEdit()).toBeTruthy(),
         page: '/settings',
       },
@@ -1966,7 +1966,7 @@ describe('App Back and Forward', () => {
       'an unsaved credits template': {
         hold: async () => void (await openCredits()),
         question: async () => screen.findByText('Save or discard your credit template edit before leaving?'),
-        keep: () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })),
+        keep: () => fireEvent.click(screen.getByRole('button', { name: 'Keep editing' })),
         stillHeld: () => expect((screen.getByRole('textbox', { name: 'Body' }) as HTMLTextAreaElement).value).toBe('Typed but not saved.'),
         page: '/settings',
       },
@@ -1991,7 +1991,7 @@ describe('App Back and Forward', () => {
           await waitFor(async () => expect(await jumpRowIsOff('Back')).toBe(false));
         },
         question: async () => screen.findByText(/Save or discard your reply on .* before leaving\?/),
-        keep: () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })),
+        keep: () => fireEvent.click(screen.getByRole('button', { name: 'Keep editing' })),
         stillHeld: () => expect((screen.getByRole('textbox', { name: 'Add to this note' }) as HTMLTextAreaElement).value).toBe('Typed but not added.'),
         page: '/script',
       },
@@ -2007,14 +2007,14 @@ describe('App Back and Forward', () => {
           await waitFor(async () => expect(await jumpRowIsOff('Back')).toBe(false));
         },
         question: async () => screen.findByText(/^Save or discard your changes to .+ before leaving\?$/),
-        keep: () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })),
+        keep: () => fireEvent.click(screen.getByRole('button', { name: 'Keep editing' })),
         stillHeld: () => expect((screen.getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement).value).toBe('Typed but not saved.'),
         page: '/story-bible',
       },
       'a pasted Merriam-Webster key': {
         hold: async () => void (await openKeyBox()),
         question: async () => screen.findByText('Save or discard the key you entered before leaving?'),
-        keep: () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })),
+        keep: () => fireEvent.click(screen.getByRole('button', { name: 'Keep editing' })),
         stillHeld: () => expect(pastedKey()).toBe('pasted-key-123'),
         page: '/settings',
       },
@@ -2028,7 +2028,7 @@ describe('App Back and Forward', () => {
           await waitFor(async () => expect(await jumpRowIsOff('Back')).toBe(false));
         },
         question: async () => screen.findByText('Save or discard the note you are writing before leaving?'),
-        keep: () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })),
+        keep: () => fireEvent.click(screen.getByRole('button', { name: 'Keep editing' })),
         stillHeld: () => expect((screen.getByRole('textbox', { name: 'Add a note' }) as HTMLTextAreaElement).value).toBe('Typed but not saved.'),
         page: '/proof',
       },
@@ -2117,17 +2117,17 @@ describe('App Back and Forward', () => {
       await typeEntryEdit();
       fireEvent.click(screen.getByRole('button', { name: 'Find in the manuscript' }));
       expect(await screen.findByText(/^Save or discard your changes to .+ before leaving\?$/)).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       expect(window.location.pathname).toBe('/story-bible');
       const rows = screen.getAllByRole('row').filter((row) => row.hasAttribute('data-row'));
       fireEvent.click(rows[rows.length - 1]!);
-      expect(await screen.findByText(/^Save or discard your changes to .+ before leaving\?$/)).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(await screen.findByText(/^Save or discard your changes to .+ before you continue\?$/)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       fireEvent.click(screen.getByRole('button', { name: 'Add entry' }));
-      expect(await screen.findByText(/^Save or discard your changes to .+ before leaving\?$/)).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(await screen.findByText(/^Save or discard your changes to .+ before you continue\?$/)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       expect((screen.getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement).value).toBe('Typed but not saved.');
     });
@@ -2240,13 +2240,13 @@ describe('App Back and Forward', () => {
       await openKeyBox({ pronunciationOnlineKeySet });
       const categories = screen.getByRole('navigation', { name: 'Settings categories' });
       fireEvent.click(within(categories).getByRole('button', { name: /^Appearance & keys/ }));
-      expect(await screen.findByText('Save or discard the key you entered before leaving?')).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(await screen.findByText('Save or discard the key you entered before you continue?')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       expect(pastedKey()).toBe('pasted-key-123');
       fireEvent.change(screen.getByRole('textbox', { name: 'Search settings' }), { target: { value: 'k' } });
-      expect(await screen.findByText('Save or discard the key you entered before leaving?')).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(await screen.findByText('Save or discard the key you entered before you continue?')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       expect(pastedKey()).toBe('pasted-key-123');
       // Cancel keeps the key, and the box reads what the results are for again: nothing (#3456).
@@ -2255,7 +2255,7 @@ describe('App Back and Forward', () => {
       fireEvent.click(screen.getByRole('button', { name: /^REAPER: / }));
       const panel = await screen.findByRole('dialog', { name: 'Audio engine' });
       fireEvent.click(within(panel).getByRole('button', { name: 'Recording settings' }));
-      expect(await screen.findByText('Save or discard the key you entered before leaving?')).toBeTruthy();
+      expect(await screen.findByText('Save or discard the key you entered before you continue?')).toBeTruthy();
       fireEvent.click(await screen.findByRole('button', { name: 'Discard & continue' }));
       await screen.findByRole('heading', { level: 2, name: 'Recording & DAW' });
       expect(pronunciationOnlineKeySet).not.toHaveBeenCalled();
@@ -2278,8 +2278,8 @@ describe('App Back and Forward', () => {
       await openCredits({ deleteCreditsTemplate, saveCreditsTemplate });
       const body = () => screen.getByRole('textbox', { name: 'Body' }) as HTMLTextAreaElement;
       const cancelKeepsText = async () => {
-        expect(await screen.findByText('Save or discard your credit template edit before leaving?')).toBeTruthy();
-        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(await screen.findByText('Save or discard your credit template edit before you continue?')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
         await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
         expect(body().value).toBe('Typed but not saved.');
       };
@@ -2318,8 +2318,8 @@ describe('App Back and Forward', () => {
       fireEvent.change(screen.getByRole('textbox', { name: 'Body' }), { target: { value: 'Typed but not saved.' } });
       for (const next of ['theme', '']) {
         fireEvent.change(search, { target: { value: next } });
-        expect(await screen.findByText('Save or discard your credit template edit before leaving?')).toBeTruthy();
-        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(await screen.findByText('Save or discard your credit template edit before you continue?')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
         await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
         // Cancel keeps the template, and the box reads what the results are for again (#3456): the invariant whenever no question is open.
         expect(search.value).toBe('credits');
@@ -2446,8 +2446,8 @@ describe('App Back and Forward', () => {
       expect(screen.queryByRole('alertdialog')).toBeNull();
       expect(search.value).toBe('にほ');
       fireEvent.compositionEnd(search);
-      expect(await screen.findByText('Save or discard the key you entered before leaving?')).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(await screen.findByText('Save or discard the key you entered before you continue?')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       expect(search.value).toBe('');
     });
@@ -2465,7 +2465,7 @@ describe('App Back and Forward', () => {
       expect(await screen.findByText('Save or discard changes before leaving Settings?')).toBeTruthy();
       // jsdom runs `history.go` after the current task, so the address comes back a moment after the question shows.
       await waitFor(() => expect(window.location.pathname + window.location.hash).toBe(before));
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
       expect(keptEdit()).toBeTruthy();
       // The same held edit, and a Search question that a Back replaces: the first gets its Cancel, so the box reads the applied query again (#3456 D).
       fireEvent.change(screen.getByRole('textbox', { name: 'Search settings' }), { target: { value: 'a' } });
@@ -2474,7 +2474,7 @@ describe('App Back and Forward', () => {
         window.history.pushState(null, '', '/settings#category-delivery');
         window.dispatchEvent(new PopStateEvent('popstate'));
       });
-      fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
       await waitFor(() => expect((screen.getByRole('textbox', { name: 'Search settings' }) as HTMLInputElement).value).toBe(''));
     });
 
@@ -2595,7 +2595,7 @@ describe('App Back and Forward', () => {
       fireEvent.mouseUp(document.body);
       fireEvent.click(document.body);
       await waitFor(() => expect(inside()).toBe(true));
-      fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(within(question).getByRole('button', { name: 'Keep editing' }));
       act(() => close());
     });
 
@@ -2623,7 +2623,7 @@ describe('App Back and Forward', () => {
       while (Date.now() < busyUntil) {
         /* block the thread */
       }
-      const stay = within(question).getByRole('button', { name: 'Cancel' });
+      const stay = within(question).getByRole('button', { name: 'Keep editing' });
       expect(stamped('keydown', stay, 1100).defaultPrevented).toBe(true);
       // A press well after the first is an answer.
       expect(stamped('keydown', stay, 1500).defaultPrevented).toBe(false);
@@ -2647,7 +2647,7 @@ describe('App Back and Forward', () => {
         fireEvent.click(await screen.findByRole('button', { name: 'Go to Proof' }));
         fireEvent.click(await screen.findByRole('button', { name: 'Save & continue' }));
         expect(await screen.findByText(shown)).toBeTruthy();
-        fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
         act(() => close());
       }
     });
@@ -2670,7 +2670,7 @@ describe('App Back and Forward', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Save & continue' }));
       const toast = await screen.findByText(/^Not saved: x+….*What you typed is still here\.$/);
       expect(toast.textContent!.length).toBeLessThan(180);
-      fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
       act(() => close());
     });
 
@@ -2803,9 +2803,9 @@ describe('App Back and Forward', () => {
       const save = await screen.findByRole('button', { name: 'Save & continue' });
       fireEvent.click(save);
       fireEvent.click(save);
-      expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true);
+      expect((screen.getByRole('button', { name: 'Keep editing' }) as HTMLButtonElement).disabled).toBe(true);
       expect((screen.getByRole('button', { name: 'Discard & continue' }) as HTMLButtonElement).disabled).toBe(true);
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
       expect(screen.queryByRole('heading', { name: 'Choose your project' })).toBeNull();
       release.run();
       await screen.findByRole('heading', { name: 'Choose your project' });
@@ -2839,13 +2839,13 @@ describe('App Back and Forward', () => {
       try {
         headerSwitch();
         fireEvent.click(await screen.findByRole('button', { name: 'Save & continue' }));
-        expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole('button', { name: 'Keep editing' }) as HTMLButtonElement).disabled).toBe(true);
         await act(async () => {
           await vi.advanceTimersByTimeAsync(SAVE_LIMIT_MS + 100);
         });
-        await waitFor(() => expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(false));
+        await waitFor(() => expect((screen.getByRole('button', { name: 'Keep editing' }) as HTMLButtonElement).disabled).toBe(false));
         expect(await screen.findByText('Saving is taking too long. What you typed is still here.')).toBeTruthy();
-        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
         await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
         expect(keptEdit()).toBeTruthy();
         // Discard & continue still leaves after a save that never answered.
@@ -2901,7 +2901,7 @@ describe('App Back and Forward', () => {
     expect(await screen.findByText('Save or discard changes before leaving Settings?')).toBeTruthy();
     await waitFor(() => expect(window.location.pathname).toBe('/settings'));
     // Settings never unmounted, so Cancel leaves the edit where it was.
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
     expect(within(screen.getByRole('region', { name: 'Recording check' })).getByDisplayValue('5')).toBeTruthy();
   });
 

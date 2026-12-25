@@ -33,7 +33,7 @@ test('a Story Bible entry being edited asks Unsaved changes before the nav leave
   const question = unsaved(page, 'Unsaved changes');
   await expect(question).toBeVisible();
   await expect(question).toContainText('Save or discard your changes to');
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(page.getByRole('textbox', { name: 'Description' })).toHaveValue('Typed but not saved.');
 });
 
@@ -51,7 +51,7 @@ test('Add entry over an edited entry asks Unsaved changes', async ({ page }) => 
   await page.getByRole('button', { name: 'Add entry' }).click();
   const question = unsaved(page, 'Unsaved changes');
   await expect(question).toContainText('Save or discard your changes to');
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(page.getByRole('textbox', { name: 'Description' })).toHaveValue('Typed but not saved.');
 });
 

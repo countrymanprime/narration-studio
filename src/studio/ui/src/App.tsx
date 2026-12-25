@@ -353,7 +353,7 @@ type MoveOptions = { write: boolean; state?: unknown; after?: () => void; settle
 
 type PendingMove =
   // `write`: the narrator's click opened it (a link, a menu row), so the chapter it names becomes the project's last; a path the app recovers itself (a Back it did not start) or a return to where the narrator came from is not one.
-  | ({ kind: 'path' } & PathMove)
+  | ({ kind: 'path'; before?: string } & PathMove)
   | { kind: 'delta'; direction: 1 | -1 }
   | { kind: 'picker' }
   // A change inside the page that would drop a draft (another Settings category, another entry, Close on an editor): `run` is the change.
@@ -1209,7 +1209,9 @@ function AppRoutes() {
       setTimeout(() => askRef.current(run, { ...options, settled: true }), SETTLE_MS);
       return;
     }
-    if (pageHolds()) openMove({ kind: 'action', run, before: options?.before, onCancel: options?.onCancel });
+    // A change inside the page is not leaving it (council, #4529): the question says "before you continue?", or names the change. A window close is leaving.
+    const before = options?.before ?? (options?.forClose ? undefined : 'you continue');
+    if (pageHolds()) openMove({ kind: 'action', run, before, onCancel: options?.onCancel });
     else run();
   };
   // Closing the window while a draft is held (#3526): the host cancels the close and asks the page to put the question; see useWindowClose.
@@ -1436,7 +1438,7 @@ function AppRoutes() {
     const switchesSettingsCategory =
       nextPath === location.pathname && nextPath === '/settings' && next.includes('#') && `#${next.split('#')[1]}` !== location.hash;
     if ((nextPath !== location.pathname || switchesSettingsCategory) && pageHolds()) {
-      openMove({ kind: 'path', path: next, state, after, write });
+      openMove({ kind: 'path', path: next, state, after, write, before: switchesSettingsCategory ? 'you continue' : undefined });
       return;
     }
     if (leavesCompareRun(location.pathname, nextPath.split('?')[0], data.transcript.phase)) void api.transcriptReset().catch(() => {});
@@ -1518,10 +1520,9 @@ function AppRoutes() {
   // held instead (a credits template, a pasted key) is named, on Settings as anywhere else, so the narrator can tell what they are about to lose (#3400 D4).
   // With a draft that cannot be saved held, Save & continue would save nothing (all or nothing), so the question is Discard-only and names Settings' fields too.
   const looseHeld = drafts.heldNow().some((draft) => !draft.saveable);
+  const before = pendingMove && 'before' in pendingMove ? pendingMove.before : undefined;
   const question =
-    pendingMove && (!settingsHeld || looseHeld)
-      ? draftQuestion([...(settingsHeld ? [SETTINGS_HELD] : []), ...drafts.heldNow()], pendingMove.kind === 'action' ? pendingMove.before : undefined)
-      : undefined;
+    pendingMove && (!settingsHeld || looseHeld) ? draftQuestion([...(settingsHeld ? [SETTINGS_HELD] : []), ...drafts.heldNow()], before) : undefined;
   // Save is offered unless something held cannot be saved; Settings' fields alone always save.
   const canSave = question?.canSave ?? true;
   // Settings' own save has no shared request of its own: a second Save & continue after the limit would send it again while the first never answered.
@@ -1563,12 +1564,12 @@ function AppRoutes() {
   const unsavedSettings = pendingMove && (
     <ConfirmDialog
       title="Unsaved changes"
-      body={question?.body ?? `Save or discard changes before leaving${pendingMove.kind === 'action' ? '' : ' Settings'}?`}
+      body={question?.body ?? `Save or discard changes before ${before ?? (pendingMove.kind === 'action' ? 'leaving' : 'leaving Settings')}?`}
       confirmLabel={canSave ? 'Save & continue' : 'Discard & continue'}
       confirmVariant={canSave ? 'primary' : 'danger'}
-      // The way to stay is Cancel, or Keep editing when nothing can be saved.
-      cancelLabel={canSave ? 'Cancel' : 'Keep editing'}
-      // The way to stay (Cancel, or Keep editing) always takes the focus first: Enter never discards or saves by default.
+      // The way to stay is always Keep editing (council, #4529).
+      cancelLabel="Keep editing"
+      // The way to stay always takes the focus first: Enter never discards or saves by default.
       focusCancel
       pending={resolving}
       {...(canSave ? { danger: () => discardMove(pendingMove), dangerLabel: 'Discard & continue' } : { danger: undefined, dangerLabel: undefined })}
