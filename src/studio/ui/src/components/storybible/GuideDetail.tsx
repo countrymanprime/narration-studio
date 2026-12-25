@@ -475,6 +475,8 @@ export function GuideDetail({
   const saveEntryStayingRef = useRef<() => Promise<StayingSave>>(undefined);
   /** The entry's save now out, from either way of saving. */
   const sending = useRef<Promise<unknown>>(undefined);
+  /** What Ctrl+S last sent. */
+  const lastSent = useRef<string>(undefined);
   // The entry's own Save and the question's Save & continue share one request (#3404).
   const saveEntryShared = useSharedSave(() => saveEntryRef.current?.() ?? Promise.resolve(true));
   useUnsavedDraft('story-bible-entry', {
@@ -578,12 +580,17 @@ export function GuideDetail({
   const saveEntryStaying = async (): Promise<StayingSave> => {
     const name = `“${isolatedIfRtl(shortName(entity.canonical_name, 32))}”`;
     if (sending.current) {
+      const before = lastSent.current;
       await sending.current;
+      // The same text as the save just waited for is not sent twice.
+      if (before && JSON.stringify(valuesOf(draftNow.current, speaks)) === before && draftBase.current !== undefined) return { name };
       return saveEntryStayingRef.current!();
     }
     setQuiet(true);
     const toSend = entryToSend();
     if (!('values' in toSend)) return { name, problem: toSend.why };
+    const sent = JSON.stringify(valuesOf(draft, speaks));
+    lastSent.current = sent;
     const run = mutation.run('save', async () => {
       try {
         await api.guideEdit(entity.id, toSend.values);
@@ -598,8 +605,8 @@ export function GuideDetail({
     const problem = await run;
     if (problem !== '') return { name, problem: problem ?? 'another change to this entry is still being saved.' };
     // A second Ctrl+S while this was out sent nothing, so the message must not read as if what was typed since is saved.
-    const sent = JSON.stringify(valuesOf(draft, speaks));
-    return { name, since: () => JSON.stringify(valuesOf(draftNow.current, speaks)) !== sent };
+    // Said by the name it has now: a rename is the one thing the old name would hide.
+    return { name: `“${isolatedIfRtl(shortName(draft.name.trim(), 32))}”`, since: () => JSON.stringify(valuesOf(draftNow.current, speaks)) !== sent };
   };
   saveEntryStayingRef.current = saveEntryStaying;
   saveEntryRef.current = saveEntry;

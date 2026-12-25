@@ -2136,9 +2136,9 @@ describe('App Back and Forward', () => {
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     });
 
-    it('text typed while Ctrl+S is out is not reported as saved, and a second press sends nothing (#4617)', async () => {
-      let answer!: () => void;
-      const guideEdit = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+    it('a second Ctrl+S after more is typed saves that too, once the first is answered (#4617)', async () => {
+      const answers: (() => void)[] = [];
+      const guideEdit = vi.fn(() => new Promise<void>((resolve) => answers.push(resolve)));
       await openStoryBible({ guideEdit: guideEdit as never });
       await typeEntryEdit();
       const box = screen.getByRole('textbox', { name: 'Description' });
@@ -2147,8 +2147,10 @@ describe('App Back and Forward', () => {
       fireEvent.change(box, { target: { value: 'Typed more since.' } });
       fireEvent.keyDown(box, { key: 's', code: 'KeyS', ctrlKey: true });
       expect(guideEdit).toHaveBeenCalledOnce();
-      await act(async () => answer());
-      expect(await screen.findByText(/What you typed since is not saved yet\.$/)).toBeTruthy();
+      await act(async () => answers[0]!());
+      await waitFor(() => expect(guideEdit).toHaveBeenCalledTimes(2));
+      expect(guideEdit.mock.calls[1]).toEqual([expect.anything(), expect.objectContaining({ description: 'Typed more since.' })]);
+      await act(async () => answers[1]!());
     });
 
     it('with REAPER the slow one, what is typed after the entry saved is not reported as saved (#4617)', async () => {
