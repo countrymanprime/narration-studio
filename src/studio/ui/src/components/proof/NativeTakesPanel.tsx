@@ -207,7 +207,7 @@ export function NativeTakesPanel({ chapter, whenEmpty }: { chapter: ChapterWithL
                     onChange={(value) => setPendingAssign((prev) => ({ ...prev, [take.name]: value }))}
                     options={[
                       { value: '', label: 'Choose a paragraph…' },
-                      ...paragraphIds.map((paragraph) => ({ value: paragraph.id, label: paragraphLabel(paragraph.id) })),
+                      ...paragraphIds.map((paragraph, position) => ({ value: paragraph.id, label: `Paragraph ${position + 1}` })),
                     ]}
                   />
                   <Button
