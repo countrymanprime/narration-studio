@@ -21,6 +21,7 @@ import { ALL_SCOPE, pickupTime, inScope, type ChapterRef } from './list/pickupRo
 import { reasonSentence } from '../../api/errorMessage';
 import { PickupWhere } from './list/PickupWhere';
 import { announcePickupListChanged } from './pickupListChanged';
+import { answerOrder } from '../../studio/answerOrder';
 import { pickupToReturnTo, rememberPickupLeft, rememberSessionLeft } from './pickupReturn';
 import { ORIGINAL_TOPIC, usePlayOriginal } from './list/usePlayOriginal';
 import { retryAction } from '../primitives/Toast';
@@ -98,8 +99,7 @@ export function PickupsPage({
   const returnTo = back?.kind === 'line' ? back.id : null;
   const [seconds, setSeconds] = useState<Measured<number>>(LOADING);
   /* Answers come back in any order and can be late: each request takes a number as it starts, and an answer older than one already shown is dropped. */
-  const started = useRef(0);
-  const shown = useRef(0);
+  const [order] = useState(answerOrder);
   const showing = useRef(false);
   const [checking, setChecking] = useState(false);
   const alive = useRef(true);
@@ -112,11 +112,10 @@ export function PickupsPage({
 
   /** Reads the chapters and the list. With a list already on screen a failure keeps it and says when it was read; with none, it is the page's state. */
   const load = useCallback(async () => {
-    const mine = ++started.current;
+    const mine = order();
     try {
       const [all, answer] = await Promise.all([readChapters(), pickupsApi.pickupsList()]);
-      if (!alive.current || mine < shown.current) return;
-      shown.current = mine;
+      if (!alive.current || !mine.show()) return;
       showing.current = true;
       setChapters(
         all
@@ -127,11 +126,11 @@ export function PickupsPage({
       setRead({ kind: 'ready', readAt: Date.now() });
       announcePickupListChanged();
     } catch (error) {
-      if (!alive.current || mine < shown.current) return;
+      if (!alive.current || mine.late()) return;
       const message = reasonSentence(error);
       setRead((before) => (showing.current && before.kind === 'ready' ? { ...before, trouble: message } : { kind: 'failed', message }));
     }
-  }, [readChapters, pickupsApi]);
+  }, [readChapters, pickupsApi, order]);
 
   useEffect(() => {
     if (!hasManuscript) return;
@@ -179,16 +178,18 @@ export function PickupsPage({
     };
   }, [measurements, sessionKey]);
 
-  const changing = useCallback(async (run: Promise<PickupList>) => {
-    const mine = ++started.current;
-    const answer = await run;
-    if (!alive.current || mine < shown.current) return;
-    shown.current = mine;
-    showing.current = true;
-    setList(answer);
-    setRead((before) => (before.kind === 'ready' ? { kind: 'ready', readAt: Date.now() } : before));
-    announcePickupListChanged();
-  }, []);
+  const changing = useCallback(
+    async (run: Promise<PickupList>) => {
+      const mine = order();
+      const answer = await run;
+      if (!alive.current || !mine.show()) return;
+      showing.current = true;
+      setList(answer);
+      setRead((before) => (before.kind === 'ready' ? { kind: 'ready', readAt: Date.now() } : before));
+      announcePickupListChanged();
+    },
+    [order],
+  );
   // The chapter the page starts on: the first with text to re-read, not the opening credits.
   const firstWithText = chapters.find((c) => !c.credits);
   const choose = (next: string) => {
