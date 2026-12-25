@@ -19,7 +19,7 @@ const CHAPTERS = [
 
 /** The form with its draft held beside it, as the table holds it. */
 function Form({ onAdd, onDone, everyChapter }: { onAdd: Parameters<typeof useAddPickup>[0]['onAdd']; onDone: () => void; everyChapter?: boolean }) {
-  const form = useAddPickup({ chapterId: 'c1', chapters: CHAPTERS, onAdd, onDone, onRefused: () => {} });
+  const form = useAddPickup({ chapterId: 'c1', chapters: CHAPTERS, onAdd, onDone, open: true, onAsk: () => {} });
   return <AddPickup form={form} chapterId="c1" chapterName="Chapter 1" chapters={CHAPTERS} everyChapter={everyChapter} onClose={onDone} />;
 }
 
@@ -264,7 +264,7 @@ describe('add-pickup-typed-text-is-held (#3464)', () => {
       setOpen(false);
       form.closed();
     };
-    const form = useAddPickup({ chapterId: view, chapters: CHAPTERS, onAdd, onDone: close, onRefused: () => setOpen(true) });
+    const form = useAddPickup({ chapterId: view, chapters: CHAPTERS, onAdd, onDone: close, open, onAsk: () => close() });
     const drafts = useUnsavedDrafts();
     registry = drafts;
     const [said, setSaid] = useState('');
@@ -285,6 +285,7 @@ describe('add-pickup-typed-text-is-held (#3464)', () => {
         </button>
         <button onClick={() => void drafts.save().then((result) => setSaid(result.saved ? 'saved' : 'not saved'))}>Save all</button>
         <button onClick={() => drafts.discard()}>Discard all</button>
+        <button onClick={() => drafts.asked()}>Ask</button>
         <output data-testid="said">{said}</output>
         {open ? <AddPickup form={form} chapterId={view} chapterName={view} chapters={CHAPTERS} onClose={close} /> : null}
       </>
@@ -350,7 +351,7 @@ describe('add-pickup-typed-text-is-held (#3464)', () => {
     await user.type(lineBox(), ' and more');
     finish();
     await press('Held?');
-    await press('Open');
+    // The form stayed open on the new text.
     expect(lineBox().value).toBe('A line and more');
   });
 
@@ -365,12 +366,13 @@ describe('add-pickup-typed-text-is-held (#3464)', () => {
     expect(said()).toBe('nothing');
   });
 
-  it('a Save from the leave question that cannot go through shows the form with the reason', async () => {
+  it('a Save from the leave question that cannot go through says why, and the form keeps it', async () => {
     const { user, press } = hosted();
     await user.type(lineBox(), 'A line');
     await press('Close');
     await press('Save all');
     expect(await screen.findByText('Type the time like 00:05:12.')).toBeTruthy();
+    await press('Open');
     expect(lineBox().value).toBe('A line');
   });
 
@@ -387,5 +389,29 @@ describe('add-pickup-typed-text-is-held (#3464)', () => {
     await press('Open');
     expect(screen.queryByText('Type the line first.')).toBeNull();
     expect(screen.queryByRole('combobox', { name: 'Chapter' })).toBeNull();
+  });
+
+  it('a picked chapter survives clearing the line, and a change while adding keeps the form', async () => {
+    let finish!: () => void;
+    const onAdd = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const { user, show } = hosted(onAdd);
+    await user.type(lineBox(), 'A');
+    show('c2');
+    await user.clear(lineBox());
+    await user.type(lineBox(), 'right words');
+    await user.type(screen.getByRole('textbox', { name: 'Time in the recording' }), '1:00{Enter}');
+    expect(onAdd).toHaveBeenCalledWith('c1', 60, 'right words');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Chapter' }), 'c2');
+    finish();
+    await waitFor(() => expect(lineBox().value).toBe('right words'));
+  });
+
+  it('the leave question closes the form, keeping what is typed', async () => {
+    const { user, press } = hosted();
+    await user.type(lineBox(), 'A line');
+    await press('Ask');
+    expect(screen.queryByRole('textbox', { name: 'Line to re-record' })).toBeNull();
+    await press('Open');
+    expect(lineBox().value).toBe('A line');
   });
 });

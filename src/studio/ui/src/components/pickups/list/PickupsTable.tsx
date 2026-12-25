@@ -265,7 +265,8 @@ export function PickupsTable({
     chapters: chapters.filter((chapter) => !chapter.credits),
     onAdd,
     onDone: () => closeAdd(),
-    onRefused: () => setAdding(true),
+    open: adding,
+    onAsk: () => closeAdd(),
   });
   const closeAdd = () => {
     setAdding(false);

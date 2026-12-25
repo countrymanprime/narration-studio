@@ -21,7 +21,8 @@ export function useAddPickup({
   chapters,
   onAdd,
   onDone,
-  onRefused,
+  open,
+  onAsk,
 }: {
   chapterId: string;
   /** The chapters a line can go to: a line held for one that has left the manuscript goes to the chapter in view. */
@@ -29,8 +30,10 @@ export function useAddPickup({
   /** Adds the line; rejects with the host's words when it refuses. */
   onAdd: (chapterId: string, time: number, line: string) => Promise<unknown>;
   onDone: () => void;
-  /** Shows the form again: a send that did not go through can come from the leave question, with the popover closed. */
-  onRefused: () => void;
+  /** Whether the form is on screen: a send from the leave question can find it closed, and says why in a toast. */
+  open: boolean;
+  /** The leave question is about to be put: the form closes, since a popover sits above it. */
+  onAsk: () => void;
 }) {
   const overlay = useOverlay();
   const [typed, setTyped] = useState<Typed>(NOTHING);
@@ -40,22 +43,25 @@ export function useAddPickup({
   const [problem, setProblem] = useState<Problem | null>(null);
   const refuse = (field: Problem['field'], text: string) => {
     setProblem({ field, text });
-    onRefused();
+    if (!open) overlay.toast(text, { tone: 'error' });
     return false;
   };
+  const latest = useRef(typed);
+  latest.current = typed;
   const target = chapters.some((chapter) => chapter.id === typed.chapter) ? typed.chapter! : chapterId;
 
   const edit = (field: 'time' | 'line', value: string) => {
     setTyped((was) => {
       const next = { ...was, [field]: value };
-      return { ...next, chapter: next.time || next.line ? (was.chapter ?? chapterId) : null };
+      // Kept while the form is open, so clearing the line to retype it does not move it; `closed` lets an empty form start afresh.
+      return { ...next, chapter: was.chapter ?? (next.time || next.line ? chapterId : null) };
     });
     if (problem?.field === field) setProblem(null);
   };
 
   /* One send at a time: a second Enter, or the leave question's Save while Add is being answered, shares the first's answer. */
   const submit = useSharedSave(async () => {
-    const { time, line } = typed;
+    const { time, line, chapter } = typed;
     if (!line.trim()) return refuse('line', 'Type the line first.');
     if ([...line.trim()].length > PICKUP_LINE_MAX) return refuse('line', `A line can be at most ${PICKUP_LINE_MAX} characters.`);
     const at = parseClock(time);
@@ -65,14 +71,16 @@ export function useAddPickup({
     try {
       // A time is kept to the nearest second, as it is shown (owner, #3590), whether or not the box was left first.
       await onAdd(target, Math.round(at), line.trim());
-      // Text typed while the line was being added is not the line that was added: it stays.
+      // Anything changed while the line was being added is not what was added: it stays, and so does the form.
       // The time box rewrites 5:12 as 00:05:12 when it is left, which may be while this is out: the same time is not new text.
-      setTyped((now) => (parseClock(now.time) === at && now.line === line ? NOTHING : now));
-      onDone();
+      const now = latest.current;
+      if (parseClock(now.time) === at && now.line === line && now.chapter === chapter) {
+        setTyped(NOTHING);
+        onDone();
+      }
       return true;
     } catch (error) {
       overlay.toast(reasonSentence(error), { tone: 'error' });
-      onRefused();
       return false;
     } finally {
       setBusy(false);
@@ -84,6 +92,7 @@ export function useAddPickup({
     brief: 'the new pickup',
     dirty: typed.time !== '' || typed.line.trim() !== '',
     save: submit,
+    onAsk,
     discard: () => {
       setTyped(NOTHING);
       setProblem(null);
