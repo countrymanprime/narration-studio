@@ -17,6 +17,7 @@ const dawRecording = (page: Page) => page.evaluate(() => window.__NARRATION_MOCK
 const starts = (page: Page) => page.evaluate(() => (window.__hostCalls ?? []).filter((call) => call.name === 'readAloudRecordStart').length);
 /** The stops the host was asked for (`?mockCallLog=1` records every host call): a leave stops a take once. */
 const stops = (page: Page) => page.evaluate(() => (window.__hostCalls ?? []).filter((call) => call.name === 'readAloudRecordStop').length);
+// A Back the Booth stops is put back by a second history move, which the question does not wait for: after a Back, poll this, never read it once (#4504).
 const onBooth = (page: Page) => page.evaluate(() => window.location.pathname === '/booth');
 
 /** Production, then the Booth (so Back has somewhere to go), with a take running. */
@@ -40,7 +41,7 @@ test('browser Back during a take asks "Stop recording?", and Keep recording stay
     .getByRole('button', { name: /Keep recording|Cancel/ })
     .click();
   await expect(question(page)).toHaveCount(0);
-  expect(await onBooth(page)).toBe(true);
+  await expect.poll(() => onBooth(page)).toBe(true);
   expect(await dawRecording(page)).toBe(true);
   await expect(stop(page)).toBeVisible();
 });
@@ -63,7 +64,7 @@ test('Back pressed twice while the question is open asks once', async ({ page })
   await page.evaluate(() => window.history.back());
   await page.waitForTimeout(300);
   await expect(page.getByRole('alertdialog', { includeHidden: true })).toHaveCount(1);
-  expect(await onBooth(page)).toBe(true);
+  await expect.poll(() => onBooth(page)).toBe(true);
   expect(await dawRecording(page)).toBe(true);
 });
 
@@ -74,7 +75,7 @@ test('Escape, then Back with the question open, leaves one question and the take
   await page.evaluate(() => window.history.back());
   await page.waitForTimeout(300);
   await expect(page.getByRole('alertdialog', { includeHidden: true })).toHaveCount(1);
-  expect(await onBooth(page)).toBe(true);
+  await expect.poll(() => onBooth(page)).toBe(true);
   expect(await dawRecording(page)).toBe(true);
 });
 
@@ -101,7 +102,7 @@ test('Back after Keep recording asks again, and a take kept twice is still runni
       .getByRole('button', { name: /Keep recording/ })
       .click();
     await expect(question(page)).toHaveCount(0);
-    expect(await onBooth(page)).toBe(true);
+    await expect.poll(() => onBooth(page)).toBe(true);
   }
   expect(await dawRecording(page)).toBe(true);
 });
@@ -553,7 +554,7 @@ test('Back with Record options open asks nothing on top and does not move', asyn
   await page.evaluate(() => window.history.back());
   await page.waitForTimeout(300);
   await expect(page.getByRole('alertdialog', { includeHidden: true })).toHaveCount(0);
-  expect(await onBooth(page)).toBe(true);
+  await expect.poll(() => onBooth(page)).toBe(true);
   expect(await dawRecording(page)).toBe(true);
 });
 
@@ -597,6 +598,7 @@ for (const [width, height] of [
         .getByRole('button', { name: /Keep recording|Cancel/ })
         .click();
       await expect(question(page)).toHaveCount(0);
+      await expect.poll(() => onBooth(page)).toBe(true); // before the next scheme's Back
     }
   });
 }

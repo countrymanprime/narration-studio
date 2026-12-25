@@ -129,10 +129,12 @@ test('a typed hash change of Settings asks over a pasted key', async ({ page }) 
 });
 
 // A fragment typed by hand is an entry the router never numbered: a Back from it must still be read as a Back (#3456, qa-breaker on ea2f9c2).
-async function typedHashWithKey(page: Page, reloadAfter = false): Promise<void> {
+/** Returns the address of the entry under the typed hash. */
+async function typedHashWithKey(page: Page, reloadAfter = false): Promise<string> {
   await page.goto('/');
   await settlePage(page);
   await openSettings(page, 'Voice & pronunciation');
+  const previous = page.url();
   await page.evaluate(() => {
     window.location.hash = '#category-voice';
   });
@@ -142,6 +144,7 @@ async function typedHashWithKey(page: Page, reloadAfter = false): Promise<void> 
   }
   await page.getByRole('button', { name: /Advanced/ }).click();
   await page.getByRole('textbox', { name: 'Merriam-Webster key' }).fill('pasted-key-123');
+  return previous;
 }
 
 // A stopped Back is put back by another history move, which arrives after the question is up: the address is read until it is back, never once (#4504).
@@ -149,7 +152,7 @@ for (const reloadAfter of [false, true]) {
   test(`browser Back from a typed Settings hash with a pasted key keeps the address, and Cancel then a second Back asks again${reloadAfter ? ' (after a reload)' : ''}`, async ({
     page,
   }) => {
-    await typedHashWithKey(page, reloadAfter);
+    const previous = await typedHashWithKey(page, reloadAfter);
     const before = page.url();
     await page.goBack();
     await expect(unsaved(page)).toBeVisible();
@@ -164,7 +167,7 @@ for (const reloadAfter of [false, true]) {
     await page.goBack();
     await unsaved(page).getByRole('button', { name: 'Discard & continue' }).click();
     await expect(unsaved(page)).toHaveCount(0);
-    await expect.poll(() => new URL(page.url()).hash).not.toBe('#category-voice');
+    await expect(page).toHaveURL(previous);
   });
 }
 
