@@ -416,10 +416,19 @@ export function Reader(props: ReaderProps) {
     if (pendingPid) onHandled?.('paragraph');
     if (pendingBm) onHandled?.('bookmark');
   };
+  /* One choice of a match moves the reader once: the key of the last one moved to, or no longer wanted. */
+  const findShown = useRef<string | null>(null);
+  const findAsked = useRef(findState.request);
+  const findKey = `${findState.currentPid}:${findState.currentLocal}:${findState.request}`;
+  /** Ends a Find match still waiting for its chapter's text, as `giveUp` does for a line. */
+  const dropFind = (): void => {
+    if (findState.currentPid) findShown.current = findKey;
+  };
   /** The narrator's own input at the reader. */
   const takeOver = (): void => {
     release();
     giveUp();
+    dropFind();
   };
   const asked = useRef<readonly unknown[]>([]);
   const rowOf = (paragraphId: string): HTMLElement | null =>
@@ -464,6 +473,7 @@ export function Reader(props: ReaderProps) {
     const fresh = now.map((request, i) => request !== null && request !== asked.current[i]);
     asked.current = now;
     const stale = fresh.includes(true) ? fresh.map((isFresh, i) => !isFresh && now[i] !== null) : [];
+    if (fresh.includes(true)) dropFind();
     if (stale[1]) onHandled?.('paragraph');
     if (stale[2]) onHandled?.('bookmark');
     let jumped = false;
@@ -517,21 +527,24 @@ export function Reader(props: ReaderProps) {
 
   /* Find: bring the current match into view. A match in a chapter not drawn or not read yet draws and reads it first, then scrolls once its
      text arrives; each choice of a match (and each step) moves the reader once. */
-  const findShown = useRef<string | null>(null);
   useLayoutEffect(() => {
     const root = scroller.current;
+    // A match the narrator has just chosen is newer than a line still waiting.
+    if (findAsked.current !== findState.request) {
+      findAsked.current = findState.request;
+      giveUp();
+    }
     if (!root || !findState.currentPid) {
       findShown.current = null;
       return;
     }
-    const key = `${findState.currentPid}:${findState.currentLocal}:${findState.request}`;
-    if (findShown.current === key) return;
+    if (findShown.current === findKey) return;
     const at = findState.currentChapterId !== null ? (indexOf.get(findState.currentChapterId) ?? -1) : chapterOf(findState.currentPid);
     if (at < 0 || !reach(at)) return;
     const match = root.querySelector<HTMLElement>('.a-find-cur');
     if (!match) return;
-    takeOver();
-    findShown.current = key;
+    release();
+    findShown.current = findKey;
     root.scrollTop += (match.getBoundingClientRect().top - root.getBoundingClientRect().top) / zoom - root.clientHeight / 3;
     // A different current match, a match chosen again, a chapter drawn or text read; the key above keeps one choice from moving the reader twice.
     // eslint-disable-next-line react-hooks/exhaustive-deps

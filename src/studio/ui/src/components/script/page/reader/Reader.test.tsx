@@ -300,6 +300,29 @@ describe('scroll requests', () => {
     expect(scrolls.get(scroller())).toBe(before);
   });
 
+  it.each([
+    ['the narrator scrolls', () => fireEvent.wheel(scroller()), {}],
+    ['a chapter is chosen', () => {}, { pendingJump: 'c2' }],
+    ['a line link arrives', () => {}, { pendingPid: spot('c2', 'p4') }],
+  ] as const)('ends a Find match still waiting for its chapter when %s (#4405)', (_, act_, next) => {
+    const late: Record<string, ManuscriptParagraph[] | undefined> = {};
+    const find = { matches: [{ paragraphId: 'p5', chapterId: 'c3', start: 0, end: 3 }], current: 0, request: 1 };
+    const at = (extra: Partial<Props>) => <Reader {...props({ find, paragraphsOf: (id) => late[id], ...extra })} />;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return { top: this.classList.contains('a-find-cur') ? 600 : 0 } as DOMRect;
+    });
+    const { rerender } = render(at({}));
+    act_();
+    rerender(at(next));
+    const before = scrolls.get(scroller());
+    Object.assign(late, { c3: paras.c3 });
+    rerender(at(next));
+    expect(scrolls.get(scroller())).toBe(before);
+    // Choosing the match again still goes to it.
+    rerender(at({ ...next, find: { ...find, request: 2 } }));
+    expect(scrolls.get(scroller())).not.toBe(before);
+  });
+
   it('keeps a line it scrolled to when text above the chapter arrives afterwards', () => {
     const { rerender } = render(<Reader {...props({ pendingPid: spot('c3', 'p5') })} />);
     const bound = document.querySelector('[data-bound][data-ch="c3"]') as HTMLElement;
