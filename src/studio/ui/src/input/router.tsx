@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { sayNothingPlays } from '../playback/appAudio';
 import { COMMAND_CATALOG, type CommandDescriptor, type CommandId } from './commands.catalog';
 import { serializeGesture, type Gesture } from './gestures';
 import type { GestureEvent, InputSource } from './InputSource';
@@ -101,8 +102,8 @@ export type CommandRouterProps = {
  *    gesture in an active scope that has a handler registered. Two rows share a gesture only where one `shadows` the
  *    other, so off the shadowing row's page the gesture falls through to the shadowed row.
  * 4. If a `noisy` command is found while `isRecording()` is true, the gesture is still consumed (so nothing else
- *    reacts to it) but the handler does not run. A suppressed press posts "Not while recording." to a status
- *    region instead (docs/architecture/studio-shell-and-registries.md), so a narrator who cannot see the screen still gets feedback.
+ *    reacts to it) but the handler does not run. A suppressed press says that the DAW records and nothing plays, in a toast
+ *    (docs/architecture/studio-shell-and-registries.md), seen on screen and read out, so it never looks like a dead key.
  * 5. A gesture no command takes, and one whose catalog rows have nothing registered yet, are left untouched.
  *
  * Before all of that, a command whose catalogue row says `beatsFocus` (the Booth's take keys) may claim the gesture while it is still in the document's capture phase, ahead of the control that has
@@ -123,16 +124,6 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
   const handlers = useRef(new Map<CommandId, CommandHandler>());
   const claimers = useRef(new Map<CommandId, CommandClaims>());
   const scopeStack = useRef<Scope[]>([]);
-
-  // A screen reader does not re-announce a live region whose text is unchanged, so two suppressed presses in a row
-  // need two different strings to both be heard. Toggling a trailing zero-width space keeps the announced words the
-  // same while still changing the DOM text each time.
-  const [announcement, setAnnouncement] = useState('');
-  const announcementParity = useRef(false);
-  const announceSuppressed = useCallback(() => {
-    announcementParity.current = !announcementParity.current;
-    setAnnouncement(`Not while recording.${announcementParity.current ? '​' : ''}`);
-  }, []);
 
   const register = useCallback<Registry['register']>((id, handler, claims) => {
     handlers.current.set(id, handler);
@@ -233,44 +224,20 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
         const handler = handlers.current.get(command.id)!;
         event.preventDefault();
         if (command.noisy && isRecordingRef.current()) {
-          announceSuppressed();
+          // Every noisy command plays something: its key says what its button would, on screen and read out (#4477).
+          sayNothingPlays();
         } else {
           handler({ target: event.target });
         }
         return;
       }
     });
-  }, [source, announceSuppressed]);
+  }, [source]);
 
   const registry = useMemo<Registry>(() => ({ register, catalog }), [register, catalog]);
   return (
     <ScopeStackContext.Provider value={push}>
       <RegistryContext.Provider value={registry}>{children}</RegistryContext.Provider>
-      {/* No role="status": the app already has one status region (Toast.tsx's ToastRegion), and a second would make
-          getByRole('status') ambiguous everywhere. Plain aria-live is enough to be announced.
-          Not the `sr-only` class: it is `position: absolute`, and this router sits outside the app shell's own
-          positioned containers (it wraps <App> as a sibling, not a descendant), so an absolutely positioned child
-          here has no ancestor to be absolute against but <body> - exactly the escaped-containing-block problem the
-          visual suite's findEscapedAbsolutes check exists to catch. `fixed`
-          hides it the same way (clipped to nothing, off in a corner) without being `absolute`. */}
-      <div
-        aria-live="polite"
-        style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          width: 1,
-          height: 1,
-          margin: -1,
-          padding: 0,
-          overflow: 'hidden',
-          clip: 'rect(0,0,0,0)',
-          whiteSpace: 'nowrap',
-          border: 0,
-        }}
-      >
-        {announcement}
-      </div>
     </ScopeStackContext.Provider>
   );
 }

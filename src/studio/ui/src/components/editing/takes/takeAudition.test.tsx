@@ -10,6 +10,7 @@ import { createMockDawClient } from '../../../ports/daw';
 import type { DawClient } from '../../../ports/index';
 import { PortOverrides } from '../../../ports/usePort';
 import { overlay } from '../../../overlay/overlayService';
+import { setDawRecording } from '../../../playback/appAudio';
 import { previewPlayOwner } from '../../../playback/dawPlayOwner';
 import { READ_FAILED, type DawRead } from '../../../playback/providers';
 import { PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
@@ -575,5 +576,21 @@ describe('a-take-that-nothing-played-shows-play-again', () => {
     });
     expect(audio.play).not.toHaveBeenCalled();
     expect(result.current.playingId).toBeNull();
+  });
+});
+
+describe('a-recording-stops-the-take-and-the-comparison-run', () => {
+  afterEach(() => act(() => setDawRecording(null)));
+
+  it('stops the app take, counted as a stop from outside, which ends a comparison run (#4477)', async () => {
+    const { result } = mount(DAW_SETUPS.builtin);
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    expect(audio.play).toHaveBeenCalled();
+    const stops = result.current.stops;
+    act(() => setDawRecording('REAPER'));
+    expect(audio.pause).toHaveBeenCalled();
+    expect(result.current.playingId).toBeNull();
+    expect(result.current.stops).toBe(stops + 1);
   });
 });
