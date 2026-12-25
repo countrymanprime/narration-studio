@@ -49,6 +49,9 @@ repository (read with `gh api repos/{owner}/{repo}/rulesets`, and `.../environme
   merged or closed: the coordinator cancels them by hand (`.claude/skills/agent-train/references/coordinator.md`). Runs on
   `main` and the release workflows are never cancelled. A push cancels the run before it, so a refresh push that changes nothing a
   reviewer needs ("merge `main` into the branch" with no conflict) throws away a run that was part way through ([Wasted runs](#wasted-runs)).
+  `CI`'s gate job runs `if: ${{ !cancelled() }}`, so a cancelled run ends without waiting for a runner for it and the run that
+  replaces it can start ([#4378](https://github.com/countrymanprime/narration-studio/issues/4378)). The gate of a cancelled run ends
+  as cancelled, not success or skipped: one that had not started appears under its unexpanded name, so the head shows no `CI passed`.
 - **Windows is the only platform the app is built for** (a timing and maturity choice, not a design limit; see [Supported platforms](../../README.md#supported-platforms)). `Build (Windows)` is the only native
   build, on pull requests and in releases. The Linux runners that run the docs, Lua, UI, Python and lint checks host those
   checks; they build no Linux app.
