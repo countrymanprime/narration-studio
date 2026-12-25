@@ -4,7 +4,7 @@
 // mark, the tab, the word, the entry, Find and the drawer are the SN-B70 view module's; the bookmark gone to is the page's own, as the
 // view module leaves bookmarks out. The `/script` route mounts it (App.tsx, SN-B8).
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { folderKey } from '../../../projectFolder';
 import { useOptionalStoreHandle } from '../../../studio/StudioProvider';
@@ -223,11 +223,16 @@ function ScriptWorkspace({
   const [selectedMark] = useScriptView((state) => state.sel);
   const [spyAt] = useScriptView((state) => state.spyAt);
   const [pendingJump] = useScriptView((state) => state.pendingJump);
-  const [pendingPid] = useScriptView((state) => state.pendingPid);
-  // A line asked for on an earlier visit and never reached does not move the reader on this one (#4405).
-  useState(() => {
-    if (pendingPid) update({ pendingPid: null });
-  });
+  const [storedPid] = useScriptView((state) => state.pendingPid);
+  // A line asked for on an earlier visit and never reached does not move the reader on this one (#4405): the reader is not handed it, even on
+  // the first draw, and it is cleared.
+  const [leftover, setLeftover] = useState(storedPid);
+  const pendingPid = storedPid === leftover ? null : storedPid;
+  useLayoutEffect(() => {
+    if (!leftover) return;
+    update({ pendingPid: null });
+    setLeftover(null);
+  }, [leftover, update]);
 
   // Only the line link decides from these, so it takes no ids older than the manuscript.
   const ownChapters = useMemo(() => withLines(withoutCredits(allChapters), lines.upToDate), [allChapters, lines.upToDate]);

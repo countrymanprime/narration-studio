@@ -323,6 +323,32 @@ describe('scroll requests', () => {
     expect(scrolls.get(scroller())).not.toBe(before);
   });
 
+  const findAt = (request: number) => ({ matches: [{ paragraphId: 'p5', chapterId: 'c3', start: 0, end: 3 }], current: 0, request });
+  const matchBelow = () =>
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return { top: this.classList.contains('a-find-cur') ? 600 : 0 } as DOMRect;
+    });
+
+  it('a search that answers after a line link does not move the reader off the line (#4405)', () => {
+    matchBelow();
+    const searching = { matches: [], current: -1, request: 1 };
+    const { rerender } = render(<Reader {...props({ find: searching })} />);
+    rerender(<Reader {...props({ find: searching, pendingPid: spot('c2', 'p4') })} />);
+    const before = scrolls.get(scroller());
+    rerender(<Reader {...props({ find: findAt(1) })} />);
+    expect(scrolls.get(scroller())).toBe(before);
+  });
+
+  it('stepping Find ends a waiting line, and closing Find does not (#4405)', () => {
+    const onHandled = vi.fn();
+    const at = (find: Props['find']) => <Reader {...props({ find, onHandled, pendingPid: spot('c3', 'p5'), paragraphsOf: () => undefined })} />;
+    const { rerender } = render(at(findAt(1)));
+    rerender(at(null));
+    expect(onHandled).not.toHaveBeenCalled();
+    rerender(at(findAt(2)));
+    expect(onHandled).toHaveBeenCalledWith('paragraph');
+  });
+
   it('keeps a line it scrolled to when text above the chapter arrives afterwards', () => {
     const { rerender } = render(<Reader {...props({ pendingPid: spot('c3', 'p5') })} />);
     const bound = document.querySelector('[data-bound][data-ch="c3"]') as HTMLElement;

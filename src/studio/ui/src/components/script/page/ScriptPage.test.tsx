@@ -29,11 +29,12 @@ import { chaptersOf } from '../../../api/chaptersOf';
 import { installTestClock } from '../../../test/fakeClock';
 
 let view: ScriptViewState;
+let setView: (patch: Partial<ScriptViewState>) => void;
 /** What the sources that answer later (the book's, on the host) answer for a term, as the jump menu would ask them. */
 const searchBook = async (term: string): Promise<SearchHit[]> =>
   (await Promise.all(searchLater(term, new AbortController().signal).map((pending) => pending.answer))).flat();
 function ViewProbe() {
-  [view] = useScriptView((state) => state);
+  [view, setView] = useScriptView((state) => state);
   return null;
 }
 
@@ -748,6 +749,18 @@ describe('bookmarks-from-the-jump-menu', () => {
     const bookmark = await api.bookmarksAdd(last.id, line.id, 0);
     mount({ api });
     await waitFor(() => expect(providedCommands().find((row) => row.id === `bookmark.go.${bookmark.id}`)?.label).toContain(line.text.slice(0, 12)));
+  });
+
+  it('forgets a line never reached when the page is left and opened again (#4405)', async () => {
+    const api = createMockApi();
+    const first = mount({ api });
+    await firstHeading();
+    act(() => setView({ pendingPid: { chapterId: 'gone-later', paragraphId: 'p-1' } }));
+    first.unmount();
+    act(() => setView({ pendingPid: { chapterId: 'gone-later', paragraphId: 'p-1' } }));
+    mount({ api });
+    await firstHeading();
+    await waitFor(() => expect(view.pendingPid).toBeNull());
   });
 
   it('Next bookmark with none says No bookmarks yet.', async () => {

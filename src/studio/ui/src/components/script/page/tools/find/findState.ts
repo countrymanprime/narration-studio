@@ -24,7 +24,7 @@ export const closeFind: Patch = (state) => ({ find: { ...state.find, open: false
 export const stepFind =
   (delta: number, count: number): Patch =>
   (state) =>
-    count === 0 ? {} : { find: { ...state.find, i: (Math.min(state.find.i, count - 1) + delta + count) % count } };
+    count === 0 ? {} : { find: { ...state.find, i: (Math.min(state.find.i, count - 1) + delta + count) % count, asked: (state.find.asked ?? 0) + 1 } };
 
 /**
  * Whether Escape closes the search: only when nothing else is open. A menu or popover takes the key first, then a drawer; the page's
