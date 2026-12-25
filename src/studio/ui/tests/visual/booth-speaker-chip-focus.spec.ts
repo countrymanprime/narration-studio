@@ -111,5 +111,8 @@ for (const [how, away] of [
     await expect.poll(() => wordInBox(page)).toBe(false);
     await page.getByRole('button', { name: /^Record$/ }).click();
     await expect.poll(() => wordInBox(page), { timeout: 5_000 }).toBe(true);
+    // And it stays there while the take runs.
+    await page.waitForTimeout(1_500);
+    expect(await wordInBox(page)).toBe(true);
   });
 }

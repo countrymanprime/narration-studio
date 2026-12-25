@@ -11,6 +11,8 @@ for (const { size, key, presses } of [
   { size: 72, key: 'Equal', presses: 8 },
 ]) {
   test(`the page break clears the text above and below at ${size} px`, async ({ page }) => {
+    // Stepping the reading to the break takes hundreds of key presses.
+    test.slow();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
     await settlePage(page);
@@ -27,6 +29,8 @@ for (const { size, key, presses } of [
       if (box && box.y > 200 && box.y < 600) break;
       await page.keyboard.press('ArrowDown');
     }
+    const reached = await marker.boundingBox();
+    expect(reached && reached.y > 200 && reached.y < 600, 'the break is in the middle of the view').toBeTruthy();
     const gap = () =>
       page.evaluate(() => {
         const rule = document.querySelector('[data-page-break="2"]')!.getBoundingClientRect();
@@ -39,6 +43,8 @@ for (const { size, key, presses } of [
     await page.waitForTimeout(1_000);
     const measured = await gap();
     expect(measured.size).toBe(`${size}px`);
+    // With no words on one side the distance is infinite, which would pass the floors.
+    expect(Number.isFinite(measured.above) && Number.isFinite(measured.below), JSON.stringify(measured)).toBe(true);
     expect(measured.above, JSON.stringify(measured)).toBeGreaterThanOrEqual(size * 0.9);
     expect(measured.below, JSON.stringify(measured)).toBeGreaterThanOrEqual(size * 0.6);
   });
