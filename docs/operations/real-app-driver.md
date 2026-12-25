@@ -71,6 +71,7 @@ Every take plays its own five seconds of one shared two-second file of silence, 
 
 ```bash
 node scripts/dev/host-read-bench.mjs reads /tmp/book-17h --runs 3
+node scripts/dev/host-read-bench.mjs link /tmp/book-17h    # Booth voice choice, Unlink and Link on slow DAW links; --profiles "0ms;1s"
 ```
 
 prints one Markdown table a run (`TestPrintTheHostReadTable` in `perfreads_test.go`): for each read binding a page calls on opening, the first call on a host that has read nothing, the median of the calls after it, the answer's size, and the files decoded, record folders listed and allocations of a call. No window and no DAW are involved, so the numbers are the host's alone and the command also runs on Windows. Each run is a new process.
@@ -82,10 +83,10 @@ prints one Markdown table a run (`TestPrintTheHostReadTable` in `perfreads_test.
 ```bash
 NARRATION_DEBUG=1 scripts/dev/real-app/start-host.sh /tmp/ns-host /tmp/ns-state 3000 -- --project-folder /tmp/book-17h &
 cd scripts/dev/real-app
-DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/ns-state/run/bus /usr/bin/python3.12 page_times.py /tmp/ns-state
+DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/ns-state/run/bus /usr/bin/python3.12 page_times.py /tmp/ns-state --answer-dialogs   # on a copy of the book: see below
 ```
 
-With `NARRATION_DEBUG=1` the page logs every host call it gets an answer to, with the time it waited (`ui.call.ok` in the run log under `<state>/AppData/Roaming/`). `page_times.py` reads the launch from the start of that log, then presses each page's navigation button twice over and prints, for each visit, the calls made, when the first and the last answer came, how long the app stayed busy, the summed wait and the slowest call. A visit ends when, for two seconds (`--quiet`), no answer has come and the host process and WebKit's page process together have used under 40 % of one processor, so a slow read in flight and the drawing after the last answer both count; "Busy until" is the last moment either process worked. `--launch-only` stops after the launch row, for timing several starts. A call's wait is the host and the bridge to the page together; `host-read-bench.mjs reads` gives the host's share of one call made alone (a page makes several at once, and each then takes longer), and `scripts/dev/page-bench.mjs` times the same pages on the mock, where the host costs nothing.
+With `NARRATION_DEBUG=1` the page logs every host call it gets an answer to, with the time it waited (`ui.call.ok` in the run log under `<state>/AppData/Roaming/`). `page_times.py` reads the launch from the start of that log, then presses each page's navigation button twice over and prints, for each visit, the calls made, when the first and the last answer came, when the page's own reads ended (the last answer to a call asked within 4.5 s of the press or soon after an earlier one, timers left out), how long the app stayed busy, the summed wait and the slowest call. A dialog over the navigation stops the run, naming its button. `--answer-dialogs` answers it "Not now" (else "Close") instead, which turns background checks off in the state folder's settings and records chapter sync off in the project's `project.json`: time a copy of the book. A visit ends when, for two seconds (`--quiet`), no answer has come and the host process and WebKit's page process together have used under 40 % of one processor, so a slow read in flight and the drawing after the last answer both count; "Busy until" is the last moment either process worked. `--launch-only` stops after the launch row, for timing several starts. A call's wait is the host and the bridge to the page together; `host-read-bench.mjs reads` gives the host's share of one call made alone (a page makes several at once, and each then takes longer), and `scripts/dev/page-bench.mjs` times the same pages on the mock, where the host costs nothing.
 
 Keep the state folder's path short. The host's session bus is a unix socket at `<state>/run/bus`, and a socket path over 107 bytes fails with `connect: invalid argument` before the window opens; `/tmp/ns-state` is safe.
 

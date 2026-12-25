@@ -108,13 +108,13 @@ type peaksSources struct {
 	spawn         func(work func()) // starts a read that outlives the call: the host's goBackground, so a test can wait for it
 	store         *evidence.CacheStore
 	projectFolder string
-	identities    map[string]*evidence.SourceIdentity // nil: the file could not be read
+	identify      evidence.SourceIdentifier // each file's identity as it is on disk at the first ask of this call
 	peaks         map[string]sourcePeaks
 	flights       *peaksFlights
 }
 
 func newPeaksSources(ctx, life context.Context, store *evidence.CacheStore, projectFolder string) *peaksSources {
-	return &peaksSources{ctx: ctx, life: life, store: store, projectFolder: projectFolder, identities: map[string]*evidence.SourceIdentity{}, peaks: map[string]sourcePeaks{}, flights: sharedPeaksFlights, spawn: func(work func()) { go work() }}
+	return &peaksSources{ctx: ctx, life: life, store: store, projectFolder: projectFolder, identify: evidence.OncePerPass(projectFolder, evidence.Identify), peaks: map[string]sourcePeaks{}, flights: sharedPeaksFlights, spawn: func(work func()) { go work() }}
 }
 
 // readAhead starts the reads of every live item's source at once, a few at a time, so a chapter cut from several recordings waits for the longest
@@ -137,7 +137,7 @@ func (s *peaksSources) readAhead(project tracks.Project, items []coverage.Alignm
 		return
 	}
 	for _, file := range files {
-		s.identify(file) // before any goroutine: readSource reads identities
+		_, _ = s.identify(file) // read one after the other, before the peaks reads compete for the disk; readSource handles the error
 	}
 	answers := make([]sourcePeaks, len(files))
 	var wg sync.WaitGroup
@@ -155,38 +155,24 @@ func (s *peaksSources) readAhead(project tracks.Project, items []coverage.Alignm
 	}
 }
 
-// identify answers file's identity as it is on disk at the first ask of this call, nil when it cannot be read.
-func (s *peaksSources) identify(file string) *evidence.SourceIdentity {
-	identity, ok := s.identities[file]
-	if !ok {
-		if read, err := evidence.Identify(file, s.projectFolder); err == nil {
-			identity = &read
-		}
-		s.identities[file] = identity
-	}
-	return identity
-}
-
 // whole answers file's whole peaks from the evidence cache (measure.CachedPeaksFile), or the reason an item over it
 // has no waveform. A file the read-ahead already answered is not asked again.
 func (s *peaksSources) whole(file string) sourcePeaks {
 	if read, ok := s.peaks[file]; ok {
 		return read
 	}
-	s.identify(file)
 	read := s.readSource(file)
 	s.peaks[file] = read
 	return read
 }
 
-// readSource is one file's answer from its flight. It touches no map of s but identities, which the item loop and readAhead fill before any
-// goroutine runs, so readAhead may call it from several goroutines.
+// readSource is one file's answer from its flight. It touches no map of s, so readAhead may call it from several goroutines.
 func (s *peaksSources) readSource(file string) sourcePeaks {
-	identity := s.identities[file]
-	if identity == nil {
+	identity, err := s.identify(file)
+	if err != nil {
 		return sourcePeaks{reason: "this item's source audio could not be read"}
 	}
-	whole, err := s.flights.read(s.ctx, s.life, s.spawn, s.store, *identity, file)
+	whole, err := s.flights.read(s.ctx, s.life, s.spawn, s.store, identity, file)
 	switch {
 	case errors.Is(err, errPeaksPending):
 		return sourcePeaks{reason: stillReading, pending: true}
@@ -219,7 +205,7 @@ func itemPeaks(sources *peaksSources, project tracks.Project, item coverage.Alig
 	}
 	// In the order each item took these when it read its own source: a file that cannot be read, then a bad range,
 	// then what the file's peaks answer.
-	if sources.identify(take.SourceFile) == nil {
+	if _, err := sources.identify(take.SourceFile); err != nil {
 		return WorkspacePeaksItem{Index: item.Index, Reason: "this item's source audio could not be read"}
 	}
 	rng := measure.Range{StartSeconds: item.SourceStart, LengthSeconds: item.Length * item.PlayRate}
@@ -234,8 +220,15 @@ func itemPeaks(sources *peaksSources, project tracks.Project, item coverage.Alig
 	if err != nil {
 		return WorkspacePeaksItem{Index: item.Index, Reason: "this item's waveform could not be computed"}
 	}
+	// The item starts after its recording's last sample: there is nothing to draw, and the page says why.
+	if peaks.Buckets == 0 {
+		return WorkspacePeaksItem{Index: item.Index, Reason: noAudioInRange}
+	}
 	return WorkspacePeaksItem{Index: item.Index, Peaks: &peaks}
 }
+
+// noAudioInRange is the reason of an item whose played range holds none of its recording.
+const noAudioInRange = "this item has no audio: it starts after its recording ends"
 
 // errPeaksPending answers a read whose call gave up waiting: the read itself goes on.
 var errPeaksPending = errors.New("the recording is still being read")

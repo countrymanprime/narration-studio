@@ -6,13 +6,10 @@ import type { AxeDebt } from './lib/validators';
 // caps it), and an entry fails the run when its rule stops being reported, so it cannot outlive its violation. The baseline
 // it started from (report-only, UI_AXE=1, 235 captures): 533 elements over 50 captures before two fixes made on the way (the
 // unnamed chapter bookmark toggle and the project picker with no main landmark or heading), 122 elements over 44 captures after,
-// all of it in the four rules below and none of it colour contrast. #155's nested-interactive entries (overlapping
-// highlights nesting one role=button mark inside another) were fixed rather than carried as debt.
+// all of it in four rules and none of it colour contrast. #155's nested-interactive entries (overlapping
+// highlights nesting one role=button mark inside another) were fixed rather than carried as debt, and the last entry, a
+// hover hint outside the landmarks (#157), is now a reasoned exemption in lib/validators.ts (`isExemptAxeNode`).
 //
 // Kept apart from the capture machinery under lib/, and reached by the capture through `axeDebt` in app.drivers.ts.
 
-const PORTALLED_POPUP = 'The popup is portalled to <body>, outside the landmarks, so axe cannot place it (#157)';
-export const AXE_DEBT: AxeDebt[] = [
-  { page: 'global', state: 'tooltip', rules: ['region'], reason: PORTALLED_POPUP },
-  // The rail shows labels at the desktop width, so the hint only exists (and is only reported) below it.
-];
+export const AXE_DEBT: AxeDebt[] = [];

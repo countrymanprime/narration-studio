@@ -176,7 +176,7 @@ export const proofStates: StateEntry[] = [
     page: 'proof',
     state: 'treat-as-same',
     description:
-      'Proof, a one-word misread selected (?mockFindings=misread: "Dinah" heard as "Dina"): the equals button after Add marker in the Inspector\'s row, with the keyboard focus on it (#2736; its tooltip is checked in TreatAsSame.test.tsx, since a portalled tooltip fails axe\'s region rule on a page capture)',
+      'Proof, a one-word misread selected (?mockFindings=misread: "Dinah" heard as "Dina"): the equals button after Add marker in the Inspector\'s row, with the keyboard focus on it (#2736; its tooltip is checked in TreatAsSame.test.tsx)',
     ...REFLOW,
     ...KEEPS_DESKTOP_SCROLL,
   },

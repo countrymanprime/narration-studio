@@ -2,6 +2,8 @@
 
 **What it settles:** what each page's host reads cost, and how long the real app keeps reading after a launch or a page change, on books of 1, 17 and 40 hours and of 300 chapters that carry a narrator's work. It is the baseline for the performance work of [#3751](https://github.com/countrymanprime/narration-studio/issues/3751) ([its research page](performance-architecture-2026-11.md)), taken with the committed harness of [#3803](https://github.com/countrymanprime/narration-studio/issues/3803) on `main` at `270bbb7`, so each later change and the owner's own book can be measured the same way.
 
+**Re-run on 2026-12-24** on `main` at `77213b0`: [the new numbers, the comparison and what to fix next](#re-run-on-2026-12-24-77213b0). The sections before it are as measured then.
+
 **Method.** One cloud container: 4 vCPU Intel Xeon at 2.10 GHz, 15 GiB RAM, Linux 6.18, ext4, Go 1.27.3, WebKitGTK under Xvfb. Windows is the supported platform and is not in these numbers; see [Not measured](#not-measured).
 
 - **Books.** `node scripts/dev/host-read-bench.mjs seed <folder> --size 1h|17h|40h|300`: 3, 44 and 103 chapters of 40 paragraphs (3,640 words a chapter) and 300 chapters of 6, each chapter linked to a track of 100 takes. Through the host's own code every chapter gets one complete recording check (a stand-in sidecar hears each word; the host's aligner scores it 100 % present), and the book gets a Story Bible, findings at about 40 per 1,000 words with 45 % decided, marks at about 15 per 1,000 words, a pickup in one chapter of eight and script prep. Two more 17 hour books: 10 of 44 chapters checked (`--checked 10`), and every chapter checked three times (`--checks 3`).
@@ -177,6 +179,47 @@ The second pass takes 0 to 5 ms for the previews and 0 to 1 ms for the runs at e
 | 2,000 stale files, first `Begin`, ms | 10.3 to 16.6 | 25.7 to 35.0 |
 
 The helper costs about 5 to 12 µs more per run start at the cap, and about twice the old loop for the one-time prune of a folder far over it (it removes through an `os.Root`, with a look at each file before it goes). The benchmark is committed: `go -C src/studio/desktop test ./internal/runlog -run xxx -bench BenchmarkBegin -benchtime=200x -count=5` (`-benchtime=1x` for the first `Begin`). After that prune the folder is held at 20 files (a file written in the last hour is never removed, so a burst of more than 20 runs within an hour keeps them until the hour has passed), so the one-time cost is paid on the first run after the upgrade.
+
+### The Editing checks (#3273, #3361)
+
+`node scripts/dev/host-read-bench.mjs editing <book> [--scan N]` moves the first N chapters of a copy to the editing stage and times their Editing checks, a repeat check of the first one and `StageRecommendations`, the read that runs the editing signals (`reads` on a seeded book never reaches them). Seed with `--checked 0` and either `--take-files 1` (each take its own recording) or `--audio 9` (a chapter's takes share one). 100 takes a chapter, one run each, warm page cache, milliseconds, before → after. Before is `main` at `77213b0` with the benchmark added; after is `207e3e2` (#4341, #4346 and #4347). One later commit changes what is measured: `727982f` (#4346) makes a check read a recording shared by its items once, which takes the repeat check with one recording per chapter from 26 to 13 ms at 3 chapters and from 129 to 112 ms at 44; the other rows were not re-run for it.
+
+The 3 and 44 chapter books, with every checked chapter in the editing stage:
+
+| What | Chapters checked (ledger records) | A file per take | One recording per chapter |
+| --- | --- | --- | --- |
+| Repeat check of one chapter | 3 (900) | 568 → 29 | 558 → 26 |
+| | 10 of 44 (3,000) | 1,894 → 53 | 1,822 → 48 |
+| | 44 (13,200) | 9,129 → 135 | 9,214 → 129 |
+| First checks of all of them | 3 | 2,474 → 2,038 | 3,432 → 3,232 |
+| | 10 of 44 | 14,700 → 6,563 | 18,095 → 9,800 |
+| | 44 | 228,715 → 28,111 | 247,324 → 40,432 |
+| `StageRecommendations`, warm | 3 | 155 → 87 | 142 → 44 |
+| | 10 of 44 | 817 → 579 | 778 → 425 |
+| | 44 | 3,491 → 2,441 | 3,236 → 1,857 |
+
+The 40 hour (103 chapter) and 300 chapter books, with 10 chapters in the editing stage (3,000 records). Checking every chapter of these was not run: before the change its time grows with the chapters times the records.
+
+| What | Book | A file per take | One recording per chapter |
+| --- | --- | --- | --- |
+| Repeat check of one chapter | 103 chapters | 1,814 → 60 | 1,909 → 59 |
+| | 300 chapters | 1,939 → 97 | 1,877 → 89 |
+| First checks of the 10 | 103 chapters | 14,727 → 6,534 | 19,024 → 9,797 |
+| | 300 chapters | 15,595 → 6,928 | 19,672 → 9,743 |
+| `StageRecommendations`, warm | 103 chapters | 1,230 → 949 | 1,178 → 835 |
+| | 300 chapters | 908 → 652 | 834 → 509 |
+
+`reads` on checked 3 and 44 chapter books, warm median, `main` → the change:
+
+| Binding | 3 chapters | 44 chapters |
+| --- | --- | --- |
+| `ManuscriptChapters` | 4.5 → 4.5 | 49.9 → 51.6 |
+| `ChapterSyncState` | 3.5 → 3.5 | 35.5 → 36.2 |
+| `WorkspacePeaks(c-0001)` | 3.9 → 3.8 | 25.9 → 26.7 |
+| `StageRecommendations` | 0.8 → 0.8 | 9.7 → 10.0 |
+
+- A check still reads and hashes every ledger record once (about 8.5 µs a record, worked out from the repeat-check rows), and a pass still samples every source file it asks about once (about 0.12 ms a file): the content rule of #3863 accepts no unchanged size and modification time in their place.
+- Not measured: Windows, where opening thousands of small files costs more.
 
 ## The real app
 
@@ -628,3 +671,209 @@ With no DAW the host answers the saved project at once, so this container shows 
 - **The tools that wait for the tracks** on the mock (engine panel, Link chapters, Booth voices, Editing audio): their time to appear on a relaunch is asserted by `daw-slow-link.spec.ts` and not timed in the table.
 - **A cold start with an empty operating-system file cache**, and runs past three: differences under about 10 % are noise.
 - **The mock's tracks are linear takes of equal length**; the seeded host books' takes are the same shape, but a real project's items vary in name length, so its payload is larger than the mock's by the factor above.
+
+## Re-run on 2026-12-24 (`77213b0`)
+
+[#4338](https://github.com/countrymanprime/narration-studio/issues/4338), wave 1. The benchmark above, run again on `main` at `77213b0`, with the reads and presses it did not time. A new container of the same shape (4 vCPU Intel Xeon, 15 GiB RAM, Linux 6.18, Ubuntu 24.04, Go 1.27.5, WebKitGTK 2.52 under Xvfb), so a difference under about 10 %, or under a few milliseconds, is noise. Books seeded as [above](#host-reads) by `77213b0`'s own code. Host reads: three processes at every size. Real app: three launches for 1 and 17 hours, two for 40 hours and 300 chapters, one pass over the pages each. An earlier app pass had a second copy of the driver running beside it; it was discarded and every app figure here is from a run on its own.
+
+The ranked list of what to fix next is [at the end](#what-to-fix-next).
+
+### What had drifted
+
+- `page_times.py` could not finish a pass. A "Check recordings in the background?" dialog now opens over a page and hides the navigation; `--answer-dialogs` answers it "Not now" before the next press. That turns background checks and chapter sync off, so every visit after the answer in the app tables below ran with them off, on a copy of each book.
+- The read table had no row for `PickupsOpenCount` (the rail's badge, asked on every page change) or `WorkspaceTakes` (Editing, up to 40 calls a visit). Both are rows now.
+- Nothing timed Unlink, Link or a voice choice on a slow DAW link ([#3657](https://github.com/countrymanprime/narration-studio/issues/3657), [#3272](https://github.com/countrymanprime/narration-studio/issues/3272), [#3647](https://github.com/countrymanprime/narration-studio/issues/3647)). `host-read-bench.mjs link <book>` now does, with the slow link of [#3752](https://github.com/countrymanprime/narration-studio/issues/3752).
+
+### Host reads, 2026-11-20 → 2026-12-24
+
+Milliseconds, first call \| warm median.
+
+| Binding | 1 h | 17 h | 40 h | 300 chapters | Answer, 17 h / 40 h |
+| --- | --- | --- | --- | --- | --- |
+| `PickupsList` | 52 \| 18.0 → 11.1 \| 6.3 | 1,124 \| 956 → 112 \| 77 | 2,736 \| 2,410 → 249 \| 174 | 3,852 \| 3,489 → 448 \| 265 | 636.3 KB / 1.49 MB → 636.3 KB / 1.49 MB |
+| `ManuscriptChapters` | 34 \| 9.5 → 7.8 \| 4.7 | 712 \| 653 → 85 \| 53 | 1,762 \| 1,514 → 185 \| 120 | 2,378 \| 2,257 → 416 \| 245 | 64.1 KB / 149.6 KB → 64.2 KB / 149.7 KB |
+| `ProductionOverview` | 37 \| 9.2 → 8.4 \| 5.3 | 670 \| 652 → 93 \| 62 | 1,631 \| 1,568 → 211 \| 141 | 2,458 \| 2,444 → 469 \| 297 | 15.3 KB / 34.2 KB → 4.2 KB / 9.2 KB |
+| `ChapterSyncState` | 28 \| 4.3 → 5.6 \| 3.6 | 349 \| 318 → 67 \| 36 | 872 \| 755 → 150 \| 85 | 1,538 \| 1,188 → 396 \| 221 | 18.3 KB / 42.2 KB → 18.3 KB / 42.2 KB |
+| `FindingsList({})` | 4.9 \| 3.6 → 3.4 \| 3.3 | 70 \| 63 → 54 \| 49 | 170 \| 139 → 122 \| 115 | 68 \| 68 → 54 \| 51 | 3.21 MB / 7.51 MB → 3.21 MB / 7.51 MB |
+| `FindingsSummary` | 3.0 \| 2.0 → 2.2 \| 1.8 | 41 \| 36 → 30 \| 30 | 77 \| 86 → 68 \| 68 | 42 \| 41 → 35 \| 31 | 1.9 KB / 4.1 KB → 1.9 KB / 4.1 KB |
+| `WorkspaceAlignment(c-0001)` | 21 \| 7.7 → 17.0 \| 7.7 | 60 \| 19.0 → 59 \| 25 | 126 \| 39 → 118 \| 52 | 329 \| 87 → 287 \| 118 | 619.4 KB / 619.4 KB → 619.4 KB / 619.4 KB |
+| `StageRecommendations` | 3.3 \| 0.7 → 3.4 \| 0.8 | 32 \| 8.6 → 30 \| 10.2 | 113 \| 23 → 68 \| 25 | 203 \| 58 → 162 \| 56 | 6.3 KB / 14.6 KB → 6.3 KB / 14.6 KB |
+| `ChapterTrackLinks` | 4.8 \| 0.7 → 2.5 \| 0.7 | 33 \| 9.1 → 31 \| 11.4 | 88 \| 30 → 74 \| 33 | 304 \| 161 → 273 \| 159 | 55.0 KB / 128.2 KB → 53.0 KB / 123.4 KB |
+| `TracksLive` | 1.8 \| 0.7 → 2.6 \| 0.6 | 31 \| 10.0 → 24 \| 9.8 | 80 \| 26 → 57 \| 23 | 221 \| 84 → 187 \| 73 | 1.61 MB / 3.76 MB → 1.40 MB / 3.29 MB |
+| `VoiceTracksGet` | 0.0 \| 0.0 → 0.0 \| 0.0 | 0.0 \| 0.0 → 0.0 \| 0.0 | 0.0 \| 0.0 → 0.0 \| 0.0 | 0.0 \| 0.0 → 0.0 \| 0.0 | 0.1 KB / 0.1 KB → 0.1 KB / 0.1 KB |
+| `GuideEntities` | 0.6 \| 0.6 → 0.5 \| 0.3 | 8.8 \| 7.6 → 6.6 \| 4.9 | 21 \| 19.0 → 19.0 \| 11.5 | 11.0 \| 8.4 → 7.2 \| 5.5 | 295.7 KB / 695.1 KB → 295.7 KB / 695.1 KB |
+| `GuideDialogueCues` | 0.7 \| 0.6 → 0.2 \| 0.1 | 7.7 \| 8.0 → 2.8 \| 1.4 | 26 \| 19.0 → 6.1 \| 3.4 | 8.4 \| 8.2 → 3.0 \| 1.5 | 251.6 KB / 589.0 KB → 251.6 KB / 589.0 KB |
+| `MarksList` | 1.1 \| 0.6 → 1.2 \| 0.5 | 16.0 \| 12.0 → 17.9 \| 11.9 | 54 \| 44 → 58 \| 43 | 20 \| 13.0 → 18.1 \| 12.5 | 542.7 KB / 1.27 MB → 542.7 KB / 1.27 MB |
+| `Bootstrap` | 0.5 \| 0.4 → 0.4 \| 0.4 | 5.3 \| 4.7 → 4.7 \| 4.5 | 14.0 \| 12.0 → 10.8 \| 10.5 | 5.3 \| 5.7 → 5.3 \| 5.2 | 1.2 KB / 1.2 KB → 1.1 KB / 1.1 KB |
+| `ManuscriptParagraphs(c-0001)` | 0.5 \| 0.1 → 0.6 \| 0.1 | 6.5 \| 0.1 → 5.4 \| 1.1 | 14.0 \| 0.1 → 12.6 \| 2.4 | 5.5 \| 0.0 → 6.0 \| 1.0 | 27.1 KB / 27.1 KB → 27.1 KB / 27.1 KB |
+| `SystemSettingsForScope(project)` | 6.0 \| 4.0 → 5.3 \| 3.7 | 5.6 \| 5.7 → 3.8 \| 3.7 | 4.0 \| 4.1 → 3.9 \| 3.7 | 4.0 \| 4.0 → 3.8 \| 3.7 | 18.7 KB / 18.7 KB → 19.3 KB / 19.3 KB |
+
+- From 17 hours up the four reads every page waits for are 5 to 14 times faster warm: at 17 hours `PickupsList` 956 → 77 ms, `ManuscriptChapters` 653 → 53, `ProductionOverview` 652 → 62, `ChapterSyncState` 318 → 36. A warm chapter-list read decodes 21 files at every size (298 at 17 hours before).
+- They still grow with the chapters, and the warm and first calls still differ by less than a factor of two: at 300 chapters a warm read is 221 to 297 ms.
+- `WorkspaceAlignment` warm is slower: 19 → 25 ms at 17 hours, 39 → 52 at 40 hours, 87 → 118 at 300 chapters. `ManuscriptParagraphs` warm went from 0.1 ms or less to 1.0 to 2.4 ms. Neither was bisected.
+- Held in memory after every read: 1.2 to 1.9 MB (1 h), 9.2 to 11.0 MB (17 h), 20.9 to 24.3 MB (40 h), 38.7 to 49.4 MB (300 chapters).
+
+Rows the 2026-11-20 table did not have, first call \| warm median, ms:
+
+| Binding | 1 h | 17 h | 40 h | 300 chapters |
+| --- | --- | --- | --- | --- |
+| `PickupsOpenCount` | 8.9 \| 5.9 | 104 \| 76 | 248 \| 176 | 444 \| 274 |
+| `WorkspaceTakes(c-0001)` | 12.0 \| 4.3 | 68 \| 35 | 144 \| 77 | 341 \| 174 |
+| `WorkspacePeaks(c-0001)` | 11.1 \| 4.1 | 61 \| 28 | 129 \| 62 | 317 \| 160 |
+| `ReadAloudReaperState(c-0001)` | 1.8 \| 0.6 | 25 \| 7.9 | 59 \| 18.3 | 152 \| 44 |
+
+`PickupsOpenCount` costs what `PickupsList` does, with the same decodes (153 first and 66 warm at 17 hours): `pickuplist.Service.OpenCount` builds the whole list to count its open lines.
+
+### Lane switch, Unlink and Link over the DAW link
+
+`node scripts/dev/host-read-bench.mjs link <book>` attaches the host to a session folder through its own bridge, with a stand-in that answers `tracks_read`, `arm_lane` and `chapter_track_state` within 5 ms, sends a heartbeat with a tracks revision every second, and drains events on the host's 150 ms tick. Each profile is `NARRATION_DAW_LATENCY`'s grammar: the delay before REAPER can read a command. Five presses, three at 3 and 10 s; chapter one's track is a folder of two voices.
+
+The two calls of a voice choice that reach REAPER (`arm_lane` and `chapter_track_state`), median ms:
+
+| Call, ms (median) | Book | 0 ms | 300 ms | 1 s | 3 s | 10 s |
+| --- | --- | --- | --- | --- | --- | --- |
+| `BoothVoiceSet` | 1 h | 16.3 | 316 | 1,007 | 3,108 | 10,032 |
+| `BoothVoiceSet` | 17 h | 19.1 | 319 | 1,009 | 3,071 | 10,121 |
+| `BoothVoiceSet` | 40 h | 24 | 324 | 1,015 | 3,148 | 10,049 |
+| `BoothVoiceSet` | 300 chapters | 20 | 320 | 1,011 | 3,060 | 10,108 |
+| `ReadAloudReaperState` | 1 h | 16.3 | 316 | 1,021 | 3,002 (gave up) | 3,001 (gave up) |
+| `ReadAloudReaperState` | 17 h | 19.0 | 319 | 1,009 | 3,005 (gave up) | 3,004 (gave up) |
+| `ReadAloudReaperState` | 40 h | 24 | 323 | 1,015 | 3,009 (gave up) | 3,010 (gave up) |
+| `ReadAloudReaperState` | 300 chapters | 20 | 320 | 1,010 | 3,006 (gave up) | 3,005 (gave up) |
+
+The rest sends REAPER nothing while the host holds its track list, and its cost does not move with the link:
+
+| Call, ms (median over the five profiles) | 1 h | 17 h | 40 h | 300 chapters |
+| --- | --- | --- | --- | --- |
+| Unlink: `ChapterTrackUnlink` | 1.1 | 3.2 | 6.1 | 4.3 |
+| Unlink: `ChapterTrackMapList` | 0.2 | 1.2 | 2.7 | 1.7 |
+| Link: `ChapterTrackSet` | 1.0 | 2.9 | 6.2 | 3.9 |
+| Link: `ChapterTrackMapList` | 0.2 | 1.1 | 2.9 | 1.7 |
+| Either: `ChapterTrackLinks` (the Production slide-over's detail) | 1.3 | 12.3 | 37 | 170 |
+| Choose a voice: `BoothVoiceGet` | 0.6 | 5.0 | 11.9 | 6.1 |
+
+- **Unlink and Link** ([#3272](https://github.com/countrymanprime/narration-studio/issues/3272)): the write is 1 to 6 ms and the whole host share is under 200 ms at every size and link, inside the 1 s budget. The page's own time to draw the change was not measured.
+- **Voice choice** ([#3657](https://github.com/countrymanprime/narration-studio/issues/3657)): it costs two link delays, one after the other. `BoothVoiceSet` answers only after REAPER has armed the lane, and the Booth asks `ReadAloudReaperState` only once that answer is in (`useBoothVoices`, `if (choosing) return`). So the arm state settles after about 2 s at a 1 s delay, and at 3 s after about 3 s plus a 3 s give-up. The Booth's chosen voice changes when `BoothVoiceSet` answers; what the page draws while `choosing` was not checked. Once in the four runs at 3 s whose check could see it (the 1 hour book, one press of three) the choice after a given-up state read did not arm at all and answered "REAPER is not answering"; the cause was not traced.
+- **The 3 s wait** ([#3647](https://github.com/countrymanprime/narration-studio/issues/3647)): at a 3 s or 10 s delay `ReadAloudReaperState` gives up at 3.0 s and answers "REAPER is not answering", for a stand-in that answers every command it receives.
+- Not measured: a real REAPER's own time on each command, a stall profile, a bridge with no tracks revision (the host then asks for the list again after 10 s), and what the page shows while a call is out.
+
+The committed `lane` benchmark (REAPER's list handed over in process, so the host's share only):
+
+| Book | Items | Switch, ms, first \| warm median of 9 | `BoothVoiceGet` after | `ReadAloudReaperState` after |
+| --- | --- | --- | --- | --- |
+| 1 h | 300 | 0.5 \| 0.3 | 0.3 | 0.2 |
+| 17 h | 4,400 | 3.1 \| 3.0 | 3.9 | 2.6 |
+| 40 h | 10,300 | 9.1 \| 7.1 | 8.7 | 6.2 |
+| 300 chapters | 30,000 | 5.8 \| 4.2 | 4.9 | 4.1 |
+
+### The real app on 2026-12-24
+
+Seconds after the launch command, 2026-11-20 → 2026-12-24.
+
+| Book | First answer | Chapter list first answers | Pickup list first answers | Last answer of the first reads |
+| --- | --- | --- | --- | --- |
+| 1 h | 1.1 to 1.3 → 1.0 to 1.1 | 1.4 to 1.7 → 1.3 | 1.5 to 2.0 → 1.3 | 6.3 to 6.5 → 6.1 to 6.2 |
+| 17 h | 1.0 to 1.1 → 1.0 to 1.1 | 3.4 to 3.7 → 1.6 to 1.8 | 3.9 to 4.3 → 1.9 to 2.1 | 6.3 → 6.2 to 6.5 |
+| 40 h | 1.0 to 1.1 → 1.0 | 7.2 to 7.5 → 1.6 to 1.7 | 8.4 to 9.0 → 2.3 to 2.4 | 11.4 to 11.7 → 6.2 to 6.4 |
+| 300 chapters | 1.1 → 1.0 | 13.6 to 13.9 → 2.3 | 15.4 to 16.1 → 2.3 to 2.4 | 23.4 to 26.9 → 6.2 to 6.8 |
+
+Seconds from pressing a page's navigation button to its last answer, with the calls in brackets: 2026-11-20 (first, second visit) → 2026-12-24 (first, second visit). The Booth is visited once.
+
+| Page | 1 h | 17 h | 40 h | 300 chapters |
+| --- | --- | --- | --- | --- |
+| Launch, on Production | 6.5 (51) → 6.2 (51) | 6.3 (49) → 6.5 (52) | 11.7 (54) → 6.4 (53) | 26.9 (73) → 6.8 (49) |
+| Production | 0.2 (32), 0.3 (32) → 12.3 (25), 12.3 (25) | 5.2 (35), 5.2 (35) → 12.4 (25), 12.3 (25) | n/r, n/r → 12.4 (27), 12.4 (25) | 17.5 (43), 20.6 (48) → 12.4 (25), 12.3 (27) |
+| Schedule | 0.2 (10), 0.1 (10) → 3.2 (7), 0.1 (6) | 2.8 (10), 3.3 (10) → 2.7 (7), 0.2 (6) | 7.3 (10), n/r → 3.1 (7), 0.5 (6) | 12.5 (10), 14.1 (12) → 3.6 (7), 0.7 (6) |
+| Script | 0.4 (20), 0.3 (15) → 0.4 (20), 0.3 (14) | 2.0 (20), 1.8 (15) → 0.9 (20), 0.6 (14) | 4.9 (20), n/r → 1.5 (20), 1.1 (14) | 8.1 (20), 6.0 (15) → 1.4 (21), 0.7 (14) |
+| Story Bible | 0.3 (20), 0.2 (20) → 0.2 (18), 0.2 (18) | 1.8 (20), 1.8 (20) → 0.3 (18), 0.3 (18) | 3.9 (20), n/r → 0.4 (18), 0.4 (18) | 7.0 (20), 7.3 (20) → 0.6 (18), 0.6 (18) |
+| Booth | 20.4 (83) → 12.2 (44) | 3.7 (41) → 16.9 (47) | n/r → 32.6 (62) | 27.8 (84) → 16.4 (45) |
+| Editing | 5.2 (77), 5.1 (75) → 10.1 (74), 10.1 (72) | 12.7 (121), 12.1 (118) → 11.9 (115), 11.2 (113) | 30.2 (189), n/r → 30.1 (178), 30.1 (174) | 122.0 (406), 115.5 (401) → 120.2 (358), 120.9 (360) |
+| Proof | 6.6 (18), 6.9 (18) → 10.6 (13), 10.6 (13) | 10.2 (18), 13.4 (18) → 20.6 (15), 15.4 (14) | 59.0 (36), n/r → 24.8 (14), 27.0 (13) | 26.2 (27), 21.5 (24) → 18.7 (14), 21.0 (14) |
+| Pickups | 7.3 (13), 7.2 (13) → 10.3 (10), 10.5 (10) | 21.6 (16), 21.5 (13) → 18.6 (9), 19.7 (10) | 291.3 (13), n/r → 166.9 (11), 134.8 (10) | 27.6 (19), 29.4 (16) → 23.0 (10), 18.2 (9) |
+| Master & QC | 0.1 (9), 0.1 (9) → 0.1 (9), 0.1 (9) | 1.8 (9), 2.2 (9) → 0.6 (9), 0.5 (9) | n/r, n/r → 1.1 (9), 1.0 (10) | 7.3 (9), 5.9 (9) → 1.2 (9), 4.6 (10) |
+| Delivery | 0.1 (10), 0.1 (10) → 0.1 (10), 0.1 (10) | 1.2 (10), 1.5 (10) → 0.3 (10), 0.3 (10) | n/r, n/r → 0.6 (10), 0.6 (10) | 5.8 (10), 6.8 (10) → 0.8 (10), 0.8 (10) |
+| Settings | 0.2 (30), 0.2 (23) → 5.1 (35), 5.1 (35) | 1.7 (23), 1.5 (23) → 5.2 (35), 5.1 (27) | n/r, n/r → 5.3 (39), 5.2 (25) | 5.9 (23), 6.3 (30) → 5.2 (35), 5.2 (33) |
+
+The last answer is now often one the page made on its own, after it was usable: a check that the saved project changed every 5 s (`TracksStamp`, `useTrackFreshness`), the Booth's polls, and delayed reads at about 5 and 10 s. It is not a load time (Production at 1 hour is 0.1 s of its own reads, not 12.3 s). So the table below takes the page's own reads only, as `page_times.py` now prints them ("Page reads end"): the last answer to a call asked within 4.5 s of the press, or within 1.5 s of an earlier such call's answer, with `TracksStamp`, `DawProjectState` and the `Bootstrap` of the Booth's 4 s poll left out. Schedule's first visit (2.7 to 3.6 s) is one `ManuscriptChapters` re-read asked about 3 s after the press; its other reads end within 1 s. These cells apply that function to this run's logs, taking `ui.nav` as the press. Seconds, first visit \| second visit:
+
+| Page | 1 h | 17 h | 40 h | 300 chapters |
+| --- | --- | --- | --- | --- |
+| Production | 0.1 \| 0.1 | 0.5 \| 0.6 | 1.0 \| 0.9 | 1.3 \| 1.3 |
+| Schedule | 3.2 \| 0.0 | 2.7 \| 0.2 | 3.1 \| 0.4 | 3.6 \| 0.6 |
+| Script | 0.4 \| 0.2 | 0.8 \| 0.5 | 1.4 \| 0.9 | 1.3 \| 0.5 |
+| Story Bible | 0.1 \| 0.1 | 0.2 \| 0.2 | 0.3 \| 0.3 | 0.4 \| 0.4 |
+| Booth | 0.6 | 2.2 | 3.4 | 1.0 |
+| Editing | 1.4 \| 0.8 | 11.9 \| 11.1 | 28.9 \| 28.2 | 119.1 \| 120.9 |
+| Proof | 0.5 \| 0.5 | 5.9 \| 5.7 | 14.0 \| 13.5 | 6.3 \| 5.9 |
+| Pickups | 0.2 \| 0.2 | 3.5 \| 5.3 | 71.8 \| 49.1 | 4.5 \| 4.6 |
+| Master & QC | 0.0 \| 0.0 | 0.3 \| 0.3 | 0.5 \| 0.5 | 0.9 \| 0.9 |
+| Delivery | 0.0 \| 0.0 | 0.3 \| 0.2 | 0.5 \| 0.5 | 0.7 \| 0.8 |
+| Settings | 0.2 \| 0.2 | 0.3 \| 0.3 | 0.4 \| 0.4 | 0.5 \| 0.6 |
+
+The slowest of those calls on each first visit, as the page waited for it, in seconds:
+
+| Page, first visit | 1 h | 17 h | 40 h | 300 chapters |
+| --- | --- | --- | --- | --- |
+| Production | `PickupsOpenCount` 0.09 | `PickupsOpenCount` 0.51 | `FindingsList` 1.00 | `PickupsOpenCount` 1.35 |
+| Schedule | `ManuscriptChapters` 0.08 | `PickupsOpenCount` 0.36 | `PickupsList` 0.68 | `PickupsOpenCount` 0.83 |
+| Script | `CreditsSetupState` 0.29 | `PickupsOpenCount` 0.46 | `PickupsOpenCount` 0.75 | `ManuscriptChapters` 0.60 |
+| Story Bible | `GuideTypes` 0.04 | `PickupsOpenCount` 0.15 | `PickupsOpenCount` 0.28 | `PickupsOpenCount` 0.43 |
+| Booth | `ChapterTrackMapList` 0.30 | `Bootstrap` 1.01 | `PickupsOpenCount` 1.57 | `PickupsOpenCount` 0.93 |
+| Editing | `WorkspacePeaks` 0.46 | `WorkspaceTakes` 1.19 | `WorkspaceTakes` 2.11 | `WorkspaceTakes` 0.95 |
+| Proof | `PickupsList` 0.21 | `PickupsList` 2.07 | `PickupsOpenCount` 7.89 | `PickupsOpenCount` 3.66 |
+| Pickups | `PickupsOpenCount` 0.21 | `PickupsOpenCount` 3.52 | `PickupsOpenCount` 71.40 | `PickupsOpenCount` 4.49 |
+| Master & QC | `DeliveryProfiles` 0.04 | `PickupsOpenCount` 0.29 | `PickupsOpenCount` 0.54 | `PickupsOpenCount` 0.93 |
+| Delivery | `PickupsOpenCount` 0.05 | `PickupsOpenCount` 0.27 | `PickupsOpenCount` 0.55 | `PickupsOpenCount` 0.72 |
+| Settings | `ChapterSyncState` 0.09 | `WindowZoom` 0.23 | `PickupsOpenCount` 0.40 | `PickupsOpenCount` 0.54 |
+
+- At a launch the chapter list first answers after 1.3 to 2.3 s at every size (13.6 to 13.9 s at 300 chapters before), and the first reads end at about 6 s.
+- **Pickups at 40 hours** finishes now (it did not within 15 minutes before): its own reads end after 72 s on the first visit and 49 s on the second, with one `PickupsOpenCount` waiting 71 s for an answer the host gives in 176 ms. A timer's `TracksStamp`, asked at 48 s, then waited 87 s for a 0.1 ms read, so the app went quiet only after 167 s (135 s on the second visit). The findings list the page reads is 7.5 MB at this size (3.3 MB at 300 chapters, where the page's reads end in 5 s). Whether the time goes in drawing the page or in moving answers into the webview was not traced.
+- **Editing** reads every chapter's waveform in the background, one at a time (`usePrefetchPeaks`): 106 `WorkspacePeaks` calls at 40 hours and 302 at 300 chapters, 30 s and 120 s of reads after the page opens. `WorkspacePeaks` warm costs 4, 28, 62 and 160 ms from 1 hour to 300 chapters, so the whole read grows about with the square of the chapters. The seeded takes are 2 s files: on a real book the 16 MB budget stops the prefetch at about 22 hours of audio, and each first read also decodes the audio ([the waveform table](#the-editing-waveform-time-to-the-first-peaks-4042)).
+- Editing also sends its `WorkspaceTakes` calls together (40 a visit up to 40 hours); at 40 hours each waits about 2 s against 77 ms alone.
+
+### What to fix next
+
+Ranked by the wait a narrator meets, longest first. Background work with no measured wait comes after.
+
+| Rank | What | Measured | First thing to do |
+| --- | --- | --- | --- |
+| 1 | Pickups and Proof on a book with many findings | 40 h: the page's own reads end after 72 s (Pickups) and 14 s (Proof); calls the host answers in under 0.2 s wait 8 to 71 s | Trace the page on a production build at 40 h; then ask for the findings the page shows, by chapter and count ([#3812](https://github.com/countrymanprime/narration-studio/issues/3812)) |
+| 2 | Voice choice on a slow link ([#3657](https://github.com/countrymanprime/narration-studio/issues/3657)) | Two link delays in a row: about 2 s at 1 s, 6 s at 3 s | Draw the choice at once, and have the arm's answer carry the state so the second read is not needed |
+| 3 | The 3 s wait on a slow link ([#3647](https://github.com/countrymanprime/narration-studio/issues/3647)) | The state read reports "not answering" at a 3 s delay | Decide how long this read waits. It is in `keepsShortWait` on purpose (a late answer to a poll holds up the next one), so the read after a choice may need to be told apart from the poll |
+| 4 | Booth first reads | 2.2 s at 17 h and 3.4 s at 40 h (0.6 and 1.0 s at 1 h and 300 chapters) | Find which of the Booth's calls wait, and on what |
+| 5 | `WorkspaceTakes` on Editing | Each waits about 2 s at 40 h, 1 s at 17 h | Ask for a page's takes in one call |
+| 6 | `PickupsOpenCount` | 76, 176, 274 ms warm at 17 h, 40 h, 300 chapters, on every page change; the slowest call of most visits | Keep the count, or the built list, until its inputs change |
+| 7 | The four shared reads at 300 chapters ([#3814](https://github.com/countrymanprime/narration-studio/issues/3814), [#3863](https://github.com/countrymanprime/narration-studio/issues/3863)) | 221 to 297 ms warm, asked several times at a launch | Share one computed result between them |
+| 8 | Editing's waveform prefetch and `WorkspacePeaks` (background) | 120 s of reads after opening at 300 chapters, 30 s at 40 h | Make one chapter's peaks read independent of the book's size; prefetch a few neighbours only |
+| 9 | `WorkspaceAlignment` | 52 ms warm at 40 h, 118 at 300 chapters; slower than on 2026-11-20 | Bisect the change |
+
+Not measured in this run: Windows and WebView2, a real REAPER, a real recogniser's results or real audio, a cold operating-system file cache, the mock page bench (`page-bench.mjs`), and the retention passes.
+
+### After: the other chapters' waveforms are read only while the host is idle (#4350)
+
+2026-12-24, same container and seeded books. Every chapter is still read, nearest first, as the owner chose in #3773. A background read now starts only when the page has had no host call out for 100 ms (`whenHostIdle`).
+
+40 chapters of 20-minute recordings (`--chapters 40 --audio 20`), nothing decoded yet: Editing is opened and **Next chapter** pressed five times while the background read runs. Waits of every host call but `WorkspacePeaks`, about 490 a run, one figure for each of two runs:
+
+| Build | Summed wait, s | p90, ms | Peaks reads | Last peaks answer, s |
+| - | - | - | - | - |
+| Before: every chapter, 150 ms apart | 207, 234 | 935, 1048 | 42 | 26, 31 |
+| Only the neighbouring chapters (tried, not kept) | 173, 195 | 709, 807 | 8 | 26, 26 |
+| After: every chapter, while idle | 154, 149 | 622, 617 | 42 | 31, 30 |
+
+`page_times.py`, first visit to Editing, before → after:
+
+| | 1 h | 17 h | 40 h | 300 chapters |
+| - | - | - | - | - |
+| `WorkspacePeaks` calls | 6 → 6 | 47 → 47 | 106 → 106 | 303 → 303 |
+| Their summed wait, s | 1.0 → 0.8 | 4.1 → 2.8 | 10.1 → 7.2 | 49.6 → 45.8 |
+| Every call's summed wait, s | 12.9 → 15.2 | 35.4 → 31.0 | 63.9 → 60.2 | 55.9 → 52.2 |
+| Last answer after the press, s | 10.2 → 10.1 | 11.1 → 15.3 | 25.9 → 35.5 | 95.6 → 122.7 |
+
+So the whole book takes longer to read. In the 40-chapter load above, the narrator's other reads waited no longer. In the `page_times.py` visits, the calls other than peaks (every call less peaks) went from 11.9 to 14.4 s at 1 hour, 31.3 to 28.2 s at 17 hours, 53.8 to 53.0 s at 40 hours and 6.3 to 6.4 s at 300 chapters; these are single visits, so the 1 hour rise was not told apart from noise. On these `--size` books the page refuses most `WorkspacePeaks` answers and reads them again on a later visit ([#4364](https://github.com/countrymanprime/narration-studio/issues/4364)).
+
+With the 20-chapter book read through, a step or a jump to any chapter needs no read, as before.
+
+Limits: a decode already started is not interrupted, so a call made just after one started still shares the processor with it; a call out for more than 20 s no longer holds the background back; only the page's own calls are counted, not work the host does by itself; on a slow DAW link the background read waits longer. The other half of ranking row 8, a peaks read whose cost does not grow with the book, is still open (#3767).
+
+Not measured: Windows, a real REAPER, real speech audio.

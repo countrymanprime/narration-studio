@@ -1,6 +1,7 @@
 package apply
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -50,14 +51,38 @@ type Result struct {
 	Refused     string
 }
 
+// Preparer is a Bible that can ask ahead, in one go, for what making entries and names one at a time would ask for each (#3660).
+// progress is told how many of the names it has asked about.
+type Preparer interface {
+	Prepare(ctx context.Context, names []string, progress func(done, total int)) error
+}
+
+// Watch is how a long step is stopped and followed: each nil field is not used.
+type Watch struct {
+	// Names is told how many of the new names have been asked about (Preparer).
+	Names func(done, total int)
+	// Applied is told how many of the suggestions to add have been added or held.
+	Applied func(done, total int)
+}
+
 // Applier applies suggestions to a Bible and records what it did in a Store.
 type Applier struct {
 	store Store
 	bible Bible
+	ctx   context.Context
+	watch Watch
+}
+
+// Watched is a that stops when ctx ends: the suggestions Settle had not added yet wait with store.ReasonStopped (no later
+// Settle adds them until the store's Resume), and Settle answers ctx's error with what it did.
+func (a *Applier) Watched(ctx context.Context, watch Watch) *Applier {
+	return &Applier{store: a.store, bible: a.bible, ctx: ctx, watch: watch}
 }
 
 // New returns an Applier over a store and a Story Bible.
-func New(s Store, b Bible) *Applier { return &Applier{store: s, bible: b} }
+func New(s Store, b Bible) *Applier {
+	return &Applier{store: s, bible: b, ctx: context.Background()}
+}
 
 type run struct {
 	a       *Applier
@@ -737,11 +762,31 @@ func (r *run) settle() (Result, error) {
 			}
 		}
 		slices.SortStableFunc(undecided, func(x, y store.Suggestion) int { return order[x.Kind] - order[y.Kind] })
-		work := false
+		total := 0
 		for _, s := range undecided {
+			if toAdd(s) {
+				total++
+			}
+		}
+		if preparer, ok := a.bible.(Preparer); ok && pass == 0 {
+			if err := preparer.Prepare(a.ctx, newNames(undecided, entries), a.watch.Names); err != nil {
+				if a.ctx.Err() != nil {
+					return r.stop(undecided)
+				}
+				return r.res, err
+			}
+		}
+		work, added := false, 0
+		if total > 0 && a.watch.Applied != nil {
+			a.watch.Applied(0, total)
+		}
+		for i, s := range undecided {
+			if a.ctx.Err() != nil {
+				return r.stop(undecided[i:])
+			}
 			s = clone(s)
 			switch {
-			case s.Status == extraction.StatusAcceptedAuto && s.Applied == nil:
+			case toAdd(s):
 				problem, err := r.applyOne(&s, true)
 				if err != nil {
 					return r.res, err
@@ -754,6 +799,9 @@ func (r *run) settle() (Result, error) {
 						return r.res, err
 					}
 					work = true
+				}
+				if added++; a.watch.Applied != nil {
+					a.watch.Applied(added, total)
 				}
 			case s.Status == extraction.StatusNeedsVerification && s.Applied != nil:
 				if problem, err := r.reverseOne(&s); err != nil || problem != "" {
@@ -773,4 +821,54 @@ func (r *run) settle() (Result, error) {
 		}
 	}
 	return r.finish()
+}
+
+// toAdd is whether settle adds s to the Story Bible.
+func toAdd(s store.Suggestion) bool {
+	return s.Status == extraction.StatusAcceptedAuto && s.Applied == nil
+}
+
+// newNames are the names and other names the suggestions to add would give the Story Bible that no entry has yet.
+func newNames(undecided []store.Suggestion, entries []Entry) []string {
+	var names []string
+	seen := map[string]bool{}
+	for _, s := range undecided {
+		if !toAdd(s) {
+			continue
+		}
+		var candidates []string
+		switch s.Payload.Kind {
+		case extraction.KindEntry:
+			candidates = append([]string{s.Payload.Name}, s.Payload.Aliases...)
+		case extraction.KindAlias:
+			candidates = []string{s.Payload.Alias}
+		}
+		for _, name := range candidates {
+			if _, has := owner(entries, name); !has && fold(name) != "" && !seen[name] {
+				seen[name] = true
+				names = append(names, name)
+			}
+		}
+	}
+	return names
+}
+
+// stop holds what was still to add, so the list never says a suggestion is in the Story Bible when it is not, and answers the
+// context's error.
+func (r *run) stop(rest []store.Suggestion) (Result, error) {
+	for _, s := range rest {
+		if !toAdd(s) {
+			continue
+		}
+		s = clone(s)
+		hold(&s, store.ReasonStopped)
+		if err := r.save(s); err != nil {
+			return r.res, err
+		}
+	}
+	res, err := r.finish()
+	if err != nil {
+		return res, err
+	}
+	return res, r.a.ctx.Err()
 }

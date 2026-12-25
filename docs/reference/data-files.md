@@ -64,6 +64,8 @@ An [analysis cache](#project-files) entry is stored under a key built by `eviden
 | Parameters | A hash of the settings the result depends on |
 | Scope | Every analysis cache entry carries one: `whole-source` or a played range. The builder takes it as optional |
 
+An audio source's identity (path, size and the sampled hash) is read by `evidence.Identify`. No reader keeps one from one pass to the next on the strength of an unchanged size and modification time, except the recording check's own sweep: a caller that asks about many items in one pass (a binding call, a stage evaluation, a run) may take `evidence.OncePerPass`, which samples each file once however many items ask that memo, and the next pass samples it again. Two callers with memos of their own can each read the same file once.
+
 An entry is a miss when any part changes, so a result is read back only for the input, algorithm and parameters it was computed with. The file's modification time is not a part: a source that is only touched keeps its entries. Two entries check the time as well, on read, because the three samples cannot see an edit made in place elsewhere in a file of the same length: the workspace peaks entry (`src/studio/desktop/internal/measure/cache.go`) and the take evidence entry (`src/studio/desktop/internal/passagetakes/evidence.go`). Each stores the source's modification time in its blob and is computed again when the file's time has moved, so a source that is only touched costs those two a recompute.
 
 The take evidence entry (the figures `WorkspaceTakeEvidence` answers for one take) uses these parts:

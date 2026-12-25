@@ -393,11 +393,12 @@ func fingerprintRender(path, projectFolder string) (RenderFingerprint, error) {
 // saved project has them: each unmuted audio item's position, length, take and
 // played source content, in order.
 func itemsFingerprint(items []tracks.Item, projectFolder string) string {
+	once := evidence.OncePerPass(projectFolder, evidence.Identify)
 	identify := func(source string) (evidence.SourceIdentity, error) {
 		if source == "" {
 			return evidence.SourceIdentity{}, errors.New("item has no source file")
 		}
-		return evidence.Identify(source, projectFolder)
+		return once(source)
 	}
 	fingerprint, _ := evidence.ComputeChapterFingerprint(items, identify)
 	return string(fingerprint.TrackFingerprint)

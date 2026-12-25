@@ -22,6 +22,8 @@ type perfRead struct {
 // bridge, which is not here. WorkspacePeaks reads the seeded book's 2 s file by default; seed with audio=N for recordings (#4042).
 var perfReads = []perfRead{
 	{"PickupsList", (*Host).PickupsList},
+	// The rail's Pickups badge, read on every page change.
+	{"PickupsOpenCount", (*Host).PickupsOpenCount},
 	{"ManuscriptChapters", (*Host).ManuscriptChapters},
 	{"ProductionOverview", (*Host).ProductionOverview},
 	{"ChapterSyncState", (*Host).ChapterSyncState},
@@ -34,6 +36,8 @@ var perfReads = []perfRead{
 	{"TracksLive", (*Host).TracksLive},
 	{"TracksStamp", (*Host).TracksStamp},
 	{"VoiceTracksGet", (*Host).VoiceTracksGet},
+	// Editing asks for the takes of each passage it shows: the chapter's first words here.
+	{"WorkspaceTakes(c-0001)", func(h *Host) (string, error) { return h.WorkspaceTakes(perfChapterID(0), 0, 10) }},
 	{"GuideEntities", (*Host).GuideEntities},
 	{"GuideDialogueCues", (*Host).GuideDialogueCues},
 	{"MarksList", (*Host).MarksList},
@@ -54,6 +58,20 @@ var perfReads = []perfRead{
 	}},
 	{"ManuscriptParagraphs(c-0001)", func(h *Host) (string, error) { return h.ManuscriptParagraphs(perfChapterID(0)) }},
 	{"SystemSettingsForScope(project)", func(h *Host) (string, error) { return h.SystemSettingsForScope("project") }},
+}
+
+// perfReadsNamed are the reads of perfReads called names, in that order. A name that is not there fails the test.
+func perfReadsNamed(t *testing.T, names ...string) []perfRead {
+	t.Helper()
+	found := make([]perfRead, len(names))
+	for i, name := range names {
+		index := slices.IndexFunc(perfReads, func(read perfRead) bool { return read.name == name })
+		if index < 0 {
+			t.Fatalf("perfReads has no read called %q", name)
+		}
+		found[i] = perfReads[index]
+	}
+	return found
 }
 
 // readCost is what one call of a read binding cost the host: the files it read and decoded and the record folders it
@@ -196,8 +214,7 @@ func TestTheSlowReadsStayInsideTheirBudgetsOnA44ChapterBook(t *testing.T) {
 	dir := t.TempDir()
 	seedPerfBook(t, dir, budgetBook)
 	for _, budget := range readBudgets {
-		index := slices.IndexFunc(perfReads, func(read perfRead) bool { return read.name == budget.name })
-		read := perfReads[index]
+		read := perfReadsNamed(t, budget.name)[0]
 		host := freshPerfHost(t, dir)
 		first := costOf(t, host, read)
 		warm := costOf(t, host, read)

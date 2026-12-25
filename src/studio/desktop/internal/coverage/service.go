@@ -506,7 +506,9 @@ func (s *Service) prepareAndLaunch(request Request) (*job, error) {
 	if s.config.ChapterAudio != nil {
 		project = s.config.ChapterAudio(project)
 	}
-	planned, err := buildPlan(project, trackGUID, memoIdentify(s.config.Project, s.identities.Refresh))
+	// Refresh always reads, and what it reads is what the next lookup is answered with; once per run, so the fingerprint, the cache keys and
+	// the manifest agree on one identity.
+	planned, err := buildPlan(project, trackGUID, evidence.OncePerPass(s.config.Project, s.identities.Refresh))
 	if err != nil {
 		return nil, err
 	}

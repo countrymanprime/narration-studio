@@ -135,7 +135,7 @@ const racyWindow = 2 * time.Second
 // file's size and modification time are the ones it was read with; a file that changed either (a replaced or re-recorded file) is read again.
 // A caller that writes an identity down (a check run) uses Refresh, which always reads and replaces the entry, so what it stored and what the
 // cache answers agree.
-// Only the recording check holds one. Other readers sample the file on every read, because an unchanged size and modification time is not
+// Only the recording check holds one. Other readers sample the file on every pass (OncePerPass), because an unchanged size and modification time is not
 // accepted as proof of unchanged content outside that sweep, and an entry another reader stored would be trusted by it.
 // shortcut: a file rewritten with the same size and the same modification time, or a symlink retargeted to a file of the same size and time, is
 // not noticed by Identify (Refresh sees it), and a filesystem

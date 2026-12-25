@@ -152,6 +152,8 @@ type Service struct {
 	findings *findings.Store
 	changed  func(State)
 	now      func() time.Time
+	// identify is evidence.Identify; a test replaces it to count the reads.
+	identify func(path, projectFolder string) (evidence.SourceIdentity, error)
 
 	mu sync.Mutex
 	// +checklocks:mu
@@ -183,7 +185,7 @@ func New(config Config, changed func(State)) *Service {
 	}
 	return &Service{
 		config: config, ledger: ledger, cache: cache, mapping: mapping, findings: store,
-		changed: changed, now: func() time.Time { return time.Now().UTC() },
+		changed: changed, now: func() time.Time { return time.Now().UTC() }, identify: evidence.Identify,
 		state: State{Phase: PhaseIdle, Message: "Save the REAPER project, then check a chapter's editing."},
 	}
 }

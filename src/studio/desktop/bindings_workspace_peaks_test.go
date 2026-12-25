@@ -169,19 +169,21 @@ func TestPeaksSourcesReadAFileOnceHoweverManyItemsAsk(t *testing.T) {
 	}
 }
 
-func TestWorkspacePeaksCutsEveryItemOfOneSourceFromItsOwnRange(t *testing.T) {
+// workspacePeaksTwoItemProject is workspacePeaksProject with a second, 2 second item over the same 4 second recording, starting offset
+// seconds into it.
+func workspacePeaksTwoItemProject(t *testing.T, offset int) string {
+	t.Helper()
 	project := workspacePeaksProject(t)
-	// A second item over the same recording, playing its seconds [1, 3).
 	rpp := filepath.Join(project, "book.rpp")
 	saved, err := os.ReadFile(rpp)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second := `    <ITEM
+	second := fmt.Sprintf(`    <ITEM
       POSITION 4
       LENGTH 2
       IGUID {ITEM-2}
-      SOFFS 1
+      SOFFS %d
       PLAYRATE 1 1 0 -1 0 0.0025
       <SOURCE WAVE
         FILE "media/take.wav"
@@ -189,10 +191,40 @@ func TestWorkspacePeaksCutsEveryItemOfOneSourceFromItsOwnRange(t *testing.T) {
     >
   >
 >
-`
+`, offset)
 	if err := os.WriteFile(rpp, append(bytes.TrimSuffix(saved, []byte("  >\n>\n")), second...), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	return project
+}
+
+// One item that starts after its recording ends must not cost the chapter its waveform (#4364): it answers a reason, the others draw,
+// and nothing in the answer is null where the page's schema wants a string.
+func TestWorkspacePeaksOfAnItemPastTheEndOfItsRecordingAnswersAReason(t *testing.T) {
+	host := coverageHost(t, workspacePeaksTwoItemProject(t, 9), true, fakeTwoItemCoverageSidecar())
+	if _, err := host.CoverageStart("c-0001", nil); err != nil {
+		t.Fatal(err)
+	}
+	host.services().coverage.Wait()
+
+	payload, err := host.WorkspacePeaks("c-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := bindingAnswer[WorkspacePeaksView](t)(payload, nil)
+	if len(got.Items) != 2 || got.Items[0].Peaks == nil || got.Items[1].Peaks != nil || got.Items[1].Reason != noAudioInRange {
+		t.Fatalf("got = %+v", got)
+	}
+	if strings.Contains(payload, "null") {
+		t.Fatalf("the answer holds a null: %s", payload)
+	}
+	checkBindingContract(t, "workspace-peaks-past-end", payload)
+}
+
+func TestWorkspacePeaksCutsEveryItemOfOneSourceFromItsOwnRange(t *testing.T) {
+	// A second item over the same recording, playing its seconds [1, 3).
+	project := workspacePeaksTwoItemProject(t, 1)
 	host := coverageHost(t, project, true, fakeTwoItemCoverageSidecar())
 	if _, err := host.CoverageStart("c-0001", nil); err != nil {
 		t.Fatal(err)

@@ -2592,6 +2592,8 @@
         "Plain Text",
         "Marks Of Each Style",
         "Overlapping Marks",
+        "Three Deep",
+        "Three Deep Lit",
         "Name Mentions",
         "Speaker Chips",
         "Find Matches",
@@ -2914,7 +2916,8 @@
         "Speaker Gutter",
         "Speaker Gutter Small Text",
         "Speaker Gutter Large Text",
-        "Speaker Gutter Huge Text"
+        "Speaker Gutter Huge Text",
+        "Overlapping Names"
       ],
       "consumers": [
         "src/components/booth/ReadAlongView.tsx"
