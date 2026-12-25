@@ -19,7 +19,7 @@ const CHAPTERS = [
 
 /** The form with its draft held beside it, as the table holds it. */
 function Form({ onAdd, onDone, everyChapter }: { onAdd: Parameters<typeof useAddPickup>[0]['onAdd']; onDone: () => void; everyChapter?: boolean }) {
-  const form = useAddPickup({ chapterId: 'c1', onAdd, onDone });
+  const form = useAddPickup({ chapterId: 'c1', chapters: CHAPTERS, onAdd, onDone, onRefused: () => {} });
   return <AddPickup form={form} chapterId="c1" chapterName="Chapter 1" chapters={CHAPTERS} everyChapter={everyChapter} onClose={onDone} />;
 }
 
@@ -260,7 +260,11 @@ describe('add-pickup-typed-text-is-held (#3464)', () => {
   /** The table's part: the draft outlives the popover, and the shell reads what is held. */
   function Host({ onAdd, view }: { onAdd: (chapterId: string, time: number, line: string) => Promise<unknown>; view: string }) {
     const [open, setOpen] = useState(true);
-    const form = useAddPickup({ chapterId: view, onAdd, onDone: () => setOpen(false) });
+    const close = () => {
+      setOpen(false);
+      form.closed();
+    };
+    const form = useAddPickup({ chapterId: view, chapters: CHAPTERS, onAdd, onDone: close, onRefused: () => setOpen(true) });
     const drafts = useUnsavedDrafts();
     registry = drafts;
     const [said, setSaid] = useState('');
@@ -282,7 +286,7 @@ describe('add-pickup-typed-text-is-held (#3464)', () => {
         <button onClick={() => void drafts.save().then((result) => setSaid(result.saved ? 'saved' : 'not saved'))}>Save all</button>
         <button onClick={() => drafts.discard()}>Discard all</button>
         <output data-testid="said">{said}</output>
-        {open ? <AddPickup form={form} chapterId={view} chapterName={view} chapters={CHAPTERS} onClose={() => setOpen(false)} /> : null}
+        {open ? <AddPickup form={form} chapterId={view} chapterName={view} chapters={CHAPTERS} onClose={close} /> : null}
       </>
     );
   }
@@ -348,5 +352,40 @@ describe('add-pickup-typed-text-is-held (#3464)', () => {
     await press('Held?');
     await press('Open');
     expect(lineBox().value).toBe('A line and more');
+  });
+
+  it('a time the box rewrites while the line is being added is not new text', async () => {
+    let finish!: () => void;
+    const { user, press, said } = hosted(vi.fn(() => new Promise<void>((resolve) => (finish = resolve))));
+    await user.type(lineBox(), 'A line');
+    await user.type(screen.getByRole('textbox', { name: 'Time in the recording' }), '5:12{Enter}');
+    await user.tab();
+    finish();
+    await press('Held?');
+    expect(said()).toBe('nothing');
+  });
+
+  it('a Save from the leave question that cannot go through shows the form with the reason', async () => {
+    const { user, press } = hosted();
+    await user.type(lineBox(), 'A line');
+    await press('Close');
+    await press('Save all');
+    expect(await screen.findByText('Type the time like 00:05:12.')).toBeTruthy();
+    expect(lineBox().value).toBe('A line');
+  });
+
+  it('closed with nothing typed, it comes back without the old message or chapter', async () => {
+    const { user, press, show } = hosted();
+    await press('Add pickup');
+    await user.type(lineBox(), 'A');
+    show('c2');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Chapter' }), 'c2');
+    // Picking the chapter in view keeps the list, and the focus, where they are.
+    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Chapter' }));
+    await user.clear(lineBox());
+    await press('Close');
+    await press('Open');
+    expect(screen.queryByText('Type the line first.')).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Chapter' })).toBeNull();
   });
 });

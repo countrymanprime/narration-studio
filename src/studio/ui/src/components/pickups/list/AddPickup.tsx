@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { Button } from '../../primitives/Button';
 import { Field } from '../../primitives/Field';
@@ -18,13 +18,19 @@ type Problem = { field: 'time' | 'line'; text: string };
  */
 export function useAddPickup({
   chapterId,
+  chapters,
   onAdd,
   onDone,
+  onRefused,
 }: {
   chapterId: string;
+  /** The chapters a line can go to: a line held for one that has left the manuscript goes to the chapter in view. */
+  chapters: readonly { id: string }[];
   /** Adds the line; rejects with the host's words when it refuses. */
   onAdd: (chapterId: string, time: number, line: string) => Promise<unknown>;
   onDone: () => void;
+  /** Shows the form again: a send that did not go through can come from the leave question, with the popover closed. */
+  onRefused: () => void;
 }) {
   const overlay = useOverlay();
   const [typed, setTyped] = useState<Typed>(NOTHING);
@@ -34,9 +40,10 @@ export function useAddPickup({
   const [problem, setProblem] = useState<Problem | null>(null);
   const refuse = (field: Problem['field'], text: string) => {
     setProblem({ field, text });
+    onRefused();
     return false;
   };
-  const target = typed.chapter ?? chapterId;
+  const target = chapters.some((chapter) => chapter.id === typed.chapter) ? typed.chapter! : chapterId;
 
   const edit = (field: 'time' | 'line', value: string) => {
     setTyped((was) => {
@@ -59,11 +66,13 @@ export function useAddPickup({
       // A time is kept to the nearest second, as it is shown (owner, #3590), whether or not the box was left first.
       await onAdd(target, Math.round(at), line.trim());
       // Text typed while the line was being added is not the line that was added: it stays.
-      setTyped((now) => (now.time === time && now.line === line ? NOTHING : now));
+      // The time box rewrites 5:12 as 00:05:12 when it is left, which may be while this is out: the same time is not new text.
+      setTyped((now) => (parseClock(now.time) === at && now.line === line ? NOTHING : now));
       onDone();
       return true;
     } catch (error) {
       overlay.toast(reasonSentence(error), { tone: 'error' });
+      onRefused();
       return false;
     } finally {
       setBusy(false);
@@ -81,7 +90,13 @@ export function useAddPickup({
     },
   });
 
-  return { typed, target, problem, busy, edit, pick: (chapter: string) => setTyped((was) => ({ ...was, chapter })), submit };
+  /* A closed form with nothing typed starts afresh: no old message under an empty box, and no chapter picked for a line never typed. */
+  const closed = () => {
+    setProblem(null);
+    setTyped((was) => (was.time || was.line.trim() ? was : NOTHING));
+  };
+
+  return { typed, target, problem, busy, edit, pick: (chapter: string) => setTyped((was) => ({ ...was, chapter })), submit, closed };
 }
 
 /**
@@ -108,7 +123,10 @@ export function AddPickup({
 }) {
   const { typed, target, problem, busy, edit, pick, submit } = form;
   // A line typed for one chapter keeps it when the page steps to another, and the list says which, so it is never added somewhere else unseen.
-  const choose = chapters.length > 1 && (everyChapter || target !== chapterId);
+  // Once shown it stays until the popover closes: a list that left as the chapter in view was picked would drop the focus.
+  const listed = useRef(false);
+  listed.current ||= everyChapter || target !== chapterId;
+  const choose = chapters.length > 1 && listed.current;
 
   return (
     /* As wide as 18 rem, never wider than the window less the popover's margins (XPK-9). */
