@@ -455,6 +455,9 @@ describe('CompareRun "may have changed since comparison"', () => {
       await screen.findByText(/2 discrepancies/);
       act(() => emit({ changeCount: 41, projectChanged: true }));
       await waitFor(() => expect(screen.getByText(/may have changed/)).toBeTruthy());
+      // A later check that reads the baseline count does not clear it: that count is another project's.
+      await act(async () => emit({ changeCount: 41, projectChanged: false }));
+      expect(screen.getByText(/may have changed/)).toBeTruthy();
     });
 
     it('listens only while results are shown: when they close, an edit is not compared and no note shows', async () => {
