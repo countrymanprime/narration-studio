@@ -3,6 +3,7 @@ package voicesample
 import (
 	"context"
 	"crypto/sha256"
+	"desktop/internal/persist"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -278,6 +279,9 @@ func (s *Service) removeAllRows() (Removed, []*StoredRegion, error) {
 	_, statErr := os.Stat(storePath(s.config.Project))
 	if removed.Removed > 0 || statErr == nil {
 		if err := s.writeStore(storeFile{SchemaVersion: Version, Samples: []Stored{}}); err != nil {
+			return Removed{}, nil, err
+		}
+		if err := persist.DropPrevious(storePath(s.config.Project)); err != nil {
 			return Removed{}, nil, err
 		}
 	}

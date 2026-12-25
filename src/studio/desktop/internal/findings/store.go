@@ -534,6 +534,7 @@ func (s *Store) appendHistory(add func(*reviewHistory)) (reviewHistory, error) {
 	}
 	add(&history)
 	history.SchemaVersion = SchemaVersion
+	s.report().KeepPrevious(path)
 	if err := writeJSONFile(path, history); err != nil {
 		return reviewHistory{}, err
 	}

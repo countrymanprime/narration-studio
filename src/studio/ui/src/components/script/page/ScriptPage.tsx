@@ -90,6 +90,8 @@ import { scriptSpeakers } from './tools/speaker/scriptSpeakers';
 import { TextSettingsPopover } from './tools/text/TextSettings';
 import { readerVars } from './tools/text/readerText';
 import { useTextPrefs } from './tools/text/useTextPrefs';
+import { useParagraphIds, withLines } from '../../../studio/useParagraphIds';
+import { describeApiError } from '../../../api/errorMessage';
 
 export type ScriptPageProps = {
   notify: Notify;
@@ -197,7 +199,13 @@ function ScriptWorkspace({
   const speakers = useSpeakers();
   // The text is drawn without what a failed read would add (speaker chips, marks, names, prep), so the page says the failure and offers Retry.
   const failedReads = useFailedReads();
-  useErrorToast(failedReads.message, failedReads.retry);
+  // The chapter list carries no paragraph ids (#3811): the retail marker, "Go to line" links and a search hit's line number read them apart.
+  const lines = useParagraphIds();
+  const retryFailed = useCallback(() => {
+    failedReads.retry();
+    lines.retry();
+  }, [failedReads, lines]);
+  useErrorToast(failedReads.message || (lines.error ? describeApiError(lines.error) : ''), retryFailed);
   const commands = useScriptCommands();
   const bookmarks = useBookmarks();
   const credits = useScriptCredits();
@@ -217,7 +225,8 @@ function ScriptWorkspace({
   const [pendingJump] = useScriptView((state) => state.pendingJump);
   const [pendingPid] = useScriptView((state) => state.pendingPid);
 
-  const ownChapters = useMemo(() => withoutCredits(allChapters), [allChapters]);
+  // Only the line link decides from these, so it takes no ids older than the manuscript.
+  const ownChapters = useMemo(() => withLines(withoutCredits(allChapters), lines.upToDate), [allChapters, lines.upToDate]);
   const order = useMemo(() => chapters.map((chapter) => chapter.id), [chapters]);
   const paragraphs = useLoadedParagraphs(order);
   const inView = spyAt ?? chapters[0]!.id;
@@ -239,11 +248,11 @@ function ScriptWorkspace({
     (spot: { chapterId: string; paragraphId: string }): string => {
       const chapter = chapterById.get(spot.chapterId);
       // A chapter not read yet (a whole-book search finds text there) still lists its paragraph ids.
-      const ids = paragraphs.paragraphsOf(spot.chapterId) ?? chapter?.paragraphIds ?? [];
+      const ids = paragraphs.paragraphsOf(spot.chapterId) ?? lines.ids?.[spot.chapterId] ?? [];
       const n = ids.findIndex((row) => row.id === spot.paragraphId);
       return [chapter ? chapterName(chapter, 'short') : '', n >= 0 ? `¶ ${n + 1}` : ''].filter(Boolean).join(' · ');
     },
-    [chapterById, paragraphs],
+    [chapterById, paragraphs, lines.ids],
   );
   const lineText = useCallback<LineText>((b) => paragraphs.paragraphsOf(b.chapterId)?.find((row) => row.id === b.paragraphId)?.text, [paragraphs]);
   const named = useMemo(() => chapters.map((chapter) => ({ id: chapter.id, name: headingName(chapter) })), [chapters]);
@@ -352,7 +361,7 @@ function ScriptWorkspace({
     }
     return map;
   }, [list]);
-  const sample = useMemo(() => retailSampleRange([...chapters], credits.retailSample), [chapters, credits.retailSample]);
+  const sample = useMemo(() => retailSampleRange(withLines(chapters, lines.ids), credits.retailSample), [chapters, lines.ids, credits.retailSample]);
   const gutter = useMemo<GutterState>(
     () => ({
       bookmarksIn: (paragraphId) => byParagraph.get(paragraphId) ?? NO_BOOKMARKS,

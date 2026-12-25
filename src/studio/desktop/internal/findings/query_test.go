@@ -1,6 +1,7 @@
 package findings
 
 import (
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -190,7 +191,7 @@ func TestSummaryCountsTheLatestRunByStatusAndListsFacets(t *testing.T) {
 		Total: 3, Unreviewed: 2, Accepted: 1, NotInLatestRun: 1,
 		Analyzers:  []string{"story-bible", "transcript_compare"},
 		Categories: []Category{CategoryEntity, CategoryTranscriptDiscrepancy},
-		Chapters:   []ChapterFacet{{ID: "c-0001", Title: "Chapter One"}},
+		Chapters:   []ChapterFacet{{ID: "c-0001", Title: "Chapter One", Total: 2}},
 	}
 	if summary.Total != want.Total || summary.Unreviewed != want.Unreviewed || summary.Accepted != want.Accepted ||
 		summary.Dismissed != 0 || summary.Deferred != 0 || summary.NotInLatestRun != want.NotInLatestRun {
@@ -299,8 +300,48 @@ func TestSummarizeListsChaptersInIDOrderWithTheirTitles(t *testing.T) {
 	later.Manuscript.ChapterTitle = "Two"
 	earlier.Manuscript.ChapterTitle = "One"
 	got := summarize([][]Finding{{later, earlier}}).Chapters
-	want := []ChapterFacet{{ID: "c-0001", Title: "One"}, {ID: "c-0002", Title: "Two"}}
+	want := []ChapterFacet{{ID: "c-0001", Title: "One", Total: 1}, {ID: "c-0002", Title: "Two", Total: 1}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("chapters = %+v, want %+v", got, want)
+	}
+}
+
+// Production counted each chapter's findings from the whole list; the summary's counts must be the same numbers (#3812): the latest run only,
+// cleared meaning dismissed, a finding with no chapter in none, and a chapter only an older run names at 0.
+func TestTheSummaryCountsEachChapterAsTheWholeListDid(t *testing.T) {
+	finding := func(chapter string, status Status, stale bool) Finding {
+		f := Finding{Analyzer: "a", Category: Categories()[0], Review: ReviewState{Status: status}, NotInLatestRun: stale}
+		if chapter != "" {
+			f.Manuscript = &Manuscript{ChapterID: chapter}
+		}
+		return f
+	}
+	groups := [][]Finding{{
+		finding("c1", StatusUnreviewed, false), finding("c1", StatusDismissed, false), finding("c1", StatusAccepted, false),
+		finding("c1", StatusDismissed, true), finding("c2", StatusDeferred, false), finding("", StatusDismissed, false),
+	}, {finding("c3", StatusUnreviewed, true), finding("c2", StatusDismissed, false)}}
+
+	want := map[string][2]int{}
+	for _, group := range groups {
+		for _, f := range group {
+			if !matches(f, Query{}) || chapterOf(f) == "" {
+				continue
+			}
+			counts := want[chapterOf(f)]
+			counts[0]++
+			if f.Review.Status == StatusDismissed {
+				counts[1]++
+			}
+			want[chapterOf(f)] = counts
+		}
+	}
+	got := map[string][2]int{}
+	for _, chapter := range summarize(groups).Chapters {
+		if chapter.Total > 0 {
+			got[chapter.ID] = [2]int{chapter.Total, chapter.Cleared}
+		}
+	}
+	if !maps.Equal(got, want) || len(got) != 2 {
+		t.Fatalf("counts = %v, want %v", got, want)
 	}
 }

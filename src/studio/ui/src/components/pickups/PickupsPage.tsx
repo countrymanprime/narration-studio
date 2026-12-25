@@ -135,6 +135,9 @@ export function PickupsPage({
     void load();
   }, [hasManuscript, load]);
 
+  /* An Undo of a change to the list (a take's toast, the keys, History) happens with this page on screen (#3545). */
+  useEffect(() => (hasManuscript ? journal.subscribe(() => void load()) : undefined), [hasManuscript, journal, load]);
+
   /* The DAW's markers decide what is recorded, so the list is read again when the window is used again, and every few seconds while it could not be read. */
   const troubled = read.kind === 'failed' || (read.kind === 'ready' && Boolean(read.trouble));
   useEffect(() => {
@@ -343,55 +346,59 @@ export function PickupsPage({
 
   return (
     <CommandScope kind="page">
-      {/* Side by side, the side column is Proof's 380 px (XPK-18) and both cards run down to the window's end, so they share a bottom edge
-          in every state (XPK-6, R4TB-7). Stacked, each card keeps its own height, and the session card keeps its 30 rem rather than
-          stretching its rows across the window (XPK-4). */}
+      {/* The session comes first in the page: below 1180 px it is one band above the list, so Open in Booth is on screen whatever the list holds
+          (#4362). From 1180 px it docks at the right in 19 rem (Master & QC's narrow side width), and its card stays in view as the list scrolls,
+          sharing the list's bottom edge while the list is short (XPK-6, R4TB-7). */}
       <div className={`${PAGE_COLUMN_CLASS} flex min-h-full flex-col`}>
-        <div className="grid flex-1 content-start gap-4 min-[1180px]:grid-cols-[minmax(0,1fr)_380px] min-[1180px]:grid-rows-[minmax(0,1fr)] max-[1180px]:[&>:last-child]:max-w-[30rem]">
-          <PickupsTable
-            pickups={list.pickups}
-            returnTo={returnTo}
-            reveal={reveal}
-            read={read}
-            checking={checking}
-            onReload={() => {
-              setChecking(true);
-              void load().finally(() => alive.current && setChecking(false));
-            }}
-            chapters={chapters}
-            scope={scope}
-            currentChapterId={current || firstWithText?.id || chapters[0]?.id || ''}
-            chaptersToCheck={list.leftOut.map((chapter) => chapter.chapterId)}
-            onScope={choose}
-            onStep={step}
-            onAdd={add}
-            onSetIncluded={(id, included) => changing(pickupsApi.pickupsSetIncluded(id, included))}
-            onSetDone={(id, done) => changing(pickupsApi.pickupsSetDone(id, done))}
-            onRemove={remove}
-            original={{ ...original, play: (pickup) => void original.play(pickup) }}
-            onOpenInBooth={openInBooth}
-            onOpenInScript={goToScript}
-            onGoToProof={(findingId) => goTo(findingId ? `/proof?finding=${encodeURIComponent(findingId)}` : '/proof')}
-            onFine={fine}
-            where={(pickup) => <PickupWhere pickup={pickup} manuscript={manuscriptApi} />}
-            dawDialog={
-              <>
-                <DawConnectionChip stillWorks={(name) => `You can read and edit the list. Markers and checks wait until ${name} is running.`} />
-                <SavedProjectChip />
-              </>
-            }
-          />
-          <SessionPanel
-            pickups={inView}
-            chapters={chapters}
-            unreadable={read.kind === 'failed'}
-            loading={read.kind === 'loading'}
-            seconds={seconds}
-            dawName={dawName}
-            markers={markers}
-            onOpenInBooth={openInBooth}
-            onMarkersAdded={markersAdded}
-          />
+        <div className="grid flex-1 content-start gap-4 min-[1180px]:grid-cols-[minmax(0,1fr)_19rem] min-[1180px]:grid-rows-[minmax(0,1fr)]">
+          <div className="min-w-0 min-[1180px]:col-start-2 min-[1180px]:row-start-1">
+            <SessionPanel
+              pickups={inView}
+              chapters={chapters}
+              unreadable={read.kind === 'failed'}
+              loading={read.kind === 'loading'}
+              seconds={seconds}
+              dawName={dawName}
+              markers={markers}
+              onOpenInBooth={openInBooth}
+              onMarkersAdded={markersAdded}
+            />
+          </div>
+          <div className="min-w-0 min-[1180px]:col-start-1 min-[1180px]:row-start-1 min-[1180px]:grid">
+            <PickupsTable
+              pickups={list.pickups}
+              returnTo={returnTo}
+              reveal={reveal}
+              read={read}
+              checking={checking}
+              onReload={() => {
+                setChecking(true);
+                void load().finally(() => alive.current && setChecking(false));
+              }}
+              chapters={chapters}
+              scope={scope}
+              currentChapterId={current || firstWithText?.id || chapters[0]?.id || ''}
+              chaptersToCheck={list.leftOut.map((chapter) => chapter.chapterId)}
+              onScope={choose}
+              onStep={step}
+              onAdd={add}
+              onSetIncluded={(id, included) => changing(pickupsApi.pickupsSetIncluded(id, included))}
+              onSetDone={(id, done) => changing(pickupsApi.pickupsSetDone(id, done))}
+              onRemove={remove}
+              original={{ ...original, play: (pickup) => void original.play(pickup) }}
+              onOpenInBooth={openInBooth}
+              onOpenInScript={goToScript}
+              onGoToProof={(findingId) => goTo(findingId ? `/proof?finding=${encodeURIComponent(findingId)}` : '/proof')}
+              onFine={fine}
+              where={(pickup) => <PickupWhere pickup={pickup} manuscript={manuscriptApi} />}
+              dawDialog={
+                <>
+                  <DawConnectionChip stillWorks={(name) => `You can read and edit the list. Markers and checks wait until ${name} is running.`} />
+                  <SavedProjectChip />
+                </>
+              }
+            />
+          </div>
         </div>
       </div>
     </CommandScope>

@@ -2,9 +2,10 @@ import { TitleSubtitle } from '../primitives/TitleSubtitle';
 import { Fragment, memo, useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { NOTE_COLOUR } from '../../kinds/narratorMark';
 import { kindMarkStyle } from '../../kinds/markStyle';
-import type { KindId } from '../../kinds/kindMap';
+import { kindDef, type KindId } from '../../kinds/kindMap';
 import type { EntityColour } from '../../kinds/entityColour';
 import { Highlight } from '../primitives/Highlight';
+import { planTints, type TintRank } from '../primitives/tintStack';
 import { KindMark } from '../primitives/KindMark';
 import { SpeakerTag } from '../primitives/SpeakerTag';
 import { TooltipTarget } from '../primitives/Tooltip';
@@ -26,6 +27,12 @@ function markKind(target: ReaderMarkTarget): { kind: KindId; colour?: EntityColo
   if (target.kind === 'flag') return { kind: FLAG_KIND_ID[target.flag.kind] };
   return { kind: 'entity', colour: target.kind === 'note' ? NOTE_COLOUR : target.colour };
 }
+
+/** The fill a mark draws, for `planTints`: a flag with only a line draws none, a Story Bible name yields to a note or a flag. */
+const tintRank = (target: ReaderMarkTarget): TintRank | null => {
+  if (!kindDef(markKind(target).kind).mark?.fill) return null;
+  return target.kind === 'entity' ? 'name' : 'mark';
+};
 
 // Whether the word at `index` sits ahead of or behind the highlight ("Start here" moves the tracker forward without
 // restarting; "Go back to here" is the one-word-back case `nextCursor`/the seek's `jump: 'restart'` exist for). `local`
@@ -57,7 +64,8 @@ type RowWordsProps = {
 // one button that opens the rail, so the words under it are never also seek buttons (no nested controls, and a
 // mark click can never move the tracker). `withGap` keeps the gap after the word inside its span, as before marks existed;
 // the last word of a marked segment leaves its gap to `renderMarkedSegment`.
-function renderWord(row: RowWordsProps, index: number, seekable: boolean, withGap: boolean, dim = true): ReactNode {
+// `stacked`: under two or more marks a skipped word is not muted, since the muted colour fails on their tints.
+function renderWord(row: RowWordsProps, index: number, seekable: boolean, withGap: boolean, dim = true, stacked = false): ReactNode {
   const { words, gaps, start, local, skipped, onSeek } = row;
   const word = words[index];
   const position = start === null ? null : start + index;
@@ -76,7 +84,7 @@ function renderWord(row: RowWordsProps, index: number, seekable: boolean, withGa
       key={index}
       data-word={position ?? undefined}
       data-skipped={missed || undefined}
-      style={missed ? kindMarkStyle('missing') : { color: spoken && dim ? 'var(--text-muted)' : undefined }}
+      style={missed ? kindMarkStyle('missing', undefined, { plainText: stacked }) : { color: spoken && dim ? 'var(--text-muted)' : undefined }}
     >
       {seekable && onSeek && position !== null && !isCurrent ? (
         <button
@@ -111,12 +119,21 @@ function renderMarkedSegment(
   const firstEnding = next === undefined ? 0 : layers.findIndex((mark) => !next.marks.includes(mark));
   const carried = firstEnding === -1 ? layers.length : firstEnding;
   const innermost = layers.length - 1;
+  const { paints, plainText, shared } = planTints(layers.map((mark) => tintRank(mark.value)));
   const wrap = (child: ReactNode, mark: ReaderMark, layer: number): ReactNode => {
     const control = Boolean(onOpenMark) && layer === innermost;
     const hint = mark.value.kind === 'flag' ? flagHint(mark.value.flag) : undefined;
     const { kind, colour } = markKind(mark.value);
     const highlight = (
-      <KindMark key={mark.id} kind={kind} colour={colour} description={hint} onActivate={control ? () => onOpenMark?.(mark) : undefined}>
+      <KindMark
+        key={mark.id}
+        kind={kind}
+        colour={colour}
+        description={hint}
+        onActivate={control ? () => onOpenMark?.(mark) : undefined}
+        tint={paints[layer]}
+        plainText={plainText || (colour?.hue === 'faint' && shared)}
+      >
         {child}
       </KindMark>
     );
@@ -131,7 +148,7 @@ function renderMarkedSegment(
   // Under two or more marks the tints stack, and the muted colour of a read word falls below 4.5:1 on them: there it keeps
   // the marks' own text colour (a single mark's tint passes, so it still dims).
   const dim = layers.length < 2 && !row.dense;
-  const words = Array.from({ length: to - from }, (_, offset) => renderWord(row, from + offset, false, from + offset < to - 1, dim));
+  const words = Array.from({ length: to - from }, (_, offset) => renderWord(row, from + offset, false, from + offset < to - 1, dim, layers.length > 1));
   const gap = separator(gaps[to - 1]);
   const ending = layers.slice(carried).reduceRight<ReactNode>((child, mark, offset) => wrap(child, mark, carried + offset), words);
   const whole =

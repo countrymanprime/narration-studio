@@ -290,4 +290,33 @@ describe('the last-read chapter and a running session in the one order (#4087)',
       vi.useRealTimers();
     }
   });
+
+  it('a session read that never answers holds the Booth for the DAW cap (3.5 s) and no longer, then opens a chapter', async () => {
+    vi.useFakeTimers();
+    try {
+      renderPage({ api: { dawPlace: noChapter, teleprompterState: () => new Promise<never>(() => {}) } });
+      await act(async () => void (await vi.advanceTimersByTimeAsync(3400)));
+      expect(document.body.textContent).not.toContain('The Garden was quiet');
+      await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
+      expect(document.body.textContent).toContain('The Garden was quiet');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaving the Booth clears the caps of reads that never answer, and the DAW is not asked afterwards', async () => {
+    vi.useFakeTimers();
+    try {
+      const dawPlace = vi.fn(noChapter);
+      const never = () => new Promise<never>(() => {});
+      const page = renderPage({ api: { dawPlace, readerState: never, teleprompterState: never } });
+      await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+      page.unmount();
+      expect(vi.getTimerCount()).toBe(0);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(4000)));
+      expect(dawPlace).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

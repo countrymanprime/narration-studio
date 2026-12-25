@@ -2005,6 +2005,13 @@ export function ManuscriptNotes(chapter: string): $CancellablePromise<string> {
     return $Call.ByID(26775399, chapter);
 }
 
+/**
+ * ManuscriptParagraphIDs is each chapter's paragraph ids, for the pages that name a line without loading the text (#3811).
+ */
+export function ManuscriptParagraphIDs(): $CancellablePromise<string> {
+    return $Call.ByID(3255516170);
+}
+
 export function ManuscriptParagraphs(chapter: string): $CancellablePromise<string> {
     return $Call.ByID(3533633545, chapter);
 }
@@ -2288,7 +2295,8 @@ export function PickupsListMarkers(): $CancellablePromise<string> {
 
 /**
  * PickupsOpenCount answers how many pickups of the list are still open, for a reader that shows the number only (the
- * navigation's badge): the list is built as PickupsList builds it, but not sent, and nothing is written to the DAW.
+ * navigation's badge): the list's four sources are merged as PickupsList merges them, without what only a drawn list
+ * needs, and nothing is written to the DAW.
  */
 export function PickupsOpenCount(): $CancellablePromise<string> {
     return $Call.ByID(319923862);

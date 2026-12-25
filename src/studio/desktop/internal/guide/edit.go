@@ -34,7 +34,7 @@ var errNoFile = fmt.Errorf("%w", errNoGuide)
 //
 // Edits are serialized by editMu. A sidecar command that rewrites the file at the same time (a build) is not; the host sees what it
 // wrote on the next edit (heldDocument), and an edit made while it runs can still be overwritten by it, as before this edit moved here.
-func (s *Service) editInHost(id string, values map[string]string) error {
+func (s *Service) editInHost(id string, values map[string]string, look lookups) error {
 	s.editMu.Lock()
 	defer s.editMu.Unlock()
 	document, err := s.documentForEdit()
@@ -57,14 +57,14 @@ func (s *Service) editInHost(id string, values map[string]string) error {
 	// The manuscript is read when the aliases are edited, before any field is applied, as the sidecar reads it.
 	var search occurrenceSearch
 	if _, editsAliases := values["aliases"]; editsAliases {
-		if search, err = s.openSearch(); err != nil {
+		if search, err = look.search(); err != nil {
 			return err
 		}
 	}
 	changed, _ := deepCopy(entity).(map[string]any)
 	for _, field := range fields {
 		if field == "aliases" {
-			err = s.applyAliases(changed, values[field], search)
+			err = s.applyAliases(changed, values[field], search, look.pronounce)
 		} else {
 			err = applyEdit(changed, field, values[field], categories)
 		}
@@ -373,6 +373,7 @@ func writeDocument(path string, document map[string]any) ([]byte, error) {
 	if err := os.WriteFile(temporary, buffer.Bytes(), 0o644); err != nil { //nolint:gosec // G306: the mode the sidecar writes the file with; it is the narrator's own data
 		return nil, err
 	}
+	(*persist.Reporter)(nil).KeepPrevious(path)
 	if err := persist.Rename(temporary, path); err != nil {
 		_ = os.Remove(temporary)
 		return nil, err

@@ -7,6 +7,7 @@ import { useChapters } from '../../studio/useChapters';
 import { ApiProvider } from '../../api/ApiContext';
 import type { Finding } from '../../api/contracts/findings';
 import type { ScriptPrep } from '../../api/contracts/scriptPrep';
+import { createFindingsMock } from '../../api/findingsMock';
 import { createMockApi } from '../../api/mockApi';
 import type { ManuscriptChapter, MeasureFileResult, MeasureJob, NarrationApi } from '../../types';
 import { usePipelineSources } from './usePipelineSources';
@@ -27,6 +28,8 @@ const file = (name: string, status: 'met' | 'not_met' | 'not_measurable' | 'not_
     rules: [{ ruleId: 'r', status }],
   }) as unknown as MeasureFileResult;
 
+const summaryOf = (findings: Finding[]) => createFindingsMock(findings).findingsSummary();
+
 function sources(over: {
   findings?: Finding[];
   files?: MeasureFileResult[];
@@ -36,8 +39,8 @@ function sources(over: {
 }) {
   const api = {
     ...createMockApi(),
-    findingsList: () =>
-      over.failFindings ? Promise.reject(new Error('down')) : Promise.resolve({ findings: over.findings ?? [], total: over.findings?.length ?? 0 }),
+    // The mock's own summary of these findings, so the counts below are the ones the whole list used to give (#3812).
+    findingsSummary: () => (over.failFindings ? Promise.reject(new Error('down')) : summaryOf(over.findings ?? [])),
     measureState: () => Promise.resolve({ phase: 'success', files: over.files ?? [] } as unknown as MeasureJob),
     manuscriptChapters: () => Promise.resolve(chaptersOf(over.chapters ?? [])),
     scriptPrepList: () => (over.prep === 'down' ? Promise.reject(new Error('down')) : Promise.resolve({ chapters: over.prep ?? [], words: [] })),
@@ -108,7 +111,7 @@ describe('usePipelineSources', () => {
     let down = false;
     const api = {
       ...createMockApi(),
-      findingsList: () => Promise.resolve({ findings: [], total: 0 }),
+      findingsSummary: () => summaryOf([]),
       measureState: () => Promise.resolve({ phase: 'success', files: [] } as unknown as MeasureJob),
       manuscriptChapters: () => Promise.resolve(chaptersOf([])),
       scriptPrepList: () =>
@@ -141,7 +144,7 @@ describe('usePipelineSources under the store (#3658)', () => {
   function storeHook(chapters: () => Promise<ManuscriptChapter[]>, files: MeasureFileResult[]) {
     const api = {
       ...createMockApi(),
-      findingsList: () => Promise.resolve({ findings: [], total: 0 }),
+      findingsSummary: () => summaryOf([]),
       measureState: () => Promise.resolve({ phase: 'success', files } as unknown as MeasureJob),
       manuscriptChapters: vi.fn(async () => chaptersOf(await chapters())),
       scriptPrepList: () => Promise.resolve({ chapters: [], words: [] }),
@@ -190,7 +193,7 @@ describe('usePipelineSources under the store (#3658)', () => {
     const lists = { a: [chapter('a1', 0, 'Alpha')], b: [chapter('b1', 0, 'Alpha')] };
     const api = {
       ...createMockApi(),
-      findingsList: () => Promise.resolve({ findings: [], total: 0 }),
+      findingsSummary: () => summaryOf([]),
       measureState: () => Promise.resolve({ phase: 'success', files: files[project as 'a' | 'b'] } as unknown as MeasureJob),
       manuscriptChapters: async () => chaptersOf(lists[project as 'a' | 'b']),
       scriptPrepList: () => Promise.resolve({ chapters: [], words: [] }),
@@ -223,9 +226,9 @@ describe('usePipelineSources under the store (#3658)', () => {
     const gate = new Promise<void>((resolve) => (release = resolve));
     const api = {
       ...createMockApi(),
-      findingsList: async () => {
+      findingsSummary: async () => {
         if (project === 'b') await gate;
-        return { findings: [finding('c-0001', 'dismissed')], total: 1 };
+        return summaryOf([finding('c-0001', 'dismissed')]);
       },
       measureState: () => Promise.resolve({ phase: 'success', files: [] } as unknown as MeasureJob),
       manuscriptChapters: async () => chaptersOf([chapter('c-0001', 0, 'Alpha')]),
@@ -258,7 +261,7 @@ describe('usePipelineSources under the store (#3658)', () => {
     const gate = new Promise<void>((resolve) => (release = resolve));
     const api = {
       ...createMockApi(),
-      findingsList: () => Promise.resolve({ findings: [], total: 0 }),
+      findingsSummary: () => summaryOf([]),
       measureState: () => Promise.resolve({ phase: 'success', files: [file(key === 'a' ? 'Alpha.wav' : 'Beta.wav', 'met')] } as unknown as MeasureJob),
       manuscriptChapters: async () => {
         if (key === 'b') await gate;
@@ -287,9 +290,9 @@ describe('usePipelineSources under the store (#3658)', () => {
     const calls: string[] = [];
     const api = {
       ...createMockApi(),
-      findingsList: async () => {
+      findingsSummary: async () => {
         calls.push(project);
-        return { findings: [finding(`${project}1`, 'dismissed')], total: 1 };
+        return summaryOf([finding(`${project}1`, 'dismissed')]);
       },
       measureState: () => Promise.resolve({ phase: 'success', files: [file(measured[project], 'met')] } as unknown as MeasureJob),
       manuscriptChapters: async () => {
@@ -320,7 +323,7 @@ describe('usePipelineSources under the store (#3658)', () => {
     let key = 'a';
     const api = {
       ...createMockApi(),
-      findingsList: () => Promise.resolve({ findings: [], total: 0 }),
+      findingsSummary: () => summaryOf([]),
       measureState: async () => {
         const mine = key;
         await new Promise((resolve) => setTimeout(resolve, mine === 'b' ? 80 : 5));
@@ -349,7 +352,7 @@ describe('usePipelineSources under the store (#3658)', () => {
     let fail = false;
     const api = {
       ...createMockApi(),
-      findingsList: () => Promise.resolve({ findings: [], total: 0 }),
+      findingsSummary: () => summaryOf([]),
       measureState: () => Promise.resolve({ phase: 'success', files: [file('Alpha.wav', 'met')] } as unknown as MeasureJob),
       manuscriptChapters: async () => {
         if (fail) throw new Error('offline');
@@ -383,9 +386,9 @@ describe('usePipelineSources under the store (#3658)', () => {
     const counts = { findings: 0, prep: 0, measure: 0, chapters: 0 };
     const api = {
       ...createMockApi(),
-      findingsList: async () => {
+      findingsSummary: async () => {
         counts.findings += 1;
-        return { findings: [], total: 0 };
+        return summaryOf([]);
       },
       measureState: async () => {
         counts.measure += 1;

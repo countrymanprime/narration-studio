@@ -33,7 +33,7 @@ function choiceSentence(choice: DawChoice | undefined, name: string): string | n
 /**
  * Where the dialog hands focus back when its opener (often the toast's Show details) is gone. Into a layer still open under it first (the Audio engine panel the narrator
  * pressed Show details over: qa-breaker B3 on #4186, focus went behind the panel's scrim and Escape no longer closed it), its first control; else the header's engine chip;
- * the Booth has no app header, so there it is Record, the control the dialog is about.
+ * the Booth has no app header, so there it is the page: the narrator never went to Record (#4339).
  */
 function dawDialogReturn(): HTMLElement | null {
   const active = document.activeElement;
@@ -43,7 +43,7 @@ function dawDialogReturn(): HTMLElement | null {
   const layer = under.at(-1);
   const inside = layer?.querySelector<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])');
   if (inside) return inside;
-  return document.querySelector<HTMLElement>('[data-engine-chip] button') ?? document.getElementById('brec');
+  return document.querySelector<HTMLElement>('[data-engine-chip] button');
 }
 
 export type ReaperOffDialogProps = {

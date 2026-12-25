@@ -1,3 +1,4 @@
+import { dawUndoRefusal } from '../../../../studio/journal/createJournal';
 import { DAW_RESULT_MAX_UNDO_STEPS, type DawResult } from '../../../../api/contracts/daw';
 import type { EditCut, EditCutsApi } from '../../../../api/contracts/editCuts';
 import type { DawClient } from '../../../../ports/daw';
@@ -109,6 +110,8 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
   const { chapterId, summary, options, mute, locator, span } = ask;
   const mode = mute ? 'gap' : options.mode;
   const label = cutLabel(summary.audible.length, summary.start, mute);
+  // The DAW has put the audio back: a retry that only has records left to forget does not ask it again (#4417).
+  let dawUndone = false;
   return {
     label,
     touches: [`editing/${chapterId}/cuts`],
@@ -189,9 +192,11 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
     async undo({ ids, undoSteps }) {
       // A cut the DAW made is taken back there first, and only if its history still ends with these cuts (the journal asked, and the DAW checks again);
       // the app's records are forgotten once the DAW has put the audio back, so the words never read as restored over audio that is still cut.
-      if (plan.kind !== 'recorder') {
-        const res = await deps.daw.undoLast(CUT_KIND, undoSteps).catch(failed);
-        if (!res.ok) return refusal('daw_refused', res.refused ?? res.message);
+      if (plan.kind !== 'recorder' && !dawUndone) {
+        // A call that fails here may still have run in the DAW, so it is not sent again (#4417).
+        const res = await deps.daw.undoLast(CUT_KIND, undoSteps).catch((e: unknown) => ({ ...failed(e), code: 'unconfirmed' as const }));
+        if (!res.ok) return dawUndoRefusal(res);
+        dawUndone = true;
       }
       for (const id of [...ids].reverse()) {
         try {

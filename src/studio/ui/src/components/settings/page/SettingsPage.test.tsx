@@ -756,7 +756,7 @@ describe('Settings: Reset to defaults reaches every row Changed counts (issue 26
   it('resets the rows whose value the host holds too: the zoom and the shortcut list, and the schedule basis', async () => {
     const api = createMockApi();
     await api.windowSetZoom(1.25);
-    await api.saveSettings('Keymap', 'global', { overrides: JSON.stringify({ version: 1, bindings: [{ command: 'app.undo', keys: ['Ctrl+Y'] }] }) });
+    await api.saveSettings('Keymap', 'global', { overrides: JSON.stringify({ version: 1, bindings: { 'reading.toggle': ['KeyJ'] } }) });
     await api.setProductionRateBasis('own');
     await renderPage({ api });
     pick('Appearance & keys');

@@ -224,3 +224,79 @@ describe('useReadChapters when the host is on a project the window has not heard
     expect(read).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('useChapters when the store gives up on its read (#4219, #4189)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('says the app did not answer for a read that never answers, and takes the list a later one brings', async () => {
+    vi.useFakeTimers();
+    const api = createMockApi();
+    const real = api.manuscriptChapters.bind(api);
+    api.manuscriptChapters = vi.fn(() => new Promise<never>(() => {}));
+    const { result } = renderHook(() => ({ list: useChapters(), store: useStoreHandle() }), { wrapper: withProvider(api) });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)));
+    expect(result.current.list.error?.message).toBe('The app did not answer.');
+    api.manuscriptChapters = real;
+    await act(async () => void result.current.store.load('chapters'));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+    expect(result.current.list.chapters).toBeDefined();
+    expect(result.current.list.error).toBeUndefined();
+  });
+
+  it('asks again for the project the store is reset for, with the old refusal gone', async () => {
+    vi.useFakeTimers();
+    const api = createMockApi();
+    const real = api.manuscriptChapters.bind(api);
+    api.manuscriptChapters = vi.fn(() => new Promise<never>(() => {}));
+    const { result } = renderHook(() => ({ list: useChapters(), store: useStoreHandle() }), { wrapper: withProvider(api) });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)));
+    expect(result.current.list.error).toBeDefined();
+    api.manuscriptChapters = real;
+    act(() => result.current.store.reset());
+    expect(result.current.list.error).toBeUndefined();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+    expect(result.current.list.chapters).toBeDefined();
+  });
+
+  it('still says so when the store is reset while the read is out', async () => {
+    vi.useFakeTimers();
+    const api = createMockApi();
+    api.manuscriptChapters = vi.fn(() => new Promise<never>(() => {}));
+    const { result } = renderHook(() => ({ list: useChapters(), store: useStoreHandle() }), { wrapper: withProvider(api) });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(3_000)));
+    act(() => result.current.store.reset());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(result.current.list.error?.message).toBe('The app did not answer.');
+  });
+
+  it('says so when the store resolves its read with nothing held', async () => {
+    const { result, rerender } = renderHook(({ on }) => ({ list: useChapters(on), store: useStoreHandle() }), {
+      wrapper: withProvider(createMockApi()),
+      initialProps: { on: false },
+    });
+    vi.spyOn(result.current.store, 'ensure').mockResolvedValue();
+    rerender({ on: true });
+    await waitFor(() => expect(result.current.list.error?.message).toBe('The chapter list could not be read just now. Try again.'));
+  });
+
+  it('says nothing when its read is superseded by a read after a write that is still out', async () => {
+    const api = createMockApi();
+    const real = api.manuscriptChapters.bind(api);
+    const answers: Array<() => void> = [];
+    api.manuscriptChapters = vi.fn(async () => {
+      await new Promise<void>((resolve) => answers.push(resolve));
+      return real();
+    });
+    const { result } = renderHook(() => ({ list: useChapters(), store: useStoreHandle() }), { wrapper: withProvider(api) });
+    await waitFor(() => expect(answers).toHaveLength(1));
+    act(() => void result.current.store.load('chapters', { afterWrite: true }));
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => {
+      answers[0]!();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(result.current.list.error).toBeUndefined();
+    await act(async () => answers[1]!());
+    await waitFor(() => expect(result.current.list.chapters).toBeDefined());
+  });
+});

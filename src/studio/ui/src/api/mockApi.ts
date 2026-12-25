@@ -1,3 +1,4 @@
+import type { ChapterWithOptionalLines, ManuscriptChapter, ParagraphIds } from './contracts/manuscript';
 // Browser/mock API. It deliberately uses the same literal fixture data
 // everywhere so visual review never silently exercises placeholder
 // content instead of the screen we are trying to match.
@@ -6,7 +7,7 @@
 // this file only puts them together, with the per-feature mocks beside it (teleprompterMock.ts, coverageMock.ts, ...).
 import type { GuideDialogueCue } from './contracts/storyBible';
 import type { Finding, ManuscriptParagraph, MeasureFileResult, NarrationApi } from '../types';
-import { WIRE_FINDINGS, WIRE_TELEPROMPTER_DEVICES, WIRE_TRACKS_PROJECT } from './mockFixtures';
+import { WIRE_FINDINGS, WIRE_TELEPROMPTER_DEVICES, WIRE_TRACKS_PROJECT, wireClone } from './mockFixtures';
 import { mockChapterTrackMatch } from './chapterTrackMatchMock';
 import { createTeleprompterMock } from './teleprompterMock';
 import { createCoverageMock } from './coverageMock';
@@ -130,6 +131,13 @@ export type { MockUpdateSeed } from './mockHost/update';
 function mockEngineFromLocation(): 'daw' | 'builtin' {
   if (typeof window === 'undefined') return 'daw';
   return new URLSearchParams(window.location.search).get('mockEngine') === 'builtin' ? 'builtin' : 'daw';
+}
+
+/** A chapter as the host lists it: without its lines, which `manuscriptParagraphIds` answers (#3811). */
+function listedChapter<C extends ChapterWithOptionalLines>(chapter: C): ManuscriptChapter {
+  const listed = { ...chapter };
+  delete listed.paragraphIds;
+  return listed;
 }
 
 export function createMockApi(
@@ -319,6 +327,7 @@ export function createMockApi(
     project: WIRE_TRACKS_PROJECT,
     mappings: () => s.chapterTrackMappings,
     reaper: initial.reaper,
+    recording: dawControl.recording,
   };
   const workspace = createWorkspaceMock(workspaceDeps);
   // `?mockChapterRead=fails`: the read of one chapter's check state (Editing's chapter, Proof's chapter view) fails.
@@ -421,6 +430,7 @@ export function createMockApi(
   const { saveFinding, saveFileFindings, acceptedFindings, ...findings } = createFindingsMock(initial.findings ?? WIRE_FINDINGS, {
     rerunAfterFirstList: initial.findingsRerun,
     reaper: initial.reaper,
+    recording: dawControl.recording,
     // Only the default seed demonstrates the overlay; a caller supplying its own findings (most tests) opts out, as
     // it already does for WIRE_FINDINGS itself.
     ...(initial.findings ? {} : { lazySeed: workspaceOverlayFinding }),
@@ -497,21 +507,29 @@ export function createMockApi(
     ...manuscript.bindings,
     manuscriptChapters: async () => {
       const list = await listWithCredits();
-      return { project: list.project, chapters: list.chapters.map((chapter) => seededChapter(initial.production, chapter)) };
+      return { project: list.project, chapters: list.chapters.map((chapter) => listedChapter(seededChapter(initial.production, chapter))) };
+    },
+    // From the paragraphs, as the host reads them: a seeded book's chapters carry no ids of their own.
+    manuscriptParagraphIds: async () => {
+      const listed = new Set((await chaptersWithCredits()).map((chapter) => chapter.id));
+      const byChapter: ParagraphIds = {};
+      for (const { id, index, chapterId } of s.paragraphs) if (listed.has(chapterId)) (byChapter[chapterId] ??= []).push({ id, index });
+      return wireClone(byChapter);
     },
     // The host's ManuscriptSetChapterKind sends chaptersync:state after a successful change (bindings.go, via linksChanged), so the mock does too.
     manuscriptSetChapterKind: async (chapterId, kind) => {
       const result = await manuscript.bindings.manuscriptSetChapterKind(chapterId, kind);
       chapterTracks.publishLinksChanged();
-      return result;
+      return { ...result, chapter: listedChapter(result.chapter) };
     },
     // A credits entry's status lives on the project manifest, not in the manuscript's notes (host: Service.SetChapterStatus).
     manuscriptSetChapterStatus: async (chapter, status) => {
-      if (chapter !== 'credits-opening' && chapter !== 'credits-closing') return manuscript.bindings.manuscriptSetChapterStatus(chapter, status);
+      if (chapter !== 'credits-opening' && chapter !== 'credits-closing')
+        return listedChapter(await manuscript.bindings.manuscriptSetChapterStatus(chapter, status));
       await credits.bindings.setCreditsStatus(chapter === 'credits-opening' ? 'opening' : 'closing', status);
       const found = (await chaptersWithCredits()).find((item) => item.id === chapter);
       if (!found) throw new Error(`Unknown chapter: ${chapter}`);
-      return found;
+      return listedChapter(found);
     },
     ...settings.bindings,
     ...storyBible.bindings,

@@ -35,7 +35,7 @@ switching recorders is a choice in [Settings > Recording & DAW](settings.md). Wh
 is one answer on Production, the Booth and the Companion: the DAW's own sentence when it cannot.
 
 If the production overview or the book's chapter list cannot be read when the page opens, Production keeps its title and
-says "This page could not be loaded" with the reason and a **Retry** button, which reads both again. The chapter list is
+says "This page could not be loaded" with the reason (a chapter list nobody answers for is given up on after about 15 seconds) and a **Retry** button, which reads both again. The chapter list is
 the same one the Booth, Editing and the other pages use, so a rename or a re-split shows here too.
 
 ## Common tasks

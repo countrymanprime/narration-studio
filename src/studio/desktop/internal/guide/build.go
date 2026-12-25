@@ -73,8 +73,13 @@ func (s *Service) build(ctx context.Context, run *buildRun, model string, refres
 		return "", nil, err
 	}
 	sum := sha256.Sum256(raw)
-	run.say("Loaded " + thousands(len(paragraphs)) + " paragraphs")
+	run.say("Loaded " + Thousands(len(paragraphs)) + " paragraphs")
 	run.stage("EXTRACT", 30, "Finding people, places, and organizations...")
+	if run.unattended == nil {
+		if err := s.restoreDamaged(); err != nil {
+			return "", nil, err
+		}
+	}
 	seenRaw, seen, err := readPrevious(guidePath)
 	if err != nil {
 		return "", nil, err
@@ -100,6 +105,11 @@ func (s *Service) build(ctx context.Context, run *buildRun, model string, refres
 		raw, _ := os.ReadFile(guidePath)
 		value, _ := pyLoadBible(raw, errBuildShape)
 		if err := unattendedRefusal(raw, value); err != nil {
+			return "", nil, err
+		}
+	}
+	if run.unattended == nil {
+		if err := s.restoreDamaged(); err != nil {
 			return "", nil, err
 		}
 	}
@@ -196,6 +206,24 @@ func (s *Service) extract(ctx context.Context, run *buildRun, manuscriptPath, mo
 	return sorted, nil
 }
 
+// restoreDamaged puts the previous copy in place of a Story Bible file that is not JSON (persist.ReadJSON), before build reads it:
+// load_json reads such a file as no file, and the build would write over the damaged one and then over the copy. Anything else is
+// left to the build, which refuses or reads it as the sidecar did.
+func (s *Service) restoreDamaged() error {
+	raw, err := os.ReadFile(s.guidePath())
+	if err != nil || json.Valid(raw) {
+		return nil //nolint:nilerr // a file that cannot be read is the build's own case
+	}
+	if _, err := pyLoads(universalNewlines(string(raw))); err == nil {
+		return nil // the sidecar's JSON, NaN and all
+	}
+	if _, err := os.Stat(s.guidePath() + persist.PreviousSuffix); err != nil {
+		return nil //nolint:nilerr // no copy: the build behaves as it did
+	}
+	_, err = s.document()
+	return err
+}
+
 // readPrevious is load_json(args.out) where build read it, before the extraction: the bytes and the value, nil for a file that is
 // missing, unreadable or not JSON. A file load_json crashed on fails the build there, as it did.
 func readPrevious(path string) ([]byte, any, error) {
@@ -262,8 +290,8 @@ func isoformat(at time.Time) string {
 	return text + "+00:00"
 }
 
-// thousands is Python's f"{n:,}".
-func thousands(n int) string {
+// Thousands is Python's f"{n:,}".
+func Thousands(n int) string {
 	text := strconv.Itoa(n)
 	for at := len(text) - 3; at > 0 && text[at-1] != '-'; at -= 3 {
 		text = text[:at] + "," + text[at:]

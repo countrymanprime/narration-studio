@@ -7,17 +7,18 @@ import { MemoryRouter } from 'react-router-dom';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import { WIRE_CHAPTERS } from '../../api/mockFixtures';
-import type { ManuscriptChapter, NarrationApi } from '../../types';
+import type { NarrationApi } from '../../types';
 import { ProofingStagePanel } from './ProofingStagePanel';
+import type { ChapterWithLines } from '../../api/contracts/manuscript';
 
 afterEach(cleanup);
 
 // The fixture's two chapters already in Proofing status (mockFixtures.ts: index 8 and 9).
-const [c9, c10] = WIRE_CHAPTERS.filter((chapter) => chapter.status === 'proofing');
+const [c9, c10] = WIRE_CHAPTERS.filter((chapter) => chapter.status === 'proofing').map((chapter) => ({ ...chapter, paragraphIds: chapter.paragraphIds }));
 
 function renderPanel(
   api: NarrationApi,
-  chapter: ManuscriptChapter | undefined,
+  chapter: ChapterWithLines | undefined,
   { notify = vi.fn(), goToManuscript = vi.fn(), onStatusChanged = vi.fn(), onOpenFinding = vi.fn() } = {},
 ) {
   render(

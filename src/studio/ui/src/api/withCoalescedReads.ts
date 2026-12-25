@@ -1,4 +1,5 @@
 import type { NarrationApi } from '../types';
+import { trackHostCall } from './hostIdle';
 
 /**
  * The host reads that may share one answer while it is on its way: each is a question about the project, the DAW or the settings that changes nothing a repeat would not (`pickupsList` flushes waiting marker states to the DAW and the list file, which is idempotent and done by the first call), so two
@@ -14,6 +15,7 @@ export const COALESCED_READS: ReadonlySet<string> = new Set([
   'dawChoice',
   'findingsSummary',
   'manuscriptChapters',
+  'manuscriptParagraphIds',
   'measureState',
   'pickupsList',
   'productionOverview',
@@ -147,7 +149,7 @@ export function withCoalescedReads(api: NarrationApi): NarrationApi {
         return subscribing;
       }
       const read = COALESCED_READS.has(property);
-      const wrapper = (...args: unknown[]) => {
+      const answer = (...args: unknown[]): unknown => {
         if (!read) {
           // A write moves the epoch when it starts and again when it answers: a read that began while it ran may have been answered before it
           // committed, so one asked after it answered must not join that read.
@@ -241,7 +243,9 @@ export function withCoalescedReads(api: NarrationApi): NarrationApi {
               held.revalidating = false; // the next reader asks again
             };
             try {
-              Promise.resolve(fresh()).then(undefined, retry);
+              const reread = fresh();
+              trackHostCall(reread);
+              Promise.resolve(reread).then(undefined, retry);
             } catch {
               retry();
             }
@@ -249,6 +253,11 @@ export function withCoalescedReads(api: NarrationApi): NarrationApi {
           return Promise.resolve(copyOf(held.answer));
         }
         return fresh();
+      };
+      const wrapper = (...args: unknown[]) => {
+        const outcome = answer(...args);
+        trackHostCall(outcome);
+        return outcome;
       };
       wrappers.set(property, wrapper);
       return wrapper;

@@ -128,6 +128,7 @@ func TestCoalescedBindingsJoinAnIdenticalReadInFlight(t *testing.T) {
 		"ManuscriptChapters": host.ManuscriptChapters,
 		"ChapterSyncState":   host.ChapterSyncState,
 		"PickupsList":        host.PickupsList,
+		"PickupsOpenCount":   host.PickupsOpenCount,
 		"ProductionOverview": host.ProductionOverview,
 	}
 	for name, binding := range bindings {

@@ -12,6 +12,7 @@ import type {
   FindingReviewStatus,
   FindingsApi,
   FindingsQuery,
+  FindingChapterFacet,
   FindingsSummary,
   FindingSeverity,
   FindingSortKey,
@@ -89,10 +90,16 @@ function matches(finding: Finding, query: FindingsQuery): boolean {
 function summarize(all: Finding[]): FindingsSummary {
   const latest = all.filter((finding) => finding.not_in_latest_run !== true);
   const count = (status: Finding['review']['status']) => latest.filter((finding) => finding.review.status === status).length;
-  const titles = new Map<string, string | undefined>();
+  const chapters = new Map<string, FindingChapterFacet>();
   for (const finding of all) {
     const id = chapterOf(finding);
-    if (id && (finding.manuscript?.chapter_title || !titles.has(id))) titles.set(id, finding.manuscript?.chapter_title);
+    if (!id) continue;
+    const facet = chapters.get(id) ?? { id, total: 0, cleared: 0 };
+    chapters.set(id, facet);
+    if (finding.manuscript?.chapter_title) facet.title = finding.manuscript.chapter_title;
+    if (finding.not_in_latest_run === true) continue;
+    facet.total += 1;
+    if (finding.review.status === 'dismissed') facet.cleared += 1;
   }
   return {
     total: latest.length,
@@ -105,7 +112,7 @@ function summarize(all: Finding[]): FindingsSummary {
     notInLatestRun: all.length - latest.length,
     analyzers: [...new Set(all.map((finding) => finding.analyzer))].sort(compareText),
     categories: [...new Set(all.map((finding) => finding.category))].sort(compareText),
-    chapters: [...titles.entries()].sort(([a], [b]) => compareText(a, b)).map(([id, title]) => (title ? { id, title } : { id })),
+    chapters: [...chapters.values()].sort((a, b) => compareText(a.id, b.id)),
   };
 }
 
@@ -165,6 +172,8 @@ type FindingsMockOptions = {
   rerunAfterFirstList?: boolean;
   /** What the mock's REAPER does; `connected` when not given. */
   reaper?: MockReaper;
+  /** Whether the mock DAW is recording (dawMock.ts's `recording`): the bridge then refuses to move, loop or mark. */
+  recording?: () => boolean;
   /**
    * Findings computed from state that can change after this mock is built (mockApi.ts's
    * workspaceOverlayFinding: chapter-1's track link, made only once the narrator confirms one in the audio engine panel,
@@ -179,7 +188,7 @@ const refused = (reason: FindingNavigationRefusal, message: string): FindingNavi
 const markerRefused = (reason: FindingMarkerRefusal, message: string): FindingMarker => ({ outcome: 'refused', reason, message });
 
 /** The REAPER side of the review bindings, refusing in the host's order: the finding first, then the connection, then REAPER. */
-function createReaperMock(mode: MockReaper, find: (id: string) => Finding) {
+function createReaperMock(mode: MockReaper, find: (id: string) => Finding, recording: () => boolean = () => false) {
   let loopingId: string | undefined;
   const marked = new Set<string>();
   const status = (): ReaperStatus => {
@@ -193,7 +202,7 @@ function createReaperMock(mode: MockReaper, find: (id: string) => Finding) {
     const now = status();
     if (now.connection !== 'connected') return refused(now.connection, now.message ?? '');
     if (mode === 'stale') return refused('stale', REAPER_MESSAGES.stale);
-    if (mode === 'recording') return refused('recording', REAPER_MESSAGES.recording);
+    if (mode === 'recording' || recording()) return refused('recording', REAPER_MESSAGES.recording);
     if (mode === 'outdated') return refused('script_outdated', REAPER_MESSAGES.outdated);
     return undefined;
   };
@@ -218,7 +227,7 @@ function createReaperMock(mode: MockReaper, find: (id: string) => Finding) {
       const now = status();
       if (now.connection !== 'connected') return markerRefused(now.connection, now.message ?? '');
       if (mode === 'stale') return markerRefused('stale', REAPER_MESSAGES.markerStale);
-      if (mode === 'recording') return markerRefused('recording', REAPER_MESSAGES.markerRecording);
+      if (mode === 'recording' || recording()) return markerRefused('recording', REAPER_MESSAGES.markerRecording);
       if (mode === 'outdated') return markerRefused('script_outdated', REAPER_MESSAGES.outdated);
       const outcome = marked.has(id) ? 'existing' : 'added';
       marked.add(id);
@@ -354,7 +363,7 @@ export function createFindingsMock(
       foldLazySeed();
       return wireClone(store.filter((finding) => finding.review.status === 'accepted' && !finding.not_in_latest_run));
     },
-    ...createReaperMock(options.reaper ?? 'connected', find),
+    ...createReaperMock(options.reaper ?? 'connected', find, options.recording),
     // One finding saved in a scope of its own: it replaces the finding with its id, keeping a decision made on the same
     // evidence version.
     saveFinding: (fresh) => {

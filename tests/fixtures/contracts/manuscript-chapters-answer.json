@@ -5,7 +5,6 @@
       "id": "credits-opening",
       "index": -2,
       "isCredits": true,
-      "paragraphIds": [],
       "recordedUnavailable": "unlinked",
       "status": "not_started",
       "title": "Opening credits",
@@ -15,12 +14,6 @@
       "contentKind": "narration",
       "id": "c-0001",
       "index": 1,
-      "paragraphIds": [
-        {
-          "id": "p-000001",
-          "index": 0
-        }
-      ],
       "recordedUnavailable": "unlinked",
       "status": "not_started",
       "title": "Chapter One",
@@ -31,7 +24,6 @@
       "id": "credits-closing",
       "index": -2,
       "isCredits": true,
-      "paragraphIds": [],
       "recordedUnavailable": "unlinked",
       "status": "not_started",
       "title": "Closing credits",

@@ -4,7 +4,6 @@ import type { Voice } from '../../engine/voices';
 import { Button } from '../../primitives/Button';
 import { Icon } from '../../primitives/Icon';
 import type { ListboxOption } from '../../primitives/Listbox';
-import { useBoothPickKeys } from '../frame/BoothPickKeys';
 import { Popover } from '../../primitives/Popover';
 import { SearchList } from '../../primitives/SearchList';
 import { IconButton } from '../../primitives/IconButton';
@@ -96,6 +95,7 @@ function NoVoices({
   onCreateTracks,
   open,
   onOpenChange,
+  openedByKey,
 }: {
   linkKind: BoothVoices['linkKind'];
   /** The names of the chapter's characters with no track. */
@@ -104,6 +104,7 @@ function NoVoices({
   onCreateTracks?: () => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  openedByKey?: () => boolean;
 }) {
   // The one sentence the voice keys say too (`destinationFor`), so the popup and a key never disagree about why.
   const why = destinationFor('folders').noVoiceKeys(linkKind);
@@ -132,6 +133,7 @@ function NoVoices({
       onOpenChange={onOpenChange}
       // Focus is the prompt, not its button: Num . then Enter must not make tracks nobody asked for.
       focusPopup
+      focusPageOnClose={openedByKey}
       trigger={
         <Button id={VOICE_CONTROL_ID} variant="secondary" pending={creating} title={why}>
           <TriggerFace>
@@ -188,6 +190,7 @@ export function VoiceControl({
   linkKind = 'none',
   onCreateTracks,
   creating = false,
+  openedByKey,
 }: {
   voices: readonly Voice[];
   current?: Voice;
@@ -216,8 +219,9 @@ export function VoiceControl({
   onCreateTracks?: () => void;
   /** The tracks are being made. */
   creating?: boolean;
+  /** The list was opened by its key while focus was elsewhere. */
+  openedByKey?: () => boolean;
 }) {
-  const pickKeys = useBoothPickKeys();
   const [query, setQuery] = useState('');
   // Set by a voice pick, read as the list closes (`focusPageOnClose`): a character pick opens a dialog, which takes focus itself.
   const picked = useRef(false);
@@ -309,7 +313,15 @@ export function VoiceControl({
   }, [voices, needle, current, arm.state, characters, grouped, onAddLane, without, withoutNames, onCreateTracks]);
   if (!current)
     return folders ? (
-      <NoVoices linkKind={linkKind} missing={withoutNames} creating={creating} onCreateTracks={onCreateTracks} open={open} onOpenChange={onOpenChange} />
+      <NoVoices
+        linkKind={linkKind}
+        missing={withoutNames}
+        creating={creating}
+        onCreateTracks={onCreateTracks}
+        open={open}
+        onOpenChange={onOpenChange}
+        openedByKey={openedByKey}
+      />
     ) : null;
 
   const several = arm.state === 'several';
@@ -367,7 +379,8 @@ export function VoiceControl({
       focusPageOnClose={() => {
         const was = picked.current;
         picked.current = false;
-        return was;
+        // A list a key opened from elsewhere hands the page its focus, not a button the narrator never went to (#4339).
+        return was || (openedByKey?.() ?? false);
       }}
       open={open}
       onOpenChange={changeOpen}
@@ -416,7 +429,6 @@ export function VoiceControl({
           options={options}
           selectedId={current.guid}
           onPick={pick}
-          pickKeys={pickKeys}
           empty="No voice matches."
         />
       </div>

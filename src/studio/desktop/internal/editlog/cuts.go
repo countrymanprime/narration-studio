@@ -194,7 +194,7 @@ func (s *Service) CutRecord(chapterID string, request CutRequest) (CutsChange, e
 		At: s.now().UTC(),
 	}
 	file.Cuts = append(file.Cuts, cut)
-	if err := writeVersioned(CutsFile(s.config.Project), cutsWhat, file); err != nil {
+	if err := writeVersioned(s.config.Reporter, CutsFile(s.config.Project), cutsWhat, file); err != nil {
 		return CutsChange{}, err
 	}
 	return CutsChange{Cuts: Cuts{ChapterID: chapterID, Cuts: resolveCuts(file.Cuts, chapterID, book)}, Changed: []string{cut.ID}}, nil
@@ -252,7 +252,7 @@ func (s *Service) CutRemove(chapterID, id string) (CutsChange, error) {
 	}
 	if len(changed) > 0 {
 		file.Cuts = kept
-		if err := writeVersioned(CutsFile(s.config.Project), cutsWhat, file); err != nil {
+		if err := writeVersioned(s.config.Reporter, CutsFile(s.config.Project), cutsWhat, file); err != nil {
 			return CutsChange{}, err
 		}
 	}
