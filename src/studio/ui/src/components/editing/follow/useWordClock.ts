@@ -134,7 +134,8 @@ export function useWordClock(
     // Shown again, or first shown: the DAW may have been edited meanwhile, so the table is asked for whatever the last count was.
     read();
     const stop = sync.subscribeDawProjectEdited((edit) => {
-      if (edit.changeCount !== run.held) read();
+      // Another project can be at the very count the table was made at (#3583).
+      if (edit.projectChanged || edit.changeCount !== run.held) read();
     });
     return () => {
       run.active = false;

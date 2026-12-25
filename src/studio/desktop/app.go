@@ -81,7 +81,7 @@ import (
 // Keep this in lockstep with src/studio/ui/src/hostApi.ts.  The frontend rejects
 // an older host before bootstrapping so a partial update cannot run against a
 // binding contract it does not understand.
-const hostAPIVersion = 175
+const hostAPIVersion = 176
 
 // Host is the Wails binding boundary. The frontend invokes only this bound
 // object; it never receives a loopback port or an HTTP capability.
@@ -130,6 +130,9 @@ type Host struct {
 	// dawEditCount is the change count the last daw_project_edited carried (bindings_daw_projectedited.go), and dawEditSeen whether one was sent.
 	// +checklocks:mu
 	dawEditCount int
+	// dawEditProject is the project the DAW had open at that count.
+	// +checklocks:mu
+	dawEditProject string
 	// +checklocks:mu
 	dawEditSeen bool
 	// dawTracksRevision is the track-list revision the last daw_tracks_changed carried (bindings_daw_trackschanged.go), and dawTracksSeen whether one was sent.
