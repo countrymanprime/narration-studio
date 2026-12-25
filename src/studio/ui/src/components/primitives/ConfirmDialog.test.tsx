@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConfirmDialog } from './ConfirmDialog';
+import { Popover } from './Popover';
 
 afterEach(cleanup);
 
@@ -388,6 +389,24 @@ describe('ConfirmDialog opened by a double click', () => {
   };
   const button = (name: string) => screen.getByRole('button', { name });
 
+  it('leaves a popover inside the dialog alone, though it is portaled out of it', async () => {
+    const onPress = vi.fn();
+    render(
+      <ConfirmDialog title="Link a track" body="Which one?" confirmLabel="Link" confirm={vi.fn()} cancel={vi.fn()}>
+        <Popover label="Folders" trigger={<button type="button">Folders</button>}>
+          <button type="button" onClick={onPress}>
+            Open folder
+          </button>
+        </Popover>
+      </ConfirmDialog>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Folders' }), { detail: 1 });
+    const inner = await screen.findByRole('button', { name: 'Open folder' });
+    fireEvent.click(inner, { detail: 1 });
+    fireEvent.click(inner, { detail: 2 });
+    expect(onPress).toHaveBeenCalledTimes(2);
+  });
+
   it.each([false, true])('presses nothing with the second or third click of the count that raised it (opener removed: %s)', async (removeOpener) => {
     await raise(removeOpener);
     fireEvent.click(button('Discard & continue'), { detail: 2 });
@@ -405,5 +424,51 @@ describe('ConfirmDialog opened by a double click', () => {
     fireEvent.click(button('Save & continue'), { detail: 1 });
     fireEvent.click(button('Save & continue'), { detail: 2 });
     expect(confirm).toHaveBeenCalledTimes(2);
+  });
+});
+
+// The keyboard's half (#4027): the key that raised the question, held or pressed twice, answers nothing.
+describe('ConfirmDialog raised by a key', () => {
+  const Page = () => {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          Raise
+        </button>
+        {open && <ConfirmDialog title="Remove it?" body="It goes." confirmLabel="Remove" confirm={vi.fn()} cancel={() => setOpen(false)} focusCancel />}
+      </>
+    );
+  };
+  const raise = async (key: string) => {
+    render(<Page />);
+    const opener = screen.getByRole('button', { name: 'Raise' });
+    opener.focus();
+    fireEvent.keyDown(opener, { key });
+    fireEvent.click(opener, { detail: 0 });
+    await screen.findByRole('alertdialog');
+    return screen.getByRole('button', { name: 'Cancel' });
+  };
+  // A native button presses on the key's default, so "presses nothing" is "the default is prevented".
+  const presses = (target: Element, key: string, repeat = false) => fireEvent.keyDown(target, { key, repeat, cancelable: true });
+
+  it.each(['Enter', ' '])('takes neither a held %j nor its second press', async (key) => {
+    const cancel = await raise(key);
+    expect(presses(cancel, key, true)).toBe(false);
+    expect(presses(cancel, key)).toBe(false);
+    expect(presses(cancel, key, true)).toBe(false);
+  });
+
+  it('takes the key after another one, and a repeat of a press begun in the dialog', async () => {
+    const cancel = await raise('Enter');
+    presses(cancel, 'Tab');
+    expect(presses(cancel, 'Enter')).toBe(true);
+    expect(presses(cancel, 'Enter', true)).toBe(true);
+  });
+
+  it('takes a press of the same key a moment later', async () => {
+    const cancel = await raise('Enter');
+    await new Promise((done) => setTimeout(done, 600));
+    expect(presses(cancel, 'Enter')).toBe(true);
   });
 });

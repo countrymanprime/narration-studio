@@ -227,3 +227,21 @@ describe('RadioGroup and a chord', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 });
+
+// The modifier may come up before Space does.
+describe('RadioGroup and a chord let go early', () => {
+  it('keeps the choice when Ctrl is up before Space', () => {
+    const onChange = vi.fn();
+    render(<RadioGroup label="What is it?" value="reference" onChange={onChange} options={OPTIONS} />);
+    const other = screen.getAllByRole('radio')[1]!;
+    other.focus();
+    onChange.mockClear();
+    fireEvent.keyDown(other, { key: ' ', ctrlKey: true });
+    fireEvent.keyUp(other, { key: ' ' });
+    expect(onChange).not.toHaveBeenCalled();
+    // The next plain Space is a press.
+    fireEvent.keyDown(other, { key: ' ' });
+    fireEvent.keyUp(other, { key: ' ' });
+    expect(onChange).toHaveBeenCalled();
+  });
+});

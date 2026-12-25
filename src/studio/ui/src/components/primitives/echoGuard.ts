@@ -14,6 +14,8 @@ let previous: Click | undefined;
 // - a click or a key: `handling`, its own `timeStamp`. A busy page handles the second click of a double click seconds late, and a guard that counts from when the
 //   handler runs would see it long after its window (#3633).
 let handling: { stamp: number; seen: number; type: string; detail: number; sequence?: Click } | undefined;
+// The last Enter or Space pressed, until a pointer's click: the key a dialog mounting now was raised with.
+let lastKey: { key: string; at: number; target: EventTarget | null } | undefined;
 // The click that began the clicks now being counted as one (`detail` 1), and when the last of them was made: a triple click's third click has the second, on whatever the first opened, for its
 // "click before", and the first is the control that left.
 let sequence: Click | undefined;
@@ -21,6 +23,9 @@ if (typeof window !== 'undefined') {
   const note = (event: Event) => {
     const detail = event instanceof MouseEvent ? event.detail : 0;
     handling = { stamp: event.timeStamp, seen: performance.now(), type: event.type, detail, ...(sequence ? { sequence } : {}) };
+    if (event instanceof KeyboardEvent && (event.key === 'Enter' || event.key === ' '))
+      lastKey = { key: event.key, at: Date.now() - pressAgeMs(), target: event.target };
+    if (detail >= 1) lastKey = undefined;
     if (event.type !== 'click') return;
     previous = current;
     // When the click was made, not when a busy page got to it (`pressAgeMs` for the click being handled).
@@ -39,6 +44,11 @@ export function pressAgeMs(): number {
   const queued = handling.seen - handling.stamp;
   if (since > 50 || queued < 0 || queued > LONGEST_WAIT_MS) return 0;
   return queued + since;
+}
+
+/** Enter or Space when `control` was just pressed with it, else undefined. */
+export function keyJustPressed(control: EventTarget | null): string | undefined {
+  return lastKey && lastKey.target === control && Date.now() - lastKey.at < DOUBLE_CLICK_MAX_MS ? lastKey.key : undefined;
 }
 
 /** The slowest double click the system can be set to count (Windows allows 900 ms): the click count already says it is one, this only stops an old click from counting. */
@@ -94,4 +104,5 @@ export function forgetEchoClicks() {
   current = undefined;
   previous = undefined;
   sequence = undefined;
+  lastKey = undefined;
 }

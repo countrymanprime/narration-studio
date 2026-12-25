@@ -72,6 +72,7 @@ export function Button({
   type = 'button',
   pending = false,
   disabledReason,
+  disabled,
   replacesPressed,
   onClick,
   children,
@@ -91,6 +92,8 @@ export function Button({
       // Inside its tooltip's wrapper the button grows to the wrapper, so a button the layout stretches (a grid cell, a column) still fills its cell.
       className={`${buttonClasses(variant, size)} ${disabledReason === undefined ? '' : 'grow'} ${className}`}
       {...rest}
+      // Never natively disabled while pending: that lets the pointer through, and takes focus with it (#3925). `aria-disabled` and the click above hold it.
+      disabled={disabled && !pending}
     >
       {pending && <PendingSpinner />}
       {children}

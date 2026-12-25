@@ -886,3 +886,16 @@ describe('ColourField and a chord', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 });
+
+describe('ColourField and a chord let go early', () => {
+  it('keeps the colour when Ctrl is up before Space', () => {
+    const onChange = vi.fn();
+    render(<Palette start={null} onChange={onChange} />);
+    const swatch = screen.getAllByRole('radio')[1]!;
+    swatch.focus();
+    onChange.mockClear();
+    fireEvent.keyDown(swatch, { key: ' ', ctrlKey: true });
+    fireEvent.keyUp(swatch, { key: ' ' });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});

@@ -194,7 +194,7 @@ describe('every Base UI tab and radio leaves a Ctrl, Alt or Meta press to the pa
       const tags = tagsOf(withoutComments(source.text), part, family);
       expect(tags.length, source.path).toBeGreaterThan(0);
       for (const tag of tags)
-        for (const handler of handlers) expect(tag, source.path).toMatch(new RegExp(`${handler}=\\{(ignoreChordPress\\}|[^]*?ignoreChordPress\\(event\\))`));
+        for (const handler of handlers) expect(tag, source.path).toMatch(new RegExp(`${handler}=\\{(ignoreChordPress\\}|[^}]*ignoreChordPress\\(event\\))`));
     }
   });
 });

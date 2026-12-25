@@ -76,6 +76,7 @@ export function IconButton({
   type = 'button',
   pending = false,
   replacesPressed,
+  disabled,
   disabledReason,
   onGatedPress,
   hint,
@@ -113,6 +114,8 @@ export function IconButton({
         onKeyDown?.(event);
       }}
       {...rest}
+      // Never natively disabled while pending: that lets the pointer through (#3925).
+      disabled={disabled && !pending}
     >
       {pending ? (
         <PendingSpinner />

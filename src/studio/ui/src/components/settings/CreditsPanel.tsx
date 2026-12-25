@@ -17,6 +17,7 @@ import { Select } from '../primitives/Select';
 import { Highlight } from '../primitives/Highlight';
 import { type Notify, retryAction } from '../primitives/Toast';
 import { plural, pluralWord, formatCount } from '../../plural';
+import { useQuietWindow } from '../../quietWindow';
 
 const KIND_LABEL: Record<string, string> = { opening: 'Opening', closing: 'Closing', chapter_announcement: 'Chapter announcement' };
 
@@ -372,8 +373,11 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
     setDraftBody('');
     setTemplateDirty(true);
   };
+  // A Duplicate or a Delete moves the editor onto another template under the same two buttons, so the second click of a double click would act on that one too.
+  const moved = useQuietWindow();
   const duplicateTemplate = async () => {
-    if (!selected) return;
+    if (!selected || moved.quiet()) return;
+    moved.start();
     setBusy(true);
     setSwitching(true);
     try {
@@ -391,7 +395,8 @@ export function CreditsPanel({ notify }: { notify: Notify }) {
     }
   };
   const deleteTemplate = async () => {
-    if (!selected) return;
+    if (!selected || moved.quiet()) return;
+    moved.start();
     setBusy(true);
     setSwitching(true);
     try {
