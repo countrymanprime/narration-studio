@@ -33,8 +33,11 @@ export type Command<R> = {
    * says no (#4069).
    */
   run(stillOpen?: StillOpen): Promise<Result<R>>;
-  /** The inverse host command, given what `run` returned. It may answer a value the caller needs, such as a replacement id. */
-  undo?(result: R): Promise<Result<unknown>>;
+  /**
+   * The inverse host command, given what `run` returned. It may answer a value the caller needs, such as a replacement id. It asks `stillOpen`
+   * as `run` does.
+   */
+  undo?(result: R, stillOpen?: StillOpen): Promise<Result<unknown>>;
   /** Why a command with no `undo` has none (rule 7); a default sentence is used when it is left out. */
   notUndoableReason?: string;
 };
@@ -106,7 +109,7 @@ type Entry = {
   /** What the DAW's undo history holds for it, when the command said. */
   dawAction: DawAction | undefined;
   /** Runs the inverse with the value `run` returned; absent when the command has none. */
-  inverse: (() => Promise<Result<unknown>>) | null;
+  inverse: ((stillOpen: StillOpen) => Promise<Result<unknown>>) | null;
   notUndoableReason: string;
   /** Its undo went to the DAW and was not confirmed. */
   unconfirmed?: boolean;
@@ -121,6 +124,10 @@ const stays: StillOpen = () => true;
 
 /** What a command answers when `stillOpen` said no; the journal words it. */
 export const PROJECT_CHANGED: Result<never> = refusal('project-changed', 'Another project opened before this change finished.');
+
+/** What the narrator is told when a DAW edit outlived its project; said by `act`, and by a command run outside it. */
+export const projectChangedInDaw = (name: string): string =>
+  `Another project opened before ${name} finished your edit, so the app did not save the edit. If ${name} made it, go back to the earlier project in ${name} and use Edit > Undo there.`;
 
 /** How an inverse passes on the DAW's refusal of `undoLast`. */
 export const dawUndoRefusal = (answer: { refused?: string; message: string; code?: string }): Result<never> =>
@@ -220,9 +227,7 @@ export function createJournal(options: JournalOptions): Journal {
     if (same !== true && !(await same)) {
       return refusal(
         'project-changed',
-        command.daw
-          ? `Another project opened before ${dawName()} finished, so the app did not finish recording the change. If ${dawName()} made it, use Edit > Undo in that project.`
-          : 'Another project opened before this change finished, so it cannot be undone here.',
+        command.daw ? projectChangedInDaw(dawName()) : 'Another project opened before your change finished. The change was made, but it cannot be undone here.',
       );
     }
     if (!result.ok) return result;
@@ -234,7 +239,7 @@ export function createJournal(options: JournalOptions): Journal {
       daw: command.daw === true,
       touches: [...command.touches],
       dawAction: command.dawAction?.(result.value),
-      inverse: undo ? () => undo.call(command, result.value) : null,
+      inverse: undo ? (still) => undo.call(command, result.value, still) : null,
       notUndoableReason: undo ? '' : notUndoableSentence(command),
     };
     entries = [...entries, entry].slice(-JOURNAL_LIMIT);
@@ -261,11 +266,18 @@ export function createJournal(options: JournalOptions): Journal {
       if (blocked) return { ok: false, refusal: blocked };
       let answer: unknown;
       try {
-        answer = await entry.inverse!();
+        answer = await entry.inverse!(projectMark());
       } catch {
         return refusal('undo-failed', 'That change could not be undone.');
       }
       if (!isResult(answer)) return refusal('undo-failed', 'That change could not be undone.');
+      if (!answer.ok && answer.refusal.code === 'project-changed') {
+        const name = dawName();
+        return refusal(
+          'project-changed',
+          `Another project opened before ${name} finished the undo, so the app still lists the edit in the earlier project. Check it in ${name} there.`,
+        );
+      }
       if (!answer.ok && answer.refusal.code === UNCONFIRMED) {
         entry.unconfirmed = true;
         emit();

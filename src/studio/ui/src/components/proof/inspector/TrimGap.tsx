@@ -10,6 +10,7 @@ import { DEAD_AIR_LIMIT } from '../../editing/cleanup/cleanupOps';
 import { cleanupRows } from '../../editing/cleanup/cleanupRows';
 import { useCleanupDeps } from '../../editing/cleanup/useCleanupDeps';
 import { useJournalOrOwn } from '../../../studio/StudioProvider';
+import { projectChangedInDaw } from '../../../studio/journal/createJournal';
 import { IconButton } from '../../primitives/IconButton';
 import { dawNameOf } from './InspectorActions';
 import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
@@ -74,7 +75,7 @@ export function TrimGap({ finding, inert, onTrimmed }: { finding: Finding; inert
       try {
         const done = await applyCleanupCommand('gaps', [row], PARAMS, chapterId, deps, dawName).run(journal.mark());
         if (!done.ok) {
-          setResult({ message: done.refusal.reason, failed: true });
+          setResult({ message: done.refusal.code === 'project-changed' ? projectChangedInDaw(dawName) : done.refusal.reason, failed: true });
           return;
         }
         setResult({ message: `${outcomeSentence('gaps', done.value, PARAMS)} Undo it with Edit > Undo in ${dawName}.`, failed: Boolean(done.value.refused) });

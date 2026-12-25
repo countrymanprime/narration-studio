@@ -306,7 +306,7 @@ describe('Delete words and audio', () => {
     expect(calls).toHaveLength(1);
     expect(log.cuts).toEqual([]);
     expect(toastUndo).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^Another project opened before REAPER finished/), { tone: 'error' });
+    expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^Another project opened before REAPER finished your edit/), { tone: 'error' });
     expect(journal.newest()).toBeNull();
   });
 
