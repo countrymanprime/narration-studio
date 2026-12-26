@@ -1762,8 +1762,8 @@ describe('App jump-menu Settings categories', () => {
 // holder. A new case that mounts the app again must find a mount to share or raise the budget with its cost measured.
 // What it does not see: the warm-up's own mount (cleared from the count, so the real mounts are 50 of them with it), a test that renders `<App />`
 // directly instead of through `renderApp`, and, with `-t` selecting a few cases, any overshoot (it can only fail on a full run of the block).
-// 13 to 17 for #3400: Save & continue over a slow, a failing and a silent save, and a blur-saved box, each needing its own `saveSettings` (about 1 s each warm); 17 to 20 for the engine panel link, an overlay dialog's link from dirty Settings, and test holders in an overlay dialog; 20 to 21 for a question whose holder went away; 21 to 22 for a question whose held set changes while it is open; 22 to 24 for a save that rejects with nothing useful and a dialog that closes itself on a guarded link; 24 to 30 for a save that rejects after the limit, a wire error, the focus after pointer events, a slow second Enter, and two failure reasons; 30 to 37 for the Story Bible screen of #3400: an entry edit held through the exits table, the in-page moves, a new entry, the unsaveable relationship row, the approval note, and text typed while the entry's own Save is in flight; 49 to 52 for #4099: a link held by the Unsaved changes question, a browser Back from dirty Settings onto an Editing chapter, Settings' Back to the page, and a held link dropped by a project switch, and Settings' Back held by the question (about 0.5 s each warm); 54 to 60 for #4617: Ctrl+S over an entry edit it saves, over one typed in while it or REAPER is out or silent, over one that fails, and over one it cannot (about 0.5 s each warm); 60 to 61 for #4634: a Story Bible save the leave question joined, then the entry's own Save refused (about 0.6 s warm).
-const MOUNT_BUDGET = 61;
+// 13 to 17 for #3400: Save & continue over a slow, a failing and a silent save, and a blur-saved box, each needing its own `saveSettings` (about 1 s each warm); 17 to 20 for the engine panel link, an overlay dialog's link from dirty Settings, and test holders in an overlay dialog; 20 to 21 for a question whose holder went away; 21 to 22 for a question whose held set changes while it is open; 22 to 24 for a save that rejects with nothing useful and a dialog that closes itself on a guarded link; 24 to 30 for a save that rejects after the limit, a wire error, the focus after pointer events, a slow second Enter, and two failure reasons; 30 to 37 for the Story Bible screen of #3400: an entry edit held through the exits table, the in-page moves, a new entry, the unsaveable relationship row, the approval note, and text typed while the entry's own Save is in flight; 49 to 52 for #4099: a link held by the Unsaved changes question, a browser Back from dirty Settings onto an Editing chapter, Settings' Back to the page, and a held link dropped by a project switch, and Settings' Back held by the question (about 0.5 s each warm); 54 to 60 for #4617: Ctrl+S over an entry edit it saves, over one typed in while it or REAPER is out or silent, over one that fails, and over one it cannot (about 0.5 s each warm); 60 to 61 for #4634: a Story Bible save the leave question joined, then the entry's own Save refused (about 0.6 s warm); 61 to 62 for #3495: the focus after Keep editing (about 0.5 s warm).
+const MOUNT_BUDGET = 62;
 describe('App Back and Forward', () => {
   // The first mount in a process pays for module initialisation and a cold JIT (the first case took 2.2 s alone and over 15 s with a dozen runs sharing four cores, about eight times a warm case),
   // which would otherwise land on whichever case runs first when only this block is run. It is paid here, with a limit of its own.
@@ -2287,6 +2287,55 @@ describe('App Back and Forward', () => {
       await waitFor(() => expect(answers).toHaveLength(2));
       await act(async () => answers[1]!(new Error('Second refusal.')));
       await waitFor(() => expect(screen.getAllByText(/Second refusal/).length).toBeGreaterThan(0));
+    });
+
+    it('Keep editing puts the focus back in the box last typed in, not on what was pressed (#3495)', async () => {
+      await openStoryBible();
+      // An exit that asks nothing, made from a box: it must not be what comes back later.
+      screen.getByRole('textbox', { name: 'Search entries' }).focus();
+      fireEvent.click(screen.getAllByRole('button', { name: 'Script' })[0]!);
+      await screen.findByRole('heading', { level: 1, name: 'Script' });
+      fireEvent.click(screen.getAllByRole('button', { name: 'Story Bible' })[0]!);
+      await typeEntryEdit();
+      const box = screen.getByRole('textbox', { name: 'Description' });
+      // What a browser sends as the narrator types; `change` alone does not stand for it here.
+      fireEvent.input(box, { target: { value: 'Typed and still not saved.' } });
+      // A tick or a colour chosen afterwards is not typing.
+      fireEvent.input(document.querySelector('input[type="checkbox"], input[type="radio"]')!);
+      const away = screen.getByRole('button', { name: 'Find in the manuscript' });
+      away.focus();
+      fireEvent.click(away);
+      const scrolled = vi.fn();
+      const before = HTMLElement.prototype.scrollIntoView;
+      HTMLElement.prototype.scrollIntoView = scrolled;
+      onTestFinished(() => void (HTMLElement.prototype.scrollIntoView = before));
+      fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+      await waitFor(() => expect(document.activeElement).toBe(box));
+      expect(scrolled.mock.contexts).toContain(box);
+      // A narrator who goes on at once keeps the keyboard: the late focus gives up.
+      away.focus();
+      fireEvent.click(away);
+      fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+      const name = screen.getByRole('textbox', { name: 'Name' });
+      name.focus();
+      fireEvent.keyDown(name, { key: 'a' });
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 200)));
+      expect(document.activeElement).toBe(name);
+      // A Tab from a button is the narrator moving on: the late focus gives up.
+      away.focus();
+      fireEvent.click(away);
+      fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+      const production = screen.getAllByRole('button', { name: 'Production' })[0]!;
+      production.focus();
+      fireEvent.keyDown(production, { key: 'Tab' });
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 200)));
+      expect(document.activeElement).toBe(production);
+      // A letter typed with the focus still on a button was meant for the box: the move is made at once.
+      away.focus();
+      fireEvent.click(away);
+      fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+      fireEvent.keyDown(away, { key: 'a' });
+      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Description' }));
     });
 
     it('a Story Bible entry being edited asks before Find in the manuscript, another row and Add entry; Keep editing keeps the text (#3400)', async () => {
