@@ -243,6 +243,8 @@ test('a quick Tab after Look up still ends on the heading of the word', async ({
   await settlePage(page);
   await goToPage(page, 'Script');
   await selectReaderWord(page, 'tired');
+  // Getting to the page dismissed the first-use tip, which puts the keyboard on a line (#4640); this is about a keyboard that is nowhere.
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await page.getByRole('toolbar', { name: 'Selection tools' }).getByRole('button', { name: 'Look up in the dictionary or the Story Bible' }).click();
   await page.keyboard.press('Tab');
   await expect(page.locator(`section[aria-label="${RAIL}"] [data-rail-heading]`).first()).toBeFocused();
