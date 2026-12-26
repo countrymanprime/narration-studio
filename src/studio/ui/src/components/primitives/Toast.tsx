@@ -49,6 +49,7 @@ export type ToastMessage = {
   undo?: {
     entry?: number;
     /** How many more moves (a page or chapter change that dismisses Undo toasts) the toast outlives. */ survives?: number;
+    /** A newer change was made: the Undo key would take that one back, so the key is not drawn or named; its room stays (#4740). */ keyGone?: boolean;
     /** The topics of the toasts about the change it undoes ("Check this recording…" after a take): they go when it is undone (#4246). */ clears?: readonly string[];
   };
   /** The message this one took the place of (the same sentence raised again): a toast that was showing goes on showing as this one, focus included. */
@@ -725,9 +726,9 @@ function ToastItem({
           {message.action.label}
         </button>
       )}
-      {showAction && showKeys && message.action?.keys && (
-        // The design system's key cap, hidden from a screen reader: the button says the same with `aria-keyshortcuts`.
-        <span aria-hidden="true" className="flex-none">
+      {showAction && message.action?.keys && (
+        // The design system's key cap, hidden from a screen reader: the button says the same with `aria-keyshortcuts`. Not drawn, it keeps its room, so nothing moves (#4740).
+        <span aria-hidden="true" className={`flex-none ${showKeys ? '' : 'invisible'}`}>
           <Kbd keys={[...message.action.keys]} />
         </span>
       )}
@@ -1328,7 +1329,7 @@ export function ToastRegion({
       compact={compact}
       regionHeld={hovered || focusedIn || outOfReach}
       // The Undo key undoes the newest change: its caps show on that change's toast only (#4246 qa-breaker B9).
-      showKeys={message.undo?.entry === undefined || message.undo.entry === newestEntry}
+      showKeys={(message.undo?.entry === undefined || message.undo.entry === newestEntry) && !message.undo?.keyGone}
       // Only the toast of the newest change offers its Undo: an older one was refused and went (qa-breaker B9 on #4253); it offers it again once the newer is undone.
       showAction={message.undo?.entry === undefined || message.undo.entry === newestEntry}
     />
