@@ -1,4 +1,3 @@
-import { isolatedIfRtl } from '../../../../visibleText';
 import { plural } from '../../../../plural';
 import { confirmDiscard } from '../../../../studio/drafts/confirmDiscard';
 import { useUnsavedDraft } from '../../../../studio/drafts/unsavedDrafts';
@@ -14,7 +13,7 @@ import { TextField } from '../../../primitives/TextField';
 import { ConfidenceChip } from './ConfidenceChip';
 import { Quotes, type EvidenceLinks } from './Quotes';
 import { extractionSourceIcon } from './sourceIcons';
-import { editableText, kindLabel, summaryOf, type ConfidenceContext } from './selectors';
+import { editableText, kindLabel, summaryOf, withText, type ConfidenceContext } from './selectors';
 import { useSuggestionDecisions } from './useSuggestionDecisions';
 
 /** A source the host lists: its id and the label to show. */
@@ -88,7 +87,10 @@ export function SuggestionRow({
     refocusEdit.current = false;
     if (editButton.current) handFocusAfterPress(editButton.current);
   }, [editing]);
-  const saveEdit = (): Promise<boolean> => (text.trim() ? decide(() => decisions.accept(suggestion.id, text)) : Promise.resolve(false));
+  // What the decision is called in the history and its messages (#4726).
+  const named = (payload = suggestion.payload) => ({ what: summaryOf(payload), entry: suggestion.entryId ? context?.entryName : undefined });
+  const saveEdit = (): Promise<boolean> =>
+    text.trim() ? decide(() => decisions.accept(suggestion.id, named(withText(suggestion.payload, text)), text)) : Promise.resolve(false);
   const save = (): void => void saveEdit();
   // An edit not yet accepted is held text: leaving the page asks first (#3400). An edit put back as it was holds nothing.
   useUnsavedDraft(`suggestion-edit-${suggestion.id}`, {
@@ -160,7 +162,7 @@ export function SuggestionRow({
                       pending={busy}
                       data-sug-accept
                       data-row-remove="accept"
-                      onClick={(event) => onAccept(event, () => void decide(() => decisions.accept(suggestion.id)))}
+                      onClick={(event) => onAccept(event, () => void decide(() => decisions.accept(suggestion.id, named())))}
                     />
                   ) : (
                     <IconButton
@@ -170,7 +172,7 @@ export function SuggestionRow({
                       pending={busy}
                       data-sug-reviewed
                       data-row-remove="accept"
-                      onClick={(event) => onAccept(event, () => void decide(() => decisions.review(suggestion.id)))}
+                      onClick={(event) => onAccept(event, () => void decide(() => decisions.review(suggestion.id, named())))}
                     />
                   )}
                   <IconButton
@@ -190,9 +192,7 @@ export function SuggestionRow({
                     pending={busy}
                     data-sug-reject
                     data-row-remove="reject"
-                    onClick={(event) =>
-                      onReject(event, () => void decide(() => decisions.reject(suggestion.id, isolatedIfRtl(summaryOf(suggestion.payload).replace(/\.$/, '')))))
-                    }
+                    onClick={(event) => onReject(event, () => void decide(() => decisions.reject(suggestion.id, named())))}
                   />
                 </>
               )}

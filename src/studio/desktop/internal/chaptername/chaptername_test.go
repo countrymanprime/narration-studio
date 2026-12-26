@@ -137,3 +137,24 @@ func TestTheSharedFixtureIsCurrent(t *testing.T) {
 		t.Fatalf("%s no longer matches the Go helper; run the test with %s=1 and check the Python and TypeScript helpers agree", path, contractfile.UpdateEnv)
 	}
 }
+
+func TestHeadingNameReadsAsTheUIWritesIt(t *testing.T) {
+	sub := func(text string) *string { return &text }
+	for _, c := range []struct {
+		title    string
+		subtitle *string
+		want     string
+	}{
+		{"Chapter 1", sub("Down the Rabbit-Hole"), "Chapter 1: Down the Rabbit-Hole"},
+		{"CHAPTER VIII.", sub("Croquet"), "CHAPTER VIII. Croquet"},
+		{"Chapter 8:", sub("Croquet"), "Chapter 8: Croquet"},
+		{"8.", nil, "8."},
+		{"Chapter 2\nThe Pool", nil, "Chapter 2: The Pool"},
+		{"  ", nil, ""},
+		{"", sub("Only a subtitle"), "Only a subtitle"},
+	} {
+		if got := HeadingName(c.title, c.subtitle); got != c.want {
+			t.Errorf("HeadingName(%q) = %q, want %q", c.title, got, c.want)
+		}
+	}
+}

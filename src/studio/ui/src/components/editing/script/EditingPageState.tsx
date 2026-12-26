@@ -17,8 +17,27 @@ const sameBesidesReading = (a: ChapterDoc, b: ChapterDoc): boolean =>
   a.items === b.items && a.paras === b.paras && a.index === b.index && a.aligned === b.aligned && a.counts === b.counts && a.engine === b.engine;
 
 /** Holds the page state for one document, and lets all of it go when a key no longer belongs to the document. */
-export function EditingPageProvider({ doc, children }: { doc: ChapterDoc; children: ReactNode }) {
-  const [state, dispatch] = useReducer(pageReducer, initialPageState);
+export function EditingPageProvider({
+  doc,
+  cursorAt,
+  onCursor,
+  children,
+}: {
+  doc: ChapterDoc;
+  /** The word the cursor opens on, when the document still has it (where the narrator left this chapter). Asked once, as the chapter is drawn. */
+  cursorAt?: () => string | null;
+  onCursor?: (key: string) => void;
+  children: ReactNode;
+}) {
+  const [state, dispatch] = useReducer(pageReducer, initialPageState, (initial) => {
+    const kept = cursorAt?.();
+    return kept && doc.index.has(kept) ? { ...initial, cursor: kept, restored: true } : initial;
+  });
+  const tell = useRef(onCursor);
+  tell.current = onCursor;
+  useEffect(() => {
+    if (state.cursor) tell.current?.(state.cursor);
+  }, [state.cursor]);
   const stale = isStale(doc, state);
   useEffect(() => {
     if (stale) dispatch({ type: 'reset' });

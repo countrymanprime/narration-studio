@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bidiIsolated, hasVisibleText, isolateNameIn, isolatedIfRtl, textDirection, visibleKey, withBalancedIsolates } from './visibleText';
+import { bidiIsolated, hasVisibleText, isolateNameIn, isolatedIfRtl, textDirection, visibleKey, withBalancedIsolates, shortened } from './visibleText';
 
 // Built from code points so no invisible character sits in this file.
 const chars = (...codes: number[]) => String.fromCodePoint(...codes);
@@ -354,5 +354,14 @@ describe('a name inside a sentence (#4113)', () => {
     // A pass that looked back for each opener would be quadratic here; the answer is what is checked, not how long it took.
     expect(withBalancedIsolates(`${FSI.repeat(40_000)}tail`)).toBe('tail');
     expect(withBalancedIsolates(`${FSI.repeat(40_000)}a${PDI.repeat(40_000)}`)).toBe(`${FSI.repeat(40_000)}a${PDI.repeat(40_000)}`);
+  });
+});
+
+describe('shortened', () => {
+  it('keeps a short name, cuts a long one to the length with an ellipsis, and never splits a character', () => {
+    expect(shortened('Chapter 1', 40)).toBe('Chapter 1');
+    expect(shortened('x'.repeat(80), 40)).toBe(`${'x'.repeat(39)}…`);
+    expect(shortened('ab cd', 4)).toBe('ab…');
+    expect(shortened('😀😀😀', 2)).toBe('😀…');
   });
 });

@@ -175,3 +175,35 @@ export function takesTypedText(target: EventTarget | null): boolean {
   if (target instanceof HTMLInputElement) return TEXT_INPUT_TYPES.has(target.type);
   return target.isContentEditable || target.closest('[contenteditable]:not([contenteditable="false"])') !== null;
 }
+
+/** Fields that hold no typing, so they have no undo of their own: the undo key takes back the last change from them (#4695). */
+const NO_TYPING = 'select, input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"], input[type="button"]';
+
+/** What each box held after the narrator's own last typing in it. */
+const typedValues = new WeakMap<EventTarget, string>();
+let watchingTyping = false;
+
+/** Notes what the narrator types, on the window after the field's own handlers have had the value. Once; a no-op without a window. */
+export function watchTyping(): void {
+  if (watchingTyping || typeof window === 'undefined') return;
+  watchingTyping = true;
+  window.addEventListener('input', (event) => {
+    const box = event.target;
+    if (box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement) typedValues.set(box, box.value);
+  });
+}
+
+/**
+ * Whether a field keeps the undo key for its own undo (#4695). A box does while it holds what the narrator typed, typing taken back to the start
+ * included; one never typed in, or since changed by the app (a reply box emptied by Add), does not, and neither does a field with no typing at all.
+ * A field in a question or a dialog keeps it whatever it holds, so the key never changes what is behind them.
+ */
+export function fieldKeepsUndo(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  const field = target.closest(EDITABLE);
+  if (!field) return false;
+  if (insideQuestionLayer(field)) return true;
+  if (field.matches(NO_TYPING)) return false;
+  if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) return typedValues.get(field) === field.value;
+  return true;
+}

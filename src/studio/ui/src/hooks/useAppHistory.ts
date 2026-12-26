@@ -44,10 +44,12 @@ export function useAppHistory() {
   const [floor, setFloor] = useState(0);
   const [unexpectedPop, setUnexpectedPop] = useState(false);
   const ceilingRef = useRef(idx);
-  // True only while a pop this hook itself started (via back()/forward()) is in flight, so an unrelated pop
+  // The entry a pop this hook itself started (via back()/forward()) is going to, while it is in flight, so an unrelated pop
   // (a mouse-button gesture WebView2 acted on despite preventDefault, or another popstate the app did not
-  // start) can be told apart from ours.
-  const ownPopRef = useRef(false);
+  // start) can be told apart from ours. An entry and not a flag: a move with nothing there sends no pop, and the next Back must not pass for it.
+  const ownPopRef = useRef<number>(undefined);
+  // The entry of the page on screen. Not `currentIdx()`: history can be away from it for a moment, and a move asked for then still lands one from the page.
+  const pageIdxRef = useRef(idx);
   // React Router reports the very first location as a 'POP' (there is nothing to have popped from), so the
   // first effect run must not be read as an unrelated pop.
   const firstKeyRef = useRef(location.key);
@@ -55,31 +57,42 @@ export function useAppHistory() {
   // nothing; this does.
   const leftFirstRef = useRef(false);
 
+  // A move of our own that lands somewhere else than it was going (Back pressed as the next page was still being drawn lands on the page itself) is
+  // over: left standing, its entry would let the narrator's next Back pass for ours, with no question asked. One that does land there is used up below.
+  useEffect(() => {
+    const drop = () => {
+      if (ownPopRef.current !== currentIdx()) ownPopRef.current = undefined;
+    };
+    window.addEventListener('popstate', drop);
+    return () => window.removeEventListener('popstate', drop);
+  }, []);
+
   useEffect(() => {
     const next = currentIdx();
     setIdx(next);
+    pageIdxRef.current = next;
     if (navigationType === 'PUSH') ceilingRef.current = next;
     else if (next > ceilingRef.current) ceilingRef.current = next;
     if (location.key !== firstKeyRef.current) leftFirstRef.current = true;
     if (navigationType === 'POP' && leftFirstRef.current) {
-      if (!ownPopRef.current) setUnexpectedPop(true);
-      ownPopRef.current = false;
+      if (ownPopRef.current !== next) setUnexpectedPop(true);
+      ownPopRef.current = undefined;
     }
     if (leftFirstRef.current) moved = true;
   }, [location.key, navigationType]);
 
   /** True while a pop this hook itself started is in flight. */
-  const isOwnPop = useCallback(() => ownPopRef.current, []);
+  const isOwnPop = useCallback(() => ownPopRef.current === currentIdx(), []);
   const resetFloor = useCallback(() => setFloor(currentIdx()), []);
   const clearUnexpectedPop = useCallback(() => setUnexpectedPop(false), []);
 
   const back = useCallback(() => {
-    ownPopRef.current = true;
+    ownPopRef.current = pageIdxRef.current - 1;
     navigate(-1);
   }, [navigate]);
 
   const forward = useCallback(() => {
-    ownPopRef.current = true;
+    ownPopRef.current = pageIdxRef.current + 1;
     navigate(1);
   }, [navigate]);
 

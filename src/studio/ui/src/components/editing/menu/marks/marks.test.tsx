@@ -143,7 +143,7 @@ describe('mark-as-lists-the-narrators-mark-types', () => {
     const first = types[0];
     await act(async () => item(kinds(items), `mark-as-${first.key}`).onSelect());
     expect(api.marksAdd).toHaveBeenCalledWith(CHAPTER, 'p-1', expect.any(Number), expect.any(Number), first.key, '');
-    expect(overlay.toast).toHaveBeenCalledWith(expect.stringContaining('Marked'), { topic: 'mark-saved' });
+    expect(overlay.toast).toHaveBeenCalledWith(expect.stringContaining('Marked'), { topic: 'mark-saved', entry: expect.any(Number) });
   });
 
   it('refuses a question kind without its text, with the Script page sentence, and marks nothing', async () => {

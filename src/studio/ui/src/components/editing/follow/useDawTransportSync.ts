@@ -282,7 +282,9 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
       const moved = guard.heard(pos.editCursor) === 'moved';
       if (moved && !playing && !owns.current) {
         const key = l.clock?.wordAt(pos.editCursor)?.key ?? null;
-        if (key && key !== l.state.cursor) {
+        // A DAW sent to the chapter as it opened reports its first word: that does not take the narrator from the word they left it on.
+        const opening = l.state.restored ? l.doc.items.find((item) => item.t0 != null)?.key : undefined;
+        if (key && key !== l.state.cursor && key !== opening) {
           fromDaw.current = key;
           l.dispatch({ type: 'place', key });
         }
@@ -342,6 +344,8 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
     }
     // A word left lit after a stop is not a play, unless the DAW plays again (at a second no word covers, so nothing cleared the hold).
     if (!ready || (state.playT != null && !(state.held && !dawPlaying.current)) || owns.current) return;
+    // A word the page only opened on is not a move: it is written once the narrator places the cursor, on it or elsewhere.
+    if (state.restored) return;
     if (cursor === fromDaw.current) {
       fromDaw.current = null;
       return;
@@ -367,7 +371,7 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
     return () => clearTimeout(timer);
     // The cursor is the trigger; the rest is read from the latest render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cursor]);
+  }, [cursor, state.restored]);
 
   // A play the app started stops being the DAW's if the DAW goes quiet. A play asked before the watch lease was answered (a click does not wait for it) is
   // given longer to be heard, and when it is not, the DAW is stopped too: no position will come to follow it.

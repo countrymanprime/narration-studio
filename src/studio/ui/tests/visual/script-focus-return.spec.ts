@@ -1,6 +1,7 @@
 // Script by keyboard: a triple click marks its line (#4621), Tab from a message keeps the reading place (#4623), a held B types nothing and the
 // credits refuse a bookmark calmly (#4624), and the Booth, the chapter drawer, the panel and the credits dialog give the keyboard back to the text (#4625).
 import { expect, test, type Page } from '@playwright/test';
+import { selectReaderWord } from './drivers/shared';
 
 const reader = (page: Page) => page.getByRole('region', { name: /^Script reader/ });
 const scrolled = (page: Page) => page.evaluate(() => Math.round(document.querySelector('[data-reader]')!.parentElement!.scrollTop));
@@ -278,6 +279,79 @@ for (const field of ['Label', 'Note'])
     await page.locator('[data-reader] [data-bm]').click();
     await expect(editor.getByRole('textbox', { name: field })).toHaveValue('Typed just now');
   });
+
+test.describe('an undo by key is seen, and works from an untouched box (#4694, #4695)', () => {
+  test.use({ viewport: { width: 960, height: 640 } });
+  const messages = (page: Page) => page.locator('[data-toast-region] [data-toast-text]');
+
+  test("Ctrl+Z in the new bookmark's untouched note takes it away, says so once and leaves the keyboard on the line", async ({ page }) => {
+    await open(page);
+    await page.keyboard.press('b');
+    await expect(page.getByRole('dialog', { name: 'Edit bookmark' })).toBeVisible();
+    await page.keyboard.press('Control+z');
+    await expect(page.locator('[data-reader] [data-bm]')).toHaveCount(0);
+    await expect(messages(page)).toHaveText(['Undone: Added a bookmark']);
+    await lineFocused(page);
+    await page.keyboard.press('Control+z');
+    await expect(messages(page)).toHaveText(['Nothing to undo']);
+  });
+
+  for (const on of ['Type list', 'reply box'])
+    test(`an undone mark whose ${on} has the keyboard leaves it on the mark's line`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await open(page);
+      await selectReaderWord(page, 'Rabbit');
+      await page.getByRole('toolbar', { name: 'Selection tools' }).getByRole('button', { name: 'Mark', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Word stress' }).click();
+      await page
+        .getByRole('dialog', { name: /^Mark / })
+        .getByRole('button', { name: /^(Add|Save|Mark)/ })
+        .last()
+        .click();
+      const rail = page.locator('section[aria-label="Words, Story Bible and marks"]').first();
+      await rail.getByRole('tab', { name: 'Notes', exact: true }).click();
+      const card = rail.locator('[data-mark]').last();
+      if (on === 'Type list') await card.getByRole('combobox', { name: 'Type' }).focus();
+      else await card.getByRole('textbox').first().focus();
+      await page.keyboard.press('Control+z');
+      await expect(messages(page)).toHaveText(['Undone: Added a mark']);
+      await lineFocused(page);
+    });
+
+  test("a mark's change of type, then two undos from its Type list, leaves the keyboard on its line", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page);
+    await selectReaderWord(page, 'Rabbit');
+    await page.getByRole('toolbar', { name: 'Selection tools' }).getByRole('button', { name: 'Mark', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Word stress' }).click();
+    await page
+      .getByRole('dialog', { name: /^Mark / })
+      .getByRole('button', { name: /^(Add|Save|Mark)/ })
+      .last()
+      .click();
+    const rail = page.locator('section[aria-label="Words, Story Bible and marks"]').first();
+    await rail.getByRole('tab', { name: 'Notes', exact: true }).click();
+    const type = rail.locator('[data-mark]').last().getByRole('combobox', { name: 'Type' });
+    await type.focus();
+    await type.selectOption({ label: 'Pace' });
+    await expect(type).toHaveValue(/pace/i);
+    await type.focus();
+    await page.keyboard.press('Control+z');
+    await expect(messages(page)).toHaveText(['Undone: Changed the type of a mark']);
+    await page.keyboard.press('Control+z');
+    await expect(messages(page)).toHaveText(['Undone: Added a mark']);
+    await lineFocused(page);
+  });
+
+  test('a box that was typed in keeps the key', async ({ page }) => {
+    await open(page);
+    await page.keyboard.press('b');
+    const note = page.getByRole('dialog', { name: 'Edit bookmark' }).getByRole('textbox', { name: 'Note' });
+    await note.pressSequentially('kept');
+    await page.keyboard.press('Control+z');
+    await expect(page.locator('[data-reader] [data-bm]')).toHaveCount(1);
+  });
+});
 
 test.describe('in a tiny window the line that gets the keyboard is in sight (#4678)', () => {
   test.use({ viewport: { width: 320, height: 300 } });
