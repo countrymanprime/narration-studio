@@ -148,6 +148,24 @@ describe('EditingPage', () => {
     expect(within(menu).getByRole('menuitem', { name: /Prepare chapter render/ })).toBeTruthy();
   });
 
+  it('opens a chapter where the cursor was left, after leaving the page and after stepping away and back (#4090)', async () => {
+    const user = userEvent.setup();
+    mount({ projectFolder: '/place' });
+    await script();
+    await user.click(word('p1:3'));
+    await waitFor(() => expect(cursorKey()).toBeTruthy());
+    const left = cursorKey();
+    cleanup();
+    mount({ projectFolder: '/place' });
+    await script();
+    expect(cursorKey()).toBe(left);
+    // Another project's chapter with the same id opens at its top.
+    cleanup();
+    mount({ projectFolder: '/other' });
+    await script();
+    expect(cursorKey()).toBeNull();
+  });
+
   // #2251 item 35: the key hints are the shell's page footer, full width under the page, not a row inside the page's card.
   it('the key hints are drawn in the shell page footer', async () => {
     const footer = document.body.appendChild(document.createElement('div'));

@@ -160,6 +160,8 @@ mute, delete or replace the words, remove an effect); **Mark** (**Mark as**, add
 voice sample…**); **Takes** (show or keep the line's takes, hide the others, and **Split into takes** on a line whose one
 take reads it twice); then copy. A row's key, such as **T** or **H**, is drawn at its right end.
 
+Each chapter keeps the word your cursor was on: coming back from another page, or from the next chapter, opens it there. A link that asks for a place of its own goes to that place.
+
 With a screen reader, the script is one read-only text box. Each time the cursor stops, the screen reader says the word it is on
 (with ", not in the script" for a word that was only said), or "3 words selected, 00:00:23.100 to 00:00:24.050" for a selection, and "Selection cleared"
 when Esc lets the selection go. It waits for a quarter of a second without a key before it speaks, so holding ← or → says where the
