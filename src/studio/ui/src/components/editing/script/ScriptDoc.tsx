@@ -1,3 +1,4 @@
+import { useOpenAtWord } from './useOpenAtWord';
 import { useEffect, useMemo, useRef, type MouseEvent } from 'react';
 import { ReaderColumn } from '../../primitives/ReaderColumn';
 import { DEFAULT_TEXT_PREFS, readerColumnWithGutter } from '../../script/page/tools/text/readerText';
@@ -64,16 +65,7 @@ export function ScriptDoc({ reason, explained = false, onParagraphRender }: Scri
     row?.scrollIntoView?.({ block: 'nearest' });
   }, [firstViewed]);
   useAnnounceCursor();
-  // A chapter opened where the narrator left it shows that line: a third of the way down, as the voice is followed.
-  useEffect(() => {
-    const at = state.cursor;
-    const script = box.current?.closest<HTMLElement>('[data-script]') ?? box.current;
-    const word = at ? script?.querySelector<HTMLElement>(`[data-k="${CSS.escape(at)}"]`) : null;
-    if (!script || !word) return;
-    script.scrollTop += word.getBoundingClientRect().top - script.getBoundingClientRect().top - script.getBoundingClientRect().height * 0.3;
-    // Only as the chapter is first drawn: the narrator's own moves bring themselves into view.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  useOpenAtWord(box, state.restored ? state.cursor : null);
 
   useEffect(() => {
     const up = (): void => {

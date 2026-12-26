@@ -24,6 +24,7 @@ import { useFlagActions } from './flags/flagActions';
 import { EditingPage, type EditingPageProps } from './EditingPage';
 import { PageFooterProvider } from '../primitives/KeyHints';
 import { useTakeControls } from './takes/takeControls';
+import { saveEditingCursor } from './script/editingPlace';
 import { CHAPTERS_WITH_CREDITS, dawFor, EditingHost, FINDING, newJournal, noAudioApi, pageApi } from './page/testPage';
 import { buildDoc } from './model';
 import { finding } from './cleanup/cleanupFixtures';
@@ -173,6 +174,13 @@ describe('EditingPage', () => {
     // Another project's chapter with the same id opens at its top.
     cleanup();
     mount({ projectFolder: '/other' });
+    await script();
+    expect(cursorKey()).toBeNull();
+  });
+
+  it('opens at the top when the word that was kept is no longer in the text (#4090)', async () => {
+    saveEditingCursor('/gone', 'c1', 'p9:99');
+    mount({ projectFolder: '/gone' });
     await script();
     expect(cursorKey()).toBeNull();
   });
