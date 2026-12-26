@@ -238,3 +238,62 @@ test('Navigation rail / the icon rail draws a page count as a dot on the icon / 
   expect(counts.length).toBeGreaterThan(0);
   for (const count of counts) expect(count).toEqual({ visible: true, width: 8, height: 8 });
 });
+
+// #4391: in a short window the theme button and Settings were below the rail's edge. They sit in a foot that never scrolls; only the page list
+// above it scrolls, tightened first. The Booth is left out: it draws no navigation.
+const PAGES = ['Production', 'Schedule', 'Script', 'Story Bible', 'Editing', 'Proof', 'Pickups', 'Master & QC', 'Delivery', 'Settings'] as const;
+const LIST = 'nav[aria-label="Primary navigation"]';
+
+async function expectFootAndCurrentOnScreen(page: import('@playwright/test').Page, root: string, name: string) {
+  const rail = page.locator(root);
+  await expect(rail.getByRole('button', { name: 'Settings' }), `Settings on ${name}`).toBeInViewport({ ratio: 1 });
+  await expect(rail.getByRole('button', { name: /theme$/ }), `theme button on ${name}`).toBeInViewport({ ratio: 1 });
+  await expect(rail.locator('button[aria-current="page"]'), `the current page on ${name}`).toBeInViewport({ ratio: 1 });
+}
+
+const overflow = (page: import('@playwright/test').Page, root: string) =>
+  page.locator(`${root} ${LIST}`).evaluate((list) => list.scrollHeight - list.clientHeight);
+
+for (const [width, height] of [
+  [960, 640],
+  [960, 720],
+  [960, 600],
+  [1440, 640],
+] as const) {
+  test(`Navigation rail / a short window keeps Settings and the current page on screen on every page / ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await settlePage(page);
+    for (const name of PAGES) {
+      await goToPage(page, name);
+      await page.mouse.move(width - 2, height / 2);
+      await expectFootAndCurrentOnScreen(page, RAIL, name);
+      // From 640 high the tightened list needs no scrolling.
+      if (height >= 640) expect(await overflow(page, RAIL), `list overflow on ${name}`).toBeLessThanOrEqual(0);
+    }
+  });
+}
+
+test('Navigation rail / a list that still overflows fades at its cut edge and follows a page change / 960x500', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 500 });
+  await page.goto('/');
+  await settlePage(page);
+  const list = page.locator(`${RAIL} ${LIST}`);
+  await expect(list).toHaveAttribute('data-more-below', '');
+  // A move that is no click in the rail, so only the app can bring the item into view.
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill('Delivery');
+  await page.keyboard.press('Enter');
+  await expectFootAndCurrentOnScreen(page, RAIL, 'Delivery');
+  await list.evaluate((element) => (element.scrollTop = element.scrollHeight));
+  await expect(list).not.toHaveAttribute('data-more-below');
+});
+
+test('Navigation drawer / a short window keeps Settings and the current page on screen / 800x500', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 500 });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Delivery');
+  await page.getByRole('button', { name: 'Open navigation' }).click();
+  await expectFootAndCurrentOnScreen(page, '[role="dialog"]', 'Delivery');
+});
