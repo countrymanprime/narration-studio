@@ -231,3 +231,13 @@ test('a note under a paragraph starts its own line at a narrow width', async ({ 
   });
   expect(Math.abs(lefts[0] - lefts[1])).toBeLessThan(2);
 });
+
+// A focus moved on from inside another focus event left the button it passed with its hint up for good.
+test('a hint goes when its button loses focus, after Tab has passed the text both ways', async ({ page }) => {
+  await openBooth(page);
+  await page.getByRole('button', { name: 'Text settings' }).focus();
+  await page.keyboard.press('Shift');
+  for (const key of ['Tab', 'Tab', 'Shift+Tab', 'Shift+Tab']) await page.keyboard.press(key);
+  await expect(page.getByRole('button', { name: 'Text settings' })).toBeFocused();
+  await expect(page.getByRole('tooltip')).toHaveCount(1);
+});

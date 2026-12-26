@@ -301,7 +301,10 @@ export function BoothText({
         if (!inOwnDom(event) || !tabIsMovingFocus(relatedTarget === null)) return;
         // The browser scrolls even a hidden-overflow box to what it focuses; the text moves only by its own transform.
         root.scrollTop = 0;
-        if (outOfTabSight(target)) tabStopPast(target, tabGoesBack())?.focus({ preventScroll: true });
+        if (!outOfTabSight(target)) return;
+        // Moved on once this focus has been heard: inside it, the next control's events arrive out of order and its hint never closes.
+        const next = tabStopPast(target, tabGoesBack());
+        queueMicrotask(() => next?.focus({ preventScroll: true }));
       }}
       // The reading can move on from under a focused label or flag. Pressing it then (the narrator's key, as the hint names it) shows it first, so what it opens is beside it.
       onKeyDownCapture={(event) => {
