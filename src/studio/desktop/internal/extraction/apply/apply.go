@@ -428,8 +428,8 @@ func (r *run) applySpeaker(s *store.Suggestion, p store.Payload, entries []Entry
 		return sentenceNoCue, nil
 	}
 	cue := cues[i]
-	// A line left with no speaker is filled by the narrator's own acceptance, never by the rule: taking a speaker back off a
-	// line leaves it marked as chosen.
+	// A line left with no speaker is filled by the narrator's own acceptance, never by the rule: a line cleared by hand, or
+	// by the reject of a suggestion applied with no record of the line before, is marked as chosen.
 	if cue.Corrected && cue.SpeakerID != who.ID && (flag || cue.SpeakerID != "") {
 		return "You already chose the speaker of that line.", nil
 	}

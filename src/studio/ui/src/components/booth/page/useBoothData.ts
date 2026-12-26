@@ -165,6 +165,19 @@ export function useBoothData(target: BoothChapterTarget | null, kept: LastPlace 
   const { chapterId } = openingChapter({ asked: target?.chapter ?? null, host, kept, chapters, lastRead, daw: 'none' });
   const chapter = chapters?.find((item) => item.id === chapterId);
 
+  // An Undo changes a line from outside this page's own change: the cues are read again, so the next change records the line as it is now.
+  useEffect(
+    () =>
+      journal.subscribe(
+        () =>
+          void storyBible
+            .guideDialogueCues()
+            .then(setCues)
+            .catch(() => {}),
+      ),
+    [journal, storyBible],
+  );
+
   const correctCue = useCallback(
     async (cueId: string, entityId: string) => {
       const done = await attributeCue(journal, storyBible, cues.find((cue) => cue.id === cueId) ?? { id: cueId }, entityId);

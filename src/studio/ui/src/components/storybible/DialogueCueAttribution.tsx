@@ -48,6 +48,8 @@ export function DialogueCueAttribution({
   useEffect(() => {
     void load();
   }, [load]);
+  // An Undo changes a line without this section asking: read again, so the next change records the line as it is now.
+  useEffect(() => journal.subscribe(() => void load()), [journal, load]);
 
   const correct = (cue: GuideDialogueCue, speakerEntityId: string) =>
     mutation.run(`correct:${cue.id}`, async () => {

@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
+import { createJournal } from '../../studio/journal/createJournal';
+import { StudioProvider } from '../../studio/StudioProvider';
 import type { GuideDialogueCue, GuideEntity } from '../../types';
 import { DialogueCueAttribution } from './DialogueCueAttribution';
 
@@ -46,5 +48,29 @@ describe('dialogue-cue-attribution-shows-a-local-models-reason', () => {
     confirmed.unmount();
     await show((cue) => ({ ...cue, speaker_source: 'tag', evidence: { ...cue.evidence, reason } }));
     expect(screen.queryByText(/Suggested by the local model/)).toBeNull();
+  });
+});
+
+describe('dialogue-cue-attribution-after-an-undo', () => {
+  it('reads the cues again when the journal changes (#4765)', async () => {
+    const api = createMockApi();
+    const journal = createJournal({ dawName: () => 'the DAW', dawLastAction: async () => 'unknown' });
+    const read = vi.spyOn(api, 'guideDialogueCues');
+    const hatter = { id: 'mad-hatter', canonical_name: 'The Hatter', category: 'Character', aliases: [] } as unknown as GuideEntity;
+    render(
+      <ApiProvider api={api}>
+        <StudioProvider journal={journal}>
+          <DialogueCueAttribution entity={hatter} entities={[hatter]} canSpeak={() => true} notify={vi.fn()} />
+        </StudioProvider>
+      </ApiProvider>,
+    );
+    await screen.findByText('Dialogue cues');
+    read.mockClear();
+    await act(
+      async () =>
+        void (await journal.act({ label: 'x', touches: [], run: async () => ({ ok: true, value: null }), undo: async () => ({ ok: true, value: null }) })),
+    );
+    await act(async () => void (await journal.undoLast()));
+    await waitFor(() => expect(read.mock.calls.length).toBeGreaterThanOrEqual(2));
   });
 });

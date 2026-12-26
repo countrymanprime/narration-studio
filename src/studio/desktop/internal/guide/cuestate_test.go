@@ -46,3 +46,24 @@ func TestARebuildAfterAnUndoWorksTheLineOutAgain(t *testing.T) {
 		})
 	}
 }
+
+// A local model's suggestion comes back with its reason, and a rebuild keeps it (#4765).
+func TestUndoOfAChangeToALocalModelLineRestoresItsReason(t *testing.T) {
+	s := attributeProject(t)
+	attributed(t, s)
+	id := cuesByQuote(t, s)["Hello,"].ID
+	bo := "entity-bo"
+	if err := s.RestoreCue(id, CueState{SpeakerEntityID: &bo, SpeakerSource: cueSourceLocalModel, Reason: "Bo answers."}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CorrectCue(id, "entity-ada"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RestoreCue(id, CueState{SpeakerEntityID: &bo, SpeakerSource: cueSourceLocalModel, Reason: "Bo answers."}); err != nil {
+		t.Fatal(err)
+	}
+	cue := cuesByQuote(t, s)["Hello,"]
+	if cue.SpeakerEntityID == nil || *cue.SpeakerEntityID != bo || cue.SpeakerSource != cueSourceLocalModel || cue.Corrected || cue.Evidence.Reason != "Bo answers." {
+		t.Fatalf("after the undo: %+v", cue)
+	}
+}
