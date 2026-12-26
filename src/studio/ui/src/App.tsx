@@ -1165,7 +1165,9 @@ function AppRoutes() {
     return dialogs.length > 0 && dialogs.every((entry) => entry.kind === 'slideOver' && entry.spec.kind === 'slideOver' && entry.spec.title === HISTORY_TITLE);
   };
   useCommand('undo.last', () => {
-    if (!isModalOpen() || onlyHistoryOpen()) void undoLast();
+    // A popover is no question: the bookmark's editor, say, leaves the key working from a box nothing was typed in (#4695).
+    const held = document.querySelector('[role="dialog"]:not([data-popover-popup]), [role="alertdialog"]');
+    if (!held || onlyHistoryOpen()) void undoLast();
   });
   // The jump menu's own commands: Settings categories, Import and Replace manuscript, the theme, fixed zoom steps and a labelled Undo.
   useShellCommands({

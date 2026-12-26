@@ -805,16 +805,16 @@ describe('toast queue', () => {
   });
 
   // Screen-reader walkthrough of #4253 (C): the toast's Undo said "Undone: Deleted 3 words…" and Ctrl+Z said the journal's label. One sentence per change, whichever way.
-  it("the keys and History say the sentence the change's Undo toast says, even after the toast has gone", () => {
+  it("the keys and History show the change under History's name, or under its own sentence where it has one (#4694)", () => {
     mount();
-    const announcer = () => document.querySelector('[data-overlay-announcer]')!.textContent?.replace(/\u200B$/, '');
+    const said = () => service.getSnapshot().toasts.map((toast) => toast.text);
     act(() => service.toastUndo('Deleted 3 words and their audio in REAPER.', async () => ({ ok: true }), { entry: 7 }));
+    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 9, undone: 'Removed the take.' }));
     act(() => service.settleUndo(() => false));
     act(() => service.sayUndone('Delete 3 words at 00:00:01.687', 7));
-    expect(announcer()).toBe('Undone: Deleted 3 words and their audio in REAPER.');
-    // A change with no Undo toast says its label.
-    act(() => service.sayUndone('Rename the chapter', 8));
-    expect(announcer()).toBe('Undone: Rename the chapter');
+    expect(said()).toEqual(['Undone: Delete 3 words at 00:00:01.687']);
+    act(() => service.sayUndone('Saved a take', 9));
+    expect(said()).toEqual(['Removed the take.']);
   });
 
   // Keyboard walkthrough of #4253 (5): the Booth's take went with nothing on screen saying so. Its undo is shown as a toast too, from the toast's Undo and from the keys.

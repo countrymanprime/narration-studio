@@ -84,7 +84,7 @@ describe('HistoryPanel', () => {
     const { dialog } = await mount();
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(within(dialog).queryAllByRole('listitem')).toHaveLength(0));
-    expect(service.getSnapshot().announcement).toBe('Undone: Added a bookmark');
+    expect(service.getSnapshot().toasts.map((toast) => toast.text)).toEqual(['Undone: Added a bookmark']);
     expect(within(dialog).getByText('Nothing to undo yet.')).toBeTruthy();
   });
 
