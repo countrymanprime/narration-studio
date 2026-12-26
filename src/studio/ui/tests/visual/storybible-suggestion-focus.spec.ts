@@ -35,13 +35,25 @@ for (const [how, press] of [
   ['a click', 'click'],
   ['a double click', 'dblclick'],
 ] as const) {
-  test(`Undo of a reject, by ${how}, gives focus to the suggestion that came back`, async ({ page }) => {
+  test(`Undo of a reject, by ${how}, gives focus to the Edit of the suggestion that came back`, async ({ page }) => {
     await openSuggestions(page);
     const last = page.locator('[data-sug]').last();
     const id = await last.getAttribute('data-sug');
     await last.locator('[data-sug-reject]').click();
     await expect(page.locator(`[data-sug="${id}"]`)).toHaveCount(0);
     await page.locator('[data-toast-stack]').getByRole('button', { name: 'Undo' }).last()[press]();
-    await expect(page.locator(`[data-sug="${id}"] [data-sug-reject]`)).toBeFocused();
+    await expect(page.locator(`[data-sug="${id}"] [data-sug-edit]`)).toBeFocused();
   });
 }
+
+test('two quick Enters on Undo bring the suggestion back and decide nothing', async ({ page }) => {
+  await openSuggestions(page);
+  const last = page.locator('[data-sug]').last();
+  const id = await last.getAttribute('data-sug');
+  await last.locator('[data-sug-reject]').click();
+  const undo = page.locator('[data-toast-stack]').getByRole('button', { name: 'Undo' }).last();
+  await undo.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(page.locator(`[data-sug="${id}"]`)).toHaveCount(1);
+});

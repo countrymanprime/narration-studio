@@ -1,0 +1,30 @@
+import { askFocus, type AskedFocus } from '../../../../hooks/focusIsLost';
+import { takesTypedText } from '../../../../input/targets';
+
+// Undo of a decision brings its suggestion back a moment later, and the keyboard goes to it (#4620): to its Edit, so a second Enter decides nothing. Asked at
+// the press on Undo and given by the list that draws the suggestion, under the one rule for a late focus (`askFocus`, #4685): only if the narrator has not
+// moved on, and never out of a box being typed in.
+let pending: { id: string; ask: AskedFocus } | undefined;
+
+/** The second Enter, Space or click of the press on Undo is that press still arriving, not the narrator moving on. */
+const ECHO_MS = 500;
+
+export function askUndoFocus(id: string): void {
+  pending?.ask.cancel();
+  const asked = Date.now();
+  const echo = (event: Event) =>
+    Date.now() - asked < ECHO_MS && (event instanceof KeyboardEvent ? event.key === 'Enter' || event.key === ' ' : (event as MouseEvent).detail > 1);
+  pending = { id, ask: askFocus({ press: 'mousedown', echo }) };
+}
+
+export function giveUndoFocus(list: HTMLElement | null): void {
+  const row = [...(list?.querySelectorAll<HTMLElement>('[data-sug]') ?? [])].find((found) => found.dataset.sug === pending?.id);
+  if (!pending || !row) return;
+  if (!takesTypedText(document.activeElement))
+    // The closing message may have handed focus to a control of the list: with no press or key since, the narrator did not put it there.
+    pending.ask.give(() => row.querySelector<HTMLElement>('[data-sug-edit]'), {
+      also: (at) => list!.contains(at) || at.closest('[data-toast-region]') !== null,
+    });
+  pending.ask.cancel();
+  pending = undefined;
+}
