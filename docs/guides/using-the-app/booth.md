@@ -375,13 +375,13 @@ recorder's take; its file stays in `Recordings`.
 
 In a pickup session, or over suspected lines, the one message also says what the take marked and added (**Take saved · 1
 pickup marked recorded · 1 suspected line added to Pickups**). Its **Undo** takes all of it back, the lines first and the take
-last, then says what it did (**Removed the take. 1 pickup is open again and 1 suspected line was removed from Pickups.**). If
+last, then says what it did (**Removed the take of Chapter 1: Down the Rabbit-Hole. 1 pickup is open again and 1 suspected line was removed from Pickups.**). If
 the DAW will not take the take back, the lines are still taken back, and the message says why the take was left and what was
 taken back.
 
 `Ctrl+Z` and the undo history take the same things back one at a time, and the message changes to match: **1 suspected line
 removed from Pickups. The take is kept.**, then **1 pickup is open again. The take is kept.** with **Remove the take**, then
-**Removed the take.** These messages share one place with what any other undo says (**Undone: …**), so the newest replaces the one before.
+**Removed the take of Chapter 1: Down the Rabbit-Hole.** These messages share one place with what any other undo says (**Undone: …**), so the newest replaces the one before.
 
 ![Booth - a take just stopped in the DAW: Record is back and the Take saved message offers Undo](../../images/ui/booth-take-saved.webp)
 

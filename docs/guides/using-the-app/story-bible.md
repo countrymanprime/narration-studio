@@ -174,7 +174,7 @@ Script; a quote whose line the book no longer has is plain text that says so). A
 With **Needs verification** on you can work through the list by keyboard or mouse. While the open row still has suggestions, the keyboard stays with
 them. When you decide its last one, the next row opens and takes the keyboard (the row before, after the last); when none is left, it goes to **Clear
 filters**. Removing a filter chip moves to the next chip, else the one before, else the **Filter** button; **Clear all** and **Clear filters** go to
-**Filter**.
+**Filter**. While an entry's form holds text you have not saved, deciding does not move you on: the entry stays open with your text, even when it has nothing left to verify, and saving or cancelling later does not move you either.
 
 ![Story Bible - Needs verification: the suggestions not in the Story Bible yet, each with its score](../../images/ui/storybible-verification.webp)
 

@@ -1,4 +1,5 @@
 import { EDITABLE, takesTypedText } from './input/targets';
+import { chapterNameLookup } from './components/chapterTracks/useChapterNameOf';
 import { OWN_STEP } from './components/editing/ownStep';
 import { logUi } from './api/uiLog';
 import { appExtension } from './appExtension';
@@ -1851,7 +1852,7 @@ function AppRoutes() {
                             pathname={location.pathname}
                             daw={chipDaw}
                             projectFolder={data.projectFolder}
-                            chapterTitle={(id) => chapters.find((chapter) => chapter.id === id)?.title ?? 'the chapter'}
+                            chapterTitle={(id) => chapterNameLookup(chapters)(id ?? '') ?? 'the chapter'}
                             onOpenBooth={() => guardedNavigate('/booth')}
                           />
                         </>
