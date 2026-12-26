@@ -337,11 +337,10 @@ export function WaveformWindow({
         {lanes}
         {clusters.map((cluster) => {
           if (cluster.pins.length > 1) {
-            const mid = ((cluster.x0 + cluster.x1) / 2 / width) * 100;
             const name = clusterName(cluster, selectedId);
             const held = cluster.pins.some((pin) => pin.id === selectedId);
             return (
-              <TooltipTarget key={cluster.pins[0].id} text={name} className={PIN_PLACE} style={{ left: inTrack(mid, PIN_HALF) }}>
+              <TooltipTarget key={cluster.pins[0].id} text={name} className={PIN_PLACE} style={{ left: inTrack((cluster.x0 / width) * 100, PIN_HALF) }}>
                 {/* native-control-ok: a pin is placed on the waveform by time and must be a plain focusable mark; no primitive positions itself. */}
                 <button
                   type="button"

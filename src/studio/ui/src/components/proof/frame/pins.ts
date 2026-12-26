@@ -8,14 +8,15 @@ export type Band = { id: string; start: number; end: number; label: string; tone
 
 export type Cluster = { pins: Pin[]; x0: number; x1: number };
 
-/** Two pins drawn closer than this (px) would touch and merge into a count. */
-const PIN_MERGE_PX = 16;
+/** A pin's target (px): pins closer than this would cover each other, so one group holds them, and no group reaches further than this. */
+const PIN_TARGET_PX = 24;
 /** Half a pin's target: a pin at either end of the waveform is drawn this far in, so that all of it can be pressed. */
-const PIN_HALF_PX = 12;
+const PIN_HALF_PX = PIN_TARGET_PX / 2;
 
 /**
- * The pins in the window, merged where they would touch where they are drawn (an end pin is drawn inwards), so none lies over another. The selected pin
- * joins a group like any other (#4799).
+ * The pins in the window, where they are drawn (an end pin is drawn inwards). A group takes the pins drawn less than a pin's target from its first one,
+ * never a chain of them, and is drawn at that first pin, so neighbours are always a target apart and the group still says where its notes are. The
+ * selected pin joins a group like any other (#4799).
  */
 export function clusterPins(pins: readonly Pin[], start: number, len: number, width: number): Cluster[] {
   if (len <= 0) return [];
@@ -25,7 +26,7 @@ export function clusterPins(pins: readonly Pin[], start: number, len: number, wi
   for (const pin of inView) {
     const at = x(pin.sec);
     const last = clusters[clusters.length - 1];
-    if (last && at - last.x1 < PIN_MERGE_PX) {
+    if (last && at - last.x0 < PIN_TARGET_PX) {
       last.pins.push(pin);
       last.x1 = at;
     } else clusters.push({ pins: [pin], x0: at, x1: at });

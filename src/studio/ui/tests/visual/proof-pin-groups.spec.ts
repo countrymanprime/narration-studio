@@ -48,5 +48,56 @@ test('two notes close at the start are one group that names both, and each press
     .locator('[data-pin], [data-cluster]')
     .evaluateAll((all) => all.map((pin) => pin.getBoundingClientRect()).map((box) => [box.left, box.right]));
   boxes.sort((a, b) => a[0]! - b[0]!);
-  for (let at = 1; at < boxes.length; at += 1) expect(boxes[at]![0]! - boxes[at - 1]![0]!).toBeGreaterThanOrEqual(16);
+  for (let at = 1; at < boxes.length; at += 1) expect(boxes[at]![0]! - boxes[at - 1]![0]!).toBeGreaterThanOrEqual(24);
 });
+
+/** Chapter 1 with a note every three seconds, zoomed out to the whole of its ten minutes. */
+async function crowded(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    type Note = { id: string; time_range?: unknown };
+    const host = window as unknown as { __NARRATION_MOCK_BASE__: { findingsList: (query: unknown) => Promise<{ findings: Note[] }> } };
+    (window as unknown as { __NARRATION_MOCK_OVERRIDES__: Record<string, unknown> }).__NARRATION_MOCK_OVERRIDES__ = {
+      findingsList: async (query: unknown) => {
+        const listed = await host.__NARRATION_MOCK_BASE__.findingsList(query);
+        const one = listed.findings.find((finding) => finding.time_range)!;
+        return {
+          ...listed,
+          findings: Array.from({ length: 200 }, (_, at) => ({ ...one, id: `${one.id}-${at}`, time_range: { start: at * 3, end: at * 3 + 1 } })),
+        };
+      },
+    };
+  });
+  await page.goto('/proof?chapter=chapter-1');
+  await settlePage(page);
+  const zoom = page.getByRole('button', { name: 'Zoom out' });
+  for (let n = 0; n < 8 && (await zoom.isEnabled()); n += 1) await zoom.click();
+}
+
+for (const size of [
+  { width: 960, height: 640 },
+  { width: 1440, height: 900 },
+]) {
+  test(`a crowded chapter zoomed right out keeps its groups apart and says where the selected note is, at ${size.width} x ${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await crowded(page);
+    // The pointer away from the navigation rail, which opens on hover.
+    await page.mouse.move(size.width - 10, size.height / 2);
+    const wave = page.getByRole('group', { name: /^Chapter waveform/ });
+    const marks = wave.locator('[data-pin], [data-cluster]');
+    const count = await marks.count();
+    expect(count).toBeGreaterThan(5);
+    const middles = await marks.evaluateAll((all) => all.map((mark) => mark.getBoundingClientRect()).map((box) => box.left + box.width / 2));
+    for (let at = 1; at < middles.length; at += 1) expect(middles[at]! - middles[at - 1]!).toBeGreaterThanOrEqual(23.5);
+    for (let at = 0; at < count; at += 1) await marks.nth(at).click({ trial: true, timeout: 4000 });
+    // Press a group in the middle: the one with the selected look stands at the selected note's time, to within a target.
+    await marks.nth(Math.floor(count / 2)).click();
+    const selected = wave.locator('[aria-pressed="true"]');
+    await expect(selected).toHaveCount(1);
+    const [hours, minutes, seconds] = (await page.locator('aside[aria-label="Note"] h2').innerText()).split(':').map(Number);
+    const total = Number(await page.getByRole('slider', { name: 'Window end' }).getAttribute('aria-valuemax'));
+    const box = await wave.boundingBox();
+    const mark = await selected.boundingBox();
+    const at = box!.x + ((hours! * 3600 + minutes! * 60 + seconds!) / total) * box!.width;
+    expect(Math.abs(mark!.x + mark!.width / 2 - at)).toBeLessThanOrEqual(24);
+  });
+}
