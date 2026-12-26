@@ -57,6 +57,9 @@ test('Undo from the message with the keyboard on a row goes back to the undone n
   await proof(page);
   const notes = page.locator('section[aria-label="Notes"] tbody tr[data-row]');
   await notes.first().click();
+  // The press opens the note's chapter, whose notes are read again: decide once they are the list (#4814).
+  await expect(page).toHaveURL(/chapter=chapter-1/);
+  await expect(notes).toHaveCount(4);
   const first = await heading(page).innerText();
   await expect(notes.first()).toBeFocused();
   await expect(decision(page, 'Fine as read')).toBeEnabled();

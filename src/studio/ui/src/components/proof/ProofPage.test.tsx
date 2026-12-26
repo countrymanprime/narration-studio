@@ -1295,3 +1295,21 @@ describe('a chapter list that changes under Proof', () => {
     expect(screen.getByRole('region', { name: 'Recording check' })).toBeTruthy();
   });
 });
+
+// #4814: a note pressed in All chapters opens its chapter, which is read again. A decision made before that answer must still step to the chapter's next note.
+describe('a-decision-while-the-chapter-is-read (#4814)', () => {
+  it('steps to the next note of the chapter, not to another chapter’s', async () => {
+    const api = createMockApi();
+    const list = api.findingsList.bind(api);
+    vi.spyOn(api, 'findingsList').mockImplementation((query) => (query?.chapterId ? new Promise(() => {}) : list(query)));
+    const user = userEvent.setup();
+    renderPage({ api });
+    const [first] = await noteRows();
+    await user.click(first!);
+    await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-1'));
+    const own = (await list({})).findings.filter((finding) => finding.manuscript?.chapter_id === 'chapter-1');
+    await waitFor(async () => expect(await noteRows()).toHaveLength(own.length));
+    await user.click(within(screen.getByRole('complementary', { name: 'Note' })).getByRole('button', { name: /^Fine as read/ }));
+    await waitFor(async () => expect((await noteRows())[1]!.getAttribute('aria-selected')).toBe('true'));
+  });
+});

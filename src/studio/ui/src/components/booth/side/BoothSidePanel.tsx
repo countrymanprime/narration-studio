@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { closableLayerOpen } from '../../../input/targets';
+import { keyLayerOpen } from '../../../input/targets';
+import { hintOwnsEscape } from '../../primitives/hintLayer';
 import { focusPageMain } from '../../primitives/focusReturn';
 import { focusIsLost } from '../../../hooks/focusIsLost';
 import { useLayoutClass } from '../../../hooks/useLayoutClass';
@@ -66,8 +67,11 @@ export function BoothSidePanel({
     if (!drawer || !open) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
-      // A menu or popover open over the drawer (Text settings, the chapter list) takes the Escape first, and the drawer takes the next: this listener runs in the capture phase, ahead of the popup's own.
-      if (closableLayerOpen()) return;
+      // Anything open over the drawer (a menu, a popover, the jump menu or another dialog, a question) takes the Escape first, and the drawer takes the next
+      // (#4787): this listener runs in the capture phase, ahead of the popup's own.
+      if (keyLayerOpen()) return;
+      // A hint on one of the panel's own controls takes it too, and the key is spent: the page must not read it as leaving the Booth.
+      if (hintOwnsEscape(ref.current)) return event.preventDefault();
       event.preventDefault();
       event.stopPropagation();
       onOpenChange(false);

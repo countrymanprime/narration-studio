@@ -755,6 +755,7 @@ function BoothSession({
   }, [pressGestures]);
   // A take (the Booth's, one it is starting, or the DAW's own) or a cold read: the text is being read.
   const reading = control.recording || control.dawRecords || control.starting || page.coldRead.on;
+  const startedInDaw = control.recording ? !control.startedByApp : control.dawRecords && !control.starting;
   // What a bookmark's editor says of its keys, the take keys that act in a box (Space types there) and the press key, and where it may stand.
   const editorKeys = useMemo(() => {
     if (!pressKey) return undefined;
@@ -762,8 +763,8 @@ function BoothSession({
     const acts = takeKeyChords(keymap).filter((chord) => !(chord.length === 1 && (chord[0] === 'Space' || chord[0]?.length === 1)));
     const enter = acts.some((chord) => chord.join('+') === 'Enter');
     const take = acts.filter((chord) => !(enter && chord.join('+') === 'Num Enter'));
-    return { take, press: pressKey, reading, place: () => editorPlace(reading) };
-  }, [keymap, pressKey, reading]);
+    return { take, press: pressKey, reading, startedInDaw, place: () => editorPlace(reading) };
+  }, [keymap, pressKey, reading, startedInDaw]);
   const marks = useBoothMarks((message) => overlay.toast(message, { tone: 'error' }));
   const decorated = useMemo(
     () => (source.kind === 'chapter' ? boothDecorations(paragraphs, entities, marks, types) : { decorations: [], notes: [] }),
@@ -1209,9 +1210,7 @@ function BoothSession({
               recording={control.recording || control.dawRecords}
               stopping={stoppingCalledOff || (control.recording && control.stopPending)}
               paused={page.paused}
-              startedIn={
-                (control.recording ? !control.startedByApp : control.dawRecords && !control.starting) ? recorderName(control.capabilities?.daw) : undefined
-              }
+              startedIn={startedInDaw ? recorderName(control.capabilities?.daw) : undefined}
               coldRead={page.coldRead.on}
               panelOpen={side.open}
               onTogglePanel={side.toggle}

@@ -57,7 +57,7 @@ If the check runs again while you look and the evidence changes, the decision is
 The chapter stepper beside the title shows **All chapters** or one chapter. On **All chapters** the notes run in book order, chapter by chapter, and **J**/**K** follow that order. Opening a chapter leaves the page where it is, so the arrows stay under the pointer; moving between notes brings the selected one into view. If neither the selected note nor its panel is on screen, the first press of **P**, **E**, **W** or **D** only brings the note into view; the next press marks it. If a chip or **Find in notes** hides the selected note, the first listed one is selected (none when nothing is listed), and clearing them goes back to it unless you chose or decided a note meanwhile. The selection stays when the note panel holds typed text, the note is being heard, **Undo** has just returned to it, or only **In view** hides it; a decision key on a note that is not listed then selects the first listed one and marks it on the next press. A double click on one of its arrows moves one chapter. A screen reader hears the new chapter's name, or **All chapters**, once after a step. In a very narrow window the bar has a line of its own and a long name is cut, so the arrows do not move. Choose a chapter from it, or step with its
 arrows or the Left and Right keys. From All chapters, a step opens the project's last chapter (the first chapter with text until you have chosen one). The list shows how far each chapter is recorded after its name (**45%**, **~30%**
 for an estimate from the track's length, **Complete**), the same figure as the [Booth](booth.md#where-you-stopped) (a chapter with a recorded second on its track never reads 0%). The chapter is in the page's address (`/proof?chapter=<id>`), and Esc goes
-back to All chapters. Each change of chapter is a step in the browser's history, so Back returns to the chapter or to All chapters you came from.
+back to All chapters from any control, once anything that control has open (a tip, a list, a question) is closed; over a half-typed vocabulary term the first press adds it; with a reply or an edit of a note typed it asks first, and a note typed for a decision is kept with its finding. Each change of chapter is a step in the browser's history, so Back returns to the chapter or to All chapters you came from.
 
 Proof opens on the project's last chapter, the one every chapter page shares ([Editing](editing.md), the [Booth](booth.md), [Master & QC](master-and-qc.md), [Pickups](pickups.md)): leave for another page and come back (or restart) and it shows that chapter. A project with no chapter chosen yet shows All chapters.
 
@@ -108,8 +108,12 @@ A chapter shows its **Recording check** card and its recording:
   note. It opens on a minute of the chapter; zoom in and out, or drag the window's edges, to see more or less of it. Zooming, with the buttons or by dragging an edge, never selects another note; the buttons also keep a selected note in view. Moving the whole window off the selected note selects the earliest note there. A press on a pin asks first when you have text that is not sent, and moving the window then leaves your note selected. The
   window follows the selected note. While the window is moved off that note, a button after the times shows its time and an
   arrow for which way it lies; press it to bring the window back. A press on a pin scrolls the list to the note, never the page.
+  Pins that would lie over each other are one pin with a count; its tooltip names the times and which is selected, and each
+  press selects the next note in it. In a window narrower than 1180 px the line above the waveform also names the selected
+  note: its time, type and first words.
 - When the selected note's spot has more than one take, the take that plays is a see-through band on the waveform, named
-  with whether it is kept, and the others sit in lanes under it, each named.
+  with whether it is kept, and the others are lanes along the bottom of the waveform. One or two other takes show their
+  names; with more, the lanes are thinner and a lane's tooltip names it.
 
 A chapter with no recording yet says **No recording for this chapter yet** where the waveform goes.
 
@@ -189,7 +193,7 @@ The Inspector shows:
 
 - its time and its type. The type is a list: if the check named the wrong kind of problem, choose the right one, and your
   choice is kept with the note;
-- the arrows to step to the previous or next note on the list (a chip, the search or the In view filter can hide notes; the keys skip them);
+- the arrows to step to the previous or next note on the list (a chip, the search or the In view filter can hide notes; the keys skip them; from a note with no time, which the waveform window cannot place, In view is not counted);
 - **Hear it** (Space), which plays the note with 3 s either side (see [Hearing a note](#hearing-a-note)), **Show in** and
   **Add marker in** your DAW, each followed by your DAW's name (see [Going to a note in the DAW](#going-to-a-note-in-the-daw)), on a
   misread of one word for one word the equals button (see [The same word, said your way](#the-same-word-said-your-way)), **Open this

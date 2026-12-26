@@ -150,6 +150,8 @@ export type MockApiSeed = {
   profileRead?: 'fails';
   /** `?mockCuesRead=`: the read of the dialogue cues of the chapters a reader draws fails (`fails`), so Script says so and offers Retry. */
   cuesRead?: 'fails';
+  /** `?mockGuideSave=fails`: an entry's Save is refused a moment after it is pressed, so a failure can land once the narrator has moved on. */
+  guideSave?: 'fails';
   /** `?mockSettings=`: how the settings file behaves (see `MockSettingsSeed`). */
   settings?: MockSettingsSeed;
   /** What `teleprompterDevices` reports; defaults to `WIRE_TELEPROMPTER_DEVICES`. An empty array exercises the picker's no-devices fallback. */
