@@ -79,6 +79,14 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
     setOpen(next);
   };
 
+  // A take or cold read that starts under the open editor, however it was started, closes it and saves (#4742): the text is read now, not noted.
+  const reading = booth?.reading ?? false;
+  const wasReading = useRef(reading);
+  useEffect(() => {
+    if (reading && !wasReading.current && open) change(false);
+    wasReading.current = reading;
+  });
+
   // What is typed is kept first, so the delete's Undo brings it back: a press on the icon takes the field's blur before it saves (#4677).
   const remove = async (): Promise<void> => {
     // Asked at the press: the save before the delete can be slow, and a narrator who goes on keeps the keyboard.
@@ -100,7 +108,7 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
       align="start"
       open={open}
       onOpenChange={change}
-      stayPut={booth !== null}
+      stayPut={booth?.place}
     >
       <div
         className="flex w-[min(20rem,calc(100vw-3rem))] flex-col gap-2"
@@ -152,11 +160,12 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
             placeholder="Note"
             maxLength={BOOKMARK_NOTE_MAX}
             autoFocus
-            rows={4}
+            // Lower over a text being read, where the room above the reading line can be small.
+            rows={reading ? 2 : 4}
             value={note}
             onChange={(event) => setNote(event.target.value)}
             onBlur={save}
-            className="box-border min-h-20 w-full rounded-[var(--control-radius)] border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-[0.6rem] text-[0.88rem] leading-[1.35] text-[var(--text)]"
+            className={`box-border ${reading ? 'min-h-10' : 'min-h-20'} w-full rounded-[var(--control-radius)] border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-[0.6rem] text-[0.88rem] leading-[1.35] text-[var(--text)]`}
           />
           <Count length={note.length} max={BOOKMARK_NOTE_MAX} />
         </div>

@@ -112,3 +112,47 @@ test('960: in a running take the editor stays where it opened, and closing it af
   await page.keyboard.press('Space');
   await expect(page.getByRole('button', { name: /^Record$/ })).toBeVisible();
 });
+
+/** Whether the editor lies on the word being read. */
+async function onTheWord(page: Page): Promise<boolean> {
+  return overlap((await editor(page).boundingBox())!, (await page.locator('[data-current]').boundingBox())!);
+}
+
+for (const [width, height] of [
+  [960, 640],
+  [1100, 700],
+  [1440, 900],
+] as const) {
+  test(`${width}: opened in a take, the editor stands above the word being read and under the top bar`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await openBooth(page, width, height);
+    await page.keyboard.press('Enter');
+    await expect(stop(page)).toBeVisible();
+    await page.waitForTimeout(2000);
+    await typeInEditor(page);
+    const at = (await editor(page).boundingBox())!;
+    const text = (await page.locator('[data-booth-text]').boundingBox())!;
+    expect(at.y).toBeGreaterThanOrEqual(text.y - 1);
+    await expect(editor(page).getByRole('textbox', { name: 'Note' })).toBeInViewport({ ratio: 1 });
+    for (let second = 0; second < 15; second += 1) {
+      expect(await onTheWord(page), `after ${second} s: editor ${JSON.stringify(at)}`).toBe(false);
+      await page.waitForTimeout(1000);
+    }
+  });
+}
+
+test('960: a take started under the open editor, not by Enter, closes it and keeps what was typed', async ({ page }) => {
+  await openBooth(page, 960, 640);
+  await typeInEditor(page);
+  await page.getByRole('button', { name: /^Record$/ }).click();
+  await expect(stop(page)).toBeVisible();
+  await expect(editor(page)).toHaveCount(0);
+  await expect(flag(page)).toHaveAccessibleName(/Typed/);
+});
+
+test('a window made lower leaves the open editor under the top bar', async ({ page }) => {
+  await openBooth(page, 1440, 900);
+  await typeInEditor(page);
+  await page.setViewportSize({ width: 1000, height: 560 });
+  await expect.poll(async () => (await editor(page).boundingBox())!.y - (await page.locator('[data-booth-text]').boundingBox())!.y).toBeGreaterThanOrEqual(-1);
+});

@@ -72,7 +72,7 @@ export function Popover({
   sideOffset = 12,
   compact = false,
   tabLeaves = false,
-  stayPut = false,
+  stayPut,
   children,
 }: {
   // The popup's accessible name (its content is often controls, not a sentence a `aria-describedby` could read).
@@ -90,8 +90,9 @@ export function Popover({
   // and it closes behind the focus, so Tabbing through the page is not held in it. Every other popover keeps Tab inside.
   tabLeaves?: boolean;
   // Stays where it opened while its trigger moves (the Booth's text runs under a bookmark's editor during a take), and gives the focus back to the
-  // trigger only while that is still in sight; else to the page. For a popover with a trigger.
-  stayPut?: boolean;
+  // trigger only while that is still in sight; else to the page. Asked as it opens and when the window changes size: nothing of it goes above `top`,
+  // and with `above` it stands with its lower edge over that line, not beside its trigger. For a popover with a trigger.
+  stayPut?: () => { top: number; above?: number };
   // Uncontrolled by default (Base UI keeps the open state); pass both to control it (closing it once a session starts).
   open?: boolean;
   defaultOpen?: boolean;
@@ -123,18 +124,35 @@ export function Popover({
   const popup = useRef<HTMLDivElement>(null);
   // Opened again while it was still leaving, it is the same popup: what a key did to its focus hand-back (`pageTookFocusFrom`) was for the exit before.
   const triggerElement = useRef<HTMLButtonElement>(null);
-  // Where the trigger was as a `stayPut` popover opened.
-  const [openedAt, setOpenedAt] = useState<DOMRect | null>(null);
+  // Where a `stayPut` popover was placed as it opened.
+  const [placed, setPlaced] = useState<{ rect: DOMRect; top: number; above?: number } | null>(null);
+  const measure = () => {
+    const by = triggerElement.current?.getBoundingClientRect();
+    if (!stayPut || !by) return null;
+    const { top, above } = stayPut();
+    return { rect: above === undefined ? by : new DOMRect(by.x, above, by.width, 0), top, above };
+  };
+  const latestMeasure = useRef(measure);
+  latestMeasure.current = measure;
   const opening = (next: boolean) => {
     if (next) forgetPageTookFocus(popup.current);
-    if (next && stayPut) setOpenedAt(triggerElement.current?.getBoundingClientRect() ?? null);
+    if (next) setPlaced(measure());
     onOpenChange?.(next);
   };
   useEffect(() => {
     if (open) forgetPageTookFocus(popup.current);
   }, [open]);
+  // The window changed size under an open `stayPut` popover: placed again, two frames on, once the page behind has settled.
+  const stays = Boolean(stayPut);
+  useEffect(() => {
+    if (!open || !stays) return;
+    const again = () => requestAnimationFrame(() => requestAnimationFrame(() => setPlaced(latestMeasure.current())));
+    window.addEventListener('resize', again);
+    return () => window.removeEventListener('resize', again);
+  }, [open, stays]);
   const windowHeight = useWindowHeight();
-  const place = anchor ?? (stayPut ? (openedAt ?? undefined) : undefined);
+  const stood = stayPut ? (placed ?? undefined) : undefined;
+  const place = anchor ?? stood?.rect;
   const at = useMemo(() => place && { getBoundingClientRect: () => place }, [place]);
   // With no trigger, Base UI hands focus back to the last control any popup remembered (the navigation button of a narrow window, #3823). So the
   // control that has focus as this one opens is read here, while rendering, before the content can take focus, and named as the place to return to.
@@ -159,13 +177,15 @@ export function Popover({
           anchor={at}
           // A rectangle never moves, so nothing is tracked: the popup is placed as it opens and when the window changes size, not when its content does.
           disableAnchorTracking={Boolean(place)}
-          side={side}
+          side={stood?.above !== undefined ? 'top' : side}
+          // Over a line it never flips below it: with too little room it is shorter and scrolls.
+          collisionAvoidance={stood?.above !== undefined ? { side: 'none', align: 'shift' } : undefined}
           align={align}
-          sideOffset={sideOffset}
+          sideOffset={stood?.above !== undefined ? 8 : sideOffset}
           // The page gutter (16 px) from the window's sides, so at 390 px the popup sits evenly in the page rather than 4 px from one edge (XSC-33).
-          collisionPadding={{ top: POPUP_GUTTER, right: POPUP_GUTTER, left: POPUP_GUTTER, bottom: POPUP_GUTTER + bottomBars }}
-          collisionBoundary={fitToWindow || stayPut ? document.documentElement : undefined}
-          sticky={fitToWindow || stayPut}
+          collisionPadding={{ top: Math.max(POPUP_GUTTER, stood?.top ?? 0), right: POPUP_GUTTER, left: POPUP_GUTTER, bottom: POPUP_GUTTER + bottomBars }}
+          collisionBoundary={fitToWindow || stays ? document.documentElement : undefined}
+          sticky={fitToWindow || stays}
           className="z-[var(--z-dialog-popover)]"
         >
           <BasePopover.Popup
@@ -187,9 +207,11 @@ export function Popover({
                 return false;
               }
               const back = anchor ? opened.by : triggerElement.current;
-              if (back instanceof HTMLElement && (underCover(back) || (stayPut && outOfTabSight(back)))) return handFocusToPage();
+              if (back instanceof HTMLElement && (underCover(back) || (stays && outOfTabSight(back)))) return handFocusToPage();
               return backToOpener();
             }}
+            // The room between that line and `top`, said here: the library's own measure takes the whole window when it may not flip.
+            style={stood?.above !== undefined ? { maxHeight: stood.above - 8 - Math.max(POPUP_GUTTER, stood.top) } : undefined}
             aria-label={label}
             aria-describedby={describedBy}
             onKeyDown={tabLeaves ? undefined : keepTab}
