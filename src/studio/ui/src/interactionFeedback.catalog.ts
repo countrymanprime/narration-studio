@@ -118,8 +118,6 @@ export const SILENT_CATCHES: Record<string, string> = {
     'The names of the characters the voice-sample dots are read for: a failed read leaves the names as they were, and a dot with no names is called "this character" and still plays. The dots are an extra on the page, and the Story Bible says what failed.',
   'src/playback/onePlay.ts#1':
     "Another player's stop (Editing's script playback, a take, a range audition) threw while something else was starting to play: the new play still starts, and that player's own audio is the thing that failed, not an action the narrator took.",
-  'src/components/editing/effects/EffectSettings.tsx#1':
-    'Stop comparing waits for the Compare it stops to have been sent; how that Compare ended is said by the Compare itself, and the stop is sent either way and says if it failed.',
   'src/components/settings/controls/AppearanceBodies.tsx#1':
     'The zoom read: a failure leaves the select at its last level, and the header zoom chip is the display of record.',
   'src/components/credits/CreditsSetupDialog.tsx#1':

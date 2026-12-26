@@ -35,6 +35,7 @@ import { MANY, ONE, TOTAL, wordFx } from './effectsFixtures';
 import { OnWords } from './OnWords';
 import { fxCapOf } from './useFxCap';
 import { onPlayStart, startingPlay } from '../../../playback/onePlay';
+import { forgetCompare } from './compareRun';
 import { registerEffectsSection } from './registerEffectsSection';
 
 afterEach(() => {
@@ -569,6 +570,7 @@ describe('the inspector with a DAW that has the commands', () => {
     compares = [];
     stopsInDaw = 0;
     pageStops = 0;
+    forgetCompare();
     shown = [];
     bypassed = false;
     log = fakeFxLog();
@@ -716,6 +718,48 @@ describe('the inspector with a DAW that has the commands', () => {
     expect(stopsInDaw).toBe(1);
     expect(inspector().queryByRole('status')).toBeNull();
     expect(screen.getByRole('button', { name: 'Compare' })).toBeTruthy();
+  });
+
+  it('holds every play until the stop has landed, and a Compare asked meanwhile waits for it too', async () => {
+    const base = dawWith(withFxRange(DAW_SETUPS.reaper, 'native'));
+    const order: string[] = [];
+    let landed = (): void => undefined;
+    const daw: DawClient = {
+      ...base,
+      compareFxRange: (range) => (order.push('compare'), base.compareFxRange(range)),
+      stopFxCompare: () =>
+        new Promise((resolve) => {
+          order.push('stop');
+          landed = () => void base.stopFxCompare().then(resolve);
+        }),
+    };
+    show(MANY[0], daw);
+    await screen.findByRole('textbox', { name: 'Mode' });
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    await inspector().findByRole('status');
+    fireEvent.click(screen.getByRole('button', { name: 'Stop comparing' }));
+    await waitFor(() => expect(order).toEqual(['compare', 'stop']));
+    // A second and a third play, while that stop is still out, are held by it as the first would be.
+    expect(startingPlay()).toBeDefined();
+    expect(startingPlay()).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    await act(async () => void (await Promise.resolve()));
+    expect(order).toEqual(['compare', 'stop']);
+    await act(async () => landed());
+    await waitFor(() => expect(order).toEqual(['compare', 'stop', 'compare']));
+  });
+
+  it('keeps a running Compare stoppable after the inspector is taken down', async () => {
+    const view = show(MANY[0], dawWith(withFxRange(DAW_SETUPS.reaper, 'native')));
+    await screen.findByRole('textbox', { name: 'Mode' });
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    await inspector().findByRole('status');
+    view.unmount();
+    let waited: Promise<unknown> | undefined;
+    act(() => void (waited = startingPlay()));
+    expect(waited).toBeDefined();
+    await act(async () => void (await waited));
+    expect(stopsInDaw).toBe(1);
   });
 
   it('a refused Compare adds no entry and says why', async () => {

@@ -63,17 +63,20 @@ describe('no-play-path-waits-on-a-readiness-check', () => {
     },
   );
 
-  // #4124: for every pair of play paths on one page, starting one stops the other. The editing page's pair is the script and a take: each is handed the
-  // other's stop. Primitives that start a play ignore a held key's repeat (`keyRepeat.ts`).
-  // The Editing page's play paths and how they stop each other. Wired both ways: script <-> take (`stopChapter` / `stopTake` in EditingBody). One way only
-  // (a voice sample starting stops the others, `onPlayStart`: the script's `halt` and every `useRangePlayer`, so a take's app audio): a sample does not stop a
-  // take that plays in the DAW, and the script's or a take's Play does not stop a sample or the Effects tab's Compare. Those pairs are not covered here (#4139).
+  // #4124 and #4139: for every pair of play paths on the Editing page, starting one stops the other. Each registers how to stop it (`onPlayStart`) and
+  // says when it is about to play (`startingPlay`), in `playback/onePlay.ts`. Primitives that start a play ignore a held key's repeat (`keyRepeat.ts`).
   it.each([
-    ['components/editing/bar/useScriptPlayback.ts', /onPlayStart\(halt\)/],
-    ['components/engine/useRangePlayer.ts', /onPlayStart\(stop\)/],
-    ['components/editing/takes/useTakeAudition.ts', /stopChapter:\s*quiet|quiet\(\)|stopChapter\(\)/],
-  ])('%s is one end of a pair of play paths on its page (script <-> take both ways; samples one way, #4139)', (file, wired) => {
-    expect(all.find((s) => s.file === file)!.text).toMatch(wired);
+    ['components/editing/bar/useScriptPlayback.ts', /onPlayStart\(halt\)/, /startingPlay\(halt\)/],
+    ['components/editing/takes/useTakeAudition.ts', /onPlayStart\(stopFromOutside\)/, /startingPlay\(stopFromOutside\)/],
+    ['components/voicesamples/samplePlayerStore.ts', /onPlayStart\(stopSample\)/, /startingPlay\(stopSample\)/],
+    ['components/editing/effects/compareRun.ts', /onPlayStart\(stopCompare\)/, null],
+    ['components/editing/effects/EffectSettings.tsx', null, /startingPlay\(\)/],
+    ['components/editing/voicesample/VoiceSampleDialog.tsx', null, /startingPlay\(\)/],
+    ['components/engine/useRangePlayer.ts', /onPlayStart\(stop\)/, null],
+  ])('%s is wired into one-thing-plays (it stops when another starts, and says when it starts)', (file, stops, starts) => {
+    const text = all.find((s) => s.file === file)!.text;
+    if (stops) expect(text).toMatch(stops);
+    if (starts) expect(text).toMatch(starts);
   });
   it("the editing page hands the script and a take each other's stop", () => {
     const text = all.find((s) => s.file === 'components/editing/page/EditingBody.tsx')!.text;
