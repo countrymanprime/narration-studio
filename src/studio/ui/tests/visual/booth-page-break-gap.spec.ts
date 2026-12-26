@@ -58,6 +58,8 @@ test('Shift+F10 opens the menu of the word you are on, with Read to here and Rea
   await goToPage(page, 'Booth');
   await boothChapterReady(page);
   await page.keyboard.press('ArrowRight');
+  // With focus on a speaker's label, which has no menu of its own, it is still the word's menu.
+  await page.locator('[data-speaker-chip]').first().focus();
   await page.keyboard.press('Shift+F10');
   await expect(page.getByRole('menuitem').nth(0)).toHaveText('Bookmark here');
   await expect(page.getByRole('menuitem').nth(1)).toHaveText('Read to here');

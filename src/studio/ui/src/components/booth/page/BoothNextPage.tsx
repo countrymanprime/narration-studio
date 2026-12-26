@@ -673,7 +673,7 @@ function BoothSession({
   const wordsPerPage = useWordsPerPage();
   const breaks = useMemo(() => (chapter ? pageBreaks(paragraphs, units, wordsPerPage) : []), [chapter, paragraphs, units, wordsPerPage]);
   const pageStarts = useMemo(() => new Set(breaks.map((pageBreak) => pageBreak.paragraphId)), [breaks]);
-  // Shift+F10 and the Menu key open the right-click menu of the word you are on (on a control of its own, that control's). Only there does the menu
+  // Shift+F10 and the Menu key open the right-click menu of the word you are on (on a bookmark's flag, the flag's own; no other control has one). Only there does the menu
   // also offer "Read to page N", the next page's label's own item: the labels are no tab stops, so it is their keyboard route (#3299).
   const menuByKey = useRef(false);
   parts.current.menuItems = chapter
@@ -687,8 +687,7 @@ function BoothSession({
       }
     : undefined;
   useCommand('booth.menu', () => {
-    const focused = document.activeElement;
-    const own = focused instanceof HTMLElement && focused !== page.root.current && page.root.current?.contains(focused) ? focused : null;
+    const own = document.activeElement?.closest<HTMLElement>('[data-bm]');
     const target = own ?? page.root.current?.querySelector<HTMLElement>('[data-booth-text] [data-current]');
     if (!target) return;
     menuByKey.current = !own;

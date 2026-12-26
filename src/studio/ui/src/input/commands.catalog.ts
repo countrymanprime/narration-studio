@@ -554,6 +554,8 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     label: 'Open the menu of the word you are on',
     scope: 'booth',
     defaults: [key('F10', ['Shift']), key('ContextMenu')],
+    // A text field's own menu (cut, copy, paste) stays the field's.
+    fieldsKeep: true,
     group: 'Booth',
     surfaces: ['help', 'settings'],
   },
