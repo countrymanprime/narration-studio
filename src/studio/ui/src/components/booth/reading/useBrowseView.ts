@@ -5,8 +5,10 @@ import { clamp } from '../../../clamp';
 export type BrowseView = {
   up: (screens: number) => void;
   down: (screens: number) => void;
-  /** Brings a paragraph (by its id: a search hit during a take) or a control in the text into the resting place without moving the reading position. */
-  /** Returns the way back: the view as it was, unless the narrator has since scrolled, stepped or asked for another place. */
+  /**
+   * Brings a paragraph (by its id: a search hit during a take) or a control in the text into the resting place without moving the reading position.
+   * Returns the way back: the view as it was, unless the narrator has since scrolled, stepped or asked for another place.
+   */
   show: (place: string | HTMLElement) => (() => void) | undefined;
   /** Puts the word being read back in its resting place at once, when the view has left it. */
   back: () => void;

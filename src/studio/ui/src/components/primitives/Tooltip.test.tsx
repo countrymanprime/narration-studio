@@ -781,4 +781,21 @@ describe('a keyboard-only hint (TooltipTarget keyboardOnly)', () => {
     await act(() => vi.advanceTimersByTimeAsync(2_000));
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
+
+  it('shows the keyboard words for keyboard focus, and the plain ones under the pointer', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(
+      <TooltipTarget text="Flag" keyboardText="Flag (Shift+Enter)">
+        <button type="button">Ribbon</button>
+      </TooltipTarget>,
+    );
+    await user.tab();
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Flag (Shift+Enter)');
+    await user.tab();
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+    await user.hover(screen.getByRole('button', { name: 'Ribbon' }));
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Flag');
+  });
 });

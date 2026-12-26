@@ -327,3 +327,21 @@ test('with the side panel beside the text, pressing a far note leaves the text w
   await page.waitForTimeout(700);
   expect(await topText(page)).toEqual(before);
 });
+
+test('during a take, a bookmark flag shows no hint, by keyboard or under the mouse', async ({ page }) => {
+  await openBooth(page, { width: 1440, height: 900 });
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Bookmark here' }).click();
+  await page.getByRole('button', { name: /^Record$/ }).click();
+  await expect(page.getByRole('button', { name: /^Stop/ })).toBeVisible();
+  for (let presses = 0; presses < 40; presses += 1) {
+    await page.keyboard.press('Tab');
+    if (await page.evaluate(() => document.activeElement?.hasAttribute('data-bm'))) break;
+  }
+  await expect(page.locator('[data-bm]:focus')).toHaveCount(1);
+  await page.waitForTimeout(500);
+  await expect(page.locator('[role="tooltip"]')).toHaveCount(0);
+  await page.locator('[data-booth-text] [data-bm]').first().hover();
+  await page.waitForTimeout(1_500);
+  await expect(page.locator('[role="tooltip"]')).toHaveCount(0);
+});

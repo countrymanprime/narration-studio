@@ -52,7 +52,7 @@ function StaleMark({
 }) {
   const pressKey = useContext(PressKeyContext);
   return (
-    <TooltipTarget text={tip} keyboardText={withPressKey(tip, pressKey)} className="absolute left-0" style={{ top }}>
+    <TooltipTarget text={pressKey === null ? '' : tip} keyboardText={withPressKey(tip, pressKey)} className="absolute left-0" style={{ top }}>
       <BookmarkEditor
         bookmark={bookmark}
         snippet=""

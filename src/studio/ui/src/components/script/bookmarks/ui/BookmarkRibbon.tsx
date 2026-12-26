@@ -29,7 +29,7 @@ export function BookmarkRibbon({ bookmark, lineText, top, flash = false, onUpdat
   const tip = bookmarkTip(bookmark, lineText);
   const hasNote = bookmark.note.trim() !== '';
   return (
-    <TooltipTarget text={tip} keyboardText={withPressKey(tip, pressKey)} className="absolute left-0" style={{ top }}>
+    <TooltipTarget text={pressKey === null ? '' : tip} keyboardText={withPressKey(tip, pressKey)} className="absolute left-0" style={{ top }}>
       <BookmarkEditor
         bookmark={bookmark}
         snippet={bookmarkSnippet(bookmark, lineText, 48)}
