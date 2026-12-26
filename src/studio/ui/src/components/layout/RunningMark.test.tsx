@@ -78,8 +78,9 @@ function mount({ listens = false } = {}) {
     return () => void endings.delete(listener);
   };
   // The DAW's own Stop: its transport says it stopped, and the host says the take ended.
-  const stoppedInReaper = async () => {
+  const stoppedInReaper = async (wordAfterMs = 0) => {
     await reaper(false);
+    if (wordAfterMs) await act(async () => new Promise((resolve) => setTimeout(resolve, wordAfterMs)));
     await act(async () => endings.forEach((listener) => listener(1)));
   };
   const answers = { stop: false };
@@ -667,6 +668,15 @@ describe('a take REAPER stops while no Booth is open', () => {
   it('carries the suspected lines in that one message', async () => {
     const page = await left({ lines: true });
     await page.stoppedInReaper();
+    const said = 'Take saved · 1 suspected line added to Pickups';
+    await waitFor(() => expect(undoOf(page, said)).toBe('Undo'), { timeout: 4000 });
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 2000)));
+    expect(toasts(page).filter((text) => text.startsWith('Take saved'))).toEqual([said]);
+  });
+
+  it('says one message with the lines when the word of the end comes a moment after the stop', async () => {
+    const page = await left({ lines: true });
+    await page.stoppedInReaper(500);
     const said = 'Take saved · 1 suspected line added to Pickups';
     await waitFor(() => expect(undoOf(page, said)).toBe('Undo'), { timeout: 4000 });
     await act(async () => new Promise((resolve) => setTimeout(resolve, 2000)));
