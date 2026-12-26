@@ -1696,4 +1696,30 @@ describe('script-transport-races: leave, stop and give-up (#4141, #4142)', () =>
     expect(state().playT).not.toBeNull();
     await bridge.release();
   });
+
+  it('a word held lit after a Stop in the DAW stays when the old play answers late', async () => {
+    const bridge = await listening([]);
+    const real = bridge.api.dawTransportSync.bind(bridge.api) as (...a: unknown[]) => Promise<never>;
+    // The DAW runs the play at once; only its answer is late.
+    bridge.api.dawTransportSync = (async (action: string, ...rest: unknown[]) => {
+      const answer = await real(action, ...rest);
+      if (action === 'play') await new Promise((resolve) => setTimeout(resolve, 5_000));
+      return answer;
+    }) as typeof bridge.api.dawTransportSync;
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(100);
+    // A lost lease gives the play up while its answer is still on its way.
+    act(() => bridge.setCaps(DAW_SETUPS['reaper-off']));
+    await wait(10);
+    act(() => bridge.setCaps(DAW_SETUPS.reaper));
+    await wait(100);
+    act(() => daw.moveInDaw({ playing: true, head: at(t0('p-2:3')) }));
+    await wait(100);
+    act(() => daw.moveInDaw({ playing: false }));
+    await wait(100);
+    expect(lit()).toBe('p-2:3');
+    await wait(6_000);
+    expect(calls('stop')).toHaveLength(1);
+    expect(lit()).toBe('p-2:3');
+  });
 });
