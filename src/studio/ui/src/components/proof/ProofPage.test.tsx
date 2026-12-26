@@ -1279,3 +1279,19 @@ describe('linking a track from the check card', () => {
     expect(within(await screen.findByRole('dialog')).getByText(sentence)).toBeTruthy();
   });
 });
+
+// #4720: the card follows the shared chapter list, so a save made in the DAW shows without leaving the page.
+describe('a chapter list that changes under Proof', () => {
+  it('is what the check card shows, after the window gains the focus', async () => {
+    const api = createMockApi();
+    const { chapters } = await api.manuscriptChapters();
+    const unsaved = chapters.map((c) => (c.id === 'chapter-4' ? { ...c, recordedSeconds: undefined, recordedUnavailable: 'unlinked' as const } : c));
+    const list = vi.spyOn(api, 'manuscriptChapters').mockResolvedValue(chaptersOf(unsaved));
+    renderPage({ api, at: '/proof?chapter=chapter-4', trackState: true });
+    expect(await screen.findByText('No track is linked to it.', {}, { timeout: 5000 })).toBeTruthy();
+    list.mockResolvedValue(chaptersOf(unsaved.map((c) => (c.id === 'chapter-4' ? { ...c, recordedSeconds: 61, recordedUnavailable: undefined } : c))));
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(screen.queryByText('No track is linked to it.')).toBeNull(), { timeout: 5000 });
+    expect(screen.getByRole('region', { name: 'Recording check' })).toBeTruthy();
+  });
+});
