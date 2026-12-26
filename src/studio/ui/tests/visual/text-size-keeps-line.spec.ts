@@ -164,4 +164,33 @@ test.describe('with motion on', () => {
       expect(await drifts).toBeLessThanOrEqual(40);
     }
   });
+
+  // Far paragraphs get their real height in the middle of a move: the move must still run to the end, not jump the rest (#4676).
+  test('the Booth’s phrase moves ease all the way while far paragraphs are drawn', async ({ page }) => {
+    await page.goto('/booth');
+    const words = page.locator('[data-paragraph] [data-word]');
+    await expect(words.first()).toBeVisible({ timeout: 20_000 });
+    await page.waitForTimeout(1_500);
+    for (let press = 0; press < 25; press += 1) {
+      const seen = page.evaluate(
+        () =>
+          new Promise<number[]>((done) => {
+            const text = document.querySelector('[data-paragraph]')!.parentElement!;
+            const at: number[] = [];
+            const from = performance.now();
+            const look = () => {
+              at.push(new DOMMatrix(getComputedStyle(text).transform).m42);
+              if (performance.now() - from < 600) requestAnimationFrame(look);
+              else done(at);
+            };
+            requestAnimationFrame(look);
+          }),
+      );
+      await page.keyboard.press('ArrowDown');
+      const at = await seen;
+      const distance = Math.abs(at.at(-1)! - at[0]!);
+      // A move of a line or more is drawn in many places on its way; one cut short is drawn in a few.
+      if (distance > 100) expect(new Set(at).size, `move ${press + 1} of ${Math.round(distance)} px`).toBeGreaterThanOrEqual(12);
+    }
+  });
 });

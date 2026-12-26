@@ -84,7 +84,9 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
     [box, text],
   );
 
-  // How the text was last laid out, and the word it was placed for: a new layout is corrected at once, with no easing, so the text is never seen elsewhere.
+  // How the text was last laid out, and the word it was placed for. A new layout (the font, the size, the width, the box) is corrected at once, so the
+  // text is never seen elsewhere, until the word moves again. A change of height alone (a paragraph far off drawn at its real height, often in the
+  // middle of a move) leaves the easing as it is, so a move runs on to the corrected place.
   const shape = useRef('');
   const word = useRef('');
   const place = useCallback(
@@ -94,24 +96,26 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
       if (!area || !content) return;
       const look = getComputedStyle(content);
       const now = `${look.fontSize} ${look.fontFamily} ${content.offsetWidth} ${area.clientHeight}`;
-      const reshaped = resized || (shape.current !== '' && shape.current !== now);
+      const reshaped = shape.current !== '' && shape.current !== now;
       shape.current = now;
       const rest = restingY();
       if (rest === null) return;
+      const wasAway = away.current;
       if (!browse) {
         showing.current += 1;
         away.current = 0;
-      } else if (reshaped && kept.current?.paragraph.isConnected) {
+      } else if ((reshaped || resized) && kept.current?.paragraph.isConnected) {
         const { paragraph, share } = kept.current;
         away.current = -(paragraph.offsetTop + share * paragraph.offsetHeight) - rest;
       }
+      const at = `${cur}:${wcur}`;
+      const moved = word.current !== at;
       if (reshaped) content.style.transition = 'none';
-      else if (!browse) content.style.transition = '';
+      else if ((moved || away.current !== wasAway) && !browse) content.style.transition = '';
       const y = browse ? clampY(rest + away.current) : rest;
       content.style.transform = `translateY(${y}px)`;
       // The voice moved on while the view is away: the view goes with it, as it always has, and what is at its top is new.
-      const at = `${cur}:${wcur}`;
-      if (browse && !reshaped && word.current !== at) keep(y);
+      if (browse && !reshaped && moved) keep(y);
       word.current = at;
     },
     [box, text, restingY, clampY, keep, browse, cur, wcur],
