@@ -178,6 +178,38 @@ describe('the-page-takes-a-watch-lease-and-keeps-it', () => {
   });
 });
 
+describe('a cursor the chapter opened on (#4090)', () => {
+  const open = async () => {
+    const api = createMockApi({}, { daw: {} });
+    daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc} cursorAt={() => 'p-2:1'}>
+          <Harness caps={DAW_SETUPS.reaper} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    await wait(10);
+  };
+
+  it('is not written to the DAW until the narrator places it, the same word included', async () => {
+    await open();
+    await wait(1000);
+    expect(calls('cursor')).toHaveLength(0);
+    act(() => page.dispatch({ type: 'place', key: 'p-2:1' }));
+    await wait(1000);
+    expect(calls('cursor')).toHaveLength(1);
+  });
+
+  it('is not taken back to the top by the DAW having been sent to the chapter, and follows the DAW anywhere else', async () => {
+    await open();
+    act(() => daw.moveInDaw({ cursor: at(t0('p-1:0')) }));
+    expect(state().cursor).toBe('p-2:1');
+    act(() => daw.moveInDaw({ cursor: at(1.3) }));
+    expect(state().cursor).toBe('p-1:3');
+  });
+});
+
 describe('daw-to-app', () => {
   it('puts the cursor on the word at the DAW cursor', async () => {
     await ready();

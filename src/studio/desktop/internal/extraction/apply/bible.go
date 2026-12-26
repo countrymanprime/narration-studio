@@ -39,6 +39,8 @@ type Cue struct {
 	SpeakerID   string
 	// Corrected is true when the narrator chose the speaker.
 	Corrected bool
+	// Source says where the speaker came from, and Reason is a local model's sentence for it.
+	Source, Reason string
 }
 
 // Bible is what the apply step needs of the Story Bible. Every write is one of its existing commands, and each refuses a locked entry.
@@ -60,4 +62,6 @@ type Bible interface {
 	Unflag(id, alias string) error
 	// CorrectCue records the narrator's speaker for a cue; "" puts it back to unknown.
 	CorrectCue(cueID, speakerID string) error
+	// RestoreCue puts a cue's speaker, its source, whether the narrator chose it and its reason back as they are in cue.
+	RestoreCue(cue Cue) error
 }

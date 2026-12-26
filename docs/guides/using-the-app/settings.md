@@ -88,7 +88,7 @@ Shortcuts, the Merriam-Webster key, the recording tool (anything but REAPER), th
 (when it is not the one the app ships with), the Story Bible types and the mark types (when they are not the six each starts with), and the credits (when a
 shipped template was edited, deleted or added to, or this project has credit values of its own). It does not list
 the rows that are not settings with a default: the capabilities list, the sync log, the manuscript, the Story Bible data and Delete project data. **In this project** lists the settings this project owns or overrides. Each says so
-when nothing is there; on a narrow window the folded category button reads **Search results** while results show. **Escape** clears the search.
+when nothing is there; on a narrow window the folded category button reads **Search results** while results show. **Escape** clears the search. However you empty it, the keyboard stays in the box for the next word; only picking a category moves to its heading.
 
 ![Settings - searching for "whisper"](../../images/ui/settings-search.webp)
 

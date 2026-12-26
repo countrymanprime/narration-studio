@@ -134,6 +134,27 @@ describe('WaveformWindow', () => {
     expect(onPin).toHaveBeenCalledWith('b');
   });
 
+  it('zooms about the selected note where the middle would lose it, and never changes the selection (#4683)', () => {
+    const onPin = vi.fn();
+    render(<Harness initial={{ start: 0, len: 60 }} initialSel="a" pins={[pin('a', 12), pin('b', 32)]} onPin={onPin} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    expect(label()).toBe('00:00:00.000–00:00:30.000');
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+    expect(onPin).not.toHaveBeenCalled();
+  });
+
+  it('zooms about the middle when the selected note is already out of view, and leaves it selected', () => {
+    const onPin = vi.fn();
+    render(<Harness initial={{ start: 0, len: 60 }} initialSel="a" pins={[pin('a', 12), pin('b', 100)]} onPin={onPin} />);
+    for (let i = 0; i < 12; i += 1) fireEvent.keyDown(screen.getByRole('slider', { name: 'Window end' }), { key: 'ArrowRight', shiftKey: true });
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Window' }), { key: 'ArrowRight', shiftKey: true });
+    onPin.mockClear();
+    const before = label();
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    expect(label()).not.toBe(before);
+    expect(onPin).not.toHaveBeenCalled();
+  });
+
   it('steps through the lengths, disables at the ends and clamps to a short chapter', () => {
     render(<Harness initial={{ start: 0, len: 30 }} total={90} />);
     const out = screen.getByRole('button', { name: 'Zoom out' });

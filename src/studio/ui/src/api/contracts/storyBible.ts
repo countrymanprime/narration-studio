@@ -94,6 +94,9 @@ export type GuideDialogueCue = {
   corrected: boolean;
 };
 
+/** A line's speaker as it stood before the narrator changed it: what the change's undo puts back, confirmed or not. */
+export type CueState = { speakerEntityId: string | null; speakerSource: GuideDialogueCueSpeakerSource; corrected: boolean; reason?: string };
+
 /** A line's suggested speaker as it stood before an attribution run changed it: what the run's undo puts back. */
 export type CueSpeaker = { cueId: string; speakerEntityId: string | null; speakerSource: GuideDialogueCueSpeakerSource };
 /**
@@ -161,6 +164,8 @@ export interface StoryBibleApi {
    * the cue back to unknown. A rebuild never overwrites a correction (mirroring the entity lock guard).
    */
   guideCorrectCue(cueId: string, speakerEntityId: string): Promise<void>;
+  /** Undoes a correction: the line goes back exactly as `state` says it was, which a second correction cannot do. */
+  guideRestoreCue(cueId: string, state: CueState): Promise<void>;
   /**
    * Finds who speaks the quoted lines, first run or re-run. Only lines the narrator has not confirmed or edited are filled or
    * changed; a confirmed line keeps its speaker. A failed run writes nothing.

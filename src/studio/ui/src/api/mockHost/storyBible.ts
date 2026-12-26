@@ -457,6 +457,16 @@ export function createStoryBibleMock(
         return { ...row, evidence, speaker_entity_id: speaker, speaker_source: 'correction', corrected: true };
       });
     },
+    guideRestoreCue: async (cueId, state) => {
+      if (!s.dialogueCues.some((row) => row.id === cueId)) throw new Error('Cue not found.');
+      s.dialogueCues = s.dialogueCues.map((row) => {
+        if (row.id !== cueId) return row;
+        const evidence = { ...row.evidence };
+        if (state.reason) evidence.reason = state.reason;
+        else delete evidence.reason;
+        return { ...row, evidence, speaker_entity_id: state.speakerEntityId, speaker_source: state.speakerSource, corrected: state.corrected };
+      });
+    },
     guideTypes: async () => wireClone(types),
     guideTypesChanged: async () =>
       types.length !== MOCK_DEFAULT_TYPES.length || types.some((row, index) => JSON.stringify(row) !== JSON.stringify(MOCK_DEFAULT_TYPES[index])),

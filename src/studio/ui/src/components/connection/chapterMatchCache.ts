@@ -1,12 +1,13 @@
 import { folderKey } from '../../projectFolder';
-import { useEffect, useReducer } from 'react';
+import { useEffect, useReducer, useSyncExternalStore } from 'react';
 import type { ChapterTrackMatch } from '../../api/contracts/chapterTrackMap';
 
 /**
  * The DAW's tracks matched to one chapter, kept for the project that was open when it was read (#3669). The Booth reads it ahead, as soon as
  * it knows the chapter, so the dialog that links an unlinked chapter opens with the tracks to choose from instead of reading them while the
  * narrator waits. The dialog still reads again behind them: a cached match is a starting point, never the last word, and it keeps the time
- * it was read so "Last checked" never claims more than it knows.
+ * it was read so "Last checked" never claims more than it knows. The shared chapter-track state drops it all when the manuscript or the DAW's track
+ * list changes (#3732): a chapter id can name another chapter, and the tracks it matched may be gone.
  */
 export interface CachedMatch {
   match: ChapterTrackMatch;
@@ -26,6 +27,8 @@ const reading = new Map<string, Promise<unknown>>();
 /** Keys whose read ahead has ended, answered or failed: nothing more is coming for them. */
 const settled = new Set<string>();
 const listeners = new Set<() => void>();
+/** Counts the times everything was dropped, so a read that was out then keeps nothing. */
+let dropped = 0;
 const tell = () => listeners.forEach((listener) => listener());
 
 const keyOf = (project: string | null, chapterId: string) => (project ? `${folderKey(project)}\u0000${chapterId}` : null);
@@ -53,10 +56,12 @@ export function prefetchMatch(project: string | null, chapterId: string, read: (
   if (!force && have && Date.now() - have.at < MATCH_FRESH_MS) return;
   settled.delete(key);
   const startedAt = Date.now();
+  const asked = dropped;
   // A read the host never answers ends after MATCH_READ_MS, so it cannot block the next read ahead for the app's life.
   const bound = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('no answer')), MATCH_READ_MS));
   const work = Promise.race([read(), bound]).then(
     (match) => {
+      if (asked !== dropped) return;
       // A read that lands after the dialog's own newer read does not replace it.
       const now = matches.get(key);
       if (!now || now.at < startedAt) matches.set(key, { match, at: Date.now() });
@@ -65,6 +70,7 @@ export function prefetchMatch(project: string | null, chapterId: string, read: (
   );
   reading.set(key, work);
   void work.finally(() => {
+    if (asked !== dropped) return;
     reading.delete(key);
     settled.add(key);
     tell();
@@ -105,8 +111,19 @@ export function useCachedMatch(project: string | null, chapterId: string): Cache
   return cachedMatch(project, chapterId);
 }
 
-/** For tests: nothing carries over from one to the next. */
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+
+/** How many times everything has been dropped: what a reader ahead depends on to read again. */
+export function useMatchDrops(): number {
+  return useSyncExternalStore(subscribe, () => dropped);
+}
+
+/** Drops everything read ahead, and what a read still out would have kept. */
 export function forgetMatches(): void {
+  dropped += 1;
   matches.clear();
   reading.clear();
   settled.clear();

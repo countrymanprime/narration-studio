@@ -920,6 +920,10 @@ function AppRoutes() {
   // A page can move (the Booth writing its chapter) between a held Back and its restore, while history is still on the entry behind: written then, it replaces that
   // entry and the page's own never gets it. The move waits for the restore (#4317).
   const { navigator } = useContext(UNSAFE_NavigationContext);
+  const drawnKey = useRef(location.key);
+  useLayoutEffect(() => {
+    drawnKey.current = location.key;
+  }, [location.key]);
   useEffect(() => {
     const own = { push: navigator.push, replace: navigator.replace };
     const whenBack =
@@ -928,7 +932,15 @@ function AppRoutes() {
         if (popGuard.swallow) popGuard.held.push(() => move(...args));
         else move(...args);
       };
-    navigator.push = whenBack(own.push);
+    // A push to the address history is already on adds nothing to go back to (#3799). While that entry is not drawn yet it is the second click of a double click, on a button
+    // still on screen, and it is dropped: a replace would be all React sees of the two, and Forward would be offered with nothing ahead. Drawn, it replaces the entry.
+    const push: typeof own.push = (to, state, options) => {
+      if (new URL(navigator.createHref(to), window.location.href).href !== window.location.href) return own.push(to, state, options);
+      const key = (window.history.state as { key?: string } | null)?.key;
+      if (key !== undefined && key !== drawnKey.current) return;
+      own.replace(to, state, options);
+    };
+    navigator.push = whenBack(push);
     navigator.replace = whenBack(own.replace);
     return () => {
       navigator.push = own.push;
@@ -1187,7 +1199,9 @@ function AppRoutes() {
     return dialogs.length > 0 && dialogs.every((entry) => entry.kind === 'slideOver' && entry.spec.kind === 'slideOver' && entry.spec.title === HISTORY_TITLE);
   };
   useCommand('undo.last', () => {
-    if (!isModalOpen() || onlyHistoryOpen()) void undoLast();
+    // A popover is no question: the bookmark's editor, say, leaves the key working from a box nothing was typed in (#4695).
+    const held = document.querySelector('[role="dialog"]:not([data-popover-popup]), [role="alertdialog"]');
+    if (!held || onlyHistoryOpen()) void undoLast();
   });
   // The jump menu's own commands: Settings categories, Import and Replace manuscript, the theme, fixed zoom steps and a labelled Undo.
   useShellCommands({

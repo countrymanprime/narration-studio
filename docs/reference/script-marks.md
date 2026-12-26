@@ -47,8 +47,10 @@ The first read of a project with no `marks.json` brings the reader's notes (`<ap
 | `MarksEditMessage` | mark id, message index, text | the mark |
 | `MarksDeleteMessage` | mark id, message index | `{mark, message}`: the mark and the message removed (`marks-thread-deleted.json`) |
 | `MarksRestoreMessage` | mark id, index from 0 to the thread's length, the message | the mark |
+| `MarksChange` | mark id, type key, text | the mark: its type and opening text changed in place, its id, replies, times and creation time kept |
+| `MarksRestore` | a mark as it was | the mark, put back with its id, replies and times; refused when it is there already or its kind is gone |
 | `MarksSetStatus` | mark id, `open` or `resolved` | the mark |
 
-Each thread call is one command the UI journals with its inverse, so the Notes tab (where a mark whose type asks for a reply is a note like the others) needs no host change: a reply's inverse is deleting the last message, an edit's is an edit back to the old text, a delete's is `MarksRestoreMessage` at the same index with the message the delete answered, and resolve and reopen undo each other. An index outside the thread, or a mark id that is gone, is refused and nothing is written.
+Each thread call is one command the UI journals with its inverse, so the Notes tab (where a mark whose type asks for a reply is a note like the others) needs no host change: a reply's inverse is deleting the last message, an edit's is an edit back to the old text, a delete's is `MarksRestoreMessage` at the same index with the message the delete answered, and resolve and reopen undo each other. A change of type or of the opening text is `MarksChange`, which is its own inverse; a delete's inverse is `MarksRestore` (#4696). An undo that needs a kind of mark the narrator has deleted says so once and is dropped (#4697). An index outside the thread, or a mark id that is gone, is refused and nothing is written.
 
 The goldens are written by `TestMarksContractGoldens` and `TestMarksThreadContractGoldens` and checked by the UI's `markSchema`, `markTypeSchema`, `marksSchema`, `threadMessageSchema` and `markThreadDeletedSchema`. The bindings take ids, offsets, keys and plain text, never a path. The file is inside the trust boundary: see [data files](data-files.md#how-the-app-reads-a-file-back).

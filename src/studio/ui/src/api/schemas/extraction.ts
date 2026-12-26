@@ -55,6 +55,10 @@ const suggestionAppliedSchema = z
     aliases: z.array(z.string()).optional(),
     relId: z.number().int().optional(),
     phraseKey: z.string().optional(),
+    prior: z
+      .object({ speakerId: z.string().optional(), source: z.string(), corrected: z.boolean().optional(), reason: z.string().optional() })
+      .strict()
+      .optional(),
     made: z.string().optional(),
     description: z.string().optional(),
     toId: z.string().optional(),
@@ -69,6 +73,8 @@ export const extractionSuggestionSchema = z
     payload: suggestionPayloadSchema,
     suggested: suggestionPayloadSchema.optional(),
     entryId: z.string().min(1).nullable(),
+    fromId: z.string().optional(),
+    toId: z.string().optional(),
     evidence: listFromNull(suggestionEvidenceSchema),
     confidence: z.number().min(0).max(1).nullable(),
     source: z.enum(SUGGESTION_SOURCES),

@@ -34,6 +34,8 @@ export type SuggestionApplied = {
   aliases?: string[];
   relId?: number;
   phraseKey?: string;
+  /** The quoted line as it was before a speaker was put on it. */
+  prior?: { speakerId?: string; source: string; corrected?: boolean; reason?: string };
   made?: string;
   description?: string;
   toId?: string;
@@ -48,6 +50,10 @@ export type ExtractionSuggestion = {
   suggested?: SuggestionPayload;
   /** The entry this belongs to, once the Story Bible has one. */
   entryId: string | null;
+  /** The entry the suggestion's name first found; unlike `entryId`, a merge never repoints it. */
+  fromId?: string;
+  /** The entry a relationship points at, once the Story Bible has it. */
+  toId?: string;
   evidence: SuggestionEvidence[];
   /** 0..1, or null when the source gave none (never made up). */
   confidence: number | null;

@@ -38,6 +38,8 @@ export function ResolveShell({
   const button = (action: ResolveAction, variant: 'primary' | 'secondary') => (
     <Button
       variant={variant}
+      // Below: above, a footer button's reason covers the dialog's last line (#3732).
+      disabledReasonSide="bottom"
       pending={action.pending}
       {...(action.disabledReason !== undefined ? { disabledReason: action.disabled ? action.disabledReason : '' } : {})}
       {...(action.disabled && !action.disabledReason ? { 'aria-disabled': true } : {})}

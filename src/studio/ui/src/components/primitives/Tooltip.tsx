@@ -122,6 +122,7 @@ export function TooltipTarget({
   showOnArrival = false,
   keyboardOnly = false,
   keyboardText,
+  side = 'top',
 }: {
   text: string;
   children: ReactNode;
@@ -139,6 +140,8 @@ export function TooltipTarget({
   keyboardOnly?: boolean;
   /** Shown in place of `text` when keyboard focus opened the hint: the same words with the key, which means nothing under the pointer. */
   keyboardText?: string;
+  /** Where the hint opens; it flips by itself where there is no room. Below only where above would cover what is being read (a dialog's footer). */
+  side?: 'top' | 'bottom';
 }) {
   const disabledChild = isValidElement(children) && Boolean((children.props as { disabled?: boolean }).disabled);
   const host = useRef<HTMLSpanElement>(null);
@@ -250,6 +253,9 @@ export function TooltipTarget({
           disabled={text === ''}
           open={open}
           onOpenChange={(next, details) => {
+            // The library closes a hint it opened before its trigger was taken in (reason "none"), which in a popup blanked every other keyboard
+            // visit: while the control still has the focus, a hint that names a key stays.
+            if (!next && keyboardText && details.reason === 'none' && host.current?.contains(document.activeElement)) return;
             if (next) setByFocus(details.reason === 'trigger-focus');
             if (!keyboardOnly || !next || details.reason === 'trigger-focus') setOpen(next);
           }}
@@ -260,7 +266,7 @@ export function TooltipTarget({
           />
           <BaseTooltip.Portal>
             {/* A hint whose control is scrolled out of its area is not drawn: kept on screen, it would name nothing and lie over whatever is there. */}
-            <BaseTooltip.Positioner side="top" sideOffset={hintOffset} collisionPadding={8} className="z-[var(--z-tooltip)] data-[anchor-hidden]:invisible">
+            <BaseTooltip.Positioner side={side} sideOffset={hintOffset} collisionPadding={8} className="z-[var(--z-tooltip)] data-[anchor-hidden]:invisible">
               <BaseTooltip.Popup
                 ref={(popup: HTMLElement | null) => rememberHintHost(popup, host.current)}
                 role="tooltip"

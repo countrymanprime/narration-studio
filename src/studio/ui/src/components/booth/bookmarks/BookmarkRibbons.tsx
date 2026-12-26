@@ -1,5 +1,6 @@
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Bookmark } from '../../../api/contracts/bookmarks';
+import type { AskedFocus } from '../../../hooks/focusIsLost';
 import { bookmarkTip, type LineText } from '../../script/bookmarks/model/selectors';
 import { BookmarkEditor } from '../../script/bookmarks/ui/BookmarkEditor';
 import { BookmarkRibbon } from '../../script/bookmarks/ui/BookmarkRibbon';
@@ -20,7 +21,7 @@ export type BookmarkRibbonsProps = {
   /** The bookmark just gone to; its ribbon pulses once. */
   flashId?: string | null;
   onUpdate: (id: string, label: string, note: string) => unknown;
-  onRemove: (id: string) => unknown;
+  onRemove: (id: string, ask?: AskedFocus) => unknown;
 };
 
 /** Tops in the order given, pushed down so none sits closer to the one above it than that one's height. */

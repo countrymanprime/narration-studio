@@ -20,6 +20,7 @@ const listen = (page: Page) =>
 const heard = (page: Page) => page.evaluate(() => (window as unknown as { __heard: string[] }).__heard);
 
 async function editing(page: Page): Promise<void> {
+  await page.clock.install(); // the steps below are taken with the clock held
   await page.goto('/?mockChapterLink=none');
   await settlePage(page);
   await clickNav(page, 'Editing');
@@ -37,8 +38,10 @@ for (const steps of [1, 3]) {
   test(`${steps === 1 ? 'a step' : 'three quick steps'} to a chapter with no track say the chapter and then its mark, once`, async ({ page }) => {
     await editing(page);
     const next = page.getByRole('button', { name: 'Next chapter' });
+    // A step is said a moment after it (`CHAPTER_SAID_AFTER_MS`). The clock is held, so steps are quick however long a loaded machine takes to click.
+    await page.clock.pauseAt(Date.now() + 1_000);
     for (let press = 0; press < steps; press += 1) await next.click({ delay: 20 });
-    await page.waitForTimeout(2000);
+    await page.clock.runFor(2000);
     const said = await heard(page);
     expect(said).toHaveLength(1);
     expect(said[0]).toMatch(/^Chapter \d+\b.*\. Not linked to a track\.$/);

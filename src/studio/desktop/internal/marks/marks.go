@@ -74,6 +74,11 @@ var (
 	Styles  = []string{"highlight", "underline", "double", "dotted", "wavy", "box"}
 )
 
+var (
+	errKindGone = errors.New("that kind of mark is no longer there")
+	errMarkGone = errors.New("that mark is no longer there")
+)
+
 var typeKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 
 // File is where a project's marks are kept.
@@ -265,7 +270,7 @@ func (s *Service) Add(chapterID, paragraphID string, start, end int, typeKey, te
 	}
 	markType, ok := findType(file.Types, typeKey)
 	if !ok {
-		return Resolved{}, errors.New("that kind of mark is no longer there")
+		return Resolved{}, errKindGone
 	}
 	if markType.Asks && text == "" {
 		return Resolved{}, errors.New("write the question first")

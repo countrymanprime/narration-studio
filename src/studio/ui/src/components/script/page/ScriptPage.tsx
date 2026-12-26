@@ -35,7 +35,7 @@ import type { Notify } from '../../primitives/Toast';
 import { outOfTabSight } from '../../primitives/tabbables';
 import { useBookmarkCommands } from '../bookmarks/model/useBookmarkCommands';
 import { useBookmarks } from '../bookmarks/model/useBookmarks';
-import { askFocus, type AskedFocus } from '../../../hooks/focusIsLost';
+import { focusIsLost, askFocus, type AskedFocus } from '../../../hooks/focusIsLost';
 import type { LineText, Spot } from '../bookmarks/model/selectors';
 import { useBookmarkContextMenu } from '../bookmarks/ui/bookmarkContextMenu';
 import { dictionaryInstallPrompt } from '../dictionaryInstall';
@@ -455,6 +455,28 @@ function ScriptWorkspace({
     [lineTarget],
   );
   useBookmarkContextMenu(removeBookmark);
+  // The bookmark (its ribbon, or the editor opened from it) or the mark (its card in the rail) that has the keyboard: an undo can take it away
+  // from under it, and the keyboard goes to its line (#4694).
+  const keyboardOn = useRef<string | null>(null);
+  const noteKeyboardOn = useCallback((at: Element) => {
+    if (at.closest('[data-popover-popup]')) return;
+    const holder = at.closest('[data-bm], [data-mark]');
+    keyboardOn.current = holder?.getAttribute('data-bm') ?? holder?.getAttribute('data-mark') ?? null;
+  }, []);
+  useEffect(() => {
+    const note = (event: FocusEvent) => noteKeyboardOn(event.target as Element);
+    document.addEventListener('focusin', note);
+    return () => document.removeEventListener('focusin', note);
+  }, [noteKeyboardOn]);
+  const heldBefore = useRef<readonly { id: string; paragraphId: string }[]>([]);
+  useEffect(() => {
+    const now = [...list, ...marks.marks];
+    const gone = heldBefore.current.find((held) => held.id === keyboardOn.current);
+    heldBefore.current = now;
+    if (!focusIsLost()) noteKeyboardOn(document.activeElement!);
+    // A change of type gives a mark a new id under a keyboard that stays put, so no focus event says so: it is read again above.
+    else if (gone && !now.some((held) => held.id === gone.id)) focusLine(gone);
+  }, [list, marks.marks, focusLine, noteKeyboardOn]);
   // A bookmark made with B or the menu opens its editor, once its ribbon is drawn.
   useEffect(() => {
     if (!editAfterAdd) return;

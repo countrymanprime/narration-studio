@@ -25,10 +25,13 @@ export type BookmarksModel = {
   /** Saves label and note as one journal entry. */
   update: (id: string, label: string, note: string) => Promise<boolean>;
   /** Deletes a bookmark, or clears a stopping place, and says so with an Undo. `restored` is called once that Undo has brought it back. */
-  remove: (id: string, restored?: (ask: AskedFocus) => void) => Promise<boolean>;
+  remove: (id: string, restored?: (ask: AskedFocus) => void, undoKey?: UndoKey) => Promise<boolean>;
   /** Set while the list could not be read and none is held: what to say instead of "no bookmarks", and the read again (#4608). */
   failure: BookmarksFailure | undefined;
 };
+
+/** The narrator's Undo key, shown beside a toast's Undo (`ToastAction.keys`, `shortcut`). */
+export type UndoKey = { keys?: readonly string[]; shortcut?: string };
 
 /** A refusal is the host's own sentence in a toast; nothing was journalled. */
 function said<T>(result: Result<T>): T | null {
@@ -80,7 +83,7 @@ export function useBookmarks(): BookmarksModel {
       if (added.created && added.entryId !== null && undo) {
         const { entryId } = added;
         overlay.toastUndo('Bookmark added.', () => journal.undo(entryId), { entry: entryId, topic: BOOKMARK_TOPIC });
-      } else if (added.created) overlay.toast('Bookmark added.', { topic: BOOKMARK_TOPIC });
+      } else if (added.created) overlay.toast('Bookmark added.', { topic: BOOKMARK_TOPIC, entry: added.entryId ?? undefined });
       else overlay.toast('That spot is already bookmarked.');
       return added.bookmark;
     },
@@ -88,7 +91,7 @@ export function useBookmarks(): BookmarksModel {
   );
   const update = useCallback(async (id: string, label: string, note: string) => said(await editBookmark(env, id, label, note)) !== null, [env]);
   const remove = useCallback(
-    async (id: string, restored?: (ask: AskedFocus) => void) => {
+    async (id: string, restored?: (ask: AskedFocus) => void, undoKey?: UndoKey) => {
       const removed = said(await removeBookmark(env, id));
       if (!removed) return false;
       const { entryId, kind } = removed;
@@ -109,7 +112,7 @@ export function useBookmarks(): BookmarksModel {
             if (!handed) ask?.cancel();
           }
         },
-        { entry: entryId, topic: kind === 'stop' ? STOP_TOPIC : BOOKMARK_TOPIC },
+        { entry: entryId, topic: kind === 'stop' ? STOP_TOPIC : BOOKMARK_TOPIC, ...undoKey },
       );
       return true;
     },
