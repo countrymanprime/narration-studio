@@ -171,6 +171,11 @@ entry yet, each on one line with its kind and score; pressing one opens it as **
 list where you accept, edit or reject each one, with the quote it rests on (press the quote to go to the line in the
 Script; a quote whose line the book no longer has is plain text that says so). An entry cannot be marked reviewed while it has suggestions waiting.
 
+With **Needs verification** on you can work through the list by keyboard or mouse. While the open row still has suggestions, the keyboard stays with
+them. When you decide its last one, the next row opens and takes the keyboard (the row before, after the last); when none is left, it goes to **Clear
+filters**. Removing a filter chip moves to the next chip, else the one before, else the **Filter** button; **Clear all** and **Clear filters** go to
+**Filter**.
+
 ![Story Bible - Needs verification: the suggestions not in the Story Bible yet, each with its score](../../images/ui/storybible-verification.webp)
 
 ## Built after an import

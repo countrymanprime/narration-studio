@@ -10,7 +10,7 @@ import type { GuideEntity, GuideType } from '../../types';
 import { CommandScope } from '../../input/router';
 import { usePageCommands } from '../../input/pageCommands';
 import { useApi } from '../../api/ApiContext';
-import { handFocusAfterPress, holdFocusOnSecondButtonClick, pressIsClickThrough } from '../primitives/echoGuard';
+import { holdFocusOnSecondButtonClick, pressIsClickThrough } from '../primitives/echoGuard';
 import { Button } from '../primitives/Button';
 import { Heading } from '../primitives/Heading';
 import { Panel } from '../primitives/Panel';
@@ -40,6 +40,8 @@ import { EntryTable, type EntryTableHandle } from './EntryTable';
 import { useBulkDelete } from './useBulkDelete';
 import { useEntrySelection } from './useEntrySelection';
 import { SortMenu } from './SortMenu';
+import { useQueueFocus } from './useQueueFocus';
+import { useRowRemoval } from '../../hooks/useRowRemoval';
 import { FilterChips, FilterMenu, NO_FILTER, type FilterChoice, type FilterCounts } from './FilterMenu';
 import { ScanStatus } from './suggested/panel/ScanStatus';
 import { useSuggestions } from './suggested/panel/useSuggestions';
@@ -261,6 +263,17 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   const bulk = useBulkDelete({ entries: sorted, selection: ticks, openId: selected?.id, reload: () => load(), notify, guarded });
   const openHidden = selected !== undefined && !pendingNewEntity && !looseChosen && !sorted.some((row) => row.id === selected.id);
   const filtering = query.trim() !== '' || filterCount(filters) > 0;
+  const verifying = chosen.show === 'verify';
+  const queue = useQueueFocus({
+    queue: verifying ? [...loose.map(({ id }) => ({ id, loose: true })), ...sorted.map(({ id }) => ({ id, loose: false }))] : null,
+    current: looseChosen ? { id: looseChosen.id, loose: true } : shown ? { id: shown.id, loose: false } : undefined,
+    version: suggestions,
+    open: (row) => (row.loose ? setLooseId(row.id) : selectRow(row.id)),
+    detail: detailRef,
+  });
+  // A chip removed hands the keyboard to the next one, else the one before, else Filter (#4727).
+  const filterBar = useRef<HTMLDivElement>(null);
+  const removingFilter = useRowRemoval(filterBar, 'filter-chip', undefined, (bar) => bar.querySelector<HTMLElement>('button[aria-label^="Filter"]'));
   const clearFilters = () => {
     setQuery('');
     setFilter(NO_FILTER);
@@ -309,15 +322,6 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
       after?.();
     });
   };
-  // With the last loose suggestion decided, its panel goes and the entry's takes its place: focus to its Edit, not to the page (#4523).
-  const looseWas = useRef(false);
-  useEffect(() => {
-    const gone = looseWas.current && !looseChosen;
-    looseWas.current = Boolean(looseChosen);
-    if (!gone || (document.activeElement && document.activeElement !== document.body)) return;
-    const edit = detailRef.current?.querySelector<HTMLElement>('button[aria-label="Edit this entry"]');
-    if (edit) handFocusAfterPress(edit);
-  }, [looseChosen]);
   // Open on a message that outlives the panel that raised it (#4522): the row is chosen as the page stands when pressed, not as it stood then,
   // and focus goes to the row as a press on it would put it. Pressed after the narrator has left the page, it goes there by the entry's address.
   const selectRowNow = useRef(selectRow);
@@ -432,7 +436,7 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
       <>
         <span>No entries match.</span>{' '}
         {filtering && (
-          <Button variant="link" onClick={clearFilters}>
+          <Button variant="link" data-queue-clear onClick={(event) => removingFilter.remove(event, clearFilters)}>
             Clear filters
           </Button>
         )}
@@ -456,30 +460,32 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
         <div className="grid min-h-0 flex-1 gap-4 max-lg:h-auto lg:grid-cols-[minmax(16rem,30%)_minmax(0,1fr)] [&>*]:max-lg:min-h-96">
           <section aria-label="Entries" className={`${PANEL_FRAME_CLASS} @container flex min-h-0 flex-col overflow-hidden max-lg:max-h-[20rem]`}>
             <div className="flex flex-col gap-2 border-b border-[var(--border)] p-4">
-              <div className="flex items-center gap-2">
-                <SearchField
-                  label="Search entries"
-                  value={query}
-                  onChange={setQuery}
-                  placeholder={`Search ${plural(visible.length, 'entry', 'entries')}`}
-                  onKeyDown={(event) => {
-                    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-                    if (event.key === 'ArrowDown') {
-                      event.preventDefault();
-                      tableRef.current?.focusFirst();
-                    } else if (event.key === 'Escape') {
-                      // The first Esc clears the box, the next leaves it; neither reaches the page's own Esc.
-                      event.preventDefault();
-                      event.stopPropagation();
-                      if (query) setQuery('');
-                      else event.currentTarget.blur();
-                    }
-                  }}
-                />
-                <FilterMenu types={types} counts={filterCounts} value={chosen} onChange={setFilter} />
-                <SortMenu sort={sort} onPick={(column) => keepSort(pickSort(sort, column))} />
+              <div ref={filterBar} className="contents">
+                <div className="flex items-center gap-2">
+                  <SearchField
+                    label="Search entries"
+                    value={query}
+                    onChange={setQuery}
+                    placeholder={`Search ${plural(visible.length, 'entry', 'entries')}`}
+                    onKeyDown={(event) => {
+                      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                      if (event.key === 'ArrowDown') {
+                        event.preventDefault();
+                        tableRef.current?.focusFirst();
+                      } else if (event.key === 'Escape') {
+                        // The first Esc clears the box, the next leaves it; neither reaches the page's own Esc.
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (query) setQuery('');
+                        else event.currentTarget.blur();
+                      }
+                    }}
+                  />
+                  <FilterMenu types={types} counts={filterCounts} value={chosen} onChange={setFilter} />
+                  <SortMenu sort={sort} onPick={(column) => keepSort(pickSort(sort, column))} />
+                </div>
+                <FilterChips value={chosen} onChange={setFilter} onRemove={removingFilter.remove} />
               </div>
-              <FilterChips value={chosen} onChange={setFilter} />
               {/* The open entry is not among the rows the search and filters leave: say so, so the entry beside the list does not look
                   like one of them (R3SB1-2, R3SB2-12). */}
               {openHidden && (
@@ -558,7 +564,7 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
             ref={detailRef}
             className="flex min-h-0 min-w-0"
             onClickCapture={(event) => {
-              if (!pressIsClickThrough()) return;
+              if (!pressIsClickThrough()) return queue.pressed(event);
               event.preventDefault();
               event.stopPropagation();
             }}
