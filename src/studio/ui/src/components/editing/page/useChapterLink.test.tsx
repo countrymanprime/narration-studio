@@ -122,7 +122,7 @@ describe('what is said for a narrator who cannot see the header (#4326)', () => 
     const r = render({ audio: { kind: 'reading' }, hold: false });
     r.rerender({ audio: ready, hold: false });
     await settle();
-    expect(said()).toBe('Tracks read');
+    expect(said()).toBe('Finished reading the tracks');
   });
 
   it('says nothing on a chapter that opens ready', async () => {

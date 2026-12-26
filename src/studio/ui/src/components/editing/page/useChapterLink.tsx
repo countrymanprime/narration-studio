@@ -113,7 +113,8 @@ function useSayTracks(kind: ChapterAudio['kind'], mark: string | null, headline:
       wasReading.current = false;
       return;
     }
-    const sentence = mark !== null ? (said.current === mark ? null : mark) : wasReading.current ? (kind === 'ready' ? 'Tracks read' : headline) : null;
+    const sentence =
+      mark !== null ? (said.current === mark ? null : mark) : wasReading.current ? (kind === 'ready' ? 'Finished reading the tracks' : headline) : null;
     if (sentence === null) return;
     const timer = setTimeout(() => {
       said.current = mark;
