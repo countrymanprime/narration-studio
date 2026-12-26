@@ -216,7 +216,7 @@ The Inspector shows:
 A decision is saved at once and the next note is selected. If focus was on a note, it moves to that next note too, so the focused row, the panel and a screen reader agree; a decision made with focus elsewhere leaves focus where it is. A message says what was saved, with **Undo** to put the
 note back as it was; a note with no time is named by the words it marks, or its type ("White Rabbit · Defer"), and there is one such message at a time, so its **Undo** is for the newest decision. The message floats over the page and moves clear of the decision buttons and every other button, beside the notes or above the buttons when the panel sits under the notes on a narrower window. `F6` moves focus to the message, so its **Undo** is one key away, and after it focus is back on the button you came from. The four decision buttons stay at the bottom of the panel while you scroll the evidence and the takes above them, so a decision is always one click or key away. The decision is also in the app's undo history, so Ctrl+Z, **Undo the last change** in the jump menu and the
 [undo history](navigation.md) take it back too, as "Decision “Fine as read” at 00:00:12.400"; from another chapter, the undo opens the note's own chapter and selects the note. **Fine as read** says you heard it and the line stays as it was read: the note is cleared, and it is no longer a pickup. **Reopen** puts a decided note back
-to review, and you stay on that note.
+to review, and you stay on that note while the list still shows it (with the **Decided** chip on, it leaves the list and another note is selected).
 
 Leaving Proof for Booth, Script or Editing and coming Back opens the note you had selected, with the note you had typed for
 it and not yet saved.

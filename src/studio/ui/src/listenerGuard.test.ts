@@ -24,6 +24,9 @@ const PERMANENT: Record<string, Reason> = {
   'src/components/booth/voices/afterPrompt.ts': {
     note: 'Escape within the moment after Link or create a folder cancels the dialog that is about to open, a key owned by that pending open and heard for 250 ms only, not a command',
   },
+  'src/hooks/useKeepFocusInside.ts': {
+    note: 'only watches: a key ends the following of a control it moved focus to (#4446), so the narrator’s own scroll is left alone. It runs no action and prevents nothing, not a command',
+  },
   'src/hooks/focusIsLost.ts': {
     note: 'only watches: a key ends the wait of a focus asked for now and given later (`askFocus`, #4685), so a narrator who has gone on keeps the keyboard. It runs no action and prevents nothing, not a command',
   },
