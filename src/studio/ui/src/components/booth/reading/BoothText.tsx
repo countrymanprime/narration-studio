@@ -303,13 +303,12 @@ export function BoothText({
     <div
       ref={box}
       onWheel={onWheel}
-      // Tab can land on a speaker chip or a page's label far from the lines in view: the view shows its paragraph first, so the list opens where the narrator looks. The
+      // Tab can land on a speaker chip far from the lines in view: the view shows its paragraph first, so the list opens where the narrator looks. The
       // reading position stays where it was.
       onFocus={(event) => {
         const target = event.target;
-        if (!(target instanceof HTMLElement) || !target.matches('[data-speaker-chip],[data-page-break]') || !focusedByKeyboard(target)) return;
-        // A page's label is drawn over the text, outside its paragraph, and names it.
-        const id = target.dataset.paragraphId ?? target.closest<HTMLElement>('[data-paragraph]')?.dataset.paragraph;
+        if (!(target instanceof HTMLElement) || !target.hasAttribute('data-speaker-chip') || !focusedByKeyboard(target)) return;
+        const id = target.closest<HTMLElement>('[data-paragraph]')?.dataset.paragraph;
         if (!id) return;
         // Focus that passes through a chip on its way somewhere else (a dialog closing, a list returning it) is not the narrator arriving: only a chip that
         // still has the focus a moment later brings its paragraph into view. A chip already in view stays where it is.

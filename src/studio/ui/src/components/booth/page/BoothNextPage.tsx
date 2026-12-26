@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { openContextMenu } from '../../primitives/openContextMenu';
 import { mouseDownIsClickThrough, pressIsClickThrough } from '../../primitives/echoGuard';
 import { CHAPTER_PICKER_OR_ROW } from '../releaseFocusToPage';
 import { ariaKeyShortcuts, takeKeyChords } from '../../../input/hints';
@@ -668,11 +669,32 @@ function BoothSession({
     blocked: page.moveBlocked,
     goToChapter: (chapterId, at) => choose({ chapter: chapterId, from: at }),
   });
-  parts.current.menuItems = chapter ? bookmarks.menuItems : undefined;
   // A page break after the paragraph that brings a page to Booth.words_per_page words; the credits chapters have no paragraphs and so none.
   const wordsPerPage = useWordsPerPage();
   const breaks = useMemo(() => (chapter ? pageBreaks(paragraphs, units, wordsPerPage) : []), [chapter, paragraphs, units, wordsPerPage]);
   const pageStarts = useMemo(() => new Set(breaks.map((pageBreak) => pageBreak.paragraphId)), [breaks]);
+  // Shift+F10 and the Menu key open the right-click menu of the word you are on (on a control of its own, that control's). Only there does the menu
+  // also offer "Read to page N", the next page's label's own item: the labels are no tab stops, so it is their keyboard route (#3299).
+  const menuByKey = useRef(false);
+  parts.current.menuItems = chapter
+    ? (target) => {
+        const items = bookmarks.menuItems(target);
+        const at = paragraphs.findIndex((paragraph) => paragraph.id === page.position?.paragraphId);
+        const next = menuByKey.current ? breaks.find((pageBreak) => paragraphs.findIndex((p) => p.id === pageBreak.paragraphId) > at) : undefined;
+        if (!next) return items;
+        const spot = { chapterId: chapter.id, paragraphId: next.paragraphId, offset: next.offset };
+        return [...items, { key: 'read-to-page', label: `Read to page ${next.page.toLocaleString()}`, onSelect: () => void bookmarks.readToHere(spot) }];
+      }
+    : undefined;
+  useCommand('booth.menu', () => {
+    const focused = document.activeElement;
+    const own = focused instanceof HTMLElement && focused !== page.root.current && page.root.current?.contains(focused) ? focused : null;
+    const target = own ?? page.root.current?.querySelector<HTMLElement>('[data-booth-text] [data-current]');
+    if (!target) return;
+    menuByKey.current = !own;
+    openContextMenu(target, target.getBoundingClientRect());
+    menuByKey.current = false;
+  });
 
   // Ctrl+F opens the jump menu; its search finds the text in this chapter and brings the match into view (during a take, without moving the reading).
   const find = useBoothFind({ chapterId: recordId, paragraphs, recording: control.recording, held: page.readingHeld, seek, view: page.view });

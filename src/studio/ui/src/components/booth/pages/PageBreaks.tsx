@@ -5,7 +5,7 @@ import type { PageBreak } from './pageBreakLayout';
 
 /**
  * The chapter's page breaks over the Booth's text: a `BoundaryMarker` across the column above the line that holds each break's first word.
- * It is drawn over the text and takes no room; the room above it is the page's first paragraph's own margin (`BoothText` `pageStarts`); each line carries its "Page N" in the chapter-end marker's format (`BoundaryMarker`) and the right-click spot for "Read to here", reached from the keyboard by Tab and the Menu key or Shift+F10. Mount it inside the text column, which is `relative` and moves with the text; it measures the break words and
+ * It is drawn over the text and takes no room; the room above it is the page's first paragraph's own margin (`BoothText` `pageStarts`); each line carries its "Page N" in the chapter-end marker's format (`BoundaryMarker`) and the right-click spot for "Read to here". Mount it inside the text column, which is `relative` and moves with the text; it measures the break words and
  * measures again when the column is resized (text size, window).
  */
 export function PageBreaks({ breaks }: { breaks: readonly PageBreak[] }) {
@@ -50,12 +50,7 @@ export function PageBreaks({ breaks }: { breaks: readonly PageBreak[] }) {
             data-page-break={pageBreak.page}
             data-paragraph-id={pageBreak.paragraphId}
             data-offset={pageBreak.offset}
-            // A tab stop, so the Menu key and Shift+F10 open its right-click menu, "Read to here" (#3299).
-            tabIndex={0}
-            role="group"
-            aria-label={`Page ${pageBreak.page.toLocaleString()}`}
-            aria-description="Shift F10 opens its menu: Read to here."
-            className="pointer-events-auto absolute inset-x-0 -translate-y-full rounded-[var(--radius-button)] pl-10 leading-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:outline-none"
+            className="pointer-events-auto absolute inset-x-0 -translate-y-full pl-10 leading-none"
             style={{ top, marginTop: 'calc(var(--tsize) * -0.8)' }}
           >
             Page {pageBreak.page.toLocaleString()}

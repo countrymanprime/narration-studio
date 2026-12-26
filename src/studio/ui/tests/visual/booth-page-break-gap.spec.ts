@@ -50,21 +50,22 @@ for (const { size, key, presses } of [
   });
 }
 
-// #3299: what a right click offers on a page's label has a keyboard route.
-test('a page label takes focus, and Shift+F10 opens Read to here there', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
+// #3299: what a right click offers on a word and on a page's label has a keyboard route, with no new tab stop.
+test('Shift+F10 opens the menu of the word you are on, with Read to here and Read to the next page', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
   await page.goto('/');
   await settlePage(page);
   await goToPage(page, 'Booth');
   await boothChapterReady(page);
-  const marker = page.getByRole('group', { name: 'Page 2' });
-  // By Tab, as a keyboard user arrives: the Booth brings into view only what focus reached from the keyboard.
-  await marker.focus();
-  await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Tab');
-  await expect(marker).toBeFocused();
-  await expect(marker).toBeInViewport();
+  await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Shift+F10');
-  await page.getByRole('menuitem', { name: 'Read to here' }).press('Enter');
-  await expect(page.getByRole('button', { name: /^Read to here/ })).toBeVisible();
+  await expect(page.getByRole('menuitem').nth(0)).toHaveText('Bookmark here');
+  await expect(page.getByRole('menuitem').nth(1)).toHaveText('Read to here');
+  await page.getByRole('menuitem', { name: /^Read to page \d+$/ }).press('Enter');
+  await expect(page.getByRole('button', { name: /^Read to here/ })).toBeAttached();
+  await expect(page.locator('[data-page-break][tabindex]')).toHaveCount(0);
+  // The mouse menu on a word stays as it was.
+  await page.locator('[data-booth-text] [data-current]').click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Read to here' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: /^Read to page/ })).toHaveCount(0);
 });
