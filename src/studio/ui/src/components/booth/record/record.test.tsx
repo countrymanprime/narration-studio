@@ -11,6 +11,7 @@ import { PortOverrides } from '../../../ports/usePort';
 import type { DawSetupId } from '../../../fixtures/daw';
 import { BoothFooter } from '../frame/BoothFooter';
 import { defaultKeymap } from '../../../input/keymap';
+import { ProjectTrackProviders } from '../../chapterTracks/ChapterTrackState';
 import { apiWithTracks, dawClientFor, REFUSALS, setupCapabilities, type TrackKind } from './fixtures';
 import { RecordControl } from './RecordControl';
 import { recordCheck } from './recordCheck';
@@ -93,6 +94,33 @@ describe('Record preconditions on the Record control', () => {
     show('reaper', 'one', { one: 'one' });
     await waitFor(() => expect(record().getAttribute('aria-disabled')).toBeNull());
     expect(document.getElementById('brec-why')).toBeNull();
+  });
+
+  it('a missing track is not called gone on the Record control while REAPER did not answer (#3416)', async () => {
+    const api = {
+      ...apiWithTracks({ gone: 'missing' }),
+      tracksLive: async () => ({
+        source: 'saved' as const,
+        reason: 'not_running' as const,
+        message: '',
+        readAt: '2026-11-11T00:00:00Z',
+        revision: '',
+        project: { path: 'Book.rpp', tracks: [] },
+      }),
+    };
+    render(<Booth chapterId="gone" notify={vi.fn()} />, {
+      wrapper: ({ children }) => (
+        <ApiProvider api={api}>
+          <PortOverrides clients={{ daw: dawClientFor('reaper') }}>
+            <ProjectTrackProviders projectFolder="project" enabled notify={() => {}}>
+              {children}
+            </ProjectTrackProviders>
+          </PortOverrides>
+        </ApiProvider>
+      ),
+    });
+    await waitFor(() => expect(described(record())).toBe('Can’t tell whether the linked track is still there: REAPER did not answer'));
+    expect(record().getAttribute('aria-disabled')).toBe('true');
   });
 
   it('the-built-in-recorder-needs-no-track', async () => {

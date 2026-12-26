@@ -44,13 +44,32 @@ export function linkStateOf(link: ChapterLink, trackExists: boolean): ChapterLin
 /** Said beside Linked for a track the DAW has and the saved project file does not yet (#3416), on every surface that draws the link. */
 export const NOT_SAVED_YET = 'Not saved yet';
 
-/** Said instead of Track missing while the DAW's list was not read (`liveListUnread`): a track not in the saved file may still be in the DAW. */
-export const CANT_TELL = 'Can’t tell';
-export const CANT_TELL_WHY = 'REAPER did not answer';
+/**
+ * Why a link whose track is not in the list shown cannot be called missing, said instead of Track missing (#3416): the track may well be in the
+ * DAW. `label` is the chip's words, `why` the reason after it.
+ */
+export type Unchecked = { label: string; why: string };
 
-/** The DAW has a list to give and this read has not got it: it did not answer, or could not list. Not a project with no live list at all. */
-export const liveListUnread = (live: { reason: string; error: string; readAt: number | null }): boolean =>
-  live.reason === 'not_running' || live.reason === 'failed' || (!!live.error && live.readAt === null);
+const CANT_TELL = 'Can’t tell';
+const NO_ANSWER: Unchecked = { label: CANT_TELL, why: 'REAPER did not answer' };
+const OUTDATED: Unchecked = { label: CANT_TELL, why: 'the app’s script in REAPER is out of date' };
+const TOO_MANY: Unchecked = { label: CANT_TELL, why: 'REAPER has more tracks than the app can list' };
+const STILL_CHECKING: Unchecked = { label: 'Checking…', why: 'REAPER has not answered yet' };
+
+/** The DAW has a list to give and this read has not got it, or null when the list shown can be judged (also for a project with no live list at all). */
+export function uncheckedList(live: { reason: string; error: string; readAt: number | null; busy: boolean }): Unchecked | null {
+  if (live.reason === 'not_running' || live.reason === 'failed' || (!!live.error && live.readAt === null)) return NO_ANSWER;
+  if (live.reason === 'outdated') return OUTDATED;
+  if (live.reason === 'too_many') return TOO_MANY;
+  return live.busy && live.readAt === null ? STILL_CHECKING : null;
+}
+
+/** The whole sentence, naming what may or may not be there ("track “Vocals”", "folder"). */
+export const uncheckedSentence = (unchecked: Unchecked, what: string): string =>
+  `${unchecked === STILL_CHECKING ? 'Still checking' : CANT_TELL} whether the linked ${what} is still there: ${unchecked.why}`;
+
+/** The label and the reason as one phrase, for a tooltip or an accessible name. */
+export const uncheckedPhrase = (unchecked: Unchecked): string => `${unchecked.label}: ${unchecked.why}`;
 
 /** The state's name as a label, in the project's words: a Voice folders chapter is linked to folders, not tracks. Every surface words a state through this. */
 export function linkStateLabel(state: ChapterLinkState, folders: boolean): string {

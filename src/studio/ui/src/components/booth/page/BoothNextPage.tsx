@@ -1047,7 +1047,7 @@ function BoothSession({
     overlay.dismissTopic(PRESS_NOTE_TOPIC);
     // The same sentence the dialog says for this kind of broken link.
     const waits = block.cause === 'several_tracks' ? dest.recordWaitsSeveral : block.cause === 'track_missing' ? dest.recordWaitsMissing : dest.recordWaits;
-    overlay.toast(link ? waits(dialogChapterName(recordName)) : block.reason, {
+    overlay.toast(link && !control.unchecked ? waits(dialogChapterName(recordName)) : block.reason, {
       tone: 'error',
       topic: PRESS_TOPIC,
       action: noticeUp ? { label: 'Show details', onAction: () => setRecordAsks((n) => n + 1) } : { label: 'Check again', onAction: control.checkAgain },
@@ -1116,7 +1116,12 @@ function BoothSession({
   }, [voices, cast.inChapter, overlay]);
   // The host's sentence for an unlinked chapter points at the audio engine panel; the chip and its dialog are that fix now.
   // Record's reason is about Record: while the main button reads Cold read (no take runs) the footer does not blame Record for it.
-  const recordWhy = linkProblem ? (control.gate?.cause === 'track_missing' ? dest.footerMissing(recordName) : dest.footerNoLink(recordName)) : control.reason;
+  const recordWhy =
+    linkProblem && !control.unchecked
+      ? control.gate?.cause === 'track_missing'
+        ? dest.footerMissing(recordName)
+        : dest.footerNoLink(recordName)
+      : control.reason;
   const footerWhy = coldMode ? '' : recordWhy;
   const roomTone = useRoomTone(measurements, session.device);
   // The app's own recorder is what records (the project chose it, or no DAW is linked): the microphone is chosen here, not in a DAW.
@@ -1195,6 +1200,7 @@ function BoothSession({
                     toolFacts={toolFacts}
                     otherProject={setupPlan?.kind === 'other-project'}
                     problem={setupProblem}
+                    unchecked={control.unchecked}
                     notFollowed={control.notFollowed}
                   />
                 ) : undefined
@@ -1296,6 +1302,7 @@ function BoothSession({
                       chapterName={recordName}
                       dawName={page.dawName}
                       state={control.gate?.cause === 'several_tracks' ? 'several' : control.gate?.cause === 'track_missing' ? 'missing' : 'unlinked'}
+                      unchecked={control.unchecked}
                       create={capabilities.capabilities.track_create}
                       asked={recordAsks}
                       onLinked={linked}

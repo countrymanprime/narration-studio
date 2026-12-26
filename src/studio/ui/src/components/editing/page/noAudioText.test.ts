@@ -57,3 +57,10 @@ describe('a chapter whose tracks are being read', () => {
     expect(checkRecordingsReason({ kind: 'reading' })).toBe(READING_TRACKS);
   });
 });
+
+it('says the track could not be checked, never that it is gone, while the list cannot be trusted (#3416)', () => {
+  const unchecked = { label: 'Can’t tell', why: 'the app’s script in REAPER is out of date' };
+  expect(noAudioText({ kind: 'missing', unchecked }, 'Chapter 1', 'REAPER').headline).toBe(
+    'Can’t tell whether the linked track is still there: the app’s script in REAPER is out of date. Chapter 1 has no audio to edit meanwhile.',
+  );
+});

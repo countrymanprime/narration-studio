@@ -57,6 +57,8 @@ export function useChapterLink({
   // The links count only once a read has answered them: a page painted from the copy of the last run (#4303) can say "not linked" for a chapter the host has linked since,
   // and a dialog that came then would be gone with the answer, with its buttons live meanwhile. The mark still opens it.
   const { fromCopy, confirmedAt } = useChapterTrackState();
+  // A track the list shown does not hold is not called gone while that list cannot be trusted (#3416).
+  const unchecked = audio.kind === 'missing' ? (audio.unchecked ?? null) : null;
   const [decision, setDecision] = useState<{ key: string; yielded: boolean } | null>(null);
   // A popup the narrator has open holds the decision too (#4325), so where they are is judged once it has closed.
   const undecided = key !== null && decision?.key !== key;
@@ -75,7 +77,7 @@ export function useChapterLink({
   const mark =
     problem && text !== null
       ? audio.kind === 'missing'
-        ? linkStateLabel('missing', destinationFor(layout).folders)
+        ? (unchecked?.label ?? linkStateLabel('missing', destinationFor(layout).folders))
         : destinationFor(layout).notLinkedChip
       : null;
   // A mark whose dialog is still being decided (a popup holds it) is not said yet: it is said once it is known that no dialog comes.
@@ -95,6 +97,7 @@ export function useChapterLink({
         }
         dawName={daw}
         missing={audio.kind === 'missing'}
+        unchecked={unchecked}
         onLinked={onReread}
         onCheckedAgain={onReread}
         returnFocus={() => document.querySelector<HTMLElement>('#noaudio button')}

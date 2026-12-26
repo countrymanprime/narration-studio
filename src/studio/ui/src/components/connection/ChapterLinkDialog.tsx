@@ -1,3 +1,4 @@
+import type { Unchecked } from '../chapterTracks/chapterLink';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { linkFailureSentence } from '../chapterTracks/linkFailure';
 import type { ChapterTrackCreateResult, ChapterTrackMatch, ChapterTrackSetResult, ChapterTrackSummary } from '../../api/contracts/chapterTrackMap';
@@ -64,6 +65,8 @@ export type ChapterLinkDialogProps = {
   dawName: string;
   /** The chapter was linked to a track that is no longer in the saved project; linking replaces that link. */
   missing?: boolean;
+  /** With `missing`: why the track cannot be called gone (`uncheckedList`); the title and the waiting line say that instead. */
+  unchecked?: Unchecked | null;
   /** The chapter is linked to more than one track (the Booth's `several_links`): linking one replaces them all. */
   several?: boolean;
   /** Whether the DAW can add a track from here (its `track_create` capability); absent, the host's answer to the press decides. */
@@ -94,6 +97,7 @@ export function ChapterLinkDialog({
   sentence,
   dawName,
   missing = false,
+  unchecked = null,
   several = false,
   create,
   onLinked,
@@ -336,7 +340,14 @@ export function ChapterLinkDialog({
     disabled: createOff || linking || waitingForList || provisional,
     disabledReason: createOff ? createOffWhy : provisional ? provisionalWhy : waitingForList ? `Reading what the ${dest.noun} is made with…` : '',
   };
-  const title = missing ? dest.missingTitle(chapterName) : several ? dest.severalTitle(chapterName) : dest.notLinkedTitle(chapterName);
+  const title =
+    missing && unchecked
+      ? `${chapterName}’s linked ${dest.noun}: ${unchecked.label}`
+      : missing
+        ? dest.missingTitle(chapterName)
+        : several
+          ? dest.severalTitle(chapterName)
+          : dest.notLinkedTitle(chapterName);
   return (
     <ResolveShell
       title={title}
@@ -417,9 +428,11 @@ export function ChapterLinkDialog({
         <span role="status">
           {read.status === 'failed'
             ? `Can't tell which tracks ${dawName} has.`
-            : missing
-              ? `Waiting for ${chapterName} to be linked to a ${dest.noun} that is in the project.`
-              : `Waiting for ${chapterName} to be linked.`}
+            : missing && unchecked
+              ? `Waiting for ${unchecked.label === 'Checking…' ? 'REAPER to answer' : `REAPER’s list`}, or for another ${dest.noun} to be chosen.`
+              : missing
+                ? `Waiting for ${chapterName} to be linked to a ${dest.noun} that is in the project.`
+                : `Waiting for ${chapterName} to be linked.`}
         </span>{' '}
         {readSeconds === null ? 'Not checked yet.' : `Last checked ${readSeconds} s ago.`}
       </p>

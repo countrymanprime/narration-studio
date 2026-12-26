@@ -9,9 +9,9 @@ import type { QuotedPhrase } from '../script/docFromHeard';
 import type { ChapterDoc } from '../model';
 import type { RangeLocator } from '../range/common/locate';
 import type { PlaylistSegment } from '../../proof/playlist';
-import { audioOf, docOfParts, lengthOf, locatorOf, playlistOf, type ChapterRead, type ItemsRead } from './chapterSource';
+import { audioOf, docOfParts, lengthOf, locatorOf, playlistOf, type ChapterAudio, type ChapterRead, type ItemsRead } from './chapterSource';
 import { apiErrorDetails, apiErrorMessage } from '../../../api/errorMessage';
-import { chapterLink, linkStateOf, LINKS_UNREADABLE, tracksUnreadable } from '../../chapterTracks/chapterLink';
+import { chapterLink, linkStateOf, LINKS_UNREADABLE, tracksUnreadable, uncheckedList, type Unchecked } from '../../chapterTracks/chapterLink';
 import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
 
 type ChapterSource =
@@ -71,6 +71,9 @@ async function unsavedChanges(read: Promise<{ unsavedChanges: boolean }>): Promi
  * accepted words (editLog), and the chapter's track items for playback (chapterTrackMap and tracks; a chapter with no linked track plays nothing).
  * The document is built once per answer and again whenever a slice hands back a list.
  */
+const withUnchecked = (audio: ChapterAudio, unchecked: Unchecked | null): ChapterAudio =>
+  audio.kind === 'missing' && unchecked ? { ...audio, unchecked } : audio;
+
 export function useChapterSource(chapterId: string, chapterName: string): ChapterSourceState {
   const workspace = usePort('workspace');
   const alignment = usePort('alignment');
@@ -131,6 +134,7 @@ export function useChapterSource(chapterId: string, chapterName: string): Chapte
   // The items are not what the page paints from, so a read of them that has not answered is a reason to wait to play, or the shared sentence when it failed.
   const itemsUnreadable = tracksUnreadable(tracks);
   const guid = chapterLink(tracksMappings, chapterId).trackGuid;
+  const unchecked = uncheckedList(tracks.live);
   // A folder of voices has its audio on its children: the audio is read through the folder (chapterTrackOf, chapterTrackCountOf), never off the linked track alone.
   const outlined = useMemo(() => (tracksOutline ? chapterTrackCountOf(tracksOutline.tracks, guid) : undefined), [tracksOutline, guid]);
   const found = useMemo(() => (tracksProject ? chapterTrackOf(tracksProject.tracks, guid) : undefined), [tracksProject, guid]);
@@ -174,15 +178,18 @@ export function useChapterSource(chapterId: string, chapterName: string): Chapte
       items: found?.items ?? [],
       itemsRead: outlined || waiting ? itemsRead : { kind: 'known' },
       place: outlined ? `${outlined.track.isFolder ? 'folder' : 'track'} “${readable(outlined.track.name, outlined.track.index)}”` : chapterName,
-      audio: audioOf(
-        pending ? 'reading' : link,
-        outlined?.itemCount ?? 0,
-        liveItems,
-        outlined?.track.isFolder ?? false,
-        unsaved ?? false,
-        outlined ? null : unreadable,
-        // A refusal was said by its toast: the page paints the reason where the audio would be, with no banner above the script.
-        tracks.linksRefused,
+      audio: withUnchecked(
+        audioOf(
+          pending ? 'reading' : link,
+          outlined?.itemCount ?? 0,
+          liveItems,
+          outlined?.track.isFolder ?? false,
+          unsaved ?? false,
+          outlined ? null : unreadable,
+          // A refusal was said by its toast: the page paints the reason where the audio would be, with no banner above the script.
+          tracks.linksRefused,
+        ),
+        unchecked,
       ),
     };
   }, [
@@ -201,6 +208,7 @@ export function useChapterSource(chapterId: string, chapterName: string): Chapte
     tracks.reading,
     tracks.linksReadAt,
     tracks.linksRefused,
+    unchecked,
   ]);
 
   const patch = useCallback((change: Partial<Base>) => setState((s) => (s.base ? { ...s, base: { ...s.base, ...change } } : s)), []);

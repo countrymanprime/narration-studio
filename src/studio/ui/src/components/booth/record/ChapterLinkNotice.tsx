@@ -1,3 +1,4 @@
+import { uncheckedSentence, type Unchecked } from '../../chapterTracks/chapterLink';
 import type { ChapterTrackCreateResult } from '../../../api/contracts/chapterTrackMap';
 import type { DawCapabilitySupport } from '../../../api/contracts/daw';
 import { ChapterLinkDialog } from '../../connection/ChapterLinkDialog';
@@ -21,6 +22,7 @@ export function ChapterLinkNotice({
   chapterName,
   dawName,
   state,
+  unchecked = null,
   create,
   asked,
   hold = false,
@@ -32,6 +34,8 @@ export function ChapterLinkNotice({
   dawName: string;
   /** What is wrong with the chapter's link: none, more than one track (`several_tracks`), or a track the project no longer has (`track_missing`). */
   state: 'unlinked' | 'several' | 'missing';
+  /** With `missing`: why the track cannot be called gone (`uncheckedList`). */
+  unchecked?: Unchecked | null;
   /** The DAW's `track_create` capability, when it reports one. */
   create?: DawCapabilitySupport;
   /** How many times Record was pressed while this stops it: each press opens the dialog. */
@@ -54,7 +58,7 @@ export function ChapterLinkNotice({
       <NoticeChip
         id="brec-link"
         // While the dialog waits for the tracks the chip says so, so the narrator sees what is happening instead of a notice and a pause.
-        label={!ahead ? READING_TRACKS : several ? dest.severalChip : state === 'missing' ? dest.missingChip : dest.notLinkedChip}
+        label={!ahead ? READING_TRACKS : several ? dest.severalChip : state === 'missing' ? (unchecked?.label ?? dest.missingChip) : dest.notLinkedChip}
         onOpen={reopen}
       />
       {dialog.open && (
@@ -64,13 +68,16 @@ export function ChapterLinkNotice({
           dawName={dawName}
           several={several}
           missing={state === 'missing'}
+          unchecked={unchecked}
           // The host's own sentence points at the audio engine panel; this dialog is that fix, so it says what Record waits for instead.
           sentence={
             several
               ? dest.recordWaitsSeveral(dialogChapterName(chapterName))
-              : state === 'missing'
-                ? dest.recordWaitsMissing(dialogChapterName(chapterName))
-                : dest.recordWaits(dialogChapterName(chapterName))
+              : state === 'missing' && unchecked
+                ? `${uncheckedSentence(unchecked, dest.noun)}. Record waits.`
+                : state === 'missing'
+                  ? dest.recordWaitsMissing(dialogChapterName(chapterName))
+                  : dest.recordWaits(dialogChapterName(chapterName))
           }
           create={create ? { available: create.available, message: create.message } : undefined}
           onLinked={(_result, created) => {
