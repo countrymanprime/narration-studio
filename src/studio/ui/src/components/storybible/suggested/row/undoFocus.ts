@@ -1,8 +1,9 @@
 import { askFocus, type AskedFocus } from '../../../../hooks/focusIsLost';
+import { handFocusAfterPress } from '../../../primitives/echoGuard';
 import { takesTypedText } from '../../../../input/targets';
 
-// Undo of a decision brings its suggestion back a moment later, and the keyboard goes to it (#4620): to its Edit, so a second Enter decides nothing. Asked at
-// the press on Undo and given by the list that draws the suggestion, under the one rule for a late focus (`askFocus`, #4685): only if the narrator has not
+// Undo of a decision brings its suggestion back a moment later, and the keyboard goes to it (#4620): to its Edit, so a second Enter decides nothing. Asked as
+// the undo starts (the message's Undo, Ctrl+Z, History) and given by the list that draws the suggestion, under the one rule for a late focus (`askFocus`, #4685): only if the narrator has not
 // moved on, and never out of a box being typed in.
 let pending: { id: string; ask: AskedFocus } | undefined;
 
@@ -20,11 +21,14 @@ export function askUndoFocus(id: string): void {
 export function giveUndoFocus(list: HTMLElement | null): void {
   const row = [...(list?.querySelectorAll<HTMLElement>('[data-sug]') ?? [])].find((found) => found.dataset.sug === pending?.id);
   if (!pending || !row) return;
-  if (!takesTypedText(document.activeElement))
-    // The closing message may have handed focus to a control of the list: with no press or key since, the narrator did not put it there.
-    pending.ask.give(() => row.querySelector<HTMLElement>('[data-sug-edit]'), {
-      also: (at) => list!.contains(at) || at.closest('[data-toast-region]') !== null,
+  if (!takesTypedText(document.activeElement)) {
+    // Where the app itself leaves the keyboard after a decision counts as not moved on: the list, the message, and the entry's Edit once the list is empty.
+    const given = pending.ask.give(() => row.querySelector<HTMLElement>('[data-sug-edit]'), {
+      also: (at) => list!.contains(at) || at.closest('[data-toast-region]') !== null || at.matches('[aria-label="Edit this entry"]'),
     });
+    // A second Enter of the press on Undo presses nothing where the keyboard landed.
+    if (given) handFocusAfterPress(given);
+  }
   pending.ask.cancel();
   pending = undefined;
 }

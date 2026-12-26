@@ -57,3 +57,13 @@ test('two quick Enters on Undo bring the suggestion back and decide nothing', as
   await page.keyboard.press('Enter');
   await expect(page.locator(`[data-sug="${id}"]`)).toHaveCount(1);
 });
+
+test('Undo by Ctrl+Z gives focus to the Edit of the suggestion that came back', async ({ page }) => {
+  await openSuggestions(page);
+  const last = page.locator('[data-sug]').last();
+  const id = await last.getAttribute('data-sug');
+  await last.locator('[data-sug-reject]').click();
+  await expect(page.locator(`[data-sug="${id}"]`)).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(page.locator(`[data-sug="${id}"] [data-sug-edit]`)).toBeFocused();
+});

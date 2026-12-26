@@ -30,27 +30,17 @@ export function useSuggestionDecisions(onChanged?: (decision: ExtractionDecision
   const heard = useRef(onChanged);
   heard.current = onChanged;
   const env = useMemo<DecisionEnv>(
-    () => ({ journal, port, changed: (decision) => heard.current?.(decision), said: (text, undo, entry) => overlay.toastUndo(text, undo, { entry }) }),
+    () => ({
+      journal,
+      port,
+      changed: (decision) => heard.current?.(decision),
+      undoing: askUndoFocus,
+      said: (text, undo, entry) => overlay.toastUndo(text, undo, { entry }),
+    }),
     [journal, port],
   );
-  /** `env` for one decision on the suggestion `id`: its message's Undo asks for the keyboard to follow the suggestion back. */
-  const about = useCallback(
-    (id: string): DecisionEnv => ({
-      ...env,
-      said: (text, undo, entry) =>
-        env.said?.(
-          text,
-          () => {
-            askUndoFocus(id);
-            return undo();
-          },
-          entry,
-        ),
-    }),
-    [env],
-  );
-  const accept = useCallback(async (id: string, text?: string) => said(await acceptSuggestion(about(id), id, text)), [about]);
-  const reject = useCallback(async (id: string, what?: string) => said(await rejectSuggestion(about(id), id, what)), [about]);
-  const review = useCallback(async (id: string) => said(await reviewSuggestion(about(id), id)), [about]);
+  const accept = useCallback(async (id: string, text?: string) => said(await acceptSuggestion(env, id, text)), [env]);
+  const reject = useCallback(async (id: string, what?: string) => said(await rejectSuggestion(env, id, what)), [env]);
+  const review = useCallback(async (id: string) => said(await reviewSuggestion(env, id)), [env]);
   return useMemo(() => ({ accept, reject, review }), [accept, reject, review]);
 }
