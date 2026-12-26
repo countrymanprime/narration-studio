@@ -2905,6 +2905,14 @@ describe('ToastRegion shows a short stack and queues the rest (#4227)', () => {
     expect(pickShownToasts(q, 3, new Set([1, 2])).map((m) => m.id)).toEqual([3, 2, 1]);
   });
 
+  it('pickShownToasts: the pointer holds the stack against a new answer, but not against the answer to the press that put it there (#4781)', () => {
+    const older = { ...info(1, 'Bookmark added.'), undo: { entry: 1 } };
+    const answer = { ...info(2, 'Removed the take.'), answer: true };
+    expect(pickShownToasts([older, answer], 1, new Set([1]), true).map((m) => m.id)).toEqual([1]);
+    expect(pickShownToasts([older, { ...answer, pressed: true }], 1, new Set([1]), true).map((m) => m.id)).toEqual([2]);
+    expect(pickShownToasts([older, { ...answer, pressed: true }], 1, new Set([1]), true, new Set([1])).map((m) => m.id)).toEqual([1]);
+  });
+
   // qa-breaker B9 on #4253: Undo on the older of two delete toasts was refused and the toast went. Only the newest change's toast offers Undo.
   it('offers Undo only on the toast of the newest change', () => {
     const undo = (id: number, entry: number) => ({ ...info(id, `Deleted ${id}.`), action: { label: 'Undo', onAction: vi.fn() }, undo: { entry } });

@@ -52,6 +52,16 @@ describe('the answer to an undo by key', () => {
     expect(answers()).toContain('The change could not be undone. It is still there.');
   });
 
+  it('keeps one answer: a later one replaces an earlier one about something else (#4781)', async () => {
+    const { overlay, texts } = setup();
+    overlay.toastUndo('Take saved', () => Promise.reject(new Error('down')), { entry: 2, topic: 'take' });
+    overlay.getSnapshot().toasts[0]!.action!.onAction();
+    await Promise.resolve();
+    await Promise.resolve();
+    overlay.sayUndone('Added a mark', 3);
+    expect(texts().filter((text) => text !== 'Take saved')).toEqual(['Undone: Added a mark']);
+  });
+
   it("takes away the undone step's own message and leaves the others", () => {
     const { overlay, texts } = setup();
     overlay.toast('Bookmark added.', { entry: 1 });

@@ -58,3 +58,36 @@ test('Undo in the Undo history is answered in front', async ({ page }) => {
     .click();
   await answers(page, /^Undone: Added (a|the) bookmark/);
 });
+
+test("a later answer takes the place of the one from a message's own Undo", async ({ page }) => {
+  await takeThenBookmark(page);
+  await page.keyboard.press('Control+z'); // the bookmark
+  await page.getByRole('button', { name: 'Dismiss message' }).click();
+  await page.mouse.move(0, 0);
+  await page.getByRole('button', { name: /^Record$/ }).click();
+  await pastStartGuard(page);
+  await page.getByRole('button', { name: /^Stop$/ }).click();
+  await page.keyboard.press('b');
+  await page.locator('[data-toast-region]').getByRole('button', { name: 'Undo' }).click(); // the bookmark, from its message
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press('Control+z'); // the take
+  await answers(page, /^Removed the take/);
+});
+
+test("the mouse's Undo on a message is answered in its place, the pointer left there", async ({ page }) => {
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await page.keyboard.press('b');
+  await older(page);
+  await page.getByRole('button', { name: /^Record$/ }).click();
+  await pastStartGuard(page);
+  await page.getByRole('button', { name: /^Stop$/ }).click();
+  await expect(shown(page)).toHaveText([/^Take saved/]);
+  await page
+    .locator('[data-toast-region]')
+    .getByRole('button', { name: /^(Undo|Remove the take)$/ })
+    .click();
+  await answers(page, /^Removed the take/);
+});

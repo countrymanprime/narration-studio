@@ -189,16 +189,16 @@ export function createOverlayService(): OverlayService {
   // What each change's Undo toast says once it is undone, by journal entry: the keys and History say the same sentence (screen-reader walkthrough of #4253).
   const undoneSentences = new Map<number, { sentence?: string; own?: string; show: boolean; clears?: readonly string[]; topic?: string; say?: () => void }>();
   // An undo said in a toast is read out by the toast; else by the announcer.
-  const refused = (reason: string) => toast(reason, { tone: 'error', topic: UNDO_ANSWER_TOPIC });
+  const refused = (reason: string, pressed?: boolean) => toast(reason, { tone: 'error', topic: UNDO_ANSWER_TOPIC }, undefined, true, pressed);
   const isRefusal = (m: ToastMessage) => m.topic === UNDO_ANSWER_TOPIC && m.tone === 'error';
   // A successful undo, by any route, ends a refusal said before it (TypeScript reviews of 63f4f82c4 and 2145a9bfe: a later undo left it up; a new change must not
   // clear it unread, as the recent-projects picker's own removal did).
   const dropRefusal = () => {
     if (snapshot.toasts.some(isRefusal)) update({ toasts: snapshot.toasts.filter((m) => !isRefusal(m)) });
   };
-  const sayDone = (sentence: string, show: boolean, topic?: string) => {
+  const sayDone = (sentence: string, show: boolean, topic?: string, pressed?: boolean) => {
     dropRefusal();
-    if (show) toast(sentence, { topic }, undefined, true);
+    if (show) toast(sentence, { topic }, undefined, true, pressed);
     else sayOnce(withBalancedIsolates(sentence));
   };
   let lastId = 0;
@@ -233,7 +233,7 @@ export function createOverlayService(): OverlayService {
   // toast, though the region has not drawn its id yet.
   let shown = new Set<number>();
   const onScreenNow = (m: ToastMessage) => shown.has(m.id) || (m.replaces !== undefined && shown.has(m.replaces));
-  const toast = (raw: string, options: ToastOptions = {}, undo?: ToastMessage['undo'], answer = options.topic === UNDO_ANSWER_TOPIC) => {
+  const toast = (raw: string, options: ToastOptions = {}, undo?: ToastMessage['undo'], answer = options.topic === UNDO_ANSWER_TOPIC, pressed = false) => {
     // Bidi controls (an override that reverses the words after it) are not text a narrator reads; a message of nothing else is not a message.
     // The isolates the app puts round a name (U+2068 … U+2069, `bidiIsolated`) stay when balanced: they keep a right-to-left name from turning its sentence around (#4113); a stray or unclosed one goes.
     const text = withBalancedIsolates(raw);
@@ -250,13 +250,17 @@ export function createOverlayService(): OverlayService {
       undo,
       about: options.entry,
       ...(answer ? { answer } : {}),
+      ...(pressed ? { pressed } : {}),
     };
     // A message that says what one on screen already says, with the same action or none, is that message again, and one on the same topic
     // is its newer word: either replaces the old one (its timer starts again), so a repeated press, three adds in a row ("Milestone added."
     // with its Undo) or a lost-and-found DAW never stacks the same sentence (alignment audit cause P). An Undo that replaces another takes
     // back the newest change; History still holds the earlier ones.
+    // An answer is the newest word on what was undone: it takes the place of the answer before it, whatever that one was about (#4781).
     const again = (old: ToastMessage) =>
-      (options.topic !== undefined && old.topic === options.topic) || (old.action?.label === options.action?.label && old.text === text && old.tone === tone);
+      (answer && old.answer === true) ||
+      (options.topic !== undefined && old.topic === options.topic) ||
+      (old.action?.label === options.action?.label && old.text === text && old.tone === tone);
     // The same message again takes the place of the old one in the queue (its time starts again when it shows), so a repeated press never stacks the same sentence and the toast on screen is the one replaced, not skipped.
     const place = snapshot.toasts.findIndex(again);
     const replaced = place < 0 ? undefined : snapshot.toasts[place];
@@ -328,16 +332,17 @@ export function createOverlayService(): OverlayService {
               void undo().then(
                 (result) => {
                   // A refusal is about this moment: it goes when anything is undone after it (qa-breaker B9 on #4253: it stayed beside "Undone: …").
-                  if (!result.ok) return refused(result.refusal.reason);
+                  if (!result.ok) return refused(result.refusal.reason, true);
                   dismissTopics(options.clears);
                   sayDone(
                     sentence,
                     options.showUndone === true || (options.entry !== undefined && undoneSentences.get(options.entry)?.show === true),
                     options.topic,
+                    true,
                   );
                 },
                 // An undo that threw is said as a refusal is: the change is still there.
-                () => toast(UNDO_FAILED, { tone: 'error' }, undefined, true),
+                () => toast(UNDO_FAILED, { tone: 'error' }, undefined, true, true),
               );
             },
           },
