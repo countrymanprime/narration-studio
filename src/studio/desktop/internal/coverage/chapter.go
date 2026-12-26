@@ -18,6 +18,7 @@ package coverage
 
 import (
 	"crypto/sha256"
+	"desktop/internal/chaptername"
 	"desktop/internal/creditsid"
 	"encoding/hex"
 	"fmt"
@@ -32,7 +33,9 @@ type ChapterBasis struct {
 	DocumentID string
 	ChapterID  string
 	Title      string
-	Hash       string
+	// Heading is the chapter's name as the app shows it, title and subtitle (`chaptername.HeadingName`); empty for the credits.
+	Heading string
+	Hash    string
 }
 
 // chapterBasis reads chapterID out of a loaded canonical manuscript (the map
@@ -100,7 +103,15 @@ func (index manuscriptIndex) basis(chapterID string) (ChapterBasis, error) {
 	if len(paragraphs) == 0 {
 		return ChapterBasis{}, unknown(ReasonChapterNotFound, fmt.Sprintf("chapter %s has no paragraphs", chapterID))
 	}
-	return ChapterBasis{DocumentID: index.documentID, ChapterID: chapterID, Title: title, Hash: hex.EncodeToString(hash.Sum(nil))}, nil
+	return ChapterBasis{DocumentID: index.documentID, ChapterID: chapterID, Title: title, Heading: chaptername.HeadingName(title, optionalText(chapter["subtitle"])), Hash: hex.EncodeToString(hash.Sum(nil))}, nil
+}
+
+// optionalText is a manuscript field that may be missing: nil then, so a title's own line break still gives the subtitle.
+func optionalText(value any) *string {
+	if text, ok := value.(string); ok {
+		return &text
+	}
+	return nil
 }
 
 func findChapter(data map[string]any, chapterID string) (map[string]any, bool) {
