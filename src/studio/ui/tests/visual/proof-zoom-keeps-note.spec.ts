@@ -5,9 +5,14 @@ import { settlePage } from './helpers/settle';
 
 const selected = (page: Page) => page.locator('tr[aria-selected="true"]');
 const zoom = (page: Page, name: 'Zoom in' | 'Zoom out') => page.getByRole('button', { name, exact: true });
-/** A note with no time (—) has no pin to show. */
+/** The pressed mark on the waveform: the selected note's own pin, or the group of pins that holds it (#4799). */
+const pressed = (page: Page) => page.locator('[data-pin][aria-pressed="true"], [data-cluster][aria-pressed="true"]');
+/** A note with no time (—) has no pin to show. A group names the selected note it holds. */
 const pinShown = async (page: Page, row: string) => {
-  if (!row.startsWith('—')) await expect(page.locator('[data-pin][aria-pressed="true"]')).toBeVisible();
+  if (row.startsWith('—')) return;
+  const time = row.split(/\s/)[0]!.replaceAll('.', '\\.');
+  await expect(pressed(page)).toBeVisible();
+  await expect(pressed(page)).toHaveAccessibleName(new RegExp(`(at ${time}$)|(${time} \\(selected\\))`));
 };
 
 async function zoomToTheEnd(page: Page, name: 'Zoom in' | 'Zoom out', press: (name: 'Zoom in' | 'Zoom out') => Promise<void>, row: string): Promise<void> {
@@ -79,7 +84,7 @@ for (const [side, key, back] of [
         await page.mouse.move(track.x + (to / most) * track.width, handle.y + handle.height / 2, { steps: 4 });
         await page.mouse.up();
       }
-      await expect(page.locator('[data-pin][aria-pressed="true"]')).toHaveCount(0);
+      await expect(pressed(page)).toHaveCount(0);
       expect(await edge(page, side).getAttribute('aria-valuenow')).not.toBe(before);
       // The panel fills in as its takes are read, so what it shows is told by the note's time.
       await expect(panel(page)).toContainText(time);
@@ -93,7 +98,7 @@ for (const [side, key, back] of [
       if (by === 'key') {
         await edge(page, side).focus();
         for (let step = 0; step < steps; step += 1) await page.keyboard.press(back);
-        await expect(page.locator('[data-pin]')).not.toHaveCount(0);
+        await expect(page.locator('[data-pin], [data-cluster]')).not.toHaveCount(0);
       }
     });
   }

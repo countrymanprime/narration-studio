@@ -73,6 +73,7 @@ export function Popover({
   compact = false,
   tabLeaves = false,
   stayPut,
+  placeKey,
   children,
 }: {
   // The popup's accessible name (its content is often controls, not a sentence a `aria-describedby` could read).
@@ -93,6 +94,8 @@ export function Popover({
   // trigger only while that is still in sight; else to the page. Asked as it opens and when the window changes size: nothing of it goes above `top`,
   // and with `above` it stands with its lower edge over that line, not beside its trigger. For a popover with a trigger.
   stayPut?: () => { top: number; above?: number };
+  /** A change of it places an open `stayPut` popover again, by what `stayPut` answers then. */
+  placeKey?: number;
   // Uncontrolled by default (Base UI keeps the open state); pass both to control it (closing it once a session starts).
   open?: boolean;
   defaultOpen?: boolean;
@@ -150,6 +153,12 @@ export function Popover({
     window.addEventListener('resize', again);
     return () => window.removeEventListener('resize', again);
   }, [open, stays]);
+  const placedFor = useRef(placeKey);
+  useEffect(() => {
+    if (placedFor.current === placeKey) return;
+    placedFor.current = placeKey;
+    if (open) setPlaced(latestMeasure.current());
+  }, [placeKey, open]);
   const windowHeight = useWindowHeight();
   const stood = stayPut ? (placed ?? undefined) : undefined;
   const place = anchor ?? stood?.rect;

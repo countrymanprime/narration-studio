@@ -80,7 +80,7 @@ describe('ChapterStrip', () => {
   });
 });
 
-const pin = (id: string, sec: number, done = false): Pin => ({ id, sec, colour: 'red', done, label: `Note ${id}` });
+const pin = (id: string, sec: number, done = false): Pin => ({ id, sec, colour: 'red', done, label: `Note ${id}`, time: `0:${sec}` });
 
 function Harness({
   initial = { start: 0, len: 60 },
@@ -194,17 +194,21 @@ describe('WaveformWindow', () => {
     expect(document.body.dataset.leaked).toBeUndefined();
   });
 
-  it('merges pins that would touch into a counted button unless one is selected, and draws a decided pin hollow', () => {
+  it('merges pins that would touch into a counted button that names them, the selected one among them, and draws a decided pin hollow', () => {
     const pins = [pin('a', 10), pin('b', 10.5, true), pin('c', 50)];
     render(<Harness initial={{ start: 0, len: 60 }} pins={pins} />);
-    expect(screen.getByRole('button', { name: '2 notes' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '2 notes: 0:10, 0:10.5' }).getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByRole('button', { name: 'Note c' })).toBeTruthy();
     cleanup();
     render(<Harness initial={{ start: 0, len: 60 }} pins={pins} initialSel="a" />);
-    expect(screen.queryByRole('button', { name: '2 notes' })).toBeNull();
-    const decided = screen.getByRole('button', { name: 'Note b' });
-    expect(decided.getAttribute('data-hollow')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Note a' }).getAttribute('data-hollow')).toBeNull();
+    const group = screen.getByRole('button', { name: '2 notes: 0:10 (selected), 0:10.5' });
+    expect(group.getAttribute('aria-pressed')).toBe('true');
+    // Each press reaches the next note of the group.
+    fireEvent.click(group);
+    expect(screen.getByRole('button', { name: '2 notes: 0:10, 0:10.5 (selected)' })).toBeTruthy();
+    cleanup();
+    render(<Harness initial={{ start: 0, len: 60 }} pins={[pin('b', 10, true), pin('c', 50)]} />);
+    expect(screen.getByRole('button', { name: 'Note b' }).getAttribute('data-hollow')).toBe('true');
   });
 
   it('takes pins, bands and the playhead as props and names the waveform', () => {

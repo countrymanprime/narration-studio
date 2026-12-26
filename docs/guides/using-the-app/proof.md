@@ -107,8 +107,12 @@ A chapter shows its **Recording check** card and its recording:
   note. It opens on a minute of the chapter; zoom in and out, or drag the window's edges, to see more or less of it. Zooming, with the buttons or by dragging an edge, never selects another note; the buttons also keep a selected note in view. Moving the whole window off the selected note selects the earliest note there. A press on a pin asks first when you have text that is not sent, and moving the window then leaves your note selected. The
   window follows the selected note. While the window is moved off that note, a button after the times shows its time and an
   arrow for which way it lies; press it to bring the window back. A press on a pin scrolls the list to the note, never the page.
+  Pins that would lie over each other are one pin with a count; its tooltip names the times and which is selected, and each
+  press selects the next note in it. In a window narrower than 1180 px the line above the waveform also names the selected
+  note: its time, type and first words.
 - When the selected note's spot has more than one take, the take that plays is a see-through band on the waveform, named
-  with whether it is kept, and the others sit in lanes under it, each named.
+  with whether it is kept, and the others are lanes along the bottom of the waveform. One or two other takes show their
+  names; with more, the lanes are thinner and a lane's tooltip names it.
 
 A chapter with no recording yet says **No recording for this chapter yet** where the waveform goes.
 
@@ -188,7 +192,7 @@ The Inspector shows:
 
 - its time and its type. The type is a list: if the check named the wrong kind of problem, choose the right one, and your
   choice is kept with the note;
-- the arrows to step to the previous or next note on the list (a chip, the search or the In view filter can hide notes; the keys skip them);
+- the arrows to step to the previous or next note on the list (a chip, the search or the In view filter can hide notes; the keys skip them; from a note with no time, which the waveform window cannot place, In view is not counted);
 - **Hear it** (Space), which plays the note with 3 s either side (see [Hearing a note](#hearing-a-note)), **Show in** and
   **Add marker in** your DAW, each followed by your DAW's name (see [Going to a note in the DAW](#going-to-a-note-in-the-daw)), on a
   misread of one word for one word the equals button (see [The same word, said your way](#the-same-word-said-your-way)), **Open this

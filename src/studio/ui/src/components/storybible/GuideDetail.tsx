@@ -1,6 +1,6 @@
 import { shortName } from '../../studio/drafts/draftSentence';
 import { confirmDiscard } from '../../studio/drafts/confirmDiscard';
-import { useGuardedNavigate, useSharedSave, type StayingSave, useUnsavedDraft, useUnsavedDrafts } from '../../studio/drafts/unsavedDrafts';
+import { keptTopic, useGuardedNavigate, useSharedSave, type StayingSave, useUnsavedDraft, useUnsavedDrafts } from '../../studio/drafts/unsavedDrafts';
 import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
 import { statusLabel, statusTone } from '../../kinds/statusTone';
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -98,6 +98,11 @@ const valuesOf = (draft: Draft, speaks: boolean) => ({
 });
 
 const NO_TYPES: GuideType[] = [];
+/** How long a late failure's message waits to hear whether its entry is still there. */
+const ENTRY_STILL_THERE_MS = 1_000;
+
+/** An entry's typed text whose Save failed after its panel had gone: what was typed, and what it was typed over. */
+type KeptEntry = { draft: Draft; base: Draft };
 
 /** Why a control waits while another change saves: its tooltip, a keyboard reaches it (#3339). */
 const BUSY_REASON = 'Another change is still saving.';
@@ -260,6 +265,8 @@ export function GuideDetail({
   suggested,
   command,
   onCommandTaken,
+  keptNewKey,
+  onOpenNewEntry,
 }: {
   entity?: GuideEntity;
   // A brand-new entity with no backend record yet - see Guide.tsx's
@@ -288,6 +295,10 @@ export function GuideDetail({
   command?: EntryCommand;
   /** The command has been taken, so the page can drop it. */
   onCommandTaken?: () => void;
+  /** The new entry being named is one that was not created: the key its typed name is kept under (#4540). */
+  keptNewKey?: string;
+  /** Brings back the form of a new entry that was not created. */
+  onOpenNewEntry?: (key: string) => void;
 }) {
   const aliasRemoval = useRowRemoval();
   const api = useApi();
@@ -453,6 +464,47 @@ export function GuideDetail({
   });
   const draftNow = useRef(draft);
   draftNow.current = draft;
+  // A Save that failed after its panel had gone gives the text back to whichever panel of the entry is open next (#4540). It waits for the types, which say
+  // whether says, does and knows are fields of their own, and for a lock to go. A field typed in since is left as it is.
+  const keptKey = isNewDraft ? keptNewKey : entity ? drafts.keyFor(`story-bible-entry:${entity.id}`) : undefined;
+  const kept = keptKey ? drafts.kept(keptKey) : undefined;
+  // Text already kept when this panel opened has had its message; text that lands in an open panel has not.
+  const openedWithKept = useRef(Boolean(kept));
+  useEffect(() => {
+    const base = draftBase.current;
+    if (!kept || !keptKey || !base) return;
+    if (isNewDraft) {
+      drafts.forget(keptKey);
+      setDraft((current) => ({ ...current, name: kept.text as string }));
+      return;
+    }
+    if (entity?.locked || types.length === 0) return;
+    const { draft: typedDraft, base: typedOver } = kept.text as KeptEntry;
+    drafts.forget(keptKey, !openedWithKept.current);
+    setEditing(true);
+    setDraft((current) => {
+      const merged: Record<string, unknown> = {};
+      for (const key of Object.keys(current) as (keyof Draft)[]) {
+        const untouched = JSON.stringify(current[key]) === JSON.stringify(base[key]);
+        const typed = JSON.stringify(typedDraft[key]) !== JSON.stringify(typedOver[key]);
+        merged[key] = untouched && typed ? typedDraft[key] : current[key];
+      }
+      return merged as Draft;
+    });
+  }, [kept, keptKey, isNewDraft, entity, types, drafts]);
+  /** Taken as an entry's save is sent; the answer says whether it landed, and keeps the text when it did not and the panel has gone. */
+  const keepIfLost = () => {
+    const key = drafts.keyFor(`story-bible-entry:${entity!.id}`);
+    const since = drafts.savedCount(key);
+    const base = draftBase.current!;
+    return (ok: boolean) => {
+      if (ok) drafts.saved(key);
+      else if (!open.current) {
+        const entry = { name: entity!.canonical_name, open: () => onOpenEntry?.(entity!.id) };
+        drafts.keep(key, { ...entry, text: { draft: draftNow.current, base } satisfies KeptEntry }, since);
+      }
+    };
+  };
   // An entry being edited holds typed text until Save; leaving the page asks first (#3400). An edit put back as it was holds nothing.
   const saveEntryRef = useRef<() => Promise<boolean>>(undefined);
   const saveEntryStayingRef = useRef<() => Promise<StayingSave>>(undefined);
@@ -502,7 +554,11 @@ export function GuideDetail({
     },
     whyNot: () => whyNot.current,
     saveStaying: () => saveEntryStayingRef.current!(),
-    discard: () => setEditing(false),
+    discard: () => {
+      // The panel reopened before a slow failure was said has the message left up: it goes with the text.
+      overlay.dismissTopic(keptTopic(drafts.keyFor(`story-bible-entry:${entity?.id}`)));
+      setEditing(false);
+    },
   });
 
   // A new entry has no record until a category is chosen, so its typed name has nothing to save: the question offers to keep editing or discard it.
@@ -514,6 +570,9 @@ export function GuideDetail({
     discard: () => onDiscardNewDraft?.(),
   });
 
+  // Until the types are read the kept text cannot be put back, and an edit saved without it would drop it unseen: Edit waits.
+  const keptWaits = Boolean(kept) && !isNewDraft && types.length === 0;
+  const editReason = keptWaits ? 'What you typed comes back once the entry types are read.' : mutation.isBusy || locking.pending ? BUSY_REASON : '';
   if (!entity) return <Panel>No matching entities. Build the guide to discover names and terms.</Panel>;
   const locked = entity.locked;
   // Entries open read-only: Edit reveals the form controls and Save.
@@ -526,6 +585,7 @@ export function GuideDetail({
     setEditing(true);
   };
   const stopEditing = () => {
+    overlay.dismissTopic(keptTopic(drafts.keyFor(`story-bible-entry:${entity.id}`)));
     focusAfter.current = 'edit';
     setEditing(false);
     setPropertyError(undefined);
@@ -580,7 +640,12 @@ export function GuideDetail({
     whyNot.current = 'why' in toSend ? toSend.why : undefined;
     if (!('values' in toSend)) return false;
     const sent = JSON.stringify(draft);
-    const run = save('save', toSend.values, 'Entry saved.', draft, asked);
+    const answer = keepIfLost();
+    // Asked by the leave question, a failure after Discard & continue keeps nothing: the narrator has said to drop it.
+    const run = save('save', toSend.values, 'Entry saved.', draft, asked).then((ok) => {
+      if (ok || !asked) answer(ok);
+      return ok;
+    });
     track(
       JSON.stringify(valuesOf(draft, speaks)),
       run.then((ok) => (ok ? '' : 'it could not be saved.')),
@@ -617,14 +682,17 @@ export function GuideDetail({
     const toSend = entryToSend();
     if (!('values' in toSend)) return { name, problem: toSend.why };
     const sent = JSON.stringify(valuesOf(draft, speaks));
+    const answer = keepIfLost();
     const run = mutation
       .run('save', async () => {
         try {
           await api.guideEdit(entity.id, toSend.values);
           draftBase.current = draft;
           await reload();
+          answer(true);
           return '';
         } catch (error) {
+          answer(false);
           return apiErrorMessage(error);
         }
       })
@@ -644,18 +712,34 @@ export function GuideDetail({
   };
 
   // A failure the narrator has walked away from names the entry and offers the way back, through the usual unsaved-changes question (#4522).
-  const sayFailed = (done: string, error: unknown) => {
-    if (open.current) notify(describeApiError(error), 'error');
-    else
-      notify(`“${isolatedIfRtl(entity.canonical_name)}” was not ${done}: ${describeApiError(error)}`, 'error', {
-        label: 'Open',
-        onAction: () => onOpenEntry?.(entity.id),
-      });
+  const called = `“${isolatedIfRtl(entity.canonical_name)}”`;
+  const sayFailed = (what: string, error: unknown, { reason = describeApiError(error), openId = entity.id, topic = undefined as string | undefined } = {}) => {
+    if (open.current) return notify(reason, 'error');
+    const say = (there: boolean) => {
+      const open = there ? { label: 'Open', onAction: () => onOpenEntry?.(openId) } : undefined;
+      // Passed only when there is a topic, so a message with none is the call it always was.
+      const about: Parameters<Notify> extends [string, unknown?, unknown?, ...infer Rest] ? Rest : never = topic ? [undefined, undefined, topic] : [];
+      notify(`${what}: ${reason}`, 'error', open, ...about);
+    };
+    // No Open on an entry that has gone, which a failed delete or merge may be saying. The failure is not held up by the read: a list that cannot be
+    // read, or has not answered within a second, still offers it.
+    const late = new Promise<boolean>((resolve) => setTimeout(resolve, ENTRY_STILL_THERE_MS, true));
+    void Promise.race([
+      api.guideEntities().then(
+        (list) => list.some((row) => row.id === openId),
+        () => true,
+      ),
+      late,
+    ]).then(say);
   };
+  /** A relationship by both its ends, where the other one is known. */
+  const relationshipWith = (other: string | undefined) =>
+    other ? `The relationship of ${called} with “${isolatedIfRtl(other)}”` : `A relationship of ${called}`;
 
   // `sent`: the draft these values came from. Once saved it is what the reload is merged against, so a field changed since, even back to its old text, is kept.
   const save = async (key: string, values: Record<string, string>, message: string, sent?: Draft, quietFailure = false): Promise<boolean> =>
     (await mutation.run(key, async () => {
+      const keptEntryKey = drafts.keyFor(`story-bible-entry:${entity.id}`);
       try {
         await api.guideEdit(entity.id, values);
         if (sent) draftBase.current = sent;
@@ -664,7 +748,8 @@ export function GuideDetail({
         return true;
       } catch (error) {
         whyNot.current = apiErrorMessage(error);
-        if (!quietFailure) sayFailed('saved', error);
+        // A typed Save's message goes with the text kept for it.
+        if (!quietFailure) sayFailed(`${called} was not saved`, error, { topic: sent && keptTopic(keptEntryKey) });
         return false;
       }
     })) ?? false;
@@ -707,16 +792,24 @@ export function GuideDetail({
       setNameError(issue);
       return;
     }
+    const name = draft.name.trim();
+    const key = drafts.keyFor(`story-bible-new:${name}`);
+    const since = drafts.savedCount(key);
     return mutation.run('create', async () => {
       try {
         const id = await api.guideCreate(draft.name.trim(), category, []);
+        drafts.saved(key);
         // Left behind, it is named: the narrator is looking at something else (#4522).
         notify(open.current ? 'Entity created.' : `Created “${isolatedIfRtl(draft.name.trim())}”.`);
         // A draft the narrator has left is not opened over what they are on now.
         if (open.current) onCreatedNewDraft?.(id);
         else await reload();
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        const reason = describeApiError(error);
+        if (open.current) return notify(reason, 'error');
+        const back = () => onOpenNewEntry?.(key);
+        drafts.keep(key, { name, open: back, text: name }, since);
+        notify(`“${isolatedIfRtl(name)}” was not created: ${reason}`, 'error', { label: 'Open', onAction: back }, undefined, undefined, keptTopic(key));
       }
     });
   };
@@ -724,10 +817,10 @@ export function GuideDetail({
     mutation.run('rescan', async () => {
       try {
         await api.guideRescan(entity.id);
-        notify('Occurrences rescanned.');
+        notify(open.current ? 'Occurrences rescanned.' : `Occurrences of ${called} rescanned.`);
         await reload();
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        sayFailed(`${called} was not rescanned`, error);
       }
     });
   const setLocked = () =>
@@ -741,7 +834,7 @@ export function GuideDetail({
           await reload();
         });
       } catch (error) {
-        sayFailed(locked ? 'unlocked' : 'locked', error);
+        sayFailed(`${called} was not ${locked ? 'unlocked' : 'locked'}`, error);
       }
     });
   const setSpeakerColour = (index: number) =>
@@ -751,7 +844,7 @@ export function GuideDetail({
         notify(`Speaker colour ${index === 0 ? 'set to Automatic' : 'changed'} for ${isolatedIfRtl(entity.canonical_name)}.`);
         await reload();
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        sayFailed(`The speaker colour of ${called} was not changed`, error);
       }
     });
   // Mark reviewed clears the flags of the entry and every name, or of one name. Undo flags back exactly what the entry carried, so a
@@ -794,7 +887,11 @@ export function GuideDetail({
         },
       });
       if (!done.ok) {
-        notify(done.refusal.reason, 'error');
+        sayFailed(
+          named === undefined ? `${called} was not marked reviewed` : `The name “${isolatedIfRtl(named)}” of ${called} was not marked reviewed`,
+          undefined,
+          { reason: done.refusal.reason },
+        );
         return;
       }
       // Mark reviewed, the entry's or a name's, goes with its flag: focus goes on to Edit, if the press left it nowhere (#4523).
@@ -822,7 +919,7 @@ export function GuideDetail({
         await api.guideUnrelate(row.holderId, row.targetId, row.label);
         await reload();
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        sayFailed(`${relationshipWith(row.otherName)} was not removed`, error);
       }
     });
   // A change is written as the new relationship, then the old one removed: a failure between leaves both, never neither.
@@ -837,7 +934,7 @@ export function GuideDetail({
         await api.guideRelate(holderId, targetId, label);
         await api.guideUnrelate(row.holderId, row.targetId, row.label);
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        sayFailed(`${relationshipWith(row.otherName)} was not changed`, error);
       }
       await reload();
     });
@@ -849,7 +946,7 @@ export function GuideDetail({
         await reload();
         return true;
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        sayFailed(`${relationshipWith(entities.find((other) => other.id === otherId)?.canonical_name)} was not added`, error);
         return false;
       }
     });
@@ -860,7 +957,7 @@ export function GuideDetail({
         notify(`Deleted “${isolatedIfRtl(entity.canonical_name)}”.`);
         await reload();
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        sayFailed(`${called} was not deleted`, error);
       } finally {
         setConfirmation(undefined);
       }
@@ -897,7 +994,7 @@ export function GuideDetail({
         },
       });
       if (!done.ok) {
-        notify(done.refusal.reason, 'error');
+        sayFailed(`“${isolatedIfRtl(source.canonical_name)}” was not merged into ${called}`, undefined, { reason: done.refusal.reason, openId: source.id });
         return;
       }
       clearAliasMatch();
@@ -1067,7 +1164,7 @@ export function GuideDetail({
             </TooltipTarget>
           )}
           {canEdit && !editing && (
-            <TooltipTarget text={mutation.isBusy || locking.pending ? BUSY_REASON : 'Edit this entry'}>
+            <TooltipTarget text={editReason || 'Edit this entry'}>
               <IconButton
                 ref={editButton}
                 onFocus={() => (onHeldEdit.current = locking.pending)}
@@ -1075,7 +1172,7 @@ export function GuideDetail({
                   if (event.relatedTarget) onHeldEdit.current = false;
                 }}
                 label="Edit this entry"
-                disabledReason={mutation.isBusy || locking.pending ? BUSY_REASON : ''}
+                disabledReason={editReason}
                 onClick={firstClickOnly(startEditing)}
               >
                 <FontAwesomeIcon icon={faPen} />

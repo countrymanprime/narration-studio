@@ -119,6 +119,18 @@ export const storybibleStates: StateEntry[] = [
       "Story Bible, an entry in edit mode with a note typed beside Approve and another page pressed in the navigation: the Unsaved changes confirm names the approval note and offers Keep editing and Discard & continue (an approval is the narrator's decision, so there is no Save)",
     ...REFLOW,
   },
+  {
+    page: 'storybible',
+    state: 'save-failed-late',
+    description: 'Story Bible, a Save that failed after the narrator opened another entry: the entry’s row says Not saved and the message names it with Open',
+    ...REFLOW,
+  },
+  {
+    page: 'storybible',
+    state: 'kept-leave-confirm',
+    description: 'Story Bible, switching project while a failed Save’s text is only kept: the Unsaved changes confirm with Keep editing and Discard & continue',
+    ...REFLOW,
+  },
   { page: 'storybible', state: 'entry-editing', description: 'Story Bible, an unlocked entry in edit mode (Save and Cancel shown)' },
   {
     page: 'storybible',
