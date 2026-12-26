@@ -6,7 +6,7 @@ import { IconButton } from '../../primitives/IconButton';
 import { TooltipTarget } from '../../primitives/Tooltip';
 import { PeaksCanvas } from './PeaksCanvas';
 import type { PeaksSegment } from './peaksJoin';
-import { clusterPins, earliestInView, type Band, type Pin } from './pins';
+import { clusterPins, earliestInView, type Band, type Pin, clusterName, nextInCluster } from './pins';
 import { centreWindow, edgeStep, followSecond, MIN_WINDOW, nudgeWindow, resizeWindow, stepLength, zoomWindow, type TimeWindow } from './windowMath';
 import { clock } from '../../../clock';
 import { noteTime } from '../findingFormat';
@@ -21,7 +21,9 @@ const OVERVIEW_HEIGHT = 34;
 const FALLBACK_WIDTH = 860;
 
 /** A pin's press target: 24 px (the hit-area floor), centred on its time and on one line along the top, whatever the dot's size (R3PF-6). */
-const PIN_TARGET = 'absolute top-0 flex size-6 -translate-x-1/2 items-center justify-center rounded-full';
+const PIN_TARGET = 'flex size-6 items-center justify-center rounded-full';
+/** Where a pin stands, by the middle of its target. */
+const PIN_PLACE = 'absolute top-0 -translate-x-1/2';
 const PIN_HALF = '0.75rem';
 /** The dot drawn in the target: a pin's 12 px (16 px selected), or a cluster's numbered 20 px. */
 const PIN_DOT = 'flex items-center justify-center rounded-full border-2';
@@ -239,7 +241,7 @@ export function WaveformWindow({
     toPin.current = true;
     change(followSecond(win, selected.sec, total), false);
   };
-  const clusters = clusterPins(pins, win.start, win.len, width, selectedId);
+  const clusters = clusterPins(pins, win.start, win.len, width);
   const x = (sec: number): number => ((sec - win.start) / win.len) * 100;
   const label = `Chapter waveform, ${at(win.start)} to ${at(end)}, ${plural(noteCount, 'note')} in this chapter`;
 
@@ -321,19 +323,22 @@ export function WaveformWindow({
         {clusters.map((cluster) => {
           if (cluster.pins.length > 1) {
             const mid = ((cluster.x0 + cluster.x1) / 2 / width) * 100;
+            const name = clusterName(cluster, selectedId);
+            const held = cluster.pins.some((pin) => pin.id === selectedId);
             return (
-              // native-control-ok: a pin is placed on the waveform by time and must be a plain focusable mark; no primitive positions itself.
-              <button
-                key={cluster.pins[0].id}
-                type="button"
-                aria-label={`${plural(cluster.pins.length, 'note')}`}
-                data-cluster={cluster.pins.map((p) => p.id).join(',')}
-                onClick={() => onPin(cluster.pins[0].id)}
-                className={`${PIN_TARGET} [&>span]:size-5 [&>span]:border-[var(--text)] [&>span]:bg-[var(--surface)] [&>span]:text-xs [&>span]:font-bold [&>span]:text-[var(--text)]`}
-                style={{ left: inTrack(mid, PIN_HALF) }}
-              >
-                <span className={PIN_DOT}>{cluster.pins.length}</span>
-              </button>
+              <TooltipTarget key={cluster.pins[0].id} text={name} className={PIN_PLACE} style={{ left: inTrack(mid, PIN_HALF) }}>
+                {/* native-control-ok: a pin is placed on the waveform by time and must be a plain focusable mark; no primitive positions itself. */}
+                <button
+                  type="button"
+                  aria-label={name}
+                  aria-pressed={held}
+                  data-cluster={cluster.pins.map((p) => p.id).join(',')}
+                  onClick={() => onPin(nextInCluster(cluster, selectedId))}
+                  className={`${PIN_TARGET} [&>span]:border-[var(--text)] [&>span]:bg-[var(--surface)] [&>span]:text-xs [&>span]:font-bold [&>span]:text-[var(--text)] ${held ? '[&>span]:size-6 [&>span]:border-[3px]' : '[&>span]:size-5'}`}
+                >
+                  <span className={PIN_DOT}>{cluster.pins.length}</span>
+                </button>
+              </TooltipTarget>
             );
           }
           const pin = cluster.pins[0];
@@ -348,7 +353,7 @@ export function WaveformWindow({
               data-pin={pin.id}
               data-hollow={pin.done || undefined}
               onClick={() => onPin(pin.id)}
-              className={PIN_TARGET}
+              className={`${PIN_TARGET} ${PIN_PLACE}`}
               style={{ left: inTrack((cluster.x0 / width) * 100, PIN_HALF) }}
             >
               <span

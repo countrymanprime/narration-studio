@@ -551,7 +551,7 @@ export function ProofPage({
       const sec = f.time_range ? timeline.toTimeline(f.time_range.start) : null;
       if (sec === null) return [];
       const row = noteRow(f);
-      return [{ id: f.id, sec, colour: pinColour(row.type), done: row.decided, label: `${row.type} at ${row.time}` }];
+      return [{ id: f.id, sec, colour: pinColour(row.type), done: row.decided, label: `${row.type} at ${row.time}`, time: row.time }];
     });
   }, [chapterNotes, timeline]);
   // The takes sit in project seconds and the window in seconds into the chapter's recording: `shift` is the one less the other.
