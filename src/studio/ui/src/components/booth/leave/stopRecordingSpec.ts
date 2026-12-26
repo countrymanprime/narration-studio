@@ -175,3 +175,32 @@ export function stopRefusedSpec(asked: ConfirmSpec, sentence: string, destinatio
     keyHint: undefined,
   };
 }
+
+/**
+ * The question as it reads once the take it asked about is over (#4770): the same answers in the same places, and the narrator still decides. `kept`: the take is
+ * known to be saved. `asked` is the question it replaces, whose words keep their room so no button moves.
+ */
+export function takeOverSpec(asked: ConfirmSpec, kept: boolean, destination?: string): ConfirmSpec {
+  const closing = destination === CLOSE_APP;
+  const switching = destination === SWITCH_PROJECT;
+  const opens = destination === 'Booth';
+  return {
+    title: closing
+      ? `Close ${brand.name}?`
+      : switching
+        ? 'Switch project?'
+        : opens
+          ? 'Open another chapter?'
+          : destination
+            ? `Leave the Booth for ${destination}?`
+            : 'Leave the Booth?',
+    body: kept ? 'The take is saved.' : 'The take has ended.',
+    confirmLabel: closing ? 'Close' : switching ? 'Switch' : opens ? 'Open' : 'Leave',
+    cancelLabel: 'Stay',
+    safeDefault: true,
+    focusQuestion: true,
+    holdPressesMs: LEAVE_ANYWAY_ARM_MS,
+    reserve: { body: asked.reserve?.body ?? asked.body, keyHint: asked.reserve?.keyHint ?? asked.keyHint },
+    returnFocus: asked.returnFocus,
+  };
+}

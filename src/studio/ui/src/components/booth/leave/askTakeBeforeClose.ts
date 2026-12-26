@@ -3,10 +3,10 @@ import type { DawClient } from '../../../ports/daw';
 import type { DawKind } from '../../../api/contracts/daw';
 import { brand } from '../../../brand.gen';
 import { TO_CLOSE, type ConfirmSpec, type LeaveGuardStore } from '../../../studio/journal/leaveGuard';
-import { noAnswerSentence, recorderName } from '../../../studio/dawNames';
+import { noAnswerSentence, recorderName, recordsInApp } from '../../../studio/dawNames';
 import { within } from '../../../within';
 import { appTakeClaimed, leftTakeChapter } from '../record/useRecordControl';
-import { CLOSE_APP, stopRecordingSpec, stopRefusedSpec } from './stopRecordingSpec';
+import { CLOSE_APP, stopRecordingSpec, stopRefusedSpec, takeOverSpec } from './stopRecordingSpec';
 import { LEAVE_WAIT_MS, sayStoppingTake } from './useBoothLeaveGuard';
 
 type Deps = {
@@ -46,7 +46,26 @@ export async function askTakeBeforeClose({ journal, overlay, daw, dawKind, takin
   const spec = stopRecordingSpec(name, true, starting === true, CLOSE_APP, !answering);
   // No Booth is here to hear the take key, so the question does not say it stops the take.
   const asked = { ...spec, stopsTake: false };
-  if (!(await overlay.confirm(asked))) return false;
+  // The take can end while this is up (#4770): the question is then asked again as one about a take that is over.
+  const ended = new AbortController();
+  let kept = recordsInApp(dawKind);
+  const offKept = daw.subscribeRecordEnded?.((undoSteps) => (kept ||= undoSteps > 0));
+  const offTransport =
+    answering && read.value[1].playState === 'recording'
+      ? daw.subscribeTransport?.((transport) => {
+          if (transport.recording) return;
+          // A stopped transport is heard from a DAW that went quiet, and on subscribing: only a DAW that answers it records nothing has ended the take.
+          void Promise.all([daw.capabilities(), daw.projectState()]).then(
+            ([picture, state]) => picture.reachable && state.playState !== 'recording' && ended.abort(),
+            () => undefined,
+          );
+        })
+      : undefined;
+  const yes = await overlay.confirm(asked, ended.signal);
+  offKept?.();
+  offTransport?.();
+  if (ended.signal.aborted) return overlay.confirm(takeOverSpec(asked, kept, CLOSE_APP));
+  if (!yes) return false;
   const said = sayStoppingTake(overlay);
   const stopped = await stop(daw)
     .catch(() => undefined)

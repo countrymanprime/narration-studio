@@ -373,8 +373,18 @@ export function useBoothPage(options: BoothPageOptions) {
     },
     [daw],
   );
+  // Whether the DAW said the take that ended left something (undo points), and whether the Booth dropped it: what a leave question may claim of it (#4770).
+  const takeKept = useRef(false);
+  const takeDropped = useRef(false);
   // A take the narrator stopped in the DAW itself: the host says how many undo points it left, and it is one history entry like a take stopped here.
-  useEffect(() => daw.subscribeRecordEnded?.((undoSteps) => void keepTake({ ok: true, changed: true, message: '', undoSteps })), [daw, keepTake]);
+  useEffect(
+    () =>
+      daw.subscribeRecordEnded?.((undoSteps) => {
+        takeKept.current = undoSteps > 0;
+        void keepTake({ ok: true, changed: true, message: '', undoSteps });
+      }),
+    [daw, keepTake],
+  );
   const takeAt = useRef(0);
   // Where the take began in the DAW, when it says: the roll counts from there. A plain take starts where the last one stopped, which
   // is not the end of the recording when later audio follows it.
@@ -1298,6 +1308,8 @@ export function useBoothPage(options: BoothPageOptions) {
     const place = placeOf(now.paragraphs, now.units, now.at);
     if (recording) {
       const take = ++adoptedTakes.current;
+      takeKept.current = false;
+      takeDropped.current = false;
       overlay.dismissTopic(CHECK_OFFER_TOPIC);
       // A take the DAW started is not the app's to have saved: its toasts say it ended, not "Take saved".
       takeByDaw.current = !now.startedByApp;
@@ -1349,6 +1361,7 @@ export function useBoothPage(options: BoothPageOptions) {
     if (unheard.current) {
       // A take whose listening failed (dropUnheardTake): it is not a take, so nothing is said, mapped or offered back.
       unheard.current = false;
+      takeDropped.current = true;
       takeBegan.current = null;
       takeEntry.current = null;
       if (now.session.active) now.session.stop();
@@ -1584,6 +1597,8 @@ export function useBoothPage(options: BoothPageOptions) {
       quiet: quietForLeave,
       endConfirmed: control.endConfirmed,
       endUnconfirmed: control.endUnconfirmed,
+      // The built-in recorder keeps every take's audio; a DAW's take is saved when it said what the take left.
+      takeKept: () => !takeDropped.current && (recordsInApp(latestDaw.current) || takeKept.current),
       dawRecordingNow: () => daw.projectState().then((state) => state.playState === 'recording'),
       flush: writer.flush,
       arrived,

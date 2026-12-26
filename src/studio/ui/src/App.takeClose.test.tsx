@@ -120,6 +120,29 @@ describe('a take of this app during a reload or a close (#4769)', () => {
   };
   const stopping = () => overlay.getSnapshot().toasts.filter((toast) => toast.text === 'Stopping the take…');
 
+  it('with no Booth, a take that ends in REAPER with the question open is asked about as over, and Close stops nothing (#4770)', async () => {
+    let heard!: (transport: { playing: boolean; recording: boolean }) => void;
+    let ended!: (event: { undoSteps: number }) => void;
+    const host = await companion({
+      subscribeDawTransport: (listener: typeof heard) => ((heard = listener), () => {}),
+      subscribeDawRecordEnded: (listener: typeof ended) => ((ended = listener), () => {}),
+    });
+    host.request(true);
+    await question();
+    host.reaper.recording = false;
+    act(() => {
+      heard({ playing: false, recording: false });
+      ended({ undoSteps: 1 });
+    });
+    const over = await screen.findByRole('alertdialog', { name: `Close ${brand.name}?` });
+    expect(within(over).getByText('The take is saved.')).toBeTruthy();
+    await waitFor(() => expect(over.hasAttribute('data-enter-held')).toBe(false));
+    // The header's X is named Close too: the answer is the one in the action row, the last.
+    fireEvent.click(within(over).getAllByRole('button', { name: 'Close' }).at(-1)!);
+    await waitFor(() => expect(host.windowCloseAnswer).toHaveBeenCalledWith(true));
+    expect(host.readAloudRecordStop).not.toHaveBeenCalled();
+  });
+
   it('with no Booth, says "Stopping the take…" while the stop is waited for, again on a second close, and takes it away when it answers', async () => {
     let answer!: () => void;
     const host = await companion({

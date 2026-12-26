@@ -197,6 +197,8 @@ export function useTakeKey(
       }
       return;
     }
+    // "Stop recording?" still up with no take running (it ended, and is about to be asked again): the key has nothing to stop and starts nothing (#4770).
+    if (takeRunning && !takeRunning() && document.querySelector('[data-take-key="act"]')) return;
     cancelRetry.current();
     cancelRetry.current = closeTopLayer(closing);
     // The take acts at once, and a failure of it is noted in the run log, not left as an unhandled rejection (the press already answers the narrator in its own way).
@@ -206,7 +208,7 @@ export function useTakeKey(
     } catch (error) {
       failed(error);
     }
-  }, [act, closing, inQuestion, onHeld]);
+  }, [act, closing, inQuestion, onHeld, takeRunning]);
   const claims = useCallback<CommandClaims>(
     (event) => {
       const running = takeRunning?.() ?? false;

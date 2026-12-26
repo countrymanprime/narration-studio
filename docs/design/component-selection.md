@@ -177,7 +177,7 @@ Read the left column, use the primitive in the middle, and do not use what is in
 - **CS-X1** An action that destroys data the narrator cannot get back is confirmed with `ConfirmDialog confirmVariant="danger"`. The confirm label is the verb and the object ("Delete entry", "Remove voice"), never "OK" or "Yes". The title asks the question ("Delete Mara?"); the body says what is lost and what is kept.
 - **CS-X2** An action that can be undone does not ask: it acts at once and offers Undo in a `Toast` (`undo` on the toast). **New**.
 - **CS-X3** On the page, a destructive action among others is `Button variant="danger"` (outlined) or `IconButton variant="danger"`; `danger-solid` is only the confirm inside the `ConfirmDialog`.
-- **CS-X4** A confirm whose safe answer is to stay opens with focus on Cancel (`focusCancel`); a confirm that a double press may have raised uses `holdEnter`. A pending confirm uses `pending` so it cannot be pressed twice.
+- **CS-X4** A confirm whose safe answer is to stay opens with focus on Cancel (`focusCancel`); a confirm that a double press may have raised uses `holdEnter`. A confirm that replaces another under the narrator's hand adds `holdClicks` (no button takes a click or the focus) for the same moment. A pending confirm uses `pending` so it cannot be pressed twice.
 - **CS-X5** A third way out ("Discard & continue") uses `danger`/`dangerLabel`; a quieter alternative uses `secondary`/`secondaryLabel`. Never a fourth button.
 - **CS-X6** In a `Menu` or `ContextMenu`, destructive items sit last, in their own group. The item label carries the verb and the confirm carries the colour. **New**.
 - **CS-X7** A destructive bulk action names the count in its confirm ("Delete 3 entries?") with `plural`.
