@@ -350,7 +350,7 @@ does not. It reads **Track missing** once REAPER's list no longer has the track.
 list, a linked track the saved project does not have reads **Can't tell** instead, with why: **REAPER did not
 answer**, **REAPER is not connected to this app**, **REAPER cannot list its tracks to this app**, **the app's script
 in REAPER is out of date**, **REAPER has more tracks than the app can list** or **REAPER has another project open**.
-While the first read is still out it reads **Checking the tracks…**. The track may well be in REAPER. The **Rec.**
+While the first read is still out it reads **Checking the tracks…** (**Checking…** where only a label fits). The track may well be in REAPER. The **Rec.**
 column, the track panel, the Booth, Editing, Proof, Pickups and the **Link chapters** dialog follow the same rule.
 While REAPER records, or when it is closed or not answering, nothing is added and a
 message says why. Nothing is added either when the chapter is already linked to a track, or when a track or folder already has the

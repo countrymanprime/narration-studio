@@ -65,14 +65,23 @@ const CANNOT_LIST = untold('REAPER cannot list its tracks to this app', 'Open th
 const OUTDATED = untold('the app’s script in REAPER is out of date', 'Import the script again from this app’s REAPER folder');
 const TOO_MANY = untold('REAPER has more tracks than the app can list', 'Save the project in REAPER and read the tracks again');
 const OTHER_PROJECT = untold('REAPER has another project open', 'Open this project in REAPER to check');
-const STILL_CHECKING: Unchecked = { label: 'Checking the tracks…', why: '', muted: true };
+// `label` where only a label fits, `SENTENCE` where there is room for one.
+const STILL_CHECKING: Unchecked = { label: 'Checking…', why: '', muted: true };
+const STILL_CHECKING_SENTENCE = 'Checking the tracks…';
 
 /**
  * Null when the list shown can be judged: it is REAPER's own, or the project has no list to ask for (Audacity, whose `unsupported` carries no
  * message). "Track missing" is said only then.
  */
-export function uncheckedList(live: { reason: string; message: string; error: string; readAt: number | null; busy: boolean }): Unchecked | null {
-  if (live.reason === 'not_running' || live.reason === 'failed' || (!!live.error && live.readAt === null)) return NO_ANSWER;
+export function uncheckedList(live: {
+  reason: string;
+  message: string;
+  error: string;
+  readAt: number | null;
+  busy: boolean;
+  unanswered?: true;
+}): Unchecked | null {
+  if (live.reason === 'not_running' || live.reason === 'failed' || ((!!live.error || live.unanswered) && live.readAt === null)) return NO_ANSWER;
   if (live.reason === 'standalone') return NOT_CONNECTED;
   if (live.reason === 'unsupported') return live.message ? CANNOT_LIST : null;
   if (live.reason === 'outdated') return OUTDATED;
@@ -83,10 +92,13 @@ export function uncheckedList(live: { reason: string; message: string; error: st
 
 /** The whole sentence, naming what may or may not be there ("track “Vocals”", "folder"). */
 export const uncheckedSentence = (unchecked: Unchecked, what: string): string =>
-  unchecked.why ? `${CANT_TELL} whether the linked ${what} is still there: ${unchecked.why}` : unchecked.label;
+  unchecked.why ? `${CANT_TELL} whether the linked ${what} is still there: ${unchecked.why}` : STILL_CHECKING_SENTENCE;
+
+/** The sentence closed, for one that goes on: the first read's ends in its own "…". */
+export const uncheckedLead = (unchecked: Unchecked, what: string): string => `${uncheckedSentence(unchecked, what)}${unchecked.why ? '.' : ''}`;
 
 /** The label and the reason as one phrase, for a tooltip. */
-export const uncheckedPhrase = (unchecked: Unchecked): string => (unchecked.why ? `${unchecked.label}: ${unchecked.why}` : unchecked.label);
+export const uncheckedPhrase = (unchecked: Unchecked): string => (unchecked.why ? `${unchecked.label}: ${unchecked.why}` : STILL_CHECKING_SENTENCE);
 
 /** The same inside an accessible name, after what it is about. */
 export const uncheckedSpoken = (unchecked: Unchecked): string =>

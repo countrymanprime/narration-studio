@@ -45,6 +45,7 @@ hurried".
 
    Add an optional note in the box first if the reason helps later ("tense changed; author wants past").
    The decision buttons stay at the bottom of the Inspector while you scroll. In a short window, or with large text, where they would fill more than 40% of the window, they scroll with the panel instead, so they never hide a control you tabbed to.
+
 4. **The next note is selected** and a message says what was saved ("00:00:12.400 · Needs pickup") with **Undo**. Ctrl+Z,
    or **Undo the last change** in the jump menu, takes the decision back too.
 
@@ -303,15 +304,15 @@ why.
 
 ## Keys
 
-| Key | Does |
-| --- | --- |
-| Up and Down, or K and J | Previous and next note |
-| Left and Right | Previous and next chapter (from All chapters, the project's last chapter) |
-| Space | Hear the selected note, 3 s either side; again to stop |
-| P, E, W, D | Needs pickup, Fix in edit, Fine as read, Defer on the selected note |
-| Esc | Back to All chapters |
-| Ctrl+F | Search this page in the jump menu, the notes included |
-| Ctrl+Z | Undo the last change, a decision included |
+| Key                     | Does                                                                      |
+| ----------------------- | ------------------------------------------------------------------------- |
+| Up and Down, or K and J | Previous and next note                                                    |
+| Left and Right          | Previous and next chapter (from All chapters, the project's last chapter) |
+| Space                   | Hear the selected note, 3 s either side; again to stop                    |
+| P, E, W, D              | Needs pickup, Fix in edit, Fine as read, Defer on the selected note       |
+| Esc                     | Back to All chapters                                                      |
+| Ctrl+F                  | Search this page in the jump menu, the notes included                     |
+| Ctrl+Z                  | Undo the last change, a decision included                                 |
 
 The footer lists them, Ctrl+Z as Undo, and you can change them in [Settings](settings.md).
 
@@ -345,7 +346,9 @@ While the chapter is being read, the view shows the breadcrumb, the page title a
 
 If the chapter hasn't been checked yet, the title row says **Not checked yet**. **Check recordings** beside it opens
 [Check recordings](production.md#checking-a-chapters-recording), the same dialog every page opens, with this chapter ticked. When REAPER's tracks could not be read at all, the line under the check card says **The tracks could not be read** and why, the same sentence Editing and Pickups give, instead of leaving the waveform's place empty. When the tracks are the saved project's, not REAPER's now, a **Saved project** mark in the title row says so (hold the pointer on it for why). A chapter with no linked REAPER track says so in a line
-under the title, with **Link track** (**Link folder**), which links one or has the DAW add one there and then.
+under the title, with **Link track** (**Link folder**), which links one or has the DAW add one there and then. A linked track the
+saved project does not have, while REAPER's tracks could not be checked, says **Can't tell** with why there instead of
+**Track missing** (see [the audio engine panel](navigation.md#the-audio-engine-panel)).
 
 ![Proof chapter view - a linked chapter that hasn't been checked yet](../../images/ui/proof-chapter-never.webp)
 

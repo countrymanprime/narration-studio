@@ -1,4 +1,4 @@
-import { uncheckedList } from '../chapterTracks/chapterLink';
+import { uncheckedList, uncheckedSentence } from '../chapterTracks/chapterLink';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { linkFailureSentence } from '../chapterTracks/linkFailure';
 import type { ChapterTrackCreateResult, ChapterTrackMatch, ChapterTrackSetResult, ChapterTrackSummary } from '../../api/contracts/chapterTrackMap';
@@ -341,16 +341,21 @@ export function ChapterLinkDialog({
   };
   const title =
     missing && unchecked
-      ? `${chapterName}’s linked ${dest.noun}: ${unchecked.label}`
+      ? unchecked.muted
+        ? unchecked.label
+        : `${chapterName}’s linked ${dest.noun} can’t be checked`
       : missing
         ? dest.missingTitle(chapterName)
         : several
           ? dest.severalTitle(chapterName)
           : dest.notLinkedTitle(chapterName);
+  // A link that could not be checked says why and what to do, whatever the caller would say of a track that is gone. While the first read is out the caller's own stands.
+  const description =
+    missing && unchecked && !unchecked.muted ? `${uncheckedSentence(unchecked, dest.noun)}. ${unchecked.step}, or choose another ${dest.noun}.` : sentence;
   return (
     <ResolveShell
       title={title}
-      description={sentence}
+      description={description}
       onClose={onClose}
       returnFocus={returnFocus}
       primary={

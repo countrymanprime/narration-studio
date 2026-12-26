@@ -254,6 +254,8 @@ describe('the DAW list not read (#3416)', () => {
     expect(why({ readAt: null as unknown as number, busy: true })).toBe('');
     expect(why({ readAt: null as unknown as number })).toBeNull();
     expect(why({ busy: true })).toBeNull();
+    // A first read given up.
+    expect(uncheckedList({ ...live, readAt: null, unanswered: true })?.why).toBe('REAPER did not answer');
   });
 });
 

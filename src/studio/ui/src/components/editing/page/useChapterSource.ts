@@ -66,14 +66,14 @@ async function unsavedChanges(read: Promise<{ unsavedChanges: boolean }>): Promi
   }
 }
 
+const withUnchecked = (audio: ChapterAudio, unchecked: Unchecked | null): ChapterAudio =>
+  audio.kind === 'missing' && unchecked ? { ...audio, unchecked } : audio;
+
 /**
  * What the page reads for one chapter through the ports: the text and what was heard (workspace and alignment), the stored cuts, effects and
  * accepted words (editLog), and the chapter's track items for playback (chapterTrackMap and tracks; a chapter with no linked track plays nothing).
  * The document is built once per answer and again whenever a slice hands back a list.
  */
-const withUnchecked = (audio: ChapterAudio, unchecked: Unchecked | null): ChapterAudio =>
-  audio.kind === 'missing' && unchecked ? { ...audio, unchecked } : audio;
-
 export function useChapterSource(chapterId: string, chapterName: string): ChapterSourceState {
   const workspace = usePort('workspace');
   const alignment = usePort('alignment');

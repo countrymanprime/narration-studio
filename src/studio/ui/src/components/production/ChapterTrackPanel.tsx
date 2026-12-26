@@ -168,7 +168,7 @@ export function ChapterTrackPanel({
           {state?.kind === 'missing' && (
             <InsetCard as="p" role={state.unchecked ? undefined : 'alert'} tone={state.unchecked?.muted ? 'neutral' : state.unchecked ? 'warn' : 'danger'}>
               {state.unchecked?.muted ? (
-                <span style={{ color: 'var(--text-muted)' }}>{state.unchecked.label}</span>
+                <span style={{ color: 'var(--text-muted)' }}>{uncheckedSentence(state.unchecked, noun)}</span>
               ) : state.unchecked ? (
                 <>
                   {uncheckedSentence(state.unchecked, `${noun}${link.track?.trackName ? ` “${trackName(link.track.trackName)}”` : ''}`)}, and the saved project

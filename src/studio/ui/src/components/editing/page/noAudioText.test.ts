@@ -64,3 +64,8 @@ it('says the track could not be checked, never that it is gone, while the list c
     'Can’t tell whether the linked track is still there: the app’s script in REAPER is out of date. Chapter 1 has no audio to edit meanwhile.',
   );
 });
+
+it('closes the first read’s sentence with its own ellipsis only (#3416)', () => {
+  const unchecked = { label: 'Checking…', why: '', muted: true as const };
+  expect(noAudioText({ kind: 'missing', unchecked }, 'Chapter 1', 'REAPER').headline).toBe('Checking the tracks… Chapter 1 has no audio to edit meanwhile.');
+});

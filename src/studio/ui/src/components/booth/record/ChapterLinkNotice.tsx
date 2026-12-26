@@ -73,7 +73,9 @@ export function ChapterLinkNotice({
             several
               ? dest.recordWaitsSeveral(dialogChapterName(chapterName))
               : state === 'missing' && unchecked
-                ? `${uncheckedSentence(unchecked, dest.noun)}. Record waits.`
+                ? unchecked.muted
+                  ? `${uncheckedSentence(unchecked, dest.noun)} Record waits until they are read.`
+                  : `${uncheckedSentence(unchecked, dest.noun)}.`
                 : state === 'missing'
                   ? dest.recordWaitsMissing(dialogChapterName(chapterName))
                   : dest.recordWaits(dialogChapterName(chapterName))

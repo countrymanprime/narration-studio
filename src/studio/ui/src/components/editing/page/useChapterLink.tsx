@@ -72,7 +72,9 @@ export function useChapterLink({
   } else if (!waiting && decision?.key !== key) {
     setDecision({ key, yielded: stepped || narratorIsOnAControl() });
   }
-  const state = useOpenOnce(key, waiting || (key !== null && decision?.key === key && decision.yielded));
+  // A link that could not be checked asks nothing by itself: the dialog would invite replacing a link that may be fine (#3416). The mark opens it.
+  const uncertain = audio.kind === 'missing' && !!audio.unchecked;
+  const state = useOpenOnce(key, uncertain || waiting || (key !== null && decision?.key === key && decision.yielded));
   const text = daw === null || audio.kind === 'ready' || audio.kind === 'empty' ? null : noAudioText(audio, dialogChapterName(chapterName), daw, layout);
   const mark =
     problem && text !== null

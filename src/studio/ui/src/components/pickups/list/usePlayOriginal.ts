@@ -16,7 +16,7 @@ import { overlay } from '../../../overlay/overlayService';
 import { dawPlayOwner } from '../../../playback/dawPlayOwner';
 import { useNewestPlay } from '../../../playback/useNewestPlay';
 import { APP, playReadiness, playThrough, quietWhileRecording, type PlaybackProvider } from '../../../playback/providers';
-import { chapterLink, linkStateOf, tracksUnreadable, uncheckedList, uncheckedSentence, type ChapterLinkState } from '../../chapterTracks/chapterLink';
+import { chapterLink, linkStateOf, tracksUnreadable, uncheckedList, uncheckedLead, type ChapterLinkState } from '../../chapterTracks/chapterLink';
 import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
 
 /** The Retry a line that played nothing offers is one toast at a time; a newer press, Stop or leaving the page withdraws it. */
@@ -204,7 +204,9 @@ export function usePlayOriginal(onRefused: (sentence: string, retry?: () => void
         (!project
           ? NO_AUDIO
           : unchecked
-            ? `${uncheckedSentence(unchecked, destinationFor(layout).noun)}, so the original cannot be played.`
+            ? unchecked.muted
+              ? 'The tracks are still being checked, so the original cannot be played yet. Try again in a moment.'
+              : `${uncheckedLead(unchecked, destinationFor(layout).noun)} The original cannot be played meanwhile.`
             : noSpotReason(state, layout));
       // The state is a few seconds old at most; a press asks it to read again for the next one.
       const app: PlaybackProvider<PickupItem> = {
