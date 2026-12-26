@@ -117,3 +117,14 @@ describe('the waveform view the script follows', () => {
     expect(pageReducer(held, { type: 'play', t: null }).playT).toBeNull();
   });
 });
+
+describe('only a move by key is counted, so only it brings the word into sight (#4757)', () => {
+  it('counts a key placement or selection and no other move', () => {
+    expect(run({ type: 'place', key: 'p-1:0' }).keyMoves).toBeUndefined();
+    const keyed = run({ type: 'place', key: 'p-1:0', byKey: true });
+    expect(keyed.keyMoves).toBe(1);
+    expect(pageReducer(keyed, { type: 'place', key: 'p-1:1' }).keyMoves).toBe(1);
+    expect(pageReducer(keyed, { type: 'extend', key: 'p-1:1' }).keyMoves).toBe(1);
+    expect(pageReducer(keyed, { type: 'select', anchor: 'p-1:0', head: 'p-1:2', byKey: true }).keyMoves).toBe(2);
+  });
+});

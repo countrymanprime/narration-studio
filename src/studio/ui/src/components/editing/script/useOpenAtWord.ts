@@ -1,43 +1,66 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
 
 /** Frames the script is given to settle before it is left where it is, and how long it must hold still to count as settled. */
 const MOST_FRAMES = 60;
 const STILL_FRAMES = 5;
-const TOUCHED = ['wheel', 'pointerdown', 'keydown', 'touchstart'] as const;
+/** The narrator's own hand on the page, which ends a scroll still settling. */
+const BY_HAND = ['wheel', 'pointerdown', 'touchstart'] as const;
+
+/** How far the script has to scroll (down positive) for the word to be where it is wanted, both boxes measured on screen. */
+type Off = (word: DOMRect, view: DOMRect) => number;
 
 /**
- * Brings the word the chapter opened on a third of the way down the script, as the voice is followed. Paragraphs out of sight only have a
- * guessed height (`Paragraph.tsx`) and take their real one once drawn, so the word is measured again each frame until it holds still;
- * the narrator touching the page ends it.
+ * Scrolls the script until the word is where `off` wants it. Paragraphs out of sight only have a guessed height (`Paragraph.tsx`) and take
+ * their real one once drawn, so the word is measured again each frame, one scroll a frame, until it holds still. Returns how to stop.
  */
+function settleAt(box: HTMLElement | null, key: string, off: Off, ends: readonly string[]): () => void {
+  const script = box?.closest<HTMLElement>('[data-script]') ?? box;
+  if (!script) return () => {};
+  let frame = 0;
+  let frames = 0;
+  let still = 0;
+  const stop = (): void => {
+    cancelAnimationFrame(frame);
+    for (const kind of ends) window.removeEventListener(kind, stop, true);
+  };
+  const settle = (): void => {
+    const word = script.querySelector<HTMLElement>(`[data-k="${CSS.escape(key)}"]`);
+    if (!word) return stop();
+    const before = script.scrollTop;
+    const by = off(word.getBoundingClientRect(), script.getBoundingClientRect());
+    if (Math.abs(by) > 1) script.scrollTop += by;
+    // Still: in place, or as near as the end of the text lets it come.
+    still = script.scrollTop === before ? still + 1 : 0;
+    frames += 1;
+    if (still >= STILL_FRAMES || frames >= MOST_FRAMES) return stop();
+    frame = requestAnimationFrame(settle);
+  };
+  for (const kind of ends) window.addEventListener(kind, stop, true);
+  settle();
+  return stop;
+}
+
+/** A third of the way down, as the voice is followed. */
+const aThirdDown: Off = (word, view) => word.top - view.top - view.height * 0.3;
+/** Only when out of sight, and only as far as leaves about one line of room. */
+const justInSight: Off = (word, view) => {
+  const room = word.height;
+  if (word.top < view.top + room) return word.top - view.top - room;
+  return Math.max(0, word.bottom - view.bottom + room);
+};
+
+/** Brings the word the chapter opened on a third of the way down the script; the narrator touching the page, a key too, ends it. */
 export function useOpenAtWord(box: RefObject<HTMLElement | null>, key: string | null): void {
   // The word of the first draw: a later one is the narrator's own move.
   const [opened] = useState(key);
-  useEffect(() => {
-    const script = box.current?.closest<HTMLElement>('[data-script]') ?? box.current;
-    if (!script || !opened) return;
-    let frame = 0;
-    let frames = 0;
-    let still = 0;
-    const stop = (): void => {
-      cancelAnimationFrame(frame);
-      for (const kind of TOUCHED) window.removeEventListener(kind, stop, true);
-    };
-    const settle = (): void => {
-      const word = script.querySelector<HTMLElement>(`[data-k="${CSS.escape(opened)}"]`);
-      if (!word) return stop();
-      const at = script.getBoundingClientRect();
-      const before = script.scrollTop;
-      const off = word.getBoundingClientRect().top - at.top - at.height * 0.3;
-      if (Math.abs(off) > 1) script.scrollTop += off;
-      // Still: in place, or as near as the end of the text lets it come.
-      still = script.scrollTop === before ? still + 1 : 0;
-      frames += 1;
-      if (still >= STILL_FRAMES || frames >= MOST_FRAMES) return stop();
-      frame = requestAnimationFrame(settle);
-    };
-    for (const kind of TOUCHED) window.addEventListener(kind, stop, true);
-    settle();
-    return stop;
-  }, [box, opened]);
+  useEffect(() => (opened ? settleAt(box.current, opened, aThirdDown, [...BY_HAND, 'keydown']) : undefined), [box, opened]);
+}
+
+/** After each move by key (`moves` counts them) the word the cursor is on is in sight; a click, or the DAW, scrolls nothing. */
+export function useWordInSight(box: RefObject<HTMLElement | null>, key: string | null, moves: number): void {
+  useLayoutEffect(() => {
+    if (moves && key) return settleAt(box.current, key, justInSight, BY_HAND);
+    // A move by key is the trigger: the word is read with it, and a later move of another kind must not scroll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [box, moves]);
 }
