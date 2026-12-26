@@ -379,7 +379,7 @@ taken back.
 
 `Ctrl+Z` and the undo history take the same things back one at a time, and the message changes to match: **1 suspected line
 removed from Pickups. The take is kept.**, then **1 pickup is open again. The take is kept.** with **Remove the take**, then
-**Removed the take.**. These messages share one place with what any other undo says (**Undone: …**), so the newest replaces the one before
+**Removed the take.** These messages share one place with what any other undo says (**Undone: …**), so the newest replaces the one before.
 
 ![Booth - a take just stopped in the DAW: Record is back and the Take saved message offers Undo](../../images/ui/booth-take-saved.webp)
 
