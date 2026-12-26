@@ -368,7 +368,7 @@ When you stop a take in a DAW, a message says **Take saved** with **Undo**, and 
 its own Edit > Undo would: the recorded audio is gone, and an earlier read the take split is whole again. The take's length also leaves **This session**, however you undid it. It works only while the
 take is still the DAW's last action. Once you change something in the DAW after it, Undo leaves the take alone and says to use
 Edit > Undo in the DAW. On a slow connection Undo waits for the DAW's answer, which can take most of a minute, and says it is waiting; if the DAW never says whether the take is still its last action,
-nothing is undone and you can try again. If the DAW took the undo and did not confirm it, the app does not send it again: look in the DAW, and use Edit > Undo there if it is still needed. A take you started here and stopped with the DAW's own Stop button is in the History too, and Undo takes it back. A take you start and stop in the DAW itself is not in the app's History, and neither is a built-in
+nothing is undone and you can try again. If the DAW took the undo and did not confirm it, the app does not send it again: look in the DAW, and use Edit > Undo there if it is still needed. A take you started here and stopped with the DAW's own Stop button is in the History too, and Undo takes it back. So is one you stop there after leaving the Booth: the message comes to whatever page you are on. A take you start and stop in the DAW itself is not in the app's History, and neither is a built-in
 recorder's take; its file stays in `Recordings`.
 
 In a pickup session, or over suspected lines, the message also says what the take marked or added to Pickups. Its **Undo** takes that back first and the take second,
