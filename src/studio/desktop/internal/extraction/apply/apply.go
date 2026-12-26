@@ -2,6 +2,8 @@ package apply
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -583,7 +585,7 @@ func (a *Applier) Accept(id string, edited *store.Payload) (Result, error) {
 		if problem, err := r.reverseOne(&s); err != nil || problem != "" {
 			return r.refuse(s, problem, err)
 		}
-		s.Payload = *edited
+		s.Edit(*edited)
 	}
 	if s.Applied == nil {
 		if problem, err := r.applyOne(&s, false); err != nil || problem != "" {
@@ -597,7 +599,113 @@ func (a *Applier) Accept(id string, edited *store.Payload) (Result, error) {
 	if err := r.save(s); err != nil {
 		return r.res, err
 	}
-	return r.settle()
+	res, err := r.settle()
+	if err != nil || s.Suggested == nil || s.Applied == nil || !s.Applied.Created {
+		return res, err
+	}
+	return res, a.stamp(s.ID)
+}
+
+// stamp records what an edited acceptance left in the entry it created, once everything that waited for it has attached.
+func (a *Applier) stamp(id string) error {
+	all, err := a.store.List()
+	if err != nil {
+		return err
+	}
+	s, ok := find(all, id)
+	if !ok || s.Applied == nil {
+		return nil
+	}
+	s = clone(s)
+	if s.Applied.Made, err = a.left(s.Applied.EntryID); err != nil {
+		return err
+	}
+	return a.store.Restore(s)
+}
+
+// left fingerprints an entry and what points at it: relationships to it and lines it speaks.
+func (a *Applier) left(id string) (string, error) {
+	entries, err := a.bible.Entries()
+	if err != nil {
+		return "", err
+	}
+	cues, err := a.bible.Cues()
+	if err != nil {
+		return "", err
+	}
+	entry, _ := entryByID(entries, id)
+	var about []string
+	for _, e := range entries {
+		for _, r := range e.Relations {
+			if r.To == id {
+				about = append(about, e.ID+"\x00"+r.Label)
+			}
+		}
+	}
+	for _, c := range cues {
+		if c.SpeakerID == id {
+			about = append(about, c.ID)
+		}
+	}
+	slices.Sort(about)
+	whole, err := json.Marshal(struct {
+		Entry Entry
+		About []string
+	}{entry, about})
+	return fmt.Sprintf("%x", sha256.Sum256(whole)), err
+}
+
+// Unedit takes back what an accepted suggestion's edited text applied and gives the suggestion its suggested text again, to be
+// decided. One that was not edited is left as it is.
+func (a *Applier) Unedit(id string) (Result, error) {
+	all, err := a.store.List()
+	if err != nil {
+		return Result{}, err
+	}
+	s, ok := find(all, id)
+	if !ok {
+		return refused(sentenceGone), nil
+	}
+	if s.Suggested == nil || s.Status != extraction.StatusAccepted {
+		return Result{}, nil
+	}
+	r := a.newRun()
+	// Accepting cleared the Review flag, which is what reverseOne deletes a created entry by, so an entry the edited text made
+	// is removed here, while it still is only what that text made.
+	if s.Kind == extraction.KindEntry && s.Applied != nil && s.Applied.Created {
+		entries, err := a.bible.Entries()
+		if err != nil {
+			return Result{}, err
+		}
+		if e, present := entryByID(entries, s.Applied.EntryID); present {
+			now, err := a.left(e.ID)
+			if err != nil {
+				return Result{}, err
+			}
+			switch {
+			case e.Locked:
+				return refused(SentenceLocked), nil
+			case now != s.Applied.Made:
+				return refused(fmt.Sprintf("“%s” has been changed or used since you accepted it, so the acceptance was not undone.", e.Name)), nil
+			}
+			if err := a.bible.Delete(e.ID); err != nil {
+				return Result{}, err
+			}
+			r.log("delete", e.ID, e.Name)
+		}
+		s.Applied, s.EntryID = nil, nil
+	}
+	if problem, err := r.reverseOne(&s); err != nil || problem != "" {
+		if err != nil {
+			return r.res, err
+		}
+		return refused(problem), nil
+	}
+	s.Payload, s.Suggested = *s.Suggested, nil
+	if err := r.save(s); err != nil {
+		return r.res, err
+	}
+	return r.finish()
 }
 
 // refuse records why a suggestion could not be applied: it waits, with the sentence, and the caller is told.

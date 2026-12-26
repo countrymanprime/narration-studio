@@ -2,6 +2,7 @@ package guide
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -102,7 +103,11 @@ func (b *extractionBible) Entries() ([]apply.Entry, error) {
 	}
 	out := make([]apply.Entry, 0, len(entities))
 	for _, m := range entities {
-		e := apply.Entry{ID: text(m, "id"), Name: text(m, "canonical_name"), Category: text(m, "category")}
+		whole, err := json.Marshal(m)
+		if err != nil {
+			return nil, err
+		}
+		e := apply.Entry{ID: text(m, "id"), Name: text(m, "canonical_name"), Category: text(m, "category"), Rest: fmt.Sprintf("%x", sha256.Sum256(whole))}
 		e.Locked, _ = m["locked"].(bool)
 		if d, ok := m["description"].(map[string]any); ok {
 			e.Description = text(d, "text")
