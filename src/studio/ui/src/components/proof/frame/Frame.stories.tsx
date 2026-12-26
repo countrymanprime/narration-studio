@@ -92,7 +92,7 @@ export const WholeChapter: Story = { render: () => <Waveform initial={{ start: 0
 export const PinsMerged: Story = {
   render: () => <Waveform />,
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('button', { name: '2 notes' })).toBeTruthy();
+    await expect(within(canvasElement).getByRole('button', { name: /^2 notes: / })).toBeTruthy();
   },
 };
 export const SelectedPin: Story = { render: () => <Waveform selected="a" /> };
