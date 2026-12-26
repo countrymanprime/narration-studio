@@ -280,7 +280,7 @@ footer does not repeat the reason, and the setup chip on the top bar warns too (
   ![Booth - REAPER started from the dialog, but the app was busy and turned its project away: the dialog says so and what to do](../../images/ui/booth-record-turned-away.webp)
 
 - **REAPER has a different project open.** REAPER answers, but the project it has open is not the one linked here, so a take
-  would not land where the book expects it. The dialog opens by itself, and again when you press Record. **Link the open
+  would not land where the book expects it. The dialog opens by itself (once any dialog, menu or popover you have open is closed), and again when you press Record. **Link the open
   project** opens the project picker (choose the file REAPER has open); or open the linked project in REAPER and press **Check
   again**. **DAW settings** shows which file is linked. The setup chip on the top bar reads **REAPER · other project**. The Booth also asks again every few seconds while the chip is up. Otherwise it hears another project opened at once when REAPER's script reports its track list, and asks by itself once a minute; with an older script it asks every 15 seconds, because
   REAPER then sends no message when another project is opened. The dialog says what it waits for and when the app last looked.

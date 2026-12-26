@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetOpenOnce } from '../../connection/useOpenOnce';
 import type { ChapterAudio } from './chapterSource';
@@ -47,14 +47,34 @@ describe('the chapter-not-linked dialog by itself', () => {
     expect(isOpen(r)).toBe(true);
   });
 
-  it('a problem that appears while a dialog holds the page opens when the hold ends and nothing is focused', () => {
+  it('a problem that appears while a dialog holds the page opens when the hold ends and nothing is focused', async () => {
     const r = render({ audio: ready, hold: false });
     focusIn('<div role="dialog"><button id="x">OK</button></div>');
     r.rerender({ audio: unlinked, hold: true });
     expect(isOpen(r)).toBe(false);
     document.body.innerHTML = '';
     r.rerender({ audio: unlinked, hold: false });
-    expect(isOpen(r)).toBe(true);
+    // The closed popup's hand-back of the focus is waited for before anything is decided.
+    await waitFor(() => expect(isOpen(r)).toBe(true));
+  });
+
+  it('waits for an open popup the page does not know of (#4325), and then leaves a narrator on a control alone', async () => {
+    focusIn('<div role="dialog" tabindex="-1" id="x"></div>');
+    const r = render({ audio: unlinked, hold: false });
+    expect(isOpen(r)).toBe(false);
+    document.body.innerHTML = '';
+    focusIn('<main><button id="x">Audio engine</button></main>');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    expect(isOpen(r)).toBe(false);
+    expect(r.result.current.indicator).not.toBeNull();
+  });
+
+  it('opens once that popup has closed with nothing focused (#4325)', async () => {
+    focusIn('<div role="dialog" tabindex="-1" id="x"></div>');
+    const r = render({ audio: unlinked, hold: false });
+    expect(isOpen(r)).toBe(false);
+    document.body.innerHTML = '';
+    await waitFor(() => expect(isOpen(r)).toBe(true));
   });
 
   it('a narrator on a control when the hold ends keeps it, and the mark opens the dialog', () => {
