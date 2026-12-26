@@ -110,4 +110,74 @@ describe('a Save that fails late gives the typed text back (#4540)', () => {
     await waitFor(() => expect(heading('Alice')).not.toBeNull());
     expect(screen.queryByRole('textbox', { name: 'Description' })).toBeNull();
   });
+
+  it('the row says Not saved while the text is only kept', async () => {
+    const { fail } = await leaveASaveOut(() => row('Caterpillar'));
+    await fail();
+    await waitFor(() => expect(within(entryRows().find((found) => rowName(found) === 'Alice')!).queryByText('Not saved')).not.toBeNull());
+    row('Alice');
+    await expectTextBack();
+    await waitFor(() => expect(screen.queryByText('Not saved')).toBeNull());
+  });
+
+  const closing = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  it('a reload with text only kept is asked about by the browser', async () => {
+    const { fail } = await leaveASaveOut(() => nav('Production'));
+    await screen.findByRole('heading', { level: 1, name: 'Production' });
+    expect(closing()).toBe(false);
+    await fail();
+    await waitFor(() => expect(closing()).toBe(true));
+  });
+
+  it.each(['Keep editing', 'Discard & continue'])('switching the project with text only kept asks: %s', async (answer) => {
+    const { fail } = await leaveASaveOut(() => nav('Production'));
+    await screen.findByRole('heading', { level: 1, name: 'Production' });
+    await fail();
+    await screen.findByRole('button', { name: 'Open' });
+    fireEvent.click(within(screen.getAllByRole('banner')[0]!).getByRole('button', { name: /, switch project$/ }));
+    const question = await screen.findByRole('alertdialog', { name: 'Unsaved changes' });
+    expect(question.textContent).toContain('Your changes to Alice were not saved. Discard them before leaving?');
+    fireEvent.click(within(question).getByRole('button', { name: answer }));
+    if (answer === 'Keep editing') await expectTextBack();
+    else {
+      await screen.findByRole('heading', { name: 'Choose your project' });
+      expect(closing()).toBe(false);
+    }
+  });
+
+  it('a new entry that was not created comes back from its message with the name typed', async () => {
+    const api = createMockApi();
+    let fail: () => void = () => undefined;
+    const gate = new Promise<never>((_, reject) => (fail = () => reject(new Error('The file is in use.'))));
+    vi.spyOn(api, 'guideCreate').mockImplementationOnce(() => gate);
+    render(
+      <ThemeProvider>
+        <ApiProvider api={api}>
+          <CommandRouter>
+            <App />
+          </CommandRouter>
+        </ApiProvider>
+      </ThemeProvider>,
+    );
+    await screen.findByRole('heading', { level: 1, name: 'Production' });
+    nav('Story Bible');
+    await waitFor(() => expect(entryRows().length).toBeGreaterThan(1));
+    press('Add entry');
+    fireEvent.change(await screen.findByDisplayValue('New entity'), { target: { value: 'Dodo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Choose category' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Character/ }));
+    row('Alice');
+    await answerQuestion('Discard & continue');
+    await act(async () => fail());
+    await openFromMessage();
+    await waitFor(() => expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Dodo'));
+    // Held again, so leaving asks.
+    nav('Production');
+    await screen.findByRole('alertdialog', { name: 'Unsaved changes' });
+  });
 });

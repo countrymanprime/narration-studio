@@ -426,6 +426,11 @@ export function createMockApi(
     storyBible.bindings.guideDialogueCuesIn = async () => {
       throw new Error('The dialogue cues could not be read from this project.');
     };
+  if (initial.guideSave === 'fails')
+    storyBible.bindings.guideEdit = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      throw new Error('The file is in use by another program.');
+    };
   if (initial.planRead === 'loading') production.productionPlan = () => new Promise<never>(() => {});
   if (initial.planRead === 'fails') production.productionPlan = async () => Promise.reject(new Error('The schedule could not be read from this project.'));
   const { saveFinding, saveFileFindings, acceptedFindings, ...findings } = createFindingsMock(initial.findings ?? WIRE_FINDINGS, {

@@ -85,14 +85,22 @@ export type StayingSave = { name: string; problem?: string; since?: () => boolea
 /** `saves`: one per form that is being saved where it stands. `notYet`: a sentence for each held draft that was left as it was. */
 export type StayingSaves = { saves: readonly Promise<StayingSave>[]; notYet: readonly string[] };
 
+/** Text kept for something not on screen: what it is called, the way back to it, and the editor's own record of it. */
+export type KeptText = { name: string; open: () => void; text: unknown };
+
 /** Where text whose save failed after its editor had gone is held (#4540), outside every page, until an editor takes it back. */
 type Kept = {
   /** The key of `id` in the project open now; taken when the save is sent, so a late answer lands in the project it was typed in. */
   keyFor: (id: string) => string;
   /** How many saves of this key have landed; taken when a save is sent, so a failure that answers after a later save keeps nothing. */
   savedCount: (key: string) => number;
-  keep: (key: string, text: unknown, since: number) => void;
-  kept: (key: string) => unknown;
+  keep: (key: string, entry: KeptText, since: number) => void;
+  kept: (key: string) => KeptText | undefined;
+  /** Everything kept, in the order it was, for the question before it would be lost. */
+  keptAll: () => readonly KeptText[];
+  keptKeys: () => readonly string[];
+  /** The narrator chose to lose it. */
+  dropKept: () => void;
   /** The editor has taken the text back. */
   forget: (key: string) => void;
   /** A save of this key landed: what was kept for it is older than what is saved. */
@@ -169,19 +177,25 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
   const saving = useRef<Promise<SaveResult> | null>(null);
   // Bumped on every join and leave (an editor's `dirty` changing is a join), so the shell re-renders when what is held changes and a question open over it can notice.
   const [version, setVersion] = useState(0);
-  const texts = useRef(new Map<string, unknown>());
+  const texts = useRef(new Map<string, KeptText>());
   const savedCounts = useRef(new Map<string, number>());
   const project = useRef('');
   const kept = useMemo(
     (): Kept => ({
       keyFor: (id) => `${project.current}\n${id}`,
       savedCount: (key) => savedCounts.current.get(key) ?? 0,
-      keep: (key, text, since) => {
+      keep: (key, entry, since) => {
         if ((savedCounts.current.get(key) ?? 0) !== since) return;
-        texts.current.set(key, text);
+        texts.current.set(key, entry);
         setVersion((current) => current + 1);
       },
       kept: (key) => texts.current.get(key),
+      keptAll: () => [...texts.current.values()],
+      keptKeys: () => [...texts.current.keys()],
+      dropKept: () => {
+        texts.current.clear();
+        setVersion((current) => current + 1);
+      },
       forget: (key) => {
         if (texts.current.delete(key)) setVersion((current) => current + 1);
       },
@@ -371,6 +385,9 @@ export function useUnsavedDrafts(): Pick<Registry, keyof Kept | 'heldNow' | 'sav
         savedCount: () => 0,
         keep: () => {},
         kept: () => undefined,
+        keptAll: () => [],
+        keptKeys: () => [],
+        dropKept: () => {},
         forget: () => {},
         saved: () => {},
         setProject: () => {},

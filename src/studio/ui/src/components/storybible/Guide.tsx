@@ -143,7 +143,7 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   const [chaptersFailed, setChaptersFailed] = useState(false);
   const [typesFailed, setTypesFailed] = useState(false);
   const [readNonce, setReadNonce] = useState(0);
-  const [pendingNewEntity, setPendingNewEntity] = useState<{ name: string; n: number }>();
+  const [pendingNewEntity, setPendingNewEntity] = useState<{ name: string; n: number; keptKey?: string }>();
   // Each new entry gets its own panel, so a late answer for the one before finds it gone (#4522).
   const drafts = useRef(0);
   // Memoized so the object identity only changes when a draft opens/closes,
@@ -305,7 +305,7 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   // Navigating away or picking a different row just discards this, matching
   // a "doesn't exist until saved" model instead of create-then-delete.
   // It replaces the entry being edited, so it asks first when that holds text (#3404).
-  const addEntity = () =>
+  const openNewEntry = (keptKey?: string) =>
     guarded(() => {
       const base = 'New entity';
       const taken = (text: string) => rows.some((row) => row.canonical_name.toLowerCase() === text.toLowerCase());
@@ -315,8 +315,22 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
       const name = taken(base) ? `${base} ${next}` : base;
       // A loose suggestion on screen gives way, or the new entry would open hidden behind it (#4616).
       setLooseId(null);
-      setPendingNewEntity({ name, n: (drafts.current += 1) });
+      setPendingNewEntity({ name, n: (drafts.current += 1), keptKey });
     });
+  // A new entry that was not created comes back with its name (#4540), from its message or from Add entry itself.
+  const openNewEntryNow = useRef(openNewEntry);
+  openNewEntryNow.current = openNewEntry;
+  const addEntity = () => openNewEntry(unsaved.keptKeys().find((key) => key.startsWith(unsaved.keyFor('story-bible-new:'))));
+  const newFromMessage = (key: string) => {
+    if (pageOpen.current) openNewEntryNow.current(key);
+    else routerNavigate('/story-bible', { state: { newEntry: key } });
+  };
+  const askedNew = (location.state as { newEntry?: string } | null)?.newEntry;
+  useEffect(() => {
+    if (!askedNew) return;
+    openNewEntryNow.current(askedNew);
+    routerNavigate(location.pathname, { replace: true, state: null });
+  }, [askedNew, location.key, location.pathname, routerNavigate]);
   // Another row replaces the entry being edited (or the new one being named), so it asks first when that holds text.
   // `after` runs only once the move goes ahead (a command for the entry it opens): a Cancel must not leave it queued for the next time the entry is opened (#3457).
   const selectRow = (id?: string, after?: () => void) => {
@@ -543,6 +557,7 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
                 openId={pendingNewEntity || looseChosen ? undefined : selectedId}
                 looseId={looseChosen?.id ?? null}
                 changedId={justChanged}
+                unsavedIds={new Set(sorted.filter((row) => unsaved.kept(unsaved.keyFor(`story-bible-entry:${row.id}`))).map((row) => row.id))}
                 onOpen={(id) => {
                   selectRow(id);
                   // Below the two-pane width the entry opens under the table: bring it into view so the press visibly does something.
@@ -598,6 +613,8 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
                 isNewDraft={Boolean(newEntityDraft)}
                 command={command}
                 onCommandTaken={() => setCommand(undefined)}
+                keptNewKey={pendingNewEntity?.keptKey}
+                onOpenNewEntry={newFromMessage}
                 onDiscardNewDraft={() => setPendingNewEntity(undefined)}
                 onOpenEntry={openFromMessage}
                 onCreatedNewDraft={(id) => {

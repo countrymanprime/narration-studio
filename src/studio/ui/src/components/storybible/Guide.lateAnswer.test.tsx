@@ -227,7 +227,7 @@ describe('a late answer for another entry', () => {
 
   const edit = () => press('Edit this entry');
   const actions: [string, Parameters<typeof held>[1], string, () => void | Promise<void>][] = [
-    ['rescan', 'guideRescan', '“Alice” was not rescanned', () => press('Rescan occurrences')],
+    ['rescan', 'guideRescan', '“Alice” was not rescanned', () => void press('Rescan occurrences')],
     [
       'speaker colour',
       'guideSetSpeakerColor',
@@ -240,7 +240,7 @@ describe('a late answer for another entry', () => {
     [
       'removing a relationship',
       'guideUnrelate',
-      'A relationship of “Alice” was not removed',
+      'The relationship of “Alice” with “White Rabbit” was not removed',
       () => {
         edit();
         fireEvent.click(screen.getAllByRole('button', { name: 'Remove relationship' })[0]!);
@@ -249,7 +249,7 @@ describe('a late answer for another entry', () => {
     [
       'changing a relationship',
       'guideRelate',
-      'A relationship of “Alice” was not changed',
+      'The relationship of “Alice” with “White Rabbit” was not changed',
       () => {
         edit();
         const box = screen.getAllByRole('combobox', { name: 'Relationship' })[0]!;
@@ -260,7 +260,7 @@ describe('a late answer for another entry', () => {
     [
       'adding a relationship',
       'guideRelate',
-      'A relationship of “Alice” was not added',
+      'The relationship of “Alice” with “Caterpillar” was not added',
       async () => {
         edit();
         press('Add a relationship');
@@ -292,7 +292,7 @@ describe('a late answer for another entry', () => {
         fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete entry' }));
       },
     ],
-    ['review', 'guideMarkReviewed', '“Alice” was not marked reviewed', () => press('Mark reviewed')],
+    ['review', 'guideMarkReviewed', '“Alice” was not marked reviewed', () => void press('Mark reviewed')],
   ];
 
   it.each(actions)('%s that fails late names its entry and offers Open', async (_action, call, said, start) => {
