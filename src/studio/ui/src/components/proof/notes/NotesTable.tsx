@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { Button } from '../../primitives/Button';
 import { statusTone } from '../../../kinds/statusTone';
 import { KindChip } from '../../primitives/KindChip';
@@ -102,6 +102,17 @@ function revealUntilTouched(list: HTMLElement | null, reveal: () => void): (() =
   return stop;
 }
 
+/** Brings `row` into view by scrolling the notes list alone, under its headings: the page stays where it is, so a waveform pin stays under the pointer (#4763). */
+function revealInList(row: HTMLElement): void {
+  const list = row.closest<HTMLElement>('[data-notes-scroll]');
+  if (!list) return;
+  const view = list.getBoundingClientRect();
+  const at = row.getBoundingClientRect();
+  const top = view.top + (list.querySelector('thead')?.getBoundingClientRect().height ?? 0);
+  if (at.top < top) list.scrollTop -= top - at.top;
+  else if (at.bottom > view.bottom) list.scrollTop += at.bottom - view.bottom;
+}
+
 /**
  * The Proof notes table (research mock `NotesTable`): Time, Type, Script vs heard, From, Resolution. In all chapters it is
  * grouped by chapter with "<n> open". Type and resolution chips are as wide as their longest word so a decision never moves a cell.
@@ -117,6 +128,7 @@ export function NotesTable({
   badge,
   linked,
   view,
+  pinned,
 }: {
   rows: readonly NoteRow[];
   /** Notes before any filter: tells "No notes match" from "No notes for this chapter". */
@@ -131,6 +143,8 @@ export function NotesTable({
   linked?: string | null;
   /** The chapter whose notes are listed, or All chapters. */
   view: string;
+  /** The note whose waveform pin was just pressed, until the selection has moved to it. */
+  pinned?: RefObject<string | null>;
 }) {
   const body = useRef<HTMLDivElement>(null);
   const anchor = rows.some((r) => r.id === selectedId) ? selectedId : (rows[0]?.id ?? null);
@@ -153,6 +167,13 @@ export function NotesTable({
     if (!selectedListed) return;
     const moved = rows.some((r) => r.id === before.current.id);
     before.current.id = selectedId;
+    const byPin = pinned?.current === selectedId;
+    if (pinned) pinned.current = null;
+    if (byPin) {
+      const row = body.current?.querySelector<HTMLElement>('tr[aria-selected="true"]');
+      if (row) revealInList(row);
+      return;
+    }
     const reveal = () => body.current?.querySelector('tr[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
     if (selectedId === linked && !moved) return revealUntilTouched(body.current, reveal);
     if (moved || selectedId === linked) reveal();
