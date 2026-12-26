@@ -79,12 +79,6 @@ const chapterOf = (finding: Finding) => finding.manuscript?.chapter_id ?? '';
 /** A note as the page holds it: its review copied, so Undo knows the decision before, whatever the client does with the object it returned. */
 const held = (finding: Finding): Finding => ({ ...finding, review: { ...finding.review } });
 
-/**
- * Proof (research mock `pages/Proof.tsx`): the whole book as a strip of chapters and one list of notes, or one chapter with its
- * recording check, its waveform window and its notes; the Inspector for the selected note on the right and the key hints at the foot.
- * The host filters and sorts the notes (`FindingsQuery`); a decision goes through the Inspector's stale-evidence guard and moves on
- * to the next note with an Undo.
- */
 /** Whether the Note panel holds something a change of note would drop or stop: text typed and not saved, or a note being heard. */
 function notePanelHeld(): boolean {
   const panel = document.querySelector('aside[aria-label="Note"]');
@@ -94,6 +88,12 @@ function notePanelHeld(): boolean {
   return typed || panel.querySelector(`button[aria-label^="${STOP_HEARING_LABEL}"]`) !== null;
 }
 
+/**
+ * Proof (research mock `pages/Proof.tsx`): the whole book as a strip of chapters and one list of notes, or one chapter with its
+ * recording check, its waveform window and its notes; the Inspector for the selected note on the right and the key hints at the foot.
+ * The host filters and sorts the notes (`FindingsQuery`); a decision goes through the Inspector's stale-evidence guard and moves on
+ * to the next note with an Undo.
+ */
 export function ProofPage({
   hasManuscript,
   projectFolder,
@@ -341,10 +341,7 @@ export function ProofPage({
       if (listed === null) {
         const back = moved.current;
         moved.current = null;
-        if (back && back.to === current && !notePanelHeld())
-          guardedRef.current(() => {
-            select(back.from);
-          });
+        if (back && back.to === current && !notePanelHeld()) select(back.from);
         return;
       }
       // Kept, though hidden: something typed and not saved in the Note panel, a note being heard, and one Undo has just gone back to.
@@ -352,17 +349,11 @@ export function ProofPage({
       const to = listed[0] ?? null;
       const from = moved.current && moved.current.to === current ? moved.current.from : current;
       if (from === null) {
-        if (to !== null)
-          guardedRef.current(() => {
-            select(to);
-          });
+        if (to !== null) select(to);
         return;
       }
       moved.current = { from, to };
-      if (to !== null)
-        guardedRef.current(() => {
-          select(to);
-        });
+      if (to !== null) select(to);
       else {
         selectedRef.current = null;
         setSelectedId(null);
@@ -394,11 +385,23 @@ export function ProofPage({
   );
   const pickChapter = useCallback(
     (next: string) => {
-      if (next !== (scopeRef.current.all ? ALL_CHAPTERS : scopeRef.current.scope)) guarded(() => choose(next));
+      if (next !== (scopeRef.current.all ? ALL_CHAPTERS : scopeRef.current.scope))
+        guarded(() => {
+          setPressed(null);
+          choose(next);
+        });
     },
     [guarded, choose],
   );
-  const pickStep = useCallback((direction: -1 | 1) => guarded(() => step(direction)), [guarded, step]);
+  // A step leaves the note that was pressed behind: coming back to its chapter later is a step like any other, and the page stays (#4631).
+  const pickStep = useCallback(
+    (direction: -1 | 1) =>
+      guarded(() => {
+        setPressed(null);
+        step(direction);
+      }),
+    [guarded, step],
+  );
 
   const replace = useCallback((next: Finding) => setFindings((list) => list.map((f) => (f.id === next.id ? held(next) : f))), []);
   // A decision is one journal entry, so Ctrl+Z and History take it back as the toast's Undo does (mock `decideNote` over `act`). Undo puts the

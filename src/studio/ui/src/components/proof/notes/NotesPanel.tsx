@@ -36,15 +36,15 @@ function SourcesLine({ rows }: { rows: readonly NoteRow[] }) {
 const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && (target.matches('input, textarea, select') || target.isContentEditable);
 
+/** How long typing in Find in notes must pause before the selection follows the list. */
+const FIND_PAUSE_MS = 300;
+
 /**
  * The queue panel of the rebuilt Proof page: "Notes · N of M", the chips with their counts, "In view" while the waveform window
  * is narrower than the chapter, the sort, find in notes, the Sources line and the table. It takes the host's page of findings,
  * already in the order `sort` asked for; the sort choice is reported up so the container puts it in `FindingsQuery.sort`.
  * Selection is the caller's (SN-Q42 and the Inspector read it).
  */
-/** How long typing in Find in notes must pause before the selection follows the list. */
-const FIND_PAUSE_MS = 300;
-
 export function NotesPanel({
   findings,
   allChapters,

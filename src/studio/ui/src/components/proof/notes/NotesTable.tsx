@@ -81,11 +81,6 @@ const NARROW_SENTENCE = '@max-[40rem]:row-2 @max-[40rem]:col-[1/-1] @max-[40rem]
 const NARROW_FROM = '@max-[40rem]:row-3 @max-[40rem]:col-[1/-1] @max-[40rem]:pt-0.5! @max-[24rem]:row-4';
 const NARROW_GROUP = '@max-[40rem]:col-span-full @max-[40rem]:block @max-[40rem]:[&>td]:block @max-[40rem]:[&>td]:border-b @max-[40rem]:[&>td]:px-4!';
 
-/**
- * The Proof notes table (research mock `NotesTable`): Time, Type, Script vs heard, From, Resolution. In all chapters it is
- * grouped by chapter with "<n> open". Type and resolution chips are as wide as their longest word so a decision never moves a cell.
- * One row is in the tab order; the rest are reached with the arrow keys the panel handles.
- */
 /** How long a note asked for is kept in view while the page around it is still being drawn. */
 const SETTLING_MS = 3000;
 
@@ -107,6 +102,11 @@ function revealUntilTouched(list: HTMLElement | null, reveal: () => void): (() =
   return stop;
 }
 
+/**
+ * The Proof notes table (research mock `NotesTable`): Time, Type, Script vs heard, From, Resolution. In all chapters it is
+ * grouped by chapter with "<n> open". Type and resolution chips are as wide as their longest word so a decision never moves a cell.
+ * One row is in the tab order; the rest are reached with the arrow keys the panel handles.
+ */
 export function NotesTable({
   rows,
   total,
