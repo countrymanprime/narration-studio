@@ -1,5 +1,6 @@
 import { chapterName } from '../../chapterName';
-import { headingName } from '../../chapterHeading';
+import { headingName, UNTITLED_CHAPTER } from '../../chapterHeading';
+import { hasVisibleText } from '../../visibleText';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
 import type { ChapterStatus } from '../../api/contracts/manuscript';
@@ -40,7 +41,7 @@ import { bookFigures, checkCounts, deliveryCounts, stageSegments, type OverviewT
 import { ProgressChart } from './overview/ProgressChart';
 import { StageBar } from './overview/StageBar';
 import { WeekCard } from './overview/WeekCard';
-import { composeOverview } from './composeOverview';
+import { composeOverview, type ProductionChapter } from './composeOverview';
 import { useChapters } from '../../studio/useChapters';
 import { useOptionalStoreHandle } from '../../studio/StudioProvider';
 import { useDawConnection } from '../connection/useDawConnection';
@@ -183,7 +184,8 @@ export function ProductionPage({
   });
 
   // The open lines of the Pickups page's list, so the tile, Next up and the pickup hours count what that page lists.
-  const openLines = useOpenPickups();
+  // A list that cannot be read takes Next up's Pickup session row with it, so the page says so and offers to read again.
+  const openLines = useOpenPickups((error, retry) => notify(describeApiError(error), 'error', retryAction(retry)));
   const openPickups = openLines?.length ?? 0;
   const sessionIds = useMemo(() => (openLines ?? []).filter((line) => line.included).map((line) => line.id), [openLines]);
 
@@ -201,24 +203,21 @@ export function ProductionPage({
 
   const overview = found ? composed : undefined;
   const narrated = useMemo(() => (overview ? overview.chapters.filter(isNarrationChapter) : []), [overview]);
-  const narratedById = useMemo(() => new Map(narrated.map((c) => [c.id, c])), [narrated]);
-  const nameOf = useCallback(
-    (chapterId: string) => {
-      const chapter = narratedById.get(chapterId);
-      return chapter ? headingName(chapter) : chapterId;
-    },
-    [narratedById],
-  );
-
   const bookOrder = useMemo(() => narrated.map((c) => c.id), [narrated]);
-  // The short name ("Chapter 3", the title alone) Next up spells out.
-  const labelOf = useCallback(
-    (chapterId: string) => {
-      const chapter = narratedById.get(chapterId);
-      return chapter ? chapterName(chapter, 'short') : chapterId;
+  // A chapter's name wherever the page lists chapters: any chapter of the book, one with a blank heading told apart by its place in it, and never a raw id.
+  const named = useCallback(
+    (chapterId: string, name: (chapter: ProductionChapter) => string) => {
+      const chapters = overview?.chapters ?? [];
+      const at = chapters.findIndex((c) => c.id === chapterId);
+      if (at < 0) return 'Unknown chapter';
+      const text = name(chapters[at]!);
+      return hasVisibleText(text) ? text : `${UNTITLED_CHAPTER} (${at + 1} of ${chapters.length})`;
     },
-    [narratedById],
+    [overview],
   );
+  const nameOf = useCallback((chapterId: string) => named(chapterId, headingName), [named]);
+  // The short name ("Chapter 3", the title alone) Next up spells out.
+  const labelOf = useCallback((chapterId: string) => named(chapterId, (chapter) => chapterName(chapter, 'short')), [named]);
   // Read once per change of the lines or the chapters, not on every render: a book with thousands of open lines sorts them once.
   const pickupsInput = useMemo(
     () =>
