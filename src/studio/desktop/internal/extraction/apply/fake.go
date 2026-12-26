@@ -153,6 +153,7 @@ func (f *FakeBible) CorrectCue(cueID, speakerID string) error {
 	return nil
 }
 
+// RestoreCue puts a cue's speaker, source, confirmation and reason back as cue has them.
 func (f *FakeBible) RestoreCue(cue Cue) error {
 	i := slices.IndexFunc(f.CueList, func(c Cue) bool { return c.ID == cue.ID })
 	if i < 0 {
