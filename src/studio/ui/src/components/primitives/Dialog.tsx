@@ -29,6 +29,18 @@ function hasModalAbove(popup: HTMLElement): boolean {
   );
 }
 
+/** How a dialog's content says, for as long as it draws, that a take key may close it (`useDialogTakeKey`). */
+const TakeKeyContext = createContext<((takeKey: 'close' | undefined) => void) | undefined>(undefined);
+
+/** `takeKey="close"` said by a dialog's content, for one that is a form at one moment and information at the next (Check recordings while a check runs). */
+export function useDialogTakeKey(takeKey: 'close' | undefined): void {
+  const say = useContext(TakeKeyContext);
+  useLayoutEffect(() => {
+    say?.(takeKey);
+    return () => say?.(undefined);
+  }, [say, takeKey]);
+}
+
 type ActionsSlot = { row: HTMLElement | null; claim: () => () => void };
 const ActionsSlotContext = createContext<ActionsSlot | undefined>(undefined);
 
@@ -187,6 +199,7 @@ export function Dialog({
   // Both families share their parts; typing them as one keeps the wrapper a single shell.
   const Parts = (variant === 'alert' ? AlertDialog : BaseDialog) as typeof BaseDialog;
   const popupRef = useRef<HTMLDivElement>(null);
+  const [saidTakeKey, setSaidTakeKey] = useState<'close'>();
   // Whether this dialog opened holding Enter and Space back, and which of them were pressed down inside the hold (see the popup's key handlers).
   const [openedHolding] = useState(holdEnter);
   const begunInHold = useRef(new Set<string>());
@@ -432,7 +445,7 @@ export function Dialog({
             }}
             // Present while Enter and Space are held back (`holdEnter`): what a test waits on instead of a guessed delay. Not exposed to assistive technology.
             data-enter-held={holdEnter ? '' : undefined}
-            data-take-key={takeKey}
+            data-take-key={takeKey ?? saidTakeKey}
             // The jump menu leaves the toasts as they are and keeps focus to itself, so a toast over it could not be reached: they wait for it to close (`Toast.tsx`, #4246).
             data-toasts-wait={width === 'palette' ? '' : undefined}
             initialFocus={initialFocus}
@@ -522,7 +535,9 @@ export function Dialog({
                     {description}
                   </Parts.Description>
                 )}
-                <ActionsSlotContext.Provider value={actionsSlot}>{children}</ActionsSlotContext.Provider>
+                <ActionsSlotContext.Provider value={actionsSlot}>
+                  <TakeKeyContext.Provider value={setSaidTakeKey}>{children}</TakeKeyContext.Provider>
+                </ActionsSlotContext.Provider>
               </div>
             </div>
             {hasContent(footer) && (

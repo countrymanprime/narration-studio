@@ -444,8 +444,9 @@ describe('CheckRecordingsDialog', () => {
     expect(screen.getByRole('checkbox', { name: /Chapter a/ })).toBeTruthy();
   });
 
-  it('dialog-behaviour: titled, Escape closes when idle, asks first while running, focus returns', async () => {
+  it('dialog-behaviour: titled, Escape closes it, running or not, and the check goes on, focus returns', async () => {
     const { api, starts } = host();
+    const cancel = vi.spyOn(api, 'coverageCancel');
     const { service } = open(api, ['a']);
     const dialog = await screen.findByRole('dialog', { name: 'Check recordings' });
     expect(dialog).toBeTruthy();
@@ -457,8 +458,9 @@ describe('CheckRecordingsDialog', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Check 1 chapter' }));
     await waitFor(() => expect(starts).toHaveLength(1));
     await userEvent.keyboard('{Escape}');
-    expect(await screen.findByRole('alertdialog')).toBeTruthy();
-    expect(service.getSnapshot().dialogs.filter((d) => d.kind !== 'confirm')).toHaveLength(1);
+    await waitFor(() => expect(service.getSnapshot().dialogs).toHaveLength(0));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(cancel).not.toHaveBeenCalled();
   });
 
   describe('how a run is made', () => {
@@ -602,13 +604,14 @@ describe('CheckRecordingsDialog', () => {
       expect(figure('Re-check')).toMatch(/^Re-check: 3 of 7\+\. large-v3-turbo re-checks passages the first model was unsure of\./);
     });
 
-    it('asks "Stop checking?" once however many times Escape is pressed', async () => {
+    it('lets a take key close it only while a check runs: the form keeps Enter and Space', async () => {
       const { api } = host();
       open(api, ['a']);
-      await userEvent.click(await screen.findByRole('button', { name: 'Check 1 chapter' }));
+      const start = await screen.findByRole('button', { name: 'Check 1 chapter' });
+      expect(screen.getByRole('dialog', { name: 'Check recordings' }).getAttribute('data-take-key')).toBeNull();
+      await userEvent.click(start);
       await screen.findByRole('region', { name: 'Check activity' });
-      await userEvent.keyboard('{Escape}{Escape}{Escape}');
-      expect(await screen.findAllByText('Stop checking?')).toHaveLength(1);
+      expect(screen.getByRole('dialog', { name: 'Check recordings' }).getAttribute('data-take-key')).toBe('close');
     });
 
     it('says nothing needed re-checking when the first pass left nothing in doubt, and that there is no re-check when none was asked for', async () => {

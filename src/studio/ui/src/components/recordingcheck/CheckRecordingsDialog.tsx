@@ -15,6 +15,7 @@ import { AssetFacts } from '../assets/AssetFacts';
 import { AssetInstallPrompt } from '../assets/AssetInstallPrompt';
 import { Button } from '../primitives/Button';
 import { Checkbox } from '../primitives/Checkbox';
+import { useDialogTakeKey } from '../primitives/Dialog';
 import { isCreditsChapter } from '../../chapterKinds';
 import { CheckResult, ReasonBlock } from './CheckResult';
 import {
@@ -190,36 +191,11 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
 
   const running = run.step === 'running';
 
-  // Escape while running asks first: the dialog shell lets a handler that took the key keep it (Dialog's `defaultPrevented` check).
-  const stopRef = useRef<() => void>(() => undefined);
   const stop = useCallback(() => {
     void store.stop().catch((error: unknown) => overlay.toast(describeApiError(error), { tone: 'error' }));
   }, [store, overlay]);
-  stopRef.current = stop;
-  useEffect(() => {
-    if (!running) return;
-    let asking = false;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      // The question is already up: Escape answers it (the confirm's own handler), it never asks a second one.
-      if (asking) return;
-      asking = true;
-      void overlay
-        .confirm({
-          title: 'Stop checking?',
-          body: 'The chapters already checked keep their results; the ones in progress store nothing.',
-          confirmLabel: 'Stop',
-          confirmVariant: 'danger',
-        })
-        .then((yes) => {
-          asking = false;
-          if (yes) stopRef.current();
-        });
-    };
-    document.addEventListener('keydown', onKey, true);
-    return () => document.removeEventListener('keydown', onKey, true);
-  }, [running, overlay]);
+  // Closing does not end the check, so while one runs the dialog is only showing it: Escape closes it as X does, and in the Booth a take key closes it and acts.
+  useDialogTakeKey(running ? 'close' : undefined);
 
   const chapters = useMemo(() => loaded?.chapters ?? [], [loaded]);
   const model = choices?.model ?? '';
