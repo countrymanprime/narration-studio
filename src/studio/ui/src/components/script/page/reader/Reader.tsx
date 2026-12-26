@@ -270,12 +270,17 @@ function keepAt(root: HTMLElement, hold: LineHold): void {
  * when that paragraph starts above the reader, the words at the reader's top.
  */
 function lineToKeep(root: HTMLElement, paragraphId: string | undefined): Range | undefined {
+  const view = root.getBoundingClientRect();
   const selection = window.getSelection();
-  if (selection && !selection.isCollapsed && selection.rangeCount && root.contains(selection.anchorNode)) return selection.getRangeAt(0).cloneRange();
+  // Words selected and then scrolled away from are not the narrator's place.
+  if (selection && !selection.isCollapsed && selection.rangeCount && root.contains(selection.anchorNode)) {
+    const words = selection.getRangeAt(0);
+    const at = words.getClientRects?.()[0];
+    if (!at || !view.height || (at.bottom > view.top && at.top < view.bottom)) return words.cloneRange();
+  }
   const row = Array.from(root.querySelectorAll<HTMLElement>('[data-para]')).find((item) => item.dataset.para === paragraphId);
   if (!row) return undefined;
   const text = row.querySelector<HTMLElement>('p[data-pid]') ?? row;
-  const view = root.getBoundingClientRect();
   if (row.getBoundingClientRect().top < view.top) {
     // The first whole line under the top edge: a caret there, widened to one letter so it has a box.
     const at = document.caretRangeFromPoint?.(text.getBoundingClientRect().left + 2, view.top + 8);
@@ -597,6 +602,12 @@ export function Reader(props: ReaderProps) {
     }
     setApplied(vars);
   }, [wanted, applied, vars, measure]);
+
+  /* What is drawn on the text (a mark, a name, a cue) redraws its words, and a held line would follow them: the hold ends there. */
+  useLayoutEffect(() => {
+    const place = held.current;
+    if (place && typeof place === 'object' && 'line' in place) held.current = null;
+  }, [sources.marks, sources.markTypes, sources.entries, sources.cues, sources.types]);
 
   /* A section drawn above that place after the first draw (the credits, read after the chapters) does not push it down: the reader
      stays there until the narrator moves it or a request scrolls it. */

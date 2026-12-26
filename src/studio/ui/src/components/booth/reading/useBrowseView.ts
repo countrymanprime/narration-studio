@@ -84,29 +84,47 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
     [box, text],
   );
 
-  const place = useCallback((): void => {
-    const content = text.current;
-    const rest = restingY();
-    if (!content || rest === null) return;
-    if (!browse) {
-      showing.current += 1;
-      away.current = 0;
-      content.style.transition = '';
-    }
-    content.style.transform = `translateY(${browse ? clampY(rest + away.current) : rest}px)`;
-  }, [text, restingY, clampY, browse]);
+  // How the text was last laid out, and the word it was placed for: a new layout is corrected at once, with no easing, so the text is never seen elsewhere.
+  const shape = useRef('');
+  const word = useRef('');
+  const place = useCallback(
+    (resized = false): void => {
+      const area = box.current;
+      const content = text.current;
+      if (!area || !content) return;
+      const look = getComputedStyle(content);
+      const now = `${look.fontSize} ${look.fontFamily} ${content.offsetWidth} ${area.clientHeight}`;
+      const reshaped = resized || (shape.current !== '' && shape.current !== now);
+      shape.current = now;
+      const rest = restingY();
+      if (rest === null) return;
+      if (!browse) {
+        showing.current += 1;
+        away.current = 0;
+      } else if (reshaped && kept.current?.paragraph.isConnected) {
+        const { paragraph, share } = kept.current;
+        away.current = -(paragraph.offsetTop + share * paragraph.offsetHeight) - rest;
+      }
+      if (reshaped) content.style.transition = 'none';
+      else if (!browse) content.style.transition = '';
+      const y = browse ? clampY(rest + away.current) : rest;
+      content.style.transform = `translateY(${y}px)`;
+      // The voice moved on while the view is away: the view goes with it, as it always has, and what is at its top is new.
+      const at = `${cur}:${wcur}`;
+      if (browse && !reshaped && word.current !== at) keep(y);
+      word.current = at;
+    },
+    [box, text, restingY, clampY, keep, browse, cur, wcur],
+  );
 
   // Whenever the word, the mode or the box changes, the text is put where it belongs.
-  useLayoutEffect(place);
+  useLayoutEffect(() => place());
+  // The box or the text changed size (the window, the Text size or width, a paragraph far off drawn at its real height). Watched once: an observer
+  // made again for every word would report the size at once each time.
+  const latest = useRef(place);
+  latest.current = place;
   useEffect(() => {
-    // The box or the text changed size (the window, the Text size or width, a paragraph far off drawn at its real height): the word being read goes
-    // back to its place, and a view that was moved away keeps the sentence at its top.
-    const resized = (): void => {
-      const rest = restingY();
-      const held = kept.current;
-      if (browse && held?.paragraph.isConnected && rest !== null) away.current = -(held.paragraph.offsetTop + held.share * held.paragraph.offsetHeight) - rest;
-      place();
-    };
+    const resized = (): void => latest.current(true);
     window.addEventListener('resize', resized);
     const observer = typeof ResizeObserver === 'undefined' || !box.current ? null : new ResizeObserver(resized);
     if (observer && box.current) observer.observe(box.current);
@@ -115,7 +133,7 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
       window.removeEventListener('resize', resized);
       observer?.disconnect();
     };
-  }, [place, box, text, browse, restingY]);
+  }, [box, text]);
 
   const scrollBy = useCallback(
     (px: number, eased: boolean): void => {

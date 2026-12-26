@@ -55,6 +55,43 @@ for (const viewport of [
       await throughEverySize(page, top, await top());
     });
 
+    test('Script keeps selected words, and drops them for the line being read once they are scrolled away', async ({ page }) => {
+      await page.goto('/script');
+      const reader = page.getByRole('region', { name: /^Script reader/ });
+      await expect(reader.locator('[data-para]').first()).toBeVisible({ timeout: 15_000 });
+      const box = (await reader.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.wheel(0, 1_500);
+      await page.waitForTimeout(500);
+      // A word selected low in the view, so it is not the line the header names.
+      const words = await reader.evaluateHandle((root) => {
+        const view = root.getBoundingClientRect();
+        const text = [...root.querySelectorAll('p[data-pid]')].find((item) => item.getBoundingClientRect().top > view.top + 150)!;
+        const node = document.createTreeWalker(text, NodeFilter.SHOW_TEXT).nextNode()!;
+        const range = document.createRange();
+        range.setStart(node, 0);
+        range.setEnd(node, 3);
+        getSelection()!.removeAllRanges();
+        getSelection()!.addRange(range);
+        return range;
+      });
+      const top = () => words.evaluate((range) => range.getClientRects()[0]!.top);
+      await throughEverySize(page, top, await top());
+
+      await page.keyboard.press('Escape');
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.wheel(0, 2_500);
+      await page.waitForTimeout(500);
+      const id = await reader.evaluate((root) => {
+        const view = root.getBoundingClientRect();
+        return [...root.querySelectorAll<HTMLElement>('[data-para]')].find((item) => item.getBoundingClientRect().top >= view.top)!.dataset.para!;
+      });
+      const line = reader.locator(`[data-para="${id}"]`);
+      await page.getByRole('button', { name: /text settings/i }).click();
+      await page.getByRole('slider').first().press('ArrowRight');
+      await expect(line).toBeInViewport();
+    });
+
     test('Booth keeps the word being read', async ({ page }) => {
       await page.goto('/booth');
       const words = page.locator('[data-paragraph] [data-word]');
@@ -91,3 +128,38 @@ for (const viewport of [
     });
   });
 }
+
+test.describe('with motion on', () => {
+  test.use({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
+
+  test('the Booth’s word is never drawn away from its place while the size changes', async ({ page }) => {
+    await page.goto('/booth');
+    const words = page.locator('[data-paragraph] [data-word]');
+    await expect(words.first()).toBeVisible({ timeout: 20_000 });
+    const word = words.nth(Math.floor((await words.count()) * 0.7));
+    await word.dispatchEvent('click');
+    await page.waitForTimeout(1_500);
+    await page.getByRole('button', { name: /text settings/i }).click();
+    const slider = page.getByRole('slider').first();
+    for (const key of STEPS) {
+      // Every frame for 600 ms after the press.
+      const drifts = word.evaluate(
+        (item) =>
+          new Promise<number>((done) => {
+            const was = item.getBoundingClientRect().top;
+            const from = performance.now();
+            let most = 0;
+            const look = () => {
+              most = Math.max(most, Math.abs(item.getBoundingClientRect().top - was));
+              if (performance.now() - from < 600) requestAnimationFrame(look);
+              else done(most);
+            };
+            requestAnimationFrame(look);
+          }),
+      );
+      await slider.press(key);
+      // A taller line rests a little higher in a short box; far off the page is what must never be drawn.
+      expect(await drifts).toBeLessThanOrEqual(40);
+    }
+  });
+});
