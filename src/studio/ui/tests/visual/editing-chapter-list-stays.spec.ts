@@ -86,3 +86,17 @@ test("an open chapter list stays when the chapter's read fails", async ({ page }
   await page.getByRole('button', { name: 'Retry', includeHidden: true }).waitFor({ state: 'attached' });
   await listStillOpenAndGoes(page, bar);
 });
+
+// A press elsewhere leaves the keyboard on nothing in particular, so the question held back by the open list is asked then, as after any popup (#4702).
+test('a press on blank header space closes the list, and the not-linked dialog then opens', async ({ page }) => {
+  await openHeld(page, '/?mockChapterLink=none');
+  await openListAtChapter3(page);
+  await held(page, 'release');
+  await page.locator('#noaudio').waitFor({ state: 'attached' });
+  await page.waitForTimeout(500);
+  await expect(dialogs(page)).toHaveCount(0);
+  const title = (await page.getByRole('heading', { level: 1, name: 'Editing' }).boundingBox())!;
+  await page.mouse.click(title.x + title.width / 2, title.y + title.height / 2);
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(dialogs(page)).toContainText('is not linked to a track');
+});
