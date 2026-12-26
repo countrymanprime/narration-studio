@@ -1,5 +1,6 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import { askFocus, type AskedFocus } from '../../hooks/focusIsLost';
 import { overlay } from '../../overlay/overlayService';
 import { UNTITLED_CHAPTER } from '../../chapterHeading';
 import { hasVisibleText } from '../../visibleText';
@@ -21,7 +22,7 @@ export const CHAPTER_SAID_AFTER_MS = 500;
 
 // Editing draws a new stepper for each chapter and each load state, in the commit that removes the old one. The old one leaves here what it showed and which of its
 // controls had the keyboard, and the new one takes both up (#4643, #4644). Nobody takes it where the stepper leaves the page: it is dropped a moment later.
-let handedOn: { page: string; value: string; held: string | null } | null = null;
+let handedOn: { page: string; value: string; held: { control: string; ask: AskedFocus } | null } | null = null;
 let saying: ReturnType<typeof setTimeout> | undefined;
 /** The page in the address, under either router: another page's stepper takes nothing up. */
 const pageNow = () => (window.location.hash.startsWith('#/') ? window.location.hash.slice(1) : window.location.pathname).split(/[/?#]/)[1] ?? '';
@@ -77,19 +78,20 @@ export function ChapterStepper({
     if (before && before.page !== page) clearTimeout(saying);
     else if (before) {
       shown.current = before.value;
-      // Only onto an empty focus: a narrator who has gone elsewhere stays there.
-      if (before.held && (document.activeElement === document.body || !document.activeElement)) {
-        box?.querySelector<HTMLElement>(before.held)?.focus({ preventScroll: true });
-      }
+      // Only if the narrator has not moved on (`askFocus`).
+      const held = before.held;
+      held?.ask.give(() => box?.querySelector<HTMLElement>(held.control), { preventScroll: true });
     }
+    before?.held?.ask.cancel();
     return () => {
       const on = document.activeElement;
-      let held: string | null = null;
-      if (on?.closest('[data-chapter-picker], [data-chapter-list]')) held = '[data-chapter-picker]';
-      else if (on && box?.contains(on)) held = `[aria-label="${on.getAttribute('aria-label')}"]`;
-      handedOn = { page, value: latest.current, held };
+      let control: string | null = null;
+      if (on?.closest('[data-chapter-picker], [data-chapter-list]')) control = '[data-chapter-picker]';
+      else if (on && box?.contains(on)) control = `[aria-label="${on.getAttribute('aria-label')}"]`;
+      handedOn = { page, value: latest.current, held: control ? { control, ask: askFocus() } : null };
       queueMicrotask(() => {
         if (!handedOn) return;
+        handedOn.held?.ask.cancel();
         handedOn = null;
         clearTimeout(saying);
       });
