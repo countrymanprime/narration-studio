@@ -905,7 +905,12 @@ function AppRoutes() {
         if (popGuard.swallow) popGuard.held.push(() => move(...args));
         else move(...args);
       };
-    navigator.push = whenBack(own.push);
+    // A push to the address already on screen replaces it: the second click of a double click lands on the button before the new page has drawn, and Back would need two presses (#3799).
+    const push: typeof own.push = (to, state, options) => {
+      const here = new URL(navigator.createHref(to), window.location.href).href === window.location.href;
+      (here ? own.replace : own.push)(to, state, options);
+    };
+    navigator.push = whenBack(push);
     navigator.replace = whenBack(own.replace);
     return () => {
       navigator.push = own.push;
