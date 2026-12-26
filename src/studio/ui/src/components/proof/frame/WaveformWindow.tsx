@@ -157,20 +157,26 @@ export function WaveformWindow({
     if (moved) settle(latest);
   };
 
-  const arrow = (event: KeyboardEvent): -1 | 1 | 0 => {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return 0;
-    // The page's chapter-step arrows must not also fire.
+  // A slider's keys: the arrows step (Shift for a large one), Page Up and Down step large, Home and End go to the lowest and highest value.
+  const sliderStep = (event: KeyboardEvent): { dir: -1 | 1; big: boolean; toEnd: boolean } | null => {
+    const up = ['ArrowRight', 'ArrowUp', 'PageUp', 'End'].includes(event.key);
+    if (!up && !['ArrowLeft', 'ArrowDown', 'PageDown', 'Home'].includes(event.key)) return null;
+    // The page must not scroll, and its chapter-step arrows must not also fire.
     event.preventDefault();
     event.stopPropagation();
-    return event.key === 'ArrowRight' ? 1 : -1;
+    return { dir: up ? 1 : -1, big: event.shiftKey || event.key.startsWith('Page'), toEnd: event.key === 'Home' || event.key === 'End' };
   };
   const onWindowKey = (event: KeyboardEvent): void => {
-    const dir = arrow(event);
-    if (dir) change(nudgeWindow(win, dir, total, event.shiftKey), true);
+    const step = sliderStep(event);
+    if (!step) return;
+    change(step.toEnd ? centreWindow(win, step.dir > 0 ? total : 0, total) : nudgeWindow(win, step.dir, total, step.big), true);
   };
   const onEdgeKey = (which: 'start' | 'end') => (event: KeyboardEvent) => {
-    const dir = arrow(event);
-    if (dir) change(resizeWindow(win, which, (which === 'start' ? win.start : win.start + win.len) + dir * edgeStep(event.shiftKey), total), false);
+    const step = sliderStep(event);
+    if (!step) return;
+    const here = which === 'start' ? win.start : win.start + win.len;
+    // Past the chapter's end either way: `resizeWindow` keeps the edge inside its own lowest and highest.
+    change(resizeWindow(win, which, here + step.dir * (step.toEnd ? total : edgeStep(step.big)), total), false);
   };
 
   const min = Math.min(MIN_WINDOW, total);
