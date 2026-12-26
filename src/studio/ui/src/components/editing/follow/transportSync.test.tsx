@@ -1816,4 +1816,31 @@ describe("script-transport-races: an old play's late answer (#4655, #4654)", () 
     expect(state().playing).toBe(false);
     expect(lit()).toBeNull();
   });
+
+  // REAPER counts a paused app play as the app's, so the own stop takes it; the mock cannot pause, so its answer is given here.
+  it('keeps the word the narrator paused the app play on, when the late answer then stops that play', async () => {
+    const bridge = heldBridge([]);
+    await wait(10);
+    daw.streamChangesOnly(true);
+    const real = bridge.api.dawTransportSync.bind(bridge.api) as (...a: unknown[]) => Promise<never>;
+    bridge.api.dawTransportSync = (async (action: string, ...rest: unknown[]) => {
+      if (action === 'stopOwn') return { ok: true, changed: true, message: '', undoSteps: 0 };
+      const answer = await real(action, ...rest);
+      if (action === 'play') await new Promise((resolve) => setTimeout(resolve, 5_000));
+      return answer;
+    }) as typeof bridge.api.dawTransportSync;
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(100);
+    act(() => bridge.setCaps(DAW_SETUPS['reaper-off']));
+    await wait(10);
+    act(() => bridge.setCaps(DAW_SETUPS.reaper));
+    await wait(100);
+    act(() => daw.moveInDaw({ playing: true, head: at(t0('p-2:3')) }));
+    await wait(100);
+    act(() => daw.moveInDaw({ playing: false }));
+    await wait(100);
+    expect(lit()).toBe('p-2:3');
+    await wait(6_000);
+    expect(lit()).toBe('p-2:3');
+  });
 });
