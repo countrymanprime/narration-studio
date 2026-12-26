@@ -267,7 +267,7 @@ describe('next-and-previous-move-the-reading-position', () => {
     expect(toast).not.toHaveBeenCalledWith(expect.stringMatching(/last bookmark|first bookmark/));
     // Nothing is behind the reading position, so [ goes round to the last one.
     press('BracketLeft', ['Alt']);
-    expect(toast).toHaveBeenCalledWith('That was the first bookmark: on to the last.');
+    expect(toast).toHaveBeenCalledWith('That was the first bookmark: on to the last.', { topic: 'bookmark-step' });
   });
 
   it('says so when ] goes past the last bookmark round to the first', async () => {
@@ -276,7 +276,7 @@ describe('next-and-previous-move-the-reading-position', () => {
     const add = hook.result.current.add;
     await act(async () => void (await add({ chapterId: chapters[0].id, paragraphId: paragraphs[0].id, offset: wordStart(paragraphs[0].text, 5) })));
     press('BracketRight', ['Alt']);
-    expect(toast).toHaveBeenCalledWith('That was the last bookmark: back to the first.');
+    expect(toast).toHaveBeenCalledWith('That was the last bookmark: back to the first.', { topic: 'bookmark-step' });
   });
 
   it('steps into another chapter by asking the page to change it', async () => {
@@ -291,7 +291,7 @@ describe('next-and-previous-move-the-reading-position', () => {
     const toast = vi.spyOn(overlay, 'toast');
     await setup();
     press('BracketRight', ['Alt']);
-    expect(toast).toHaveBeenCalledWith('No bookmarks yet.');
+    expect(toast).toHaveBeenCalledWith('No bookmarks yet.', { topic: 'bookmark-step' });
   });
 });
 

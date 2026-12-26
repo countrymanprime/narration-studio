@@ -202,6 +202,8 @@ A stopping place you set in the [Booth](booth.md#pages-and-your-stopping-place) 
 
 ![Script - B pressed in the reader: the bookmark's ribbon in the margin and the Bookmark added message](../../images/ui/script-bookmark.webp)
 
+With nowhere to go, **Alt+[** and **Alt+]** say why: no bookmarks yet, that you are at your only bookmark or your stopping place (its ribbon pulses, and the message says when others are on lines that have changed), or that all your bookmarks are on lines that have changed.
+
 If your bookmarks cannot be read, **B**, **Alt+[** and **Alt+]** say why, with **Retry**, and the [jump menu](navigation.md#jump-to-or-run) shows "The bookmarks could not be read" with **Retry**, which reads them again with the menu still open. It is never reported as having no bookmarks.
 
 ## First-use tips
