@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { pastStartGuard } from './helpers/startGuard';
 import { settlePage } from './helpers/settle';
 import { goToPage } from './drivers/shared';
+import { settingsDrivers } from './drivers/settings';
 
 test.use({ viewport: { width: 1440, height: 900 } });
 test.setTimeout(60_000);
@@ -154,4 +155,20 @@ test('a form with typed text asks first, as Escape does, and the question stays 
   await mouseButton(page, 'back');
   await expect(question.getByRole('heading')).toHaveText(title!);
   expect(path(page)).toBe('/schedule');
+});
+
+// Their Escape drops typed text with no question, so Back leaves them be (`backStays`, until #4826).
+test('the mouse back button leaves Define how you mark up open, with what was typed', async ({ page }) => {
+  await page.goto('/');
+  await settlePage(page);
+  await settingsDrivers['marks-dialog']!(page);
+  const dialog = page.getByRole('dialog', { name: 'Define how you mark up' });
+  const name = dialog.getByLabel('Mark name').first();
+  await name.fill('Typed keep me');
+  await mouseButton(page, 'back');
+  await aLaterPress(page);
+  await altLeft(page);
+  await aLaterPress(page);
+  await expect(dialog).toBeVisible();
+  await expect(name).toHaveValue('Typed keep me');
 });

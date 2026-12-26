@@ -404,7 +404,7 @@ describe('useBoothLeaveGuard', () => {
       ['/script', 'Leave the Booth for Script?', 'Leave'],
       ['/booth?chapter=chapter-3', 'Open another chapter?', 'Open'],
       ['project-picker', 'Switch project?', 'Switch'],
-      [TO_CLOSE, `Close ${brand.name}?`, 'Close'],
+      [TO_CLOSE, `Close ${brand.name}?`, 'Close the app'],
       ['', 'Leave the Booth?', 'Leave'],
     ])('the take ends with the question for %s open: it says the take is saved, and its yes stops nothing (#4770)', async (next, title, confirmLabel) => {
       const flushRun = vi.fn(async () => {});

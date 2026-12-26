@@ -122,7 +122,7 @@ import { sayStillStopping } from './components/booth/leave/useBoothLeaveGuard';
 import { closeLayerForBack, closeSoftLayers } from './input/takeKeys';
 import { keyLayerOpen } from './input/targets';
 import type { CommandClaims } from './input/router';
-import { forgetSteps, STEP_GAP_MS, tooSoon } from './input/stepGap';
+import { forgetSteps, layerStepped, tooSoon } from './input/stepGap';
 import { appTakeClaimed, claimHostTake, dawIdle, leftTakeChapter, noteHostTake, useAppTakeClaimed } from './components/booth/record/useRecordControl';
 import { historyAllowsCut, historyHoldsMove, isOtherProject, pageBoundaryKey, type HistoryEntryState, HISTORY_RESTORED } from './pageBoundaryKey';
 import { trace, traceId } from './api/tracing';
@@ -189,15 +189,13 @@ const popGuard = {
   askLeave: null as ((direction: 1 | -1, settled?: boolean) => void) | null,
   /** Moves the app made while history was away (`swallow`), waiting for it to be back. */
   held: [] as (() => void)[],
-  /** When a Back or Forward press last closed a popup (`performance.now`). */
-  closedAt: -Infinity,
 };
 /** Back and Forward take their key ahead of a popup that would keep it (#4771), never one a text field types. */
 const claimOverLayer: CommandClaims = (event) => (keyLayerOpen() && !(event.types && !event.modified) ? 'take' : null);
 /** A Back or Forward press while something is over the page closes the top layer (`closeLayerForBack`); false when nothing is, so the move goes on. */
 const layerTakesStep = (): boolean => {
   if (!closeLayerForBack()) return false;
-  popGuard.closedAt = performance.now();
+  layerStepped();
   return true;
 };
 /**
@@ -357,7 +355,7 @@ if (typeof window !== 'undefined') {
     // With something over the page, a browser Back closes it as the app's own Back does, and the page stays; so does one right behind the press that closed it (#4771).
     // A fragment typed by hand is no Back: it is held only where it would leave the page itself.
     const leaves = state?.idx === undefined ? routePath() !== popGuard.routePath : routeKey() !== popGuard.route;
-    const layerHolds = !popGuard.isOwnPop() && leaves && (keyLayerOpen() || performance.now() - popGuard.closedAt < STEP_GAP_MS);
+    const layerHolds = !popGuard.isOwnPop() && leaves && (keyLayerOpen() || tooSoon());
     const settled = !layerHolds && popGuard.askLeave !== null && settleFocusedField();
     const settingsHolds = !layerHolds && !settled && popGuard.dirty() && routeKey() !== popGuard.route;
     // A field just taken off the focus may be about to report an edit: the exit is decided again once it has (the same Back, asked of the shell).
@@ -1396,7 +1394,6 @@ function AppRoutes() {
       popGuard.askLeave = null;
       popGuard.leaveHeld = () => false;
       popGuard.dirty = () => false;
-      popGuard.closedAt = -Infinity;
       forgetSteps();
     };
   }, [journal]);

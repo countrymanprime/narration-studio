@@ -36,7 +36,7 @@ import { loadSharedChapter } from './sharedChapter';
 // starts at "/".
 // These cases press Back and Forward one after another far faster than a narrator: each press stands for a later one. The half second between two is
 // App.backLayers.test.tsx's (#4771).
-vi.mock('./input/stepGap', () => ({ STEP_GAP_MS: 0, tooSoon: () => false, forgetSteps: () => {} }));
+vi.mock('./input/stepGap', () => ({ STEP_GAP_MS: 0, tooSoon: () => false, layerStepped: () => {}, forgetSteps: () => {} }));
 
 const resetDocument = () => {
   window.history.replaceState(null, '', '/');

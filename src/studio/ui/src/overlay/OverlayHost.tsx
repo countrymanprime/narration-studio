@@ -80,13 +80,14 @@ function Layer({ entry }: { entry: DialogEntry }) {
         {content}
       </SlideOver>
     );
-  const { title, headerless, size, dismissOnOutsidePress, returnFocus, beforeClose } = entry.spec;
+  const { title, headerless, size, dismissOnOutsidePress, returnFocus, beforeClose, backStays } = entry.spec;
   return (
     <Dialog
       title={title}
       headerless={headerless}
       size={size}
       dismissOnOutsidePress={dismissOnOutsidePress}
+      backStays={backStays}
       returnFocus={returnFocus}
       onClose={beforeClose ? () => void Promise.resolve(beforeClose()).then((closes) => closes && entry.close()) : entry.close}
       actions={null}

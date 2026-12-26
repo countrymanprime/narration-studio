@@ -195,7 +195,7 @@ export function takeOverSpec(asked: ConfirmSpec, kept: boolean, destination?: st
             ? `Leave the Booth for ${destination}?`
             : 'Leave the Booth?',
     body: kept ? 'The take is saved.' : 'The take has ended.',
-    confirmLabel: closing ? 'Close' : switching ? 'Switch' : opens ? 'Open' : 'Leave',
+    confirmLabel: closing ? 'Close the app' : switching ? 'Switch' : opens ? 'Open' : 'Leave',
     cancelLabel: 'Stay',
     safeDefault: true,
     focusQuestion: true,

@@ -158,12 +158,12 @@ export async function closeSoftLayers(): Promise<void> {
 
 /**
  * What Back and Forward do with a panel, dialog, menu or popover over the page (#4771): the top one closes as its own Escape would, and the page stays. A question
- * (an alert dialog) stays up, and so does a dialog that Escape does not close while it works. False when nothing is over the page, so the move goes on.
+ * (an alert dialog) stays up, so does a form that would drop typed text without asking (`backStays`), and so does a dialog that Escape does not close while it works. False when nothing is over the page, so the move goes on.
  */
 export function closeLayerForBack(): boolean {
   const top = topKeyLayer();
   if (!top) return false;
-  if (!top.closest('[role="alertdialog"]'))
+  if (!top.closest('[role="alertdialog"], [data-back-stays]'))
     closeTopLayer(
       () => {},
       () => topKeyLayer() === top,

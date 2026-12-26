@@ -137,8 +137,7 @@ describe('a take of this app during a reload or a close (#4769)', () => {
     const over = await screen.findByRole('alertdialog', { name: `Close ${brand.name}?` });
     expect(within(over).getByText('The take is saved.')).toBeTruthy();
     await waitFor(() => expect(over.hasAttribute('data-enter-held')).toBe(false));
-    // The header's X is named Close too: the answer is the one in the action row, the last.
-    fireEvent.click(within(over).getAllByRole('button', { name: 'Close' }).at(-1)!);
+    fireEvent.click(within(over).getByRole('button', { name: 'Close the app' }));
     await waitFor(() => expect(host.windowCloseAnswer).toHaveBeenCalledWith(true));
     expect(host.readAloudRecordStop).not.toHaveBeenCalled();
   });

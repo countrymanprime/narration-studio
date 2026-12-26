@@ -6,7 +6,7 @@ import { App } from './App';
 import { ApiProvider } from './api/ApiContext';
 import { createMockApi } from './api/mockApi';
 import { CommandRouter } from './input/router';
-import { forgetSteps, STEP_GAP_MS, tooSoon } from './input/stepGap';
+import { forgetSteps, layerStepped, STEP_GAP_MS, tooSoon } from './input/stepGap';
 import { overlay } from './overlay/overlayService';
 import { ThemeProvider } from './theme/ThemeContext';
 
@@ -87,9 +87,32 @@ describe('Back over a layer (#4771)', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/'));
   });
 
-  it('counts the half second from the last press that counted', () => {
+  it('with nothing over the page, two quick presses are two steps', async () => {
+    await onScript();
+    back();
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    forward();
+    await waitFor(() => expect(window.location.pathname).toBe('/script'));
+  });
+
+  it('leaves a form that would drop typed text open (`backStays`)', async () => {
+    await onScript();
+    act(() => {
+      overlay.open({ kind: 'dialog', title: 'A form', dismissOnOutsidePress: false, backStays: true, render: () => <p>Words</p> });
+    });
+    await screen.findByRole('dialog', { name: 'A form' });
+    mouseBack();
+    later();
+    back();
+    await act(async () => {});
+    expect(screen.getByRole('dialog', { name: 'A form' })).toBeTruthy();
+    expect(window.location.pathname).toBe('/script');
+  });
+
+  it('counts the half second from a press that found something over the page', () => {
     const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
     expect(tooSoon()).toBe(false);
+    layerStepped();
     now.mockReturnValue(1000 + STEP_GAP_MS - 1);
     expect(tooSoon()).toBe(true);
     now.mockReturnValue(1000 + STEP_GAP_MS);

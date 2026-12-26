@@ -21,7 +21,7 @@ const standingQuestion = (): HTMLElement => document.body.appendChild(Object.ass
 
 // These cases press Back and Forward one after another far faster than a narrator: each press stands for a later one. The half second between two is
 // App.backLayers.test.tsx's (#4771).
-vi.mock('./input/stepGap', () => ({ STEP_GAP_MS: 0, tooSoon: () => false, forgetSteps: () => {} }));
+vi.mock('./input/stepGap', () => ({ STEP_GAP_MS: 0, tooSoon: () => false, layerStepped: () => {}, forgetSteps: () => {} }));
 
 const OTHER = 'C:/Projects/Voltage-and-the-Undercroft';
 
