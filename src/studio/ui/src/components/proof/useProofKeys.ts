@@ -34,7 +34,7 @@ function onScreen(el: Element | null): boolean {
   return el.contains(document.elementFromPoint(box.left + box.width / 2, (top + bottom) / 2));
 }
 
-export const BROUGHT_INTO_VIEW = 'Note brought into view. Press the key again to mark it.';
+const BROUGHT_INTO_VIEW = 'Note brought into view. Press the key again to mark it.';
 
 /** The notes panel steps its own rows while focus is in it; the page's keys step only from elsewhere, so a key never moves twice. */
 const inNotes = (target: EventTarget | null) => target instanceof Element && target.closest('section[aria-label="Notes"]') !== null;
