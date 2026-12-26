@@ -94,7 +94,7 @@ describe('a check outlives its dialog (#4090)', () => {
     expect(chip()!.textContent).toBe('Checking · 20%');
     expect(screen.getAllByRole('status').map((one) => one.textContent)).toContain('The recording check goes on. Its progress stays on screen.');
     const shown = await details();
-    expect(shown.textContent).toContain('Checking Chapter a · 20%');
+    expect(shown.textContent).toContain('Checking a chapter · 20%');
     expect(shown.textContent).toContain('0 of 2 checked');
     expect(within(shown).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('20');
     expect(within(shown).queryByRole('button', { name: 'Hide' })).toBeNull();
