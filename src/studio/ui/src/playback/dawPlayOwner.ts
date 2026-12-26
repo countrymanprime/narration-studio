@@ -9,7 +9,7 @@
  */
 
 /** How long after a stop is answered a reading already on its way may still say the DAW plays. */
-export const STOP_TAIL_MS = 600;
+const STOP_TAIL_MS = 600;
 
 /** One owner of one kind of DAW play. The transport (the script, Hear it, Pickups) has `dawPlayOwner`; the DAW's file preview (a take's audition) is a second play in the DAW, so it has its own. */
 export function createPlayOwner() {
