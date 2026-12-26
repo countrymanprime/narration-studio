@@ -153,6 +153,11 @@ export function Popover({
             className={`max-h-[var(--available-height)] w-max ${compact ? COMPACT_WIDTH : WIDTH} overflow-y-auto rounded-[var(--radius-card)] border border-[var(--line-strong)] bg-[var(--surface)] p-4 shadow-[var(--shadow-lg)] outline-none ${POPUP_MOTION_CLASSES}`}
           >
             {children}
+            {/* Base UI traps Tab only in a popup that holds a close part (#3853). Out of the Tab order: Escape and a press outside close it, and this
+                is for a screen reader, which cannot press either. */}
+            <BasePopover.Close className="sr-only" tabIndex={-1}>
+              Close
+            </BasePopover.Close>
           </BasePopover.Popup>
         </BasePopover.Positioner>
       </BasePopover.Portal>

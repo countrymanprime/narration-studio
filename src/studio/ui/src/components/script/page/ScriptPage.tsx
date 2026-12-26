@@ -358,16 +358,19 @@ function ScriptWorkspace({
   );
   /** The line the reader's header names. */
   const lineInView = useRef<{ chapterId: string; paragraphId: string } | null>(null);
+  /** Puts the keyboard on a line of the text, or on the reader where there is none, without scrolling. */
+  const focusLine = useCallback((line: { paragraphId: string } | null) => {
+    const row = line && lineOfWords(line)?.row;
+    (row || document.getElementById('reader')?.querySelector<HTMLElement>('[role="region"]'))?.focus({ preventScroll: true });
+  }, []);
   // Arriving with the keyboard on the page as a whole, as back from the Booth, puts it on the line in view once the reader has drawn its restored place
   // (#4625), or on the reader where no line is in view (a credits card). Once, soon after arriving: never at a later scroll.
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      if (document.activeElement?.tagName !== 'MAIN') return;
-      const line = lineInView.current && lineOfWords(lineInView.current)?.row;
-      (line || document.getElementById('reader')?.querySelector<HTMLElement>('[role="region"]'))?.focus({ preventScroll: true });
+      if (document.activeElement?.tagName === 'MAIN') focusLine(lineInView.current);
     }, ARRIVAL_FOCUS_MS);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [focusLine]);
   const onLineInView = useCallback((line: { chapterId: string; paragraphId: string }) => {
     lineInView.current = line;
   }, []);
@@ -415,7 +418,20 @@ function ScriptWorkspace({
     stepFrom,
     onNone: () => overlay.toast('No bookmarks yet.'),
   });
-  useBookmarkContextMenu(bookmarks.remove);
+  // Deleted from its editor or its menu, a bookmark takes its mark with it, and the keyboard with that: it goes to the line (#4640).
+  const { remove } = bookmarks;
+  const removeBookmark = useCallback(
+    async (id: string) => {
+      const line = list.find((bookmark) => bookmark.id === id);
+      await remove(id);
+      window.setTimeout(() => {
+        const at = document.activeElement;
+        if (!at || at === document.body || at.tagName === 'MAIN' || !at.isConnected) focusLine(line ?? null);
+      }, ARRIVAL_FOCUS_MS);
+    },
+    [list, remove, focusLine],
+  );
+  useBookmarkContextMenu(removeBookmark);
   // A bookmark made with B or the menu opens its editor, once its ribbon is drawn.
   useEffect(() => {
     if (!editAfterAdd) return;
@@ -446,9 +462,9 @@ function ScriptWorkspace({
       sample,
       zoom: 1,
       onUpdate: bookmarks.update,
-      onRemove: bookmarks.remove,
+      onRemove: removeBookmark,
     }),
-    [byParagraph, lineText, place.flash, sample, bookmarks.update, bookmarks.remove],
+    [byParagraph, lineText, place.flash, sample, bookmarks.update, removeBookmark],
   );
 
   /* ---------- The chapter list's credits rows ---------- */
@@ -774,7 +790,7 @@ function ScriptWorkspace({
           >
             {/* The mock draws no page title: the reader is the page, so the title is for screen readers only, as the Booth's. */}
             {/* First in the page's order, so a keyboard narrator reaches Got it before the whole book; it is drawn over the reader's top edge. */}
-            <FirstUseTip id="script.select-text" used={selection !== null} />
+            <FirstUseTip id="script.select-text" used={selection !== null} onGotIt={() => focusLine(lineInView.current)} />
             <ScriptTitle />
             <div className="min-h-0 flex-1">
               <Reader
