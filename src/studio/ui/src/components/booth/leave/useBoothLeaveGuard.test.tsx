@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import { brand } from '../../../brand.gen';
 import { renderHook, act, render, screen, waitFor } from '@testing-library/react';
 import { OverlayHost } from '../../../overlay/OverlayHost';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createLeaveGuard } from '../../../studio/journal/leaveGuard';
 import { createOverlayService } from '../../../overlay/overlayService';
 import type { DawResult } from '../../../api/contracts/daw';
+import { TO_CLOSE } from '../../../studio/journal/leaveGuard';
 import { IGNORE_ENTER_MS } from './stopRecordingSpec';
 import { LEAVE_STOP_WAIT_MS, LEAVE_WAIT_MS, useBoothLeaveGuard, type BoothLeaveSession } from './useBoothLeaveGuard';
 
@@ -1187,5 +1189,47 @@ describe('a take the DAW started (#3666)', () => {
     await act(() => done);
     expect(overlay.getSnapshot().dialogs).toHaveLength(0);
     expect(go).not.toHaveBeenCalled();
+  });
+});
+
+// #4769: closing the window is the leave question with "close" as one more destination.
+describe('closing the window from the Booth', () => {
+  it.each([
+    [{}, 'Stop recording?', `REAPER is recording. Closing ${brand.name} stops it and saves the take.`, 'Keep recording'],
+    [{ startPending: true }, 'Close while a take is starting?', `REAPER is starting a take. Closing ${brand.name} stops it once it has started.`, 'Stay'],
+    [
+      { recording: false, endUnconfirmed: () => true },
+      `Close ${brand.name}?`,
+      `REAPER may still be recording. Closing ${brand.name} tries to stop the take.`,
+      'Stay',
+    ],
+  ] as const)('asks in the words of the state %#', (over, title, body, cancelLabel) => {
+    const { store } = setup(over);
+    expect(store.checkLeave(TO_CLOSE)).toMatchObject({ ask: { title, body, cancelLabel, confirmLabel: 'Stop and close' } });
+  });
+
+  it('asks nothing for a take started in REAPER, or with no take', () => {
+    expect(setup({ startedByApp: false }).store.checkLeave(TO_CLOSE)).toBe('allow');
+    expect(setup({ recording: false }).store.checkLeave(TO_CLOSE)).toBe('allow');
+  });
+
+  it('a stop that does not answer says so, with Close anyway', async () => {
+    const t = setup({}, async () => ({ ok: false, changed: false, message: 'No answer.', undoSteps: 0, refused: 'No answer.' }));
+    const verdict = t.store.checkLeave(TO_CLOSE);
+    if (verdict === 'allow') throw new Error('not asked');
+    let closing: Promise<boolean> | undefined;
+    act(() => void (closing = verdict.decide!()));
+    act(() => t.dialog()!.answer(true));
+    await flush();
+    await flush();
+    expect(t.dialog()?.spec).toMatchObject({
+      title: 'Could not stop the take',
+      body: 'No answer. You can close anyway, but it may keep recording.',
+      confirmLabel: 'Close anyway',
+    });
+    act(() => t.dialog()!.answer(true));
+    await expect(closing).resolves.toBe(true);
+    // A window kept open after all (unsaved text) is a Booth that was not left.
+    expect(t.hook.result.current.leaving()).toBe(false);
   });
 });

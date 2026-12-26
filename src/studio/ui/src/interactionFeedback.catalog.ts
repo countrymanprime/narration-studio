@@ -67,6 +67,10 @@ for (const rows of AREAS) {
  * The list may only shrink: a new one needs a reason a reviewer accepts, and a narrator's action never belongs here.
  */
 export const SILENT_CATCHES: Record<string, string> = {
+  'src/components/booth/leave/askTakeBeforeClose.ts#1':
+    'Closing the window: a DAW read that fails says nothing about the take, so it is asked about as one that may still be recording.',
+  'src/components/booth/leave/askTakeBeforeClose.ts#2':
+    'Closing the window: a stop that fails is the same as one never answered, and the next question says so with Close anyway.',
   'src/components/script/bookmarks/model/useBookmarks.ts#1':
     "The bookmarks read on mount: a failure is recorded in the store's `errors`; the B, [ and ] keys and the jump menu say it, with Retry, while no list is held.",
   'src/components/script/bookmarks/model/useBookmarks.ts#2':

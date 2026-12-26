@@ -20,6 +20,7 @@ const STARTS: Record<string, string> = {
   'components/booth/record/useRecordControl.ts': "the Record control's toggle: STOP_GUARD_MS ignores a press right after a stop",
   'ports/daw.ts': 'the port that forwards the call; it holds no press',
   'api/boothVoiceMock.ts': 'the mock host: it stands in for the host and holds no press',
+  'api/mockApi.ts': 'the mock host: it notes the chapter it is recording, as the host does, and holds no press',
   'api/builtinBoothMock.ts': 'the mock host: it stands in for the host and holds no press',
 };
 

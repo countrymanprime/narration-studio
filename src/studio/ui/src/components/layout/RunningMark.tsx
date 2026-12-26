@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { DawKind } from '../../api/contracts/daw';
+import type { DawClient } from '../../ports/daw';
+import { LEAVE_WAIT_MS } from '../booth/leave/useBoothLeaveGuard';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { logUi } from '../../api/uiLog';
 import { useIsRecording } from '../../daw/useIsRecording';
@@ -44,6 +46,17 @@ const subscribeStop = (listener: () => void): (() => void) => {
   return () => void stopListeners.delete(listener);
 };
 const readStop = (): Stop => stopState;
+// How the header saves a take it stopped; a window close stops one through it too, so it is saved with its Undo.
+let saveStopped: ((stopped: LeftTakeStopped, chapterId: string | undefined) => Promise<unknown>) | undefined;
+/** Stops the take for a window close as the header's Stop does; answers the DAW's word, undefined when it gave none in time. */
+export async function stopLeftTakeAndSave(daw: DawClient): Promise<Awaited<ReturnType<DawClient['recordStop']>> | undefined> {
+  const chapterId = leftTakeChapter();
+  let answer: Awaited<ReturnType<DawClient['recordStop']>> | undefined;
+  const heard = { ...daw, recordStop: () => daw.recordStop().then((result) => (answer = result)) };
+  const stopped = await stopLeftTake(heard, (late) => void saveStopped?.(late, chapterId));
+  if (stopped && stopped !== NOT_OURS && saveStopped) await within(saveStopped(stopped, chapterId), LEAVE_WAIT_MS);
+  return answer;
+}
 // The project now open, outside the component too: a stop may answer after the header that sent it has gone to the picker and come back in another one.
 let openFolder = '';
 /** For tests that share the module. */
@@ -133,6 +146,9 @@ export function RunningMark({
     if (entry === undefined) overlay.toast(TAKE_SAVED);
     else overlay.toastUndo(TAKE_SAVED, () => journal.undo(entry), { entry, survivesMoves: 1, undone: takeUndone(chapterTitle(chapterId)), showUndone: true });
   };
+  useEffect(() => {
+    saveStopped = saved;
+  });
   const stopRecording = async (chapterId: string | undefined): Promise<void> => {
     endedMeanwhile.current = null;
     const stopped = await stopLeftTake(port, (late) => void saved(late, chapterId));

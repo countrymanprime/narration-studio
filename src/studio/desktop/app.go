@@ -1790,7 +1790,7 @@ func (h *Host) Bootstrap() map[string]any {
 		dawFileLinked, dawReachable, dawProjectMatches = linked, reachable, matches
 	}
 	h.traceDawLink(config.projectFolder, concreteReachability(svc.reachability), dawFileLinked, dawReachable, dawProjectMatches)
-	return map[string]any{
+	answer := map[string]any{
 		"apiVersion": hostAPIVersion, "diagnosticId": h.diagnostic, "version": h.version,
 		"projectFolder": config.projectFolder, "projectName": config.projectName, "daw": config.daw,
 		// dawFileLinked/dawReachable/dawProjectMatches are three separate facts,
@@ -1804,6 +1804,13 @@ func (h *Host) Bootstrap() map[string]any {
 		},
 		"transcript": transcriptState,
 	}
+	// The chapter of the DAW take this app started and has not stopped, so a page that was reloaded knows the take is its own (#4769).
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	if h.readAloudRecordingChapter != "" {
+		answer["takeChapterId"] = h.readAloudRecordingChapter
+	}
+	return answer
 }
 
 func narratableManuscriptStats(data map[string]any) (int, int) {
