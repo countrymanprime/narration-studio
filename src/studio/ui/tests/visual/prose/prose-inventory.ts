@@ -419,8 +419,6 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     text: 'This is a development build, not a release, so it has no version to compare with a newer one.',
     class: 'state',
   },
-  { file: 'components/settings/BackupsSection.tsx', text: 'The backups settings could not be read: ….', class: 'error' },
-  { file: 'components/settings/BackupsSection.tsx', text: 'The change was not saved: ….', class: 'error' },
   { file: 'components/settings/CreditsPanel.tsx', text: 'Detected from …: “…”….', class: 'state' },
   {
     file: 'components/settings/DeliveryProfileEditor.tsx',
@@ -482,8 +480,8 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   {
     file: 'components/settings/controls/MicBody.tsx',
-    text: 'Type the device name the Booth should use, or leave it empty to listen automatically.',
-    class: 'error',
+    text: 'No microphone is listed. Type the device name the Booth should use, or leave it empty to listen automatically.',
+    class: 'empty',
   },
   {
     file: 'components/settings/controls/MwKeyBody.tsx',
@@ -495,13 +493,6 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     text: 'The app needs a transcription model to check recordings and a voice to preview names. The recommended pair is about 600 MB.',
     class: 'overlay',
   },
-  { file: 'components/settings/page/ScopedFieldsPanel.tsx', text: 'Settings could not be loaded: ….', class: 'error' },
-  {
-    file: 'components/settings/page/SettingsPage.tsx',
-    text: 'The last change was not kept and the previous value is still in use. The setting says why.',
-    class: 'error',
-  },
-  { file: 'components/settings/page/SettingsPage.tsx', text: '. Nothing can be changed until the file can be read.', class: 'state' },
   {
     file: 'components/stages/StageEvidence.tsx',
     text: 'You confirmed the move from … to … on …. A check since then is not met (below). Nothing has changed: the chapter stays in … unless you revert it.',
