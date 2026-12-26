@@ -16,13 +16,15 @@ function Harness({
   window,
   onSort = () => {},
   findings = notesFixture(),
+  initial = null,
 }: {
   all?: boolean;
   window?: NoteWindow;
   onSort?: (s: NoteSort) => void;
   findings?: ReturnType<typeof notesFixture>;
+  initial?: string | null;
 }) {
-  const [sel, setSel] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(initial);
   const [sort, setSort] = useState<NoteSort>('time');
   return (
     <TooltipProvider>
@@ -145,6 +147,21 @@ describe('in-view-chip-only-when-the-window-is-narrower', () => {
     expect(dataRows()).toHaveLength(3);
     await userEvent.click(screen.getByRole('button', { name: 'In view' }));
     expect(dataRows()).toHaveLength(all);
+  });
+});
+
+// #4683: a zoom can take the waveform past the selected note; its row stays, so a decision key marks the note the Note panel shows.
+describe('in-view-keeps-the-selected-note', () => {
+  it('lists the selected note though the window has passed it', () => {
+    const window = { start: 10, len: 100, total: 760 };
+    const all = notesFixture();
+    const view = render(<Harness all={false} window={window} />);
+    const listed = dataRows().length;
+    view.unmount();
+    const outside = all.find((finding) => (finding.time_range?.start ?? 0) > window.start + window.len)!;
+    render(<Harness all={false} window={window} initial={outside.id} />);
+    expect(dataRows()).toHaveLength(listed + 1);
+    expect(dataRows().filter((row) => row.getAttribute('aria-selected') === 'true')).toHaveLength(1);
   });
 });
 

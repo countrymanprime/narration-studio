@@ -5,7 +5,6 @@ import { settlePage } from './helpers/settle';
 
 const selected = (page: Page) => page.locator('tr[aria-selected="true"]');
 const zoom = (page: Page, name: 'Zoom in' | 'Zoom out') => page.getByRole('button', { name, exact: true });
-/** The pin of the selected note is drawn inside the window, alone or in a cluster. */
 /** A note with no time (—) has no pin to show. */
 const pinShown = async (page: Page, row: string) => {
   if (!row.startsWith('—')) await expect(page.locator('[data-pin][aria-pressed="true"]')).toBeVisible();
@@ -41,6 +40,59 @@ for (const size of [
         await pinShown(page, row);
         await zoomToTheEnd(page, 'Zoom in', press, row);
         await zoomToTheEnd(page, 'Zoom out', press, row);
+      }
+    });
+  }
+}
+
+const panel = (page: Page) => page.locator('aside[aria-label="Note"]');
+const edge = (page: Page, name: 'Window start' | 'Window end') => page.getByRole('slider', { name });
+
+for (const [side, key, back] of [
+  ['Window start', 'ArrowRight', 'ArrowLeft'],
+  ['Window end', 'ArrowLeft', 'ArrowRight'],
+] as const) {
+  for (const by of ['key', 'mouse'] as const) {
+    test(`${side} narrowed past the selected note by ${by} leaves it selected, and a decision marks it`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto('/');
+      await settlePage(page);
+      await goToPage(page, 'Proof');
+      await expect(selected(page)).toBeAttached();
+      const rows = page.locator('tbody tr[aria-selected]');
+      // The note at 12.4 s from the start's side, the one at 31.9 s from the end's.
+      const time = side === 'Window start' ? '00:00:12.400' : '00:00:31.900';
+      await rows.filter({ hasText: time }).click();
+      const shown = await panel(page).innerText();
+      const before = await edge(page, side).getAttribute('aria-valuenow');
+      const steps = side === 'Window start' ? 3 : 6;
+      if (by === 'key') {
+        await edge(page, side).focus();
+        for (let step = 0; step < steps; step += 1) await page.keyboard.press(key);
+      } else {
+        const handle = (await edge(page, side).boundingBox())!;
+        const track = (await page.locator('[data-overview]').boundingBox())!;
+        const to = Number(before) + (side === 'Window start' ? 20 : -35);
+        const most = Number(await edge(page, 'Window end').getAttribute('aria-valuemax'));
+        await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(track.x + (to / most) * track.width, handle.y + handle.height / 2, { steps: 4 });
+        await page.mouse.up();
+      }
+      await expect(page.locator('[data-pin][aria-pressed="true"]')).toHaveCount(0);
+      expect(await edge(page, side).getAttribute('aria-valuenow')).not.toBe(before);
+      expect(await panel(page).innerText()).toBe(shown);
+      await page.locator('body').evaluate(() => (document.activeElement as HTMLElement).blur());
+      await page.keyboard.press('p');
+      await page.waitForTimeout(300);
+      // It marks the note the panel showed: the whole list is brought back to read its row.
+      await page.getByRole('button', { name: 'In view' }).click();
+      await expect(rows.filter({ hasText: time })).toContainText(/pickup/i);
+      await page.getByRole('button', { name: 'In view' }).click();
+      if (by === 'key') {
+        await edge(page, side).focus();
+        for (let step = 0; step < steps; step += 1) await page.keyboard.press(back);
+        await expect(page.locator('[data-pin]')).not.toHaveCount(0);
       }
     });
   }

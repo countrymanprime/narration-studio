@@ -61,7 +61,8 @@ export type WaveformWindowProps = {
 /**
  * The windowed waveform: an overview of the whole chapter with a draggable window (its edges are handles that resize it), and below it the
  * zoomed waveform with the note pins, bands and playhead. Pins, bands and the window are props, so nothing here knows about findings or takes.
- * The window follows the selected pin; moving it off the selection selects the earliest pin in view. A zoom never changes the selection (#4683).
+ * The window follows the selected pin; moving the whole window off the selection selects the earliest pin in view. A zoom, by the buttons or by an edge,
+ * never changes the selection (#4683).
  */
 export function WaveformWindow({
   total,
@@ -131,10 +132,12 @@ export function WaveformWindow({
   };
   const onUp = (): void => {
     if (!dragging.current && !edge.current) return;
+    // Only a move of the whole window chooses again; an edge is a closer or wider look.
+    const moved = dragging.current;
     dragging.current = false;
     edge.current = null;
     setGrabbing(false);
-    settle(latest);
+    if (moved) settle(latest);
   };
 
   const arrow = (event: KeyboardEvent): -1 | 1 | 0 => {
@@ -150,7 +153,7 @@ export function WaveformWindow({
   };
   const onEdgeKey = (which: 'start' | 'end') => (event: KeyboardEvent) => {
     const dir = arrow(event);
-    if (dir) change(resizeWindow(win, which, (which === 'start' ? win.start : win.start + win.len) + dir * edgeStep(event.shiftKey), total), true);
+    if (dir) change(resizeWindow(win, which, (which === 'start' ? win.start : win.start + win.len) + dir * edgeStep(event.shiftKey), total), false);
   };
 
   const min = Math.min(MIN_WINDOW, total);
@@ -202,9 +205,8 @@ export function WaveformWindow({
   const zoom = (dir: 1 | -1): void => {
     const next = zoomWindow(win, dir, total);
     if (!next) return;
-    const sec = selected?.sec;
-    const holds = (w: TimeWindow): boolean => sec !== undefined && sec >= w.start && sec <= w.start + w.len;
-    change(holds(win) && !holds(next) ? centreWindow(next, sec as number, total) : next, false);
+    const inView = selected && selected.sec >= win.start && selected.sec <= win.start + win.len;
+    change(inView ? followSecond(next, selected.sec, total) : next, false);
   };
   const clusters = clusterPins(pins, win.start, win.len, width, selectedId);
   const x = (sec: number): number => ((sec - win.start) / win.len) * 100;
