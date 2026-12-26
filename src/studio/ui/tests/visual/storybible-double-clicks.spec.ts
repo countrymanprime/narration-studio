@@ -18,7 +18,7 @@ test('Story Bible / a double click on Reject rejects one suggestion', async ({ p
   const before = await reject.count();
   expect(before).toBeGreaterThan(1);
   await reject.first().dblclick();
-  await expect(page.getByText('Rejected “Rabbit”.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Rejected “Rabbit” on White Rabbit.', { exact: true })).toBeVisible();
   await expect(reject).toHaveCount(before - 1);
   // Focus goes on to the next suggestion's Reject.
   await expect(reject.first()).toBeFocused();

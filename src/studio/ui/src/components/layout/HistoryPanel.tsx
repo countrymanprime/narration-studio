@@ -89,7 +89,7 @@ function HistoryPanel({ journal, dawName, pressFocused }: { journal: HistoryJour
             return (
               <li key={row.id}>
                 {/* The label has the panel's width, and the Undo sits on its own line, so its busy state moves nothing. */}
-                <p>{row.label}</p>
+                <p className="break-words">{row.detail ?? row.label}</p>
                 <div className="mt-1 flex items-center gap-2">
                   <time dateTime={new Date(row.at).toISOString()} className="text-[length:var(--font-size-sm)] text-[var(--text-muted)]">
                     {new Date(row.at).toLocaleTimeString()}
