@@ -9,6 +9,8 @@ export type QueueRow = { id: string; loose: boolean };
 const DECIDES = '[data-sug-accept], [data-sug-reject], [data-sug-save], [data-sug-reviewed]';
 const keyOf = (row: QueueRow) => `${row.loose ? 'loose' : 'entry'}:${row.id}`;
 const takesText = (element: Element) => element.matches('input, textarea, select, [contenteditable="true"]');
+const TYPED_IN = 'textarea, input:not([type]), input[type="text"], input[type="search"], [contenteditable="true"]';
+const holds = (box: HTMLElement) => ((box as HTMLInputElement).value ?? box.textContent ?? '').trim() !== '';
 
 export function useQueueFocus({
   queue,
@@ -36,11 +38,18 @@ export function useQueueFocus({
     pending.current = null;
   }, []);
   useEffect(() => drop, [drop]);
-  const box = useRef<HTMLElement | null>(null);
-  /** On the detail's input: the box the narrator is typing in, to give the keyboard back to. */
+  const boxes = useRef<HTMLElement[]>([]);
+  /** On the detail's input: the boxes the narrator typed in, latest last, to give the keyboard back to. */
   const typed = (event: FormEvent) => {
-    if (takesText(event.target as Element)) box.current = event.target as HTMLElement;
+    const box = event.target as HTMLElement;
+    if (box.matches(TYPED_IN)) boxes.current = [...boxes.current.filter((other) => other !== box && other.isConnected), box];
   };
+  /** The latest box typed in that is still there with text in it, else the entry's first one: held text can also come from a picker. */
+  const textBox = () =>
+    [...boxes.current].reverse().find((box) => box.isConnected && holds(box)) ??
+    detail.current?.querySelector<HTMLElement>('textarea:enabled') ??
+    detail.current?.querySelector<HTMLElement>(TYPED_IN) ??
+    null;
 
   /** On the detail's clicks, before the button: a decision is being made on the open row. */
   const pressed = (event: MouseEvent) => {
@@ -66,7 +75,7 @@ export function useQueueFocus({
     const also = (at: Element) => !takesText(at) && Boolean(detail.current?.contains(at));
     if (held()) {
       // The decision counts and the entry stays open: no question the narrator did not ask for, and the keyboard goes to the text.
-      const given = waiting.ask.give(() => (box.current?.isConnected ? box.current : null), { scroll: true, also });
+      const given = waiting.ask.give(textBox, { scroll: true, also });
       if (given) handFocusAfterPress(given);
     } else if (next) {
       if (waiting.ask.stands({ also })) open(next);

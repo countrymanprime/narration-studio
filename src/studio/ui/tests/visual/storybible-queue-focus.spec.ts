@@ -130,3 +130,24 @@ for (const how of ['accept', 'reject'] as const) {
     await expect(page.locator('tr[data-entry-id="white-rabbit"]')).toHaveCount(0);
   });
 }
+
+// The box typed in last may be gone or empty by then: the keyboard still goes to the text that is held (#4751).
+test('a name added after the edit leaves the keyboard in the description', async ({ page }) => {
+  await openQueue(page);
+  await page.locator('tr[data-entry-id="white-rabbit"]').click();
+  await page.getByRole('button', { name: 'Edit this entry' }).click();
+  const box = page.getByRole('textbox', { name: 'Description' });
+  await box.fill('Held text');
+  const name = page.getByRole('textbox', { name: /Add a name/ });
+  await name.fill('Bunny');
+  await name.press('Enter');
+  await expect(name).toHaveValue('');
+  const suggestions = page.locator('[data-sug]');
+  for (let left = await suggestions.count(); left > 0; left -= 1) {
+    await page.locator('[data-sug-reject]').first().click();
+    await expect(suggestions).toHaveCount(left - 1);
+    await page.waitForTimeout(600);
+  }
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue('Held text');
+});

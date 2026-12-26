@@ -63,6 +63,15 @@ describe('useQueueFocus', () => {
     expect(document.activeElement).toBe(box);
   });
 
+  it('passes over a box emptied since, and falls back to the text box when nothing was typed (#4751)', () => {
+    const open = vi.fn();
+    const view = render(<Probe queue={[A, B]} version={0} open={open} held />);
+    fireEvent.mouseDown(view.getByRole('button'));
+    fireEvent.click(view.getByRole('button'));
+    view.rerender(<Probe queue={[B]} version={1} open={open} held />);
+    expect(document.activeElement).toBe(view.getByRole('textbox', { name: 'Description' }));
+  });
+
   it('forgets the press once an answer leaves the row in the queue', () => {
     const open = vi.fn();
     const view = render(<Probe queue={[A, B]} version={0} open={open} />);
