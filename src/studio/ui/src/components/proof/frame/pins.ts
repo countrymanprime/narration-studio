@@ -33,9 +33,22 @@ export function clusterPins(pins: readonly Pin[], start: number, len: number, wi
   return clusters;
 }
 
-/** What a group of pins says of itself, on hover, on focus and to a screen reader: how many notes, at what times, and which is selected. */
-export const clusterName = (cluster: Cluster, selectedId: string | null): string =>
-  `${plural(cluster.pins.length, 'note')}: ${cluster.pins.map((pin) => (pin.id === selectedId ? `${pin.time} (selected)` : pin.time)).join(', ')}`;
+/** How many of a group's notes its name gives the time of: a chapter zoomed right out can group hundreds, and the hint must stay on screen. */
+const TIMES_NAMED = 5;
+
+/**
+ * What a group of pins says of itself, on hover, on focus and to a screen reader: how many notes, at what times, and which is selected. A large group
+ * names its first few and how many more there are, the selected one always among those named.
+ */
+export function clusterName(cluster: Cluster, selectedId: string | null): string {
+  const { pins } = cluster;
+  let named = pins.slice(0, TIMES_NAMED);
+  const selected = pins.find((pin) => pin.id === selectedId);
+  if (selected && !named.includes(selected)) named = [...named.slice(0, -1), selected];
+  const times = named.map((pin) => (pin === selected ? `${pin.time} (selected)` : pin.time)).join(', ');
+  const rest = pins.length - named.length;
+  return `${plural(pins.length, 'note')}: ${times}${rest > 0 ? `, and ${rest} more` : ''}`;
+}
 
 /** The note a press on a group selects: the one after the selected note in it, so each press reaches the next, else the first. */
 export const nextInCluster = (cluster: Cluster, selectedId: string | null): string =>

@@ -22,6 +22,15 @@ describe('clusterPins', () => {
     expect(clusterName(group!, 'b')).toBe('2 notes: 10, 11 (selected)');
     expect([null, 'a', 'b', 'c'].map((selected) => nextInCluster(group!, selected))).toEqual(['a', 'b', 'a', 'a']);
   });
+  // A chapter zoomed right out chains every note into one group: its name stays short, and the selected note is always in it.
+  it('names only the first few of a large group, and the selected one', () => {
+    const many = Array.from({ length: 200 }, (_, at) => pin(`n${at}`, at));
+    const [group] = clusterPins(many, 0, 2000, 1000);
+    expect(group!.pins).toHaveLength(200);
+    expect(clusterName(group!, null)).toBe('200 notes: 0, 1, 2, 3, 4, and 195 more');
+    expect(clusterName(group!, 'n2')).toBe('200 notes: 0, 1, 2 (selected), 3, 4, and 195 more');
+    expect(clusterName(group!, 'n150')).toBe('200 notes: 0, 1, 2, 3, 150 (selected), and 195 more');
+  });
   it('drops pins outside the window and finds the earliest in view', () => {
     expect(clusterPins(pins, 40, 30, 1000)).toHaveLength(1);
     expect(earliestInView(pins, 0, 100)?.id).toBe('a');
