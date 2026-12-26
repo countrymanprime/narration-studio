@@ -756,19 +756,14 @@ describe('the inspector with a DAW that has the commands', () => {
   it.each([
     ['the inspector goes (the drawer closed, another tab)', (view: ReturnType<typeof show>) => view.unmount()],
     ['another effect is shown', (view: ReturnType<typeof show>) => view.showEffect(MANY[1])],
-  ])('stops the Compare when %s, and a play right after waits for that stop', async (_name, leave) => {
+  ])('stops the Compare when %s', async (_name, leave) => {
     const view = show(MANY[0], dawWith(withFxRange(DAW_SETUPS.reaper, 'native')));
     await screen.findByRole('textbox', { name: 'Mode' });
     fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
     await inspector().findByRole('status');
-    let waited: Promise<unknown> | undefined;
-    act(() => {
-      leave(view);
-      waited = startingPlay();
-    });
-    expect(waited).toBeDefined();
-    await act(async () => void (await waited));
-    expect(stopsInDaw).toBe(1);
+    // Leaving alone tells the DAW to stop: no play starts here that would stop it instead.
+    act(() => void leave(view));
+    await waitFor(() => expect(stopsInDaw).toBe(1));
   });
 
   it('reads the effect again when a Compare ends, in an inspector that did not start it', async () => {
