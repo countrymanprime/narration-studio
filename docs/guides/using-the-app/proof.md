@@ -89,7 +89,8 @@ A chapter shows its **Recording check** card and its recording:
   no text, or the DAW is not reachable. A chapter with no measured recording shows no check result, only why (no track
   linked, more than one, the linked track not in the saved project, or no saved project; a Voice folders project says folder
   for track), with **Link track** (**Link folder**) where a link fixes it: it opens the same
-  [question](editing.md) Editing and the Booth use, to link a track or have the DAW add one, without leaving Proof. **Show the findings** lists what the check found, each with the suggested
+  [question](editing.md) Editing and the Booth use, to link a track or have the DAW add one, without leaving Proof. A track REAPER has that
+  the saved project does not yet (one just created) is not missing: the card says to save the project in REAPER, and offers no link. **Show the findings** lists what the check found, each with the suggested
   decision: **Accept** turns one into a note with that decision, and **Ignore** keeps it out of your notes and is
   remembered. Words that say the script beside them again (a retake or a restart) are listed as **Said twice**, with the
   words said again and **Fix in edit**, not as extra words: they are a second take. **Open in Editing** opens the line on

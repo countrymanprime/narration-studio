@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { askFocus } from '../../hooks/focusIsLost';
 import { useDawCapabilities } from '../../hooks/useDawCapabilities';
 import { destinationFor } from '../engine/destination';
 import { useVoiceLayout } from '../engine/voiceLayout';
@@ -8,11 +9,43 @@ import { ChapterLinkDialog } from './ChapterLinkDialog';
 /** Why the chapter cannot be measured, as its link goes: none, several tracks, or a track the project no longer has. */
 export type LinkProblemState = 'unlinked' | 'several' | 'missing';
 
+/** Where the keyboard goes when the button it was on has gone: the page. */
+const thePage = () => document.querySelector<HTMLElement>('main');
+
+/** The button, which hands the keyboard to the page when it goes with it: the page reads the new link and the sentence that offered it leaves. */
+function LinkButton({ label, onPress }: { label: string; onPress: () => void }) {
+  const box = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const own = box.current;
+    return () => {
+      if (!own?.contains(document.activeElement)) return;
+      const ask = askFocus();
+      queueMicrotask(() => {
+        ask.give(thePage);
+        ask.cancel();
+      });
+    };
+  }, []);
+  return (
+    <span ref={box}>
+      <Button variant="link" className="font-semibold" onClick={onPress}>
+        {label}
+      </Button>
+    </span>
+  );
+}
+
 /**
  * "Link track" where a page says a chapter is not linked, without leaving it (#2828): the button and the app's one link dialog (`ChapterLinkDialog`).
  * The dialog is drawn apart from the button, so it outlives the sentence that offered it once the link is made. It never opens by itself.
+ * `onChanged` runs after a link or a Check again, for what the page read once and must read again.
  */
-export function useLinkTrack(chapterId: string, chapterName: string, state: LinkProblemState): { button: ReactNode; dialog: ReactNode } {
+export function useLinkTrack(
+  chapterId: string,
+  chapterName: string,
+  state: LinkProblemState,
+  onChanged?: () => void,
+): { button: ReactNode; dialog: ReactNode } {
   const [open, setOpen] = useState(false);
   const dest = destinationFor(useVoiceLayout());
   const { caps } = useDawCapabilities();
@@ -24,11 +57,7 @@ export function useLinkTrack(chapterId: string, chapterName: string, state: Link
         ? `Linking one ${dest.noun} replaces the others.`
         : `Its recording can be found once it has a ${dest.noun}.`;
   return {
-    button: (
-      <Button variant="link" className="font-semibold" onClick={() => setOpen(true)}>
-        {dest.linkButton}
-      </Button>
-    ),
+    button: <LinkButton label={dest.linkButton} onPress={() => setOpen(true)} />,
     dialog: open ? (
       <ChapterLinkDialog
         chapterId={chapterId}
@@ -38,9 +67,12 @@ export function useLinkTrack(chapterId: string, chapterName: string, state: Link
         missing={state === 'missing'}
         several={state === 'several'}
         create={create ? { available: create.available, message: create.message } : undefined}
-        onLinked={() => setOpen(false)}
-        // The button goes once the link is made: the page takes the keyboard then.
-        returnFocus={() => document.querySelector<HTMLElement>('main')}
+        onLinked={() => {
+          setOpen(false);
+          onChanged?.();
+        }}
+        onCheckedAgain={onChanged}
+        returnFocus={thePage}
         onClose={() => setOpen(false)}
       />
     ) : null,

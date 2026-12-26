@@ -95,9 +95,9 @@ function ChapterView({ chapterId, notify, transcript, dawFileLinked, goToManuscr
     links.outline !== undefined &&
     links.linksReadAt !== null &&
     linkStateOf(link, Boolean(chapterTrackCountOf(links.outline.tracks, linkedTrackGuid))) === 'missing';
-  const linkTrack = useLinkTrack(chapterId, chapter ? chapterName(chapter, 'short') : '', linkMissing ? 'missing' : 'unlinked');
-  const [read, setRead] = useState(false);
   const [reload, setReload] = useState(0);
+  const linkTrack = useLinkTrack(chapterId, chapter ? chapterName(chapter, 'short') : '', linkMissing ? 'missing' : 'unlinked', () => setReload((n) => n + 1));
+  const [read, setRead] = useState(false);
   // Retry after a failed read: counted apart from `reload` (which only re-reads the check's state) so both reads run again.
   const [attempt, setAttempt] = useState(0);
 

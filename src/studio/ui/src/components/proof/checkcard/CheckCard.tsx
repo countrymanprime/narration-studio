@@ -11,6 +11,9 @@ import { useJournalOrOwn } from '../../../studio/StudioProvider';
 import type { ManuscriptChapter } from '../../../types';
 import { useLinkTrack } from '../../connection/useLinkTrack';
 import { chapterName } from '../../../chapterName';
+import { chapterTrackCountOf } from '../../../api/chapterTrackItems';
+import { chapterLink } from '../../chapterTracks/chapterLink';
+import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
 import { useVoiceLayout } from '../../engine/voiceLayout';
 import { CheckRecordingsButton } from '../../recordingcheck/CheckRecordingsButton';
 import { Button } from '../../primitives/Button';
@@ -32,6 +35,7 @@ import {
   estimateLabel,
   hasRecording,
   noRecordingWhy,
+  notSavedWhy,
   recordedLabel,
   runningFor,
   SPEECH_COUNTS,
@@ -75,10 +79,13 @@ type Loaded = { result: CoverageResult; reviews: CoverageGapReviews; audio: Find
 export function CheckCard({
   chapter,
   compare,
+  onLinkChanged,
 }: {
   chapter: ManuscriptChapter;
   /** The page offers Compare beside Check recordings (#2822): pressing it opens the Compare panel under the card, which `open` reports. */
   compare?: { onOpen: () => void; open: boolean };
+  /** A link was made or checked from the card: the page reads its chapters again. */
+  onLinkChanged?: () => void;
 }) {
   const layout = useVoiceLayout();
   const coverage = usePort('coverage');
@@ -166,7 +173,13 @@ export function CheckCard({
     chapter.id,
     chapterName(chapter, 'short'),
     chapter.recordedUnavailable === 'track_missing' ? 'missing' : chapter.recordedUnavailable === 'multiple_tracks' ? 'several' : 'unlinked',
+    onLinkChanged,
   );
+  // The card's reason is the saved project's. A track REAPER has, read live, is only unsaved: it is not missing.
+  const saidMissing = !hasRecording(chapter.recordedSeconds) && chapter.recordedUnavailable === 'track_missing';
+  const tracks = useChapterTrackState({ enabled: saidMissing, items: false });
+  const unsaved =
+    saidMissing && !!tracks.outline && chapterTrackCountOf(tracks.outline.tracks, chapterLink(tracks.mappings, chapter.id).trackGuid) !== undefined;
   const noRecording = !hasRecording(chapter.recordedSeconds) && chapter.recordedUnavailable ? noRecordingWhy(chapter.recordedUnavailable, layout) : undefined;
 
   // A decided finding leaves the list being looked at: focus goes to the same button on the next one, or to the filter once none is left.
@@ -281,8 +294,8 @@ export function CheckCard({
           {noRecording ? (
             <>
               {' '}
-              <span>{noRecording.text}</span>
-              {noRecording.engine ? <> {linkTrack.button}</> : null}
+              <span>{unsaved ? notSavedWhy(layout) : noRecording.text}</span>
+              {noRecording.engine && !unsaved ? <> {linkTrack.button}</> : null}
             </>
           ) : null}
         </p>
