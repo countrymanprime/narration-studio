@@ -55,3 +55,9 @@ test('Escape closes “Stop recording?” first, then the drawer', async ({ page
   await escapeTwice(page, page.getByRole('alertdialog', { name: 'Stop recording?' }));
   await expect(page.getByRole('button', { name: /^Stop/ })).toBeVisible();
 });
+
+test('Escape closes a hint on one of the panel’s buttons first, then the drawer', async ({ page }) => {
+  await openDrawer(page);
+  await panel(page).locator('button').first().hover();
+  await escapeTwice(page, page.locator('[data-hint-popup]'));
+});
