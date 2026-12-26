@@ -19,6 +19,8 @@ export type Result<R> = { ok: true; value: R } | { ok: false; refusal: Refusal }
 export type Command<R> = {
   /** The sentence the history list and the refusals show ("Added a bookmark"). */
   label: string;
+  /** The whole sentence, when `label` had to leave some of it out: the history row's tooltip. */
+  detail?: string;
   /** Read-model keys the change touches, as `domain/id` or a whole `domain` (docs/architecture/ui-state-and-journal.md#the-journal-and-undo). */
   touches: string[];
   /** The change is made in the DAW too (rule 4). */
@@ -71,6 +73,7 @@ export type JournalOptions = {
 type HistoryRow = {
   id: number;
   label: string;
+  detail?: string;
   /** When the change was made, in milliseconds since the epoch. */
   at: number;
   daw: boolean;
@@ -118,6 +121,7 @@ export const DAW_NOTICE_MS = 400;
 type Entry = {
   id: number;
   label: string;
+  detail?: string;
   at: number;
   daw: boolean;
   touches: readonly string[];
@@ -278,6 +282,7 @@ export function createJournal(options: JournalOptions): Journal {
     const entry: Entry = {
       id: ++nextId,
       label: command.label,
+      detail: command.detail,
       at: Date.now(),
       daw: command.daw === true,
       touches: [...command.touches],
@@ -341,6 +346,7 @@ export function createJournal(options: JournalOptions): Journal {
   const rowOf = (entry: Entry, blocked: Refusal | null): HistoryRow => ({
     id: entry.id,
     label: entry.label,
+    detail: entry.detail,
     at: entry.at,
     daw: entry.daw,
     touches: entry.touches,

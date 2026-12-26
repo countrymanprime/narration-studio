@@ -109,5 +109,5 @@ test('Undo of an edited and accepted suggestion shows the suggested name again',
   await expect(page.locator(`[data-sug="${id}"]`)).toHaveCount(0);
   await page.locator('[data-toast-stack]').getByRole('button', { name: 'Undo' }).last().click();
   await expect.poll(() => page.locator(`[data-sug="${id}"]`).innerText()).toBe(suggested);
-  await expect(page.getByText('Zedname')).toHaveCount(0);
+  await expect(page.locator('main').getByText('Zedname')).toHaveCount(0);
 });
