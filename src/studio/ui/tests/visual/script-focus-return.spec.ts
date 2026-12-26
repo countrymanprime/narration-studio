@@ -267,6 +267,18 @@ test.describe('a delete says so, with an Undo that brings it back (#4677)', () =
     });
 });
 
+for (const field of ['Label', 'Note'])
+  test(`a bookmark deleted by the mouse while typing in ${field} comes back with what was typed`, async ({ page }) => {
+    await open(page);
+    await page.keyboard.press('b');
+    const editor = page.getByRole('dialog', { name: 'Edit bookmark' });
+    await editor.getByRole('textbox', { name: field }).fill('Typed just now');
+    await page.getByRole('button', { name: 'Delete bookmark' }).click();
+    await page.locator('[data-toast-region]').getByRole('button', { name: 'Undo' }).click();
+    await page.locator('[data-reader] [data-bm]').click();
+    await expect(editor.getByRole('textbox', { name: field })).toHaveValue('Typed just now');
+  });
+
 test.describe('in a tiny window the line that gets the keyboard is in sight (#4678)', () => {
   test.use({ viewport: { width: 320, height: 300 } });
   const inSight = (page: Page) =>
