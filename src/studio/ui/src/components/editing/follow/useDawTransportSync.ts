@@ -439,7 +439,7 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
           stopDaw();
           // A play the page had given up may have been followed as it started (#4142): its word goes out with it.
           const l = live.current;
-          if (mine.current != null && l.state.playT === mine.current) {
+          if (mine.current != null && l.state.playT === mine.current && !l.state.held) {
             mine.current = null;
             dawPlaying.current = false;
             l.dispatch({ type: 'play', t: null });
