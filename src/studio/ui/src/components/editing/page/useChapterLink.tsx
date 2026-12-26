@@ -6,7 +6,7 @@ import { destinationFor } from '../../engine/destination';
 import { useVoiceLayout } from '../../engine/voiceLayout';
 import { ConnectionIndicator } from '../../connection/ConnectionIndicator';
 import { useOpenOnce } from '../../connection/useOpenOnce';
-import { overlay } from '../../../overlay/overlayService';
+import { sayAfterChapter } from '../../primitives/ChapterStepper';
 import { ANNOUNCE_SETTLE_MS } from '../script/useAnnounceCursor';
 import { useLayerOpen } from '../../connection/useLayerOpen';
 import { keyLayerPresent } from '../../../input/targets';
@@ -130,7 +130,7 @@ function useSayTracks(kind: ChapterAudio['kind'], mark: string | null, headline:
     const timer = setTimeout(() => {
       said.current = mark;
       wasReading.current = false;
-      overlay.announce(sentence);
+      sayAfterChapter(sentence);
     }, ANNOUNCE_SETTLE_MS);
     return () => clearTimeout(timer);
   }, [kind, mark, headline, dialogOpen, undecided]);

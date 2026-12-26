@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { overlay } from '../../overlay/overlayService';
-import { CHAPTER_SAID_AFTER_MS, ChapterStepper, ALL_CHAPTERS } from './ChapterStepper';
+import { CHAPTER_SAID_AFTER_MS, sayAfterChapter, ChapterStepper, ALL_CHAPTERS } from './ChapterStepper';
 import { focusPageMain, pageTakesFocusFromLeavingPopups } from './focusReturn';
 
 afterEach(cleanup);
@@ -444,6 +444,32 @@ describe('ChapterStepper says the chapter a step opened', () => {
     view.rerender(bar('3'));
     wait();
     expect(said.mock.calls).toEqual([['Coda']]);
+  });
+
+  // #4326: what a page learns about the chapter is said after its name, in one sentence, so neither cuts the other off.
+  it('says the chapter and then what the page adds, once, as one sentence, and for quick steps only the last', () => {
+    const view = open();
+    view.rerender(bar('2'));
+    sayAfterChapter('Not linked to a track');
+    view.rerender(bar('3'));
+    sayAfterChapter('Not linked to a track');
+    expect(said).not.toHaveBeenCalled();
+    wait();
+    expect(said.mock.calls).toEqual([['Coda. Not linked to a track.']]);
+  });
+
+  it('names the chapter again for something learned just after it was said, and not long after', () => {
+    const view = open();
+    view.rerender(bar('2'));
+    wait();
+    said.mockClear();
+    act(() => void vi.advanceTimersByTime(300));
+    sayAfterChapter('Finished reading the tracks');
+    expect(said.mock.calls).toEqual([['The long road north. Finished reading the tracks.']]);
+    said.mockClear();
+    act(() => void vi.advanceTimersByTime(5000));
+    sayAfterChapter('Not linked to a track');
+    expect(said.mock.calls).toEqual([['Not linked to a track']]);
   });
 
   it('says nothing while it is off for a take, a step just before the take included', () => {
