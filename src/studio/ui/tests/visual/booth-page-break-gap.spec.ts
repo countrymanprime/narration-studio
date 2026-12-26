@@ -72,6 +72,8 @@ test('Escape closes a flag’s menu opened by key, even before the menu has take
   await page.keyboard.press('Shift+F10');
   await expect(page.getByRole('menuitem', { name: 'Clear stopping place' })).toBeVisible();
   await expect(page.getByRole('tooltip')).toHaveCount(0);
+  // The case under test: the flag still has the keyboard (the open menu hides it from the accessibility tree).
+  await expect(page.getByRole('button', { name: /^Read to here/, includeHidden: true })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
   // The keyboard goes to the page, as on any close of a Booth menu: left on the flag, the next Enter would press it instead of starting the take (#4802).

@@ -273,7 +273,7 @@ export function ContextMenu({
     <BaseContextMenu.Root
       onOpenChange={(open) => {
         track(open);
-        // Closed before it took the keyboard (Escape at once): the library returns no focus then, so the control it was opened from still has it (#4802).
+        // Closed before it took the keyboard (Escape at once), the control it was opened from still has it, and `handFocusToPage` alone leaves it there (#4802).
         const from = openedFrom.current;
         if (!open && focusPageOnClose && from && document.activeElement === from) {
           from.blur();
