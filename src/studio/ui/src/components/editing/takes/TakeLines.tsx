@@ -2,6 +2,8 @@ import type { KeyboardEventHandler } from 'react';
 import { IconButton } from '../../primitives/IconButton';
 import { statusLabel, statusTone, type StatusId } from '../../../kinds/statusTone';
 import { StatusBadge } from '../../primitives/StatusBadge';
+import { ProgressBar } from '../../primitives/ProgressBar';
+import type { PlayedTake } from './useTakeAudition';
 import { clock } from '../../../clock';
 import { Diff } from './TakeDiff';
 import { Suggested } from './Suggested';
@@ -20,6 +22,8 @@ export interface TakeLinesProps {
   keptId: string | null;
   /** The take playing now, or null. */
   playingId: string | null;
+  /** Where the take that plays is, or null. */
+  played?: PlayedTake | null;
   /** The take that was asked and played nothing, or null (a comparison waits on it for the Retry). */
   waitingId?: string | null;
   /** `TakeAudition.stops`: a change (a stop from outside) ends a comparison run that plays (the script's Play stops the take, and the run must not start the next). */
@@ -57,6 +61,7 @@ function TakeRow({ passage, take, suggestedId, ...rest }: TakeLinesProps & { tak
   const parts = take.said === undefined ? null : takeDiff(passage.script, take.said);
   const share = take.evidence?.matched.ok ? Math.round(take.evidence.matched.value) : parts ? matchedShare(parts) : null;
   const playing = playingId === take.id;
+  const played = playing ? (rest.played ?? null) : null;
   const kept = keptId === take.id;
   return (
     <div
@@ -78,12 +83,24 @@ function TakeRow({ passage, take, suggestedId, ...rest }: TakeLinesProps & { tak
           {suggestedId === take.id ? <StatusBadge tone={statusTone('suggested_take')} label={statusLabel('suggested_take')} shape="tag" /> : null}
         </span>
         {/* The take's length as a bar, not a waveform: the page draws one waveform, docked above the bar (#2251, item 29). */}
-        <span
-          data-take-length
-          aria-hidden="true"
-          className="block h-1.5 rounded-full bg-[var(--line-strong)] max-[30rem]:hidden"
-          style={{ maxWidth: `${Math.max(3, Math.round(take.sourceLength * 16))}px` }}
-        />
+        {played === null ? (
+          <span
+            data-take-length
+            aria-hidden="true"
+            className="block h-1.5 rounded-full bg-[var(--line-strong)] max-[30rem]:hidden"
+            style={{ maxWidth: `${Math.max(3, Math.round(take.sourceLength * 16))}px` }}
+          />
+        ) : (
+          // The same bar, filling as the take plays.
+          <span data-take-played className="block max-[30rem]:hidden" style={{ maxWidth: `${Math.max(3, Math.round(take.sourceLength * 16))}px` }}>
+            <ProgressBar
+              size="thin"
+              label={`${take.label} playing`}
+              value={Math.min(100, (100 * played.seconds) / Math.max(1, played.of))}
+              valueText={`${clock(played.seconds)} of ${clock(played.of)}`}
+            />
+          </span>
+        )}
         <span
           className="text-right font-['IBM_Plex_Mono',ui-monospace,monospace] text-[var(--text-muted)]"
           title="Share of the script's words this take read as written"
@@ -113,7 +130,7 @@ function TakeRow({ passage, take, suggestedId, ...rest }: TakeLinesProps & { tak
       <div className="font-['IBM_Plex_Mono',ui-monospace,monospace] text-[12px] text-[var(--text-muted)]">
         {[
           take.start === undefined ? null : clock(take.start, { full: true }),
-          `${clock(take.sourceLength)} long`,
+          played === null ? `${clock(take.sourceLength)} long` : `at ${clock(played.seconds)} of ${clock(played.of)}`,
           sourceLabel,
           take.evidence ? placedLabel(take.evidence.via) : null,
         ]

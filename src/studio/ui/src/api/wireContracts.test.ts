@@ -241,6 +241,7 @@ import {
   dawPunchPrerollSchema,
   dawPlaceSchema,
   dawPositionSchema,
+  dawPreviewSchema,
   dawProjectEditedSchema,
   wordTimesSchema,
   dawProjectStateSchema,
@@ -4102,6 +4103,14 @@ describe('answers of the mock client for the settings, voice, model, transcript 
     expect(refused.refused).toBe((await off.dawCapabilities()).capabilities.follow_position.message);
   });
 
+  it('daw_preview_position: the host goldens parse, every key is required, and the mock streams a take preview to its end as the host does', async () => {
+    for (const name of ['daw-preview-position-playing.json', 'daw-preview-position-over.json']) expectMatches(dawPreviewSchema, readGolden(name), name);
+    const whole = readGolden('daw-preview-position-playing.json') as Record<string, unknown>;
+    for (const key of Object.keys(whole))
+      expect(dawPreviewSchema.safeParse(Object.fromEntries(Object.entries(whole).filter(([k]) => k !== key))).success, key).toBe(false);
+    expect(dawPreviewSchema.safeParse({ ...whole, elapsed: -1 }).success).toBe(false);
+  });
+
   it('dawTransportSync and daw_position_changed: the host goldens parse, every key is required, and the mock answers and streams as the host does', async () => {
     for (const name of ['daw-position-playing.json', 'daw-position-recording.json', 'daw-position-stopped-other-project.json'])
       expectMatches(dawPositionSchema, readGolden(name), name);
@@ -5221,6 +5230,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'subscribeDawCapabilities',
       'subscribeDawTransport',
       'subscribeDawPosition',
+      'subscribeDawPreview',
       'subscribeAudacityLink',
       'subscribeRecorderState',
       'subscribeRecorderLevel',

@@ -36,6 +36,7 @@ import type {
   DawPunchPreroll,
   DawPlace,
   DawPosition,
+  DawPreviewPosition,
   DawProjectEdited,
   DawRecordEnded,
   WordTimeRow,
@@ -139,6 +140,14 @@ export const dawPositionSchema = z.strictObject({
   editCursor: z.number().nonnegative(),
   sameProject: z.boolean(),
 }) satisfies z.ZodType<DawPosition>;
+
+/** daw_preview_position: every key always present, times in seconds. */
+export const dawPreviewSchema = z.strictObject({
+  takeId: z.string().min(1),
+  elapsed: z.number().nonnegative(),
+  length: z.number().nonnegative(),
+  over: z.boolean(),
+}) satisfies z.ZodType<DawPreviewPosition>;
 
 const WORD_TIME_STATES = ['placed', 'not_in_project', 'not_heard'] as const satisfies readonly WordTimeState[];
 

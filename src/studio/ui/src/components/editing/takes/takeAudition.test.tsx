@@ -19,6 +19,7 @@ import { appAudioPlaying } from '../../../playback/appAudio';
 import { playSample, samplePlayerState, stopSample } from '../../voicesamples/samplePlayerStore';
 import { useTakeCompare } from './useTakeCompare';
 import { onPlayStart, startingPlay } from '../../../playback/onePlay';
+import type { DawPreviewPosition } from '../../../api/contracts/daw';
 import { takeUnplayable, useTakeAudition } from './useTakeAudition';
 
 const FELL_BACK = 'Played in the app instead.';
@@ -736,5 +737,61 @@ describe('a-take-starting-takes-the-audio', () => {
     act(() => result.current.play(LINE.takes[0]));
     await flush();
     expect(notices.at(-1)).toBe(takeUnplayable('take-1'));
+  });
+});
+
+describe('where-the-take-is-while-it-plays', () => {
+  /** A DAW client that lets the test stream the preview's position. */
+  function streamed() {
+    let tell: (position: DawPreviewPosition) => void = () => undefined;
+    const previewTake = vi.fn(async (): Promise<DawResult> => ({ ok: true, changed: false, message: 'Playing.', undoSteps: 0 }));
+    const subscribePreview = (on: (position: DawPreviewPosition) => void) => {
+      tell = on;
+      return () => undefined;
+    };
+    const view = mount(DAW_SETUPS.reaper, { previewTake, subscribePreview });
+    const at = (takeId: string, elapsed: number, over = false) => act(() => tell({ takeId, elapsed, length: 4, over }));
+    return { ...view, at };
+  }
+
+  it("follows the DAW's position for the take that plays, and ends the take when the DAW says it is over (#4083)", async () => {
+    const { result, at } = streamed();
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    expect(result.current.played).toBeNull();
+    at('take-1', 1.5);
+    expect(result.current.played).toEqual({ seconds: 1.5, of: 4 });
+    at('take-2', 3);
+    at('take-2', 4, true);
+    expect(result.current.playingId).toBe('take-1');
+    expect(result.current.played).toEqual({ seconds: 1.5, of: 4 });
+    const stops = result.current.stops;
+    at('take-1', 4, true);
+    expect(result.current.playingId).toBeNull();
+    expect(result.current.played).toBeNull();
+    // Ending by itself is not a stop: a comparison goes on to its next take.
+    expect(result.current.stops).toBe(stops);
+  });
+
+  it('starts the next play with no position, and ignores a position after a stop', async () => {
+    const { result, at } = streamed();
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    at('take-1', 2);
+    act(() => result.current.stop());
+    at('take-1', 3);
+    expect(result.current.played).toBeNull();
+    act(() => result.current.play(LINE.takes[1]));
+    await flush();
+    expect(result.current.played).toBeNull();
+  });
+
+  it("shows the app's own position for a take the app plays, from the take's start", async () => {
+    const { result } = mount(DAW_SETUPS.builtin);
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    audio.currentTime = 3.25;
+    act(() => void audio.dispatchEvent(new Event('timeupdate')));
+    expect(result.current.played).toEqual({ seconds: 1.25, of: 4 });
   });
 });

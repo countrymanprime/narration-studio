@@ -651,3 +651,28 @@ describe('take-rows-name-where-they-start-and-what-they-are', () => {
     expect(document.querySelector('[data-dupnote]')).toBeNull();
   });
 });
+
+describe('a-take-that-plays-shows-where-it-is', () => {
+  it('fills the take’s own bar and says the time, for the take that plays and no other (#4083)', () => {
+    const passage = measuredPassage();
+    const id = passage.takes[0]!.id;
+    render(
+      <TakeLines
+        passage={passage}
+        onTake={null}
+        keptId={null}
+        playingId={id}
+        played={{ seconds: 6, of: 60 }}
+        gate={{ ok: true }}
+        onKeep={vi.fn()}
+        onPlay={vi.fn()}
+      />,
+    );
+    const bars = screen.getAllByRole('progressbar');
+    expect(bars).toHaveLength(1);
+    expect(bars[0]!.getAttribute('aria-valuenow')).toBe('10');
+    expect(bars[0]!.getAttribute('aria-valuetext')).toBe('0:06 of 1:00');
+    expect(document.querySelector(`[data-take="${id}"]`)!.textContent).toContain('at 0:06 of 1:00');
+    expect(document.querySelectorAll('[data-take-played]')).toHaveLength(1);
+  });
+});

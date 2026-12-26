@@ -41,9 +41,17 @@ export interface TakeAuditionOptions {
   notify?: (text: string, retry?: () => void, failed?: boolean) => void;
 }
 
+export interface PlayedTake {
+  seconds: number;
+  of: number;
+}
+
 export interface TakeAudition {
   /** The take playing now, or null. */
   playingId: string | null;
+  /** How far into the take that plays the playback is, and how much of it plays (the DAW previews a long take's first minute), in seconds;
+   * null before the player or the DAW has said. */
+  played: PlayedTake | null;
   /** The take whose play is being asked, or that was asked and played nothing, its file included (the notice offers Retry), or null; a comparison holds on it. */
   waitingId: string | null;
   /** How many times the narrator or something else stopped the takes (the script's Play, a press of the playing take): a comparison run ends on a change; a take ending by itself does not change it. */
@@ -70,7 +78,13 @@ export function useTakeAudition({
     overlay.toast(text, { topic: TAKE_TOPIC, ...(retry || failed ? { tone: 'error' } : {}), ...(retry ? { action: retryAction(retry) } : {}) }),
 }: TakeAuditionOptions): TakeAudition {
   const daw = usePort('daw');
-  const player = useRangePlayer(mediaUrl, { pre: 0, post: 0 }, output);
+  // Where the take that plays is, in seconds from its start: from the app's player, or as the DAW streams it.
+  const [played, setPlayed] = useState<PlayedTake | null>(null);
+  const appTake = useRef({ start: 0, of: 0 });
+  const player = useRangePlayer(mediaUrl, { pre: 0, post: 0 }, output, (time) => {
+    const { start, of } = appTake.current;
+    setPlayed({ seconds: Math.min(of, Math.max(0, time - start)), of });
+  });
   const [playing, setPlaying] = useState<string | null>(null);
   const [inDaw, setInDaw] = useState(false);
   const [stops, setStops] = useState(0);
@@ -126,6 +140,22 @@ export function useTakeAudition({
     setStops((n) => n + 1);
   }, [stop]);
 
+  // The DAW says where its preview is, and when it ended by itself: the timer below is only for a DAW that says nothing (an older script).
+  const previewToken = useRef(0);
+  useEffect(
+    () =>
+      daw.subscribePreview?.((position) => {
+        const now = shown.current;
+        if (!now.inDaw || now.playing !== position.takeId) return;
+        if (!position.over) return setPlayed({ seconds: position.elapsed, of: position.length });
+        clearTimer();
+        previewPlayOwner.release(previewToken.current);
+        setPlaying(null);
+        setInDaw(false);
+      }),
+    [daw],
+  );
+
   // Something else starting to play (a voice sample, the script, a Compare) takes the audio: the take stops, in the app or the DAW, and a
   // comparison run ends with it instead of playing over what started (playback/onePlay.ts).
   useEffect(() => onPlayStart(stopFromOutside), [stopFromOutside]);
@@ -179,6 +209,7 @@ export function useTakeAudition({
           const mine = asked.current;
           setPlaying(t.id);
           setInDaw(true);
+          previewToken.current = token;
           let why: string;
           let final = false;
           try {
@@ -227,6 +258,7 @@ export function useTakeAudition({
           // The DAW did not play it (or answered too late): the take is shown playing in the app, not in the DAW.
           clearTimer();
           setInDaw(false);
+          appTake.current = { start: t.sourceStart, of: t.sourceLength };
           player.play({ sourceFile: t.sourceFile, rangeStart: t.sourceStart, rangeEnd: t.sourceStart + t.sourceLength });
           setPlaying(t.id);
           return { played: true };
@@ -234,6 +266,7 @@ export function useTakeAudition({
       };
       quiet();
       stop();
+      setPlayed(null);
       // The preview and the app's player are not the DAW's transport, so nothing here waits for a stop to land.
       void startingPlay(stopFromOutside);
       const mine = asked.current;
@@ -290,5 +323,13 @@ export function useTakeAudition({
     [],
   );
 
-  return { playingId: inDaw || player.isPlaying ? playing : null, waitingId: askingId ?? failedId ?? unplayable, stops, play, stop: stopFromOutside };
+  const sounding = inDaw || player.isPlaying ? playing : null;
+  return {
+    played: sounding === null ? null : played,
+    playingId: sounding,
+    waitingId: askingId ?? failedId ?? unplayable,
+    stops,
+    play,
+    stop: stopFromOutside,
+  };
 }
