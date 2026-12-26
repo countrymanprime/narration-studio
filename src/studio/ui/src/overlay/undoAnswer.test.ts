@@ -128,6 +128,19 @@ describe('the answer to an undo by key', () => {
     expect(gone()).toEqual([true, true]);
   });
 
+  it("gives an undo's answer up to the message of a newer change, and keeps a refusal and an answer through a plain notice (#4817)", () => {
+    const { overlay, texts } = setup();
+    overlay.sayUndone('Added a mark', 1);
+    overlay.toast('Recording just started.');
+    expect(texts()).toEqual(['Undone: Added a mark', 'Recording just started.']);
+    overlay.toastUndo('Bookmark added.', done, { entry: 2 });
+    expect(texts()).toEqual(['Bookmark added.', 'Recording just started.']);
+    expect(overlay.getSnapshot().toasts[0]!.replaces).toBeDefined();
+    overlay.sayUndoRefused('Undo the newer change first.');
+    overlay.toastUndo('Stopping place marked.', done, { entry: 3 });
+    expect(texts()).toContain('Undo the newer change first.');
+  });
+
   it("takes away the undone step's own message and leaves the others", () => {
     const { overlay, texts } = setup();
     overlay.toast('Bookmark added.', { entry: 1 });
