@@ -4,7 +4,7 @@ import { createJournal } from '../../../studio/journal/createJournal';
 import { sayTakeMessage } from './takeMessage';
 
 /** A stopped pickup take as the journal holds it: the take in the DAW, then the marks, then the lines. */
-async function stopped() {
+async function stopped(title?: string) {
   const overlay = createOverlayService();
   const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'this' });
   const entry = async (label: string, daw: boolean) => {
@@ -27,7 +27,7 @@ async function stopped() {
       { kind: 'pickups', entry: marks, count: 1 },
       { kind: 'lines', entry: lines, count: 1 },
     ],
-    take: { entry: take, undo: () => journal.undo(take) },
+    take: { entry: take, undo: () => journal.undo(take), title },
   });
   // Ctrl+Z, as the app does it.
   const ctrlZ = async () => {
@@ -52,6 +52,14 @@ describe('sayTakeMessage (#4455)', () => {
     expect(shown()).toEqual([['Removed the take.', undefined]]);
   });
 
+  it('names the chapter whose take it removed (#4777)', async () => {
+    const { ctrlZ, shown } = await stopped('Chapter 1: Down the Rabbit-Hole');
+    await ctrlZ();
+    await ctrlZ();
+    await ctrlZ();
+    expect(shown()).toEqual([['Removed the take of Chapter 1: Down the Rabbit-Hole.', undefined]]);
+  });
+
   it('its answers take the one place every undo answers in (#4694)', async () => {
     const { overlay, ctrlZ, shown } = await stopped();
     await ctrlZ();
@@ -70,7 +78,9 @@ describe('sayTakeMessage (#4455)', () => {
 
   it('the Undo takes back all of it and says all of it', async () => {
     const { overlay, journal, shown } = await stopped();
-    overlay.getSnapshot().toasts[0].action!.onAction();
+    const pressed = overlay.getSnapshot().toasts[0]!;
+    pressed.action!.onAction();
+    overlay.dismissToast(pressed.id); // as the toast region does on a press
     await vi.waitFor(() => expect(shown()).toEqual([['Removed the take. 1 pickup is open again and 1 suspected line was removed from Pickups.', undefined]]));
     expect(journal.newest()).toBeNull();
   });

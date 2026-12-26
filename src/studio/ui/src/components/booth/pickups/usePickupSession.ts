@@ -46,6 +46,8 @@ export type StoppedTake = {
   later?: (raise: () => void) => void;
   undoTake?: () => Promise<Result<unknown>>;
   entry?: number;
+  /** The chapter's heading, so the message that takes the take back names it (#4777). */
+  title?: string;
   /** The take was one the DAW started: the app did not save it, so the toast does not say "Take saved". */
   byDaw?: boolean;
 };

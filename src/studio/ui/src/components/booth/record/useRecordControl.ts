@@ -304,7 +304,7 @@ export const holdLeftTake = (letGo: () => void): void => {
 let mountedBooths = 0;
 let claimWatch: { daw: DawClient; off: () => void } | null = null;
 /** True only when the DAW answers that it is reachable and not recording: a read that fails or a quiet DAW says nothing. */
-const dawIdle = (daw: DawClient): Promise<boolean> =>
+export const dawIdle = (daw: DawClient): Promise<boolean> =>
   Promise.all([daw.capabilities(), daw.projectState()]).then(
     ([picture, state]) => picture.reachable && state.playState !== 'recording',
     () => false,
@@ -411,6 +411,25 @@ let lastStopAt = 0;
 // older start finds a newer one running and stops nothing (the DAW would have refused the older one), so it never ends the take that Booth began (#3320).
 let startsSent = 0;
 let runningStart = 0;
+// The host's word of its take is taken once a page: at load, or by the Booth for a start that was still out then. After that a chapter the host
+// still names can be a take that ended unheard (the DAW crashed), and a take read now would be the narrator's.
+let hostTakeSeen = false;
+/** The page's load saw the host name a take, whether or not it is claimed. */
+export const noteHostTake = (): void => {
+  hostTakeSeen = true;
+};
+/** The host says it is recording `chapterId` with a take this app started: a page that was reloaded takes the claim back, so the take is stopped here (#4769).
+ * `daw` is watched for the take's end, for a page that opens no Booth (the Companion): without it the claim would outlive a take stopped in the DAW. */
+export const claimHostTake = (chapterId: string, project: string | undefined, daw: DawClient): void => {
+  hostTakeSeen = true;
+  appTakeRunning = true;
+  appTakeChapterId = chapterId;
+  startedChapter = chapterId;
+  appTakeProject = project;
+  claimChanged();
+  watchClaim(daw);
+  pollLeftTake();
+};
 /** Forgets a take the app started; for tests that share the module. */
 export const forgetAppTake = (): void => {
   window.clearInterval(leftPoll);
@@ -425,6 +444,7 @@ export const forgetAppTake = (): void => {
   appTakeRunWritten = false;
   recordingElsewhere = null;
   startedChapter = undefined;
+  hostTakeSeen = false;
   justStarted.reset();
   lastStopAt = 0;
   setResting(false);
@@ -630,6 +650,12 @@ export function useRecordControl({
       .then((data) => {
         if (!live) return;
         bookFolder = data.projectFolder;
+        // A take read as the DAW's own that the host then says is this app's (a page reloaded while its start was still out).
+        // Never for a page that has started a take of its own, or has heard the host's word already (`noteHostTake`).
+        if (data.takeChapterId === chapterId && startedInDawRef.current && !hostTakeSeen && startedChapter === undefined) {
+          claimHostTake(chapterId, data.projectFolder, daw);
+          setStartedInDaw(false);
+        }
         setLinkSeq(mine);
         const facts = { dawFileLinked: data.dawFileLinked, launcherPath: data.runtime.Reaper?.launcherPath ?? '' };
         // The host reports "does not match" as false while nothing is linked or the DAW is silent: only a linked, heard DAW that disagrees is a refusal.
@@ -645,7 +671,7 @@ export function useRecordControl({
     return () => {
       live = false;
     };
-  }, [system, reads, reachable]);
+  }, [system, daw, reads, reachable, chapterId]);
   // Record is refused for the chapter's own track, or by a take running in the DAW that this app did not start: a notice is up for something the
   // narrator fixes in the DAW, so it is read again on the timer as well.
   // The app's own take, still running in the DAW after the Booth was left and opened again, is taken back; any other take is "elsewhere".
@@ -666,6 +692,9 @@ export function useRecordControl({
       recordedHere.current = true;
       // This page follows the take now, and ends what goes with it itself.
       letGoLeftTake = null;
+      // Told as soon as the take is on screen: the host's close guard is armed from the claim, not from whatever renders the app next (#4769).
+      // Not from the press itself, whose sync render would run before `recording` is set.
+      claimChanged();
     }
     wasRecording.current = recording;
   }, [recording, chapterId]);

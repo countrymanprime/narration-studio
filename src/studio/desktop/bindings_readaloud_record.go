@@ -400,6 +400,22 @@ func (h *Host) recordStarting() bool {
 	return h.readAloudStarting > 0
 }
 
+// takeRunningOrStarting is whether closing the window would end a take of this app's: one in the DAW it started or is starting, or one of
+// the built-in recorder. A take started in the DAW itself is not one: closing does not touch it. A DAW take whose end never reached the host (the
+// DAW crashed) is not one either, once a fresh heartbeat says the DAW does not record.
+func (h *Host) takeRunningOrStarting() bool {
+	if h.recordStarting() {
+		return true
+	}
+	svc := h.services()
+	if h.readAloudRecordingActive() {
+		if _, recording, known := heartbeatTransport(svc); !known || recording {
+			return true
+		}
+	}
+	return svc.recorder != nil && svc.recorder.Recording()
+}
+
 // puncherFrom asks svc's DAW port resolver for the punch role, as recorderFrom asks for Record: nil when there is no
 // resolver, no adapter, the capability is toggled off, or the DAW is not reachable right now.
 func puncherFrom(svc hostServices) dawport.Puncher {

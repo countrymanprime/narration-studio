@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { DocItem } from '../model';
 import {
   dragCreate,
@@ -6,13 +6,14 @@ import {
   moveSpan,
   nudgeEdge,
   nudgeStep,
-  rangeLabel,
+  rangeAnnouncement,
   snapTo,
   stepBoundary,
   wordBoundaries,
   wordsCovered,
   type Edge,
   type Span,
+  type RangeWords,
 } from './rangeMath';
 import { capturePointer, releasePointer } from './pointerCapture';
 import type { RibbonView } from './useRibbonView';
@@ -65,7 +66,9 @@ export interface RangeInteractionArgs {
   words: readonly DocItem[];
   range: Span | null;
   /** The range changed: `drag` while the pointer is down, `commit` when it is let go or a key moved an edge. */
-  onRange: (span: Span, phase: 'drag' | 'commit') => void;
+  onRange: (span: Span, phase: 'drag' | 'commit', by?: 'keys') => void;
+  /** What the selection of these words comes to, as the bar shows it: said after the drawn span. */
+  barOf?: (keys: string[]) => RangeWords;
   /** A tap on the waveform at a time (document seconds). */
   onTap: (t: number) => void;
 }
@@ -76,11 +79,15 @@ export interface RangeInteractionArgs {
  * Alt+Arrow. Arrow keys on a handle nudge by a hundredth of the view, Shift ten times that. All times are clamped to the paragraph and kept
  * the minimum apart (`rangeMath`).
  */
-export function useRangeInteraction({ surface, t0, view, bounds, words, range, onRange, onTap }: RangeInteractionArgs): RangeInteraction {
+export function useRangeInteraction({ surface, t0, view, bounds, words, range, onRange, barOf, onTap }: RangeInteractionArgs): RangeInteraction {
   const drag = useRef<Drag | null>(null);
   const draftRef = useRef<Span | null>(null);
   const [draft, setDraft] = useState<Span | null>(null);
   const [announcement, setAnnouncement] = useState('');
+  // A range let go (Escape, a tap, the cursor moving) takes its sentence with it.
+  useEffect(() => {
+    if (!range) setAnnouncement('');
+  }, [range]);
   const edges = useMemo(() => wordBoundaries(words), [words]);
   const shown = draft ?? range;
   const covered = useMemo(() => (shown ? wordsCovered(words, shown) : wordsCovered([], { start: 0, end: 0 })), [words, shown]);
@@ -101,10 +108,11 @@ export function useRangeInteraction({ surface, t0, view, bounds, words, range, o
     setDraft(next);
     onRange(next, 'drag');
   };
-  const say = (span: Span): void => setAnnouncement(`Range set: ${rangeLabel(span, wordsCovered(words, span).keys.length)}.`);
-  const commit = (span: Span): void => {
-    onRange(span, 'commit');
-    say(span);
+  const commit = (span: Span, by?: 'keys'): void => {
+    onRange(span, 'commit', by);
+    // A handle moved by keys says its own value, and the selection is said when its words change: only a drag is announced here.
+    const keys = wordsCovered(words, span).keys;
+    setAnnouncement(by ? '' : rangeAnnouncement(span, barOf?.(keys) ?? { count: keys.length }));
   };
 
   const move = (event: PointerEvent): void => {
@@ -142,6 +150,8 @@ export function useRangeInteraction({ surface, t0, view, bounds, words, range, o
     event.stopPropagation();
     drag.current = next;
     draftRef.current = null;
+    // Cleared first, so the same range drawn again is said again.
+    setAnnouncement('');
     capturePointer(event.currentTarget, event.pointerId);
   };
   const pointer = (down: (e: PointerEvent) => void) => ({
@@ -195,6 +205,7 @@ export function useRangeInteraction({ surface, t0, view, bounds, words, range, o
           event.altKey
             ? moveEdge(shown, edge, stepBoundary(edges, shown[edge], dir), bounds)
             : nudgeEdge(shown, edge, dir, nudgeStep(view.view.len, event.shiftKey), bounds),
+          'keys',
         );
       },
       onFocus: () => shown && view.reveal(shown[edge] - t0),

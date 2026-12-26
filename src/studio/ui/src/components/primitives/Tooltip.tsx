@@ -242,6 +242,11 @@ export function TooltipTarget({
         {...bridged.attributes}
         {...lazyHandlers}
         {...forwarded}
+        // A context menu opening on this control (right click, Shift+F10) closes its hint: left open, it would take the Escape meant for the menu (#4797).
+        onContextMenu={(event) => {
+          forwarded.onContextMenu?.(event);
+          setOpen(false);
+        }}
         tabIndex={disabledChild ? 0 : undefined}
         role={disabledChild ? 'group' : undefined}
         aria-label={disabledChild ? text : undefined}

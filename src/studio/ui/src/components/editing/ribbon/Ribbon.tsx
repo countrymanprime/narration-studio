@@ -12,6 +12,7 @@ import { RangeOverlay } from './RangeOverlay';
 import { type Span } from './rangeMath';
 import { ScrollEnd, ZoomRow } from './RibbonControls';
 import { useRangeInteraction } from './useRangeInteraction';
+import type { RangeWords } from './rangeMath';
 import { useRibbonView } from './useRibbonView';
 import { useScrollGestures } from './useScrollGestures';
 import { useWaveSwell } from './useWaveSwell';
@@ -36,7 +37,8 @@ const GESTURES = 'Drag: select. Right-drag, wheel or two fingers: scroll. Right-
 interface RibbonRange {
   words: readonly DocItem[];
   range: Span | null;
-  onRange: (span: Span, phase: 'drag' | 'commit') => void;
+  onRange: (span: Span, phase: 'drag' | 'commit', by?: 'keys') => void;
+  barOf?: (keys: string[]) => RangeWords;
   /** A tap on the waveform (no drag) at a time on the document's clock. */
   onTap: (t: number) => void;
 }
@@ -128,6 +130,7 @@ export function RibbonView({
     words: choose?.words ?? [],
     range: choose?.range ?? null,
     onRange: choose?.onRange ?? (() => {}),
+    barOf: choose?.barOf,
     onTap: choose?.onTap ?? (() => {}),
   });
   const touches = useRef(new Map<number, number>()).current;

@@ -75,6 +75,7 @@ const DURATIONS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'clock(f.length)': 'the length of their file',
     'clock(length)': "the length of their file, in the waveform's name",
   },
+  'components/proof/spot/SpotTakes.tsx': { 'clock(take.sourceLength)': "a take's source length" },
   'components/proof/PreviewPanel.tsx': {
     'clock(candidate.estimatedSeconds) x2': 'an estimated length of a preview',
     'clock(pinned.candidate.estimatedSeconds)': 'the same estimate, pinned',

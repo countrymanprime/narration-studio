@@ -79,9 +79,10 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
   const journal = useJournal();
   const store = useStoreHandle();
   const port = usePort('bookmarks');
+  const manuscript = usePort('manuscript');
   const model = useBookmarks();
   const { bookmarks, update, remove } = model;
-  const env = useMemo(() => ({ journal, port, store }), [journal, port, store]);
+  const env = useMemo(() => ({ journal, port, store, manuscript }), [journal, port, store, manuscript]);
 
   // What was deleted, by the place it marked: an Undo makes it again under a new id.
   const gone = useRef<Bookmark[]>([]);

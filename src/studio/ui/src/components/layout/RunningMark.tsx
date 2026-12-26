@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { DawKind } from '../../api/contracts/daw';
+import type { DawClient } from '../../ports/daw';
+import { LEAVE_WAIT_MS } from '../booth/leave/useBoothLeaveGuard';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { logUi } from '../../api/uiLog';
 import { useIsRecording } from '../../daw/useIsRecording';
@@ -15,7 +17,7 @@ import { recordedTakeCommand } from '../booth/record/takeCommand';
 import { takeLeftLines, useLeftLinesAfterTake } from '../booth/suspected/leftTakeLines';
 import type { SuspectedFlag } from '../booth/suspected/suspectedLinesModel';
 import { useSuspectedPickups, type SuspectedTake } from '../booth/suspected/useSuspectedPickups';
-import { NOT_OUR_RECORDING, TAKE_SAVED, TAKE_UNDONE } from '../booth/record/takeWords';
+import { NOT_OUR_RECORDING, TAKE_SAVED, takeUndone } from '../booth/record/takeWords';
 import { LISTENING_STILL_OPEN } from '../booth/toastSentences';
 import { ACTIVE_PHASES, listeningStopOut, subscribeListeningStops } from '../booth/useTeleprompterSession';
 import { HeaderChip } from '../primitives/HeaderChip';
@@ -44,6 +46,17 @@ const subscribeStop = (listener: () => void): (() => void) => {
   return () => void stopListeners.delete(listener);
 };
 const readStop = (): Stop => stopState;
+// How the header saves a take it stopped; a window close stops one through it too, so it is saved with its Undo.
+let saveStopped: ((stopped: LeftTakeStopped, chapterId: string | undefined) => Promise<unknown>) | undefined;
+/** Stops the take for a window close as the header's Stop does; answers the DAW's word, undefined when it gave none in time. */
+export async function stopLeftTakeAndSave(daw: DawClient): Promise<Awaited<ReturnType<DawClient['recordStop']>> | undefined> {
+  const chapterId = leftTakeChapter();
+  let answer: Awaited<ReturnType<DawClient['recordStop']>> | undefined;
+  const heard = { ...daw, recordStop: () => daw.recordStop().then((result) => (answer = result)) };
+  const stopped = await stopLeftTake(heard, (late) => void saveStopped?.(late, chapterId));
+  if (stopped && stopped !== NOT_OURS && saveStopped) await within(saveStopped(stopped, chapterId), LEAVE_WAIT_MS);
+  return answer;
+}
 // The project now open, outside the component too: a stop may answer after the header that sent it has gone to the picker and come back in another one.
 let openFolder = '';
 /** For tests that share the module. */
@@ -127,12 +140,15 @@ export function RunningMark({
     const here = project === undefined || isSameProject(project, openFolder);
     const done = here && result.undoSteps > 0 ? await journal.act(recordedTakeCommand({ daw: port, result, title: chapterTitle(chapterId) })) : undefined;
     const entry = done?.ok ? done.value.id : undefined;
-    const undo = entry === undefined ? {} : { entry, undoTake: () => journal.undo(entry) };
+    const undo = entry === undefined ? {} : { entry, undoTake: () => journal.undo(entry), title: chapterTitle(chapterId) };
     // One message for the take and its lines; with none to add, the take's own.
     if (left.length > 0 && (await addLeft(left, undo)) > 0) return;
     if (entry === undefined) overlay.toast(TAKE_SAVED);
-    else overlay.toastUndo(TAKE_SAVED, () => journal.undo(entry), { entry, survivesMoves: 1, undone: TAKE_UNDONE, showUndone: true });
+    else overlay.toastUndo(TAKE_SAVED, () => journal.undo(entry), { entry, survivesMoves: 1, undone: takeUndone(chapterTitle(chapterId)) });
   };
+  useEffect(() => {
+    saveStopped = saved;
+  });
   const stopRecording = async (chapterId: string | undefined): Promise<void> => {
     endedMeanwhile.current = null;
     const stopped = await stopLeftTake(port, (late) => void saved(late, chapterId));

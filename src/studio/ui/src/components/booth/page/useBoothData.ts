@@ -94,16 +94,23 @@ export function useBoothData(target: BoothChapterTarget | null, kept: LastPlace 
   const [nothingRecorded, setNothing] = useState<ReadonlySet<string>>(new Set());
   // Reads can answer out of order; only the newest one asked is kept, so an old answer never replaces how far a later take reached.
   const recordedRead = useRef(0);
+  // The read after a take failed: the figures on screen are from before it (`useStaleRecordedNotice` says so).
+  const [recordedStale, setRecordedStale] = useState(false);
+  const forgetRecordedStale = useCallback(() => setRecordedStale(false), []);
   const refreshRecorded = useCallback(() => {
     const mine = ++recordedRead.current;
     setNothing(new Set());
+    setRecordedStale(false);
     void readChapters('afterWrite')
       .then((all) => {
         if (mine !== recordedRead.current) return;
         setRecorded(recordedOf(all));
         setNothing(nothingOf(all));
       })
-      .catch(() => {});
+      .catch((error: unknown) => {
+        console.warn('How far the chapters are recorded could not be read after the take.', error);
+        if (mine === recordedRead.current) setRecordedStale(true);
+      });
   }, [readChapters]);
 
   // Audio saved, moved or deleted while the page sits open changes how far a chapter is recorded (#3848).
@@ -112,6 +119,7 @@ export function useBoothData(target: BoothChapterTarget | null, kept: LastPlace 
     void readChapters()
       .then((all) => {
         if (mine !== recordedRead.current) return;
+        setRecordedStale(false);
         setRecorded((held) => unchanged(held, recordedOf(all)));
         const next = nothingOf(all);
         setNothing((held) => ([...held].join() === [...next].join() ? held : next));
@@ -228,6 +236,8 @@ export function useBoothData(target: BoothChapterTarget | null, kept: LastPlace 
     recordedAt,
     nothingRecorded,
     refreshRecorded,
+    recordedStale,
+    forgetRecordedStale,
     source,
     unavailable,
     error,

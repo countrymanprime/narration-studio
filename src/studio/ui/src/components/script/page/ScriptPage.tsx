@@ -474,7 +474,7 @@ function ScriptWorkspace({
     const gone = heldBefore.current.find((held) => held.id === keyboardOn.current);
     heldBefore.current = now;
     if (!focusIsLost()) noteKeyboardOn(document.activeElement!);
-    // A change of type gives a mark a new id under a keyboard that stays put, so no focus event says so: it is read again above.
+    // Taken away from under the keyboard (deleted, or an add undone): the keyboard goes to its line.
     else if (gone && !now.some((held) => held.id === gone.id)) focusLine(gone);
   }, [list, marks.marks, focusLine, noteKeyboardOn]);
   // A bookmark made with B or the menu opens its editor, once its ribbon is drawn.

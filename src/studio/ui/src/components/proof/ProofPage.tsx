@@ -421,6 +421,19 @@ export function ProofPage({
     },
     [guarded, select],
   );
+  // A pin press brings the note's row into view inside the list only, never the page (#4763).
+  const pinned = useRef<string | null>(null);
+  const pickPin = useCallback(
+    (id: string) => {
+      // Remembered only as the selection moves: a press answered with Keep editing moves nothing.
+      if (id !== selectedRef.current)
+        guarded(() => {
+          pinned.current = id;
+          select(id);
+        });
+    },
+    [guarded, select],
+  );
   // The waveform moved off the selected note chooses one itself, so it never asks: with something typed in the Note panel, or a note being heard, the
   // selection stays (#4761).
   const followWaveform = useCallback(
@@ -452,8 +465,9 @@ export function ProofPage({
       if (!before || (before.review.status === request.status && sameFix && (before.review.note ?? '') === request.note))
         return findingsApi.findingsReview(request);
       let failure: unknown;
+      const home = chapters.find((c) => c.id === chapterOf(before));
       const result = await reviewFinding(journal, findingsApi, before, request, {
-        label: `Decision “${decisionLabel(request.status ?? 'unreviewed', request.fix ?? fixKindOf(before))}” ${before.time_range ? 'at' : 'on'} ${isolatedIfRtl(noteName(before))}`,
+        label: `Decision “${decisionLabel(request.status ?? 'unreviewed', request.fix ?? fixKindOf(before))}” ${before.time_range ? 'at' : 'on'} ${isolatedIfRtl(noteName(before))}${home ? ` in ${isolatedIfRtl(headingName(home))}` : ''}`,
         describe: describeApiError,
         onFailure: (error) => {
           failure = error;
@@ -482,7 +496,7 @@ export function ProofPage({
       entryOf.current.set(request.id, result.value.id);
       return result.value.value;
     },
-    [findingsApi, journal, replace, select, choose],
+    [findingsApi, journal, replace, select, choose, chapters],
   );
   const inspectorApi = useMemo(
     () => ({ ...findingsApi, findingsReview: journalledReview, transcriptAddEquivalence: transcriptApi.transcriptAddEquivalence }),
@@ -686,7 +700,7 @@ export function ProofPage({
                       pins={pins}
                       bands={bands}
                       selectedId={selectedId}
-                      onPin={pickNote}
+                      onPin={pickPin}
                       onFollow={followWaveform}
                       noteCount={chapterNotes.length}
                     />
@@ -715,6 +729,7 @@ export function ProofPage({
             }}
           >
             <NotesPanel
+              pinned={pinned}
               findings={findings}
               allChapters={all}
               sort={sort}

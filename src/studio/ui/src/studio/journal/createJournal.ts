@@ -104,6 +104,8 @@ export type Journal = LeaveGuardStore & {
   forget(id: number): void;
   /** Whether the entry is still in the journal: false once it is undone (by any route), cleared or pushed out by newer ones. */
   has(id: number): boolean;
+  /** What a change the journal holds is called, for the message that says it was undone. */
+  labelOf(id: number): string | undefined;
   /** Empties the journal (a project switch). */
   clear(): void;
   /** Calls `listener` after the journal changes; returns the unsubscribe. */
@@ -281,8 +283,13 @@ export function createJournal(options: JournalOptions): Journal {
     const { undo } = command;
     const entry: Entry = {
       id: ++nextId,
-      label: command.label,
-      detail: command.detail,
+      // Read from the command each time: a name still being read when the change is recorded takes its place once it lands (#4777).
+      get label() {
+        return command.label;
+      },
+      get detail() {
+        return command.detail;
+      },
       at: Date.now(),
       daw: command.daw === true,
       touches: [...command.touches],
@@ -391,6 +398,7 @@ export function createJournal(options: JournalOptions): Journal {
       emit();
     },
     has: (id) => entries.some((e) => e.id === id),
+    labelOf: (id) => entries.find((e) => e.id === id)?.label,
     clear: () => {
       entries = [];
       // A change still running belongs to the project left: an identical one in the next project is its own.

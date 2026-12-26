@@ -23,6 +23,8 @@ export const audibleSeconds = (seconds: number | null | undefined): number | nul
   seconds === null || seconds === undefined ? null : hasAudio(seconds) ? seconds : 0;
 
 export const NO_LENGTHS = 'No chapter has a measured length yet.';
+/** Said when the read after a take fails, so figures from before it are not taken for what the take reached (#3848). */
+export const RECORDED_STALE = 'The recorded amount is from before this take.';
 
 /**
  * The finished length of the chapters that have been measured, by chapter id, from the shared chapter list (a chapter's `recordedSeconds`), or the reason there is none.

@@ -39,6 +39,10 @@ export type ToastMessage = {
   icon?: IconDefinition;
   topic?: string;
   durationMs?: number;
+  /** The answer to what the narrator just asked for (an undo): it stands in front of every other message, at once (#4781). */
+  answer?: boolean;
+  /** An answer to a press on a message's own button: the pointer rests on the stack only because of that press, so it does not hold the answer off. */
+  pressed?: boolean;
   /** The journal entry a message with no Undo reports: it goes when that entry is undone. */
   about?: number;
   /** Set on an Undo toast by the overlay service: the toast offers to take a change back, and goes when that change is no longer there to take back. */
@@ -885,7 +889,7 @@ export function routeTabAcrossToasts(event: { key: string; shiftKey: boolean; pr
  * with no Undo (`newestEntry`, the newest change any toast in the queue undoes).
  */
 const toastRank = (message: ToastMessage, newestEntry: number): number =>
-  message.tone === 'error' ? 3 : message.undo ? (message.undo.entry === newestEntry ? 2 : 0) : message.action ? 1 : 0;
+  message.answer ? 4 : message.tone === 'error' ? 3 : message.undo ? (message.undo.entry === newestEntry ? 2 : 0) : message.action ? 1 : 0;
 /** The newest change an Undo toast in `queue` undoes. */
 const newestEntryOf = (queue: readonly ToastMessage[]): number => Math.max(...queue.map((m) => m.undo?.entry ?? Number.NEGATIVE_INFINITY));
 /** How the shown toasts stand, top first: by rank (an error, an Undo, an offer, a notice), the newest first within one. The Booth's "Take saved" stands above its "Check
@@ -898,7 +902,7 @@ const standOrderIn =
   };
 
 /**
- * Which toasts show, in the order they stand, top first (#4246). The rule, by rank (an error, then an Undo, then an offer, then a plain notice):
+ * Which toasts show, in the order they stand, top first (#4246). The rule, by rank (an undo's answer, then an error, an Undo, an offer, a plain notice):
  * - A toast that is showing keeps its place against a toast of the same or a lower rank: a newer notice never pushes the Booth's "Check recordings" offer off.
  * - A waiting toast of a higher rank takes the place of the lowest-ranked one showing, the oldest of that rank, which waits again: an error over any information, the
  *   newest Undo over an older notice. Never the toast that has focus (`kept`).
@@ -927,7 +931,14 @@ export function pickShownToasts(
     .slice(0, Math.max(0, fit));
   // While the pointer is on the stack nothing joins it or takes a place in it (#4246 qa-breaker B6): the toast under the hand stays where it is.
   // A frozen stack with nothing in it holds nothing: toasts join (qa-breaker B21 on #4253: with the jump menu up nothing showed, and after it nothing ever did).
-  if (frozen && shown.length > 0) return shown.sort(standOrder);
+  if (frozen && shown.length > 0) {
+    // The one exception (#4781): the message whose button was pressed has gone and an older one slid under the pointer; the answer takes that place.
+    const pressed = queue.find((m) => m.pressed && !shown.includes(m));
+    if (!pressed) return shown.sort(standOrder);
+    const under = shown.filter((m) => !kept.has(m.id)).sort((a, b) => rank(a) - rank(b) || a.id - b.id)[0];
+    if (shown.length < fit) return [...shown, pressed].sort(standOrder);
+    return (under ? [...shown.filter((m) => m !== under), pressed] : shown).sort(standOrder);
+  }
   // With focus in the stack, toasts still join and leave, but only above the toast that has focus: the stack stands on its bottom edge, so that toast does not move
   // (qa-breaker B32 on f49600f8e: a focused Dismiss jumped as a toast joined under it). One that would stand below it waits until focus leaves.
   const focusedOnes = shown.filter((m) => kept.has(m.id));

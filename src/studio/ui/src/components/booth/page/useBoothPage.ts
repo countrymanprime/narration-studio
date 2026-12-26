@@ -48,7 +48,7 @@ import {
   type RecordBlock,
 } from '../record/useRecordControl';
 import { TAKE_MESSAGE_TOPIC } from '../record/takeMessage';
-import { takeEndedIn, TAKE_SAVED, TAKE_UNDONE } from '../record/takeWords';
+import { AFTER_TAKE_MS, RECORDED_STALE_TOPIC, takeEndedIn, TAKE_SAVED, takeUndone } from '../record/takeWords';
 import { recordedTakeCommand, TAKE_KIND } from '../record/takeCommand';
 import { retryAction, TOAST_MAX_MS } from '../../primitives/Toast';
 import { CHECK_RECORDINGS_LABEL, useCheckRecordingsGate } from '../../recordingcheck/CheckRecordingsButton';
@@ -96,7 +96,6 @@ import {
 
 const START: UnitPosition = { cur: 0, wcur: 0 };
 /** The offer stays long enough to Tab to its button, then goes: the narrator is reading on. */
-const CHECK_OFFER_MS = 10_000;
 const CHECK_OFFER_TOPIC = 'booth-check-offer';
 const LISTENING_SLOW_TOPIC = 'booth-listening-slow';
 // When a press says its listening has not answered yet (#3389, about 10 s).
@@ -472,7 +471,7 @@ export function useBoothPage(options: BoothPageOptions) {
       const entry = takeEntry.current;
       takeEntry.current = null;
       const journal = latestJournal.current;
-      const undo = entry !== null && journal ? { entry, undoTake: () => journal.undo(entry) } : {};
+      const undo = entry !== null && journal ? { entry, undoTake: () => journal.undo(entry), title: titleRef.current } : {};
       if (began === null) return { marked: 0, take: undo };
       takeBegan.current = null;
       const take = { quiet, survivesMoves, later: hold, byDaw: takeByDaw.current, ...undo };
@@ -1396,9 +1395,8 @@ export function useBoothPage(options: BoothPageOptions) {
         overlay.toastUndo(TAKE_SAVED, take.undoTake, {
           entry: take.entry,
           topic: TAKE_MESSAGE_TOPIC,
-          clears: [CHECK_OFFER_TOPIC],
-          undone: TAKE_UNDONE,
-          showUndone: true,
+          clears: [CHECK_OFFER_TOPIC, RECORDED_STALE_TOPIC],
+          undone: takeUndone(take.title),
           ...undoHint.current,
         });
       else if (said) notify(TAKE_SAVED);
@@ -1407,7 +1405,7 @@ export function useBoothPage(options: BoothPageOptions) {
         overlay.toast(CHECK_OFFER, {
           topic: CHECK_OFFER_TOPIC,
           action: { label: CHECK_RECORDINGS_LABEL, onAction: () => void openCheckRecordings([recordId]) },
-          durationMs: CHECK_OFFER_MS,
+          durationMs: AFTER_TAKE_MS,
         });
       }
     });
@@ -1494,14 +1492,13 @@ export function useBoothPage(options: BoothPageOptions) {
       if (result.ok) {
         const { marked, take } = await tellStopped(true, 1, hold);
         if (marked === 0 && take.undoTake && take.entry !== undefined) {
-          const { undoTake, entry } = take;
+          const { undoTake, entry, title: takeTitle } = take;
           const say = () =>
             overlay.toastUndo(TAKE_SAVED, undoTake, {
               entry,
               topic: TAKE_MESSAGE_TOPIC,
               survivesMoves: 1,
-              undone: TAKE_UNDONE,
-              showUndone: true,
+              undone: takeUndone(takeTitle),
               ...undoHint.current,
             });
           if (hold) hold(say);

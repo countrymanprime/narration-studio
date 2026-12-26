@@ -76,6 +76,16 @@ func TestContractBootstrapOfAStandaloneLaunchWithNoProject(t *testing.T) {
 	contractfile.Check(t, "bootstrap-standalone", host.Bootstrap())
 }
 
+// A page reloaded during a take learns the chapter the host is recording (#4769).
+func TestContractBootstrapDuringATake(t *testing.T) {
+	host := contractHost(t, "")
+	host.config.projectName, host.config.daw = "", "Standalone"
+	host.mu.Lock()
+	host.readAloudRecordingChapter = "c-0001"
+	host.mu.Unlock()
+	contractfile.Check(t, "bootstrap-take", host.Bootstrap())
+}
+
 // How a project attach ends, as ProjectSwitch and ProjectCreateIn answer it, and the Story Bible answer that needs a voice.
 func TestContractProjectAttachResults(t *testing.T) {
 	for name, attached := range map[string]struct {
@@ -789,7 +799,7 @@ func TestContractCreditsChangedIsABooleanForTheLibraryAndTheProjectValues(t *tes
 	contractfile.Check(t, "credits-changed", true)
 }
 
-// The payload of the window:close-requested event (windowclose.go): no fields, the request is the event itself.
+// The payload of the window:close-requested event (windowclose.go): whether a take of this app's runs or is starting.
 func TestContractWindowCloseRequested(t *testing.T) {
-	contractfile.Check(t, "window-close-requested", map[string]any{})
+	contractfile.Check(t, "window-close-requested", windowCloseRequest(true, false))
 }

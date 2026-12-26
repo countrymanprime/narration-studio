@@ -140,6 +140,14 @@ export function closableLayerOpen(root: ParentNode = document): boolean {
   return Array.from(root.querySelectorAll(CLOSABLE_LAYER)).some((layer) => !layer.closest(GONE));
 }
 
+/** Whether a menu or a popover (a picker's list included) is on screen and not closing. */
+export function softLayerOpen(root: ParentNode = document): boolean {
+  return Array.from(root.querySelectorAll(SOFT_LAYER)).some((layer) => !layer.closest(GONE));
+}
+
+/** Whether a menu or a popover is still on the page, one that is leaving included. */
+export const softLayerShown = (root: ParentNode = document): boolean => root.querySelector(SOFT_LAYER) !== null;
+
 /** Whether a question the narrator has to answer (an alert dialog, a dialog that is not a popover or the slide-over) is on screen and not closing; a dialog marked `data-take-key` is not one, since the take key answers or closes it. */
 export function questionLayerOpen(root: ParentNode = document): boolean {
   return Array.from(root.querySelectorAll(QUESTION_LAYER)).some((layer) => !layer.closest(GONE));
