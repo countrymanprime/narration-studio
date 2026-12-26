@@ -66,11 +66,11 @@ describe('no-play-path-waits-on-a-readiness-check', () => {
   // #4124: for every pair of play paths on one page, starting one stops the other. The editing page's pair is the script and a take: each is handed the
   // other's stop. Primitives that start a play ignore a held key's repeat (`keyRepeat.ts`).
   // The Editing page's play paths and how they stop each other. Wired both ways: script <-> take (`stopChapter` / `stopTake` in EditingBody). One way only
-  // (a voice sample starting stops the others, `onSampleStart`: the script's `halt` and every `useRangePlayer`, so a take's app audio): a sample does not stop a
+  // (a voice sample starting stops the others, `onPlayStart`: the script's `halt` and every `useRangePlayer`, so a take's app audio): a sample does not stop a
   // take that plays in the DAW, and the script's or a take's Play does not stop a sample or the Effects tab's Compare. Those pairs are not covered here (#4139).
   it.each([
-    ['components/editing/bar/useScriptPlayback.ts', /onSampleStart\(halt\)/],
-    ['components/engine/useRangePlayer.ts', /onSampleStart\(stop\)/],
+    ['components/editing/bar/useScriptPlayback.ts', /onPlayStart\(halt\)/],
+    ['components/engine/useRangePlayer.ts', /onPlayStart\(stop\)/],
     ['components/editing/takes/useTakeAudition.ts', /stopChapter:\s*quiet|quiet\(\)|stopChapter\(\)/],
   ])('%s is one end of a pair of play paths on its page (script <-> take both ways; samples one way, #4139)', (file, wired) => {
     expect(all.find((s) => s.file === file)!.text).toMatch(wired);

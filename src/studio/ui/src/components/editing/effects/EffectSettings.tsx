@@ -16,6 +16,7 @@ import type { CutSpan } from '../model';
 import type { RangeLocator } from '../range/common/locate';
 import { fxSpan } from '../range/fx/fxCommand';
 import { fmtPct, impactOf } from './effectsMath';
+import { onPlayStart, startingPlay } from '../../../playback/onePlay';
 import { useFxCap } from './useFxCap';
 
 /** What the page lends the inspector to change an effect and hear it: the chapter, where its words are for the DAW, the history, the other effects and the page's playback. */
@@ -332,23 +333,42 @@ export function EffectSettings({
     timers.current = [];
   };
   useEffect(() => clearTimers, []);
+  // The Compare this inspector asked the DAW for and has not seen end.
+  const comparing = useRef<Promise<unknown> | null>(null);
   const compare = async () => {
     if (!target || read.kind !== 'ready') return;
     host.stop();
-    const result = await journal.act(compareCommand(daw, log, onEffects, target, fx, read.bypassed));
-    if (!result.ok) return overlay.toast(result.refusal.reason, { tone: 'error' });
+    void startingPlay();
+    const sent = journal.act(compareCommand(daw, log, onEffects, target, fx, read.bypassed));
+    comparing.current = sent;
+    setPhase('with');
+    const result = await sent;
+    // Stopped while the DAW was answering: the stop went after it, and there is no pass to show.
+    if (comparing.current !== sent) return;
+    if (!result.ok) comparing.current = null;
+    if (!result.ok) {
+      setPhase('idle');
+      return overlay.toast(result.refusal.reason, { tone: 'error' });
+    }
     const ms = result.value.value.pass * 1000;
     clearTimers();
-    setPhase('with');
-    timers.current = [setTimeout(() => setPhase('without'), ms), setTimeout(() => (setPhase('idle'), reload()), 2 * ms)];
+    timers.current = [setTimeout(() => setPhase('without'), ms), setTimeout(() => ((comparing.current = null), setPhase('idle'), reload()), 2 * ms)];
   };
   const stopComparing = async () => {
+    const sent = comparing.current;
+    comparing.current = null;
     clearTimers();
     setPhase('idle');
+    await sent?.catch(() => undefined);
     const res = await daw.stopFxCompare().catch(failed);
     if (!res.ok) overlay.toast(res.refused ?? res.message, { tone: 'error' });
     reload();
   };
+
+  // Anything else starting to play ends the Compare first (playback/onePlay.ts).
+  const stopNow = useRef(stopComparing);
+  stopNow.current = stopComparing;
+  useEffect(() => onPlayStart(() => (comparing.current ? stopNow.current() : undefined)), []);
 
   const preview = () => host.play(Math.max(0, span.start - PREVIEW_PAD), span.end + PREVIEW_PAD);
 

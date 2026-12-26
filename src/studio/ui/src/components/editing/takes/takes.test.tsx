@@ -572,9 +572,14 @@ describe('compare-the-takes-of-a-line', () => {
     await flush();
     expect(played).toEqual(['t-7.wav:12+8']);
 
-    fireEvent.click(screen.getByRole('button', { name: 'A then B' }));
+    const ab = screen.getByRole('button', { name: 'A then B' });
+    ab.focus();
+    fireEvent.click(ab);
     expect(played).toHaveLength(2);
-    fireEvent.keyDown(screen.getByRole('button', { name: 'A then B' }), { key: 'Escape' });
+    // While it runs, the same button is its Stop, and keeps the keyboard.
+    expect(screen.getByRole('button', { name: 'Stop comparing' })).toBe(ab);
+    expect(document.activeElement).toBe(ab);
+    fireEvent.keyDown(ab, { key: 'Escape' });
     await flush();
     expect(screen.queryByRole('button', { name: 'Stop comparing' })).toBeNull();
     endPlay();

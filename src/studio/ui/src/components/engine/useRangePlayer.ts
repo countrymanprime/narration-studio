@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAppliedOutput, type OutputPrefs } from './outputPrefs';
-import { onSampleStart } from '../voicesamples/samplePlayerStore';
+import { onPlayStart } from '../../playback/onePlay';
 import { refusedForRecording, registerAppAudio } from '../../playback/appAudio';
 
 // Fixed lead-in/trail-off ("pre/post roll") around a matched span. Not a setting (YAGNI): nothing calls for
@@ -111,8 +111,8 @@ export function useRangePlayer(
     setIsPlaying(false);
   }, []);
 
-  // A voice sample starting takes the audio (docs/prds/character-voice-samples.prd.md, Playback).
-  useEffect(() => onSampleStart(stop), [stop]);
+  // Something else starting to play takes the audio (playback/onePlay.ts).
+  useEffect(() => onPlayStart(stop), [stop]);
   const sounding = useRef(isPlaying);
   sounding.current = isPlaying;
   useEffect(

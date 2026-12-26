@@ -34,6 +34,7 @@ import { EffectsTab, effectsCount, type EffectsTabProps } from './EffectsTab';
 import { MANY, ONE, TOTAL, wordFx } from './effectsFixtures';
 import { OnWords } from './OnWords';
 import { fxCapOf } from './useFxCap';
+import { onPlayStart, startingPlay } from '../../../playback/onePlay';
 import { registerEffectsSection } from './registerEffectsSection';
 
 afterEach(() => {
@@ -669,6 +670,52 @@ describe('the inspector with a DAW that has the commands', () => {
     expect(bypasses).toEqual([false]);
     expect(await journal.entries()).toEqual([]);
     expect(log.effects.find((f) => f.id === 'fx1')?.bypassed).toBe(false);
+  });
+
+  // #4139: one thing plays at a time, the DAW's Compare included.
+  it('ends a Compare when something else starts to play, and holds that play until the DAW has stopped', async () => {
+    show(MANY[0], dawWith(withFxRange(DAW_SETUPS.reaper, 'native')));
+    await screen.findByRole('textbox', { name: 'Mode' });
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    await inspector().findByRole('status');
+    let waited: Promise<unknown> | undefined;
+    act(() => void (waited = startingPlay()));
+    expect(waited).toBeDefined();
+    await act(async () => void (await waited));
+    expect(stopsInDaw).toBe(1);
+    expect(inspector().queryByRole('status')).toBeNull();
+    // With no Compare running there is nothing to stop or wait for.
+    expect(startingPlay()).toBeUndefined();
+  });
+
+  it('stops the other players as a Compare starts, and stops a Compare the DAW has not answered yet', async () => {
+    const base = dawWith(withFxRange(DAW_SETUPS.reaper, 'native'));
+    let answer = (): void => undefined;
+    const daw: DawClient = {
+      ...base,
+      compareFxRange: (range) =>
+        new Promise((resolve) => {
+          answer = () => void base.compareFxRange(range).then(resolve);
+        }),
+    };
+    const other = vi.fn();
+    const leave = onPlayStart(other);
+    show(MANY[0], daw);
+    await screen.findByRole('textbox', { name: 'Mode' });
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    expect(other).toHaveBeenCalledTimes(1);
+    leave();
+    let waited: Promise<unknown> | undefined;
+    act(() => void (waited = startingPlay()));
+    // The stop goes to the DAW after the Compare it stops, not before it.
+    expect(stopsInDaw).toBe(0);
+    await act(async () => {
+      answer();
+      await waited;
+    });
+    expect(stopsInDaw).toBe(1);
+    expect(inspector().queryByRole('status')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Compare' })).toBeTruthy();
   });
 
   it('a refused Compare adds no entry and says why', async () => {
