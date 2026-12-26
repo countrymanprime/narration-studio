@@ -237,18 +237,31 @@ test.describe('at 320 x 300', () => {
   });
 });
 
-// A Tab pressed at once after Look up is the narrator moving on from the line of text the closing toolbar gave the keyboard back to (#4640): it goes to the next
-// control, and the word's heading does not take it back (#4663). The keyboard is never left nowhere.
-test('a quick Tab after Look up keeps the keyboard where the Tab put it', async ({ page }) => {
+// What a quick Tab after Look up does depends on where the focus is (#4663). The closing toolbar gives the keyboard back to the line of text (#4640), so the Tab goes
+// on from it to the next control and the word's heading does not take it back. With nothing focused, the Tab moves nothing and the heading still takes the keyboard,
+// which is never left nowhere.
+async function lookUp(page: Page): Promise<Locator> {
   await page.goto('/');
   await settlePage(page);
   await goToPage(page, 'Script');
   await selectReaderWord(page, 'tired');
   await page.getByRole('toolbar', { name: 'Selection tools' }).getByRole('button', { name: 'Look up in the dictionary or the Story Bible' }).click();
+  return page.locator(`section[aria-label="${RAIL}"] [data-rail-heading]`).first();
+}
+
+test('a quick Tab from the line after Look up goes on from the line and stays there', async ({ page }) => {
+  const heading = await lookUp(page);
   await page.keyboard.press('Tab');
   const put = await page.evaluateHandle(() => document.activeElement);
-  await expect(page.locator(`section[aria-label="${RAIL}"] [data-rail-heading]`).first()).toBeVisible();
+  await expect(heading).toBeVisible();
   // Past the panel's wait for the heading (220 ms after it is there), so a heading that was going to take the keyboard has had its turn.
   await page.waitForTimeout(800);
   expect(await put.evaluate((element) => element === document.activeElement && element !== document.body)).toBe(true);
+});
+
+test('a quick Tab with nothing focused after Look up still ends on the heading of the word', async ({ page }) => {
+  const heading = await lookUp(page);
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await page.keyboard.press('Tab');
+  await expect(heading).toBeFocused();
 });
