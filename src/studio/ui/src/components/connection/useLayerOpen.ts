@@ -5,7 +5,7 @@ import { keyLayerPresent } from '../../input/targets';
 const GONE_ATTRIBUTES = ['hidden', 'inert', 'aria-hidden', 'data-ending-style'];
 
 /** How long after the last popup has left the page its hand-back of the focus is given to land, before anything that was waiting goes on. */
-export const FOCUS_HANDED_BACK_MS = 50;
+const FOCUS_HANDED_BACK_MS = 50;
 
 /**
  * Whether a popup that owns the keyboard is open (a dialog, a menu, a list of choices, a popover), followed as popups come and go. It stays true
