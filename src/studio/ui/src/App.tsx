@@ -505,6 +505,8 @@ function AppRoutes() {
   projectNow.current = data?.projectFolder;
   openMoveRef.current = pendingMove;
   const openMove = (next: PendingMove) => {
+    // Every question, and every new answer to one, starts with no save it gave up on (#3479).
+    timedOut.current = undefined;
     const replaced = openMoveRef.current;
     // Not by another in-page change (more letters typed into the search while it is open): that one carries the box's text on.
     if (replaced?.kind === 'action' && next.kind !== 'action') replaced.onCancel?.();
@@ -1616,6 +1618,7 @@ function AppRoutes() {
     return settingsSaving.current;
   };
   const discardMove = (move: PendingMove) => {
+    timedOut.current = undefined;
     const token = moveToken.current;
     setResolving(true);
     void (async () => {
@@ -1658,6 +1661,7 @@ function AppRoutes() {
         // Nothing here can be saved: the only way on is to discard.
         if (!canSave) return discardMove(pendingMove);
         const token = moveToken.current;
+        timedOut.current = undefined;
         setResolving(true);
         void (async () => {
           try {
