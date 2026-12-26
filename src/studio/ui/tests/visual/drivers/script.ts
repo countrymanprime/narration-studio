@@ -188,9 +188,7 @@ export const scriptDrivers: Record<string, Driver> = {
       const box = window.getSelection()!.getRangeAt(0).getBoundingClientRect();
       return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     });
-    // The selection toolbar can sit over the word it belongs to; the menu answers for the word under the pointer as well, so close the toolbar first.
-    await page.keyboard.press('Escape');
-    await page.getByRole('toolbar', { name: 'Selection tools' }).waitFor({ state: 'detached' });
+    // The toolbar sits clear of its words, so the right click lands on them. (Escape would hide the toolbar and drop the words with it.)
     await page.mouse.click(at.x, at.y, { button: 'right' });
     await page.getByRole('menuitem', { name: 'Mark as' }).waitFor();
   },

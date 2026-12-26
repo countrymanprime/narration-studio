@@ -419,17 +419,19 @@ function ScriptWorkspace({
     onNone: () => overlay.toast('No bookmarks yet.'),
   });
   // Deleted from its editor or its menu, a bookmark takes its mark with it, and the keyboard with that: it goes to the line (#4640).
-  const { remove } = bookmarks;
+  // Read when a delete runs, so the handler stays one: the menu registered with it is not registered again at every draw.
+  const bookmarksNow = useRef({ list, remove: bookmarks.remove });
+  bookmarksNow.current = { list, remove: bookmarks.remove };
   const removeBookmark = useCallback(
     async (id: string) => {
-      const line = list.find((bookmark) => bookmark.id === id);
-      await remove(id);
+      const line = bookmarksNow.current.list.find((bookmark) => bookmark.id === id);
+      await bookmarksNow.current.remove(id);
       window.setTimeout(() => {
         const at = document.activeElement;
         if (!at || at === document.body || at.tagName === 'MAIN' || !at.isConnected) focusLine(line ?? null);
       }, ARRIVAL_FOCUS_MS);
     },
-    [list, remove, focusLine],
+    [focusLine],
   );
   useBookmarkContextMenu(removeBookmark);
   // A bookmark made with B or the menu opens its editor, once its ribbon is drawn.
