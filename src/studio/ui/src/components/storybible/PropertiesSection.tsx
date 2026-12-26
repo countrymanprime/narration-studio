@@ -22,6 +22,7 @@ export function PropertiesSection({
   editing,
   error,
   quiet = false,
+  invalidRow,
   onChange,
 }: {
   saved: GuideProperty[];
@@ -30,6 +31,8 @@ export function PropertiesSection({
   error?: string;
   /** Said elsewhere (Ctrl+S): marked, not toasted again. */
   quiet?: boolean;
+  /** The row `error` is about: its name box is marked. */
+  invalidRow?: number;
   onChange: (rows: DraftProperty[]) => void;
 }) {
   useErrorToast(editing && !quiet ? error : undefined);
@@ -53,7 +56,16 @@ export function PropertiesSection({
           <TableBody>
             {editing
               ? rows.map((row, index) => (
-                  <EditRow key={row.id} row={row} index={index} count={rows.length} rows={rows} onChange={onChange} remove={removal.remove} />
+                  <EditRow
+                    invalid={Boolean(error) && row.id === invalidRow}
+                    key={row.id}
+                    row={row}
+                    index={index}
+                    count={rows.length}
+                    rows={rows}
+                    onChange={onChange}
+                    remove={removal.remove}
+                  />
                 ))
               : saved.map((property) => (
                   <TableRow key={property.key}>
@@ -86,7 +98,9 @@ function EditRow({
   rows,
   onChange,
   remove,
+  invalid,
 }: {
+  invalid: boolean;
   remove: ReturnType<typeof useRowRemoval>['remove'];
   row: DraftProperty;
   index: number;
@@ -100,7 +114,12 @@ function EditRow({
   return (
     <TableRow>
       <TableCell>
-        <TextField label={`Property ${position} name`} value={row.key} onChange={(key) => onChange(updateDraftRow(rows, row.id, { key }))} />
+        <TextField
+          aria-invalid={invalid || undefined}
+          label={`Property ${position} name`}
+          value={row.key}
+          onChange={(key) => onChange(updateDraftRow(rows, row.id, { key }))}
+        />
       </TableCell>
       <TableCell>
         <TextField label={`Property ${position} value`} value={row.value} onChange={(value) => onChange(updateDraftRow(rows, row.id, { value }))} />

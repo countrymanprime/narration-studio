@@ -13,6 +13,8 @@ export type DraftLabel = {
   many?: (count: number) => string;
   /** For a draft that cannot be saved from where it is: what has to happen first, in words the narrator uses ("an entry chosen under To"). The question says it beside the missing Save. */
   needs?: string;
+  /** Why its save just failed, when the editor knows. */
+  why?: string;
 };
 
 /**
@@ -97,6 +99,21 @@ export function draftQuestion(held: readonly HeldDraft[], before = 'leaving'): {
   return { body: `Save or discard ${describeHeld(held)} before ${before}?`, canSave: true };
 }
 
+/** An editor's sentence as the end of another: no capital (unless it starts with a name in quotes), no full stop, and short enough to read. */
+const reason = (why: string): string => {
+  const text = why.trim().replace(/\.+$/, '');
+  const cut =
+    graphemes(text).length > MAX_WHY
+      ? `${graphemes(text)
+          .slice(0, MAX_WHY - 1)
+          .join('')
+          .trimEnd()}…`
+      : text;
+  // Only a sentence's own capital: "REAPER" and "C:\\" keep theirs.
+  return /^.\p{Ll}/u.test(cut) ? `${cut.charAt(0).toLowerCase()}${cut.slice(1)}` : cut;
+};
+const MAX_WHY = 80;
+
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 /**
@@ -113,6 +130,11 @@ export function saveVerdict(
   if (kept.length > 0 && failed.length === 0 && late.length === 0)
     return { proceed: false, message: `${capital(describeHeld(kept))} cannot be saved yet, so nothing was saved and you are still here.` };
   if (outcome.saved && kept.length === 0 && late.length === 0) return { proceed: true };
+  // A known reason is said with its draft (#4634); with none, the drafts that failed are named together as before.
+  if (failed.some((draft) => draft.why) && kept.length === 0 && late.length === 0) {
+    const each = failed.map((draft) => `${describeHeld([draft])} did not save${draft.why ? `: ${reason(draft.why)}` : ''}`);
+    return { proceed: false, message: each.map((line) => `${capital(line)}.`).join(' ') };
+  }
   const parts = [
     failed.length > 0 ? `${describeHeld(failed)} did not save` : '',
     kept.length > 0 ? `${describeHeld(kept)} cannot be saved yet` : '',

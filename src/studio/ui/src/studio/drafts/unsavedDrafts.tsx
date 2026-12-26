@@ -74,6 +74,8 @@ export type UnsavedDraft = DraftLabel & {
   saveStaying?: () => Promise<StayingSave>;
   /** What Ctrl+S says of a draft it does not save ("Your reply is not sent yet."); absent, "Not saved yet: <brief label>." */
   notYet?: string;
+  /** Why the last `save` answered false, in the editor's own words ("Give this entry a name."), for the question's message (#4634). */
+  whyNot?: () => string | undefined;
   /** Drops the draft. The page is about to go, so this only has to settle what must not outlive it. */
   discard: () => void;
 };
@@ -179,7 +181,7 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
       const kept = entries.filter(([, draft]) => !draft.save).map(([, draft]) => toHeld(draft));
       // All or nothing: saving an editor can close it and a draft beside it that cannot be saved with it, so while one is held nothing is saved.
       if (kept.length > 0) return { saved: false, failed: [], kept, late: [] };
-      const failed: HeldDraft[] = [];
+      let failed: HeldDraft[] = [];
       const failedIds = new Set<string>();
       let tried = 0;
       for (const [id, draft] of entries) {
@@ -205,6 +207,13 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
         .map(([, read]) => read())
         .filter((draft) => draft.dirty)
         .map(toHeld);
+      // Asked after the settle: an editor's refusal is state, drawn a moment after its save answered.
+      failed = failed.map((held, index) => ({
+        ...held,
+        why: drafts.current
+          .get([...failedIds][index]!)?.()
+          .whyNot?.(),
+      }));
       return { saved: failed.length === 0, failed, kept, late };
     })();
     let gaveUp = false;
