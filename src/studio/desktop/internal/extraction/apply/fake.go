@@ -12,7 +12,9 @@ import (
 type FakeBible struct {
 	Entities []Entry
 	CueList  []Cue
-	next     int
+	// Same is the Story Bible's own rule for two names being one, where it is stricter than case (NameRule).
+	Same func(a, b string) bool
+	next int
 }
 
 var errLocked = errors.New("this entity is locked, unlock it before editing")
@@ -43,7 +45,13 @@ func (f *FakeBible) editable(id string) (*Entry, error) {
 }
 
 func (f *FakeBible) Create(name, category string, aliases []string, description string) (string, error) {
-	if _, taken := owner(f.Entities, name); taken {
+	_, taken := owner(f.Entities, name)
+	if f.Same != nil {
+		taken = taken || slices.ContainsFunc(f.Entities, func(e Entry) bool {
+			return f.Same(e.Name, name) || slices.ContainsFunc(e.Aliases, func(a string) bool { return f.Same(a, name) })
+		})
+	}
+	if taken {
 		return "", errors.New("an entity with this name already exists")
 	}
 	f.next++
