@@ -1,6 +1,7 @@
 // Script by keyboard: a triple click marks its line (#4621), Tab from a message keeps the reading place (#4623), a held B types nothing and the
 // credits refuse a bookmark calmly (#4624), and the Booth, the chapter drawer, the panel and the credits dialog give the keyboard back to the text (#4625).
 import { expect, test, type Page } from '@playwright/test';
+import { selectReaderWord } from './drivers/shared';
 
 const reader = (page: Page) => page.getByRole('region', { name: /^Script reader/ });
 const scrolled = (page: Page) => page.evaluate(() => Math.round(document.querySelector('[data-reader]')!.parentElement!.scrollTop));
@@ -294,6 +295,28 @@ test.describe('an undo by key is seen, and works from an untouched box (#4694, #
     await page.keyboard.press('Control+z');
     await expect(messages(page)).toHaveText(['Nothing to undo']);
   });
+
+  for (const on of ['Type list', 'reply box'])
+    test(`an undone mark whose ${on} has the keyboard leaves it on the mark's line`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await open(page);
+      await selectReaderWord(page, 'Rabbit');
+      await page.getByRole('toolbar', { name: 'Selection tools' }).getByRole('button', { name: 'Mark', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Word stress' }).click();
+      await page
+        .getByRole('dialog', { name: /^Mark / })
+        .getByRole('button', { name: /^(Add|Save|Mark)/ })
+        .last()
+        .click();
+      const rail = page.locator('section[aria-label="Words, Story Bible and marks"]').first();
+      await rail.getByRole('tab', { name: 'Notes', exact: true }).click();
+      const card = rail.locator('[data-mark]').last();
+      if (on === 'Type list') await card.getByRole('combobox', { name: 'Type' }).focus();
+      else await card.getByRole('textbox').first().focus();
+      await page.keyboard.press('Control+z');
+      await expect(messages(page)).toHaveText(['Undone: Added a mark']);
+      await lineFocused(page);
+    });
 
   test('a box that was typed in keeps the key', async ({ page }) => {
     await open(page);

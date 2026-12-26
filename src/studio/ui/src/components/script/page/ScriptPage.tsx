@@ -455,22 +455,27 @@ function ScriptWorkspace({
     [lineTarget],
   );
   useBookmarkContextMenu(removeBookmark);
-  // The bookmark whose ribbon, or the editor opened from it, has the keyboard: an undo can take it away from under it, and it goes to the line (#4694).
+  // The bookmark (its ribbon, or the editor opened from it) or the mark (its card in the rail) that has the keyboard: an undo can take it away
+  // from under it, and the keyboard goes to its line (#4694).
   const keyboardOn = useRef<string | null>(null);
   useEffect(() => {
     const note = (event: FocusEvent) => {
       const at = event.target as Element;
-      if (!at.closest('[data-popover-popup]')) keyboardOn.current = at.closest('[data-bm]')?.getAttribute('data-bm') ?? null;
+      if (!at.closest('[data-popover-popup]')) {
+        const holder = at.closest('[data-bm], [data-mark]');
+        keyboardOn.current = holder?.getAttribute('data-bm') ?? holder?.getAttribute('data-mark') ?? null;
+      }
     };
     document.addEventListener('focusin', note);
     return () => document.removeEventListener('focusin', note);
   }, []);
-  const listBefore = useRef(list);
+  const heldBefore = useRef<readonly { id: string; paragraphId: string }[]>([]);
   useEffect(() => {
-    const gone = listBefore.current.find((bookmark) => bookmark.id === keyboardOn.current);
-    listBefore.current = list;
-    if (gone && !list.some((bookmark) => bookmark.id === gone.id) && focusIsLost()) focusLine(gone);
-  }, [list, focusLine]);
+    const now = [...list, ...marks.marks];
+    const gone = heldBefore.current.find((held) => held.id === keyboardOn.current);
+    heldBefore.current = now;
+    if (gone && !now.some((held) => held.id === gone.id) && focusIsLost()) focusLine(gone);
+  }, [list, marks.marks, focusLine]);
   // A bookmark made with B or the menu opens its editor, once its ribbon is drawn.
   useEffect(() => {
     if (!editAfterAdd) return;
