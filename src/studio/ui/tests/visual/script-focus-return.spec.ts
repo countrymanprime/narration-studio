@@ -238,6 +238,70 @@ test('a help note has no control, so Tab closes it and goes on, and Shift+Tab go
   await expect(help).not.toBeFocused();
 });
 
+test.describe('a delete says so, with an Undo that brings it back (#4677)', () => {
+  test.use({ viewport: { width: 960, height: 640 } });
+  const toast = (page: Page, text: string) => page.locator('[data-toast-region] [data-toast-text]', { hasText: text });
+
+  for (const from of ['editor', 'menu'])
+    test(`from the ${from}: the one message is "Bookmark deleted.", and its Undo keeps the label and the keyboard on the line`, async ({ page }) => {
+      await open(page);
+      await page.keyboard.press('b');
+      const editor = page.getByRole('dialog', { name: 'Edit bookmark' });
+      await editor.getByRole('textbox', { name: 'Label' }).fill('Roses');
+      await expect(toast(page, 'Bookmark added.')).toBeVisible();
+      if (from === 'editor') await page.getByRole('button', { name: 'Delete bookmark' }).press('Enter');
+      else {
+        await page.keyboard.press('Escape');
+        await page.locator('[data-reader] [data-bm]').first().press('Shift+F10');
+        await page.getByRole('menuitem', { name: 'Delete bookmark' }).click();
+      }
+      await expect(toast(page, 'Bookmark deleted.')).toBeVisible();
+      await expect(toast(page, 'Bookmark added.')).toHaveCount(0);
+      await lineFocused(page);
+      await page.locator('[data-toast-region]').getByRole('button', { name: 'Undo' }).click();
+      await expect(page.locator('[data-reader] [data-bm]')).toHaveCount(1);
+      await expect(toast(page, 'Bookmark deleted.')).toHaveCount(0);
+      await lineFocused(page);
+      await page.locator('[data-reader] [data-bm]').click();
+      await expect(editor.getByRole('textbox', { name: 'Label' })).toHaveValue('Roses');
+    });
+});
+
+for (const field of ['Label', 'Note'])
+  test(`a bookmark deleted by the mouse while typing in ${field} comes back with what was typed`, async ({ page }) => {
+    await open(page);
+    await page.keyboard.press('b');
+    const editor = page.getByRole('dialog', { name: 'Edit bookmark' });
+    await editor.getByRole('textbox', { name: field }).fill('Typed just now');
+    await page.getByRole('button', { name: 'Delete bookmark' }).click();
+    await page.locator('[data-toast-region]').getByRole('button', { name: 'Undo' }).click();
+    await page.locator('[data-reader] [data-bm]').click();
+    await expect(editor.getByRole('textbox', { name: field })).toHaveValue('Typed just now');
+  });
+
+test.describe('in a tiny window the line that gets the keyboard is in sight (#4678)', () => {
+  test.use({ viewport: { width: 320, height: 300 } });
+  const inSight = (page: Page) =>
+    page.evaluate(() => {
+      const el = document.activeElement!;
+      const view = el.closest('[data-tab-in-view]')!.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return el === el.closest('[data-tab-in-view]') || (box.top < view.bottom && box.bottom > view.top);
+    });
+
+  test('after Got it and after Delete bookmark', async ({ page }) => {
+    await page.goto('/script');
+    await expect(page.locator('[data-para="p-10"]')).toBeAttached({ timeout: 15_000 });
+    await page.getByRole('button', { name: 'Got it' }).press('Enter');
+    await expect.poll(() => inSight(page)).toBe(true);
+    await page.keyboard.press('b');
+    await page.getByRole('button', { name: 'Delete bookmark' }).press('Enter');
+    await expect(page.locator('[data-reader] [data-bm]')).toHaveCount(0);
+    await page.waitForTimeout(500);
+    expect(await inSight(page)).toBe(true);
+  });
+});
+
 test.describe('where the chapter list is a drawer', () => {
   test.use({ viewport: { width: 960, height: 640 } });
 

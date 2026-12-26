@@ -315,6 +315,33 @@ describe('starting-a-take-brings-the-view-back', () => {
   });
 });
 
+describe('looking-ahead-while-the-voice-moves-on', () => {
+  beforeEach(sized);
+  afterEach(() => vi.unstubAllGlobals());
+
+  // An observer made again for every word reports the size at once each time, and the view was put back after being moved: the text flashed (#4676).
+  it('watches the size once, whatever word is being read', () => {
+    let made = 0;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor() {
+          made += 1;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const { box, rerender, props } = setup({ position: { paragraphId: 'p1', word: 0 } });
+    wheel(box, 100);
+    rerender(<BoothText {...props} browse />);
+    const before = made;
+    rerender(<BoothText {...props} browse position={{ paragraphId: 'p2', word: 6 }} />);
+    rerender(<BoothText {...props} browse position={{ paragraphId: 'p3', word: 0 }} />);
+    expect(made).toBe(before);
+  });
+});
+
 describe('speaker-chips', () => {
   it('a suggested speaker is dashed and a confirmed one solid; a continued sentence has no chip', () => {
     setup();

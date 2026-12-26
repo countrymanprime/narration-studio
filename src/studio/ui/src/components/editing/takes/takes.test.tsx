@@ -582,6 +582,22 @@ describe('compare-the-takes-of-a-line', () => {
     expect(played).toHaveLength(2);
   });
 
+  it("turns Play every take into the run's one Stop, keeps the keyboard there, and stops nothing further (#4148)", async () => {
+    openTakes();
+    const every = screen.getByRole('button', { name: 'Play every take' });
+    every.focus();
+    fireEvent.click(every);
+    const stop = screen.getByRole('button', { name: 'Stop comparing' });
+    expect(stop).toBe(every);
+    expect(document.activeElement).toBe(stop);
+    fireEvent.click(stop);
+    await flush();
+    expect(screen.getByRole('button', { name: 'Play every take' })).toBe(every);
+    endPlay();
+    await flush();
+    expect(played).toEqual(['t-7.wav:12+8']);
+  });
+
   it('a take that cannot be heard is skipped by Play every take and refuses A then B with its reason', () => {
     openTakes(partlyMeasuredPassage());
     fireEvent.click(screen.getByRole('button', { name: 'Play every take' }));
