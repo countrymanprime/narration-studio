@@ -67,3 +67,31 @@ test('Undo by Ctrl+Z gives focus to the Edit of the suggestion that came back', 
   await page.keyboard.press('Control+z');
   await expect(page.locator(`[data-sug="${id}"] [data-sug-edit]`)).toBeFocused();
 });
+
+test('at 960 with every suggestion rejected, Undo brings the returned one into view', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await openSuggestions(page);
+  const last = page.locator('[data-sug]').last();
+  const id = await last.getAttribute('data-sug');
+  for (let left = await page.locator('[data-sug]').count(); left > 0; left--) {
+    await page.locator('[data-sug-reject]').last().click();
+    await expect(page.locator('[data-sug]')).toHaveCount(left - 1);
+  }
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  const edit = page.locator(`[data-sug="${id}"] [data-sug-edit]`);
+  await expect(edit).toBeInViewport();
+});
+
+test('Undo in the History panel leaves the keyboard in the panel', async ({ page }) => {
+  await openSuggestions(page);
+  const last = page.locator('[data-sug]').last();
+  const id = await last.getAttribute('data-sug');
+  await last.locator('[data-sug-reject]').click();
+  await expect(page.locator(`[data-sug="${id}"]`)).toHaveCount(0);
+  await page.keyboard.press('Control+Shift+H');
+  const panel = page.getByRole('dialog', { name: /history/i });
+  await panel.getByRole('button', { name: /^Undo/ }).first().click();
+  await expect(page.locator(`[data-sug="${id}"]`)).toHaveCount(1);
+  await expect.poll(() => panel.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+});
