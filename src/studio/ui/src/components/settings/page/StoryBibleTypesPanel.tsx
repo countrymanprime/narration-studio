@@ -198,6 +198,7 @@ export function StoryBibleTypesList({ types, counts, busy = false, error, onRena
       return added;
     },
     discard: () => setName(''),
+    whyNot: () => (hasVisibleText(name) ? error : undefined),
   });
   return (
     <>

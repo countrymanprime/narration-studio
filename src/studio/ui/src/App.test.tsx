@@ -2208,12 +2208,22 @@ describe('App Back and Forward', () => {
 
     it('a save that fails is not called saved by a second press, and text put back while it is out is kept (#4617)', async () => {
       const answers: { done: () => void; fail: () => void }[] = [];
+      // Answered when the test says so, and stored by the same mock the page reads, so the reload after a save shows it.
+      const host = createMockApi();
       const guideEdit = vi.fn(
-        () => new Promise<void>((resolve, reject) => answers.push({ done: resolve, fail: () => reject(new Error('The words file is locked.')) })),
+        (id: string, fields: Parameters<typeof host.guideEdit>[1]) =>
+          new Promise<void>((resolve, reject) =>
+            answers.push({
+              done: () => void host.guideEdit(id, fields).then(() => resolve()),
+              fail: () => reject(new Error('The words file is locked.')),
+            }),
+          ),
       );
-      await openStoryBible({ guideEdit: guideEdit as never });
-      await typeEntryEdit();
-      const box = screen.getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement;
+      await openStoryBible({ guideEdit: guideEdit as never, guideEntities: host.guideEntities });
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit this entry' }));
+      const box = (await screen.findByRole('textbox', { name: 'Description' })) as HTMLTextAreaElement;
+      const original = box.value;
+      fireEvent.change(box, { target: { value: 'Typed but not saved.' } });
       const press = () => fireEvent.keyDown(box, { key: 's', code: 'KeyS', ctrlKey: true });
       box.focus();
       press();
@@ -2221,13 +2231,13 @@ describe('App Back and Forward', () => {
       await act(async () => answers[0]!.fail());
       expect(await screen.findByText(/^“.*Alice.*” was not saved: The words file is locked\./)).toBeTruthy();
       expect(guideEdit).toHaveBeenCalledOnce();
-      // The old text put back while the next save is out stays in the box.
-      const sentText = box.value;
+      // The ORIGINAL text put back while the next save is out stays in the box, though the save stores the other.
       press();
-      fireEvent.change(box, { target: { value: 'What it said before.' } });
+      fireEvent.change(box, { target: { value: original } });
       await act(async () => answers[1]!.done());
-      expect(box.value).toBe('What it said before.');
-      expect(box.value).not.toBe(sentText);
+      await waitFor(() => expect(guideEdit).toHaveBeenCalledTimes(2));
+      expect(await screen.findByText(/What you typed since is not saved yet\.$/)).toBeTruthy();
+      expect(box.value).toBe(original);
     });
 
     it('Ctrl+S with a name the entry cannot save says why first, marks the field, and still saves the project (#4617)', async () => {
@@ -2242,6 +2252,18 @@ describe('App Back and Forward', () => {
       expect(name.getAttribute('aria-invalid')).toBe('true');
       expect(guideEdit).not.toHaveBeenCalled();
       expect(screen.getAllByRole('alert')).toHaveLength(1);
+      // Save & continue over it gives the reason, and brings the field into view (#4634).
+      // jsdom has no scrollIntoView of its own.
+      const scrolled = vi.fn(function (this: Element) {
+        return this;
+      });
+      const had = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = scrolled as never;
+      fireEvent.click(screen.getByRole('button', { name: 'Add entry' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Save & continue' }));
+      expect(await screen.findByText(/did not save: it needs a name\. What you typed is still here\.$/)).toBeTruthy();
+      await waitFor(() => expect(scrolled.mock.contexts).toContain(name));
+      Element.prototype.scrollIntoView = had;
     });
 
     it('a Story Bible entry being edited asks before Find in the manuscript, another row and Add entry; Keep editing keeps the text (#3400)', async () => {

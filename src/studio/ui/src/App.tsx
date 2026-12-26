@@ -1606,6 +1606,8 @@ function AppRoutes() {
             const verdict = saveVerdict(outcome);
             if (!verdict.proceed) {
               if (verdict.message) overlay.toast(keptNote(verdict.message), { tone: 'error' });
+              // The field at fault is brought into view, marked as its own Save marked it (#4634); the focus goes back where it was.
+              setTimeout(() => document.querySelector('[aria-invalid="true"]')?.scrollIntoView?.({ block: 'center' }), SETTLE_MS);
               return cancelPendingMove();
             }
             setSettingsDirty(false);

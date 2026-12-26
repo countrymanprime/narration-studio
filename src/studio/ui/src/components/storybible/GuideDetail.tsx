@@ -479,6 +479,8 @@ export function GuideDetail({
   const sending = useRef<{ sent: string; result: Promise<string> }>(undefined);
   /** The values last saved, so a message said late does not call text unsaved that a later Save stored. */
   const lastSaved = useRef<string>(undefined);
+  /** Why the entry's save last failed, for the leave question's message. */
+  const whyNot = useRef<string>(undefined);
   // What waited for a save goes on only once its reload is drawn and merged: sooner, it would read the entry from before it.
   const redrawn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
   const track = (sent: string, result: Promise<string>) => {
@@ -506,6 +508,7 @@ export function GuideDetail({
     label: `your changes to ${isolatedIfRtl(shortName(entity?.canonical_name ?? 'this entry', 16))}`,
     brief: 'your entry edit',
     save: saveEntryShared,
+    whyNot: () => whyNot.current,
     saveStaying: () => saveEntryStayingRef.current!(),
     discard: () => setEditing(false),
   });
@@ -581,6 +584,7 @@ export function GuideDetail({
       return false;
     }
     const toSend = entryToSend();
+    whyNot.current = 'why' in toSend ? toSend.why : undefined;
     if (!('values' in toSend)) return false;
     const sent = JSON.stringify(draft);
     const run = save('save', toSend.values, 'Entry saved.', draft);
@@ -666,6 +670,7 @@ export function GuideDetail({
         await reload();
         return true;
       } catch (error) {
+        whyNot.current = apiErrorMessage(error);
         sayFailed('saved', error);
         return false;
       }

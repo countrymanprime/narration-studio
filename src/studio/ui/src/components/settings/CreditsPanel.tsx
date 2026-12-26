@@ -300,7 +300,9 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       list.some((item) => item.id === template.id) ? list.map((item) => (item.id === template.id ? template : item)) : [...list, template],
     );
 
+  const whyNotSaved = useRef<string>(undefined);
   const saveTemplateNow = async (): Promise<boolean> => {
+    whyNotSaved.current = undefined;
     const { body, name } = editorNow.current;
     if (hostTrim(body) === '' || (name !== '' && hostTrim(name) === '')) return false;
     const seq = draftSeq.current;
@@ -367,6 +369,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       return true;
     } catch (error) {
       // Saving the same template again writes the same body, so it is safe to repeat.
+      whyNotSaved.current = apiErrorMessage(error);
       notify(
         `The template was not saved: ${apiErrorMessage(error)}`,
         'error',
@@ -430,6 +433,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
     dirty: draftHeld,
     label: 'your credit template edit',
     ...(blankTemplate ? { needs: 'some text' } : blankName ? { needs: 'a name' } : { save: saveTemplate }),
+    whyNot: () => whyNotSaved.current,
     discard: () => setTemplateDirty(false),
   });
   const newTemplate = () => {
