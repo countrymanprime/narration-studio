@@ -1,4 +1,5 @@
 import { describeApiError } from '../../api/errorMessage';
+import { useOverlay } from '../../overlay/OverlayProvider';
 import { isolatedIfRtl } from '../../visibleText';
 import { isSameProject } from '../../projectFolder';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -82,6 +83,7 @@ export function ProjectPicker({
   const [hidden, setHidden] = useState<string[]>([]);
   // The row an Undo brought back is highlighted once, so the narrator sees where it returned.
   const restored = useJustChanged();
+  const overlay = useOverlay();
   const removalTimers = useRef(new Map<string, number>());
 
   useEffect(() => {
@@ -212,6 +214,8 @@ export function ProjectPicker({
     pendingFocusRef.current = path;
     restored.mark(path);
     setHidden((current) => current.filter((candidate) => candidate !== path));
+    // Answered as every message's Undo is (#4791): the journal holds no entry for this one.
+    overlay.sayUndone(`Removed ${isolatedIfRtl(entry.name)} from recent projects`, undefined, true);
   };
 
   const removeRecent = (entry: RecentProject) => {

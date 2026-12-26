@@ -942,7 +942,11 @@ func (a *Applier) trial(s store.Suggestion, edited store.Payload) (string, error
 	if err != nil {
 		return "", err
 	}
-	r := (&Applier{ctx: a.ctx, store: readOnly{a.store}, bible: &FakeBible{Entities: entries, CueList: cues}}).newRun()
+	copied := &FakeBible{Entities: entries, CueList: cues}
+	if rule, ok := a.bible.(NameRule); ok {
+		copied.Same = rule.SameName
+	}
+	r := (&Applier{ctx: a.ctx, store: readOnly{a.store}, bible: copied}).newRun()
 	s = clone(s)
 	if problem, err := r.reverseOne(&s); err != nil || problem != "" {
 		return problem, err
@@ -950,6 +954,9 @@ func (a *Applier) trial(s store.Suggestion, edited store.Payload) (string, error
 	s.Edit(edited)
 	return r.applyOne(&s, false)
 }
+
+// NameRule is a Bible that takes more names for one than case alone does; a trial holds an edit to it.
+type NameRule interface{ SameName(a, b string) bool }
 
 // lockedFor is the sentence that refuses taking back what s applied, or "" when nothing it touched is locked.
 func lockedFor(entries []Entry, s store.Suggestion) string {
