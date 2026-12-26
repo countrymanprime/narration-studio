@@ -96,6 +96,22 @@ describe('the answer to an undo by key', () => {
     expect(texts()).toContain('Undone: Bookmark added.');
   });
 
+  it('a slow undo answers without taking a newer message on the same topic, or its Undo', async () => {
+    const { overlay, texts } = setup();
+    let finish = () => {};
+    const slow = () => new Promise<{ ok: true; value: null }>((resolve) => (finish = () => resolve({ ok: true, value: null })));
+    overlay.toastUndo('Bookmark added.', slow, { entry: 1, topic: 'bookmark' });
+    const first = overlay.getSnapshot().toasts[0]!;
+    first.action!.onAction();
+    overlay.dismissToast(first.id);
+    overlay.toastUndo('Bookmark added.', done, { entry: 2, topic: 'bookmark' });
+    finish();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(texts()).toEqual(['Bookmark added.', 'Undone: Bookmark added.']);
+    expect(overlay.getSnapshot().toasts[0]!.action?.label).toBe('Undo');
+  });
+
   it("takes away the undone step's own message and leaves the others", () => {
     const { overlay, texts } = setup();
     overlay.toast('Bookmark added.', { entry: 1 });

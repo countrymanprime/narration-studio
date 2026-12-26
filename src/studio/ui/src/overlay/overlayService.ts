@@ -319,8 +319,8 @@ export function createOverlayService(): OverlayService {
                   // A refusal is about this moment: it goes when anything is undone after it (qa-breaker B9 on #4253: it stayed beside "Undone: …").
                   if (!result.ok) return refused(result.refusal.reason, true);
                   dismissTopics(options.clears);
-                  // On the change's own topic, so it takes the place of the message about that change.
-                  sayDone(sentence, options.topic ?? UNDO_ANSWER_TOPIC, true);
+                  // Never on the change's own topic: a slow undo would take away a newer message about another change, and its Undo.
+                  sayDone(sentence, UNDO_ANSWER_TOPIC, true);
                 },
                 // An undo that threw is said as a refusal is: the change is still there.
                 () => toast(UNDO_FAILED, { tone: 'error' }, undefined, true, true),
