@@ -669,6 +669,19 @@ describe('the open edit follows its message, not its index (#3458, qa-breaker ro
     expect(editorOf(asked.id).value).toBe('r2');
   });
 
+  it('an author chosen by hand does not follow the note to a kind that does not ask (#4696)', async () => {
+    const asked = await thread(0);
+    const { user } = mount();
+    await screen.findByRole('article', { name: /Query for author/ });
+    await user.click(card(asked.id).getByRole('button', { name: 'My note' }));
+    await user.click(card(asked.id).getByRole('button', { name: 'Author replied' }));
+    await user.selectOptions(card(asked.id).getByRole('combobox', { name: 'Type' }), 'stress');
+    await screen.findByRole('article', { name: /Word stress/ });
+    await user.type(card(asked.id).getByRole('textbox', { name: 'Add to this note' }), 'mine');
+    await user.click(card(asked.id).getByRole('button', { name: 'Reply' }));
+    await waitFor(async () => expect((await marks()).find((mark) => mark.id === asked.id)?.thread.at(-1)?.who).toBe('you'));
+  });
+
   it('a change of type while a reply is on its way keeps the note, so the reply lands on it (#4696)', async () => {
     const { note } = await seed();
     let release: () => void = () => {};
