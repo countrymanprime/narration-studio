@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // An answer that lands after the narrator has opened another entry refreshes the list and nothing else: it does not change which entry is open
 // or what is being typed there (#4522).
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
@@ -16,7 +16,20 @@ import source from './GuideDetail.tsx?raw';
 afterEach(cleanup);
 
 /** A host call that answers when the test says. */
-function held<K extends 'guideEdit' | 'guideSetLocked' | 'guideEntities'>(api: ReturnType<typeof createMockApi>, call: K) {
+function held<
+  K extends
+    | 'guideEdit'
+    | 'guideSetLocked'
+    | 'guideEntities'
+    | 'guideRescan'
+    | 'guideSetSpeakerColor'
+    | 'guideRelate'
+    | 'guideUnrelate'
+    | 'guideMerge'
+    | 'guideDelete'
+    | 'guideMarkReviewed'
+    | 'guideCreate',
+>(api: ReturnType<typeof createMockApi>, call: K) {
   let settle: (failure?: Error) => void = () => undefined;
   const gate = new Promise<void>((resolve, reject) => (settle = (failure) => (failure ? reject(failure) : resolve())));
   const real = api[call].bind(api) as (...args: unknown[]) => Promise<unknown>;
@@ -37,9 +50,10 @@ function Nav() {
   );
 }
 
-async function renderGuide() {
+async function renderGuide(prepare?: (api: ReturnType<typeof createMockApi>) => Promise<unknown>) {
   window.localStorage.clear();
   const api = createMockApi();
+  await prepare?.(api);
   const notify = vi.fn();
   render(
     <MemoryRouter initialEntries={['/story-bible']}>
@@ -209,6 +223,102 @@ describe('a late answer for another entry', () => {
     screen.getByRole('button', { name: 'Edit this entry' }).focus();
     await answer();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Unlock entry' })));
+  });
+
+  const edit = () => press('Edit this entry');
+  const actions: [string, Parameters<typeof held>[1], string, () => void | Promise<void>][] = [
+    ['rescan', 'guideRescan', '“Alice” was not rescanned', () => press('Rescan occurrences')],
+    [
+      'speaker colour',
+      'guideSetSpeakerColor',
+      'The speaker colour of “Alice” was not changed',
+      async () => {
+        edit();
+        fireEvent.click(screen.getByRole('radio', { name: /Rose/i }));
+      },
+    ],
+    [
+      'removing a relationship',
+      'guideUnrelate',
+      'A relationship of “Alice” was not removed',
+      () => {
+        edit();
+        fireEvent.click(screen.getAllByRole('button', { name: 'Remove relationship' })[0]!);
+      },
+    ],
+    [
+      'changing a relationship',
+      'guideRelate',
+      'A relationship of “Alice” was not changed',
+      () => {
+        edit();
+        const box = screen.getAllByRole('combobox', { name: 'Relationship' })[0]!;
+        fireEvent.change(box, { target: { value: 'is wary of' } });
+        fireEvent.blur(box);
+      },
+    ],
+    [
+      'adding a relationship',
+      'guideRelate',
+      'A relationship of “Alice” was not added',
+      async () => {
+        edit();
+        press('Add a relationship');
+        const box = screen.getAllByRole('combobox', { name: 'Relationship' }).at(-1)!;
+        fireEvent.change(box, { target: { value: 'is wary of' } });
+        fireEvent.blur(box);
+        fireEvent.click(screen.getByRole('button', { name: 'To: choose an entry' }));
+        fireEvent.click(await screen.findByRole('option', { name: /Caterpillar/ }));
+      },
+    ],
+    [
+      'merge',
+      'guideMerge',
+      '“Caterpillar” was not merged into “Alice”',
+      () => {
+        edit();
+        fireEvent.change(screen.getByRole('textbox', { name: 'Add a name' }), { target: { value: 'Caterpillar' } });
+        press('Add name');
+        press('Merge into this entry');
+      },
+    ],
+    [
+      'delete',
+      'guideDelete',
+      '“Alice” was not deleted',
+      async () => {
+        edit();
+        press('Delete entry');
+        fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete entry' }));
+      },
+    ],
+    ['review', 'guideMarkReviewed', '“Alice” was not marked reviewed', () => press('Mark reviewed')],
+  ];
+
+  it.each(actions)('%s that fails late names its entry and offers Open', async (_action, call, said, start) => {
+    const { api, notify } = await renderGuide((api) => api.guideFlagReview('alice'));
+    const answer = held(api, call);
+    await openEntry('Alice');
+    await start();
+    // Off the page, which a move made under the delete question does too.
+    fireEvent.click(screen.getByText('Leave'));
+    await screen.findByText('Script page');
+    await answer(new Error('The file is in use.'));
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^${said}: `)), 'error', expect.objectContaining({ label: 'Open' })),
+    );
+  });
+
+  it('a failure on an entry that has gone says which, with no Open', async () => {
+    const { api, notify } = await renderGuide();
+    const answer = held(api, 'guideRescan');
+    await openEntry('Alice');
+    press('Rescan occurrences');
+    await openEntry('Caterpillar');
+    const rest = (await api.guideEntities()).filter((entry) => entry.id !== 'alice');
+    vi.spyOn(api, 'guideEntities').mockResolvedValue(rest);
+    await answer(new Error('That entry is not in the Story Bible any more.'));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/^“Alice” was not rescanned: /), 'error', undefined));
   });
 
   // The class: a reload after an action that names an entry selects it, whatever the narrator has opened since.

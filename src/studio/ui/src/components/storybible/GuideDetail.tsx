@@ -99,6 +99,9 @@ const valuesOf = (draft: Draft, speaks: boolean) => ({
 
 const NO_TYPES: GuideType[] = [];
 
+/** An entry's typed text whose Save failed after its panel had gone: what was typed, and what it was typed over. */
+type KeptEntry = { draft: Draft; base: Draft };
+
 /** Why a control waits while another change saves: its tooltip, a keyboard reaches it (#3339). */
 const BUSY_REASON = 'Another change is still saving.';
 const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -453,6 +456,35 @@ export function GuideDetail({
   });
   const draftNow = useRef(draft);
   draftNow.current = draft;
+  // A Save that failed after its panel had gone gives the text back to whichever panel of the entry is open next (#4540). It waits for the types, which say
+  // whether says, does and knows are fields of their own, and for a lock to go. A field typed in since is left as it is.
+  const keptKey = entity && !isNewDraft ? drafts.keyFor(`story-bible-entry:${entity.id}`) : undefined;
+  const kept = keptKey ? (drafts.kept(keptKey) as KeptEntry | undefined) : undefined;
+  useEffect(() => {
+    const base = draftBase.current;
+    if (!kept || !keptKey || !base || entity?.locked || types.length === 0) return;
+    drafts.forget(keptKey);
+    setEditing(true);
+    setDraft((current) => {
+      const merged: Record<string, unknown> = {};
+      for (const key of Object.keys(current) as (keyof Draft)[]) {
+        const untouched = JSON.stringify(current[key]) === JSON.stringify(base[key]);
+        const typed = JSON.stringify(kept.draft[key]) !== JSON.stringify(kept.base[key]);
+        merged[key] = untouched && typed ? kept.draft[key] : current[key];
+      }
+      return merged as Draft;
+    });
+  }, [kept, keptKey, entity, types, drafts]);
+  /** Taken as an entry's save is sent; the answer says whether it landed, and keeps the text when it did not and the panel has gone. */
+  const keepIfLost = () => {
+    const key = drafts.keyFor(`story-bible-entry:${entity!.id}`);
+    const since = drafts.savedCount(key);
+    const base = draftBase.current!;
+    return (ok: boolean) => {
+      if (ok) drafts.saved(key);
+      else if (!open.current) drafts.keep(key, { draft: draftNow.current, base } satisfies KeptEntry, since);
+    };
+  };
   // An entry being edited holds typed text until Save; leaving the page asks first (#3400). An edit put back as it was holds nothing.
   const saveEntryRef = useRef<() => Promise<boolean>>(undefined);
   const saveEntryStayingRef = useRef<() => Promise<StayingSave>>(undefined);
@@ -580,7 +612,12 @@ export function GuideDetail({
     whyNot.current = 'why' in toSend ? toSend.why : undefined;
     if (!('values' in toSend)) return false;
     const sent = JSON.stringify(draft);
-    const run = save('save', toSend.values, 'Entry saved.', draft, asked);
+    const answer = keepIfLost();
+    // Asked by the leave question, a failure after Discard & continue keeps nothing: the narrator has said to drop it.
+    const run = save('save', toSend.values, 'Entry saved.', draft, asked).then((ok) => {
+      if (ok || !asked) answer(ok);
+      return ok;
+    });
     track(
       JSON.stringify(valuesOf(draft, speaks)),
       run.then((ok) => (ok ? '' : 'it could not be saved.')),
@@ -617,14 +654,17 @@ export function GuideDetail({
     const toSend = entryToSend();
     if (!('values' in toSend)) return { name, problem: toSend.why };
     const sent = JSON.stringify(valuesOf(draft, speaks));
+    const answer = keepIfLost();
     const run = mutation
       .run('save', async () => {
         try {
           await api.guideEdit(entity.id, toSend.values);
           draftBase.current = draft;
           await reload();
+          answer(true);
           return '';
         } catch (error) {
+          answer(false);
           return apiErrorMessage(error);
         }
       })
@@ -644,13 +684,15 @@ export function GuideDetail({
   };
 
   // A failure the narrator has walked away from names the entry and offers the way back, through the usual unsaved-changes question (#4522).
-  const sayFailed = (done: string, error: unknown) => {
-    if (open.current) notify(describeApiError(error), 'error');
-    else
-      notify(`“${isolatedIfRtl(entity.canonical_name)}” was not ${done}: ${describeApiError(error)}`, 'error', {
-        label: 'Open',
-        onAction: () => onOpenEntry?.(entity.id),
-      });
+  const called = `“${isolatedIfRtl(entity.canonical_name)}”`;
+  const sayFailed = (what: string, error: unknown, reason: string = describeApiError(error)) => {
+    if (open.current) return notify(reason, 'error');
+    const say = (there: boolean) => notify(`${what}: ${reason}`, 'error', there ? { label: 'Open', onAction: () => onOpenEntry?.(entity.id) } : undefined);
+    // No Open on an entry that has gone, which a failed delete or merge may be saying. A list that cannot be read still offers it.
+    void api.guideEntities().then(
+      (list) => say(list.some((row) => row.id === entity.id)),
+      () => say(true),
+    );
   };
 
   // `sent`: the draft these values came from. Once saved it is what the reload is merged against, so a field changed since, even back to its old text, is kept.
@@ -664,7 +706,7 @@ export function GuideDetail({
         return true;
       } catch (error) {
         whyNot.current = apiErrorMessage(error);
-        if (!quietFailure) sayFailed('saved', error);
+        if (!quietFailure) sayFailed(`${called} was not saved`, error);
         return false;
       }
     })) ?? false;
@@ -716,7 +758,8 @@ export function GuideDetail({
         if (open.current) onCreatedNewDraft?.(id);
         else await reload();
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        const reason = describeApiError(error);
+        notify(open.current ? reason : `“${isolatedIfRtl(draft.name.trim())}” was not created: ${reason}`, 'error');
       }
     });
   };
@@ -724,10 +767,10 @@ export function GuideDetail({
     mutation.run('rescan', async () => {
       try {
         await api.guideRescan(entity.id);
-        notify('Occurrences rescanned.');
+        notify(open.current ? 'Occurrences rescanned.' : `Occurrences of ${called} rescanned.`);
         await reload();
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        sayFailed(`${called} was not rescanned`, error);
       }
     });
   const setLocked = () =>
@@ -741,7 +784,7 @@ export function GuideDetail({
           await reload();
         });
       } catch (error) {
-        sayFailed(locked ? 'unlocked' : 'locked', error);
+        sayFailed(`${called} was not ${locked ? 'unlocked' : 'locked'}`, error);
       }
     });
   const setSpeakerColour = (index: number) =>
@@ -751,7 +794,7 @@ export function GuideDetail({
         notify(`Speaker colour ${index === 0 ? 'set to Automatic' : 'changed'} for ${isolatedIfRtl(entity.canonical_name)}.`);
         await reload();
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        sayFailed(`The speaker colour of ${called} was not changed`, error);
       }
     });
   // Mark reviewed clears the flags of the entry and every name, or of one name. Undo flags back exactly what the entry carried, so a
@@ -794,7 +837,11 @@ export function GuideDetail({
         },
       });
       if (!done.ok) {
-        notify(done.refusal.reason, 'error');
+        sayFailed(
+          named === undefined ? `${called} was not marked reviewed` : `The name “${isolatedIfRtl(named)}” of ${called} was not marked reviewed`,
+          undefined,
+          done.refusal.reason,
+        );
         return;
       }
       // Mark reviewed, the entry's or a name's, goes with its flag: focus goes on to Edit, if the press left it nowhere (#4523).
@@ -822,7 +869,7 @@ export function GuideDetail({
         await api.guideUnrelate(row.holderId, row.targetId, row.label);
         await reload();
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        sayFailed(`A relationship of ${called} was not removed`, error);
       }
     });
   // A change is written as the new relationship, then the old one removed: a failure between leaves both, never neither.
@@ -837,7 +884,7 @@ export function GuideDetail({
         await api.guideRelate(holderId, targetId, label);
         await api.guideUnrelate(row.holderId, row.targetId, row.label);
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        sayFailed(`A relationship of ${called} was not changed`, error);
       }
       await reload();
     });
@@ -849,7 +896,7 @@ export function GuideDetail({
         await reload();
         return true;
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        sayFailed(`A relationship of ${called} was not added`, error);
         return false;
       }
     });
@@ -860,7 +907,7 @@ export function GuideDetail({
         notify(`Deleted “${isolatedIfRtl(entity.canonical_name)}”.`);
         await reload();
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        sayFailed(`${called} was not deleted`, error);
       } finally {
         setConfirmation(undefined);
       }
@@ -897,7 +944,7 @@ export function GuideDetail({
         },
       });
       if (!done.ok) {
-        notify(done.refusal.reason, 'error');
+        sayFailed(`“${isolatedIfRtl(source.canonical_name)}” was not merged into ${called}`, undefined, done.refusal.reason);
         return;
       }
       clearAliasMatch();

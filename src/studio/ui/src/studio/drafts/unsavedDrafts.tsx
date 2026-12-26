@@ -85,7 +85,22 @@ export type StayingSave = { name: string; problem?: string; since?: () => boolea
 /** `saves`: one per form that is being saved where it stands. `notYet`: a sentence for each held draft that was left as it was. */
 export type StayingSaves = { saves: readonly Promise<StayingSave>[]; notYet: readonly string[] };
 
-type Registry = {
+/** Where text whose save failed after its editor had gone is held (#4540), outside every page, until an editor takes it back. */
+type Kept = {
+  /** The key of `id` in the project open now; taken when the save is sent, so a late answer lands in the project it was typed in. */
+  keyFor: (id: string) => string;
+  /** How many saves of this key have landed; taken when a save is sent, so a failure that answers after a later save keeps nothing. */
+  savedCount: (key: string) => number;
+  keep: (key: string, text: unknown, since: number) => void;
+  kept: (key: string) => unknown;
+  /** The editor has taken the text back. */
+  forget: (key: string) => void;
+  /** A save of this key landed: what was kept for it is older than what is saved. */
+  saved: (key: string) => void;
+  setProject: (folder: string) => void;
+};
+
+type Registry = Kept & {
   saveStaying: () => StayingSaves;
   /** What is held right now, read from the editors themselves and not from the last render: an edit committed a moment ago (a box that saves on blur) counts. */
   heldNow: () => readonly HeldDraft[];
@@ -154,6 +169,32 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
   const saving = useRef<Promise<SaveResult> | null>(null);
   // Bumped on every join and leave (an editor's `dirty` changing is a join), so the shell re-renders when what is held changes and a question open over it can notice.
   const [version, setVersion] = useState(0);
+  const texts = useRef(new Map<string, unknown>());
+  const savedCounts = useRef(new Map<string, number>());
+  const project = useRef('');
+  const kept = useMemo(
+    (): Kept => ({
+      keyFor: (id) => `${project.current}\n${id}`,
+      savedCount: (key) => savedCounts.current.get(key) ?? 0,
+      keep: (key, text, since) => {
+        if ((savedCounts.current.get(key) ?? 0) !== since) return;
+        texts.current.set(key, text);
+        setVersion((current) => current + 1);
+      },
+      kept: (key) => texts.current.get(key),
+      forget: (key) => {
+        if (texts.current.delete(key)) setVersion((current) => current + 1);
+      },
+      saved: (key) => {
+        savedCounts.current.set(key, (savedCounts.current.get(key) ?? 0) + 1);
+        if (texts.current.delete(key)) setVersion((current) => current + 1);
+      },
+      setProject: (folder) => {
+        project.current = folder;
+      },
+    }),
+    [],
+  );
   const heldNow = useCallback(
     (): HeldDraft[] =>
       [...drafts.current.values()]
@@ -274,8 +315,8 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
     return true;
   }, []);
   const value = useMemo(
-    () => ({ heldNow, join, leave, save, saveStaying, asked, stayed, discard, setShell, ask, go, version }),
-    [version, heldNow, join, leave, save, saveStaying, asked, stayed, discard, setShell, ask, go],
+    () => ({ ...kept, heldNow, join, leave, save, saveStaying, asked, stayed, discard, setShell, ask, go, version }),
+    [version, kept, heldNow, join, leave, save, saveStaying, asked, stayed, discard, setShell, ask, go],
   );
   return <DraftsContext.Provider value={value}>{children}</DraftsContext.Provider>;
 }
@@ -314,7 +355,7 @@ export function useUnsavedDraft(id: string, draft: UnsavedDraft): void {
 }
 
 /** For the app shell: what is held now, the one Save and the one Discard that reach every holder, and the hooks it plugs its guarded moves into. */
-export function useUnsavedDrafts(): Pick<Registry, 'heldNow' | 'save' | 'saveStaying' | 'asked' | 'stayed' | 'discard' | 'setShell'> {
+export function useUnsavedDrafts(): Pick<Registry, keyof Kept | 'heldNow' | 'save' | 'saveStaying' | 'asked' | 'stayed' | 'discard' | 'setShell'> {
   const registry = useContext(DraftsContext);
   return useMemo(
     () =>
@@ -326,6 +367,13 @@ export function useUnsavedDrafts(): Pick<Registry, 'heldNow' | 'save' | 'saveSta
         saveStaying: () => ({ saves: [], notYet: [] }),
         discard: () => ({ failed: [] }),
         setShell: () => {},
+        keyFor: (id) => id,
+        savedCount: () => 0,
+        keep: () => {},
+        kept: () => undefined,
+        forget: () => {},
+        saved: () => {},
+        setProject: () => {},
       },
     [registry],
   );
