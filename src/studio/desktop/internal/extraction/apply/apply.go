@@ -2,6 +2,8 @@ package apply
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -597,7 +599,60 @@ func (a *Applier) Accept(id string, edited *store.Payload) (Result, error) {
 	if err := r.save(s); err != nil {
 		return r.res, err
 	}
-	return r.settle()
+	res, err := r.settle()
+	if err != nil || s.Suggested == nil || s.Applied == nil || !s.Applied.Created {
+		return res, err
+	}
+	return res, a.stamp(s.ID)
+}
+
+// stamp records what an edited acceptance left in the entry it created, once everything that waited for it has attached.
+func (a *Applier) stamp(id string) error {
+	all, err := a.store.List()
+	if err != nil {
+		return err
+	}
+	s, ok := find(all, id)
+	if !ok || s.Applied == nil {
+		return nil
+	}
+	s = clone(s)
+	if s.Applied.Made, err = a.left(s.Applied.EntryID); err != nil {
+		return err
+	}
+	return a.store.Restore(s)
+}
+
+// left fingerprints an entry and what points at it: relationships to it and lines it speaks.
+func (a *Applier) left(id string) (string, error) {
+	entries, err := a.bible.Entries()
+	if err != nil {
+		return "", err
+	}
+	cues, err := a.bible.Cues()
+	if err != nil {
+		return "", err
+	}
+	entry, _ := entryByID(entries, id)
+	var about []string
+	for _, e := range entries {
+		for _, r := range e.Relations {
+			if r.To == id {
+				about = append(about, e.ID+"\x00"+r.Label)
+			}
+		}
+	}
+	for _, c := range cues {
+		if c.SpeakerID == id {
+			about = append(about, c.ID)
+		}
+	}
+	slices.Sort(about)
+	whole, err := json.Marshal(struct {
+		Entry Entry
+		About []string
+	}{entry, about})
+	return fmt.Sprintf("%x", sha256.Sum256(whole)), err
 }
 
 // Unedit takes back what an accepted suggestion's edited text applied and gives the suggestion its suggested text again, to be
@@ -623,10 +678,14 @@ func (a *Applier) Unedit(id string) (Result, error) {
 			return Result{}, err
 		}
 		if e, present := entryByID(entries, s.Applied.EntryID); present {
+			now, err := a.left(e.ID)
+			if err != nil {
+				return Result{}, err
+			}
 			switch {
 			case e.Locked:
 				return refused(SentenceLocked), nil
-			case !asMade(e, s.Payload):
+			case now != s.Applied.Made:
 				return refused(fmt.Sprintf("“%s” has been changed since it was saved, so it was left as it is.", e.Name)), nil
 			}
 			if err := a.bible.Delete(e.ID); err != nil {
@@ -647,14 +706,6 @@ func (a *Applier) Unedit(id string) (Result, error) {
 		return r.res, err
 	}
 	return r.finish()
-}
-
-// asMade says whether an entry holds nothing but what its payload gave it.
-func asMade(e Entry, p store.Payload) bool {
-	return e.Name == strings.TrimSpace(p.Name) && e.Description == p.Description && len(e.Properties) == 0 && len(e.Relations) == 0 &&
-		!slices.ContainsFunc(e.Aliases, func(x string) bool {
-			return !slices.ContainsFunc(p.Aliases, func(y string) bool { return fold(x) == fold(y) })
-		})
 }
 
 // refuse records why a suggestion could not be applied: it waits, with the sentence, and the caller is told.

@@ -467,6 +467,8 @@ export function createExtractionMock(publish: (event: JobEnded) => void = () => 
     return applied.entryId;
   }
 
+  const left = (id: string) => JSON.stringify(entries.find((e) => e.id === id));
+
   /** Runs a decision on a copy, so a refusal leaves everything as it was. */
   function decide(id: string, change: (s: ExtractionSuggestion) => string | undefined): Promise<ExtractionDecision> {
     const savedSuggestions = wireClone(suggestions);
@@ -740,11 +742,13 @@ export function createExtractionMock(publish: (event: JobEnded) => void = () => 
           takeBack(s);
           const first = s.payload;
           s.payload = withText(s.payload, text);
-          s.suggested ??= first;
+          if (JSON.stringify(first) !== JSON.stringify(s.payload)) s.suggested ??= first;
         }
         if (!s.applied) touched = applyOne(s, false);
         const entry = entries.find((e) => e.id === s.applied?.entryId);
         if (entry) entry.flagged = false;
+        // What an edited acceptance left in the entry it made: its undo deletes only an entry that still matches.
+        if (s.suggested && s.applied?.created) s.applied.made = left(s.applied.entryId ?? '');
         s.entryId = s.applied?.entryId ?? s.entryId;
         s.status = 'accepted';
         delete s.reason;
@@ -774,8 +778,10 @@ export function createExtractionMock(publish: (event: JobEnded) => void = () => 
         // A decision on an edited text is undone to the suggested one, and what the edit made goes with it (#4725).
         if (s.status === 'accepted' && s.suggested) {
           if (s.kind === 'entry' && s.applied?.created) {
-            const made = s.applied.entryId;
-            entries = entries.filter((e) => e.id !== made);
+            const id = s.applied.entryId;
+            const entry = entries.find((e) => e.id === id);
+            if (entry && s.applied.made !== left(entry.id)) throw new Error(`“${entry.name}” has been changed since it was saved, so it was left as it is.`);
+            entries = entries.filter((e) => e !== entry);
           }
           takeBack(s);
           s.payload = s.suggested;

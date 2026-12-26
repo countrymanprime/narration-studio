@@ -1,0 +1,35 @@
+{
+  "entryIds": [
+    "e1",
+    "e2"
+  ],
+  "settled": [],
+  "suggestion": {
+    "applied": {
+      "created": true,
+      "entryId": "e2",
+      "made": "114c8af0b23d7593ff4c608707735b7302972d9fd550ebedc4f8ff69318290a0"
+    },
+    "confidence": 0.9,
+    "createdAt": "2026-09-21T10:00:00Z",
+    "entryId": "e2",
+    "evidence": [],
+    "fp": "entry|the dodo",
+    "id": "s2",
+    "kind": "entry",
+    "payload": {
+      "description": "A bird who runs the race.",
+      "kind": "entry",
+      "name": "Mr Dodo",
+      "type": "Character"
+    },
+    "source": "rules",
+    "status": "accepted",
+    "suggested": {
+      "description": "A bird who runs the race.",
+      "kind": "entry",
+      "name": "The Dodo",
+      "type": "Character"
+    }
+  }
+}

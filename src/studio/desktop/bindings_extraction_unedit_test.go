@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"desktop/internal/extraction/apply"
 	"desktop/internal/extraction/store"
 )
 
@@ -62,5 +63,35 @@ func TestExtractionAcceptWithoutAnEditKeepsNoSuggestedText(t *testing.T) {
 	rabbit := suggestionAbout(t, host, "Rabbit")
 	if decision := decodeDecision(t)(host.ExtractionAccept(rabbit.ID, nil)); decision.Suggestion.Suggested != nil {
 		t.Fatalf("accept = %+v", decision.Suggestion)
+	}
+}
+
+// The entry an edited acceptance made is deleted only while it is still as that left it.
+func TestExtractionReopenLeavesAChangedEntry(t *testing.T) {
+	for name, change := range map[string]func(*apply.FakeBible, int){
+		"its category": func(b *apply.FakeBible, i int) { b.Entities[i].Category = "Place" },
+		"a relationship to it": func(b *apply.FakeBible, i int) {
+			b.Entities[0].Relations = append(b.Entities[0].Relations, apply.Relation{To: b.Entities[i].ID, Label: "knows"})
+		},
+		"a line given to it": func(b *apply.FakeBible, i int) {
+			b.CueList = append(b.CueList, apply.Cue{ID: "cue-x", SpeakerID: b.Entities[i].ID, Corrected: true})
+		},
+		"a field not read by name": func(b *apply.FakeBible, i int) { b.Entities[i].Rest = "changed" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			host, bible := extractionHost(t)
+			dodo := suggestionAbout(t, host, "The Dodo")
+			decodeDecision(t)(host.ExtractionAccept(dodo.ID, ptr("Mr Dodo")))
+			i := slices.IndexFunc(bible.Entities, func(e apply.Entry) bool { return e.Name == "Mr Dodo" })
+			change(bible, i)
+			accepted, _ := findSuggestion(host.extractionStore(), dodo.ID)
+			if _, err := host.ExtractionReopen(dodo.ID); err == nil || !strings.Contains(err.Error(), "has been changed") {
+				t.Fatalf("reopen = %v", err)
+			}
+			after, _ := findSuggestion(host.extractionStore(), dodo.ID)
+			if !jsonEqual(t, after, accepted) || !slices.ContainsFunc(bible.Entities, func(e apply.Entry) bool { return e.Name == "Mr Dodo" }) {
+				t.Fatalf("a refused reopen changed something: %+v", after)
+			}
+		})
 	}
 }

@@ -71,6 +71,8 @@ type Applied struct {
 	Aliases   []string `json:"aliases,omitempty"`
 	RelID     *int     `json:"relId,omitempty"`
 	PhraseKey string   `json:"phraseKey,omitempty"`
+	// Made is the fingerprint of an entry an edited acceptance created, as it was left: its undo deletes only an entry that still matches.
+	Made string `json:"made,omitempty"`
 }
 
 // Evidence is a quoted stretch of one paragraph; Start and End are UTF-16 code units into the paragraph's text.
