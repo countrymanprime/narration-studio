@@ -81,6 +81,7 @@ var realEvents = map[string][]string{
 	// src/studio/integrations/reaper/tests/media_file_test.lua (preview_file_range, stop_file_preview, reveal_file).
 	"FILE_PREVIEW_STARTED": {"FILE_PREVIEW_STARTED", "p1", "C:/Renders/Chapter 01.wav", "12.500000", "5.000000"},
 	"FILE_PREVIEW_STOPPED": {"FILE_PREVIEW_STOPPED", "s1", "1"},
+	"FILE_PREVIEW_HEAD":    {"FILE_PREVIEW_HEAD", "", "C:/Renders/Chapter 01.wav", "10.000000", "4.900000", "5.000000", "0"},
 	"FILE_REVEALED":        {"FILE_REVEALED", "r1", "C:/Renders/Chapter 01.wav"},
 	// src/studio/integrations/reaper/tests/transport_test.lua (arm_only, record_start, record_stop).
 	"ARMED":           {"ARMED", "a1", "{00000001-0000-4000-8000-000000000001}", "2", "1"},

@@ -228,7 +228,10 @@ var eventSpecs = map[string]eventSpec{
 	// preview this app started was playing.
 	"FILE_PREVIEW_STARTED": {required: []fieldSpec{text("run"), text("path"), number("start"), number("length")}},
 	"FILE_PREVIEW_STOPPED": {required: []fieldSpec{text("run"), count("stopped")}},
-	"FILE_REVEALED":        {required: []fieldSpec{text("run"), text("path")}},
+	// The preview's own stream (narration_media_file.lua): a broadcast with an empty run, sent as the preview moves (at most five times a second) and
+	// once with over 1 when it ends by itself or reaches the end of its stretch.
+	"FILE_PREVIEW_HEAD": {required: []fieldSpec{text("run"), text("path"), number("start"), number("elapsed"), number("length"), count("over")}},
+	"FILE_REVEALED":     {required: []fieldSpec{text("run"), text("path")}},
 	// reduce_range_gain (narration_range.lua): the item and take whose stretches were lowered, how many stretches (those whose
 	// ramps met counted as one), the dB they were lowered by and the undo points it added.
 	"RANGE_GAIN_REDUCED": {required: []fieldSpec{text("run"), text("itemGuid"), text("takeGuid"), count("stretches"), number("reduceDb"), count("undoPoints")}},
