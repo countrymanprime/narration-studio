@@ -104,7 +104,7 @@ export function BackgroundCheckStatus({
             : 'Checks paused';
   const headline =
     corner.kind === 'mine'
-      ? corner.headline
+      ? `${corner.headline} · ${Math.round(corner.percent)}%`
       : corner.kind === 'running'
         ? runningText(corner.title, corner.state)
         : corner.kind === 'queued'
@@ -117,9 +117,7 @@ export function BackgroundCheckStatus({
       <div className="flex flex-col gap-0.5">
         <span className="font-semibold">{headline}</span>
         {corner.kind === 'running' && <span className="text-[var(--text-muted)]">{runningDetail(background, corner.state, corner.done)}</span>}
-        {corner.kind === 'mine' && (
-          <span className="text-[var(--text-muted)]">{[`${Math.round(corner.percent)}%`, corner.detail].filter(Boolean).join(' · ')}</span>
-        )}
+        {corner.kind === 'mine' && corner.detail && <span className="text-[var(--text-muted)]">{corner.detail}</span>}
       </div>
       {corner.kind === 'running' && <ProgressBar label={`Checking ${corner.title} in the background`} value={corner.state.percent} running size="thin" />}
       {corner.kind === 'mine' && (
