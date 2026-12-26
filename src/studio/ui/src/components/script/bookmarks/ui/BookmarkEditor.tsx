@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useContext, useEffect, useId, useRef, useState, type ReactElement } from 'react';
 import { askFocus, type AskedFocus } from '../../../../hooks/focusIsLost';
 import { BOOKMARK_LABEL_MAX, BOOKMARK_NOTE_MAX, type Bookmark } from '../../../../api/contracts/bookmarks';
 import { IconButton } from '../../../primitives/IconButton';
 import { Popover } from '../../../primitives/Popover';
 import { TextField } from '../../../primitives/TextField';
+import { KeyHint } from '../../../primitives/KeyHint';
+import { EditorKeysContext } from '../../../../input/editorKeys';
 
 export type BookmarkEditorProps = {
   bookmark: Bookmark;
@@ -33,6 +35,11 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
   const [open, setOpen] = useState(false);
   const [label, setLabel] = useState(bookmark.label);
   const [note, setNote] = useState(bookmark.note);
+  // In the Booth the take keys win over the fields and the delete button, so the editor says so.
+  const booth = useContext(EditorKeysContext);
+  const keysId = useId();
+  const [take, ...alsoTake] = booth?.take ?? [];
+  const deleteLabel = bookmark.kind === 'stop' ? 'Clear stopping place' : 'Delete bookmark';
   // What the host holds now, so a blur followed by a close saves once.
   const saved = useRef({ label: bookmark.label, note: bookmark.note });
   const draft = useRef({ label, note });
@@ -88,6 +95,7 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
     <Popover
       trigger={trigger}
       label={bookmark.kind === 'stop' ? 'Edit stopping place' : 'Edit bookmark'}
+      describedBy={booth ? keysId : undefined}
       side="bottom"
       align="start"
       open={open}
@@ -109,7 +117,9 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
           </span>
           <IconButton
             action="deleteBookmark"
-            label={bookmark.kind === 'stop' ? 'Clear stopping place' : 'Delete bookmark'}
+            label={deleteLabel}
+            keyboardHint={booth ? `${deleteLabel} (${booth.press.label})` : undefined}
+            aria-keyshortcuts={booth?.press.aria}
             variant="danger"
             size="sm"
             onPointerDown={() => (deleting.current = true)}
@@ -149,6 +159,12 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
           />
           <Count length={note.length} max={BOOKMARK_NOTE_MAX} />
         </div>
+        {booth && (
+          <div id={keysId} className="grid grid-cols-[fit-content(60%)_minmax(0,1fr)] items-center gap-x-[0.625rem] gap-y-1">
+            {take && <KeyHint column keys={take} also={alsoTake.length > 0 ? alsoTake : undefined} action="Save, and start or stop the take" />}
+            <KeyHint column keys={booth.press.label.split('+')} action="New line in Note" />
+          </div>
+        )}
       </div>
     </Popover>
   );

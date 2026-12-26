@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { hasVisibleText, withBalancedIsolates } from '../visibleText';
+import { hasVisibleText, withBalancedIsolates, shortened } from '../visibleText';
 import type { DialogSize } from '../components/primitives/Dialog';
 import { type ToastAction, type ToastMessage, type ToastTone, TOAST_MAX_MS } from '../components/primitives/Toast';
 
@@ -100,15 +100,6 @@ export const UNDO_ANSWER_TOPIC = 'undo-answer';
 
 /** The longest name of a change said back: a long one is cut, so the message keeps its usual width. */
 const UNDONE_NAME_MAX = 80;
-
-/** Cut by whole characters, closing any isolate the cut left open, so a right-to-left name in it stays held apart. */
-function shortened(name: string): string {
-  const characters = Array.from(name);
-  if (characters.length <= UNDONE_NAME_MAX) return name;
-  const kept = characters.slice(0, UNDONE_NAME_MAX - 1).join('');
-  const open = (kept.match(/[\u2066-\u2068]/g)?.length ?? 0) - (kept.match(/\u2069/g)?.length ?? 0);
-  return `${kept}…${'\u2069'.repeat(Math.max(0, open))}`;
-}
 
 /** What an Undo that failed outright (its promise rejected) says: the change it offered to take back is still there. */
 export const UNDO_FAILED = 'The change could not be undone. It is still there.';
@@ -396,7 +387,7 @@ export function createOverlayService(): OverlayService {
       }
       // By key, jump menu or History the narrator looks at the page, and what was taken back is often out of view: it is always shown (#4694),
       // under the name History uses unless the change has a sentence of its own.
-      const name = shortened(what);
+      const name = shortened(what, UNDONE_NAME_MAX);
       sayDone(kept?.own ?? `Undone: ${name}`, true, UNDO_ANSWER_TOPIC);
     },
     undoSays: (entry, say) => {

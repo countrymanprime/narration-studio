@@ -81,7 +81,8 @@ export function takeKeyClaim(event: ClaimEvent, takeRunning = false): CommandCla
     if (!event.repeat) armPickHold(event.target as Element, at);
     return null;
   }
-  // With no picker open, Enter is the take even in a box that takes a newline (owner rule, #4175); the Booth has no multi-line box, so no note is lost. A key that inserts nothing (F8) is the take's too.
+  // With no picker open, Enter is the take even in a box that takes a newline (owner rule, #4175). The Booth's one such box, a bookmark's Note, saves what
+  // was typed as its popup closes, and Shift+Enter makes the new line; the editor says both (#4708). A key that inserts nothing (F8) is the take's too.
   const typed = event.types === true && !enter;
   const leaving = event.target instanceof Element && event.target.closest(CLOSING) !== null;
   if (typed && takesTypedText(event.target) && !leaving) return null;
