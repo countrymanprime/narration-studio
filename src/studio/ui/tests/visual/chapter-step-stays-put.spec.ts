@@ -119,6 +119,7 @@ test('Editing: Next chapter by keyboard moves three chapters, and a choice in th
     await expect(picker(page)).toHaveAttribute('aria-label', new RegExp(`Chapter ${n}:`));
     await expect(next).toBeFocused();
   }
+  await expect(page.locator('[data-overlay-announcer]')).toHaveText(/^Chapter 4:/);
   await expect(dialogs(page)).toHaveCount(0);
   await picker(page).focus();
   await page.keyboard.press('Enter');

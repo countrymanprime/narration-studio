@@ -1,5 +1,6 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { overlay } from '../../overlay/overlayService';
 import { UNTITLED_CHAPTER } from '../../chapterHeading';
 import { hasVisibleText } from '../../visibleText';
 import { Button } from './Button';
@@ -15,9 +16,13 @@ import { useLeaving } from './useLeaving';
 // The value that stands for "All chapters" in `value` and in `onChange`, where the page allows it.
 export const ALL_CHAPTERS = 'all';
 
-// Editing draws a new stepper for each chapter and each load state, in the commit that removes the old one. The old one leaves here which of its
-// controls had the keyboard, and the new one takes it up (#4643). Nobody takes it where the stepper leaves the page: it is dropped a moment later.
-let handedOn: { page: string; held: string } | null = null;
+/** How long the chapter must hold still before it is said, so quick presses say the last one only. */
+export const CHAPTER_SAID_AFTER_MS = 500;
+
+// Editing draws a new stepper for each chapter and each load state, in the commit that removes the old one. The old one leaves here what it showed and which of its
+// controls had the keyboard, and the new one takes both up (#4643, #4644). Nobody takes it where the stepper leaves the page: it is dropped a moment later.
+let handedOn: { page: string; value: string; held: string | null } | null = null;
+let saying: ReturnType<typeof setTimeout> | undefined;
 /** The page in the address, under either router: another page's stepper takes nothing up. */
 const pageNow = () => (window.location.hash.startsWith('#/') ? window.location.hash.slice(1) : window.location.pathname).split(/[/?#]/)[1] ?? '';
 
@@ -60,27 +65,45 @@ export function ChapterStepper({
   const items: Chapter[] = [...(allowAll ? [{ id: ALL_CHAPTERS, name: 'All chapters' }] : []), ...named];
 
   const group = useRef<HTMLDivElement>(null);
+  // The value as last drawn; undefined on a page that is only opening, which says nothing.
+  const shown = useRef<string | undefined>(undefined);
+  const latest = useRef(value);
+  latest.current = value;
   useLayoutEffect(() => {
     const box = group.current;
     const before = handedOn;
     handedOn = null;
     const page = pageNow();
-    // Only onto an empty focus: a narrator who has gone elsewhere stays there.
-    if (before?.page === page && (document.activeElement === document.body || !document.activeElement)) {
-      box?.querySelector<HTMLElement>(before.held)?.focus({ preventScroll: true });
+    if (before && before.page !== page) clearTimeout(saying);
+    else if (before) {
+      shown.current = before.value;
+      // Only onto an empty focus: a narrator who has gone elsewhere stays there.
+      if (before.held && (document.activeElement === document.body || !document.activeElement)) {
+        box?.querySelector<HTMLElement>(before.held)?.focus({ preventScroll: true });
+      }
     }
     return () => {
       const on = document.activeElement;
       let held: string | null = null;
       if (on?.closest('[data-chapter-picker], [data-chapter-list]')) held = '[data-chapter-picker]';
       else if (on && box?.contains(on)) held = `[aria-label="${on.getAttribute('aria-label')}"]`;
-      if (!held) return;
-      handedOn = { page, held };
+      handedOn = { page, value: latest.current, held };
       queueMicrotask(() => {
+        if (!handedOn) return;
         handedOn = null;
+        clearTimeout(saying);
       });
     };
   }, []);
+  // The new chapter is said once, politely, however it was reached: an arrow, the list, a key the page binds (#4644). Never while the control is off (a take).
+  useEffect(() => {
+    const before = shown.current;
+    shown.current = value;
+    if (disabled !== undefined) return clearTimeout(saying);
+    if (before === undefined || before === value || !label) return;
+    clearTimeout(saying);
+    saying = setTimeout(() => overlay.announce(label), CHAPTER_SAID_AFTER_MS);
+  }, [value, label, disabled]);
 
   const arrow = (direction: -1 | 1, name: string, icon: 'previousChapter' | 'nextChapter', key: string | undefined, atEnd: boolean) => {
     // The tip says why the arrow is off, or the key that does the same; with neither it is just the name.
