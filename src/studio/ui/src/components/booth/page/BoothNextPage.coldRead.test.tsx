@@ -844,6 +844,24 @@ describe('a-cold-read-that-is-slow-to-start', () => {
     await offAndQuiet(page);
   });
 
+  it('at its limit ends the session the host still says is starting, as a second press would', async () => {
+    const page = renderPage();
+    await ready();
+    const release = page.holdStarts('starting');
+    await chooseCold();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await act(async () => void fireEvent.click(main()));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(46_000)));
+      expect(mainName()).toBe('Cold read');
+      expect(main().getAttribute('aria-busy')).not.toBe('true');
+      expect(page.phase()).toBe('stopped');
+      await release();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('pressed again while the called-off one is still out, then called off too, never asks for a second start', async () => {
     const { page, release } = await started('before');
     await pastGuard();
