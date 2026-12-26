@@ -88,7 +88,8 @@ test('Story Bible / a double click on a loose suggestion’s Reject presses noth
   const reject = page.getByRole('button', { name: 'Reject this suggestion', exact: true });
   await reject.dblclick();
   await expect(page.getByText(/^Rejected “The Mouse/).first()).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Edit this entry' })).toBeFocused();
+  // The keyboard goes on to the next row of the queue (#4727), not to a button.
+  await expect(page.locator('tr[data-row]:focus')).toHaveCount(1);
   await expect(page.getByRole('button', { name: /^Stop/ })).toHaveCount(0);
 });
 
