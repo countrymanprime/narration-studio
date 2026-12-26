@@ -67,6 +67,8 @@ export type WaveformWindowProps = {
   /** What is drawn along the bottom of the zoomed waveform, under the pins, and how high it stands; a band's name stands above it. */
   lanes?: ReactNode;
   lanesHeight?: number;
+  /** The chosen note as the list writes it (`time` null for a note with none), named where the Note panel lies under the list (#4799). */
+  chosen?: { time: string | null; words: string };
 };
 
 /**
@@ -89,6 +91,7 @@ export function WaveformWindow({
   noteCount,
   lanes,
   lanesHeight = 0,
+  chosen,
 }: WaveformWindowProps) {
   const [waveRef, width] = useWidth();
   const overviewRef = useRef<HTMLDivElement>(null);
@@ -249,17 +252,25 @@ export function WaveformWindow({
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2 text-sm">
         <span className="text-[var(--text-muted)]">Showing</span>
-        {/* The button wraps under the times where the line is too narrow; the zoom buttons stay where they are. */}
-        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          <span className="font-mono text-[var(--text)]" data-window-label>
+        {/* Where the chosen note is named after the times, the line stays one line and the words give way; with the panel beside, the button wraps
+            under the times where the line is too narrow. The zoom buttons stay where they are. */}
+        <span className={`flex min-w-0 flex-1 items-center gap-2 ${chosen ? 'min-[1180px]:flex-wrap' : 'flex-wrap'}`}>
+          <span className={`font-mono text-[var(--text)] ${chosen ? 'whitespace-nowrap' : ''}`} data-window-label>
             {at(win.start)}–{at(end)}
           </span>
           {selected && away ? (
-            <TooltipTarget text={backName}>
+            <TooltipTarget text={backName} className="flex-none">
               <Button variant="secondary" size="sm" aria-label={backName} onClick={showSelected}>
                 <Icon name={away === 'earlier' ? 'noteEarlier' : 'noteLater'} /> <span className="font-mono">{noteTime(selected.sec)}</span>
               </Button>
             </TooltipTarget>
+          ) : null}
+          {chosen ? (
+            // The button says the time of a note outside the window, in the time's place.
+            <span className="w-0 min-w-0 flex-1 truncate text-[var(--text-muted)] min-[1180px]:hidden" title={chosen.words} data-chosen-note>
+              {chosen.time !== null && !away ? <span className="font-mono">{chosen.time} · </span> : null}
+              {chosen.words}
+            </span>
           ) : null}
         </span>
         <TooltipTarget text="Zoom out">

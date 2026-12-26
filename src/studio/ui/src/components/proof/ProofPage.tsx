@@ -534,6 +534,14 @@ export function ProofPage({
   const total = timeline?.total ?? 0;
   const spots = useSpotTakes(chapter?.id ?? '', chapterNotes);
   const spot = selected ? spots.spotFor(selected.id) : null;
+  // The chosen note named above the waveform, for a window too narrow to show the Note panel beside it.
+  const chosenRow = selected ? noteRow(selected) : null;
+  const chosen = chosenRow
+    ? {
+        time: chosenRow.seconds === null ? null : chosenRow.time,
+        words: `${chosenRow.type.charAt(0).toUpperCase()}${chosenRow.type.slice(1)} · ${chosenRow.headline}`,
+      }
+    : undefined;
   // Show where's text: the selected note's paragraph and its neighbours, its own words marked (research note A5).
   const shownWords = selected?.manuscript?.expected ? { text: selected.manuscript.expected, ordinal: selected.manuscript.span?.ordinal } : undefined;
   const around = useParagraphsAround(manuscriptApi, selected?.manuscript?.chapter_id, selected?.manuscript?.span?.paragraph_id, shownWords);
@@ -705,6 +713,7 @@ export function ProofPage({
                       noteCount={chapterNotes.length}
                       lanes={<TakeLanes spot={spot} winStart={win.start + shift} winLen={Math.min(win.len, total)} />}
                       lanesHeight={takeLanesHeight(spot)}
+                      chosen={chosen}
                     />
                   </>
                 ) : !timeline ? (

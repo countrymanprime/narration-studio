@@ -14,7 +14,7 @@ async function aloneInView(page: Page, place: number) {
     (window as unknown as { __NARRATION_MOCK_OVERRIDES__: Record<string, unknown> }).__NARRATION_MOCK_OVERRIDES__ = {
       findingsList: async (query: unknown) => {
         const page = await host.__NARRATION_MOCK_BASE__.findingsList(query);
-        // The timed notes are moved to the chapter's first seconds, so a window at its end holds none of them.
+        // The timed notes are moved to the chapter's first seconds, so a zoomed window in its middle holds none of them.
         const timed = page.findings.filter((finding) => finding.time_range).map((finding, n) => ({ ...finding, time_range: { start: n, end: n + 1 } }));
         const untimed = page.findings.filter((finding) => !finding.time_range);
         return { ...page, findings: [...timed.slice(0, at), ...untimed, ...timed.slice(at)] };
@@ -28,7 +28,6 @@ async function aloneInView(page: Page, place: number) {
   await untimed.click();
   const zoom = page.getByRole('button', { name: 'Zoom in' });
   for (let n = 0; n < 6 && (await zoom.isEnabled()); n += 1) await zoom.click();
-  await page.getByRole('slider', { name: 'Window', exact: true }).press('End');
   await expect(rows).toHaveCount(1);
   return {
     rows,
