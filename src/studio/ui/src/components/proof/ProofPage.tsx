@@ -54,7 +54,7 @@ import { chosenAll, chooseAll, recordShownAll, showedAll, recallSelection, remem
 import { SurroundingText } from './around/SurroundingText';
 import { useParagraphsAround } from './around/useParagraphsAround';
 import { SpotTakes } from './spot/SpotTakes';
-import { TakeLanes } from './spot/TakeLanes';
+import { TakeLanes, takeLanesHeight } from './spot/TakeLanes';
 import { TakesBadge } from './spot/TakesBadge';
 import { useSpotTakes } from './spot/useSpotTakes';
 import { useChapterTimeline } from './useChapterTimeline';
@@ -558,7 +558,7 @@ export function ProofPage({
   const active = spot?.takes.find((t) => t.active);
   const activeAt = active && timeline ? timeline.toTimeline(active.start) : null;
   const shift = active && activeAt !== null ? active.start - activeAt : 0;
-  // The take that plays at the selected spot is a band on the trace; the others sit below in their own lanes.
+  // The take that plays at the selected spot is a band on the trace; the others sit in their own lanes along its bottom.
   const bands = useMemo<Band[]>(
     () =>
       active && activeAt !== null
@@ -703,8 +703,9 @@ export function ProofPage({
                       onPin={pickPin}
                       onFollow={followWaveform}
                       noteCount={chapterNotes.length}
+                      lanes={<TakeLanes spot={spot} winStart={win.start + shift} winLen={Math.min(win.len, total)} />}
+                      lanesHeight={takeLanesHeight(spot)}
                     />
-                    <TakeLanes spot={spot} winStart={win.start + shift} winLen={Math.min(win.len, total)} />
                   </>
                 ) : !timeline ? (
                   <p className="text-sm text-[var(--text-muted)]">Reading the recording…</p>

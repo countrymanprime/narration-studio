@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { HIT_AREA_PLACED } from '../../primitives/hitArea';
 import { Button } from '../../primitives/Button';
 import { Icon } from '../../primitives/Icon';
@@ -62,6 +62,9 @@ export type WaveformWindowProps = {
   onFollow?: (id: string) => void;
   /** The notes in this chapter, for the waveform's name. */
   noteCount: number;
+  /** What is drawn along the bottom of the zoomed waveform, under the pins, and how high it stands; a band's name stands above it. */
+  lanes?: ReactNode;
+  lanesHeight?: number;
 };
 
 /**
@@ -82,6 +85,8 @@ export function WaveformWindow({
   onPin,
   onFollow = onPin,
   noteCount,
+  lanes,
+  lanesHeight = 0,
 }: WaveformWindowProps) {
   const [waveRef, width] = useWidth();
   const overviewRef = useRef<HTMLDivElement>(null);
@@ -305,12 +310,14 @@ export function WaveformWindow({
               data-band={band.id}
               // See-through, so the trace under the playing take still shows, its label at the bottom, clear of the pins along the top (R3PF-1).
               className={`pointer-events-none absolute inset-y-1 flex items-end overflow-hidden rounded border text-xs ${band.tone === 'ok' ? 'border-[var(--ok)] bg-[color-mix(in_srgb,var(--ok-soft)_45%,transparent)] text-[var(--ok-text)]' : 'border-[var(--line-strong)] text-[var(--text-muted)]'}`}
-              style={{ left: `${x0}%`, width: `${x1 - x0}%` }}
+              // The band stops 4 px above the waveform's bottom; its name stands above the lanes there.
+              style={{ left: `${x0}%`, width: `${x1 - x0}%`, paddingBottom: Math.max(0, lanesHeight - 4) }}
             >
               <span className="px-1">{band.label}</span>
             </div>
           );
         })}
+        {lanes}
         {clusters.map((cluster) => {
           if (cluster.pins.length > 1) {
             const mid = ((cluster.x0 + cluster.x1) / 2 / width) * 100;
