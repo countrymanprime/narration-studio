@@ -133,6 +133,7 @@ const reject = (error: unknown) => Promise.reject(error instanceof Error ? error
 
 const hostApi = (): EditLogHostApi => ({
   editingCutsList: (chapterId) => Promise.resolve(chapterId === HOST_CHAPTER ? cutsList('edit-cuts-list.json') : { chapterId, cuts: [] }),
+  editingCutCheck: (chapterId) => Promise.resolve({ chapterId, cuts: [] }),
   editingCutRecord: (chapterId, cut) => {
     try {
       checkCut(chapterId, cut);

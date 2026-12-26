@@ -543,6 +543,7 @@ export const wailsClient: NarrationApi = {
     decode(markSchema, 'MarksRestore', host.MarksRestore({ ...mark, status: status ?? '' })),
   marksSetStatus: (id, status) => decode(markSchema, 'MarksSetStatus', host.MarksSetStatus(id, status)),
   editingCutsList: (chapterId) => decode(editCutsSchema, 'EditingCutsList', host.EditingCutsList(chapterId)),
+  editingCutCheck: (chapterId, cut) => decode(editCutsSchema, 'EditingCutCheck', host.EditingCutCheck(chapterId, cut)),
   editingCutRecord: (chapterId, cut) => decode(editCutsChangeSchema, 'EditingCutRecord', host.EditingCutRecord(chapterId, cut)),
   editingCutRemove: (chapterId, id) => decode(editCutsChangeSchema, 'EditingCutRemove', host.EditingCutRemove(chapterId, id)),
   editingWordFxList: (chapterId) => decode(wordFxListSchema, 'EditingWordFxList', host.EditingWordFxList(chapterId)),

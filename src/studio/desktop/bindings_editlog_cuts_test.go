@@ -107,7 +107,7 @@ func TestEditCutsBindingsRefuseAndSaveNothing(t *testing.T) {
 		t.Fatalf("a refused cut saved the file: %v", err)
 	}
 	decodeCutsChange(t)(host.EditingCutRecord("c-0001", queenCutRequest()))
-	if _, err := host.EditingCutRecord("c-0001", queenCutRequest()); err == nil || !strings.Contains(err.Error(), "cut1") {
+	if _, err := host.EditingCutRecord("c-0001", queenCutRequest()); err == nil || !strings.Contains(err.Error(), "overlaps a cut made earlier") {
 		t.Fatalf("a double cut = %v", err)
 	}
 }

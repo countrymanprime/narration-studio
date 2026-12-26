@@ -1818,7 +1818,8 @@ describe('EditingPage', () => {
     it('a DAW that edits in steps backs the words up before a cut', async () => {
       const base = dawFor('audacity');
       const backupAround = vi.fn(base.backupAround);
-      mount({ daw: { ...base, backupAround } });
+      // The page fixture's paragraphs are not the mock manuscript's, so its records are stood in for.
+      mount({ daw: { ...base, backupAround }, api: { editingCutCheck: async (chapterId) => ({ chapterId, cuts: [] }) } });
       await script();
       fireEvent.mouseDown(word('p1:0'), { button: 0 });
       press('Delete');

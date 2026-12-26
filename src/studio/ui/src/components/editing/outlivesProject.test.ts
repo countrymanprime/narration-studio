@@ -101,8 +101,10 @@ describe('a command that outlives its project', () => {
     calls = [];
     const result = await command().run(openFor(1));
     expect(result).toMatchObject({ ok: false, refusal: { code: 'project-changed' } });
-    expect(calls).toHaveLength(1);
-    expect(calls[0]).toMatch(/^daw\./);
+    // The cut's record check reads only, and comes before the DAW is asked (#4564).
+    const acted = calls.filter((c) => c !== 'log.editingCutCheck');
+    expect(acted).toHaveLength(1);
+    expect(acted[0]).toMatch(/^daw\./);
   });
 
   it.each<[string, () => Command<unknown>]>([
@@ -146,10 +148,20 @@ describe('a command that outlives its project', () => {
       // Only this step goes first, so the count below is the backup alone.
       const result = await command().run(openFor(1));
       expect(result).toMatchObject({ ok: false, refusal: { code: 'project-changed' } });
-      expect(calls).toEqual(['daw.backup']);
+      expect(calls.filter((c) => c !== 'log.editingCutCheck')).toEqual(['daw.backup']);
     } finally {
       lists.forEach((list) => list.pop());
     }
+  });
+
+  it('a project switched while a gap’s record is checked gets no trim', async () => {
+    calls = [];
+    let open = true;
+    const deps = { checkTrim: async () => ((open = false), null), trim: daw['trimRange'], record: log['record'] } as never;
+    const rows = [{ key: 'a', itemGuid: 'i', sec: 1, end: 3, dur: 2 }] as never;
+    const result = await applyCleanupCommand('gaps', rows, {} as never, 'c', deps, 'REAPER').run(() => open);
+    expect(result).toMatchObject({ ok: false, refusal: { code: 'project-changed' } });
+    expect(calls).toEqual([]);
   });
 
   it('a room-tone refusal that lands in another project is not asked again', async () => {

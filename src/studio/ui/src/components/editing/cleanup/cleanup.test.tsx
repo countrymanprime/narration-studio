@@ -14,7 +14,7 @@ import { createMockDawClient } from '../../../ports/daw';
 import { PortOverrides } from '../../../ports/usePort';
 import { createJournal } from '../../../studio/journal/createJournal';
 import { drawSections } from '../drawer/drawerSections';
-import type { CleanupDeps, RangeTrim } from './cleanupApply';
+import { applyCleanupCommand, type CleanupDeps, type RangeTrim } from './cleanupApply';
 import { actionText, appliedLabel, levelOf, measureText, opSpec } from './cleanupOps';
 import { cleanupRows, countsOf, noiseFloorOf, proposals, selectedRows, trimRange } from './cleanupRows';
 import { FINDINGS, finding } from './cleanupFixtures';
@@ -630,5 +630,28 @@ describe('the drawer section', () => {
     expect(drawSections('effects', { doc, chapterId: '5' })).toEqual([]);
     off();
     expect(drawSections('cleanup', { doc, chapterId: '5' })).toEqual([]);
+  });
+});
+
+// #4564: a gap the records would refuse is not sent to the DAW, and the sentence says which gap, after any already trimmed.
+describe('a gap the cut records refuse', () => {
+  const rows = [
+    { key: 'a', itemGuid: 'i', sec: 1, end: 3, dur: 2 },
+    { key: 'b', itemGuid: 'i', sec: 5, end: 7, dur: 2 },
+  ] as never;
+  const refused = 'This gap was not trimmed: the audio overlaps a cut made earlier. Undo that one first.';
+  const no: DawResult = { ok: false, changed: false, message: refused, undoSteps: 0, refused };
+  const done: DawResult = { ok: true, changed: true, message: '', undoSteps: 1 };
+
+  it.each([
+    ['the first', 0],
+    ['a later one', 1],
+  ])('%s: no DAW call for it', async (_name, at) => {
+    let asked = 0;
+    const sent = vi.fn(async () => done);
+    const deps: CleanupDeps = { checkTrim: async () => (asked++ === at ? no : null), trim: sent, record: async () => undefined };
+    const result = await applyCleanupCommand('gaps', rows, { gaps: { above: 1, leave: 0.5 } } as never, 'c', deps, 'REAPER').run();
+    expect(sent).toHaveBeenCalledTimes(at);
+    expect(result).toMatchObject(at ? { ok: true, value: { applied: ['b'], refused } } : { ok: false, refusal: { reason: refused } });
   });
 });
