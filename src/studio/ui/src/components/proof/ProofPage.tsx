@@ -92,10 +92,10 @@ const noteName = (finding: Finding): string => {
 /** A note as the page holds it: its review copied, so Undo knows the decision before, whatever the client does with the object it returned. */
 const held = (finding: Finding): Finding => ({ ...finding, review: { ...finding.review } });
 
-/** Whether the Note panel holds something a change of note would drop or stop: text typed and not saved, or a note being heard. */
 /** Long enough for a closed question to have handed the keyboard back. */
 const AFTER_HAND_BACK_MS = 200;
 
+/** Whether the Note panel holds something a change of note would drop or stop: text typed and not saved, or a note being heard. */
 function notePanelHeld(): boolean {
   const panel = document.querySelector('aside[aria-label="Note"]');
   if (!panel) return false;
@@ -609,20 +609,22 @@ export function ProofPage({
     shownView.current = view;
     // `''` is the chapter list still loading (a cold load of a chapter link), not a view the narrator left.
     if (before === '' || before === view) return;
-    if (document.activeElement === document.body || document.activeElement === null) document.querySelector<HTMLElement>('[data-chapter-picker]')?.focus();
+    const picker = () => document.querySelector<HTMLElement>('[data-chapter-picker]');
+    if (document.activeElement === document.body || document.activeElement === null) picker()?.focus();
+    // A question about held text closes after the view has changed and hands the keyboard to the page itself, its box being gone (#4023). A press or
+    // key of the narrator's own since then ends the wait.
+    const ask = askFocus();
+    const handedBack = window.setTimeout(() => {
+      const at = document.activeElement;
+      if (!at || at === document.body || at.tagName === 'MAIN') ask.give(picker);
+      ask.cancel();
+    }, AFTER_HAND_BACK_MS);
+    return () => {
+      window.clearTimeout(handedBack);
+      ask.cancel();
+    };
   }, [view]);
-  // Out of a box whose text was asked about, the closing question hands the keyboard to the page itself: it belongs on the chapter picker (#4023).
-  const escapeToAll = useCallback(() => {
-    guarded(() => {
-      const ask = askFocus();
-      choose(ALL_CHAPTERS);
-      window.setTimeout(() => {
-        ask.give(() => document.querySelector<HTMLElement>('[data-chapter-picker]'));
-        ask.cancel();
-      }, AFTER_HAND_BACK_MS);
-    });
-  }, [guarded, choose]);
-  const keyNotice = useProofKeys({ order, selectedId, select: pickNote, step: pickStep, allChapters: all, toAllChapters: escapeToAll });
+  const keyNotice = useProofKeys({ order, selectedId, select: pickNote, step: pickStep, allChapters: all, toAllChapters: () => pickChapter(ALL_CHAPTERS) });
   useProofPageCommands({
     chapters,
     scope,
