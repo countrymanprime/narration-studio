@@ -1804,7 +1804,7 @@ describe("script-transport-races: an old play's late answer (#4655, #4654)", () 
   });
 
   // A real stop crosses the command file, a defer tick and the event poll: the lit word is carried on while it does.
-  it.each([100, 700])('puts out the word of its own late play although the stop takes %i ms to answer', async (ms) => {
+  it.each([100, 700, 4_000])('puts out the word of its own late play although the stop takes %i ms to answer', async (ms) => {
     const bridge = await givenUp();
     const inner = bridge.api.dawTransportSync.bind(bridge.api) as (...a: unknown[]) => Promise<never>;
     bridge.api.dawTransportSync = (async (action: string, ...rest: unknown[]) => {
@@ -1812,7 +1812,7 @@ describe("script-transport-races: an old play's late answer (#4655, #4654)", () 
       return inner(action, ...rest);
     }) as typeof bridge.api.dawTransportSync;
     await bridge.release();
-    await wait(3_000);
+    await wait(ms + 3_000);
     expect(state().playing).toBe(false);
     expect(lit()).toBeNull();
   });

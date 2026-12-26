@@ -208,21 +208,31 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
     );
   }, [sync]);
 
-  /** Stops the app's own play only, answering whether it did: a play the narrator pressed in the DAW since is left (#4655). */
-  const stopOwnDaw = useCallback(async (): Promise<boolean> => {
-    let stopped = false;
-    await stopAndSay(dawNameOf(live.current.caps), stopFailedToast, () =>
-      dawPlayOwner
-        .whileStopping(() => sync.dawTransportSync('stopOwn', 0))
-        .then((result) => {
-          stopped = result.ok && result.changed;
-          return result.ok ? null : result.message;
-        }),
-    );
-    // Readings of the play just stopped may still be on their way. With nothing stopped, the narrator's play is followed on at once.
-    if (stopped) dawPlayOwner.linger(STALE_PLAY_MS);
-    return stopped;
-  }, [sync]);
+  /** Stops the app's own play only, answering whether it did: a play the narrator pressed in the DAW since is left (#4655). It answers when the
+   * DAW does, also after `stopAndSay` has said the DAW is slow: a stop that lands late has still stopped the play. */
+  const stopOwnDaw = useCallback(
+    (): Promise<boolean> =>
+      new Promise((answered) => {
+        void stopAndSay(dawNameOf(live.current.caps), stopFailedToast, () =>
+          dawPlayOwner
+            .whileStopping(() => sync.dawTransportSync('stopOwn', 0))
+            .then(
+              (result) => {
+                const stopped = result.ok && result.changed;
+                // Readings of the play just stopped may still be on their way. With nothing stopped, the narrator's play is followed on at once.
+                if (stopped) dawPlayOwner.linger(STALE_PLAY_MS);
+                answered(stopped);
+                return result.ok ? null : result.message;
+              },
+              (error: unknown) => {
+                answered(false);
+                throw error;
+              },
+            ),
+        );
+      }),
+    [sync],
+  );
 
   /** The DAW stopped the page's play (the stretch ended, or the narrator stopped it): a stretch the DAW stopped itself at the end of is the end of the page's play, as the page's own
    * stop at a time is; a DAW the narrator stopped short of it is the narrator's stop. */
