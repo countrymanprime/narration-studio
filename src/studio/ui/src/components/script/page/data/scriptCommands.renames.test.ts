@@ -1,5 +1,5 @@
 // A mark made again (a delete's Undo, a change of type) has a new id: the steps journalled before follow it (#4684).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createMockApi } from '../../../../api/mockApi';
 import { withoutCredits } from '../../../../chapterKinds';
 import { createJournal } from '../../../../studio/journal/createJournal';
@@ -46,6 +46,35 @@ describe('the steps before a mark was made again still take it back', () => {
     expect(await s.mine()).toMatchObject([{ type: s.type }]);
     expect((await s.journal.undoLast()).ok).toBe(true);
     expect(await s.mine()).toEqual([]);
+  });
+
+  it.each(['add', 'change of type'])('the undo of a %s still works when the read after it failed', async (change) => {
+    const s = await setup();
+    await s.env.data.load('marks');
+    let id = '';
+    if (change === 'change of type') {
+      const added = await addMark(s.env, s.range, s.type, 'n');
+      id = added.ok ? added.value.value.id : '';
+    }
+    const load = s.env.data.load;
+    s.env.data.load = async () => undefined;
+    if (change === 'add') await addMark(s.env, s.range, s.type, 'n');
+    else await setMarkType(s.env, id, s.other);
+    s.env.data.load = load;
+    expect((await s.journal.undoLast()).ok).toBe(true);
+    expect(await s.mine()).toMatchObject(change === 'add' ? [] : [{ type: s.type }]);
+  });
+
+  it('keeps the step while the host cannot say whether the mark is there', async () => {
+    const s = await setup();
+    await s.env.data.load('marks');
+    const load = s.env.data.load;
+    s.env.data.load = async () => undefined;
+    await addMark(s.env, s.range, s.type, 'n');
+    s.env.data.load = load;
+    vi.spyOn(s.api, 'marksList').mockRejectedValueOnce(new Error('the file was busy'));
+    expect(await s.journal.undoLast()).toMatchObject({ ok: false, refusal: { reason: 'the file was busy' } });
+    expect(await s.journal.entries()).toHaveLength(1);
   });
 
   it('a step whose mark is not there says so and is let go', async () => {

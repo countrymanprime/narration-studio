@@ -23,7 +23,10 @@ import { isolatedIfRtl } from '../../../../visibleText';
 
 export type ScriptCommandEnv = {
   journal: Pick<Journal, 'act'>;
-  marks: Pick<MarksApi, 'marksAdd' | 'marksRemove' | 'marksReply' | 'marksEditMessage' | 'marksDeleteMessage' | 'marksRestoreMessage' | 'marksSetStatus'>;
+  marks: Pick<
+    MarksApi,
+    'marksList' | 'marksAdd' | 'marksRemove' | 'marksReply' | 'marksEditMessage' | 'marksDeleteMessage' | 'marksRestoreMessage' | 'marksSetStatus'
+  >;
   scriptPrep: Pick<ScriptPrepApi, 'scriptPrepSetChapter'>;
   storyBible: Pick<StoryBibleApi, 'guideAttributeSpeakers' | 'guideCorrectCue' | 'guideCreate' | 'guideDelete' | 'guideRestoreSpeakers'> & PronounceApi;
   data: Pick<ScriptData, 'getState' | 'load' | 'loadCues'>;
@@ -81,7 +84,8 @@ async function cached<L extends 'marks' | 'prep' | 'entries'>(env: ScriptCommand
   return env.data.getState()[list]?.value as NonNullable<ReturnType<ScriptData['getState']>[L]>['value'];
 }
 
-const markGone = (): Result<never> => refuse('mark-gone', 'That mark is no longer there.');
+const MARK_GONE = 'That mark is no longer there.';
+const markGone = (): Result<never> => refuse('mark-gone', MARK_GONE);
 
 async function markById(env: ScriptCommandEnv, id: string): Promise<Mark | undefined> {
   return (await cached(env, 'marks'))?.marks.find((mark) => mark.id === id);
@@ -89,8 +93,16 @@ async function markById(env: ScriptCommandEnv, id: string): Promise<Mark | undef
 
 /** The mark an earlier step named, as it is called now; the step is let go, with a sentence, once it is not there any more. */
 async function stillThere(env: ScriptCommandEnv, id: string): Promise<Result<Mark>> {
-  const mark = await markById(env, currentId(env.journal, id));
-  return mark ? { ok: true, value: mark } : goneForGood('That mark is no longer there.');
+  const now = currentId(env.journal, id);
+  let mark = await markById(env, now);
+  // The list on screen may be from before the change (its read is still out, or failed): the host says whether the mark is there, and a list
+  // that cannot be read keeps the step.
+  if (!mark) {
+    const listed = await attempt(() => env.marks.marksList());
+    if (!listed.ok) return listed;
+    mark = listed.value.marks.find((row) => row.id === now);
+  }
+  return mark ? { ok: true, value: mark } : goneForGood(MARK_GONE);
 }
 
 /** Runs an inverse on the mark under its current name. */

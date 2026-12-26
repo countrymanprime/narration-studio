@@ -147,7 +147,10 @@ export async function setStop(env: BookmarkEnv, spot: BookmarkSpot): Promise<Res
       const now = await attempt(() => env.port.bookmarksList());
       if (!now.ok) return now;
       const current = currentId(env.journal, stop.id);
-      if (stopOf(now.value, spot.chapterId)?.id !== current) {
+      const there = stopOf(now.value, spot.chapterId);
+      // No stopping place at all: the step can never run, so it goes (#4684).
+      if (!there) return goneForGood(GONE);
+      if (there.id !== current) {
         return refuse('stop-changed', 'The stopping place has changed since, so it was left where it is.');
       }
       const undone = before ? await restoreStop(env, before) : await attempt(() => env.port.bookmarksRemove(current));

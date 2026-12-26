@@ -297,6 +297,14 @@ describe('the steps before a delete follow the bookmark its Undo makes again (#4
     expect(await s.api.bookmarksList()).toEqual([]);
   });
 
+  it('a stopping place that is not there at all is let go too', async () => {
+    const s = await setup();
+    const set = await setStop(s.env, s.spot(0, 0));
+    await s.api.bookmarksRemove(set.ok ? set.value.stop.id : '');
+    expect(await newest(s)).toMatchObject({ ok: false, refusal: { reason: 'That bookmark is no longer there.' } });
+    expect(await s.journal.entries()).toEqual([]);
+  });
+
   it('a step whose bookmark is not there says so once and is let go, never silently spent', async () => {
     const s = await setup();
     const added = await addBookmark(s.env, s.spot());
