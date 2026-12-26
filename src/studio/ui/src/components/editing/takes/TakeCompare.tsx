@@ -26,7 +26,12 @@ export function TakeCompare(props: TakeCompareArgs) {
       }}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <IconButton action="play" label="Play every take" data-tall {...(c.everyReason ? { disabledReason: c.everyReason } : {})} onClick={c.playEvery} />
+        {/* While every take plays, the button that started the run stops it: one Stop, where the press was (#4148). */}
+        {c.running === 'every' ? (
+          <IconButton action="stop" label="Stop comparing" data-tall data-tstop onClick={c.stop} />
+        ) : (
+          <IconButton action="play" label="Play every take" data-tall {...(c.everyReason ? { disabledReason: c.everyReason } : {})} onClick={c.playEvery} />
+        )}
         {passage.takes.length > 1 ? (
           <>
             <Select label="First take to compare" value={c.aId} options={options} onChange={c.setA} />
@@ -42,7 +47,7 @@ export function TakeCompare(props: TakeCompareArgs) {
             </Button>
           </>
         ) : null}
-        {c.running ? <IconButton action="stop" label="Stop comparing" data-tstop onClick={c.stop} /> : null}
+        {c.running === 'ab' ? <IconButton action="stop" label="Stop comparing" data-tstop onClick={c.stop} /> : null}
       </div>
       {c.levelGap !== null && passage.takes.length > 1 ? (
         <span className="text-[var(--text-muted)]" data-compare-level>
