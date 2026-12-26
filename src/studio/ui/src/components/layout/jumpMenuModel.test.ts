@@ -34,7 +34,17 @@ describe('the Jump menu matches across the isolates round a narrator name (#4129
 
 describe('a page asked for by name comes first in Ctrl+K (#4642)', () => {
   const page = (name: string, order: number) => ({ ...command(`Go to ${name}`), page: { name, order } });
-  const pages = ['Script', 'Editing', 'Story Bible', 'Production', 'Proof', 'Master & QC'].map(page);
+  // Listed out of order, so the side navigation's order is what sorts them.
+  const pages = (
+    [
+      ['Proof', 4],
+      ['Script', 0],
+      ['Master & QC', 5],
+      ['Production', 3],
+      ['Editing', 1],
+      ['Story Bible', 2],
+    ] as const
+  ).map(([name, order]) => page(name, order));
   const settings = { ...command('Open Settings'), page: { name: 'Settings', order: 99 } };
   const category = command('Settings: Speech to text');
   const hit = (title: string): Entry => ({ ...command(title), id: `hit ${title}`, source: 'hit' });

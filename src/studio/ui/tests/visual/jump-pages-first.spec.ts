@@ -49,3 +49,19 @@ for (const [name, typed] of [
     expect(await page.evaluate(() => [location.href, history.length])).toEqual(before);
   });
 }
+
+// An address under a page that is not that page: the page's row goes there.
+for (const [from, typed, to] of [
+  ['/proof/chapter-4', 'proof', '/proof'],
+  ['/settings/x', 'settings', '/settings'],
+] as const) {
+  test(`from ${from}, "${typed}" and Enter goes to ${to}`, async ({ page }) => {
+    await page.goto(from);
+    await settlePage(page);
+    await page.keyboard.press('Control+K');
+    await page.keyboard.type(typed);
+    await expect(page.getByRole('option').first()).toHaveText(/^(Go to|Open) /);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => new URL(page.url()).pathname).toBe(to);
+  });
+}
