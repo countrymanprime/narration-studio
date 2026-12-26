@@ -159,6 +159,17 @@ describe('EditingPage', () => {
     mount({ projectFolder: '/place' });
     await script();
     expect(cursorKey()).toBe(left);
+    // A step to the next chapter and back.
+    press('ArrowDown', { altKey: true });
+    await screen.findByText('This chapter has no text yet.');
+    press('ArrowUp', { altKey: true });
+    await script();
+    expect(cursorKey()).toBe(left);
+    // A link that names a place this chapter does not have still wins: nothing is restored under it.
+    cleanup();
+    mount({ projectFolder: '/place', chapterId: 'c1', passageId: 'nowhere' });
+    await script();
+    expect(cursorKey()).toBeNull();
     // Another project's chapter with the same id opens at its top.
     cleanup();
     mount({ projectFolder: '/other' });

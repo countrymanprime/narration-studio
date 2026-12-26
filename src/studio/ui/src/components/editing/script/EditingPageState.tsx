@@ -24,14 +24,15 @@ export function EditingPageProvider({
   children,
 }: {
   doc: ChapterDoc;
-  /** The word the cursor opens on, when the document still has it (where the narrator left this chapter). */
-  cursorAt?: string | null;
+  /** The word the cursor opens on, when the document still has it (where the narrator left this chapter). Asked once, as the chapter is drawn. */
+  cursorAt?: () => string | null;
   onCursor?: (key: string) => void;
   children: ReactNode;
 }) {
-  const [state, dispatch] = useReducer(pageReducer, initialPageState, (initial) =>
-    cursorAt && doc.index.has(cursorAt) ? { ...initial, cursor: cursorAt } : initial,
-  );
+  const [state, dispatch] = useReducer(pageReducer, initialPageState, (initial) => {
+    const kept = cursorAt?.();
+    return kept && doc.index.has(kept) ? { ...initial, cursor: kept, restored: true } : initial;
+  });
   const tell = useRef(onCursor);
   tell.current = onCursor;
   useEffect(() => {

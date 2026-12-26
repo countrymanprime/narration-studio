@@ -351,10 +351,8 @@ function EditingChapter({
   useDawPullBack(chapterId);
   const { source, setCuts, setEffects, reloadAccepted, reread, retry } = useChapterSource(chapterId, name);
   const stripFits = width >= STRIP_MIN_WIDTH;
-  // Where the narrator left this chapter, read once; a link that asks for a place of its own wins.
-  const [cursorAt] = useState(() =>
-    link.passageId === undefined && link.findingId === undefined && link.t === undefined ? loadEditingCursor(projectFolder, chapterId) : null,
-  );
+  // A link that asks for a place of its own wins over where the narrator left this chapter.
+  const [linked] = useState(() => link.passageId !== undefined || link.findingId !== undefined || link.t !== undefined);
   // A page that opens where a link asked (a passage, a finding, a time) opens on the words and the playhead as they will stay, which the chapter's audio and its items decide:
   // it waits for them as before. A page opened on its own paints the text at once and learns the audio after.
   const opensAt = link.passageId !== undefined || link.findingId !== undefined || link.t !== undefined;
@@ -383,7 +381,11 @@ function EditingChapter({
     );
   }
   return (
-    <EditingPageProvider doc={source.doc} cursorAt={cursorAt} onCursor={(key) => saveEditingCursor(projectFolder, chapterId, key)}>
+    <EditingPageProvider
+      doc={source.doc}
+      cursorAt={linked ? undefined : () => loadEditingCursor(projectFolder, chapterId)}
+      onCursor={(key) => saveEditingCursor(projectFolder, chapterId, key)}
+    >
       <EditingBody
         chapterId={chapterId}
         chapterName={name}

@@ -8,6 +8,8 @@ import type { Span } from '../ribbon/rangeMath';
 export interface PageState {
   /** The word the cursor is on. */
   cursor: string | null;
+  /** True while the cursor is where it was left, put there as the chapter opened: not a move, so the DAW is not told of it until the narrator places it. */
+  restored?: boolean;
   /** A run of whole words, from where it began to where the pointer or the keys took it. */
   sel: Sel | null;
   /** The word whose card is open, or `dup:<paragraph>` for a doubled read. */
@@ -55,7 +57,9 @@ const isDup = (flag: string): boolean => flag.startsWith('dup:');
 /** Moving to `key` with `sel`: a card stays open only for the word it belongs to (or a doubled read). */
 function move(s: PageState, key: string, sel: Sel | null): PageState {
   const flag = s.flag && s.flag !== key && !isDup(s.flag) ? null : s.flag;
-  return { ...s, cursor: key, sel, flag, ...(s.span ? { span: null } : {}), ...(s.view ? { view: null } : {}) };
+  const moved = { ...s };
+  delete moved.restored;
+  return { ...moved, cursor: key, sel, flag, ...(s.span ? { span: null } : {}), ...(s.view ? { view: null } : {}) };
 }
 
 export function pageReducer(s: PageState, a: PageAction): PageState {
