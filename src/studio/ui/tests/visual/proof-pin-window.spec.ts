@@ -97,3 +97,23 @@ test('1440: a press on a group of pins leaves the waveform where it was', async 
   expect(await scrolled(page)).toBe(before);
   expect((await page.locator('[data-pin][aria-pressed="true"]').boundingBox())!.y).toBe(at);
 });
+
+test('960: a pin press answered with Keep editing is forgotten, and the next move to that note brings its row into view', async ({ page }) => {
+  await openProof(page, 960, 640);
+  const box = page.locator('aside[aria-label="Note"]').getByRole('textbox', { name: 'Add a note' });
+  await box.fill('half a thought');
+  await page.locator('[data-pin][aria-label*="00:00:31.900"]').click();
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: /^Keep editing/ })
+    .click();
+  await box.fill('');
+  await page.locator('[data-overview]').evaluate((el) => {
+    for (let parent = el.parentElement; parent; parent = parent.parentElement) parent.scrollTop = 0;
+  });
+  await page.getByRole('heading', { level: 1 }).click();
+  await page.keyboard.press('j');
+  const row = page.locator('tbody tr[aria-selected="true"]');
+  await expect(row).toContainText('00:00:31.900');
+  await expect(row).toBeInViewport();
+});

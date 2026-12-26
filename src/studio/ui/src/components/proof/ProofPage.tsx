@@ -425,10 +425,14 @@ export function ProofPage({
   const pinned = useRef<string | null>(null);
   const pickPin = useCallback(
     (id: string) => {
-      pinned.current = id === selectedRef.current ? null : id;
-      pickNote(id);
+      // Remembered only as the selection moves: a press answered with Keep editing moves nothing.
+      if (id !== selectedRef.current)
+        guarded(() => {
+          pinned.current = id;
+          select(id);
+        });
     },
-    [pickNote],
+    [guarded, select],
   );
   // The waveform moved off the selected note chooses one itself, so it never asks: with something typed in the Note panel, or a note being heard, the
   // selection stays (#4761).

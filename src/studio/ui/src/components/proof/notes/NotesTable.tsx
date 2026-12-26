@@ -164,11 +164,12 @@ export function NotesTable({
   useLayoutEffect(() => {
     // Another chapter, or All chapters: nothing selected there before, a chapter with no notes on the way included.
     if (before.current.view !== view) before.current = { view, id: null };
+    // Forgotten once the selection has moved, a note a filter leaves out of the list included.
+    const byPin = pinned?.current === selectedId;
+    if (pinned) pinned.current = null;
     if (!selectedListed) return;
     const moved = rows.some((r) => r.id === before.current.id);
     before.current.id = selectedId;
-    const byPin = pinned?.current === selectedId;
-    if (pinned) pinned.current = null;
     if (byPin) {
       const row = body.current?.querySelector<HTMLElement>('tr[aria-selected="true"]');
       if (row) revealInList(row);
