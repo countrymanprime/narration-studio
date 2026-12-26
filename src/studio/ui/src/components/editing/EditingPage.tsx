@@ -73,6 +73,10 @@ function usePanels(initial?: DrawerTab): PanelsState {
   }, []);
   const toggle = useCallback(() => setOpen((o) => !o), []);
   const close = useCallback(() => setOpen(false), []);
+  // A link followed while the page is up opens its tab too: the page is not drawn anew for it.
+  useEffect(() => {
+    if (initial) openTab(initial);
+  }, [initial, openTab]);
   return useMemo(
     () => ({ strip: { open: strip, toggle: toggleStrip }, drawer: { open, want, setWant, openTab, toggle, close } }),
     [strip, toggleStrip, open, want, openTab, toggle, close],
@@ -126,6 +130,10 @@ function EditingLoaded({
   // Once the narrator moves to another chapter the link has been used: coming back does not open it again. A new link applies afresh.
   const [moved, setMoved] = useState(false);
   useEffect(() => setMoved(false), [passageId, findingId, t]);
+  // The chapter the narrator's last step or choice opened, where the chapter dialog is left to its mark (#4643). Kept apart from `moved`, which a step
+  // from a link clears as it drops the link's parameters; an address that leads elsewhere forgets it, so arriving there asks.
+  const [steppedTo, setSteppedTo] = useState<string>();
+  useEffect(() => setSteppedTo((id) => (id === asked ? id : undefined)), [asked, folderId]);
 
   useEffect(() => {
     let live = true;
@@ -186,6 +194,7 @@ function EditingLoaded({
       if (projectFolder && id) saveSharedChapter(projectFolder, id);
       setChosen(id);
       setMoved(true);
+      setSteppedTo(id);
       onChapter?.(id);
     },
     [onChapter, projectFolder],
@@ -237,7 +246,7 @@ function EditingLoaded({
               chapterId={chapter.id}
               chapterName={chapter.name}
               link={link}
-              stepped={moved}
+              stepped={steppedTo === chapter.id}
               stepper={stepper}
               dawDialogOpen={dawDialogOpen}
               panels={panels}
