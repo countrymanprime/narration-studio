@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { SystemApi } from '../api/contracts/system';
+import type { SystemApi, WindowCloseRequested } from '../api/contracts/system';
 import { EDITABLE } from '../input/targets';
 
 /**
@@ -11,7 +11,7 @@ import { EDITABLE } from '../input/targets';
 export function useWindowClose(
   api: Pick<SystemApi, 'windowCloseGuard' | 'windowCloseAsked' | 'windowCloseAnswer' | 'subscribeWindowCloseRequested'>,
   held: boolean,
-  ask: (run: () => void, options?: { onCancel?: () => void; forClose?: boolean }) => void,
+  ask: (run: () => void, options: WindowCloseRequested & { onCancel: () => void; forClose: true }) => void,
 ): void {
   const latestAsk = useRef(ask);
   latestAsk.current = ask;
@@ -37,10 +37,11 @@ export function useWindowClose(
   }, [api, guard]);
   useEffect(
     () =>
-      api.subscribeWindowCloseRequested(() => {
+      api.subscribeWindowCloseRequested((request) => {
         void api.windowCloseAsked().catch(() => undefined);
         latestAsk.current(() => void api.windowCloseAnswer(true).catch(() => undefined), {
           forClose: true,
+          ...request,
           onCancel: () => void api.windowCloseAnswer(false).catch(() => undefined),
         });
       }),

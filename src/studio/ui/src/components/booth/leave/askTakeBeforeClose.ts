@@ -1,0 +1,57 @@
+import type { OverlayService } from '../../../overlay/overlayService';
+import type { DawClient } from '../../../ports/daw';
+import type { DawKind } from '../../../api/contracts/daw';
+import { brand } from '../../../brand.gen';
+import { TO_CLOSE, type ConfirmSpec, type LeaveGuardStore } from '../../../studio/journal/leaveGuard';
+import { noAnswerSentence, recorderName } from '../../../studio/dawNames';
+import { within } from '../../../within';
+import { appTakeClaimed, leftTakeChapter } from '../record/useRecordControl';
+import { CLOSE_APP, stopRecordingSpec, stopRefusedSpec } from './stopRecordingSpec';
+import { LEAVE_WAIT_MS, sayStoppingTake } from './useBoothLeaveGuard';
+
+type Deps = {
+  journal: Pick<LeaveGuardStore, 'checkLeave'>;
+  overlay: Pick<OverlayService, 'confirm' | 'toast' | 'dismissTopic'>;
+  daw: DawClient;
+  dawKind: DawKind | undefined;
+  /** Whether the host says it holds a take of this app's, running or starting: the close request carries it, so no read is waited for. */
+  taking: boolean | undefined;
+  starting: boolean | undefined;
+  /** Stops the take as the header's Stop does, so it is saved with its Undo; undefined when the DAW never answered. */
+  stop: (daw: DawClient) => Promise<Awaited<ReturnType<DawClient['recordStop']>> | undefined>;
+};
+
+/** Asked when the take could not be asked about (something broke): the narrator decides, so the window can always close (#4769). */
+export const uncheckedTakeSpec = (daw: string): ConfirmSpec => ({
+  title: 'Could not check for a take',
+  body: `If ${daw} is recording, closing ${brand.name} may leave it recording.`,
+  confirmLabel: 'Close anyway',
+  cancelLabel: 'Stay open',
+  safeDefault: true,
+});
+
+/**
+ * The take's part of closing the window (#4769): true once the window may close. An open Booth asks its own leave question; with none on the
+ * page (the narrator left it, or the page was reloaded) a take this app started, by the page's claim or the host's word, is asked about here. A take started in the DAW is not asked about.
+ */
+export async function askTakeBeforeClose({ journal, overlay, daw, dawKind, taking, starting, stop }: Deps): Promise<boolean> {
+  const verdict = journal.checkLeave(TO_CLOSE);
+  if (verdict !== 'allow') return verdict.decide ? verdict.decide() : overlay.confirm(verdict.ask);
+  if (!taking && !appTakeClaimed() && leftTakeChapter() === undefined) return true;
+  const read = await within(Promise.all([daw.capabilities(), daw.projectState()]), LEAVE_WAIT_MS).catch(() => undefined);
+  const answering = read?.value[0].reachable === true;
+  // The page's claim can outlive its take; the host's word does not (it checks the DAW). A DAW that answers it records nothing has no take to ask about.
+  if (!taking && answering && read.value[1].playState !== 'recording') return true;
+  const name = recorderName(dawKind);
+  const spec = stopRecordingSpec(name, true, starting === true, CLOSE_APP, !answering);
+  // No Booth is here to hear the take key, so the question does not say it stops the take.
+  const asked = { ...spec, stopsTake: false };
+  if (!(await overlay.confirm(asked))) return false;
+  const said = sayStoppingTake(overlay);
+  const stopped = await stop(daw)
+    .catch(() => undefined)
+    .finally(said);
+  if (stopped?.ok || stopped?.notOurs) return true;
+  const sentence = stopped ? (stopped.refused ?? stopped.message) : noAnswerSentence(name);
+  return overlay.confirm(stopRefusedSpec(asked, sentence, CLOSE_APP));
+}

@@ -105,7 +105,8 @@ A chapter shows its **Recording check** card and its recording:
   A decision keeps its own tone: **Needs pickup** copper, **Fix in edit** blue, **Fine as read** green, **Defer** grey.
 - The waveform window draws the chapter's recording with a pin at each note that has a time. Press a pin to select its
   note. It opens on a minute of the chapter; zoom in and out, or drag the window's edges, to see more or less of it. Zooming, with the buttons or by dragging an edge, never selects another note; the buttons also keep a selected note in view. Moving the whole window off the selected note selects the earliest note there. A press on a pin asks first when you have text that is not sent, and moving the window then leaves your note selected. The
-  window follows the selected note.
+  window follows the selected note. While the window is moved off that note, a button after the times shows its time and an
+  arrow for which way it lies; press it to bring the window back. A press on a pin scrolls the list to the note, never the page.
 - When the selected note's spot has more than one take, the take that plays is a see-through band on the waveform, named
   with whether it is kept, and the others sit in lanes under it, each named.
 

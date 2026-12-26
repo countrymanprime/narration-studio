@@ -255,6 +255,9 @@ export const CATALOG = {
   previousChapter: action(faBackwardStep, 'previous chapter', 'Go to the previous chapter', 'Alt+Up'),
   nextChapter: action(faForwardStep, 'next chapter', 'Go to the next chapter', 'Alt+Down'),
   goTo: action(faArrowRight, 'go on', 'Go to the next step'),
+  // Proof's way back to the selected note, by which side of the waveform window it lies (#4763).
+  noteEarlier: action(faArrowLeft, 'go back', 'Show the selected note, earlier'),
+  noteLater: action(faArrowRight, 'go on', 'Show the selected note, later'),
   list: action(faListUl, 'show a list', 'Show the results'),
   chapters: action(faListOl, 'chapter list', 'Show the chapter list'),
   levels: action(faMicrophoneLines, 'recording levels', 'Show the recording levels'),
@@ -348,7 +351,7 @@ export const CATALOG = {
   stoppingPlace: action(faFlagCheckered, 'stopping place', 'Mark where you will read to'),
   textSettings: action(faFont, 'text settings', 'Edit the text settings'),
   openMenu: action(faCaretDown, 'open a menu', 'Open the menu'),
-  incomingRelationship: action(faArrowLeft, 'incoming relationship', 'Show an incoming relationship'),
+  incomingRelationship: action(faArrowLeft, 'go back', 'Show an incoming relationship'),
   showExample: action(faEye, 'show an example', 'Show the format example'),
   hideExample: action(faEyeSlash, 'hide an example', 'Hide the format example'),
   recordHere: { ...action(faCircle, 'record', 'Record from here'), tint: 'rec' },

@@ -24,7 +24,7 @@ import {
 import type { Bootstrap } from './types';
 import { useApi } from './api/ApiContext';
 import { AppShell, isActivePath, shellPages } from './components/layout/AppShell';
-import { RunningMark } from './components/layout/RunningMark';
+import { RunningMark, stopLeftTakeAndSave } from './components/layout/RunningMark';
 import { openJumpMenu } from './components/layout/JumpMenu';
 import { HISTORY_TITLE, openHistoryPanel } from './components/layout/HistoryPanel';
 import { useGoToCommands } from './components/layout/useGoToCommands';
@@ -61,6 +61,7 @@ import { usePendingAction } from './hooks/usePendingAction';
 import { ChapterSyncConsentDialog } from './components/engine/ChapterSyncConsentDialog';
 import type { ChapterSyncPreview } from './api/contracts/chapterSync';
 import { useAppHistory } from './hooks/useAppHistory';
+import { usePort } from './ports/usePort';
 import { useSettingsOrigin } from './hooks/useSettingsOrigin';
 import { useZoom } from './hooks/useZoom';
 import { useRetryOwedSoloRestore } from './hooks/useDawSoloesChapter';
@@ -112,7 +113,12 @@ import { OPEN_LAYER_SELECTOR } from './overlay/overlayService';
 import { addressWithoutProject, pageOfPath } from './navigation/address';
 import { carryOutPathMove, type PathMove } from './navigation/openChapterIn';
 import { isSameProject } from './projectFolder';
-import { TO_PROJECT_PICKER } from './studio/journal/leaveGuard';
+import { TO_CLOSE, TO_PROJECT_PICKER } from './studio/journal/leaveGuard';
+import { recorderName } from './studio/dawNames';
+import { askTakeBeforeClose, uncheckedTakeSpec } from './components/booth/leave/askTakeBeforeClose';
+import { sayStillStopping } from './components/booth/leave/useBoothLeaveGuard';
+import { closeSoftLayers } from './input/takeKeys';
+import { appTakeClaimed, claimHostTake, dawIdle, leftTakeChapter, noteHostTake, useAppTakeClaimed } from './components/booth/record/useRecordControl';
 import { historyAllowsCut, historyHoldsMove, isOtherProject, pageBoundaryKey, type HistoryEntryState, HISTORY_RESTORED } from './pageBoundaryKey';
 import { trace, traceId } from './api/tracing';
 import { DESKTOP_HOST_API_VERSION } from './hostApi';
@@ -406,7 +412,7 @@ type PendingMove =
   | { kind: 'delta'; direction: 1 | -1 }
   | { kind: 'picker' }
   // A change inside the page that would drop a draft (another Settings category, another entry, Close on an editor): `run` is the change.
-  | { kind: 'action'; run: () => void; before?: string; onCancel?: () => void };
+  | { kind: 'action'; run: () => void; before?: string; onCancel?: () => void; forClose?: boolean };
 
 function AppRoutes() {
   const api = useApi();
@@ -688,6 +694,12 @@ function AppRoutes() {
     else if (outcome.kind === 'linked') setNotice(outcome.note ? `REAPER project linked. ${outcome.note}` : 'REAPER project linked.');
   }, [linkDawFileOutcome, setNotice]);
 
+  // Read through a ref: `navigate` changes with the address, and the startup read runs once.
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+  const daw = usePort('daw');
+  const dawRef = useRef(daw);
+  dawRef.current = daw;
   // Startup verifies the host and then loads its bootstrap payload.
   useEffect(() => {
     let active = true;
@@ -701,6 +713,16 @@ function AppRoutes() {
         const next = await api.bootstrap();
         if (active) {
           loaded = true;
+          // A take of this app's still running when the page loads (the page was reloaded): it is taken back, and its chapter opened in the Booth (#4769).
+          // Only while the DAW may still record it: the host can hold the chapter of a take whose end it never heard.
+          const chapter = next.takeChapterId;
+          if (chapter) noteHostTake();
+          if (chapter)
+            void dawIdle(dawRef.current).then((idle) => {
+              if (idle || !active) return;
+              claimHostTake(chapter, next.projectFolder, dawRef.current);
+              if (routePath() !== '/companion') navigateRef.current(addressPath({ page: 'booth', target: { chapter } }), { replace: true });
+            });
           setDiagnosticId(next.diagnosticId);
           setData((current) => keepFolderSpelling(current, next));
           setDataReadAt(Date.now());
@@ -1258,11 +1280,14 @@ function AppRoutes() {
   // must still find it (#3404).
   const pageHolds = () => settingsHeld || drafts.heldNow().length > 0;
   popGuard.dirty = pageHolds;
+  const journalRef = useRef(journal);
+  journalRef.current = journal;
   // A window close or a reload leaves the page, not just the route, so no in-app question can ask: the engine's own prompt is the only one, and it asks only while the
   // page holds what the in-app question would ask about (Settings' edited fields or an editor's draft), read when the event comes (#3455).
   useEffect(() => {
     const ask = (event: BeforeUnloadEvent) => {
-      if (!popGuard.dirty()) return;
+      // A take of this app's running or starting is asked about too (#4769).
+      if (!popGuard.dirty() && !appTakeClaimed() && leftTakeChapter() === undefined && journalRef.current.peekLeave(TO_CLOSE) === 'allow') return;
       event.preventDefault();
       // Older engines show the prompt only when a string is assigned; the text is the engine's own, never this one.
       event.returnValue = '';
@@ -1298,11 +1323,34 @@ function AppRoutes() {
     }
     // A change inside the page is not leaving it (council, #4529): the question says "before you continue?", or names the change. A window close is leaving.
     const before = options?.before ?? (options?.forClose ? undefined : 'you continue');
-    if (pageHolds()) openMove({ kind: 'action', run, before, onCancel: options?.onCancel });
+    if (pageHolds()) openMove({ kind: 'action', run, before, onCancel: options?.onCancel, forClose: options?.forClose });
     else run();
   };
-  // Closing the window while a draft is held (#3526): the host cancels the close and asks the page to put the question; see useWindowClose.
-  useWindowClose(api, pageHolds(), (run, options) => askRef.current(run, options));
+  // Closing the window while a draft is held (#3526) or a take runs (#4769): the host cancels the close and asks the page to put the question; see
+  // useWindowClose. Open popovers, menus and lists close first, as their Escape would, so none lies over a question. The take is asked about first, then
+  // the unsaved text, never both at once; a second close meanwhile asks nothing new.
+  const takeClaimed = useAppTakeClaimed();
+  const askingTake = useRef(false);
+  useWindowClose(api, pageHolds() || takeClaimed, (run, options) => {
+    if (askingTake.current) return sayStillStopping();
+    // The close's own question about the text is already up: this press does nothing more. Any other question goes as Keep editing does,
+    // so the take's is never over it (#4769 ruling 5).
+    const open = openMoveRef.current;
+    if (open?.kind === 'action' && open.forClose) return;
+    if (open) cancelPendingMove();
+    askingTake.current = true;
+    void closeSoftLayers()
+      .then(() => askTakeBeforeClose({ journal, overlay, daw, dawKind, taking: options.taking, starting: options.starting, stop: stopLeftTakeAndSave }))
+      .catch((error: unknown) => {
+        // Not knowing about a take, the narrator is asked; a window must never be impossible to close.
+        logUi('ui.close', `The window close could not be asked about: ${error instanceof Error ? error.name : 'unknown'}.`);
+        return overlay.confirm(uncheckedTakeSpec(recorderName(dawKind)));
+      })
+      // That question could not be shown either: the window closes.
+      .catch(() => true)
+      .then((go) => (go ? askRef.current(run, options) : options.onCancel()))
+      .finally(() => (askingTake.current = false));
+  });
   // A navigation drawer that was open closes a moment later and hands the focus back to its opener, outside the question, so the focus is put back inside it a
   // few times over the first moments, on the way to stay (#3404, and #3446 B2 for every variant).
   const questionOpen = pendingMove !== undefined;

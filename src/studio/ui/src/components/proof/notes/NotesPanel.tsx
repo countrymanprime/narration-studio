@@ -1,5 +1,5 @@
 import { focusIsLost } from '../../../hooks/focusIsLost';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import type { Finding } from '../../../api/contracts/findings';
 import { useSearchSource } from '../../../registries/search';
 import { IconButton } from '../../primitives/IconButton';
@@ -61,6 +61,7 @@ export function NotesPanel({
   view = '',
   lead,
   actions,
+  pinned,
 }: {
   findings: readonly Finding[];
   allChapters: boolean;
@@ -83,6 +84,8 @@ export function NotesPanel({
   lead?: ReactNode;
   /** The page's icons after find in notes (mock: Import proofer sheet, Export for proofer). */
   actions?: ReactNode;
+  /** The note whose waveform pin was just pressed (`NotesTable`). */
+  pinned?: RefObject<string | null>;
 }) {
   const [chip, setChip] = useState<NoteChip>('all');
   // On from the start, as in the mock (`winFilter: true`): the list follows the stretch the waveform shows once it is narrower than the chapter.
@@ -271,6 +274,7 @@ export function NotesPanel({
         tabIndex={0}
         role="group"
         aria-label="Notes scroll area"
+        data-notes-scroll=""
       >
         <NotesTable
           rows={rows}
@@ -282,6 +286,7 @@ export function NotesPanel({
           badge={badge}
           linked={linked}
           view={view}
+          pinned={pinned}
         />
       </div>
     </section>
