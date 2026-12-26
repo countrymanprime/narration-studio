@@ -417,6 +417,17 @@ describe('a change names the bookmark it is about (#4777)', () => {
     expect((await s.journal.entries())[0]!.detail).toBe('Deleted the bookmark “a label that is long enough to be cut short in it”');
   });
 
+  it('never waits for the words: a read that never answers holds back no add, edit or delete', async () => {
+    const s = await setup();
+    const env = { ...s.env, manuscript: { manuscriptParagraphs: () => new Promise<never>(() => {}) } };
+    const added = await addBookmark(env, s.spot());
+    if (!added.ok) throw new Error(added.refusal.reason);
+    expect((await editBookmark(env, added.value.bookmark.id, '', 'a note')).ok).toBe(true);
+    expect((await removeBookmark(env, added.value.bookmark.id)).ok).toBe(true);
+    expect(await s.journal.entries()).toHaveLength(3);
+    expect((await labels(s))[2]).toMatch(/^Added a bookmark/);
+  });
+
   it('by its chapter where it has no words to quote', async () => {
     const s = await setup();
     const env = { ...s.env, manuscript: { manuscriptParagraphs: async () => [] } };

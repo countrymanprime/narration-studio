@@ -89,7 +89,7 @@ async function journalled<R>(env: ScriptCommandEnv, lists: Touched[], command: C
 }
 
 /** A list from the cache, read first when nothing has loaded it. */
-async function cached<L extends 'marks' | 'prep' | 'entries' | 'chapters'>(env: ScriptCommandEnv, list: L) {
+async function cached<L extends 'marks' | 'prep' | 'entries'>(env: ScriptCommandEnv, list: L) {
   if (!env.data.getState()[list]?.value) await env.data.load(list);
   return env.data.getState()[list]?.value as NonNullable<ReturnType<ScriptData['getState']>[L]>['value'];
 }
@@ -140,9 +140,10 @@ async function onMark<T>(env: ScriptCommandEnv, id: string, call: () => Promise<
 /* ---------- Marks ---------- */
 
 /** The mark a change is about, by the words it covers; a note brought across with none is named by its chapter. */
-async function markName(env: ScriptCommandEnv, mark: Pick<Mark, 'quote' | 'chapterId'>, say: (theMark: string) => string): Promise<Named> {
-  const chapter = (await cached(env, 'chapters'))?.find((row) => row.id === mark.chapterId);
-  return named(mark.quote, (quoted) => say(`the mark on ${quoted}`), say(chapter ? `a mark in ${headingName(chapter)}` : 'a mark'));
+function markName(env: ScriptCommandEnv, mark: Pick<Mark, 'quote' | 'chapterId'>, say: (theMark: string) => string): Named {
+  // The list in hand only: a change never waits for a read to be named.
+  const chapter = env.data.getState().chapters?.value?.find((row) => row.id === mark.chapterId);
+  return named(mark.quote, (quoted) => say(`the mark on ${quoted}`), say(chapter ? `a mark in ${isolatedIfRtl(headingName(chapter))}` : 'a mark'));
 }
 
 /** Marks a range with a type, with a note or the question a query needs. Undo removes it. */
@@ -188,7 +189,7 @@ export async function removeMark(env: ScriptCommandEnv, id: string): Promise<Res
   if (!old) return markGone();
   const name = await kindName(env, old.type);
   return journalled<null>(env, ['marks'], {
-    ...(await markName(env, old, (mark) => `Removed ${mark}`)),
+    ...markName(env, old, (mark) => `Removed ${mark}`),
     touches: [`marks/${id}`],
     async run() {
       const removed = await attempt(() => env.marks.marksRemove(id));
@@ -221,7 +222,7 @@ export async function setMarkType(env: ScriptCommandEnv, id: string, type: strin
   if (!old) return markGone();
   const to = await kindName(env, type);
   return journalled<Mark>(env, ['marks'], {
-    ...(await markName(env, old, (mark) => `Changed ${mark} to ${to}`)),
+    ...markName(env, old, (mark) => `Changed ${mark} to ${to}`),
     touches: ['marks'],
     run: () => change(env, old, { type }),
     undo: changeBack(env, old, await kindName(env, old.type)),
@@ -232,7 +233,7 @@ export async function setMarkType(env: ScriptCommandEnv, id: string, type: strin
 export async function replyToMark(env: ScriptCommandEnv, id: string, who: MarkThreadAuthor, text: string): Promise<Result<Done<Mark>>> {
   const on = await markById(env, id);
   return journalled<Mark>(env, ['marks'], {
-    ...(on ? await markName(env, on, (mark) => `Replied to ${mark}`) : { label: 'Replied in a thread' }),
+    ...(on ? markName(env, on, (mark) => `Replied to ${mark}`) : { label: 'Replied in a thread' }),
     touches: [`marks/${id}`],
     run: () => attempt(() => env.marks.marksReply(id, who, text)),
     undo: (mark) => onMark(env, id, () => env.marks.marksDeleteMessage(id, mark.thread.length - 1)),
@@ -249,7 +250,7 @@ export async function editMessage(
 ): Promise<Result<Done<Mark>>> {
   const old = await markById(env, id);
   if (!old) return markGone();
-  const name = await markName(env, old, (mark) => `${verb} a message on ${mark}`);
+  const name = markName(env, old, (mark) => `${verb} a message on ${mark}`);
   if (index < 0) {
     return journalled<Mark>(env, ['marks'], {
       ...name,
@@ -273,7 +274,7 @@ export async function deleteMessage(env: ScriptCommandEnv, id: string, index: nu
   if (index < 0) return editMessage(env, id, -1, '', 'Deleted');
   const on = await markById(env, id);
   return journalled<ThreadMessage>(env, ['marks'], {
-    ...(on ? await markName(env, on, (mark) => `Deleted a message on ${mark}`) : { label: 'Deleted a message' }),
+    ...(on ? markName(env, on, (mark) => `Deleted a message on ${mark}`) : { label: 'Deleted a message' }),
     touches: [`marks/${id}`],
     async run() {
       const deleted = await attempt(() => env.marks.marksDeleteMessage(id, index));

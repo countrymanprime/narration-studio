@@ -22,7 +22,15 @@ describe('named', () => {
     expect(stripBidi(label)).toBe('Removed the mark on “שלום עולם”');
   });
 
+  it('does not quote dialogue twice, and closes a quotation the cut left open', () => {
+    expect(named('“Oh dear!”', say, 'x').label).toBe('Removed the mark on “Oh dear!”');
+    expect(named('“Oh dear, I shall be far too late for the party at this rate!”', say, 'x').label).toBe(
+      'Removed the mark on “Oh dear, I shall be far too late for t…”',
+    );
+  });
+
   it('says the plain sentence where there is nothing to quote', () => {
     expect(named(' \n', say, 'Removed a mark')).toEqual({ label: 'Removed a mark' });
+    expect(named('\u200B', say, 'Removed a mark')).toEqual({ label: 'Removed a mark' });
   });
 });

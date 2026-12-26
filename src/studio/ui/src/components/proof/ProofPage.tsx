@@ -2,6 +2,7 @@ import { retryAction } from '../primitives/Toast';
 import { tracksUnreadable } from '../chapterTracks/chapterLink';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { headingName } from '../../chapterHeading';
+import { isolatedIfRtl } from '../../visibleText';
 import { chapterRecordedDetail } from '../../recordedThrough';
 import { loadSharedChapter, saveSharedChapter } from '../../sharedChapter';
 import { useQuietWindow } from '../../quietWindow';
@@ -444,7 +445,7 @@ export function ProofPage({
       let failure: unknown;
       const home = chapters.find((c) => c.id === chapterOf(before));
       const result = await reviewFinding(journal, findingsApi, before, request, {
-        label: `Decision “${decisionLabel(request.status ?? 'unreviewed', request.fix ?? fixKindOf(before))}” at ${noteRow(before).time}${home ? ` in ${headingName(home)}` : ''}`,
+        label: `Decision “${decisionLabel(request.status ?? 'unreviewed', request.fix ?? fixKindOf(before))}” at ${noteRow(before).time}${home ? ` in ${isolatedIfRtl(headingName(home))}` : ''}`,
         describe: describeApiError,
         onFailure: (error) => {
           failure = error;
