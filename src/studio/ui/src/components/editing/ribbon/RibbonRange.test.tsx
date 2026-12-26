@@ -311,7 +311,19 @@ describe('what a screen reader hears', () => {
     fireEvent.pointerMove(surface(), { clientX: xAt(6.296), pointerId: 1 });
     expect(status()).not.toMatch(/Range set/);
     fireEvent.pointerUp(surface(), { clientX: xAt(6.296), pointerId: 1 });
-    await waitFor(() => expect(status()).toMatch(/^Range set: 00:00:05\.540 to 00:00:06\.296, 0\.8 seconds[,.] 2 words selected/));
+    await waitFor(() => expect(status()).toMatch(/^Range set: 00:00:05\.540 to 00:00:06\.296, 0\.8 seconds[,.] 2 words/));
+  });
+
+  it('says the same range again when it is drawn again, and drops the sentence with the range (#3696)', async () => {
+    mount();
+    await ready();
+    const status = () => screen.getByRole('status').textContent;
+    drag(surface(), xAt(5.54), xAt(6.296));
+    await waitFor(() => expect(status()).toMatch(/^Range set/));
+    act(() => state.dispatch({ type: 'clear' }));
+    await waitFor(() => expect(status()).toBe(''));
+    drag(surface(), xAt(5.54), xAt(6.296));
+    await waitFor(() => expect(status()).toMatch(/^Range set/));
   });
 
   it('says nothing of its own when a key moves a handle (#3696)', async () => {

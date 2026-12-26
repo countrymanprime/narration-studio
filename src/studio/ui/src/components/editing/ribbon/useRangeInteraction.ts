@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { DocItem } from '../model';
 import {
   dragCreate,
@@ -84,6 +84,10 @@ export function useRangeInteraction({ surface, t0, view, bounds, words, range, o
   const draftRef = useRef<Span | null>(null);
   const [draft, setDraft] = useState<Span | null>(null);
   const [announcement, setAnnouncement] = useState('');
+  // A range let go (Escape, a tap, the cursor moving) takes its sentence with it.
+  useEffect(() => {
+    if (!range) setAnnouncement('');
+  }, [range]);
   const edges = useMemo(() => wordBoundaries(words), [words]);
   const shown = draft ?? range;
   const covered = useMemo(() => (shown ? wordsCovered(words, shown) : wordsCovered([], { start: 0, end: 0 })), [words, shown]);
@@ -146,6 +150,8 @@ export function useRangeInteraction({ surface, t0, view, bounds, words, range, o
     event.stopPropagation();
     drag.current = next;
     draftRef.current = null;
+    // Cleared first, so the same range drawn again is said again.
+    setAnnouncement('');
     capturePointer(event.currentTarget, event.pointerId);
   };
   const pointer = (down: (e: PointerEvent) => void) => ({

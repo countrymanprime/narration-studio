@@ -207,12 +207,12 @@ describe('rangeAnnouncement (#3696)', () => {
   const span = { start: 8.488, end: 13.281 };
   const drawn = 'Range set: 00:00:08.488 to 00:00:13.281, 4.8 seconds';
   it('says the selection and its own stretch where that reads differently', () => {
-    expect(rangeAnnouncement(span, { count: 12, audio: { start: 8.655, end: 13.3 } })).toBe(
+    expect(rangeAnnouncement(span, { count: 12, audio: { start: 8.655, end: 13.3, len: 4.645 } })).toBe(
       `${drawn}. 12 words selected, 00:00:08.655 to 00:00:13.300, 4.6 seconds.`,
     );
   });
   it('says the figures once when they are the same, and says when no word is selected', () => {
-    expect(rangeAnnouncement(span, { count: 1, audio: span })).toBe(`${drawn}, 1 word selected.`);
+    expect(rangeAnnouncement(span, { count: 1, audio: { ...span, len: span.end - span.start } })).toBe(`${drawn}, 1 word.`);
     expect(rangeAnnouncement(span, { count: 0 })).toBe(`${drawn}. No words selected.`);
   });
 });

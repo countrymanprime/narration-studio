@@ -1,4 +1,4 @@
-import { summarize } from '../model/selection';
+import { rangeKeys, summarize } from '../model/selection';
 import { READING_TRACKS } from '../../engine/destination';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ContextMenuItem } from '../../primitives/ContextMenu';
@@ -81,8 +81,9 @@ export function WaveDock({ chapterId, clocks, take, playFrom, reason, itemsReadi
   );
   const barOf = useCallback(
     (keys: string[]) => {
-      const summary = summarize(doc, keys, [], (s) => s);
-      return { count: summary.items.length, ...(summary.audible.length ? { audio: { start: summary.start, end: summary.end } } : {}) };
+      // As the bar counts them: every word from the first to the last, those with no audio between them included.
+      const summary = summarize(doc, keys.length ? rangeKeys(doc, keys[0], keys[keys.length - 1]) : [], [], (s) => s);
+      return { count: summary.items.length, ...(summary.audible.length ? { audio: { start: summary.start, end: summary.end, len: summary.len } } : {}) };
     },
     [doc],
   );
