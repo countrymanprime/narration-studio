@@ -50,7 +50,9 @@ export function ChapterLinkNotice({
   const several = state === 'several';
   // The dialog does not open by itself on a list it cannot offer: it waits for the tracks read ahead (or for that read to end, or a short bound), with the chip on screen meanwhile.
   const ahead = useMatchAhead(useChapterTrackProject(), chapterId);
-  const dialog = useOpenOnce(`booth-unlinked:${chapterId}:${state === 'unlinked' ? 'none' : state}`, hold || !ahead, { forgetOnUnmount: true });
+  // A link that could not be checked asks nothing by itself (#3416): the chip and a press on Record open it.
+  const uncertain = state === 'missing' && !!unchecked;
+  const dialog = useOpenOnce(`booth-unlinked:${chapterId}:${state === 'unlinked' ? 'none' : state}`, hold || !ahead || uncertain, { forgetOnUnmount: true });
   const { reopen } = dialog;
   useReopenOnAsk(asked, reopen);
   return (
@@ -60,6 +62,7 @@ export function ChapterLinkNotice({
         // While the dialog waits for the tracks the chip says so, so the narrator sees what is happening instead of a notice and a pause.
         label={!ahead ? READING_TRACKS : several ? dest.severalChip : state === 'missing' ? (unchecked?.label ?? dest.missingChip) : dest.notLinkedChip}
         onOpen={reopen}
+        muted={state === 'missing' && unchecked?.muted}
       />
       {dialog.open && (
         <ChapterLinkDialog
@@ -68,6 +71,7 @@ export function ChapterLinkNotice({
           dawName={dawName}
           several={several}
           missing={state === 'missing'}
+          waits="Record waits."
           // The host's own sentence points at the audio engine panel; this dialog is that fix, so it says what Record waits for instead.
           sentence={
             several

@@ -13,6 +13,8 @@ import { BoothFooter } from '../frame/BoothFooter';
 import { defaultKeymap } from '../../../input/keymap';
 import { ProjectTrackProviders } from '../../chapterTracks/ChapterTrackState';
 import { apiWithTracks, dawClientFor, REFUSALS, setupCapabilities, type TrackKind } from './fixtures';
+import { resetOpenOnce } from '../../connection/useOpenOnce';
+import { ChapterLinkNotice } from './ChapterLinkNotice';
 import { RecordControl } from './RecordControl';
 import { recordCheck } from './recordCheck';
 import { SetupChip } from './SetupChip';
@@ -493,5 +495,53 @@ describe('the main button in Cold read mode', () => {
     expect(screen.getByRole('button', { name: 'Stop' }).className).toContain('border-[var(--info)]');
     rerender(<RecordControl control={{ recording: false, disabled: false, reason: '', toggle }} cold={{ mode: false, on: false }} />);
     expect(screen.getByRole('button', { name: 'Record' }).className).toContain('bg-[var(--accent)]');
+  });
+});
+
+describe('the Booth notice for a link that could not be checked (#3416)', () => {
+  it('stays shut until the narrator presses, then says why and that Record waits', async () => {
+    resetOpenOnce();
+    const unchecked = { label: 'Can’t tell', why: 'REAPER did not answer', step: 'Open the project in REAPER to check' };
+    const notice = (asked: number) => (
+      <ChapterLinkNotice
+        chapterId="c1"
+        chapterName="Chapter 1"
+        dawName="REAPER"
+        state="missing"
+        unchecked={unchecked}
+        asked={asked}
+        onLinked={() => {}}
+        onCheckAgain={() => {}}
+      />
+    );
+    const api = {
+      ...apiWithTracks({}),
+      tracksLive: async () => ({
+        source: 'saved' as const,
+        reason: 'not_running' as const,
+        message: '',
+        readAt: '2026-11-11T00:00:00Z',
+        revision: '',
+        project: { path: 'Book.rpp', tracks: [] },
+      }),
+    };
+    const view = render(notice(0), {
+      wrapper: ({ children }) => (
+        <ApiProvider api={api}>
+          <PortOverrides clients={{ daw: dawClientFor('reaper') }}>
+            <ProjectTrackProviders projectFolder="project" enabled notify={() => {}}>
+              {children}
+            </ProjectTrackProviders>
+          </PortOverrides>
+        </ApiProvider>
+      ),
+    });
+    await screen.findByRole('button', { name: 'Can’t tell. Show details' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    view.rerender(notice(1));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain(
+      'Can’t tell whether the linked track is still there: REAPER did not answer. Record waits. Open the project in REAPER to check, or choose another track.',
+    );
   });
 });

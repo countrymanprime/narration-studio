@@ -86,7 +86,7 @@ export function useChapterLink({
   useSayTracks(audio.kind, mark, text?.headline ?? null, state.open, key !== null && decision?.key !== key);
   if (mark === null || text === null || daw === null) return { indicator: null, dialog: null };
   return {
-    indicator: <ConnectionIndicator id="noaudio" label={mark} onOpen={state.reopen} />,
+    indicator: <ConnectionIndicator id="noaudio" label={mark} onOpen={state.reopen} muted={audio.kind === 'missing' && audio.unchecked?.muted} />,
     dialog: state.open ? (
       <ChapterLinkDialog
         chapterId={chapterId}
