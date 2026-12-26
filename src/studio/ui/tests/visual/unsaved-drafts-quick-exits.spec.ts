@@ -10,6 +10,8 @@ type Exit = 'back' | 'nav';
 async function startEntryEdit(page: Page): Promise<void> {
   await page.goto('/');
   await settlePage(page);
+  // Two steps of history, so a second Back that was acted on would land a page further.
+  await goToPage(page, 'Pickups');
   await goToPage(page, 'Production');
   await goToPage(page, 'Story Bible');
   await page.getByRole('button', { name: 'Edit this entry' }).click();
