@@ -128,11 +128,15 @@ describe('a Save that fails late gives the typed text back (#4540)', () => {
   };
 
   it('a reload with text only kept is asked about by the browser', async () => {
-    const { fail } = await leaveASaveOut(() => nav('Production'));
+    const api = createMockApi();
+    const guard = vi.spyOn(api, 'windowCloseGuard');
+    const { fail } = await leaveASaveOut(() => nav('Production'), api);
     await screen.findByRole('heading', { level: 1, name: 'Production' });
     expect(closing()).toBe(false);
     await fail();
     await waitFor(() => expect(closing()).toBe(true));
+    // What tells the host to ask before it closes the desktop window.
+    await waitFor(() => expect(guard).toHaveBeenLastCalledWith(true));
   });
 
   it.each(['Keep editing', 'Discard & continue'])('switching the project with text only kept asks: %s', async (answer) => {
