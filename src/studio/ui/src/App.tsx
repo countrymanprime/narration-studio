@@ -1043,7 +1043,18 @@ function AppRoutes() {
     guardedNavigateRef.current(path, { write: true });
   };
   // Ctrl+, opens Settings from any page; the page then offers Back to the page the narrator left.
+  /**
+   * The page asked for is the one on screen: asking for it only closes what was asked from, so what it shows and the history stay (#4642). The address itself is
+   * compared: a chapter's Proof is a page of its own, and an address that is not found is none. Only Editing carries its chapter in the address.
+   */
+  const alreadyOpen = (page: string): boolean => {
+    const here = location.pathname;
+    if (here !== page && !(page === '/editing' && /^\/editing\/[^/]+$/.test(here))) return false;
+    setProjectPickerOpen(false);
+    return true;
+  };
   const openSettings = () => {
+    if (alreadyOpen('/settings')) return;
     settingsOrigin.markLink();
     jumpTo(addressPagePath('settings'));
   };
@@ -1057,8 +1068,9 @@ function AppRoutes() {
     pages: shellPages({ hasManuscript, dawFileLinked: data?.dawFileLinked ?? false }).filter((page) => !noProject || page.id === '/settings'),
     chapters,
     go: (target) => {
-      if (target.kind === 'page') jumpTo(target.id);
-      else {
+      if (target.kind === 'page') {
+        if (!alreadyOpen(target.id)) jumpTo(target.id);
+      } else {
         if (location.pathname === '/script') setProjectPickerOpen(false);
         goToScriptRef.current(target.id);
       }

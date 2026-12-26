@@ -45,6 +45,9 @@ track's length, **Complete**), the same figure as the [Booth](booth.md#where-you
 After a step or a choice from the list, the keyboard stays on the arrow or the list button you used, and a screen reader hears the new
 chapter's name once (only the last one when you step quickly). While you go through chapters this way, the dialog for a chapter that is
 not linked to a track does not open by itself: use the **Not linked to a track** mark in the header.
+A chapter list you open while a chapter is being read stays open on the same line when the page arrives. The dialog for
+a chapter that is not linked never opens over the list. After you close the list, the mark in the header opens it; if you
+closed the list with a press on empty space, the dialog can also open by itself.
 
 The script is one centred column, 64 characters of text a line (the Script and Booth's default measure) with the times at its left, so on a wide
 window the text stays one comfortable line length and does not run across the whole card; in a narrow window it takes the card's width.
