@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decisionName } from './decisionName';
+import { decisionName, sentenceOf } from './decisionName';
 
 const bare = (text: string) => text.replace(/[\u2066-\u2069]/g, '');
 
@@ -31,5 +31,16 @@ describe('decisionName', () => {
     expect(label).toContain('\u2068שלום\u2069');
     expect(label).toContain('\u2068אליס\u2069');
     expect(bare(label)).toBe('Accepted “שלום” on אליס');
+  });
+
+  it('closes a quotation the cut left open', () => {
+    const { label } = decisionName('Accepted', { what: '“Off with her head! Off with his head! Off!” spoken by Queen', entry: 'Queen' });
+    expect(label).toBe('Accepted “Off with her head! Off with his head!…” on Queen');
+  });
+
+  it('adds no second full stop to a message', () => {
+    expect(sentenceOf('Accepted “Bill” on White Rabbit')).toBe('Accepted “Bill” on White Rabbit.');
+    expect(sentenceOf('Accepted “Bill” on John Smith Jr.')).toBe('Accepted “Bill” on John Smith Jr.');
+    expect(sentenceOf('Accepted “Bill” on The Most Honourable Marchione…')).toBe('Accepted “Bill” on The Most Honourable Marchione…');
   });
 });

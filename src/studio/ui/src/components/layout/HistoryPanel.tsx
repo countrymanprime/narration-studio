@@ -92,7 +92,10 @@ function HistoryPanel({ journal, dawName, pressFocused }: { journal: HistoryJour
                 {/* The label has the panel's width, and the Undo sits on its own line, so its busy state moves nothing. */}
                 {row.detail ? (
                   <TooltipTarget text={row.detail}>
-                    <p>{row.label}</p>
+                    {/* Reached by keyboard too, and read whole by a screen reader. */}
+                    <span tabIndex={0} aria-label={row.detail} className="block rounded-sm">
+                      {row.label}
+                    </span>
                   </TooltipTarget>
                 ) : (
                   <p>{row.label}</p>

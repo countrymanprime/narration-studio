@@ -4,7 +4,7 @@
 // A host refusal (a locked entry, a name another entry owns) comes back as the host's own sentence and journals nothing.
 
 import type { ExtractionApi, ExtractionDecision } from '../../../../api/contracts/extraction';
-import { decisionName, type DecisionName, type Named } from './decisionName';
+import { decisionName, sentenceOf, type DecisionName, type Named } from './decisionName';
 import type { Journal, Result } from '../../../../studio/journal/createJournal';
 
 export type DecisionEnv = {
@@ -47,7 +47,7 @@ async function decide(env: DecisionEnv, id: string, name: DecisionName, call: ()
   });
   if (!result.ok) return result;
   env.changed?.(result.value.value);
-  env.said?.(`${name.label}.`, () => env.journal.undo(result.value.id), result.value.id);
+  env.said?.(sentenceOf(name.label), () => env.journal.undo(result.value.id), result.value.id);
   return { ok: true, value: result.value.value };
 }
 
