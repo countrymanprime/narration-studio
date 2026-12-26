@@ -106,6 +106,8 @@ However you get to a line (a link, a bookmark, a search match or **Show in text*
 
 ![Script - the chapter list, for jumping between chapters](../../images/ui/script-chapter-list.webp)
 
+Changing the text's font, size, line spacing or column width keeps your place: the line you were reading, or the words you have selected, stay where they are on screen.
+
 ![Script - the text settings: font, size, line spacing and column width](../../images/ui/script-reader-large.webp)
 
 ## Select text
@@ -194,9 +196,9 @@ While a reply or an edit is typed, the list stays on the chapter it was typed in
 
 ## Bookmarks
 
-Press **B** to bookmark the line you are on (or use **Bookmark here** on the selection toolbar or the right-click menu). A ribbon in the reader's margin marks it; press the ribbon to edit its label and note (**Tab** goes round them and the delete button; **Escape** closes), or right-click it for **Edit bookmark** and **Delete bookmark**. After a delete the keyboard is on the bookmark's line. **Alt+[** and **Alt+]** go to the previous and next bookmark, counted from the line the header names. The [jump menu](navigation.md#jump-to-or-run) lists every bookmark under **Bookmarks**, with **Bookmark here**, **Next bookmark** and **Previous bookmark**, so a bookmark is one search away. Until its chapter's words are read, a bookmark with no label is listed as **Bookmark in** and the chapter's name. Choosing a bookmark whose text is no longer in the script says "The text this bookmark marked is no longer in the script."; the bookmark is kept until you delete it.
+Press **B** to bookmark the line you are on (or use **Bookmark here** on the selection toolbar or the right-click menu). A ribbon in the reader's margin marks it; press the ribbon to edit its label and note (**Tab** goes round them and the delete button; **Escape** closes), or right-click it for **Edit bookmark** and **Delete bookmark**. A delete says "Bookmark deleted." with **Undo**, which brings back its label and note, and the keyboard stays on the bookmark's line. In a very small or strongly zoomed window where that line is out of view, the first line you can see takes the keyboard. **Alt+[** and **Alt+]** go to the previous and next bookmark, counted from the line the header names. The [jump menu](navigation.md#jump-to-or-run) lists every bookmark under **Bookmarks**, with **Bookmark here**, **Next bookmark** and **Previous bookmark**, so a bookmark is one search away. Until its chapter's words are read, a bookmark with no label is listed as **Bookmark in** and the chapter's name. Choosing a bookmark whose text is no longer in the script says "The text this bookmark marked is no longer in the script."; the bookmark is kept until you delete it.
 
-A stopping place you set in the [Booth](booth.md#pages-and-your-stopping-place) with **Read to here** shows here too, as a chequered-flag ribbon, and in the jump menu as **Read to here: …**. Press it to give it a label and note, like any bookmark.
+A stopping place you set in the [Booth](booth.md#pages-and-your-stopping-place) with **Read to here** shows here too, as a chequered-flag ribbon, and in the jump menu as **Read to here: …**. Press it to give it a label and note, like any bookmark; its right-click menu and editor offer **Clear stopping place**, with **Undo** on the message.
 
 ![Script - B pressed in the reader: the bookmark's ribbon in the margin and the Bookmark added message](../../images/ui/script-bookmark.webp)
 

@@ -166,11 +166,11 @@ export async function editBookmark(env: BookmarkEnv, id: string, label: string, 
  * a new id and the entry is spent once it is undone (docs/architecture/ui-state-and-journal.md#the-journal-and-undo), so a second Undo of it is refused by the journal. A spot that has a bookmark again is refused, so
  * Undo never overwrites the text of one the narrator made since.
  */
-export async function removeBookmark(env: BookmarkEnv, id: string): Promise<Result<{ entryId: number }>> {
+export async function removeBookmark(env: BookmarkEnv, id: string): Promise<Result<{ entryId: number; kind: Bookmark['kind'] }>> {
   const old = await bookmarkFromSlot(env, id);
   if (!old) return gone();
   const result = await journalled<null>(env, {
-    label: 'Removed a bookmark',
+    label: old.kind === 'stop' ? 'Cleared the stopping place' : 'Deleted a bookmark',
     touches: [`bookmarks/${id}`],
     async run() {
       const removed = await attempt(() => env.port.bookmarksRemove(id));
@@ -182,18 +182,18 @@ export async function removeBookmark(env: BookmarkEnv, id: string): Promise<Resu
       return recreated;
     },
   });
-  return result.ok ? { ok: true, value: { entryId: result.value.id } } : result;
+  return result.ok ? { ok: true, value: { entryId: result.value.id, kind: old.kind } } : result;
 }
 
 async function recreate(env: BookmarkEnv, old: Bookmark): Promise<Result<Bookmark>> {
   const listed = await attempt(() => env.port.bookmarksList());
   if (!listed.ok) return listed;
   if (old.kind === 'stop') {
-    if (stopOf(listed.value, old.chapterId)) return refuse('stop-taken', 'This chapter has a stopping place again, so the removed one was left off.');
+    if (stopOf(listed.value, old.chapterId)) return refuse('stop-taken', 'This chapter has a stopping place again, so the cleared one was left off.');
     return restoreStop(env, old);
   }
   if (listed.value.some((bookmark) => bookmark.kind === 'spot' && sameSpot(bookmark, old))) {
-    return refuse('spot-taken', 'That spot has a bookmark again, so the removed one was left off.');
+    return refuse('spot-taken', 'That spot has a bookmark again, so the deleted one was left off.');
   }
   const added = await attempt(() => env.port.bookmarksAdd(old.chapterId, old.paragraphId, old.offset));
   if (!added.ok) return added;

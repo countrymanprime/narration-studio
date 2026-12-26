@@ -31,6 +31,13 @@ describe('bookmark right-click menu', () => {
     expect(onRemove).toHaveBeenCalledWith('b9');
   });
 
+  it("names a stopping place's own two items", () => {
+    const view = render(<Page onRemove={vi.fn()} onClick={vi.fn()} />);
+    const ribbon = view.container.querySelector<HTMLElement>('[data-bm]')!;
+    ribbon.dataset.bmKind = 'stop';
+    expect(contextItemsFor(ribbon)?.map((i) => i.label)).toEqual(['Edit stopping place', 'Clear stopping place']);
+  });
+
   it('matches nothing else, and nothing once unmounted', () => {
     const view = render(<Page onRemove={vi.fn()} onClick={vi.fn()} />);
     expect(contextItemsFor(screen.getByRole('button', { name: 'other' }))).toBeNull();
