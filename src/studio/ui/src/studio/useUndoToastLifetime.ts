@@ -9,10 +9,12 @@ import type { Journal } from './journal/createJournal';
  * `toastUndo`; a site that journals its change passes the entry (`{ entry }`), one that does not is covered by `scope` alone.
  */
 export function useUndoToastLifetime(
-  journal: Pick<Journal, 'has' | 'subscribe'>,
-  overlay: Pick<OverlayService, 'settleUndo' | 'dismissUndo'>,
+  journal: Pick<Journal, 'has' | 'subscribe' | 'labelOf'>,
+  overlay: Pick<OverlayService, 'settleUndo' | 'dismissUndo' | 'namesUndone'>,
   scope: string,
 ): void {
+  // A message's own Undo answers with the name History uses (#4791).
+  useEffect(() => overlay.namesUndone(journal.labelOf), [journal, overlay]);
   useEffect(() => journal.subscribe(() => overlay.settleUndo(journal.has)), [journal, overlay]);
   useEffect(() => {
     overlay.dismissUndo();

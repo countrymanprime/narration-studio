@@ -136,7 +136,6 @@ export function useSuspectedPickups({ chapterId, flags }: { chapterId: string; f
                 entry: take.entry,
                 survivesMoves,
                 undone: takeUndone(take.title),
-                showUndone: true,
               })
             : overlay.toast(LEFT_LINES_NOT_ADDED, { tone: 'error' });
         if (quiet && later) later(say);
