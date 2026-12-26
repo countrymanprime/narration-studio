@@ -1,31 +1,26 @@
 import { CheckRecordingsButton } from '../../recordingcheck/CheckRecordingsButton';
 import { Panel } from '../../primitives/Panel';
-import { TooltipTarget } from '../../primitives/Tooltip';
+import { ChapterNames } from '../ChapterNames';
 import type { CheckCounts } from './overviewFigures';
 
 type Props = {
   counts: CheckCounts;
-  /** A chapter id's name for the tooltips. */
+  /** A chapter id's name for the lists. */
   nameOf: (chapterId: string) => string;
 };
 
 function Row({ label, ids, nameOf, warn }: { label: string; ids: readonly string[]; nameOf: (id: string) => string; warn?: boolean }) {
-  const names = ids.length ? ids.map(nameOf).join(', ') : 'No chapters';
   return (
-    <TooltipTarget text={names} className="w-full">
-      {/* flex-1: the trigger is inline-flex, so the row fills it and the count sits at the right, as This week's figures do. */}
-      <div
-        role="group"
-        aria-label={`${label}: ${ids.length}. ${names}`}
-        className="flex flex-1 items-baseline justify-between gap-3 text-[0.875rem]"
-        tabIndex={0}
-      >
-        <span>{label}</span>
-        <b className="font-mono" style={ids.length && warn ? { color: 'var(--warn-text)' } : undefined}>
+    <ChapterNames
+      title={label}
+      summary={
+        <b className="font-mono text-[0.875rem] text-[var(--text)]" style={ids.length && warn ? { color: 'var(--warn-text)' } : undefined}>
           {ids.length}
         </b>
-      </div>
-    </TooltipTarget>
+      }
+      names={ids.map(nameOf)}
+      listLabel={`${label} chapters`}
+    />
   );
 }
 
@@ -40,7 +35,7 @@ export function CheckCountsCard({ counts, nameOf }: Props) {
       // The one Check recordings (#2833), an icon button here for want of room: its DAW gate is shared, the card's own reason is that nothing needs checking.
       actions={<CheckRecordingsButton variant="icon" chapterIds={needs} reason={reason} />}
     >
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-1">
         <Row label="Checked, as of last save" ids={counts.current} nameOf={nameOf} />
         <Row label="Out of date" ids={counts.stale} nameOf={nameOf} warn />
         <Row label="Not checked yet" ids={counts.never} nameOf={nameOf} />

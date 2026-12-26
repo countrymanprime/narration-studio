@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { ChapterStatus } from '../../../api/contracts/manuscript';
 import { statusTone, type StatusId } from '../../../kinds/statusTone';
 import { Button } from '../../primitives/Button';
@@ -8,7 +8,7 @@ import { hm } from '../../schedule/dates';
 import { rankNextUp, type NextItem, type NextUpInputs } from './nextUpRanking';
 import type { GoTarget } from './pipelineRows';
 import { nameList, plural } from '../../../plural';
-import { Disclosure } from '../../primitives/Disclosure';
+import { ChapterNames } from '../ChapterNames';
 import { isolatedIfRtl } from '../../../visibleText';
 import { UNTITLED_CHAPTER } from '../../../chapterHeading';
 import { hasVisibleText } from '../../../visibleText';
@@ -26,50 +26,37 @@ const NAMES_FIT = 40;
 const AMBIGUOUS = /\sand\s|\s&\s|,|،|\sو\s/i;
 
 /**
- * The chapters a pickup session covers: named in a sentence while that reads in one line, otherwise a count ("6 chapters") that opens the full headings,
- * one to a line in a list that scrolls inside the card. Opened by the narrator, never by a hover, so it covers nothing and a screen reader hears the list.
+ * The chapters a pickup session covers: named in a sentence while that reads in one line, otherwise a count ("6 chapters") that opens the full headings.
+ * A single name too long for the line is shown cut to two lines, so the narrator sees which chapter it is, with the whole of it behind "Full name".
  */
 function PickupChapters({ chapters, titles }: { chapters: readonly string[]; titles?: readonly string[] }) {
-  const [open, setOpen] = useState(false);
-  // One name for each chapter in the sentence and in the list: a blank heading is called what the Script page calls it, and two chapters that would read the same make it a count.
+  // One name for each chapter in the sentence: a blank heading is called what the Script page calls it, and two chapters that would read the same make it a count.
   const spoken = (name: string) => (hasVisibleText(name) ? name.trim() : UNTITLED_CHAPTER);
   const distinct = [...new Set(chapters.map(spoken))];
   const named = nameList(distinct, 'chapter', NAMES_SHOWN);
   // A name that holds the joiner of a list (" and ", a comma, the Arabic "و" and "،") makes "War and Peace and Pride and Prejudice" read as 2, 3 or 4 chapters: that is a count.
   // The sentence names every chapter once: when two chapters would read the same ("Chapter 1" for "Chapter 1 — Part Two" and "Part Three"), it is the count.
-  const fits =
-    distinct.length === chapters.length &&
-    distinct.length <= NAMES_SHOWN &&
-    !distinct.some((name) => AMBIGUOUS.test(name)) &&
-    Array.from(named.replace(/[\u2066-\u2069]/g, '')).length <= NAMES_FIT;
-  // A list that was open does not come back open when the count returns.
-  if (fits && open) setOpen(false);
-  if (fits) return <>{named}</>;
+  const unambiguous = distinct.length === chapters.length && !distinct.some((name) => AMBIGUOUS.test(name));
+  const short = Array.from(named.replace(/[\u2066-\u2069]/g, '')).length <= NAMES_FIT;
+  if (unambiguous && short && distinct.length <= NAMES_SHOWN) return <>{named}</>;
   const full = titles && titles.length === chapters.length ? titles : chapters;
+  const alone = chapters.length === 1 && unambiguous;
   return (
-    <Disclosure
-      title={plural(chapters.length, 'chapter')}
-      open={open}
-      onOpenChange={setOpen}
-      panelFocusable
-      scrollCue
-      panelClassName="max-h-40 overflow-y-auto"
-    >
-      <ul aria-label="Chapters with open pickups" className="m-0 list-none p-0 pt-1">
-        {full.map((name, at) => (
-          <li key={at} className="[overflow-wrap:anywhere]">
-            {isolatedIfRtl(spoken(name))}
-          </li>
-        ))}
-      </ul>
-    </Disclosure>
+    <>
+      {alone && (
+        <span className="line-clamp-2" title={distinct[0]}>
+          {isolatedIfRtl(distinct[0]!)}
+        </span>
+      )}
+      <ChapterNames title={alone ? 'Full name' : plural(chapters.length, 'chapter')} names={full} listLabel="Chapters with open pickups" />
+    </>
   );
 }
 
 /** The status each item is, so its disc is drawn in the tone that status has everywhere: recording is in progress, a pickup session is an open pickup (D10), a failed check fails, a changed chapter is changed. */
 const DISC: Record<string, StatusId> = { rec: 'in_progress', pick: 'open_pickup', fail: 'fail' };
 
-function Item({ icon, status, title, sub, children }: { icon: string; status: keyof typeof DISC; title: ReactNode; sub: ReactNode; children: ReactNode }) {
+function Item({ icon, status, title, sub, children }: { icon: string; status: keyof typeof DISC; title: string; sub: ReactNode; children: ReactNode }) {
   const tone = statusTone(DISC[status]);
   const colors = toneColors(tone);
   return (
@@ -84,7 +71,10 @@ function Item({ icon, status, title, sub, children }: { icon: string; status: ke
       </span>
       <div className="flex min-w-0 flex-col gap-1.5">
         <div>
-          <span className="block text-[0.9375rem] leading-[1.35] font-semibold [overflow-wrap:anywhere]">{title}</span>
+          {/* A heading of any length keeps the item short; the whole of it is in the hint, and the pipeline names the chapter too. */}
+          <span className="line-clamp-3 text-[0.9375rem] leading-[1.35] font-semibold [overflow-wrap:anywhere]" title={title}>
+            {title}
+          </span>
           <div className="text-[0.8125rem] leading-[1.4] [overflow-wrap:anywhere] text-[var(--text-muted)]">{sub}</div>
         </div>
         <div className="flex flex-wrap items-center gap-2">{children}</div>
@@ -177,7 +167,6 @@ export function NextUp({ inputs, onGo, timer }: Props) {
       onBlur={(event) => {
         if (event.relatedTarget) held.current = false;
       }}
-      className="outline-none"
     >
       {items.length === 0 ? (
         <p className="py-5 text-center text-[0.875rem] text-[var(--text-muted)]">Nothing needs you right now.</p>

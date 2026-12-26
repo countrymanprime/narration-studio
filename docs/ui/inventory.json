@@ -1075,9 +1075,9 @@
         "src/components/editing/cleanup/CleanupInspector.tsx",
         "src/components/layout/LoadError.tsx",
         "src/components/master/DeliveryProfilePanel.tsx",
+        "src/components/production/ChapterNames.tsx",
         "src/components/production/ImportReview.tsx",
         "src/components/production/RecordingCheckReport.tsx",
-        "src/components/production/pipeline/NextUp.tsx",
         "src/components/settings/page/CategoryPane.tsx",
         "src/components/storybible/source/NamePronunciation.tsx"
       ],
@@ -4506,7 +4506,6 @@
         "src/components/primitives/TreeSelect.tsx",
         "src/components/production/ImportReview.tsx",
         "src/components/production/ManuscriptImport.tsx",
-        "src/components/production/overview/CheckCountsCard.tsx",
         "src/components/production/overview/KpiRow.tsx",
         "src/components/production/pipeline/PageHeader.tsx",
         "src/components/production/pipeline/PipelineTable.tsx",

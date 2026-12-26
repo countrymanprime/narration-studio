@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -365,9 +365,19 @@ describe('CheckCountsCard', () => {
   it('check-counts-from-the-sync-state', async () => {
     const open = vi.spyOn(opener, 'openCheckRecordings').mockReturnValue(() => {});
     withApi(<CheckCountsCard counts={COUNTS} nameOf={nameOf} />);
-    expect(screen.getByRole('group', { name: /^Checked, as of last save: 2/ })).toBeTruthy();
-    expect(screen.getByRole('group', { name: /^Out of date: 1\. Chapter 3/ })).toBeTruthy();
-    expect(screen.getByRole('group', { name: /^Not checked yet: 2\. Chapter 4, Chapter 5/ })).toBeTruthy();
+    // Each state is a button with its count; pressing it lists the chapters, so nothing floats over the card (#4312).
+    for (const [name, list, chapters] of [
+      ['Checked, as of last save 2', 'Checked, as of last save chapters', ['Chapter 1', 'Chapter 2']],
+      ['Out of date 1', 'Out of date chapters', ['Chapter 3']],
+      ['Not checked yet 2', 'Not checked yet chapters', ['Chapter 4', 'Chapter 5']],
+    ] as const) {
+      await userEvent.click(screen.getByRole('button', { name }));
+      expect(
+        within(screen.getByRole('list', { name: list }))
+          .getAllByRole('listitem')
+          .map((li) => li.textContent),
+      ).toEqual(chapters);
+    }
     await waitFor(() => expect(screen.getByRole('button', { name: 'Check recordings' }).getAttribute('aria-disabled')).toBeNull());
     await userEvent.click(screen.getByRole('button', { name: 'Check recordings' }));
     expect(open).toHaveBeenCalledWith(['c3', 'c4', 'c5'], expect.anything());

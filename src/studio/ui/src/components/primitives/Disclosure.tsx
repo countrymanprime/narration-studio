@@ -32,7 +32,7 @@ export function Disclosure({
 }: {
   title: string;
   /** What is inside, in a few words ("2 sections"). It is part of the button's name, so it is read while the group is closed. */
-  summary?: string;
+  summary?: ReactNode;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   aside?: ReactNode;

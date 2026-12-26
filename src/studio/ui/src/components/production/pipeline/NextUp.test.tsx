@@ -156,8 +156,27 @@ describe('the Pickup session row', () => {
         .map((li) => li.textContent),
     ).toEqual(['Chapter 1', 'Chapter 2', 'Untitled chapter', 'Chapter 3', 'Untitled chapter']);
     cleanup();
-    draw(['x'.repeat(10_000)]);
-    expect(sub()).toBe('1 chapter');
+  });
+
+  it('shows one name too long for the line, cut to two lines and in a hint, with the whole of it behind "Full name"', () => {
+    const long = 'x'.repeat(10_000);
+    draw([long]);
+    const shown = screen.getByTitle(long);
+    expect(shown.className).toContain('line-clamp-2');
+    fireEvent.click(screen.getByRole('button', { name: 'Full name' }));
+    expect(within(screen.getByRole('list', { name: 'Chapters with open pickups' })).getByRole('listitem').textContent).toBe(long);
+  });
+
+  it('cuts an item heading of any length to three lines, with the whole of it in a hint', () => {
+    const long = 'x'.repeat(10_000);
+    render(
+      <NextUp
+        inputs={{ recording: { chapterId: 'c', stage: 'recording', name: long, words: 100, share: null, percent: null }, pickups: null, failing: null }}
+        onGo={() => {}}
+        timer={{ running: false, onStart: () => {} }}
+      />,
+    );
+    expect(screen.getByTitle(`Finish recording ${long}`).className).toContain('line-clamp-3');
   });
 
   it('has no list while every name is shown', () => {
@@ -208,6 +227,8 @@ describe('the Pickup session row', () => {
         rerender(view(next));
         expect(document.activeElement, `after ${next?.length ?? 'no'} chapters`).not.toBe(document.body);
         if (next) expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Review pickups' }));
+        // With Next up empty it is the card's wrapper that takes focus: it keeps the global ring (#4309).
+        else expect((document.activeElement as HTMLElement).className).not.toContain('outline-none');
         cleanup();
       }
     });

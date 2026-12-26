@@ -269,3 +269,36 @@ for (const scheme of ['light', 'dark'] as const) {
     });
   }
 }
+
+// #3799: a heading of any length (10,000 characters with no break) is cut to three lines in Next up, so it cannot push the pipeline off the screen. The text is put in the drawn heading: no mock book has such a chapter being recorded.
+for (const width of [320, 720, 1440]) {
+  test(`Production / a very long chapter name does not grow Next up or push the pipeline / ${width}`, async ({ page }) => {
+    await board(page, width, 900);
+    const heading = card(page, 'Next up').getByTitle(/^Finish recording /);
+    const pipeline = card(page, 'Chapter pipeline');
+    const top = async () => (await pipeline.boundingBox())!.y - (await card(page, 'Next up').boundingBox())!.y;
+    const before = await top();
+    const line = parseFloat(await heading.evaluate((el) => getComputedStyle(el).lineHeight));
+    await heading.evaluate((el) => (el.textContent = `Finish recording ${'x'.repeat(10_000)}`));
+    expect((await heading.boundingBox())!.height, 'the heading is at most three lines').toBeLessThanOrEqual(3 * line + 1);
+    expect((await top()) - before, 'the pipeline moves by two lines at most').toBeLessThanOrEqual(2 * line + 1);
+    expect(await card(page, 'Next up').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'nothing runs sideways').toBe(true);
+  });
+}
+
+// #4312: Recording check's chapter names open in the card from a button, as Next up's do, so nothing floats over a control.
+test('Production / Recording check lists its chapters in the card and covers nothing / 960', async ({ page }) => {
+  await board(page, 960, 700);
+  const check = card(page, 'Recording check');
+  for (const name of [/^Checked, as of last save \d+$/, /^Out of date \d+$/, /^Not checked yet \d+$/]) await check.getByRole('button', { name }).click();
+  for (const button of await page.getByRole('main').getByRole('button').all()) {
+    if (!(await button.isVisible())) continue;
+    const hit = await button.evaluate((el) => {
+      el.scrollIntoView({ block: 'center', inline: 'center' });
+      const r = el.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return top === el || el.contains(top) ? 'clear' : `covered by ${top?.tagName} ${top?.textContent?.slice(0, 40)} over ${el.textContent}`;
+    });
+    expect(hit).toBe('clear');
+  }
+});
