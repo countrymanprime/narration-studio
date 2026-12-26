@@ -469,3 +469,16 @@ describe('text typed in New type is held until it is added (#3457)', () => {
     await waitFor(() => expect((within(panel()).getByRole('textbox', { name: 'New type' }) as HTMLInputElement).value).toBe(''));
   });
 });
+
+describe('a held Enter in New type (#3495)', () => {
+  it('adds nothing and says nothing', async () => {
+    const api = createMockApi();
+    const add = vi.spyOn(api, 'guideTypeAdd');
+    await renderPanel(api);
+    const box = within(panel()).getByRole('textbox', { name: 'New type' });
+    fireEvent.change(box, { target: { value: 'Creature' } });
+    fireEvent.keyDown(box, { key: 'Enter', repeat: true });
+    fireEvent.keyDown(box, { key: 'Enter', isComposing: true });
+    expect(add).not.toHaveBeenCalled();
+  });
+});

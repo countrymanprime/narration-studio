@@ -6,6 +6,8 @@ import { destinationFor } from '../../engine/destination';
 import { useVoiceLayout } from '../../engine/voiceLayout';
 import { ConnectionIndicator } from '../../connection/ConnectionIndicator';
 import { useOpenOnce } from '../../connection/useOpenOnce';
+import { useLayerOpen } from '../../connection/useLayerOpen';
+import { keyLayerPresent } from '../../../input/targets';
 import type { ChapterAudio } from './chapterSource';
 import { isLinkProblem } from './NoAudioBanner';
 import { noAudioText } from './noAudioText';
@@ -53,10 +55,14 @@ export function useChapterLink({
   // The links count only once a read has answered them: a page painted from the copy of the last run (#4303) can say "not linked" for a chapter the host has linked since,
   // and a dialog that came then would be gone with the answer, with its buttons live meanwhile. The mark still opens it.
   const { fromCopy, confirmedAt } = useChapterTrackState();
-  const waiting = hold || (fromCopy && confirmedAt === null);
+  const [decision, setDecision] = useState<{ key: string; yielded: boolean } | null>(null);
+  // A popup the narrator has open holds the decision too (#4325), so where they are is judged once it has closed.
+  const undecided = key !== null && decision?.key !== key;
+  // Followed until the popup has gone and given the focus back; read as well, for one drawn in this same pass.
+  const layered = useLayerOpen(undecided);
+  const waiting = hold || (fromCopy && confirmedAt === null) || (undecided && (layered || keyLayerPresent()));
   // Decided once, the first render the dialog could open (nothing holds it): a narrator who is on a control then keeps it, and the dialog is left to the mark for this problem.
   // A hold that ends later (the DAW dialog closed, the read answered) is when it is decided, not before.
-  const [decision, setDecision] = useState<{ key: string; yielded: boolean } | null>(null);
   if (key === null) {
     if (decision !== null) setDecision(null);
   } else if (!waiting && decision?.key !== key) {

@@ -34,6 +34,7 @@ import {
 } from './entryTableModel';
 import { evidenceLinks } from './evidenceLinks';
 import { useHearEntry } from './useHearEntry';
+import { PreviewVoicePrompt, type PreviewAssetRequired } from './PreviewVoicePrompt';
 import { ActionsMenu } from './ActionsMenu';
 import { EntryTable, type EntryTableHandle } from './EntryTable';
 import { useBulkDelete } from './useBulkDelete';
@@ -343,11 +344,11 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
     else routerNavigate(addressPath({ page: 'story-bible', entity: id }), { state: { focusRow: id } });
   };
   // The list's Hear: the host's preview of an entry's name, as the entry's own play button plays it. One plays at a time; a voice that
-  // is not installed opens the entry, whose own play asks again and shows the install prompt.
+  // is not installed is asked about over the list, and the open entry stays as it is (#3495).
+  const [voiceAsk, setVoiceAsk] = useState<{ id: string; preview: PreviewAssetRequired }>();
   const listHear = useHearEntry({
     requestPreview: (id) => api.guidePreview(id),
-    // The entry already open takes its own Hear with no move to ask about; another one is opened first (`ask` below), and the command follows the answer.
-    onAssetRequired: (id) => live.current.ask(id, 'hear'),
+    onAssetRequired: (id, preview) => setVoiceAsk({ id, preview }),
     notify,
   });
   const { hear } = listHear;
@@ -613,6 +614,18 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
           </div>
         </div>
         {scanStart.dialogs}
+        {voiceAsk && (
+          <PreviewVoicePrompt
+            preview={voiceAsk.preview}
+            name={rows.find((row) => row.id === voiceAsk.id)?.canonical_name ?? 'this name'}
+            onInstalled={() => {
+              setVoiceAsk(undefined);
+              notify('Preview voice installed.');
+              hear(voiceAsk.id);
+            }}
+            dismiss={() => setVoiceAsk(undefined)}
+          />
+        )}
         <VoiceDataPanel
           open={voiceDataOpen}
           onClose={() => setVoiceDataOpen(false)}

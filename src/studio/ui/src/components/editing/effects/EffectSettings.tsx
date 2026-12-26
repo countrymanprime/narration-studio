@@ -1,5 +1,5 @@
 import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { DAW_RESULT_MAX_UNDO_STEPS, type DawActionKind, type DawFxRangeCompare, type DawFxSetting, type DawResult } from '../../../api/contracts/daw';
 import type { EditWordFxApi, WordFx } from '../../../api/contracts/wordFx';
 import { overlay } from '../../../overlay/overlayService';
@@ -16,6 +16,8 @@ import type { CutSpan } from '../model';
 import type { RangeLocator } from '../range/common/locate';
 import { fxSpan } from '../range/fx/fxCommand';
 import { fmtPct, impactOf } from './effectsMath';
+import { startingPlay } from '../../../playback/onePlay';
+import { comparePhase, onCompareEnded, startCompare, stopCompare, subscribeCompare } from './compareRun';
 import { useFxCap } from './useFxCap';
 
 /** What the page lends the inspector to change an effect and hear it: the chapter, where its words are for the DAW, the history, the other effects and the page's playback. */
@@ -265,7 +267,6 @@ export function EffectSettings({
   const [read, setRead] = useState<Read>({ kind: 'reading' });
   const [tick, setTick] = useState(0);
   const [asking, setAsking] = useState(false);
-  const [phase, setPhase] = useState<'idle' | 'with' | 'without'>('idle');
   const reload = useCallback(() => setTick((n) => n + 1), []);
 
   useEffect(() => journal.subscribe(reload), [journal, reload]);
@@ -326,28 +327,30 @@ export function EffectSettings({
   };
 
   // Compare: the DAW plays the words with the effect, then without, then puts it back. Each pass lasts `pass` seconds, which says which is playing.
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const clearTimers = () => {
-    timers.current.forEach(clearTimeout);
-    timers.current = [];
-  };
-  useEffect(() => clearTimers, []);
+  const phase = useSyncExternalStore(subscribeCompare, comparePhase);
+  // The DAW has put the effect back: read it again, also in an inspector opened while the Compare was running.
+  const reloadNow = useRef(reload);
+  reloadNow.current = reload;
+  useEffect(() => onCompareEnded(() => reloadNow.current()), []);
+  // The Stop button goes with the inspector (the drawer closed, another tab, another effect), so the Compare stops with it.
+  useEffect(() => () => void stopCompare(), [fx.id]);
   const compare = async () => {
     if (!target || read.kind !== 'ready') return;
+    const was = read.bypassed;
     host.stop();
-    const result = await journal.act(compareCommand(daw, log, onEffects, target, fx, read.bypassed));
-    if (!result.ok) return overlay.toast(result.refusal.reason, { tone: 'error' });
-    const ms = result.value.value.pass * 1000;
-    clearTimers();
-    setPhase('with');
-    timers.current = [setTimeout(() => setPhase('without'), ms), setTimeout(() => (setPhase('idle'), reload()), 2 * ms)];
-  };
-  const stopComparing = async () => {
-    clearTimers();
-    setPhase('idle');
-    const res = await daw.stopFxCompare().catch(failed);
-    if (!res.ok) overlay.toast(res.refused ?? res.message, { tone: 'error' });
-    reload();
+    void startingPlay();
+    await startCompare({
+      send: async () => {
+        const result = await journal.act(compareCommand(daw, log, onEffects, target, fx, was));
+        if (result.ok) return result.value.value.pass;
+        overlay.toast(result.refusal.reason, { tone: 'error' });
+        return null;
+      },
+      stop: async () => {
+        const res = await daw.stopFxCompare().catch(failed);
+        if (!res.ok) overlay.toast(res.refused ?? res.message, { tone: 'error' });
+      },
+    });
   };
 
   const preview = () => host.play(Math.max(0, span.start - PREVIEW_PAD), span.end + PREVIEW_PAD);
@@ -416,7 +419,7 @@ export function EffectSettings({
             Compare
           </Button>
         ) : (
-          <Button variant="secondary" size="sm" onClick={() => void stopComparing()}>
+          <Button variant="secondary" size="sm" onClick={() => void stopCompare()}>
             Stop comparing
           </Button>
         )}
