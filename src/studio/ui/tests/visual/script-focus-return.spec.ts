@@ -318,6 +318,31 @@ test.describe('an undo by key is seen, and works from an untouched box (#4694, #
       await lineFocused(page);
     });
 
+  test("a mark's change of type, then two undos from its Type list, leaves the keyboard on its line", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page);
+    await selectReaderWord(page, 'Rabbit');
+    await page.getByRole('toolbar', { name: 'Selection tools' }).getByRole('button', { name: 'Mark', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Word stress' }).click();
+    await page
+      .getByRole('dialog', { name: /^Mark / })
+      .getByRole('button', { name: /^(Add|Save|Mark)/ })
+      .last()
+      .click();
+    const rail = page.locator('section[aria-label="Words, Story Bible and marks"]').first();
+    await rail.getByRole('tab', { name: 'Notes', exact: true }).click();
+    const type = rail.locator('[data-mark]').last().getByRole('combobox', { name: 'Type' });
+    await type.focus();
+    await type.selectOption({ label: 'Pace' });
+    await expect(type).toHaveValue(/pace/i);
+    await type.focus();
+    await page.keyboard.press('Control+z');
+    await expect(messages(page)).toHaveText(['Undone: Changed the type of a mark']);
+    await page.keyboard.press('Control+z');
+    await expect(messages(page)).toHaveText(['Undone: Added a mark']);
+    await lineFocused(page);
+  });
+
   test('a box that was typed in keeps the key', async ({ page }) => {
     await open(page);
     await page.keyboard.press('b');
