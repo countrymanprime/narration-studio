@@ -176,7 +176,8 @@ export interface DawClient {
    * number of seconds is refused before anything changes. A start answers `position`, where the take began, when the DAW says. */
   recordStart(chapterId: string, at?: number): Promise<DawRecordStart>;
   /** Stop a recording this app started. */
-  recordStop(): Promise<DawResult>;
+  /** `notOurs`: the DAW records something this app did not start, so nothing was stopped. */
+  recordStop(): Promise<DawResult & { notOurs?: true }>;
   /** Make `candidateId` the active take of the passage between the two tokens. */
   useTake(chapterId: string, firstToken: number, lastToken: number, candidateId: string): Promise<DawResult>;
   /** Mute the other takes of the passage between the two tokens, keeping `keepCandidateId`, in one undo step. Nothing is deleted. */
@@ -466,7 +467,9 @@ export function createHostDawClient(api: DawHostApi): DawClient {
     async recordStop() {
       const result = await api.readAloudRecordStop();
       // The points the take left in the DAW's undo history, which the Booth's Undo takes back; an older host or script reports none.
-      return result.outcome === 'refused' ? refused(result.message, 'recordStop') : done(true, result.undoPoints ?? 0, result.message);
+      if (result.outcome !== 'refused') return done(true, result.undoPoints ?? 0, result.message);
+      const answer = refused(result.message, 'recordStop');
+      return result.reason === 'not_our_recording' ? { ...answer, notOurs: true } : answer;
     },
     async useTake(chapterId, firstToken, lastToken, candidateId) {
       const result = await api.workspaceUseTake(chapterId, firstToken, lastToken, candidateId);

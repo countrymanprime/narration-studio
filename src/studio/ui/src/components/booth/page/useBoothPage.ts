@@ -101,6 +101,7 @@ const CHECK_OFFER_TOPIC = 'booth-check-offer';
 const LISTENING_SLOW_TOPIC = 'booth-listening-slow';
 // When a press says its listening has not answered yet (#3389, about 10 s).
 const LISTENING_SLOW_MS = 10_000;
+const COLD_SLOW_SENTENCE = 'The cold read has not started yet. Press again to stop waiting.';
 // How long after a Stop a failed listening is still said of the stopped take (#4589): later, it is about a take long over.
 const STOPPED_UNHEARD_SAYS_MS = 5_000;
 // How long the reading is held for the listening to say it is back at the word a take began on.
@@ -1707,8 +1708,55 @@ export function useBoothPage(options: BoothPageOptions) {
     }
     return false;
   }, [leavingBooth, chapterOpening, notify]);
+  // The cold read now being started, the moment it was pressed, and its listening start once asked (#4614).
+  const coldRun = useRef(0);
+  const coldPressedAt = useRef(0);
+  const coldOut = useRef<Promise<unknown> | null>(null);
+  // Set from a call off until the start it left out has answered: the host says a cold read is starting before it answers, maybe only after the call off.
+  // The claim is kept: the host ignores a stop sent before its sidecar is up, so the start's answer stops the session again.
+  const coldUnwanted = useRef<object | null>(null);
+  const endUnwantedColdRead = useCallback(() => {
+    if (!coldUnwanted.current) return;
+    setEndingColdRead(true);
+    latest.current.session.stop();
+  }, []);
+  useEffect(() => {
+    if (coldRead) endUnwantedColdRead();
+  }, [coldRead, session.phase, endUnwantedColdRead]);
+  // A start given up on, by a second press or at its limit: the next press waits for it, and whatever it brings up is stopped.
+  const giveUpColdStart = useCallback(
+    (out: Promise<unknown>) => {
+      const unwanted = {};
+      coldUnwanted.current = unwanted;
+      abandonStart(out);
+      const answered = () => {
+        if (coldUnwanted.current === unwanted) coldUnwanted.current = null;
+      };
+      void out.then(answered, answered);
+      if (latest.current.coldRead) endUnwantedColdRead();
+    },
+    [endUnwantedColdRead],
+  );
+  // A second press while it starts: nothing is left listening (a start still out is waited for by whatever asks next, and stopped when it answers).
+  const callOffColdRead = useCallback(() => {
+    coldRun.current += 1;
+    coldReadStarting.current = false;
+    setColdStarting(false);
+    overlay.dismissTopic(LISTENING_SLOW_TOPIC);
+    const out = coldOut.current;
+    coldOut.current = null;
+    if (out) giveUpColdStart(out);
+    // The second click of a double click on this one is no new cold read.
+    noteStop();
+  }, [overlay, noteStop, giveUpColdStart]);
   const toggleColdRead = useCallback(async () => {
     const now = latest.current;
+    // While it starts the button is busy, whatever the host already says of the session: a press calls it off, never stops or starts another.
+    if (coldReadStarting.current) {
+      // The second click of a double click that started it calls nothing off, as for a take.
+      if (Date.now() - coldPressedAt.current >= START_GUARD_MS) callOffColdRead();
+      return;
+    }
     if (now.recording) return notify(coldWhyRef.current);
     if (now.coldRead) {
       setEndingColdRead(true);
@@ -1721,14 +1769,18 @@ export function useBoothPage(options: BoothPageOptions) {
     }
     // Every way a cold read starts (the button, Space, the jump menu, the mode switch) is a start: the second click of a double click on Stop is not one (#3633).
     if (echoesStop()) return;
-    if (coldReadStarting.current) return;
     if (startRefused()) return;
     if (now.session.active) return notify('The Booth is already listening. Stop reading first.');
     coldReadStarting.current = true;
     setColdStarting(true);
     // Leaving the Booth or changing chapter while the cold read waits ends it before it begins (a model check that answers then starts nothing).
     const token = pressToken.current;
-    const gone = () => token !== pressToken.current;
+    const run = ++coldRun.current;
+    coldPressedAt.current = Date.now();
+    const gone = () => token !== pressToken.current || run !== coldRun.current;
+    const slow = window.setTimeout(() => {
+      if (!gone()) overlay.toast(COLD_SLOW_SENTENCE, { topic: LISTENING_SLOW_TOPIC, durationMs: TOAST_MAX_MS });
+    }, LISTENING_SLOW_MS);
     try {
       // A check the cold read gave up on never opens the install question (`over`), as for a Record press.
       const modelChecked = await limited('modelCheck', (over) => {
@@ -1749,9 +1801,11 @@ export function useBoothPage(options: BoothPageOptions) {
       const letGo = () => {
         if (releaseListening(mine)) latest.current.session.stop();
       };
+      // This one's session is its own: nothing left of an earlier call off stops it.
+      coldUnwanted.current = null;
       const listening = await limited(
         'listening',
-        latest.current.session.start({ coldRead: true, startWord: realWord() }),
+        (coldOut.current = latest.current.session.start({ coldRead: true, startWord: realWord() })),
         // It came up after the press gave up on it: let it go, unless a take began meanwhile or a newer press owns the session.
         (late) => {
           if (!late.ok) return unclaimListening(mine);
@@ -1767,6 +1821,7 @@ export function useBoothPage(options: BoothPageOptions) {
       if (listening.timedOut) {
         logUi('ui.record', 'Listening did not answer in time; the cold read was not started.');
         if (gone()) return;
+        if (coldOut.current) giveUpColdStart(coldOut.current);
         return overlay.toast('The cold read was not started because the text could not follow your voice in time.', { tone: 'error' });
       }
       const started = listening.value;
@@ -1775,10 +1830,16 @@ export function useBoothPage(options: BoothPageOptions) {
         overlay.dismissTopic(PRESS_TOPIC);
       } else if (!gone()) overlay.toast(`Cold read did not start: ${(started.reason || 'listening failed').replace(/[.\s]+$/, '')}.`, { tone: 'error' });
     } finally {
-      coldReadStarting.current = false;
-      setColdStarting(false);
+      window.clearTimeout(slow);
+      // One called off has been tidied already, and a newer one may be starting.
+      if (run === coldRun.current) {
+        coldReadStarting.current = false;
+        coldOut.current = null;
+        setColdStarting(false);
+        overlay.dismissTopic(LISTENING_SLOW_TOPIC);
+      }
     }
-  }, [endColdClaim, notify, overlay, realWord, noteStop, echoesStop, startRefused]);
+  }, [endColdClaim, notify, overlay, realWord, noteStop, echoesStop, startRefused, callOffColdRead, giveUpColdStart]);
   // Another chapter is another text: the cold read of this one ends. Leaving the Booth ends it too, however the Booth is left.
   // A cold read that ends by any road (a chapter change, another project, the host ending it) is a stop too: the next press must not start a take or a cold read (#3633).
   const coldWasOn = useRef(false);
@@ -2050,6 +2111,8 @@ export function useBoothPage(options: BoothPageOptions) {
       mode: coldMode,
       setMode: setColdMode,
       starting: coldStarting || startPending,
+      // The cold read's own start is out: the main button is busy, and a press calls it off.
+      out: coldStarting,
       lockedReason: coldRead || coldStarting ? COLD_SETTLED : recording || startPending ? MODE_SETTLED : undefined,
     },
     browse,

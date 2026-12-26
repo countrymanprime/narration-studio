@@ -564,3 +564,14 @@ describe('the cursor is the only mark of where a take starts (#3858)', () => {
     expect(document.querySelectorAll('[data-current]')).toHaveLength(1);
   });
 });
+
+describe('a list opened from a speaker chip', () => {
+  it('moves no reading position and clears nothing when its search box is clicked (#4259)', async () => {
+    const onBackground = vi.fn();
+    const { onSeek } = setup({ onBackground });
+    await userEvent.click(screen.getAllByRole('button', { name: /Change speaker/ })[0]);
+    await userEvent.click(await screen.findByRole('combobox'));
+    expect(onSeek).not.toHaveBeenCalled();
+    expect(onBackground).not.toHaveBeenCalled();
+  });
+});

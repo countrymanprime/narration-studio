@@ -36,7 +36,7 @@ test('Alt+Left over a pasted key asks, and Discard & continue leaves', async ({ 
   await expect(page.getByRole('heading', { level: 1, name: 'Production' })).toBeVisible();
 });
 
-test('another category and the Settings search ask over a pasted key, and the typing carries on after Cancel', async ({ page }) => {
+test('another category and the Settings search ask over a pasted key, and the typing carries on after Keep editing', async ({ page }) => {
   await pasteKey(page);
   await page
     .getByRole('navigation', { name: 'Settings categories' })
@@ -49,7 +49,7 @@ test('another category and the Settings search ask over a pasted key, and the ty
   await expect(unsaved(page)).toBeVisible();
   await unsaved(page).getByRole('button', { name: 'Keep editing' }).click();
   await expect(page.getByRole('textbox', { name: 'Merriam-Webster key' })).toHaveValue('pasted-key-123');
-  // Cancel keeps the key, and the box reads what the results are for again (#3456).
+  // Keep editing keeps the key, and the box reads what the results are for again (#3456).
   await expect(page.getByRole('textbox', { name: 'Search settings' })).toHaveValue('');
   // Discard & continue applies the search.
   await page.getByRole('textbox', { name: 'Search settings' }).fill('abcd');
@@ -205,7 +205,7 @@ test('typed hash from a middle entry with a pasted key: Keep editing restores th
   await expect.poll(() => new URL(page.url()).hash).toBe('#category-recording');
 });
 
-// The Search box and the results stay in step: Discard on a category change empties the box, and Escape then Cancel puts the applied text back (#3456).
+// The Search box and the results stay in step: Discard on a category change empties the box, and Escape then Keep editing puts the applied text back (#3456).
 test('after Discard on a category change the Search box is empty, and Escape then Keep editing leaves box and results in step', async ({ page }) => {
   await pasteKey(page);
   const search = page.getByRole('textbox', { name: 'Search settings' });
@@ -224,7 +224,7 @@ test('after Discard on a category change the Search box is empty, and Escape the
   await expect(search).toHaveValue('');
 });
 
-test('Escape in Search over a key among the results, then Cancel, puts the applied text back and Escape works again', async ({ page }) => {
+test('Escape in Search over a key among the results, then Keep editing, puts the applied text back and Escape works again', async ({ page }) => {
   await page.goto('/');
   await settlePage(page);
   await openSettings(page, 'Voice & pronunciation');
@@ -241,7 +241,7 @@ test('Escape in Search over a key among the results, then Cancel, puts the appli
   await expect(unsaved(page)).toBeVisible();
 });
 
-test('a Back while the Search question is open, then Cancel, leaves the box empty again', async ({ page }) => {
+test('a Back while the Search question is open, then Keep editing, leaves the box empty again', async ({ page }) => {
   await pasteKey(page);
   const search = page.getByRole('textbox', { name: 'Search settings' });
   await search.fill('a');

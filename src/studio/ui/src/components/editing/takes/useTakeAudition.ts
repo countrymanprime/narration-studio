@@ -95,8 +95,8 @@ export function useTakeAudition({
   );
 
   // What the last render showed, so stop knows whether the DAW holds a preview of the app's.
-  const shown = useRef({ playing, inDaw });
-  shown.current = { playing, inDaw };
+  const shown = useRef({ playing, inDaw, sounding: player.isPlaying });
+  shown.current = { playing, inDaw, sounding: player.isPlaying };
 
   const stop = useCallback(() => {
     asked.current += 1;
@@ -121,11 +121,14 @@ export function useTakeAudition({
   // The recording stops the take (the range player), and ends a comparison run with it.
   useEffect(
     () =>
-      registerAppAudio(() => {
-        if (shown.current.playing === null || shown.current.inDaw) return false;
-        stopFromOutside();
-        return true;
-      }),
+      registerAppAudio(
+        () => {
+          if (shown.current.playing === null || shown.current.inDaw) return false;
+          stopFromOutside();
+          return true;
+        },
+        () => shown.current.playing !== null && !shown.current.inDaw && shown.current.sounding,
+      ),
     [stopFromOutside],
   );
 

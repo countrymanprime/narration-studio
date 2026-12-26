@@ -25,6 +25,9 @@ export const forgetLeftLines = (): void => {
   held = null;
 };
 
+/** How long after the take is over its lines wait for the end the DAW reports by itself. */
+const TAKE_END_WORD_MS = 1500;
+
 /**
  * Runs `run` on the held lines once the app's take is over and this page is not about to say so itself (`busy`). The claim also goes while the DAW still
  * records (on another track, or another project): the take is over only when the DAW does not record.
@@ -36,7 +39,11 @@ export function useLeftLinesAfterTake(project: string, busy: boolean, run: (left
   latest.current = run;
   useEffect(() => {
     if (claimed || busy || dawRecords) return;
-    const left = takeLeftLines(project);
-    if (left.length > 0) latest.current(left);
+    // A turn for the DAW's own word of the take's end, whose message carries these lines with the take (#4637).
+    const timer = window.setTimeout(() => {
+      const left = takeLeftLines(project);
+      if (left.length > 0) latest.current(left);
+    }, TAKE_END_WORD_MS);
+    return () => window.clearTimeout(timer);
   }, [claimed, busy, dawRecords, project]);
 }

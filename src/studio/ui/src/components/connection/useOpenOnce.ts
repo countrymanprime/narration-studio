@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { appAudioPlaying } from '../../playback/appAudio';
 
 /** Keys already opened by themselves. Module-wide, so leaving the page and coming back does not open a dialog the narrator already dismissed. */
 const opened = new Set<string>();
@@ -34,6 +35,7 @@ export function takeBridgeProblem(problem: string | null, known = true): boolean
  * reopens it from the indicator (`reopen`). `key` names the condition and what it is about (`reaper-off:REAPER`, `unlinked:ch-3`); `null`
  * means the condition is gone, which forgets the key so the next time it happens counts as new. While `hold` is true (another dialog is up, or the
  * app is still connecting on its own) nothing opens and the key stays unseen, so it opens when the hold ends if the condition still stands.
+ * One that would open while the app is playing does not, then or later: only the narrator's `reopen` shows it.
  */
 export function useOpenOnce(
   key: string | null,
@@ -69,7 +71,8 @@ export function useOpenOnce(
     if (hold) return;
     opened.add(key);
     lastKey.current = key;
-    setState({ key, open: true });
+    // Over a running play it would take the keyboard from Space (#4056), and opening at the pause would take the next one: it is left to the mark or the message.
+    setState({ key, open: !appAudioPlaying() });
   }, [key, hold]);
 
   // The narrator's own press counts as the dialog having been shown, even while an automatic opening is held back.

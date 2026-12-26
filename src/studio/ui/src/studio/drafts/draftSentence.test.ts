@@ -187,3 +187,17 @@ describe('an isolated narrator name in a label (#4129)', () => {
     expect(describeHeld(labels, 200)).toContain(`${FSI}${NAME}${PDI}`);
   });
 });
+
+describe('a save that failed says why, when the editor knows (#4634)', () => {
+  const failed = (label: string, why?: string) => ({ label, saveable: true, why });
+  it('gives each draft its reason', () => {
+    expect(
+      saveVerdict({ saved: false, kept: [], failed: [failed('your credit template edit', 'Give the template a name.'), failed('the new type “Place”')] })
+        .message,
+    ).toBe('Your credit template edit did not save: give the template a name. The new type “Place” did not save.');
+  });
+
+  it('cuts a very long reason', () => {
+    expect(saveVerdict({ saved: false, kept: [], failed: [failed('your entry edit', 'x'.repeat(500))] }).message!.length).toBeLessThan(130);
+  });
+});

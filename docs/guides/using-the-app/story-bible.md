@@ -25,6 +25,8 @@ magnifier button lights the name in the Script's text. Press Edit (the pencil) t
 unlocked. The scan is deliberately strict: it favors missing a name over listing ordinary
 words, so add unusual names by hand with the + button.
 
+**Ctrl+S** while editing an entry saves it, with the DAW project, and keeps it open so you can go on typing; see [Keyboard](navigation.md).
+
 ![Story Bible entity detail panel](../../images/ui/storybible-entity.webp)
 
 Pressing Edit switches the entry to edit mode: the name in the header turns into a large input with a light border, as wide as the name (there is no separate Name field; while a save runs, "Saving…" shows beside Save), and Save, Discard changes and a red Delete appear on the far

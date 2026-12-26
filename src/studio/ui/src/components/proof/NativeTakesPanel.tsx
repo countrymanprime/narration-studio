@@ -26,15 +26,21 @@ function useTakePlayer() {
   const api = useApi();
   const audio = useRef<HTMLAudioElement | undefined>(undefined);
   const [playing, setPlaying] = useState<string>();
+  // Not `audio.paused`: a file that could not be played is left unpaused by the browser.
+  const sounding = useRef(false);
+  sounding.current = playing !== undefined;
   useEffect(() => () => audio.current?.pause(), []);
   useEffect(
     () =>
-      registerAppAudio(() => {
-        if (!audio.current || audio.current.paused) return false;
-        audio.current.pause();
-        setPlaying(undefined);
-        return true;
-      }),
+      registerAppAudio(
+        () => {
+          if (!audio.current || audio.current.paused) return false;
+          audio.current.pause();
+          setPlaying(undefined);
+          return true;
+        },
+        () => sounding.current,
+      ),
     [],
   );
   const element = () => {

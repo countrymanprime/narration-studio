@@ -72,6 +72,17 @@ function mount({ listens = false } = {}) {
   const projectState = daw.projectState.bind(daw);
   daw.projectState = async () => ({ ...(await projectState()), ...(held ? { playState: 'recording' as const } : {}) });
   daw.subscribeTransport = listen;
+  const endings = new Set<(undoSteps: number) => void>();
+  daw.subscribeRecordEnded = (listener) => {
+    endings.add(listener);
+    return () => void endings.delete(listener);
+  };
+  // The DAW's own Stop: its transport says it stopped, and the host says the take ended.
+  const stoppedInReaper = async (wordAfterMs = 0) => {
+    await reaper(false);
+    if (wordAfterMs) await act(async () => new Promise((resolve) => setTimeout(resolve, wordAfterMs)));
+    await act(async () => endings.forEach((listener) => listener(1)));
+  };
   const answers = { stop: false };
   daw.recordStop = vi.fn(async () => {
     if (!answers.stop) return { ok: false, changed: false, message: 'REAPER is busy', refused: 'REAPER is busy', undoSteps: 0 };
@@ -153,7 +164,25 @@ function mount({ listens = false } = {}) {
     await waitFor(() => expect(main().textContent).toBe('Stop'));
     await reaper(true);
   };
-  return { api, decisions, hear, goTo, shownProject, journal, record, reaper, publish, answers, slow, states, openBooth, overlay, daw, teleprompterStop };
+  return {
+    stoppedInReaper,
+    api,
+    decisions,
+    hear,
+    goTo,
+    shownProject,
+    journal,
+    record,
+    reaper,
+    publish,
+    answers,
+    slow,
+    states,
+    openBooth,
+    overlay,
+    daw,
+    teleprompterStop,
+  };
 }
 
 const mark = () => document.querySelector('[data-running-mark]');
@@ -526,5 +555,150 @@ describe('the suspected lines of a take the Booth was left with', () => {
     await stopOnMark();
     await waitFor(() => expect(mark()).toBeNull());
     expect(statuses(page)).toEqual(['unreviewed', 'unreviewed']);
+  });
+});
+
+// #4636: a recording the Booth stops following (another track, another project) is still the app's, and the header goes on saying it.
+describe('the mark of a take the DAW records elsewhere', () => {
+  const elsewhere = {
+    'another track': (page: ReturnType<typeof mount>) => {
+      page.api.readAloudReaperState = async () => ({ status: 'recording_elsewhere' as const, message: '', playing: true, recording: true });
+    },
+    'another project': (page: ReturnType<typeof mount>) => {
+      const boot = page.api.bootstrap;
+      page.api.bootstrap = async () => ({ ...(await boot()), dawProjectMatches: false });
+    },
+  };
+  async function leftThenElsewhere(where: keyof typeof elsewhere) {
+    const page = mount();
+    await page.record();
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape' }));
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: 'Stop and leave' })));
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: 'Leave anyway' })));
+    await page.goTo('/script');
+    elsewhere[where](page);
+    await page.goTo('/booth');
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 500)));
+    await page.goTo('/script');
+    return page;
+  }
+  const stopOnMark = () => act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Stop the recording' })));
+
+  it.each(['another track', 'another project'] as const)('stays with %s, and goes when REAPER stops', async (where) => {
+    const page = await leftThenElsewhere(where);
+    await waitFor(() => expect(mark()).toBeTruthy());
+    await page.reaper(false);
+    await waitFor(() => expect(mark()).toBeNull());
+  });
+
+  it('stays through a moment REAPER goes quiet, which reads as not recording', async () => {
+    const page = await leftThenElsewhere('another track');
+    await page.goTo('/booth');
+    const answering = page.daw.capabilities.bind(page.daw);
+    page.daw.capabilities = async () => ({ ...(await answering()), reachable: false });
+    await page.reaper(false);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 300)));
+    page.daw.capabilities = answering;
+    await page.reaper(true);
+    await page.goTo('/script');
+    await waitFor(() => expect(mark()).toBeTruthy());
+  });
+
+  it('saves the take when REAPER stops it while the mark’s Stop is still out', async () => {
+    const page = await leftThenElsewhere('another track');
+    page.daw.recordStop = vi.fn(async () => {
+      await page.stoppedInReaper();
+      return { ok: false, changed: false, message: 'no', refused: 'no', undoSteps: 0, notOurs: true as const };
+    });
+    await stopOnMark();
+    await waitFor(() => expect(toasts(page)).toContain('Take saved'));
+    expect(toasts(page).filter((text) => text.includes('did not start'))).toEqual([]);
+  });
+
+  it('stops it from the mark and says the take is saved', async () => {
+    const page = await leftThenElsewhere('another track');
+    page.answers.stop = true;
+    await stopOnMark();
+    await waitFor(() => expect(toasts(page)).toContain('Take saved'));
+    expect(page.daw.recordStop).toHaveBeenCalled();
+  });
+
+  it('goes, and says so, when REAPER records something this app did not start', async () => {
+    const page = await leftThenElsewhere('another track');
+    page.daw.recordStop = vi.fn(async () => ({ ok: false, changed: false, message: 'no', refused: 'no', undoSteps: 0, notOurs: true as const }));
+    await stopOnMark();
+    await waitFor(() => expect(mark()).toBeNull());
+    expect(toasts(page)).toContain('REAPER is recording something this app did not start, so it was not stopped. Stop it in REAPER.');
+  });
+
+  it('says REAPER has another project open when that is why it did not stop', async () => {
+    const page = await leftThenElsewhere('another project');
+    await stopOnMark();
+    await waitFor(() => expect(toasts(page)).toContain('REAPER did not stop: it has another project open. Stop it in REAPER.'));
+    expect(mark()).toBeTruthy();
+  });
+});
+
+// #4637: the DAW's own Stop of a take left recording, with no Booth on screen, makes the same entry and message as the mark's Stop.
+describe('a take REAPER stops while no Booth is open', () => {
+  async function left({ lines = false } = {}) {
+    const page = mount({ listens: lines });
+    await page.record();
+    if (lines) {
+      await page.hear({ type: 'flag', id: 1, kind: 'skipped', start: 3, end: 6, heard: '' });
+      await page.hear({ type: 'position', read: 15, committed: 15, status: 'listening', jump: null, skipped: null });
+      await waitFor(() => expect(page.decisions.size).toBe(1));
+    }
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape' }));
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: 'Stop and leave' })));
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: 'Leave anyway' })));
+    await page.goTo('/script');
+    await waitFor(() => expect(mark()).toBeTruthy());
+    return page;
+  }
+  const undoOf = (page: ReturnType<typeof mount>, text: string) => page.overlay.getSnapshot().toasts.find((toast) => toast.text === text)?.action?.label;
+
+  it('says "Take saved" with Undo, once', async () => {
+    const page = await left();
+    await page.stoppedInReaper();
+    await waitFor(() => expect(undoOf(page, 'Take saved')).toBe('Undo'));
+    expect(toasts(page).filter((text) => text.startsWith('Take saved'))).toHaveLength(1);
+  });
+
+  it('carries the suspected lines in that one message', async () => {
+    const page = await left({ lines: true });
+    await page.stoppedInReaper();
+    const said = 'Take saved · 1 suspected line added to Pickups';
+    await waitFor(() => expect(undoOf(page, said)).toBe('Undo'), { timeout: 4000 });
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 2000)));
+    expect(toasts(page).filter((text) => text.startsWith('Take saved'))).toEqual([said]);
+  });
+
+  it('says one message with the lines when the word of the end comes a moment after the stop', async () => {
+    const page = await left({ lines: true });
+    await page.stoppedInReaper(500);
+    const said = 'Take saved · 1 suspected line added to Pickups';
+    await waitFor(() => expect(undoOf(page, said)).toBe('Undo'), { timeout: 4000 });
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 2000)));
+    expect(toasts(page).filter((text) => text.startsWith('Take saved'))).toEqual([said]);
+  });
+
+  it('writes no entry into another project', async () => {
+    const page = await left();
+    page.shownProject.folder = 'C:\\books\\emma';
+    await page.goTo('/script');
+    await page.stoppedInReaper();
+    await waitFor(() => expect(toasts(page)).toContain('Take saved'));
+    expect(undoOf(page, 'Take saved')).toBeUndefined();
+  });
+
+  it('makes one entry when a Booth is open to hear it', async () => {
+    const page = await left();
+    await page.goTo('/booth');
+    await waitFor(() => expect(document.getElementById('brec')!.textContent).toBe('Stop'), { timeout: 5000 });
+    await page.stoppedInReaper();
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 500)));
+    expect(toasts(page).filter((text) => text.startsWith('Take saved')).length).toBeLessThanOrEqual(1);
+    expect(page.journal.newest()).toBeDefined();
   });
 });
