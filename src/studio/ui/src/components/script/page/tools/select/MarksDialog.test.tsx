@@ -7,6 +7,8 @@ import type { MarkType } from '../../../../../api/contracts/marks';
 import { createMockApi } from '../../../../../api/mockApi';
 import { overlay } from '../../../../../overlay/overlayService';
 import type { NarrationApi } from '../../../../../types';
+import { useSaveMarkTypes } from '../../../scriptPageHost';
+import { useMarks } from '../../data/useScriptData';
 import { Host } from './harness';
 import { KEEP_ONE, MarksDialog } from './MarksDialog';
 import { outwaitEcho } from '../../../../primitives/outwaitEcho';
@@ -119,17 +121,28 @@ describe('define-marks-edits-the-types', () => {
     expect(name.value).toBe('Stress point');
   });
 
+  // The page's own save: it reads the marks again, so the host's names come back a moment after the answer.
   it('keeps what is typed after Enter when the marks are read again after its save (#3495)', async () => {
-    const dialog = await openDialog();
-    const name = within(dialog).getAllByLabelText('Mark name')[0]! as HTMLInputElement;
+    function PageSave() {
+      const marks = useMarks();
+      return <MarksDialog saveMarkTypes={useSaveMarkTypes(marks.retry)} onClose={() => undefined} />;
+    }
     const real = api.marksList.bind(api);
+    let reads = 0;
     vi.spyOn(api, 'marksList').mockImplementation(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 60));
+      if (reads++ > 0) await new Promise((resolve) => setTimeout(resolve, 60));
       return real();
     });
+    render(
+      <Host api={api}>
+        <PageSave />
+      </Host>,
+    );
+    const name = (await screen.findAllByLabelText('Mark name'))[0]! as HTMLInputElement;
     await userEvent.clear(name);
     await userEvent.type(name, 'Stress{Enter}');
     await userEvent.type(name, ' point');
+    await waitFor(() => expect(reads).toBeGreaterThan(1));
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(name.value).toBe('Stress point');
   });
