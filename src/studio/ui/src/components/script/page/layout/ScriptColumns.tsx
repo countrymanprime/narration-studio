@@ -105,6 +105,8 @@ export function ScriptColumns({
       <div
         ref={chapterPanel}
         data-panel="chapters"
+        // A drawer that is shut is gone while it still slides out: it takes no press, and a double click's second one presses nothing behind it (#4650).
+        inert={layout.narrow && drawer !== 'ch'}
         onKeyDown={escape(chapterPanel, 'ch')}
         className={`flex min-h-0 flex-col ${CHAPTER_DRAWER} ${drawer === 'ch' ? '' : CHAPTER_CLOSED}`}
       >
@@ -114,6 +116,7 @@ export function ScriptColumns({
       <div
         ref={railPanel}
         data-panel="rail"
+        inert={layout.medium && drawer !== 'rail'}
         onKeyDown={escape(railPanel, 'rail')}
         className={`flex min-h-0 flex-col ${RAIL_DRAWER} ${drawer === 'rail' ? '' : RAIL_CLOSED}`}
       >

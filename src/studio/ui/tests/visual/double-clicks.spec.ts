@@ -178,3 +178,31 @@ test('Proof / three quick clicks on Next note end on the fourth note', async ({ 
   await quickly(page, page.getByRole('button', { name: 'Next note' }), 3);
   await expect(rows.nth(3)).toHaveAttribute('aria-selected', 'true');
 });
+
+// A shut drawer is still on screen while it slides out: the second click must not land on the text behind it (#4650).
+for (const delay of [30, 150]) {
+  test(`Script / a double click on a chapter in the drawer, ${delay} ms apart, selects nothing`, async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 640 });
+    await open(page, 'Script');
+    await page.getByRole('button', { name: 'Chapters', exact: true }).click();
+    const row = page.locator('[data-panel="chapters"] button[data-jump]').nth(2);
+    // The drawer has slid in once focus is in it.
+    await expect(page.locator('[data-panel="chapters"] button:focus')).toHaveCount(1);
+    await row.dblclick({ delay });
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => String(getSelection()))).toBe('');
+    await expect(page.locator('#reader h2:focus')).toHaveCount(1);
+    await expect(page.locator('[data-script-columns]')).not.toHaveAttribute('data-drawer');
+  });
+}
+
+test('Script / a double click on Close in the side drawer opens and selects nothing', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await open(page, 'Script');
+  await page.getByRole('button', { name: 'Words, Story Bible and marks' }).click();
+  await page.waitForTimeout(400);
+  const close = page.locator('[data-panel="rail"]').getByRole('button', { name: 'Close' });
+  expect(await clicksDuring(page, () => twice(close))).toBe(1);
+  expect(await page.evaluate(() => String(getSelection()))).toBe('');
+  await expect(page.locator('[data-script-columns]')).not.toHaveAttribute('data-drawer');
+});

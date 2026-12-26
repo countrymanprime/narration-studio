@@ -73,6 +73,10 @@ function usePanels(initial?: DrawerTab): PanelsState {
   }, []);
   const toggle = useCallback(() => setOpen((o) => !o), []);
   const close = useCallback(() => setOpen(false), []);
+  // A link followed while the page is up opens its tab too: the page is not drawn anew for it.
+  useEffect(() => {
+    if (initial) openTab(initial);
+  }, [initial, openTab]);
   return useMemo(
     () => ({ strip: { open: strip, toggle: toggleStrip }, drawer: { open, want, setWant, openTab, toggle, close } }),
     [strip, toggleStrip, open, want, openTab, toggle, close],
@@ -126,6 +130,10 @@ function EditingLoaded({
   // Once the narrator moves to another chapter the link has been used: coming back does not open it again. A new link applies afresh.
   const [moved, setMoved] = useState(false);
   useEffect(() => setMoved(false), [passageId, findingId, t]);
+  // The chapter the narrator's last step or choice opened, where the chapter dialog is left to its mark (#4643). Kept apart from `moved`, which a step
+  // from a link clears as it drops the link's parameters; an address that leads elsewhere forgets it, so arriving there asks.
+  const [steppedTo, setSteppedTo] = useState<string>();
+  useEffect(() => setSteppedTo((id) => (id === asked ? id : undefined)), [asked, folderId]);
 
   useEffect(() => {
     let live = true;
@@ -169,7 +177,9 @@ function EditingLoaded({
   const first = list.find((c) => !chapters?.find((item) => item.id === c.id && isCreditsChapter(item))) ?? list[0];
   // With no chapter in the address, the chapter the narrator was last on in this project comes first, so the DAW is taken back to it after a restart
   // (#3428, A12); a chapter the book no longer has opens the first one. An address always wins, and a bad one opens the first chapter.
-  const remembered = useMemo(() => loadSharedChapter(projectFolder), [projectFolder]);
+  // Read again when the address changes: the page stays drawn from `/editing/:chapterId` to `/editing`, where the last chapter is the one it was just on.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const remembered = useMemo(() => loadSharedChapter(projectFolder), [projectFolder, asked]);
   const landing = (asked === undefined ? list.find((c) => c.id === remembered) : undefined) ?? first;
   const chapter = list.find((c) => c.id === chosen) ?? landing;
   // The other chapters' waveforms are read in the background, the nearest first, so a step or a jump is drawn at once.
@@ -184,6 +194,7 @@ function EditingLoaded({
       if (projectFolder && id) saveSharedChapter(projectFolder, id);
       setChosen(id);
       setMoved(true);
+      setSteppedTo(id);
       onChapter?.(id);
     },
     [onChapter, projectFolder],
@@ -235,6 +246,7 @@ function EditingLoaded({
               chapterId={chapter.id}
               chapterName={chapter.name}
               link={link}
+              stepped={steppedTo === chapter.id}
               stepper={stepper}
               dawDialogOpen={dawDialogOpen}
               panels={panels}
@@ -276,6 +288,8 @@ type ChapterProps = {
   chapterId: string;
   chapterName: string;
   link: DeepLink;
+  /** The narrator stepped or chose a chapter on this page, so the chapter dialog does not open by itself (#4643). */
+  stepped: boolean;
   stepper: ReactNode;
   /** The DAW dialog is up: the chapter dialog waits for it. */
   dawDialogOpen: boolean;
@@ -295,6 +309,7 @@ function EditingChapter({
   chapterId,
   chapterName: name,
   link,
+  stepped,
   stepper,
   dawDialogOpen,
   panels,
@@ -362,6 +377,7 @@ function EditingChapter({
         panels={panels}
         chapterStep={step}
         link={link}
+        stepped={stepped}
         stepper={stepper}
         dawDialogOpen={dawDialogOpen}
       />

@@ -99,3 +99,102 @@ for (const { width, height, presses } of [
     await expect(marked).toHaveCount(1);
   });
 }
+
+// A step replaces what Editing draws for the chapter, the bar with it: focus stays on the control that was used, and the chapter dialog is left to its mark (#4643).
+const dialogs = (page: Page) => page.getByRole('dialog').or(page.getByRole('alertdialog'));
+
+async function openEditing(page: Page) {
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Editing');
+  await expect(picker(page)).toHaveAttribute('aria-label', /Chapter 1:/);
+}
+
+test('Editing: Next chapter by keyboard moves three chapters, and a choice in the list keeps the picker', async ({ page }) => {
+  await openEditing(page);
+  const next = page.getByRole('button', { name: 'Next chapter' });
+  await next.focus();
+  for (const n of [2, 3, 4]) {
+    await page.keyboard.press('Enter');
+    await expect(picker(page)).toHaveAttribute('aria-label', new RegExp(`Chapter ${n}:`));
+    await expect(next).toBeFocused();
+  }
+  await expect(page.locator('[data-overlay-announcer]')).toHaveText(/^Chapter 4:/);
+  await expect(dialogs(page)).toHaveCount(0);
+  await picker(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(picker(page)).toHaveAttribute('aria-label', /Chapter 5:/);
+  await expect(picker(page)).toBeFocused();
+});
+
+test('Editing at 960x640: every click lands through the chapters with no track, and no dialog opens', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await openEditing(page);
+  const next = await centre(page, 'Next chapter');
+  expect(await stepThrough(page, 'Next chapter', next)).toBeGreaterThan(5);
+  await expect(page.locator('#noaudio')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Next chapter' })).toBeFocused();
+  await expect(dialogs(page)).toHaveCount(0);
+});
+
+test('Editing opened on a chapter with no track still asks', async ({ page }) => {
+  await page.goto('/editing/chapter-4');
+  await expect(dialogs(page)).toContainText('is not linked to a track');
+});
+
+// On a narrow window the bar has a line of its own from the start and nothing above it comes and goes, so three clicks at one point all land (#4645).
+for (const name of ['Proof', 'Pickups'] as const) {
+  for (const size of [
+    { width: 360, height: 500 },
+    { width: 560, height: 640 },
+  ]) {
+    test(`${name} at ${size.width}x${size.height} takes three clicks at one point from All chapters on`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await page.goto('/');
+      await settlePage(page);
+      await goToPage(page, name);
+      await expect(picker(page)).toHaveAttribute('aria-label', /All chapters/);
+      await page.getByRole('button', { name: 'Next chapter' }).scrollIntoViewIfNeeded();
+      const at = await centre(page, 'Next chapter');
+      for (const n of [1, 2, 3]) {
+        await page.mouse.click(at.x, at.y);
+        await expect(picker(page)).toHaveAttribute('aria-label', new RegExp(`Chapter ${n}:`));
+      }
+    });
+  }
+}
+
+test('Master & QC says the chapter for an arrow, not for a row of the table', async ({ page }) => {
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Master & QC');
+  const announcer = page.locator('[data-overlay-announcer]');
+  await page.locator('tr[data-row]').first().click();
+  await page.keyboard.press('ArrowDown');
+  await expect(picker(page)).toBeVisible();
+  await page.waitForTimeout(800);
+  await expect(announcer).not.toHaveText(/^Chapter/);
+  await page.getByRole('button', { name: 'Next chapter' }).click();
+  await expect(announcer).toHaveText(/^Chapter/);
+});
+
+// A note pressed in All chapters is shown once: stepping away from its chapter and back keeps the page still (#4673 with #4631).
+test('after pressing a note, stepping away and back keeps the arrows where they are', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Proof');
+  await page.locator('tr[data-row]').first().click();
+  await expect(picker(page)).toHaveAttribute('aria-label', /Chapter 1/);
+  await page.evaluate(() => document.querySelectorAll('*').forEach((el) => el.scrollTop && (el.scrollTop = 0)));
+  const previous = page.getByRole('button', { name: 'Previous chapter' });
+  const at = (await previous.boundingBox())!.y;
+  await page.getByRole('button', { name: 'Next chapter' }).click();
+  await expect(picker(page)).toHaveAttribute('aria-label', /Chapter 2/);
+  await previous.click();
+  await expect(picker(page)).toHaveAttribute('aria-label', /Chapter 1/);
+  expect((await previous.boundingBox())!.y).toBe(at);
+});

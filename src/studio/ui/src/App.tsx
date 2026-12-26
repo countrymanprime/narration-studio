@@ -1867,19 +1867,9 @@ function AppRoutes() {
                               />
                               {/* Editing (the research mock's Editing page): the chapter's script is the editor. `/editing` opens the chapter you were last on, or the first chapter with text when none is remembered;
                   with no manuscript the page asks for one. */}
+                              {/* One route for both addresses: two would draw the page anew at the first step from `/editing`, and drop the narrator's focus (#4643). */}
                               <Route
-                                path="/editing"
-                                element={gated(
-                                  'editing',
-                                  <EditingRoute
-                                    hasManuscript={Boolean(data.manuscript)}
-                                    projectFolder={data.projectFolder}
-                                    onImport={() => guardedNavigate('/')}
-                                  />,
-                                )}
-                              />
-                              <Route
-                                path="/editing/:chapterId"
+                                path="/editing/:chapterId?"
                                 element={
                                   <EditingGate gated={gated}>
                                     <EditingRoute

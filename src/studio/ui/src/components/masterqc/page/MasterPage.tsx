@@ -215,9 +215,12 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
     return (file && chapterForFile(file, chapters)) ?? chapters.find((candidate) => candidate.id === selected);
   }, [selected, run.files, chapters]);
   const remember = useCallback((chapter: ManuscriptChapter | undefined) => chapter && saveSharedChapter(projectFolder, chapter.id), [projectFolder]);
+  // The chapter came from the files table, whose row a screen reader reads itself: the stepper does not say it too (#4644).
+  const [fromTable, setFromTable] = useState(true);
   const select = useCallback(
     (id: string) => {
       narratorPicked.current = true;
+      setFromTable(true);
       setPicked(id);
       const file = run.files.find((candidate) => candidate.path === id);
       remember(file ? chapterForFile(file, chapters) : chapters.find((candidate) => candidate.id === id));
@@ -229,6 +232,7 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
     const chapter = chapters.find((candidate) => candidate.id === id);
     if (!chapter) return;
     narratorPicked.current = true;
+    setFromTable(false);
     setPicked(fileOf(chapter, run.files, chapters)?.path ?? chapter.id);
     remember(chapter);
   };
@@ -257,7 +261,14 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
               <>
                 <Heading title="Master & QC" />
                 {bar.length > 0 && chapterOfSelection && (
-                  <ChapterStepper chapters={bar} value={chapterOfSelection.id} stepKeys={['Alt+↑', 'Alt+↓']} onChange={goToChapter} onStep={stepChapter} />
+                  <ChapterStepper
+                    chapters={bar}
+                    value={chapterOfSelection.id}
+                    stepKeys={['Alt+↑', 'Alt+↓']}
+                    onChange={goToChapter}
+                    onStep={stepChapter}
+                    quiet={fromTable}
+                  />
                 )}
                 {profile && (
                   <HeaderChip title="Open Delivery" onClick={onOpenDelivery}>

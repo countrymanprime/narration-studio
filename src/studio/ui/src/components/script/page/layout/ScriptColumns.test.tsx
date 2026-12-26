@@ -52,3 +52,23 @@ describe('ScriptColumns drawers', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 });
+
+describe('a drawer that is shut is inert, so a press on it as it slides out is stopped (#4650)', () => {
+  const panel = (name: 'chapters' | 'rail') => document.querySelector(`[data-panel="${name}"]`)!;
+  const narrowWindow = () => vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('both drawers while shut, neither while open', () => {
+    narrowWindow();
+    mount(null);
+    expect([panel('chapters').hasAttribute('inert'), panel('rail').hasAttribute('inert')]).toEqual([true, true]);
+    cleanup();
+    mount('ch');
+    expect([panel('chapters').hasAttribute('inert'), panel('rail').hasAttribute('inert')]).toEqual([false, true]);
+  });
+
+  it('never a column beside the text', () => {
+    mount(null);
+    expect([panel('chapters').hasAttribute('inert'), panel('rail').hasAttribute('inert')]).toEqual([false, false]);
+  });
+});
