@@ -94,7 +94,8 @@ function nameChange(env: BookmarkEnv, command: Command<unknown>, name: () => Nam
     (lines) => {
       const text = lines.find((line) => line.id === bookmark.paragraphId)?.text;
       const words = bookmarkSnippet(bookmark, () => text, 200);
-      name = () => bookmarkName(env, command.label.split(' ')[0] as Verb, bookmark, words);
+      // The book's own words are cut in the history as in the message: only a label is the narrator's, and kept whole.
+      name = () => ({ label: bookmarkName(env, command.label.split(' ')[0] as Verb, bookmark, words).label, detail: undefined });
       say();
     },
     () => undefined,

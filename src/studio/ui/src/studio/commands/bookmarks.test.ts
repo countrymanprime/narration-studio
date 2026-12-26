@@ -405,6 +405,8 @@ describe('a change names the bookmark it is about (#4777)', () => {
     const { id } = added.value.bookmark;
     const [first] = await labels(s);
     expect(first).toMatch(/^Added the bookmark “.+”$/);
+    // The book's words are cut in the history too.
+    expect((await s.journal.entries())[0]!.detail).toBeUndefined();
 
     await editBookmark(s.env, id, 'שלום עולם', '');
     await editBookmark(s.env, id, 'a label that is long enough to be cut short in it', '');
