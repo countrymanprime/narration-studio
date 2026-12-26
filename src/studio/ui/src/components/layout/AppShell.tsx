@@ -119,8 +119,21 @@ function PageList({ pathname, children }: { pathname: string; children: ReactNod
   const list = useRef<HTMLElement>(null);
   useScrollCue(list, true);
   useEffect(() => {
+    const element = list.current;
+    if (!element) return;
     // Absent in jsdom.
-    list.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest' });
+    const show = () => element.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest' });
+    show();
+    if (typeof ResizeObserver === 'undefined') return;
+    // Again when the list gets shorter or taller (a zoom, a smaller window, the rail coming back from the drawer), not when the rail only opens wider.
+    let height = element.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (element.clientHeight === height) return;
+      height = element.clientHeight;
+      show();
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
   }, [pathname]);
   return (
     <nav ref={list} aria-label="Primary navigation" className={`${LIST_CLASS} ${SCROLL_CUE}`}>

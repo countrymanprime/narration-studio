@@ -313,3 +313,21 @@ for (const height of [600, 580]) {
     await expect(list.getByRole('group').nth(1)).toHaveAccessibleName(/\S/);
   });
 }
+
+test('Navigation rail / the current page stays in sight when the window gets shorter / 1440x900 to 960x500', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Delivery');
+  await page.setViewportSize({ width: 960, height: 500 });
+  const current = page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Delivery' });
+  await expect(current).toBeInViewport({ ratio: 1 });
+});
+
+test('Navigation rail / at the page height of the smallest window every page is in sight / 944x601', async ({ page }) => {
+  await page.setViewportSize({ width: 944, height: 601 });
+  await page.goto('/');
+  await settlePage(page);
+  const list = page.getByRole('navigation', { name: 'Primary navigation' });
+  expect(await list.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+});
