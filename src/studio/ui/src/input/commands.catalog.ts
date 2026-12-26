@@ -41,7 +41,8 @@ export type CommandDescriptor = {
    */
   throughLayers?: true;
   /** A modified gesture that a text field already answers (Ctrl+Z is the field's own undo): the router leaves it to the field and runs the command from anywhere else. */
-  fieldsKeep?: true;
+  /** Or `'typing'`: a field keeps the key only while it has typing of its own to take back (`fieldKeepsUndo`, #4695). */
+  fieldsKeep?: true | 'typing';
   /**
    * The Booth's take keys: the router offers the gesture to the command in the document's capture phase, before the control that has focus acts on it, and the command answers whether it takes it
    * (`takeKeys.ts`). Only a `booth` row may set it, so no key outside the Booth is claimed ahead of a focused control (`commands.catalog.test.ts`).
@@ -715,7 +716,7 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     group: 'Edit',
     // Not in `jumpMenu`: the shell's provider lists it as "Undo: <last change>" (components/layout/useShellCommands.ts), with the journal's label.
     surfaces: ['help', 'settings'],
-    fieldsKeep: true,
+    fieldsKeep: 'typing',
   },
 ];
 

@@ -221,7 +221,11 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
           return;
         }
         // A text field's own gesture (its undo): the field answers it, so nothing is consumed and nothing runs.
-        if (command.fieldsKeep && fieldKeepsUndo(event.target)) return;
+        if (
+          command.fieldsKeep &&
+          (command.fieldsKeep === 'typing' ? fieldKeepsUndo(event.target) : event.target instanceof Element && event.target.closest(EDITABLE))
+        )
+          return;
         const handler = handlers.current.get(command.id)!;
         event.preventDefault();
         if (command.noisy && isRecordingRef.current()) {

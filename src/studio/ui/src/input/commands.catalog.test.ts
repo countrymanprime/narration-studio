@@ -137,12 +137,12 @@ describe('Ctrl+Alt chords and text fields', () => {
 });
 
 describe('the undo row', () => {
-  it('undo-last-row: Mod+Z, global, listed in the sheet and Settings (the jump menu lists it as the provider\'s "Undo: <label>"), and a text field keeps its own', () => {
+  it('undo-last-row: Mod+Z, global, listed in the sheet and Settings (the jump menu lists it as the provider\'s "Undo: <label>"), and a box typed in keeps its own (#4695)', () => {
     const row = findCommand('undo.last');
     expect(row?.scope).toBe('global');
     expect(row?.defaults.map((gesture) => `${gesture.modifiers.join('+')}+${gesture.code}`)).toEqual(['Mod+KeyZ']);
     expect(row?.surfaces).toEqual(['help', 'settings']);
-    expect(row?.fieldsKeep).toBe(true);
+    expect(row?.fieldsKeep).toBe('typing');
   });
 });
 
