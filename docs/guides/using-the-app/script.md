@@ -127,7 +127,7 @@ in the **Mark** dialog and in the **Notes** tab. A screen reader hears the words
 The toolbar holds:
 
 - **Mark** puts one of your marks on them, with a note (a question for the author is a note you can reply to), adds a word for its
-  pronunciation (**Pronunciation (a word)**, below), or opens **Define marks…**, where you name your marks and choose each
+  pronunciation (**Pronunciation (a word)**, below), or opens **Define marks…**, where you name your marks (a name is saved at **Enter** or when you leave its box) and choose each
   one's colour, its line and whether it **Asks** (tracks a reply), and **Add a mark** adds one. A mark's **Colour** box shows
   its swatch and the colour's name; press it and press a swatch to choose (Copper, Blue, Green, Amber, Red, Violet). The
   box shows your choice and the swatches stay open; press outside them or press Escape to close them, which leaves the
