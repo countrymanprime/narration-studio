@@ -616,6 +616,7 @@ The chapter's [bookmarks](script.md) show as ribbons in the right margin of the 
 and note, and click it to edit it. A bookmark whose line changed since it was made is a warning mark at the top of the margin.
 **B** bookmarks the word you are on, with **Undo** on the message. **Alt+]** and **Alt+[** move to the next and previous bookmark,
 into another chapter when needed; during a take they move only within the chapter, and a bookmark in another chapter waits until you stop recording. Right-click a ribbon for **Edit bookmark** and **Delete bookmark**; a delete says "Bookmark deleted." with **Undo**.
+On a chapter's title or subtitle a step starts from the beginning of that chapter; the opening credits count as before the first chapter and the closing credits as after the last.
 With nowhere to go they say why: no bookmarks yet, that you are at your only bookmark or your stopping place (its ribbon pulses, and the message says when others are on lines that have changed), or that all your bookmarks are on lines that have changed.
 If your bookmarks cannot be read, **B**, **Alt+]** and **Alt+[** say why, with **Retry**, and the jump menu shows "The bookmarks could not be read" with **Retry**.
 In the jump menu, a bookmark with no label in another chapter is listed as **Bookmark in** and that chapter's name.

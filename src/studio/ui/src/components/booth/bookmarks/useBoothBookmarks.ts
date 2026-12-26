@@ -30,6 +30,8 @@ export type BoothBookmarksOptions = {
   /** The narrator's Undo key, shown on the bookmark messages as "Take saved" shows it (#4686). */
   undoKey?: UndoKey;
   chapterId: string;
+  /** The chapter the page is on, the credits too (they have no paragraphs, so `chapterId` is empty there): where a step starts with no word to start at. */
+  openChapterId?: string;
   /** The chapters in book order, for stepping across chapters and naming a bookmark's chapter. */
   chapters: readonly { id: string; name: string }[];
   paragraphs: readonly ReadingParagraph[];
@@ -74,7 +76,21 @@ export type BoothBookmarks = {
  * commands, so the keys, the jump menu and the help sheet come from there. The page passes what it knows and mounts the ribbons.
  */
 export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmarks {
-  const { chapterId, chapters, paragraphs, units, position, recording, whileRecording, paragraphIndex, seek, goToChapter, blocked, undoKey } = options;
+  const {
+    chapterId,
+    openChapterId = chapterId,
+    chapters,
+    paragraphs,
+    units,
+    position,
+    recording,
+    whileRecording,
+    paragraphIndex,
+    seek,
+    goToChapter,
+    blocked,
+    undoKey,
+  } = options;
   const overlay = useOverlay();
   const journal = useJournal();
   const store = useStoreHandle();
@@ -157,9 +173,10 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
   }, [here, mark, onHeading, overlay]);
 
   const stepFrom = useCallback((): Spot | null => {
-    if (!here) return null;
+    // On a chapter's title or in the credits (#4824): from the beginning of where the narrator is, which sorts before that chapter's paragraphs.
+    if (!here) return { chapterId: openChapterId, paragraph: null, offset: 0 };
     return { chapterId, paragraph: paragraphIndex(here.paragraphId), offset: here.offset };
-  }, [here, chapterId, paragraphIndex]);
+  }, [here, chapterId, openChapterId, paragraphIndex]);
 
   useBookmarkCommands({
     bookmarks: bookmarks ?? [],
