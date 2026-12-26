@@ -145,7 +145,7 @@ describe('same-spot-twice-is-one', () => {
     const { result } = setup();
     await waitFor(() => expect(result.current.model.bookmarks).toEqual([]));
     await act(async () => void (await result.current.model.add(spot(0, 4))));
-    expect(toastUndo).toHaveBeenCalledWith('Bookmark added.', expect.any(Function), { entry: expect.any(Number) });
+    expect(toastUndo).toHaveBeenCalledWith('Bookmark added.', expect.any(Function), { entry: expect.any(Number), topic: 'bookmark' });
     toast.mockClear();
     await act(async () => void (await result.current.model.add(spot(0, 4))));
     expect(toast).toHaveBeenCalledWith('That spot is already bookmarked.');
@@ -162,9 +162,43 @@ describe('add-without-undo-when-an-editor-follows', () => {
     const { result } = setup();
     await waitFor(() => expect(result.current.model.bookmarks).toEqual([]));
     await act(async () => void (await result.current.model.add(spot(0, 4), { undo: false })));
-    expect(toast).toHaveBeenCalledWith('Bookmark added.');
+    expect(toast).toHaveBeenCalledWith('Bookmark added.', { topic: 'bookmark' });
     expect(toastUndo).not.toHaveBeenCalled();
     expect(await result.current.journal.entries()).toHaveLength(1);
+  });
+});
+
+describe('a delete says so, with an Undo (#4677)', () => {
+  it('takes the place of "Bookmark added.", and its Undo brings back label and note and tells the caller', async () => {
+    const { result } = setup();
+    await waitFor(() => expect(result.current.model.bookmarks).toEqual([]));
+    let added: Bookmark | null = null;
+    await act(async () => void (added = await result.current.model.add(spot(0, 4))));
+    await act(async () => void (await result.current.model.update(added!.id, 'Roses', 'Painting scene')));
+    const restored = vi.fn();
+    await act(async () => void (await result.current.model.remove(added!.id, restored)));
+    const toasts = () => overlay.getSnapshot().toasts.map((t) => t.text);
+    expect(toasts()).toContain('Bookmark deleted.');
+    expect(toasts()).not.toContain('Bookmark added.');
+    expect((await result.current.journal.entries())[0]!.label).toBe('Deleted a bookmark');
+    await act(async () =>
+      overlay
+        .getSnapshot()
+        .toasts.find((t) => t.text === 'Bookmark deleted.')!
+        .action!.onAction(),
+    );
+    await waitFor(() => expect(result.current.model.bookmarks).toMatchObject([{ label: 'Roses', note: 'Painting scene', offset: 4 }]));
+    await waitFor(() => expect(restored).toHaveBeenCalledOnce());
+  });
+
+  it('calls a stopping place cleared, not deleted', async () => {
+    const toastUndo = vi.spyOn(overlay, 'toastUndo');
+    const stop = (await api.bookmarksSetStop(chapter.id, [...lines.keys()][0]!, 4)).find((b) => b.kind === 'stop')!;
+    const { result } = setup();
+    await waitFor(() => expect(result.current.model.bookmarks).toHaveLength(1));
+    await act(async () => void (await result.current.model.remove(stop.id)));
+    expect(toastUndo).toHaveBeenCalledWith('Stopping place cleared.', expect.any(Function), { entry: expect.any(Number), topic: 'stopping-place' });
+    expect((await result.current.journal.entries())[0]!.label).toBe('Cleared the stopping place');
   });
 });
 

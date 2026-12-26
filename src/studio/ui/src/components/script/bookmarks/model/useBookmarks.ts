@@ -10,6 +10,10 @@ import type { Result } from '../../../../studio/journal/createJournal';
 /** What is said where the list could not be read, before the host's reason. */
 export const BOOKMARKS_UNREAD = 'The bookmarks could not be read';
 
+/** The toasts about a bookmark, and those about the stopping place: a newer one takes the place of the one before, so "added" and "deleted" never stand together. */
+export const BOOKMARK_TOPIC = 'bookmark';
+export const STOP_TOPIC = 'stopping-place';
+
 export type BookmarksFailure = { message: string; retry: () => Promise<void> };
 
 export type BookmarksModel = {
@@ -19,7 +23,8 @@ export type BookmarksModel = {
   add: (spot: BookmarkSpot, options?: { undo?: boolean }) => Promise<Bookmark | null>;
   /** Saves label and note as one journal entry. */
   update: (id: string, label: string, note: string) => Promise<boolean>;
-  remove: (id: string) => Promise<boolean>;
+  /** Deletes a bookmark, or clears a stopping place, and says so with an Undo. `restored` is called once that Undo has brought it back. */
+  remove: (id: string, restored?: () => void) => Promise<boolean>;
   /** Set while the list could not be read and none is held: what to say instead of "no bookmarks", and the read again (#4608). */
   failure: BookmarksFailure | undefined;
 };
@@ -73,15 +78,32 @@ export function useBookmarks(): BookmarksModel {
       // A caller that opens the bookmark's editor straight away asks for no Undo: the next journal entry would be the typing in it.
       if (added.created && added.entryId !== null && undo) {
         const { entryId } = added;
-        overlay.toastUndo('Bookmark added.', () => journal.undo(entryId), { entry: entryId });
-      } else if (added.created) overlay.toast('Bookmark added.');
+        overlay.toastUndo('Bookmark added.', () => journal.undo(entryId), { entry: entryId, topic: BOOKMARK_TOPIC });
+      } else if (added.created) overlay.toast('Bookmark added.', { topic: BOOKMARK_TOPIC });
       else overlay.toast('That spot is already bookmarked.');
       return added.bookmark;
     },
     [env, journal],
   );
   const update = useCallback(async (id: string, label: string, note: string) => said(await editBookmark(env, id, label, note)) !== null, [env]);
-  const remove = useCallback(async (id: string) => said(await removeBookmark(env, id)) !== null, [env]);
+  const remove = useCallback(
+    async (id: string, restored?: () => void) => {
+      const removed = said(await removeBookmark(env, id));
+      if (!removed) return false;
+      const { entryId, kind } = removed;
+      overlay.toastUndo(
+        kind === 'stop' ? 'Stopping place cleared.' : 'Bookmark deleted.',
+        async () => {
+          const undone = await journal.undo(entryId);
+          if (undone.ok) restored?.();
+          return undone;
+        },
+        { entry: entryId, topic: kind === 'stop' ? STOP_TOPIC : BOOKMARK_TOPIC },
+      );
+      return true;
+    },
+    [env, journal],
+  );
 
   return { bookmarks, add, update, remove, failure };
 }

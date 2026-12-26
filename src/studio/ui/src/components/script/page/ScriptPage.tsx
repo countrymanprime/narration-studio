@@ -32,6 +32,7 @@ import { ScriptSkeleton } from './layout/ScriptSkeleton';
 import { ScriptTitle } from './layout/ScriptTitle';
 import { PANEL_FRAME_CLASS } from '../../primitives/panelStyles';
 import type { Notify } from '../../primitives/Toast';
+import { outOfTabSight } from '../../primitives/tabbables';
 import { useBookmarkCommands } from '../bookmarks/model/useBookmarkCommands';
 import { useBookmarks } from '../bookmarks/model/useBookmarks';
 import type { LineText, Spot } from '../bookmarks/model/selectors';
@@ -360,8 +361,14 @@ function ScriptWorkspace({
   const lineInView = useRef<{ chapterId: string; paragraphId: string } | null>(null);
   /** Puts the keyboard on a line of the text, or on the reader where there is none, without scrolling. */
   const focusLine = useCallback((line: { paragraphId: string } | null) => {
-    const row = line && lineOfWords(line)?.row;
-    (row || document.getElementById('reader')?.querySelector<HTMLElement>('[role="region"]'))?.focus({ preventScroll: true });
+    const reader = document.getElementById('reader')?.querySelector<HTMLElement>('[role="region"]');
+    let row = (line && lineOfWords(line)?.row) ?? null;
+    // A very short text area (strong zoom) may hold none of that line: the first line in sight takes the keyboard, else the reader (#4678).
+    if (row && outOfTabSight(row)) {
+      row = Array.from(reader?.querySelectorAll<HTMLElement>('[data-para]') ?? []).find((other) => !outOfTabSight(other)) ?? null;
+      if (row) row.tabIndex = -1;
+    }
+    (row ?? reader)?.focus({ preventScroll: true });
   }, []);
   // Arriving with the keyboard on the page as a whole, as back from the Booth, puts it on the line in view once the reader has drawn its restored place
   // (#4625), or on the reader where no line is in view (a credits card). Once, soon after arriving: never at a later scroll.
@@ -425,13 +432,15 @@ function ScriptWorkspace({
   const removeBookmark = useCallback(
     async (id: string) => {
       const line = bookmarksNow.current.list.find((bookmark) => bookmark.id === id);
-      await bookmarksNow.current.remove(id);
-      // At once, so a Tab pressed straight after Delete goes on from the line; and again once the popup has gone, in case its closing took the keyboard.
+      // Only from nowhere, or from what is closing: a narrator who has gone on to something else (the jump menu, while the host answers) keeps it.
       const keep = () => {
         const at = document.activeElement;
-        if (!at || at === document.body || at.tagName === 'MAIN' || !at.isConnected || at.closest('[data-popover-popup], [role="menu"]'))
+        if (!at || at === document.body || at.tagName === 'MAIN' || !at.isConnected || at.closest('[data-popover-popup], [role="menu"], [data-toast-region]'))
           focusLine(line ?? null);
       };
+      // Its message's Undo leaves the keyboard on the line too, once the toast has gone.
+      await bookmarksNow.current.remove(id, () => window.setTimeout(keep));
+      // At once, so a Tab pressed straight after Delete goes on from the line; and again once the popup has gone, in case its closing took the keyboard.
       window.setTimeout(keep);
       window.setTimeout(keep, ARRIVAL_FOCUS_MS);
     },
