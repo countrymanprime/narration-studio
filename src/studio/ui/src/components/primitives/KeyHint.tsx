@@ -13,6 +13,7 @@ export function KeyHint({
   size = 'sm',
   className = '',
   id,
+  column = false,
 }: {
   /** For `aria-describedby`: a control that a key works on names this line as its description. */
   id?: string;
@@ -25,12 +26,13 @@ export function KeyHint({
   spokenLabel?: string;
   size?: KbdSize;
   className?: string;
+  /** One of several lines that line up: the caps and the words are two cells of the caller's two-column grid, so every line's words start at the same place. */
+  column?: boolean;
 }) {
   const hasAlternatives = !!also && also.length > 0;
   const hasGlyph = keys.some((key) => glyphOf(key));
-  return (
-    // With alternatives the "or" carries its own 6 px each side, so the row adds no gap before it (the question's and the strip's "or" then space alike); the action keeps its 10 px.
-    <span id={id} className={`inline-flex flex-wrap items-center gap-y-1 ${hasAlternatives ? '' : 'gap-x-[0.625rem]'} ${className}`}>
+  const caps = (
+    <>
       {hasGlyph ? (
         <span role="img" aria-label={spokenLabel ?? keys.map(keyName).join(' + ')}>
           <KeyChord keys={keys} size={size} />
@@ -39,9 +41,21 @@ export function KeyHint({
         <Kbd keys={keys} label={spokenLabel} size={size} />
       )}
       {hasAlternatives && <KeyAlternatives chords={also} leadingOr size={size} />}
-      <span className={`font-['IBM_Plex_Sans',ui-sans-serif,sans-serif] text-[0.8125rem] text-[var(--text-muted)] ${hasAlternatives ? 'ml-[0.625rem]' : ''}`}>
-        {action}
+    </>
+  );
+  const words = "font-['IBM_Plex_Sans',ui-sans-serif,sans-serif] text-[0.8125rem] text-[var(--text-muted)]";
+  if (column)
+    return (
+      <span id={id} className={`contents ${className}`}>
+        <span className="flex items-center justify-self-start leading-none">{caps}</span>
+        <span className={words}>{action}</span>
       </span>
+    );
+  return (
+    // With alternatives the "or" carries its own 6 px each side, so the row adds no gap before it (the question's and the strip's "or" then space alike); the action keeps its 10 px.
+    <span id={id} className={`inline-flex flex-wrap items-center gap-y-1 ${hasAlternatives ? '' : 'gap-x-[0.625rem]'} ${className}`}>
+      {caps}
+      <span className={`${words} ${hasAlternatives ? 'ml-[0.625rem]' : ''}`}>{action}</span>
     </span>
   );
 }

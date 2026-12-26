@@ -190,6 +190,19 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
     },
     [bookmarks, remove, recording, undoKey],
   );
+  // A flag can also go with no delete here (the Undo of "Bookmark added."): a keyboard left on nothing by it goes to the page.
+  const count = useRef(0);
+  useEffect(() => {
+    const fewer = (bookmarks?.length ?? 0) < count.current;
+    count.current = bookmarks?.length ?? 0;
+    if (!fewer || recording) return;
+    window.setTimeout(() => {
+      if (!focusIsLost()) return;
+      const ask = askFocus();
+      ask.give(pagePlace);
+      ask.cancel();
+    });
+  }, [bookmarks, recording]);
   // Brought back by an Undo, its message's or the key's, the flag takes the keyboard again if it is in sight and the narrator has not gone elsewhere.
   useEffect(() => {
     gone.current = gone.current.filter((deleted) => {

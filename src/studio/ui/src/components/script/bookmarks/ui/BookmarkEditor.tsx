@@ -151,9 +151,9 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
           <Count length={note.length} max={BOOKMARK_NOTE_MAX} />
         </div>
         {booth && (
-          <div id={keysId} className="flex flex-col items-start gap-1">
-            {take && <KeyHint keys={take} also={alsoTake.length > 0 ? alsoTake : undefined} action="Save, and start or stop the take" />}
-            <KeyHint keys={booth.press.label.split('+')} action="New line" />
+          <div id={keysId} className="grid grid-cols-[auto_1fr] items-center gap-x-[0.625rem] gap-y-1">
+            {take && <KeyHint column keys={take} also={alsoTake.length > 0 ? alsoTake : undefined} action="Save, and start or stop the take" />}
+            <KeyHint column keys={booth.press.label.split('+')} action="New line" />
           </div>
         )}
       </div>

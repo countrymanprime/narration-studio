@@ -744,11 +744,13 @@ function BoothSession({
     };
   }, [pressGestures]);
   // What a bookmark's editor says of its keys: the take keys that act in a box (Space types there) and the press key.
-  const editorKeys = useMemo(
-    () =>
-      pressKey && { take: takeKeyChords(keymap).filter((chord) => !(chord.length === 1 && (chord[0] === 'Space' || chord[0]?.length === 1))), press: pressKey },
-    [keymap, pressKey],
-  );
+  const editorKeys = useMemo(() => {
+    if (!pressKey) return undefined;
+    // Space types in a box, as a letter does. To the narrator the numpad's Enter is Enter: it is named only where Enter is not.
+    const acts = takeKeyChords(keymap).filter((chord) => !(chord.length === 1 && (chord[0] === 'Space' || chord[0]?.length === 1)));
+    const enter = acts.some((chord) => chord.join('+') === 'Enter');
+    return { take: acts.filter((chord) => !(enter && chord.join('+') === 'Num Enter')), press: pressKey };
+  }, [keymap, pressKey]);
   const marks = useBoothMarks((message) => overlay.toast(message, { tone: 'error' }));
   const decorated = useMemo(
     () => (source.kind === 'chapter' ? boothDecorations(paragraphs, entities, marks, types) : { decorations: [], notes: [] }),

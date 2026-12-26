@@ -69,6 +69,11 @@ test('the editor says what the take key and Shift+Enter do, and Delete names its
   await page.keyboard.press('Shift+Enter');
   await expect(dialog(page)).toHaveAccessibleDescription(/Save, and start or stop the take.*New line/s);
   await expect(dialog(page)).not.toContainText('Space');
+  await expect(dialog(page)).not.toContainText('Num Enter');
+  // Two lines of one form: the words start at the same place, each beside its keys.
+  const words = await Promise.all(['Save, and start or stop the take', 'New line'].map((line) => dialog(page).getByText(line, { exact: true }).boundingBox()));
+  expect(Math.abs(words[0]!.x - words[1]!.x)).toBeLessThan(1);
+  await dialog(page).screenshot({ path: '/tmp/claude-0/s/785006838959/scratchpad/shots/editor.png' });
   const box = (await dialog(page).boundingBox())!;
   const record = (await page.getByRole('button', { name: /^Record$/ }).boundingBox())!;
   expect(box.y + box.height <= record.y || box.x >= record.x + record.width || box.x + box.width <= record.x).toBe(true);
@@ -134,4 +139,12 @@ test('Undo pressed on the message brings the flag and the keyboard back', async 
   await expect(page.locator('[data-booth-text] [data-bm]')).toHaveCount(1);
   await expect.poll(() => focused(page)).toBe('flag');
   expect(errors).toEqual([]);
+});
+
+test('undoing "Bookmark added" from its flag leaves the keyboard on the page', async ({ page }) => {
+  await openBooth(page);
+  await focusFlag(page);
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('[data-booth-text] [data-bm]')).toHaveCount(0);
+  await expect.poll(() => focused(page)).toBe('MAIN');
 });
