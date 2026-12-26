@@ -40,7 +40,9 @@ export type RunAction =
   | { type: 'ended'; runId: string; phase: 'complete' | 'cancelled' | 'failed'; message: string; activity?: CoverageActivity }
   | { type: 'stop' }
   /** A start the host held for a model download: the run goes back to idle, nothing started and nothing to report, so the dialog can ask. */
-  | { type: 'halt' };
+  | { type: 'halt' }
+  /** A run the host already had in progress when the page was loaded: it is followed, never started again. */
+  | { type: 'adopt'; id: string; runId: string; percent: number; at?: number };
 
 export const idleRun: RunState = { ids: [], limit: 1, next: 0, step: 'idle', active: {}, messages: {}, finished: [], early: {}, interrupted: 0, seen: {} };
 
@@ -128,6 +130,17 @@ export function runReducer(state: RunState, action: RunAction): RunState {
     }
     case 'halt':
       return state.step === 'running' ? idleRun : state;
+    case 'adopt':
+      return state.step === 'running'
+        ? state
+        : {
+            ...idleRun,
+            ids: [action.id],
+            next: 1,
+            step: 'running',
+            active: { [action.id]: { phase: 'running', runId: action.runId, percent: action.percent } },
+            startedAt: action.at,
+          };
     case 'stop':
       return state.step === 'running' ? { ...state, step: 'stopped', active: {}, interrupted: Object.keys(state.active).length } : state;
   }

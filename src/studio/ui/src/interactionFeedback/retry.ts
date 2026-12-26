@@ -403,6 +403,12 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/recordingcheck/background/BackgroundChecks.tsx#2': no(BT),
   'src/components/recordingcheck/background/BackgroundChecks.tsx#3': no(BT),
   'src/components/recordingcheck/background/BackgroundChecks.tsx#4': no(DS),
+  'src/components/recordingcheck/background/BackgroundChecks.tsx#5': no(DS),
+  'src/components/recordingcheck/runStore.ts#1': no(RC),
+  'src/components/recordingcheck/runStore.ts#2': no(RF),
+  'src/components/recordingcheck/runStore.ts#3': no(
+    'The results of a finished run could not be read to total them: they are stored, and opening Check recordings reads them again.',
+  ),
   'src/components/schedule/SchedulePage.tsx#1': no(RF),
   'src/components/schedule/SchedulePage.tsx#2': no(RF),
   'src/components/schedule/SchedulePage.tsx#3': no(RF),

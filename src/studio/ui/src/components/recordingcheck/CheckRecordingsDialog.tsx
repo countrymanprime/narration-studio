@@ -1,8 +1,8 @@
 import { useGuardedNavigate } from '../../studio/drafts/unsavedDrafts';
 import { keepFocusOnRemoval } from '../layout/keepFocusOnRemoval';
 import { headingName } from '../../chapterHeading';
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import type { CoverageEngines, CoverageReason, CoverageResult, CoverageStartResult } from '../../api/contracts/coverage';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { CoverageEngines, CoverageResult } from '../../api/contracts/coverage';
 import type { WhisperInstallJob } from '../../api/contracts/whisper';
 import { describeApiError } from '../../api/errorMessage';
 import { useAssetInstall } from '../../hooks/useAssetInstall';
@@ -29,7 +29,7 @@ import {
   stoppedToast,
   unmeasuredNote,
 } from './checkSelection';
-import { idleRun, runReducer } from './checkRun';
+import { checkRunStore } from './runStore';
 import { RunOptions } from './RunOptions';
 import { findProblem, startChoices, startOptions } from './runChoices';
 import type { RunChoices } from './runChoices';
@@ -42,9 +42,6 @@ import type { ChapterWithLines } from '../../api/contracts/manuscript';
 
 /** The dialog's section labels: the Chapters column, Audio to check. */
 const SECTION_LABEL = 'text-[length:var(--font-size-sm)] font-semibold uppercase';
-
-/** A start the host held because a model it needs is not installed: the first-pass model, or the larger model of a second look. */
-type ModelAsk = Extract<CoverageStartResult, { status: 'asset_required' | 'recheck_asset_required' }>;
 
 type Loaded = { chapters: ChapterWithLines[]; results: Record<string, CoverageResult>; engines: CoverageEngines };
 
@@ -69,9 +66,10 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
   const [loadError, setLoadError] = useState('');
   const [choices, setChoices] = useState<RunChoices>();
   const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set(preselected));
-  const [run, dispatch] = useReducer(runReducer, idleRun);
-  // Why the host refused a chapter's start, by chapter id: its row says it in plain words with the page that fixes it.
-  const [refusedWhy, setRefusedWhy] = useState<Record<string, CoverageReason>>({});
+  // The run lives outside the dialog (runStore.ts), so it goes on when the dialog is closed and is here again when it is opened.
+  const store = checkRunStore(coverage, { toast: (text, options) => overlay.toast(text, options) });
+  const { run, model: runModel, refusedWhy, ask } = useSyncExternalStore(store.subscribe, store.get);
+  useEffect(() => store.attach(), [store]);
   // Refused rows whose cause was fixed in place (a track linked): their block goes.
   const [cleared, setCleared] = useState<ReadonlySet<string>>(() => new Set());
   // The chapter whose full result is shown instead of the form, and why its result could not be read again.
@@ -79,13 +77,10 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
   const [viewError, setViewError] = useState('');
   // When the run that produced the shown result ended, so its activity panel's clock stops there.
   const [endedAt, setEndedAt] = useState<number>();
-  const [ask, setAsk] = useState<ModelAsk>();
-  const requested = useRef(new Set<string>());
-  const reported = useRef(false);
   // The chapters of the last run, started again after a download or a "first pass only".
   const lastIds = useRef<readonly string[]>([]);
 
-  // However the dialog goes (Cancel, Escape, a finished run), the opener hears once.
+  // However the dialog goes (Cancel, Escape, a finished run), the opener hears once; a run still going tells it again when it ends.
   const closed = useRef(onClosed);
   useEffect(() => () => closed.current?.(), []);
 
@@ -116,45 +111,9 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
     };
   }, [readChapters, coverage, preselected]);
 
-  // The host's live progress and the end of each run.
-  useEffect(
-    () =>
-      coverage.subscribeCoverage((state) => {
-        if (!state.runId) return;
-        if (state.phase === 'running') dispatch({ type: 'progress', runId: state.runId, percent: state.percent, pass: state.pass, activity: state.activity });
-        else if (state.phase === 'complete' || state.phase === 'cancelled' || state.phase === 'failed')
-          dispatch({ type: 'ended', runId: state.runId, phase: state.phase, message: state.message, activity: state.activity });
-      }),
-    [coverage],
-  );
-
-  // Each chapter the reducer has handed out is started once. The reducer holds at most "Chapters at once" of them, and the host allows that many
-  // because every start names the same number.
-  useEffect(() => {
-    if (!choices) return;
-    for (const [id, active] of Object.entries(run.active)) {
-      if (active.phase !== 'starting' || requested.current.has(id)) continue;
-      requested.current.add(id);
-      void coverage.coverageStart(id, startOptions(choices)).then(
-        (answer) => {
-          if (answer.status === 'asset_required' || answer.status === 'recheck_asset_required') {
-            // Nothing started: the run goes back to the form and the dialog asks for the model.
-            setAsk((current) => current ?? answer);
-            dispatch({ type: 'halt' });
-            return;
-          }
-          if (answer.status === 'refused') setRefusedWhy((current) => ({ ...current, [id]: answer.reason }));
-          dispatch({ type: 'answered', answer, id });
-        },
-        (error: unknown) => dispatch({ type: 'answered', id, answer: { status: 'refused', reason: 'busy', message: describeApiError(error) } }),
-      );
-    }
-  }, [run.active, coverage, choices]);
-
   // A finished or stopped run reports from the stored results, not from the run. It closes unless a chapter was refused: the host's words stay in its row.
   useEffect(() => {
-    if ((run.step !== 'done' && run.step !== 'stopped') || reported.current) return;
-    reported.current = true;
+    if ((run.step !== 'done' && run.step !== 'stopped') || !store.claimReport()) return;
     void (async () => {
       const finished = await Promise.all(run.finished.map((id) => coverage.coverageResult(id)));
       const merged = (current: Loaded | undefined) =>
@@ -172,19 +131,24 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
       if (run.step === 'stopped' || Object.keys(run.messages).length === 0) close();
       else setLoaded(merged);
     })();
-  }, [run.step, run.ids, run.finished, run.messages, run.interrupted, coverage, overlay, close]);
+  }, [store, run.step, run.ids, run.finished, run.messages, run.interrupted, coverage, overlay, close]);
 
   const choicesRef = useRef(choices);
   choicesRef.current = choices;
-  const begin = useCallback((runIds: readonly string[]) => {
-    reported.current = false;
-    requested.current = new Set();
-    lastIds.current = runIds;
-    setRefusedWhy({});
-    setCleared(new Set());
-    setViewing(undefined);
-    dispatch({ type: 'begin', ids: runIds, limit: choicesRef.current?.chapters ?? 1, at: Date.now() });
-  }, []);
+  const enginesRef = useRef(loaded?.engines);
+  enginesRef.current = loaded?.engines;
+  const begin = useCallback(
+    (runIds: readonly string[]) => {
+      const chosen = choicesRef.current;
+      if (!chosen) return;
+      lastIds.current = runIds;
+      setCleared(new Set());
+      setViewing(undefined);
+      const label = enginesRef.current?.engines.find((candidate) => candidate.id === chosen.model)?.label ?? chosen.model;
+      store.begin(runIds, chosen.chapters, startOptions(chosen), label, { toast: (text, options) => overlay.toast(text, options), ended: closed.current });
+    },
+    [store, overlay],
+  );
 
   // The model's download, asked for when a start was held for it; once installed, the same chapters start again.
   const install = useAssetInstall<WhisperInstallJob>({
@@ -192,7 +156,7 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
     state: (jobId) => whisper.whisperInstallState(jobId),
     cancel: (jobId) => whisper.whisperInstallCancel(jobId),
     onSuccess: async () => {
-      setAsk(undefined);
+      store.clearAsk();
       overlay.toast('Whisper model installed.');
       // The installed model's line drops its "not installed"; a failed read keeps the old list, and the run starts either way.
       const engines = await coverage.coverageEngines().catch(() => undefined);
@@ -219,9 +183,8 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
   // Escape while running asks first: the dialog shell lets a handler that took the key keep it (Dialog's `defaultPrevented` check).
   const stopRef = useRef<() => void>(() => undefined);
   const stop = useCallback(() => {
-    dispatch({ type: 'stop' });
-    void coverage.coverageCancel().catch((error: unknown) => overlay.toast(describeApiError(error), { tone: 'error' }));
-  }, [coverage, overlay]);
+    void store.stop().catch((error: unknown) => overlay.toast(describeApiError(error), { tone: 'error' }));
+  }, [store, overlay]);
   stopRef.current = stop;
   useEffect(() => {
     if (!running) return;
@@ -271,7 +234,7 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
 
   if (loadError) return <p role="alert">{loadError}</p>;
   if (!loaded || !choices) return <p aria-live="polite">Loading…</p>;
-  if (running) return <RunningView chapters={chapters} run={run} model={engine?.label ?? model} onStop={stop} />;
+  if (running) return <RunningView chapters={chapters} run={run} model={runModel || (engine?.label ?? model)} onStop={stop} />;
 
   const firstLabel = engine?.label ?? model;
   const prompt = ask ? (
@@ -290,9 +253,10 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
               alternative: {
                 label: `Check with ${firstLabel} only`,
                 action: () => {
-                  setAsk(undefined);
+                  store.clearAsk();
                   install.reset();
                   setChoices((current) => current && { ...current, recheck: false });
+                  if (choicesRef.current) choicesRef.current = { ...choicesRef.current, recheck: false };
                   begin(lastIds.current);
                 },
               },
@@ -301,7 +265,7 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
       workTitle="Downloading Whisper model"
       install={install}
       dismiss={() => {
-        setAsk(undefined);
+        store.clearAsk();
         install.reset();
       }}
     >

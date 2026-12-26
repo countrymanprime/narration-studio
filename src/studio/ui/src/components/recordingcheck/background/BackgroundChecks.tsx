@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ChapterSyncState } from '../../../api/contracts/chapterSync';
 import type { CoverageState } from '../../../api/contracts/coverage';
 import { describeApiError } from '../../../api/errorMessage';
@@ -7,6 +7,9 @@ import { usePort } from '../../../ports/usePort';
 import { BackgroundCheckStatus, cornerFor } from './BackgroundCheckStatus';
 import { BackgroundChecksNotice } from './BackgroundChecksNotice';
 import { needsNotice, startedToast } from './backgroundCheckText';
+import { overallPercent } from '../checkRun';
+import { openCheckRecordings } from '../openCheckRecordings';
+import { checkRunStore } from '../runStore';
 
 const TOOL = 'RecordingCoverage';
 /** How long "Background checks done" stays once nothing runs or waits. */
@@ -39,6 +42,12 @@ export function BackgroundChecks({ chapterSync, folded = false }: { chapterSync:
   const titles = useRef(new Map<string, string>());
   for (const row of chapterSync?.chapters ?? []) titles.current.set(row.chapterId, row.chapterTitle);
   const titleOf = (chapterId: string | undefined) => titleIn(titles.current, chapterId);
+
+  // The narrator's own check: shown here while no dialog shows it (runStore.ts).
+  const store = checkRunStore(coverage, { toast: (text, options) => overlay.toast(text, options) });
+  const { run, model } = useSyncExternalStore(store.subscribe, store.get);
+  const mine = run.step === 'running' && !store.attached() ? run : undefined;
+  const checking = mine ? Object.keys(mine.active) : [];
 
   useEffect(() => {
     let active = true;
@@ -131,7 +140,20 @@ export function BackgroundChecks({ chapterSync, folded = false }: { chapterSync:
     <>
       <BackgroundCheckStatus
         background={background}
-        corner={cornerFor({ background, running, title: titleOf(running?.chapterId), done, finished, paused })}
+        corner={
+          mine
+            ? {
+                kind: 'mine',
+                percent: overallPercent(mine),
+                headline: `Checking ${checking.map(titleOf).join(', ') || 'recordings'}`,
+                detail: [mine.ids.length > 1 ? `${mine.finished.length} of ${mine.ids.length} checked` : '', model ? `with ${model}` : '']
+                  .filter(Boolean)
+                  .join(' · '),
+              }
+            : cornerFor({ background, running, title: titleOf(running?.chapterId), done, finished, paused })
+        }
+        onShow={() => openCheckRecordings(run.ids)}
+        onStop={() => void store.stop().catch((error) => overlay.toast(describeApiError(error), { tone: 'error' }))}
         onPause={pause}
         onCancel={cancel}
         onResume={resume}
