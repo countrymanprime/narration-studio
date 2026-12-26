@@ -1,3 +1,4 @@
+import { currentPageContext, type PageItem } from '../../input/pageCommands';
 // @vitest-environment jsdom
 import { resetOpenOnce } from '../connection/useOpenOnce';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -1370,5 +1371,32 @@ describe('the notes of the chapter just left', () => {
     await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-1'));
     await act(async () => answer());
     await waitFor(() => expect(within(screen.getByRole('complementary', { name: 'Note' })).getByRole('heading', { level: 2 }).textContent).toBe(taken));
+  });
+
+  // #4821: an unread list is not an empty one.
+  it.each(['slow', 'failed'])('draw no chapter as having none while a %s read of the book is out', async (kind) => {
+    const api = createMockApi();
+    const list = api.findingsList.bind(api);
+    let hold = false;
+    vi.spyOn(api, 'findingsList').mockImplementation((query) => {
+      if (!hold || query?.chapterId) return list(query);
+      return kind === 'slow' ? new Promise(() => {}) : Promise.reject(new Error('The notes file is busy.'));
+    });
+    const user = userEvent.setup();
+    renderPage({ api, at: '/proof?chapter=chapter-1' });
+    await noteRows();
+    hold = true;
+    await user.keyboard('{Escape}');
+    const strip = await screen.findByRole('group', { name: 'Open notes by chapter' });
+    if (kind === 'failed') await screen.findByText('The notes could not be read');
+    const tiles = within(strip).getAllByRole('button');
+    expect(tiles.length).toBeGreaterThan(1);
+    for (const tile of tiles) expect(tile.getAttribute('aria-label')).not.toMatch(/no notes|open of/);
+    expect([...strip.querySelectorAll('b')].filter((count) => count.dataset.text!.trim() !== '')).toHaveLength(0);
+    // The palette's chapter rows say no count either.
+    const hints = currentPageContext()!
+      .items.filter((item: PageItem) => item.group === 'Chapters')
+      .map((item: PageItem) => item.hint);
+    expect(hints.filter(Boolean)).toEqual([]);
   });
 });

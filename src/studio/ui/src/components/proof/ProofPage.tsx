@@ -659,7 +659,8 @@ export function ProofPage({
   useProofPageCommands({
     chapters,
     scope,
-    openIn: (id) => strip.find((tile) => tile.id === id)?.open ?? 0,
+    // Only the notes in hand are counted: a chapter whose notes are not has no count to say.
+    openIn: (id) => (!reading && (all || id === scope) ? (strip.find((tile) => tile.id === id)?.open ?? 0) : undefined),
     selectedId,
     choose: pickChapter,
     checkReason: checkGate,
@@ -729,7 +730,7 @@ export function ProofPage({
             {all || !chapter ? (
               <div className="flex flex-col gap-1">
                 <SectionLabel>Open notes, by chapter</SectionLabel>
-                <ChapterStrip chapters={strip} current={current} onChooseChapter={pickChapter} />
+                <ChapterStrip chapters={strip} unread={reading} current={current} onChooseChapter={pickChapter} />
               </div>
             ) : (
               <>

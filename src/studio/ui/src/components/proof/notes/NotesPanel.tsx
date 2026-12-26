@@ -341,6 +341,7 @@ export function NotesPanel({
         {reading === 'failed' ? (
           <LoadErrorPanel
             title="The notes could not be read"
+            framed={false}
             message={failure ?? ''}
             retry={() => {
               // The panel hands the keyboard to the page as it goes; here it stays with the notes, and ends on the selected row.
