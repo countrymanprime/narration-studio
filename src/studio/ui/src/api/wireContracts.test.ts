@@ -4891,6 +4891,8 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'marksEditMessage',
       'marksDeleteMessage',
       'marksRestoreMessage',
+      'marksChange',
+      'marksRestore',
       'marksSetStatus',
       'scriptPrepList',
       'scriptPrepSetChapter',
@@ -5180,6 +5182,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'guideRelate',
       'guideUnrelate',
       'guideCorrectCue',
+      'guideRestoreCue',
       'guideMarkReviewed',
       'guideFlagReview',
       'guideSetSpeakerColor',
@@ -6176,6 +6179,22 @@ describe('the marks bindings', () => {
     expect(restored.thread).toEqual(edited.thread);
     expect((await api.marksSetStatus(question.id, 'resolved')).status).toBe('resolved');
     expect((await api.marksSetStatus(question.id, 'open')).status).toBe('open');
+  });
+
+  it('the mock changes a mark in place and puts a deleted one back whole, through the schema', async () => {
+    const { api, chapterId, line } = await firstLine();
+    const mark = await api.marksAdd(chapterId, line.id, 0, 4, 'stress', '');
+    const replied = await api.marksReply(mark.id, 'you', 'Hard.');
+    const asked = await api.marksChange(mark.id, 'ask', 'Is this right?');
+    expectMatches(markSchema, asked, 'mock marks change');
+    expect([asked.id, asked.status, asked.thread]).toEqual([mark.id, 'open', replied.thread]);
+    await expect(api.marksChange(mark.id, 'ask', ' ')).rejects.toThrow('write the question first');
+    await expect(api.marksChange(mark.id, 'nope', '')).rejects.toThrow('that kind of mark');
+    await api.marksRemove(mark.id);
+    const back = await api.marksRestore(asked);
+    expectMatches(markSchema, back, 'mock marks restore');
+    expect(back).toEqual(asked);
+    await expect(api.marksRestore(asked)).rejects.toThrow('already there');
   });
 
   it('the mock refuses in a thread what the host refuses and changes nothing', async () => {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -365,12 +365,44 @@ describe('CheckCountsCard', () => {
   it('check-counts-from-the-sync-state', async () => {
     const open = vi.spyOn(opener, 'openCheckRecordings').mockReturnValue(() => {});
     withApi(<CheckCountsCard counts={COUNTS} nameOf={nameOf} />);
-    expect(screen.getByRole('group', { name: /^Checked, as of last save: 2/ })).toBeTruthy();
-    expect(screen.getByRole('group', { name: /^Out of date: 1\. Chapter 3/ })).toBeTruthy();
-    expect(screen.getByRole('group', { name: /^Not checked yet: 2\. Chapter 4, Chapter 5/ })).toBeTruthy();
+    // Each state is a button with its count; pressing it lists the chapters, so nothing floats over the card (#4312).
+    // A state with no chapters is plain text: there would be nothing to open.
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(expect.arrayContaining(['Out of date 1']));
+    for (const [name, list, chapters] of [
+      ['Checked, as of last save 2', 'Checked, as of last save chapters', ['Chapter 1', 'Chapter 2']],
+      ['Out of date 1', 'Out of date chapters', ['Chapter 3']],
+      ['Not checked yet 2', 'Not checked yet chapters', ['Chapter 4', 'Chapter 5']],
+    ] as const) {
+      await userEvent.click(screen.getByRole('button', { name }));
+      expect(
+        within(screen.getByRole('list', { name: list }))
+          .getAllByRole('listitem')
+          .map((li) => li.textContent),
+      ).toEqual(chapters);
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('list', { name: list })).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name })));
+    }
     await waitFor(() => expect(screen.getByRole('button', { name: 'Check recordings' }).getAttribute('aria-disabled')).toBeNull());
     await userEvent.click(screen.getByRole('button', { name: 'Check recordings' }));
     expect(open).toHaveBeenCalledWith(['c3', 'c4', 'c5'], expect.anything());
+  });
+
+  it('a state with no chapters is plain text, and focus stays in the card when the open one empties', () => {
+    const card = (stale: string[]) => (
+      <ApiProvider api={createMockApi()}>
+        <PortOverrides clients={{}}>
+          <CheckCountsCard counts={{ current: ['c1'], stale, never: [] }} nameOf={nameOf} />
+        </PortOverrides>
+      </ApiProvider>
+    );
+    const { rerender } = view(card(['c3']));
+    act(() => screen.getByRole('button', { name: 'Out of date 1' }).focus());
+    rerender(<TooltipProvider>{card([])}</TooltipProvider>);
+    expect(screen.queryByRole('button', { name: /^Out of date/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Not checked yet/ })).toBeNull();
+    expect(screen.getByText('Out of date')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Checked, as of last save 1' }));
   });
 
   it('is disabled when the DAW cannot review, or nothing needs a check', async () => {

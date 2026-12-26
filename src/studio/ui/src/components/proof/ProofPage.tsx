@@ -65,6 +65,8 @@ import { hasRecording } from './checkcard/cardSelectors';
 import { announcePickupListChanged } from '../pickups/pickupListChanged';
 import { DawConnectionChip } from '../connection/DawConnectionChip';
 import { DawToolsButton } from '../engine/DawToolsButton';
+import { useOnChapterListChange } from '../../studio/useChapters';
+import { unchanged } from '../../studio/unchanged';
 import { useReadChaptersWithLines } from '../../studio/useParagraphIds';
 import type { ChapterWithLines } from '../../api/contracts/manuscript';
 
@@ -259,6 +261,17 @@ export function ProofPage({
     };
   }, [readChapters, hasManuscript, overlay, attempt]);
 
+  // The list this page read follows the shared one from then on (#4720): a save in the DAW, a link made elsewhere or a finished take changes what a
+  // chapter has recorded. Only the list: the chapter shown, the note, the filter and the typed text stay.
+  useOnChapterListChange(() => {
+    if (!read.current.chapters) return;
+    // Served from the store, with each chapter's lines; a failure leaves the list on screen, and the store's own readers say it.
+    void readChapters().then(
+      (list) => setChapters((held) => unchanged(held, list.filter(isNarration))),
+      () => undefined,
+    );
+  });
+
   useEffect(() => {
     if (!hasManuscript) return;
     let live = true;
@@ -397,6 +410,14 @@ export function ProofPage({
       if (id !== selectedRef.current) guarded(() => select(id));
     },
     [guarded, select],
+  );
+  // The waveform moved off the selected note chooses one itself, so it never asks: with something typed in the Note panel, or a note being heard, the
+  // selection stays (#4761).
+  const followWaveform = useCallback(
+    (to: string) => {
+      if (!notePanelHeld()) select(to);
+    },
+    [select],
   );
   const pickChapter = useCallback(
     (next: string) => {
@@ -650,7 +671,8 @@ export function ProofPage({
                       pins={pins}
                       bands={bands}
                       selectedId={selectedId}
-                      onPin={select}
+                      onPin={pickNote}
+                      onFollow={followWaveform}
                       noteCount={chapterNotes.length}
                     />
                     <TakeLanes spot={spot} winStart={win.start + shift} winLen={Math.min(win.len, total)} />

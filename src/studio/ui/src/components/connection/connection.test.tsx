@@ -29,6 +29,13 @@ import { VoiceLayoutContext } from '../engine/voiceLayout';
 
 beforeEach(resetOpenOnce);
 afterEach(cleanup);
+// A re-read that fails is said in a message on the app's overlay, one at a time (#3732).
+const rereadSaid = () =>
+  appOverlay
+    .getSnapshot()
+    .toasts.filter((toast) => toast.topic === 'chapter-link-reread')
+    .map((toast) => toast.text);
+afterEach(() => appOverlay.dismissTopic('chapter-link-reread'));
 
 describe('useOpenOnce', () => {
   it('with forgetOnUnmount, a notice drawn again after its condition cleared opens again (another project opened twice)', () => {
@@ -776,14 +783,28 @@ describe('the not-linked dialog', () => {
       });
       await screen.findByRole('combobox', { name: 'Track for Chapter 3' });
       // The failure is said, with the last tracks still on screen; Check again tries again.
-      expect(await screen.findByText(/tracks could not be read again: REAPER did not answer\. The last ones are shown\./)).toBeTruthy();
+      await waitFor(() => expect(rereadSaid()).toEqual(['The REAPER tracks could not be read again: REAPER did not answer. The last ones are shown.']));
       expect(screen.getByRole('combobox', { name: 'Track for Chapter 3' })).toBeTruthy();
       await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
       // A check that fails too keeps them as well, and never says they were not checked (#3732).
       expect(await screen.findByRole('combobox', { name: 'Track for Chapter 3' })).toBeTruthy();
-      expect(await screen.findByText(/tracks could not be read again: REAPER did not answer\. The last ones are shown\./)).toBeTruthy();
+      await waitFor(() => expect(rereadSaid()).toEqual(['The REAPER tracks could not be read again: REAPER did not answer. The last ones are shown.']));
       expect(document.body.textContent).toContain('Last checked');
       expect(document.body.textContent).not.toContain('Not checked yet.');
+    });
+
+    it('takes the failed re-read message away when the dialog closes', async () => {
+      prefetchMatch('C:/Projects/Alice', 'c3', async () => match());
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const dialog = inProject(<ConnectionResolveDialog {...link()} />, {
+        chapterTrackMatch: async () => {
+          throw new Error('REAPER did not answer');
+        },
+      });
+      await waitFor(() => expect(rereadSaid()).toHaveLength(1));
+      // Every way of closing ends in the dialog leaving the tree.
+      dialog.unmount();
+      expect(rereadSaid()).toEqual([]);
     });
 
     it('puts the tracks of an answered read back when a later Check again fails', async () => {
@@ -798,7 +819,7 @@ describe('the not-linked dialog', () => {
       await screen.findByRole('combobox', { name: 'Track for Chapter 3' });
       fail = true;
       await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
-      expect(await screen.findByText(/tracks could not be read again: REAPER did not answer\. The last ones are shown\./)).toBeTruthy();
+      await waitFor(() => expect(rereadSaid()).toEqual(['The REAPER tracks could not be read again: REAPER did not answer. The last ones are shown.']));
       expect(screen.getByRole('combobox', { name: 'Track for Chapter 3' })).toBeTruthy();
       // The moment a changed button is held for ends, and Link can be pressed.
       await waitFor(() => expect(screen.getByRole('button', { name: 'Link track' }).getAttribute('aria-disabled')).not.toBe('true'), { timeout: 3000 });
@@ -1142,12 +1163,13 @@ describe('the not-linked dialog on the shared chapter-track state', () => {
       return { documentId: 'd', mappings: [] as (typeof held)[] };
     });
     open({ chapterTrackMatch: async () => match(), chapterTrackMapList });
-    // The picker stays (the match answered); the failure is said under it, naming the links and not the tracks.
+    // The picker stays (the match answered); the failure is said in a message, naming the links and not the tracks, and nothing is added to the dialog.
     await screen.findByRole('combobox', { name: 'Track for Chapter 3' });
-    expect((await screen.findByRole('alert')).textContent).toContain('The links could not be read again');
+    await waitFor(() => expect(rereadSaid()).toEqual(['The links could not be read again: the host is busy. The last ones are shown.']));
+    expect(screen.queryByRole('alert')).toBeNull();
     fail = false;
     await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
-    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    await waitFor(() => expect(rereadSaid()).toEqual([]));
   });
 
   it('a link that fails after the dialog was closed still says so, as a toast', async () => {
@@ -1262,7 +1284,7 @@ describe('the link dialog on a relaunch whose host is slow', () => {
     const buttons = () => [screen.getByRole('button', { name: 'Link track' }), screen.getByRole('button', { name: 'Create a new track' })];
     for (const button of buttons()) expect(button.getAttribute('aria-disabled')).toBe('true');
     await act(async () => fail(new Error('REAPER did not answer')));
-    await screen.findByText(/could not be read again/);
+    await waitFor(() => expect(rereadSaid()).toHaveLength(1));
     for (const button of buttons()) {
       expect(button.getAttribute('aria-disabled')).toBe('true');
       await userEvent.click(button);

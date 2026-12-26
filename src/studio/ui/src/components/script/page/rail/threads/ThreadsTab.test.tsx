@@ -430,7 +430,7 @@ describe('edits-a-message-and-deletes-one-with-undo', () => {
 });
 
 describe('deleting a message keeps what is typed under it (#3404)', () => {
-  it('a reply typed in the card stays when the opening message is deleted, which replaces the mark with a new id', async () => {
+  it('a reply typed in the card stays when the opening message is deleted, which changes the mark in place', async () => {
     const { note } = await seed();
     await api.marksReply(note.id, 'you', 'Second message');
     const { user } = mount();
@@ -473,8 +473,34 @@ describe('change-type-and-delete', () => {
     const { user } = mount();
     await screen.findByRole('article', { name: /Word stress/ });
     await user.selectOptions(card(note.id).getByRole('combobox', { name: 'Type' }), 'emo');
-    await waitFor(async () => expect((await marks()).find((mark) => mark.quote === note.quote && mark.type === 'emo')).toBeTruthy());
-    expect((await marks()).find((mark) => mark.id === note.id)).toBeUndefined();
+    // In place (#4696): the same note, with its new type.
+    await waitFor(async () => expect((await marks()).find((mark) => mark.id === note.id)?.type).toBe('emo'));
+  });
+
+  it('a note brought back after a delete does not open the editor that was open on it (#4696)', async () => {
+    const { note } = await seed();
+    const offered = vi.spyOn(overlay, 'toastUndo');
+    const { user } = mount();
+    await screen.findByRole('article', { name: /Word stress/ });
+    await user.click(card(note.id).getByRole('button', { name: 'Edit this message' }));
+    await user.click(card(note.id).getByRole('button', { name: 'Delete the note' }));
+    await waitFor(() => expect(document.querySelector(`[data-mark="${note.id}"]`)).toBeNull());
+    await waitFor(() => expect(offered).toHaveBeenCalled());
+    await act(async () => void (await offered.mock.calls.at(-1)![1]()));
+    offered.mockRestore();
+    await waitFor(() => expect(document.querySelector(`[data-mark="${note.id}"]`)).not.toBeNull());
+    expect(screen.queryByRole('textbox', { name: 'Edit message' })).toBeNull();
+  });
+
+  it('deleting one note leaves the edit open on another, with what is typed in it (#4696)', async () => {
+    const { note, query } = await seed();
+    const { user } = mount();
+    await screen.findByRole('article', { name: /Word stress/ });
+    await user.click(card(query.id).getAllByRole('button', { name: 'Edit this message' })[0]!);
+    await user.type(screen.getByRole('textbox', { name: 'Edit message' }), ' TYPED');
+    await user.click(card(note.id).getByRole('button', { name: 'Delete the note' }));
+    await waitFor(() => expect(document.querySelector(`[data-mark="${note.id}"]`)).toBeNull());
+    expect((screen.getByRole('textbox', { name: 'Edit message' }) as HTMLTextAreaElement).value).toContain('TYPED');
   });
 
   it('the trash asks before it deletes a note that has a reply typed under it, and Cancel leaves both (#3400)', async () => {
@@ -643,7 +669,20 @@ describe('the open edit follows its message, not its index (#3458, qa-breaker ro
     expect(editorOf(asked.id).value).toBe('r2');
   });
 
-  it('a reply is on its way: the Type stays and a sentence says why', async () => {
+  it('an author chosen by hand does not follow the note to a kind that does not ask (#4696)', async () => {
+    const asked = await thread(0);
+    const { user } = mount();
+    await screen.findByRole('article', { name: /Query for author/ });
+    await user.click(card(asked.id).getByRole('button', { name: 'My note' }));
+    await user.click(card(asked.id).getByRole('button', { name: 'Author replied' }));
+    await user.selectOptions(card(asked.id).getByRole('combobox', { name: 'Type' }), 'stress');
+    await screen.findByRole('article', { name: /Word stress/ });
+    await user.type(card(asked.id).getByRole('textbox', { name: 'Add to this note' }), 'mine');
+    await user.click(card(asked.id).getByRole('button', { name: 'Reply' }));
+    await waitFor(async () => expect((await marks()).find((mark) => mark.id === asked.id)?.thread.at(-1)?.who).toBe('you'));
+  });
+
+  it('a change of type while a reply is on its way keeps the note, so the reply lands on it (#4696)', async () => {
     const { note } = await seed();
     let release: () => void = () => {};
     const real = api.marksReply.bind(api);
@@ -651,31 +690,41 @@ describe('the open edit follows its message, not its index (#3458, qa-breaker ro
       await new Promise<void>((resolve) => (release = resolve));
       return real(...args);
     });
-    const replaced = vi.spyOn(api, 'marksRemove');
     const { user } = mount();
     await user.type(await screen.findByRole('textbox', { name: 'Add to this note' }), 'sending');
     await user.click(card(note.id).getByRole('button', { name: 'Reply' }));
-    await user.selectOptions(card(note.id).getByRole('combobox', { name: 'Type' }), 'ask');
-    expect(replaced).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledWith('Wait until your reply is added to change the type.');
+    await user.selectOptions(card(note.id).getByRole('combobox', { name: 'Type' }), 'emo');
+    await waitFor(async () => expect((await marks()).find((mark) => mark.id === note.id)?.type).toBe('emo'));
     await act(async () => release());
+    await waitFor(async () => expect((await marks()).find((mark) => mark.id === note.id)?.thread.map((message) => message.text)).toEqual(['sending']));
   });
 
-  it('the same note comes back under a new id with replies carrying a later time: the dirty editor survives (#3458 X1)', async () => {
-    // The mock stamps a message to the second, as the host does; the rebuild a Type change makes happens seconds later.
+  it('a change of type keeps the note and the times of its replies, and the dirty editor survives (#3458 X1, #4696)', async () => {
+    // The mock stamps a message to the second, as the host does; the change happens seconds later.
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-14T10:00:00Z') });
     const asked = await thread(2);
+    const times = (await marks()).find((mark) => mark.id === asked.id)!.thread.map((message) => message.at);
     const { user } = mount();
     await screen.findByRole('article', { name: /Query for author/ });
     await user.click(card(asked.id).getAllByRole('button', { name: 'Edit this message' })[2]!);
     await user.type(editorOf(asked.id), ' TYPED');
     vi.setSystemTime(new Date('2026-11-14T10:00:09Z'));
-    const before = document.querySelector('[data-mark]')!.getAttribute('data-mark');
     await user.selectOptions(card(asked.id).getByRole('combobox', { name: 'Type' }), 'stress');
-    await waitFor(() => expect(document.querySelector('[data-mark]')!.getAttribute('data-mark')).not.toBe(before));
-    const replaced = document.querySelector<HTMLElement>('[data-mark]')!.getAttribute('data-mark')!;
-    expect(editorOf(replaced).value).toBe('r2 TYPED');
+    await waitFor(async () => expect((await marks()).find((mark) => mark.id === asked.id)?.type).toBe('stress'));
+    expect((await marks()).find((mark) => mark.id === asked.id)!.thread.map((message) => message.at)).toEqual(times);
+    expect(editorOf(asked.id).value).toBe('r2 TYPED');
     vi.useRealTimers();
+  });
+
+  it("a note typed after a change from a query is the narrator's own, not the author's (#4696)", async () => {
+    const asked = await thread(0);
+    const { user } = mount();
+    await screen.findByRole('article', { name: /Query for author/ });
+    await user.selectOptions(card(asked.id).getByRole('combobox', { name: 'Type' }), 'stress');
+    await screen.findByRole('article', { name: /Word stress/ });
+    await user.type(card(asked.id).getByRole('textbox', { name: 'Add to this note' }), 'mine');
+    await user.click(card(asked.id).getByRole('button', { name: 'Reply' }));
+    await waitFor(async () => expect((await marks()).find((mark) => mark.id === asked.id)?.thread.at(-1)?.who).toBe('you'));
   });
 
   it('identical messages: deleting the twin above the edited one leaves the editor on the one that is left (#3458 X3)', async () => {

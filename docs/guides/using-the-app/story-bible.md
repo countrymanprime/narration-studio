@@ -38,7 +38,7 @@ second click of a double click on them does nothing: press again to press what i
 Discard changes put you back on Edit. You can open
 another entry while a change is still being saved: the answer does not move you back or touch what you are typing, and its message names the
 entry it was for (with **Open** when it failed). Back on an entry whose lock has not been answered yet, **Edit** and **Lock** wait until it is. While an entry is being saved, **Discard changes** is off and says to wait.
-Rejecting a suggestion says which one, with **Undo**. **Undo** after **Save and accept** brings the suggestion back as it was suggested, without what you typed over it. A double click on a suggestion’s button presses it once, although another
+**Accept**, **Reject** and **Mark reviewed** each say which suggestion, and on which entry, with **Undo** (“Rejected “Bill” on White Rabbit”). History and “Undone: …” use the same words, and “Undone: …” shows on screen, so **Ctrl+Z** from another entry says what came back. A long one is cut short in the messages; History shows it whole (up to about 200 characters). **Undo** after **Save and accept** brings the suggestion back as it was suggested, without what you typed over it. A double click on a suggestion’s button presses it once, although another
 button may then take its place.
 
 Each entry also has **Properties**: a list of labelled facts, such as "Codename: Wren" or "Abilities: flight",
@@ -161,7 +161,7 @@ the line is suggested too, as a weaker guess. The scan never picks a name still 
 suggestion, drawn dashed on Script, the Booth and Editing, until you confirm it; the rest are left without a speaker. The
 scan's log says how many it found. Filing an entry under a type that speaks (or out of one), renaming it, changing its
 aliases, merging or deleting it finds the quoted lines again in the chapters its names appear in; turning **Speaks** on
-or off for a type finds them again everywhere. Your own corrections stay. Choosing a speaker for a quoted line, here, on Script or on a Booth chip, is the same change everywhere: one **Confirmed a speaker** entry in the history, which Undo reverses.
+or off for a type finds them again everywhere. Your own corrections stay. Choosing a speaker for a quoted line, here, on Script or on a Booth chip, is the same change everywhere: one **Confirmed a speaker** entry in the history, which Undo reverses: the line goes back as it was, so a suggested speaker is a suggestion again.
 
 ![Story Bible - the Import entries dialog (CSV or JSON)](../../images/ui/storybible-import.webp)
 
@@ -170,6 +170,11 @@ in the filters shows only the entries with suggestions waiting, and lists above 
 entry yet, each on one line with its kind and score; pressing one opens it as **Suggested new entry** (or the kind it is). An entry with suggestions waiting has a **Verify** count under **Show** in the **Filter** menu, its accepted facts, and a **Suggested**
 list where you accept, edit or reject each one, with the quote it rests on (press the quote to go to the line in the
 Script; a quote whose line the book no longer has is plain text that says so). An entry cannot be marked reviewed while it has suggestions waiting.
+
+With **Needs verification** on you can work through the list by keyboard or mouse. While the open row still has suggestions, the keyboard stays with
+them. When you decide its last one, the next row opens and takes the keyboard (the row before, after the last); when none is left, it goes to **Clear
+filters**. Removing a filter chip moves to the next chip, else the one before, else the **Filter** button; **Clear all** and **Clear filters** go to
+**Filter**.
 
 ![Story Bible - Needs verification: the suggestions not in the Story Bible yet, each with its score](../../images/ui/storybible-verification.webp)
 

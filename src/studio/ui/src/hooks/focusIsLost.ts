@@ -39,6 +39,8 @@ export type AskedFocus = {
       whenLost?: boolean;
     },
   ): HTMLElement | null;
+  /** Whether `give` would go ahead now, for a caller that has something to do first (open what it will focus). */
+  stands(options?: { also?: (at: Element) => boolean }): boolean;
   /** Ends the wait and its listeners. Every ask is cancelled, given or not. */
   cancel(): void;
 };
@@ -117,14 +119,18 @@ export function askFocus({
   const ends = setTimeout(cancel, ASK_ENDS_MS);
   document.addEventListener(press, onInput, true);
   document.addEventListener('keydown', onInput, true);
+  const stands = ({ also, whenLost }: { also?: (at: Element) => boolean; whenLost?: boolean } = {}): boolean => {
+    if (over) return false;
+    if (moved && !(whenLost && keyedOn && !keyedOn.isConnected && onNothing())) return false;
+    const at = document.activeElement;
+    const layer = at?.closest(CLOSING_LAYERS);
+    const going = !!layer && (openAtAsk.has(layer) || layer.matches('[data-ending-style], [data-closed]'));
+    return onNothing() || at === from || at === givenBack || going || Boolean(also?.(at!));
+  };
   return {
+    stands,
     give(target, { scroll, also, whenLost } = {}) {
-      if (over) return null;
-      if (moved && !(whenLost && keyedOn && !keyedOn.isConnected && onNothing())) return null;
-      const at = document.activeElement;
-      const layer = at?.closest(CLOSING_LAYERS);
-      const going = !!layer && (openAtAsk.has(layer) || layer.matches('[data-ending-style], [data-closed]'));
-      if (!(onNothing() || at === from || at === givenBack || going || also?.(at!))) return null;
+      if (!stands({ also, whenLost })) return null;
       const element = target();
       if (!element?.isConnected || element.matches(':disabled') || element.closest('[hidden], [inert]')) return null;
       element.focus({ preventScroll: !scroll });

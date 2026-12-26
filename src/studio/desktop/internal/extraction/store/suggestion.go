@@ -71,6 +71,8 @@ type Applied struct {
 	Aliases   []string `json:"aliases,omitempty"`
 	RelID     *int     `json:"relId,omitempty"`
 	PhraseKey string   `json:"phraseKey,omitempty"`
+	// Prior is the line as it was before a speaker was put on it, so taking the suggestion back leaves it as it was (#4756).
+	Prior *PriorCue `json:"prior,omitempty"`
 	// ToID is the entry an added relationship points at.
 	ToID string `json:"toId,omitempty"`
 	// Lost is true from when a deleted entry took the relationship with it until it is put back. It has to be recorded then:
@@ -80,6 +82,14 @@ type Applied struct {
 	Description string `json:"description,omitempty"`
 	// Made is the fingerprint of an entry an edited acceptance created, as it was left: its undo deletes only an entry that still matches.
 	Made string `json:"made,omitempty"`
+}
+
+// PriorCue is what a speaker suggestion wrote over on a quoted line.
+type PriorCue struct {
+	SpeakerID string `json:"speakerId,omitempty"`
+	Source    string `json:"source"`
+	Corrected bool   `json:"corrected,omitempty"`
+	Reason    string `json:"reason,omitempty"`
 }
 
 // Evidence is a quoted stretch of one paragraph; Start and End are UTF-16 code units into the paragraph's text.
@@ -94,11 +104,15 @@ type Evidence struct {
 // Confidence is nil when the source gave none and is never made up. Fp is the fingerprint of what was first offered.
 // Suggested is what Payload was before the narrator's edit, kept so that undoing the decision can put it back.
 type Suggestion struct {
-	ID              string            `json:"id"`
-	Kind            extraction.Kind   `json:"kind"`
-	Payload         Payload           `json:"payload"`
-	Suggested       *Payload          `json:"suggested,omitempty"`
-	EntryID         *string           `json:"entryId"`
+	ID        string          `json:"id"`
+	Kind      extraction.Kind `json:"kind"`
+	Payload   Payload         `json:"payload"`
+	Suggested *Payload        `json:"suggested,omitempty"`
+	EntryID   *string         `json:"entryId"`
+	// FromID and ToID are the entries the suggestion's names first found (ToID: a relationship's other end). Unlike EntryID, a
+	// merge never repoints them, so an unmerge leaves them right; they find the entry whatever it is called by then.
+	FromID          string            `json:"fromId,omitempty"`
+	ToID            string            `json:"toId,omitempty"`
 	Evidence        []Evidence        `json:"evidence"`
 	Confidence      *float64          `json:"confidence"`
 	Source          Source            `json:"source"`

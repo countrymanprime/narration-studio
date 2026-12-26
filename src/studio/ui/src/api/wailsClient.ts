@@ -390,6 +390,7 @@ export const wailsClient: NarrationApi = {
   guideDialogueCues: () => decode(guideDialogueCuesSchema, 'GuideDialogueCues', host.GuideDialogueCues()),
   guideDialogueCuesIn: (chapterIds) => decode(guideDialogueCuesSchema, 'GuideDialogueCuesIn', host.GuideDialogueCuesIn([...chapterIds])),
   guideCorrectCue: (cueId, speakerEntityId) => decode(voidResult, 'GuideCorrectCue', host.GuideCorrectCue(cueId, speakerEntityId)),
+  guideRestoreCue: (cueId, state) => decode(voidResult, 'GuideRestoreCue', host.GuideRestoreCue(cueId, state)),
   guideAttributeSpeakers: () => decode(speakerAttributionSchema, 'GuideAttributeSpeakers', host.GuideAttributeSpeakers()),
   // The name's whole pronunciation as Undo writes it back; `status` is read from an older file only and is never written (the host answers the value it stored).
   guidePronunciationRestore: async (id, { status: _status, ...value }, aliasIndex) => {
@@ -536,6 +537,10 @@ export const wailsClient: NarrationApi = {
   marksEditMessage: (id, index, text) => decode(markSchema, 'MarksEditMessage', host.MarksEditMessage(id, index, text)),
   marksDeleteMessage: (id, index) => decode(markThreadDeletedSchema, 'MarksDeleteMessage', host.MarksDeleteMessage(id, index)),
   marksRestoreMessage: (id, index, message) => decode(markSchema, 'MarksRestoreMessage', host.MarksRestoreMessage(id, index, message)),
+  marksChange: (id, type, text) => decode(markSchema, 'MarksChange', host.MarksChange(id, type, text)),
+  // The stored fields only: where the mark is now (its line, whether it is stale) is worked out again by the host.
+  marksRestore: ({ paragraph: _line, stale: _stale, staleReason: _reason, status, ...mark }) =>
+    decode(markSchema, 'MarksRestore', host.MarksRestore({ ...mark, status: status ?? '' })),
   marksSetStatus: (id, status) => decode(markSchema, 'MarksSetStatus', host.MarksSetStatus(id, status)),
   editingCutsList: (chapterId) => decode(editCutsSchema, 'EditingCutsList', host.EditingCutsList(chapterId)),
   editingCutRecord: (chapterId, cut) => decode(editCutsChangeSchema, 'EditingCutRecord', host.EditingCutRecord(chapterId, cut)),

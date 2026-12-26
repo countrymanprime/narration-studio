@@ -77,6 +77,39 @@ describe('the steps before a mark was made again still take it back', () => {
     expect(await s.journal.entries()).toHaveLength(1);
   });
 
+  it('a change back to a kind that now asks, with no text for its question, says so and lets the older step run (#4697)', async () => {
+    const s = await setup();
+    const added = await addMark(s.env, s.range, s.type, '');
+    await setMarkType(s.env, added.ok ? added.value.value.id : '', s.other);
+    const { types } = await s.api.marksList();
+    await s.api.marksSaveTypes(
+      types.map((type) => (type.key === s.type ? { ...type, asks: true } : type)),
+      false,
+    );
+    expect(await s.journal.undoLast()).toMatchObject({
+      ok: false,
+      refusal: { reason: expect.stringContaining('now asks a question, so the change cannot be undone') },
+    });
+    expect((await s.journal.undoLast()).ok).toBe(true);
+    expect(await s.mine()).toEqual([]);
+  });
+
+  it.each(['a delete', 'a change of type'])('a deleted kind is named when the undo of %s needs it (#4697)', async (step) => {
+    const s = await setup();
+    const added = await addMark(s.env, s.range, s.type, 'n');
+    const id = added.ok ? added.value.value.id : '';
+    const { types } = await s.api.marksList();
+    const name = types.find((type) => type.key === s.type)!.name;
+    if (step === 'a delete') await removeMark(s.env, id);
+    else await setMarkType(s.env, id, s.other);
+    await s.api.marksSaveTypes(
+      types.filter((type) => type.key !== s.type),
+      true,
+    );
+    const rest = step === 'a delete' ? 'cannot come back' : 'keeps its type';
+    expect(await s.journal.undoLast()).toMatchObject({ ok: false, refusal: { reason: `The kind “${name}” was deleted, so the mark ${rest}.` } });
+  });
+
   it('a step whose mark is not there says so and is let go', async () => {
     const s = await setup();
     const added = await addMark(s.env, s.range, s.type, 'n');

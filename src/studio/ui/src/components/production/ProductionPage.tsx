@@ -1,7 +1,8 @@
 import { chapterName } from '../../chapterName';
-import { headingName } from '../../chapterHeading';
+import { headingName, UNTITLED_CHAPTER } from '../../chapterHeading';
+import { hasVisibleText } from '../../visibleText';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
+import { apiErrorMessage, describeApiError, readableFailure } from '../../api/errorMessage';
 import type { ChapterStatus } from '../../api/contracts/manuscript';
 import type { ProductionOverview, ProductionPlan, ProductionTotals } from '../../api/contracts/production';
 import { useOpenPickups } from '../pickups/useOpenPickups';
@@ -40,7 +41,7 @@ import { bookFigures, checkCounts, deliveryCounts, stageSegments, type OverviewT
 import { ProgressChart } from './overview/ProgressChart';
 import { StageBar } from './overview/StageBar';
 import { WeekCard } from './overview/WeekCard';
-import { composeOverview } from './composeOverview';
+import { composeOverview, type ProductionChapter } from './composeOverview';
 import { useChapters } from '../../studio/useChapters';
 import { useOptionalStoreHandle } from '../../studio/StudioProvider';
 import { useDawConnection } from '../connection/useDawConnection';
@@ -183,7 +184,12 @@ export function ProductionPage({
   });
 
   // The open lines of the Pickups page's list, so the tile, Next up and the pickup hours count what that page lists.
-  const openLines = useOpenPickups();
+  // A list that cannot be read takes Next up's Pickup session row with it, so the page says so and offers to read again.
+  const [pickupsFailed, setPickupsFailed] = useState(false);
+  const openLines = useOpenPickups((error, retry) => {
+    setPickupsFailed(true);
+    notify(`The pickups could not be read: ${readableFailure(error, 'The host gave no reason.')}`, 'error', retryAction(retry));
+  });
   const openPickups = openLines?.length ?? 0;
   const sessionIds = useMemo(() => (openLines ?? []).filter((line) => line.included).map((line) => line.id), [openLines]);
 
@@ -201,24 +207,25 @@ export function ProductionPage({
 
   const overview = found ? composed : undefined;
   const narrated = useMemo(() => (overview ? overview.chapters.filter(isNarrationChapter) : []), [overview]);
-  const narratedById = useMemo(() => new Map(narrated.map((c) => [c.id, c])), [narrated]);
-  const nameOf = useCallback(
-    (chapterId: string) => {
-      const chapter = narratedById.get(chapterId);
-      return chapter ? headingName(chapter) : chapterId;
-    },
-    [narratedById],
-  );
-
   const bookOrder = useMemo(() => narrated.map((c) => c.id), [narrated]);
-  // The short name ("Chapter 3", the title alone) Next up spells out.
-  const labelOf = useCallback(
-    (chapterId: string) => {
-      const chapter = narratedById.get(chapterId);
-      return chapter ? chapterName(chapter, 'short') : chapterId;
+  // A chapter's name wherever the page lists chapters: any chapter of the book, one with a blank heading told apart by its place in it, and never a raw id.
+  const places = useMemo(() => new Map((overview?.chapters ?? []).map((chapter, at) => [chapter.id, { chapter, at }])), [overview]);
+  const named = useCallback(
+    (chapterId: string, name: (chapter: ProductionChapter) => string) => {
+      const place = places.get(chapterId);
+      if (!place) {
+        // Several that the book does not hold are numbered, so they read as several.
+        const unknown = [...new Set((openLines ?? []).map((line) => line.chapterId).filter((id) => !places.has(id)))];
+        return unknown.length > 1 ? `Unknown chapter (${unknown.indexOf(chapterId) + 1} of ${unknown.length})` : 'Unknown chapter';
+      }
+      const text = name(place.chapter);
+      return hasVisibleText(text) ? text : `${UNTITLED_CHAPTER} (${place.at + 1} of ${places.size})`;
     },
-    [narratedById],
+    [places, openLines],
   );
+  const nameOf = useCallback((chapterId: string) => named(chapterId, headingName), [named]);
+  // The short name ("Chapter 3", the title alone) Next up spells out.
+  const labelOf = useCallback((chapterId: string) => named(chapterId, (chapter) => chapterName(chapter, 'short')), [named]);
   // Read once per change of the lines or the chapters, not on every render: a book with thousands of open lines sorts them once.
   const pickupsInput = useMemo(
     () =>
@@ -438,7 +445,7 @@ export function ProductionPage({
             today={today}
             book={book}
             due={due}
-            openPickups={openPickups}
+            openPickups={openLines ? openPickups : pickupsFailed ? 'unread' : 'reading'}
             pickupMinutes={pickupMinutes}
             delivery={deliveryCounts([...narrationIds], pipelineSources.master)}
             onGo={(target) => onGo(target)}
@@ -486,14 +493,18 @@ export function ProductionPage({
                       ? {
                           chapterId: recordingChapter.id,
                           stage: recordingChapter.status as ChapterStatus,
-                          name: headingName(recordingChapter),
+                          name: nameOf(recordingChapter.id),
                           words: recordingChapter.wordCount,
                           share: recordedShare(recordingChapter, wph),
                           percent: recordedPercent(recordingChapter, wph),
                         }
                       : null,
                     pickups: pickupsInput,
-                    failing: pipelineSources.failing,
+                    // A blank heading has no name to tag the item with.
+                    failing: pipelineSources.failing && {
+                      ...pipelineSources.failing,
+                      tag: hasVisibleText(pipelineSources.failing.tag) ? pipelineSources.failing.tag : nameOf(pipelineSources.failing.chapterId),
+                    },
                     wph,
                   }}
                   onGo={(target, chapterId) => onGo(target, chapterId)}

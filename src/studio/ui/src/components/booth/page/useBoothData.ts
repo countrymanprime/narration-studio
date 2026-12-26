@@ -11,8 +11,10 @@ import { openingChapter, readWithinCap } from '../openingChapter';
 import type { LastPlace } from './lastPlace';
 import type { BoothChapterTarget } from './boothQuery';
 import { attributeCue } from '../../../studio/commands/attributeCue';
+import { answerOrder } from '../../../studio/answerOrder';
 import { useJournalOrOwn } from '../../../studio/StudioProvider';
-import { useReadChapters } from '../../../studio/useChapters';
+import { useReadChapters, useOnChapterListChange } from '../../../studio/useChapters';
+import { unchanged } from '../../../studio/unchanged';
 import { apiErrorDetails, apiErrorMessage } from '../../../api/errorMessage';
 
 const CREDITS_KINDS: readonly CreditsKind[] = ['opening', 'closing'];
@@ -104,6 +106,19 @@ export function useBoothData(target: BoothChapterTarget | null, kept: LastPlace 
       .catch(() => {});
   }, [readChapters]);
 
+  // Audio saved, moved or deleted while the page sits open changes how far a chapter is recorded (#3848).
+  useOnChapterListChange(() => {
+    const mine = ++recordedRead.current;
+    void readChapters()
+      .then((all) => {
+        if (mine !== recordedRead.current) return;
+        setRecorded((held) => unchanged(held, recordedOf(all)));
+        const next = nothingOf(all);
+        setNothing((held) => ([...held].join() === [...next].join() ? held : next));
+      })
+      .catch(() => {});
+  });
+
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
@@ -145,10 +160,6 @@ export function useBoothData(target: BoothChapterTarget | null, kept: LastPlace 
       .guideTypes()
       .then((next) => live && setTypes(next))
       .catch(() => {});
-    void storyBible
-      .guideDialogueCues()
-      .then((next) => live && setCues(next))
-      .catch(() => {});
     return () => {
       live = false;
     };
@@ -165,13 +176,27 @@ export function useBoothData(target: BoothChapterTarget | null, kept: LastPlace 
   const { chapterId } = openingChapter({ asked: target?.chapter ?? null, host, kept, chapters, lastRead, daw: 'none' });
   const chapter = chapters?.find((item) => item.id === chapterId);
 
+  // Every read of the cues takes its place in one order: a late answer never puts an undone speaker back.
+  const [cueOrder] = useState(answerOrder);
+  const readCues = useCallback(async () => {
+    const asked = cueOrder();
+    const next = await storyBible.guideDialogueCues();
+    if (asked.show()) setCues(next);
+  }, [storyBible, cueOrder]);
+  // Read at first, and again when the journal changes: an Undo changes a line from outside this page's own change (#4765).
+  useEffect(() => {
+    const read = () => void readCues().catch(() => {});
+    read();
+    return journal.subscribe(read);
+  }, [journal, readCues]);
+
   const correctCue = useCallback(
     async (cueId: string, entityId: string) => {
       const done = await attributeCue(journal, storyBible, cues.find((cue) => cue.id === cueId) ?? { id: cueId }, entityId);
       if (!done.ok) throw new Error(done.refusal.reason);
-      setCues(await storyBible.guideDialogueCues());
+      await readCues();
     },
-    [storyBible, journal, cues],
+    [storyBible, journal, cues, readCues],
   );
 
   // A credits chapter has no paragraphs; its text is the credits preview.

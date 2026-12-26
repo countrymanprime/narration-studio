@@ -260,9 +260,9 @@ func (r *run) applyOne(s *store.Suggestion, flag bool) (problem string, err erro
 	case extraction.KindEntry:
 		return r.applyEntry(s, p, entries, flag)
 	case extraction.KindSpeaker:
-		return r.applySpeaker(s, p, entries)
+		return r.applySpeaker(s, p, entries, flag)
 	}
-	e, ok := resolve(entries, p.Entry)
+	e, ok := ownEntry(entries, *s)
 	if !ok {
 		return string(extraction.ReasonUnknownEntry), nil
 	}
@@ -289,7 +289,7 @@ func (r *run) applyOne(s *store.Suggestion, flag bool) (problem string, err erro
 		s.Applied = &store.Applied{EntryID: e.ID, Aliases: []string{p.Alias}}
 		r.log("alias", e.ID, p.Alias)
 	case extraction.KindRelationship:
-		to, ok := resolve(entries, p.To)
+		to, ok := otherEnd(entries, *s)
 		switch {
 		case !ok:
 			return fmt.Sprintf("There is no entry “%s”.", p.To), nil
@@ -297,6 +297,9 @@ func (r *run) applyOne(s *store.Suggestion, flag bool) (problem string, err erro
 			return sentenceSelfRelated, nil
 		case to.Locked:
 			return fmt.Sprintf("“%s” is locked.", to.Name), nil
+		}
+		if s.ToID == "" {
+			s.ToID = to.ID
 		}
 		if slices.ContainsFunc(e.Relations, func(x Relation) bool { return x.To == to.ID && fold(x.Label) == fold(p.Relation) }) {
 			return "", nil
@@ -407,7 +410,7 @@ func (r *run) applyProperty(s *store.Suggestion, p store.Payload, e Entry) (stri
 	return "", nil
 }
 
-func (r *run) applySpeaker(s *store.Suggestion, p store.Payload, entries []Entry) (string, error) {
+func (r *run) applySpeaker(s *store.Suggestion, p store.Payload, entries []Entry, flag bool) (string, error) {
 	who, ok := resolve(entries, p.Speaker)
 	if !ok {
 		return fmt.Sprintf("There is no speaking entry “%s”.", p.Speaker), nil
@@ -425,7 +428,9 @@ func (r *run) applySpeaker(s *store.Suggestion, p store.Payload, entries []Entry
 		return sentenceNoCue, nil
 	}
 	cue := cues[i]
-	if cue.Corrected && cue.SpeakerID != who.ID {
+	// A line left with no speaker is filled by the narrator's own acceptance, never by the rule: a line cleared by hand, or
+	// by the reject of a suggestion applied with no record of the line before, is marked as chosen.
+	if cue.Corrected && cue.SpeakerID != who.ID && (flag || cue.SpeakerID != "") {
 		return "You already chose the speaker of that line.", nil
 	}
 	setEntryID(s, who.ID)
@@ -435,7 +440,7 @@ func (r *run) applySpeaker(s *store.Suggestion, p store.Payload, entries []Entry
 	if err := r.a.bible.CorrectCue(cue.ID, who.ID); err != nil {
 		return "", err
 	}
-	s.Applied = &store.Applied{EntryID: who.ID, PhraseKey: cue.ID}
+	s.Applied = &store.Applied{EntryID: who.ID, PhraseKey: cue.ID, Prior: &store.PriorCue{SpeakerID: cue.SpeakerID, Source: cue.Source, Corrected: cue.Corrected, Reason: cue.Reason}}
 	r.log("speaker", who.ID, cue.ID)
 	return "", nil
 }
@@ -451,6 +456,13 @@ func (r *run) reverseOne(s *store.Suggestion) (string, error) {
 	entries, err := b.Entries()
 	if err != nil {
 		return "", err
+	}
+	// What is taken back stays known by id, for putting it back: a record from before FromID and ToID has it only here.
+	if s.Kind != extraction.KindSpeaker && s.FromID == "" {
+		s.FromID = a.EntryID
+	}
+	if s.ToID == "" {
+		s.ToID = a.ToID
 	}
 	e, present := entryByID(entries, a.EntryID)
 	if present && e.Locked {
@@ -483,7 +495,7 @@ func (r *run) reverseOne(s *store.Suggestion) (string, error) {
 			return "", err
 		}
 	case present && p.Kind == extraction.KindRelationship:
-		if to, ok := resolve(entries, p.To); ok {
+		if to, ok := otherEnd(entries, *s); ok {
 			if to.Locked {
 				return fmt.Sprintf("“%s” is locked.", to.Name), nil
 			}
@@ -498,7 +510,13 @@ func (r *run) reverseOne(s *store.Suggestion) (string, error) {
 			return "", err
 		}
 		if slices.ContainsFunc(cues, func(c Cue) bool { return c.ID == a.PhraseKey && c.SpeakerID == a.EntryID }) {
-			if err := b.CorrectCue(a.PhraseKey, ""); err != nil {
+			undo := func() error { return b.CorrectCue(a.PhraseKey, "") }
+			if was := a.Prior; was != nil {
+				undo = func() error {
+					return b.RestoreCue(Cue{ID: a.PhraseKey, SpeakerID: was.SpeakerID, Source: was.Source, Corrected: was.Corrected, Reason: was.Reason})
+				}
+			}
+			if err := undo(); err != nil {
 				return "", err
 			}
 			r.log("unspeak", a.EntryID, a.PhraseKey)
@@ -589,11 +607,27 @@ func (a *Applier) Accept(id string, edited *store.Payload) (Result, error) {
 		return refused(fmt.Sprintf("A %s suggestion's text does not fit its kind.", s.Kind)), nil
 	}
 	r := a.newRun()
+	entries, err := a.bible.Entries()
+	if err != nil {
+		return Result{}, err
+	}
+	was := s.Payload
+	follow(&s, entries)
 	if edited != nil {
+		renamed := *edited
+		if renamed.Entry == was.Entry {
+			renamed.Entry = s.Payload.Entry
+		}
+		if renamed.To == was.To {
+			renamed.To = s.Payload.To
+		}
+		if problem, err := a.trial(s, renamed); err != nil || problem != "" {
+			return r.refuse(s, problem, err)
+		}
 		if problem, err := r.reverseOne(&s); err != nil || problem != "" {
 			return r.refuse(s, problem, err)
 		}
-		s.Edit(*edited)
+		s.Edit(renamed)
 	}
 	if s.Applied == nil {
 		if problem, err := r.applyOne(&s, false); err != nil || problem != "" {
@@ -703,6 +737,11 @@ func (a *Applier) Unedit(id string) (Result, error) {
 		}
 		s.Applied, s.EntryID = nil, nil
 	}
+	entries, err := a.bible.Entries()
+	if err != nil {
+		return Result{}, err
+	}
+	follow(&s, entries)
 	if problem, err := r.reverseOne(&s); err != nil || problem != "" {
 		if err != nil {
 			return r.res, err
@@ -827,6 +866,91 @@ func (a *Applier) Withdraw(ids []string) (Result, error) {
 	return r.settle()
 }
 
+// ownEntry is the entry a suggestion is about: the one with the id it recorded, whatever that is called now, else the one its
+// name finds (#4752, #4753). A file written before FromID has only EntryID.
+func ownEntry(entries []Entry, s store.Suggestion) (Entry, bool) {
+	id := s.FromID
+	if id == "" && s.EntryID != nil {
+		id = *s.EntryID
+	}
+	if e, ok := entryByID(entries, id); ok {
+		return e, true
+	}
+	return resolve(entries, s.Payload.Entry)
+}
+
+// otherEnd is the entry a relationship points at, found as ownEntry finds its own.
+func otherEnd(entries []Entry, s store.Suggestion) (Entry, bool) {
+	if s.Applied != nil && s.Applied.ToID != "" {
+		if to, ok := entryByID(entries, s.Applied.ToID); ok {
+			return to, true
+		}
+	}
+	if to, ok := entryByID(entries, s.ToID); ok {
+		return to, true
+	}
+	return resolve(entries, s.Payload.To)
+}
+
+// follow names a suggestion's entries as they are called now, in what it says and in what was first suggested. A name that
+// still finds its entry, another of its names included, is the narrator's text and stays.
+func follow(s *store.Suggestion, entries []Entry) {
+	renamed := func(name string, e Entry, ok bool) string {
+		if !ok {
+			return name
+		}
+		if named, found := resolve(entries, name); found && named.ID == e.ID {
+			return name
+		}
+		return e.Name
+	}
+	entry, to := s.Payload.Entry, s.Payload.To
+	if entry != "" {
+		e, ok := ownEntry(entries, *s)
+		s.Payload.Entry = renamed(entry, e, ok)
+	}
+	if s.Kind == extraction.KindRelationship {
+		e, ok := otherEnd(entries, *s)
+		s.Payload.To = renamed(to, e, ok)
+	}
+	if s.Suggested != nil {
+		suggested := *s.Suggested
+		if suggested.Entry == entry {
+			suggested.Entry = s.Payload.Entry
+		}
+		if suggested.To == to {
+			suggested.To = s.Payload.To
+		}
+		s.Suggested = &suggested
+	}
+}
+
+// readOnly is the store of a trial: it reads what is there and writes nothing.
+type readOnly struct{ Store }
+
+func (readOnly) Restore(store.Suggestion) error { return nil }
+func (readOnly) Remove([]string) error          { return nil }
+
+// trial says why taking s back and adding its edited text would be refused, on a copy of the Story Bible, so that a refusal
+// has written nothing.
+func (a *Applier) trial(s store.Suggestion, edited store.Payload) (string, error) {
+	entries, err := a.bible.Entries()
+	if err != nil {
+		return "", err
+	}
+	cues, err := a.bible.Cues()
+	if err != nil {
+		return "", err
+	}
+	r := (&Applier{ctx: a.ctx, store: readOnly{a.store}, bible: &FakeBible{Entities: entries, CueList: cues}}).newRun()
+	s = clone(s)
+	if problem, err := r.reverseOne(&s); err != nil || problem != "" {
+		return problem, err
+	}
+	s.Edit(edited)
+	return r.applyOne(&s, false)
+}
+
 // lockedFor is the sentence that refuses taking back what s applied, or "" when nothing it touched is locked.
 func lockedFor(entries []Entry, s store.Suggestion) string {
 	if s.Applied == nil {
@@ -836,7 +960,7 @@ func lockedFor(entries []Entry, s store.Suggestion) string {
 		return SentenceLocked
 	}
 	if s.Payload.Kind == extraction.KindRelationship {
-		if to, ok := resolve(entries, s.Payload.To); ok && to.Locked {
+		if to, ok := otherEnd(entries, s); ok && to.Locked {
 			return fmt.Sprintf("“%s” is locked.", to.Name)
 		}
 	}
@@ -1040,8 +1164,11 @@ func (r *run) relink() error {
 			continue
 		}
 		s = clone(s)
-		from, fromOK := resolve(entries, s.Payload.Entry)
-		to, toOK := resolve(entries, s.Payload.To)
+		from, fromOK := entryByID(entries, s.Applied.EntryID)
+		if !fromOK {
+			from, fromOK = ownEntry(entries, s)
+		}
+		to, toOK := otherEnd(entries, s)
 		if !fromOK || !toOK || from.ID == to.ID || from.Locked || to.Locked {
 			if !s.Applied.Lost {
 				s.Applied.Lost = true

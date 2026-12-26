@@ -1,3 +1,4 @@
+import { useOpenAtWord } from './useOpenAtWord';
 import { useEffect, useMemo, useRef, type MouseEvent } from 'react';
 import { ReaderColumn } from '../../primitives/ReaderColumn';
 import { DEFAULT_TEXT_PREFS, readerColumnWithGutter } from '../../script/page/tools/text/readerText';
@@ -64,6 +65,7 @@ export function ScriptDoc({ reason, explained = false, onParagraphRender }: Scri
     row?.scrollIntoView?.({ block: 'nearest' });
   }, [firstViewed]);
   useAnnounceCursor();
+  useOpenAtWord(box, state.restored ? state.cursor : null);
 
   useEffect(() => {
     const up = (): void => {
