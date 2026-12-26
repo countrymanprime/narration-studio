@@ -223,13 +223,14 @@ test('a help note has no control, so Tab closes it and goes on, and Shift+Tab go
   const help = page.getByRole('button', { name: /^About / }).nth(1);
   const note = page.locator('[data-popover-popup]');
   await help.press('Enter');
-  await expect(note).toBeVisible();
+  // The key waits for the focus to be in the note: pressed as soon as it shows, it would leave from the button.
+  await expect(note).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(note).toBeHidden();
   await expect(help).not.toBeFocused();
   await expect(page.locator('body')).not.toBeFocused();
   await help.press('Enter');
-  await expect(note).toBeVisible();
+  await expect(note).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(help).toBeFocused();
   await page.keyboard.press('Shift+Tab');
