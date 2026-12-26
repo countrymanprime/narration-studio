@@ -14,7 +14,11 @@ export const ANNOUNCE_SETTLE_MS = 250;
  */
 export function useAnnounceCursor(): void {
   const { doc, state } = useEditingPage();
-  const { cursor, sel, flag } = state;
+  const { cursor, sel, flag, dragged } = state;
+  const byDrag = useRef(dragged);
+  useEffect(() => {
+    byDrag.current = dragged;
+  });
   const latest = useRef(doc);
   const before = useRef<{ cursor: string | null; sel: typeof sel } | null>(null);
   useEffect(() => {
@@ -24,7 +28,9 @@ export function useAnnounceCursor(): void {
   useEffect(() => {
     const was = before.current;
     before.current = { cursor, sel };
-    if (was === null || flag) return;
+    if (was === null || flag || (byDrag.current && byDrag.current.sel === sel)) return;
+    // The same words again (a handle nudged inside them) are not news.
+    if (was.sel && sel && was.cursor === cursor && was.sel.anchor === sel.anchor && was.sel.head === sel.head) return;
     const message = sel ? announceSel(latest.current, sel) : was.sel && was.cursor === cursor ? 'Selection cleared' : announceWord(latest.current, cursor);
     if (!message) return;
     const timer = setTimeout(() => overlay.announce(message), ANNOUNCE_SETTLE_MS);

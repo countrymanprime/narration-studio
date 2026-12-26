@@ -15,6 +15,7 @@ import {
   wordBoundaries,
   wordsCovered,
   MIN_RANGE,
+  rangeAnnouncement,
 } from './rangeMath';
 
 /** Four words: a 0.5 s word, a 0.5 s word, a 0.1 s gap, a 1 s word, then a cut word and a word that was not heard. */
@@ -199,5 +200,19 @@ describe('wordAtTime', () => {
     expect(wordAtTime(items, 12.1)?.key).toBe('p:2');
     expect(wordAtTime(items, 99)).toBeNull();
     expect(wordAtTime([word('a:0', 1, 2)], 2)?.key).toBe('a:0');
+  });
+});
+
+describe('rangeAnnouncement (#3696)', () => {
+  const span = { start: 8.488, end: 13.281 };
+  const drawn = 'Range set: 00:00:08.488 to 00:00:13.281, 4.8 seconds';
+  it('says the selection and its own stretch where that reads differently', () => {
+    expect(rangeAnnouncement(span, { count: 12, audio: { start: 8.655, end: 13.3 } })).toBe(
+      `${drawn}. 12 words selected, 00:00:08.655 to 00:00:13.300, 4.6 seconds.`,
+    );
+  });
+  it('says the figures once when they are the same, and says when no word is selected', () => {
+    expect(rangeAnnouncement(span, { count: 1, audio: span })).toBe(`${drawn}, 1 word selected.`);
+    expect(rangeAnnouncement(span, { count: 0 })).toBe(`${drawn}. No words selected.`);
   });
 });

@@ -181,3 +181,18 @@ export function spanOfKeys(items: readonly DocItem[], keys: readonly string[]): 
 export function rangeLabel(span: Span, words: number): string {
   return `${clock(span.start, { full: true })} to ${clock(span.end, { full: true })}, ${(span.end - span.start).toFixed(1)} seconds, ${plural(words, 'word', 'words')}`;
 }
+
+/** The words a drawn range covers as the selection bar shows them: how many, and the stretch of their audio when they have any. */
+export type RangeWords = { count: number; audio?: Span };
+
+const stretch = (span: Span): string =>
+  `${clock(span.start, { full: true })} to ${clock(span.end, { full: true })}, ${(span.end - span.start).toFixed(1)} seconds`;
+
+/** What a drag says once it is let go: the drawn span, then the selection with its own span where that reads differently (#3696). */
+export function rangeAnnouncement(span: Span, words: RangeWords): string {
+  const drawn = `Range set: ${stretch(span)}`;
+  if (words.count === 0) return `${drawn}. No words selected.`;
+  const selected = `${plural(words.count, 'word', 'words')} selected`;
+  if (!words.audio) return `${drawn}. ${selected}.`;
+  return stretch(words.audio) === stretch(span) ? `${drawn}, ${selected}.` : `${drawn}. ${selected}, ${stretch(words.audio)}.`;
+}

@@ -311,7 +311,17 @@ describe('what a screen reader hears', () => {
     fireEvent.pointerMove(surface(), { clientX: xAt(6.296), pointerId: 1 });
     expect(status()).not.toMatch(/Range set/);
     fireEvent.pointerUp(surface(), { clientX: xAt(6.296), pointerId: 1 });
-    await waitFor(() => expect(status()).toMatch(/^Range set: 00:00:05\.540 to 00:00:06\.296, 0\.8 seconds, 2 words\./));
+    await waitFor(() => expect(status()).toMatch(/^Range set: 00:00:05\.540 to 00:00:06\.296, 0\.8 seconds[,.] 2 words selected/));
+  });
+
+  it('says nothing of its own when a key moves a handle (#3696)', async () => {
+    mount();
+    await ready();
+    drag(surface(), xAt(5.54), xAt(6.296));
+    const status = () => screen.getByRole('status').textContent;
+    await waitFor(() => expect(status()).toMatch(/^Range set/));
+    fireEvent.keyDown(endHandle(), { key: 'ArrowRight' });
+    await waitFor(() => expect(status()).toBe(''));
   });
 
   it('has no axe violations with a range and zoomed in', async () => {
