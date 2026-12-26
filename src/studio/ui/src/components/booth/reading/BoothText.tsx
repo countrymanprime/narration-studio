@@ -139,6 +139,12 @@ function nearestWord(root: HTMLElement, x: number, y: number): HTMLElement | nul
   return best?.element ?? null;
 }
 
+/**
+ * Whether a click is on something drawn inside the element that heard it. A list opened from a speaker chip is portaled out of the text, yet React still
+ * sends its clicks up to the paragraph: a click in its search box must not move the reading position (#4259).
+ */
+const inOwnDom = (event: { currentTarget: Element; target: EventTarget }): boolean => event.currentTarget.contains(event.target as Node);
+
 // One sentence. A click on a word seeks to it; a click between words seeks to the word nearest the click.
 const UnitView = memo(function UnitView({ unit, index, mode, wcur, ghost, words, paragraph, speakers, colour, onSeek, onSetSpeaker, seekWord }: UnitProps) {
   return (
@@ -297,12 +303,13 @@ export function BoothText({
     <div
       ref={box}
       onWheel={onWheel}
-      // Tab can land on a speaker chip far from the lines in view: the view shows its paragraph first, so the list opens where the narrator looks. The
+      // Tab can land on a speaker chip or a page's label far from the lines in view: the view shows its paragraph first, so the list opens where the narrator looks. The
       // reading position stays where it was.
       onFocus={(event) => {
         const target = event.target;
-        if (!(target instanceof HTMLElement) || !target.hasAttribute('data-speaker-chip') || !focusedByKeyboard(target)) return;
-        const id = target.closest<HTMLElement>('[data-paragraph]')?.dataset.paragraph;
+        if (!(target instanceof HTMLElement) || !target.matches('[data-speaker-chip],[data-page-break]') || !focusedByKeyboard(target)) return;
+        // A page's label is drawn over the text, outside its paragraph, and names it.
+        const id = target.dataset.paragraphId ?? target.closest<HTMLElement>('[data-paragraph]')?.dataset.paragraph;
         if (!id) return;
         // Focus that passes through a chip on its way somewhere else (a dialog closing, a list returning it) is not the narrator arriving: only a chip that
         // still has the focus a moment later brings its paragraph into view. A chip already in view stays where it is.
@@ -311,7 +318,7 @@ export function BoothText({
         }, CHIP_SETTLE_MS);
       }}
       onClick={(event) => {
-        if (!(event.target as Element).closest('[data-unit],[data-note],button')) onBackground?.();
+        if (inOwnDom(event) && !(event.target as Element).closest('[data-unit],[data-note],button')) onBackground?.();
       }}
       data-booth-text
       className="relative h-full overflow-hidden px-[calc(var(--page-gutter)+1.75rem)] before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:z-[2] before:h-[90px] before:bg-gradient-to-b before:from-[var(--bg)] before:to-transparent before:content-[''] after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:z-[2] after:h-[90px] after:bg-gradient-to-t after:from-[var(--bg)] after:to-transparent after:content-['']"
@@ -347,7 +354,7 @@ export function BoothText({
               data-heading={paragraph.heading}
               // A click in the space between two sentences, past a line's end or below the last line goes to the word nearest to it.
               onClick={(event) => {
-                if (event.detail === 2 || (event.target as Element).closest('[data-word],[data-note],button')) return;
+                if (event.detail === 2 || !inOwnDom(event) || (event.target as Element).closest('[data-word],[data-note],button')) return;
                 const word = nearestWord(event.currentTarget, event.clientX, event.clientY);
                 const unit = word && latest.current.units[Number(word.closest<HTMLElement>('[data-unit]')?.dataset.unit)];
                 if (word && unit) seek(paragraph.id, seekWord(unit, Number(word.dataset.word)));

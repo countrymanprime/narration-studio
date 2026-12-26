@@ -49,3 +49,22 @@ for (const { size, key, presses } of [
     expect(measured.below, JSON.stringify(measured)).toBeGreaterThanOrEqual(size * 0.6);
   });
 }
+
+// #3299: what a right click offers on a page's label has a keyboard route.
+test('a page label takes focus, and Shift+F10 opens Read to here there', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  const marker = page.getByRole('group', { name: 'Page 2' });
+  // By Tab, as a keyboard user arrives: the Booth brings into view only what focus reached from the keyboard.
+  await marker.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(marker).toBeFocused();
+  await expect(marker).toBeInViewport();
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Read to here' }).press('Enter');
+  await expect(page.getByRole('button', { name: /^Read to here/ })).toBeVisible();
+});
