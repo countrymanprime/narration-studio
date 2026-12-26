@@ -771,10 +771,13 @@ export function Reader(props: ReaderProps) {
         // Focus moving into the reader (Tab, a screen reader's browse mode) scrolls the focused control into view with no key, wheel or pointer at the reader:
         // the narrator is moving it, so the held place is let go and what follows is saved.
         onFocus={(event) => {
+          // A bookmark's editor is drawn from inside the reader, though not in it: what happens there is its own (#4640).
+          if (!event.currentTarget.contains(event.target)) return;
           if (!ownFocus.current) release();
           onTabbedIn(event);
         }}
         onKeyDown={(event) => {
+          if (!event.currentTarget.contains(event.target as Node)) return;
           if (event.key === 'Tab') return onTab(event);
           if ((event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) && openSelectionMenu()) return event.preventDefault();
           if (event.key === 'Enter' && !(event.target as Element).closest('a, button, input, select, textarea')) {
