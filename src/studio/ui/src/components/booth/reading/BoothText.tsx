@@ -388,8 +388,8 @@ export function BoothText({
                 {notes
                   .filter((note) => note.paragraphId === paragraph.id)
                   .map((note) => (
-                    // native-control-ok: a note set in the running text at its size, which Button's padded chrome would break
                     <TooltipTarget key={note.id} text={withPressKey('Open note', pressKey)} keyboardOnly className="block w-fit">
+                      // native-control-ok: a note set in the running text at its size, which Button's padded chrome would break
                       <button
                         type="button"
                         aria-keyshortcuts={pressKey?.aria}
