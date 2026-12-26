@@ -56,6 +56,9 @@ const suggestionAppliedSchema = z
     relId: z.number().int().optional(),
     phraseKey: z.string().optional(),
     made: z.string().optional(),
+    description: z.string().optional(),
+    toId: z.string().optional(),
+    lost: z.boolean().optional(),
   })
   .strict() satisfies z.ZodType<SuggestionApplied>;
 

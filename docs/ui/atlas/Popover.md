@@ -30,6 +30,7 @@ Storybook title: `Primitives/Popover`. Source: `src/components/primitives/Popove
 - `src/components/primitives/SlideOver.tsx`
 - `src/components/primitives/TreeSelect.tsx`
 - `src/components/production/target/TargetInfoButton.tsx`
+- `src/components/recordingcheck/background/BackgroundCheckStatus.tsx`
 - `src/components/script/bookmarks/ui/BookmarkEditor.tsx`
 - `src/components/script/page/layout/SpeakerLayer.tsx`
 - `src/components/script/page/rail/words/DefinitionSourceMenu.tsx`

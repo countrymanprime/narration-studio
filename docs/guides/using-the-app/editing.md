@@ -124,11 +124,12 @@ check every page opens, with this chapter ticked: run it again after a new take 
 what the check found shows without a reload. Opening Editing never starts a check.
 
 A chapter you recorded since its last check may be checked in the background, whatever page is open
-([Checking what you recorded](booth.md#checking-what-you-recorded)). While one runs, the bottom left of the page names the
-chapter, how far it has got, the models and how many chapters wait, with **Pause** and **Cancel**. When it finishes, the
+([Checking what you recorded](booth.md#checking-what-you-recorded)). While one runs, a **Checking** chip in the
+header shows how far it has got; press it for the chapter, the models and how many chapters wait, with **Pause** and
+**Cancel**. When it finishes, the
 words it heard show the next time you open the chapter.
 
-![Editing - a background check in progress at the bottom left, with Pause and Cancel](../../images/ui/background-check-running.webp)
+![Editing - a background check in progress: its header chip opened, with Pause and Cancel](../../images/ui/background-check-running.webp)
 
 ## The DAW follows the chapter
 

@@ -28,3 +28,4 @@ Storybook title: `Primitives/HeaderChip`. Source: `src/components/primitives/Hea
 - `src/components/layout/RunningMark.tsx`
 - `src/components/layout/TimerChip.tsx`
 - `src/components/masterqc/page/MasterPage.tsx`
+- `src/components/recordingcheck/background/BackgroundCheckStatus.tsx`
