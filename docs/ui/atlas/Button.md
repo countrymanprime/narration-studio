@@ -127,6 +127,7 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/proof/RenderAssociationSection.tsx`
 - `src/components/proof/checkcard/CheckCard.tsx`
 - `src/components/proof/checkcard/FindingRow.tsx`
+- `src/components/proof/frame/WaveformWindow.tsx`
 - `src/components/proof/inspector/DecisionButtons.tsx`
 - `src/components/proof/inspector/EvidenceChangedBanner.tsx`
 - `src/components/proof/inspector/FindingThread.tsx`
