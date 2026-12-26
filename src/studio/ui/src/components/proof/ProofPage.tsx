@@ -377,6 +377,12 @@ export function ProofPage({
   const guardedRef = useRef(guarded);
   guardedRef.current = guarded;
   const [pressed, setPressed] = useState<string | null>(null);
+  // Forgotten on leaving a chapter, by any way: coming back later is a step like any other, and the page stays (#4631).
+  const leftScope = useRef(scope);
+  useEffect(() => {
+    if (leftScope.current !== ALL_CHAPTERS && leftScope.current !== scope) setPressed(null);
+    leftScope.current = scope;
+  }, [scope]);
   const pickNote = useCallback(
     (id: string) => {
       if (id !== selectedRef.current) guarded(() => select(id));
@@ -385,23 +391,11 @@ export function ProofPage({
   );
   const pickChapter = useCallback(
     (next: string) => {
-      if (next !== (scopeRef.current.all ? ALL_CHAPTERS : scopeRef.current.scope))
-        guarded(() => {
-          setPressed(null);
-          choose(next);
-        });
+      if (next !== (scopeRef.current.all ? ALL_CHAPTERS : scopeRef.current.scope)) guarded(() => choose(next));
     },
     [guarded, choose],
   );
-  // A step leaves the note that was pressed behind: coming back to its chapter later is a step like any other, and the page stays (#4631).
-  const pickStep = useCallback(
-    (direction: -1 | 1) =>
-      guarded(() => {
-        setPressed(null);
-        step(direction);
-      }),
-    [guarded, step],
-  );
+  const pickStep = useCallback((direction: -1 | 1) => guarded(() => step(direction)), [guarded, step]);
 
   const replace = useCallback((next: Finding) => setFindings((list) => list.map((f) => (f.id === next.id ? held(next) : f))), []);
   // A decision is one journal entry, so Ctrl+Z and History take it back as the toast's Undo does (mock `decideNote` over `act`). Undo puts the
