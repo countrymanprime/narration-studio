@@ -228,8 +228,8 @@ export function ProofPage({
     if (shows && scope === ALL_CHAPTERS && !params.has('finding')) recordShownAll(projectFolder, locationKey);
   }, [shows, scope, params, projectFolder, locationKey]);
   // The host sorts by a chapter-relative time, so All chapters is put in book order here; the table groups by chapter and J/K must follow it.
-  // A chapter opened from All chapters is read again, and until that answer the list in hand is the book's: only the chapter's own notes of it are
-  // shown, so a decision made meanwhile steps to the chapter's next note and not to another chapter's (#4814).
+  // A chapter opened from All chapters is read again, and until that answer the list in hand is the book's: its notes of this chapter are the list, so a
+  // decision made meanwhile steps within the chapter (#4814). A list with none of them is left as it is.
   const findings = useMemo(() => {
     if (all)
       return inBookOrder(
