@@ -98,9 +98,11 @@ export function NotesPanel({
   const counts = useMemo(() => chipCounts(base), [base]);
   const digits = countDigits(counts);
   const narrow = windowIsNarrow(win);
+  // "In view" keeps the selected note listed when a zoom takes the window past it (#4683): the Note panel still shows it, and a decision key must mark
+  // the note the narrator sees there.
   const rows = useMemo(
-    () => base.filter((r) => matchesChip(r, chip) && (!inView || !narrow || inWindow(r, win)) && matchesFind(r, query)),
-    [base, chip, inView, narrow, win, query],
+    () => base.filter((r) => matchesChip(r, chip) && (!inView || !narrow || r.id === selectedId || inWindow(r, win)) && matchesFind(r, query)),
+    [base, chip, inView, narrow, win, query, selectedId],
   );
 
   // The page's own keys (J/K, the arrows, the step after a decision) walk the rows shown here, not every note the chapter holds.
