@@ -7,6 +7,7 @@ import type { DawCapabilities } from '../../../api/contracts/daw';
 import { overlay } from '../../../overlay/overlayService';
 import { useNewestPlay } from '../../../playback/useNewestPlay';
 import { registerAppAudio } from '../../../playback/appAudio';
+import { onSampleStart } from '../../voicesamples/samplePlayerStore';
 import { retryAction } from '../../primitives/Toast';
 import { usePort } from '../../../ports/usePort';
 import type { OutputPrefs } from '../../engine/outputPrefs';
@@ -122,6 +123,9 @@ export function useTakeAudition({
     stop();
     setStops((n) => n + 1);
   }, [stop]);
+
+  // A voice sample takes the audio: the take stops, in the app or the DAW, and a comparison run ends with it instead of playing over the sample.
+  useEffect(() => onSampleStart(stopFromOutside), [stopFromOutside]);
 
   // The recording stops the take (the range player), and ends a comparison run with it.
   useEffect(

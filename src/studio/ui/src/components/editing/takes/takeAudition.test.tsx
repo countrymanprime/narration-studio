@@ -16,6 +16,8 @@ import { READ_FAILED, type DawRead } from '../../../playback/providers';
 import { PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
 import type { LinePassage, LineTake } from './types';
 import { appAudioPlaying } from '../../../playback/appAudio';
+import { playSample, stopSample } from '../../voicesamples/samplePlayerStore';
+import { useTakeCompare } from './useTakeCompare';
 import { TAKE_UNPLAYABLE, useTakeAudition } from './useTakeAudition';
 
 const FELL_BACK = 'Played in the app instead.';
@@ -647,5 +649,65 @@ describe('leaving-the-page-withdraws-what-was-said-about-a-play', () => {
     unmount();
     expect(dismissed).toHaveBeenCalledWith('editing-take-retry');
     dismissed.mockRestore();
+  });
+});
+
+describe('a-voice-sample-takes-the-audio-from-a-take', () => {
+  afterEach(() => act(() => stopSample()));
+
+  for (const [where, caps] of [
+    ['in the app', DAW_SETUPS.builtin],
+    ['in the DAW', DAW_SETUPS.reaper],
+  ] as const) {
+    it(`stops the take ${where} and counts it, so a comparison does not play over the sample`, async () => {
+      const stopPreview = vi.fn(async (): Promise<DawResult> => ({ ok: true, changed: false, message: 'Stopped.', undoSteps: 0 }));
+      const previewTake = vi.fn(async (): Promise<DawResult> => ({ ok: true, changed: false, message: 'Playing.', undoSteps: 0 }));
+      const { result } = mount(caps, { previewTake, stopPreview });
+      act(() => result.current.play(LINE.takes[0]));
+      await flush();
+      const stops = result.current.stops;
+      act(() => playSample('s1', { by: Symbol(), url: '/s.wav', report: () => undefined }));
+      await flush();
+      expect(result.current.playingId).toBeNull();
+      expect(result.current.stops).toBe(stops + 1);
+      expect(stopPreview).toHaveBeenCalledTimes(where === 'in the DAW' ? 1 : 0);
+    });
+  }
+});
+
+describe('the-audition-and-the-comparison-together', () => {
+  function run() {
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <ApiProvider api={createMockApi()}>
+        <PortOverrides clients={{ daw: createMockDawClient(DAW_SETUPS.builtin) }}>{children}</PortOverrides>
+      </ApiProvider>
+    );
+    return renderHook(
+      () => {
+        const audition = useTakeAudition({ caps: DAW_SETUPS.builtin, mediaUrl: (f) => f, passageOf: () => LINE, stopChapter });
+        const compare = useTakeCompare({
+          passage: LINE,
+          keptId: null,
+          playingId: audition.playingId,
+          waitingId: audition.waitingId,
+          stops: audition.stops,
+          onPlay: audition.play,
+        });
+        return { audition, compare };
+      },
+      { wrapper },
+    );
+  }
+
+  it("the playing take's own Stop ends the run, and the next take does not start (#4148)", async () => {
+    const { result } = run();
+    act(() => result.current.compare.playEvery());
+    await flush();
+    expect(result.current.audition.playingId).toBe('take-1');
+    act(() => result.current.audition.play(LINE.takes[0]));
+    await flush();
+    expect(result.current.compare.running).toBeNull();
+    expect(result.current.audition.playingId).toBeNull();
+    expect(audio.play).toHaveBeenCalledTimes(1);
   });
 });

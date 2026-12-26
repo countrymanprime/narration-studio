@@ -71,16 +71,6 @@ describe('a stop from outside ends the run (#4124)', () => {
 });
 
 describe('a press by hand ends the run (#4148, #4080)', () => {
-  it("the playing take's own Stop does not start the next take", () => {
-    const { onPlay, show, result } = start();
-    show({ waitingId: 't1', playingId: 't1' });
-    show({ waitingId: null, playingId: 't1' });
-    // The audition counts a press of the playing take as a stop from outside the run.
-    show({ waitingId: null, playingId: null, stops: 1 });
-    expect(result.current.running).toBeNull();
-    expect(onPlay).toHaveBeenCalledTimes(1);
-  });
-
   it('another take pressed by hand, still being asked, does not let the run start its next take', () => {
     const { onPlay, show, result } = start();
     show({ waitingId: 't1', playingId: 't1' });
