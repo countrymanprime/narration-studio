@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { askFocus } from '../../hooks/focusIsLost';
+import { askFocus, focusIsLost } from '../../hooks/focusIsLost';
 import { useDawCapabilities } from '../../hooks/useDawCapabilities';
 import { destinationFor } from '../engine/destination';
 import { useVoiceLayout } from '../engine/voiceLayout';
@@ -12,13 +12,16 @@ export type LinkProblemState = 'unlinked' | 'several' | 'missing';
 /** Where the keyboard goes when the button it was on has gone: the page. */
 const thePage = () => document.querySelector<HTMLElement>('main');
 
-/** The button, which hands the keyboard to the page when it goes with it: the page reads the new link and the sentence that offered it leaves. */
+/**
+ * The button, which hands the keyboard to the page when it goes with it: the page reads the new link and the sentence that offered it leaves. Also when the
+ * keyboard is on nothing by then: a mouse press on a message's Retry took it off this button, and the message is gone (#4737).
+ */
 function LinkButton({ label, onPress }: { label: string; onPress: () => void }) {
   const box = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const own = box.current;
     return () => {
-      if (!own?.contains(document.activeElement)) return;
+      if (!own?.contains(document.activeElement) && !focusIsLost()) return;
       const ask = askFocus();
       queueMicrotask(() => {
         ask.give(thePage);

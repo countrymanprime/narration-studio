@@ -160,6 +160,8 @@ mute, delete or replace the words, remove an effect); **Mark** (**Mark as**, add
 voice sample…**); **Takes** (show or keep the line's takes, hide the others, and **Split into takes** on a line whose one
 take reads it twice); then copy. A row's key, such as **T** or **H**, is drawn at its right end.
 
+When a key takes the cursor, or the end of a selection, out of sight, the script scrolls just far enough to show it with about a line of room; this goes for the arrows and the keys that step between flagged words. For those two keys the flag's card is shown whole too, and the word with it where both fit; if they do not, the card. Nothing scrolls while the word is in sight, and a click never scrolls. After scrolling away by hand, your next cursor key brings you back. While something plays and the script is following it, the cursor and flag keys leave the script with the voice.
+
 Each chapter keeps the word your cursor was on: coming back from another page, or from the next chapter, opens it there. A link that asks for a place of its own goes to that place, and moving the cursor in a linked DAW still takes the page with it. The DAW is not moved to the kept word until you click it or move the cursor.
 
 With a screen reader, the script is one read-only text box. Each time the cursor stops, the screen reader says the word it is on

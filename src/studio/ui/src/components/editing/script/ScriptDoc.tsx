@@ -1,4 +1,4 @@
-import { useOpenAtWord } from './useOpenAtWord';
+import { useOpenAtWord, useWordInSight } from './useOpenAtWord';
 import { useEffect, useMemo, useRef, type MouseEvent } from 'react';
 import { ReaderColumn } from '../../primitives/ReaderColumn';
 import { DEFAULT_TEXT_PREFS, readerColumnWithGutter } from '../../script/page/tools/text/readerText';
@@ -66,6 +66,7 @@ export function ScriptDoc({ reason, explained = false, onParagraphRender }: Scri
   }, [firstViewed]);
   useAnnounceCursor();
   useOpenAtWord(box, state.restored ? state.cursor : null);
+  useWordInSight(box, headKey, state.keyMoves ?? 0, state.cardMove === state.keyMoves);
 
   useEffect(() => {
     const up = (): void => {

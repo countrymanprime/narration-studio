@@ -77,3 +77,11 @@ test('the main-red issue is closed only by a green run of main: not by a skipped
   assert.match(clear, /\n {4}if: needs\.ci\.result == 'success' && github\.ref == 'refs\/heads\/main'\n/);
   assert.match(clear, /train-health\.mjs green\n {8}continue-on-error: true/);
 });
+
+// ci.yml called from here takes the group `ci-<this workflow's name>-<ref>`, so closing a pull request (pr-closed.yml, #4784) can never cancel it.
+test('the group a closed pull request cancels is never that of the ci run called here', () => {
+  const closed = readFileSync(new URL('../../.github/workflows/pr-closed.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /^name: Main health$/m);
+  assert.doesNotMatch(closed, /group: .*(Main health|main-health|refs\/heads)/);
+});
+

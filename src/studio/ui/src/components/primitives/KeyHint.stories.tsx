@@ -57,3 +57,21 @@ export const GlyphKeys: Story = {
     </div>
   ),
 };
+
+// Lines that line up: each hint's caps and words are two cells of the caller's grid, and several long bindings wrap inside their own cell.
+export const Columns: Story = {
+  render: () => (
+    <div className="grid w-80 grid-cols-[fit-content(60%)_minmax(0,1fr)] items-center gap-x-[0.625rem] gap-y-1">
+      <KeyHint column keys={['Enter']} also={[['F8'], ['Ctrl', 'Shift', 'F9'], ['Alt', 'Shift', 'F7']]} action="Save, and start or stop the take" />
+      <KeyHint column keys={['Shift', 'Enter']} action="New line in Note" />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const [first, second] = [canvas.getByText('Save, and start or stop the take'), canvas.getByText('New line in Note')];
+    await expect(second).toBeVisible();
+    await expect(Math.abs(first.getBoundingClientRect().left - second.getBoundingClientRect().left)).toBeLessThan(1);
+    const grid = canvasElement.querySelector('.grid')!;
+    await expect(grid.scrollWidth).toBeLessThanOrEqual(grid.clientWidth);
+  },
+};

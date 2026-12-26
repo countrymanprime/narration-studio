@@ -290,7 +290,7 @@ test.describe('an undo by key is seen, and works from an untouched box (#4694, #
     await expect(page.getByRole('dialog', { name: 'Edit bookmark' })).toBeVisible();
     await page.keyboard.press('Control+z');
     await expect(page.locator('[data-reader] [data-bm]')).toHaveCount(0);
-    await expect(messages(page)).toHaveText(['Undone: Added a bookmark']);
+    await expect(messages(page)).toHaveText([/^Undone: Added the bookmark “.+”$/]);
     await lineFocused(page);
     await page.keyboard.press('Control+z');
     await expect(messages(page)).toHaveText(['Nothing to undo']);
@@ -314,7 +314,7 @@ test.describe('an undo by key is seen, and works from an untouched box (#4694, #
       if (on === 'Type list') await card.getByRole('combobox', { name: 'Type' }).focus();
       else await card.getByRole('textbox').first().focus();
       await page.keyboard.press('Control+z');
-      await expect(messages(page)).toHaveText(['Undone: Added a mark']);
+      await expect(messages(page)).toHaveText(['Undone: Marked “Rabbit” as Word stress']);
       await lineFocused(page);
     });
 
@@ -337,9 +337,9 @@ test.describe('an undo by key is seen, and works from an untouched box (#4694, #
     await expect(type).toHaveValue(/pace/i);
     await type.focus();
     await page.keyboard.press('Control+z');
-    await expect(messages(page)).toHaveText(['Undone: Changed the type of a mark']);
+    await expect(messages(page)).toHaveText(['Undone: Changed the mark on “Rabbit” to Pace']);
     await page.keyboard.press('Control+z');
-    await expect(messages(page)).toHaveText(['Undone: Added a mark']);
+    await expect(messages(page)).toHaveText(['Undone: Marked “Rabbit” as Word stress']);
     await lineFocused(page);
   });
 

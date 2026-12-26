@@ -373,13 +373,13 @@ recorder's take; its file stays in `Recordings`.
 
 In a pickup session, or over suspected lines, the one message also says what the take marked and added (**Take saved · 1
 pickup marked recorded · 1 suspected line added to Pickups**). Its **Undo** takes all of it back, the lines first and the take
-last, then says what it did (**Removed the take. 1 pickup is open again and 1 suspected line was removed from Pickups.**). If
+last, then says what it did (**Removed the take of Chapter 1: Down the Rabbit-Hole. 1 pickup is open again and 1 suspected line was removed from Pickups.**). If
 the DAW will not take the take back, the lines are still taken back, and the message says why the take was left and what was
 taken back.
 
 `Ctrl+Z` and the undo history take the same things back one at a time, and the message changes to match: **1 suspected line
 removed from Pickups. The take is kept.**, then **1 pickup is open again. The take is kept.** with **Remove the take**, then
-**Removed the take.** These messages share one place with what any other undo says (**Undone: …**), so the newest replaces the one before.
+**Removed the take of Chapter 1: Down the Rabbit-Hole.** These messages share one place with what any other undo says (**Undone: …**), so the newest replaces the one before.
 
 ![Booth - a take just stopped in the DAW: Record is back and the Take saved message offers Undo](../../images/ui/booth-take-saved.webp)
 
@@ -393,6 +393,10 @@ Click a word to start from it; the second click of a double click chooses nothin
 Right-click the text for **Bookmark here** (on a word), **Next phrase**, **Back one phrase**, **Larger text**, **Smaller text** and **Exit Booth**; during a take it also offers **Roll again**. There is no separate "start from here" command: a click on a word chooses where the next take starts, and the word you are on, the one with the caret, is the only mark. A take is held while the menu is open.
 
 One rule decides where a take starts: where you chose, else where the recording ends, else the beginning. Any move of your place chooses the start: a click on a word, the arrow keys, **Next phrase** and **Back one phrase**, a find jump, a bookmark jump (in this chapter or another), a jump to a pickup, **Record from here** on the Script and a pickup session's first line. **Record** (Space) starts from where the text now shows you: it looks the place up and records over it as the Record section describes. The take starts exactly where you chose, on the word the cursor is on, never at the start of its sentence; a click in the space between two words or two sentences, or past the end of a line, chooses the nearest word. If the word you chose was not recorded before, the take starts right after the last word before it in that paragraph that was; when none was, it goes on from the end of the chapter's audio. Proofing later checks the words you said against the script, for accuracy and timing. A move away from a start you chose moves the start with it, and a move that does not move the cursor (an arrow at the end of the chapter) changes nothing; a step to another word of the same sentence chooses that word. Moving onto the place where your recording ends chooses it like any other place, so **Record** then records over it; a partly recorded chapter opens on that place, and pressing Record without moving continues from there. A chapter with no recording opens where you last left it, else at the beginning; a place you left a chapter at counts as one you chose. During a take the voice keeps the cursor, so a move then only drops a start you chose before it.
+
+In a bookmark's editor the take key still works: **Enter** saves what you typed and starts or stops the take. **Shift+Enter** makes a new line in **Note**, and presses **Delete bookmark** when you are on it. The editor says so at its foot. **Space** types a space.
+
+After you delete a bookmark, the keyboard goes to the next flag on screen, or to the page; after **Undo** it goes back to the flag if you can see it. The messages show your Undo key.
 
 **Tab** and **Shift+Tab** reach the speaker labels, notes and bookmark flags that are on screen, clear of the faded top and bottom edges, and never move the text. With none there, Tab goes past the text. To reach one further away, move there first with the reading keys or the wheel. A focused label, note or flag shows its key, for example **Change speaker (Shift+Enter)**; no hint shows during a take. Pressing that key on a label or flag the text has moved past brings it into view first; when its list or editor closes, the text goes back to where it was, unless you scrolled in the meantime.
 

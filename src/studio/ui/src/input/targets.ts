@@ -183,6 +183,11 @@ const NO_TYPING = 'select, input[type="checkbox"], input[type="radio"], input[ty
 const typedValues = new WeakMap<EventTarget, string>();
 let watchingTyping = false;
 
+/** Counts what a box holds now as the narrator's own: for emptying it by a clear button or Escape, which sends no input event (#4766). */
+export function noteTyped(box: HTMLInputElement | HTMLTextAreaElement): void {
+  typedValues.set(box, box.value);
+}
+
 /** Notes what the narrator types, on the window after the field's own handlers have had the value. Once; a no-op without a window. */
 export function watchTyping(): void {
   if (watchingTyping || typeof window === 'undefined') return;
