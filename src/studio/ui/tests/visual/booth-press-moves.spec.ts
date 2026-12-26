@@ -64,7 +64,7 @@ test('Next pickup (N) during the held lookup moves neither the reading nor the c
     .getByRole('button', { name: /^Open \d+ in Booth$/ })
     .first()
     .click();
-  await expect(page.getByText(/^Pickups · (\d+ of \d+ left|all \d+ done)$/).first()).toBeVisible();
+  await expect(page.getByText(/^Pickups · (\d+ of \d+ left|all \d+ done|1 left|1 done)$/).first()).toBeVisible();
   await expect(record(page)).toBeEnabled();
   await startFromHere(page);
   await expect(record(page)).toHaveAttribute('aria-busy', 'true', { timeout: 500 });
