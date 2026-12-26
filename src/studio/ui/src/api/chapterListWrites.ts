@@ -66,7 +66,7 @@ export function withChapterListWrites(api: NarrationApi): NarrationApi {
       const known = wrappers.get(property);
       if (known) return known;
       const wrapper = (...args: unknown[]) => {
-        if (when && !when(args)) return Reflect.apply(value, target, args) as unknown;
+        if (when && !when(args)) return Reflect.apply(value, target, args);
         let outcome: unknown;
         try {
           outcome = Reflect.apply(value, target, args);
