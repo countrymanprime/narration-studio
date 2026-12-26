@@ -125,23 +125,52 @@ describe('a narrator who has gone on keeps the keyboard (#4663)', () => {
     outside.remove();
   });
 
-  it('stops waiting at a key press, though not at a held key repeating or a modifier', async () => {
+  it.each([
+    ['early', false],
+    ['late', true],
+  ])('keeps waiting at a Tab with focus nowhere, for a heading that comes %s', async (_, late) => {
+    open(late);
+    ask('pron');
+    fireEvent.keyDown(document.body, { key: 'Tab' });
+    await later();
+    if (late) arrive();
+    await later();
+    expect(document.activeElement).toBe(heading());
+  });
+
+  it('stops waiting when a key takes focus from nowhere to something', async () => {
+    open(true);
+    const outside = document.body.appendChild(document.createElement('button'));
+    ask('pron');
+    fireEvent.keyDown(document.body, { key: 'Tab' });
+    outside.focus();
+    await later();
+    arrive();
+    await later();
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
+  });
+
+  it('stops waiting at a key press on the selected tab, though not at a held key repeating or a modifier', async () => {
     open(true);
     ask('pron');
     await later();
-    fireEvent.keyDown(document.body, { key: 'Enter', repeat: true });
-    fireEvent.keyDown(document.body, { key: 'Shift' });
+    act(() => tab('Words').focus());
+    fireEvent.keyDown(tab('Words'), { key: 'Enter', repeat: true });
+    fireEvent.keyDown(tab('Words'), { key: 'Shift' });
     arrive();
     await later();
     expect(document.activeElement).toBe(heading());
+  });
 
-    act(() => heading().blur());
-    cleanup();
+  it('leaves the selected tab after a key pressed on it', async () => {
     open(true);
     ask('pron');
-    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    await later();
+    act(() => tab('Words').focus());
+    fireEvent.keyDown(tab('Words'), { key: 'ArrowRight' });
     arrive();
     await later();
-    expect(document.activeElement).toBe(document.body);
+    expect(document.activeElement).not.toBe(heading());
   });
 });

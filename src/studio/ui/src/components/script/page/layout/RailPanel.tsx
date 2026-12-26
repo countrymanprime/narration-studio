@@ -37,8 +37,8 @@ export function RailPanel({ body, onClose }: { body: (tab: RailTab) => ReactNode
     const panel = section.current;
     if (!panel || asked === before) return;
     // The card can arrive after the ask (the entry is still being read), and a menu that asked gives focus back as it closes: both are waited for.
-    // The heading takes the keyboard only if the narrator has not moved it since (#4663): a key or a press ends the wait, and a focus moved
-    // without either (assistive technology) is left where it is.
+    // The heading takes the keyboard only if the narrator has not moved it since (#4663): a press ends the wait, and so does a key with the
+    // focus on something. A focus moved without either (assistive technology) is left where it is.
     let take: ReturnType<typeof setTimeout> | undefined;
     const from = document.activeElement;
     let givenBack: Element | null = null;
@@ -59,14 +59,21 @@ export function RailPanel({ body, onClose }: { body: (tab: RailTab) => ReactNode
       return heading !== null;
     };
     const watch = new MutationObserver(() => find() && watch.disconnect());
-    // A held key's repeats are the press that asked, and a modifier alone moves nothing.
+    // A held key's repeats are the press that asked, and a modifier alone moves nothing. A key with the focus nowhere (a quick Tab once the
+    // tool that asked has gone) keeps the wait, or the keyboard would be left nowhere, unless that key takes the focus somewhere.
+    let after: ReturnType<typeof setTimeout> | undefined;
+    const nowhere = () => !document.activeElement || document.activeElement === document.body;
     const onKey = (event: KeyboardEvent) => {
-      if (!event.repeat && !['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) stop();
+      if (event.repeat || ['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return;
+      if (!nowhere()) return stop();
+      clearTimeout(after);
+      after = setTimeout(() => !nowhere() && stop());
     };
     const stop = () => {
       watch.disconnect();
       clearTimeout(settle);
       clearTimeout(take);
+      clearTimeout(after);
       document.removeEventListener('pointerdown', stop, true);
       document.removeEventListener('keydown', onKey, true);
     };

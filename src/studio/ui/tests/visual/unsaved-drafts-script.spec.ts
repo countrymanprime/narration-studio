@@ -236,3 +236,14 @@ test.describe('at 320 x 300', () => {
     await expectFits(page, question, 8);
   });
 });
+
+// A Tab pressed at once after Look up, while the focus is nowhere (the tool that asked has gone), must not leave the keyboard there (#4663).
+test('a quick Tab after Look up still ends on the heading of the word', async ({ page }) => {
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Script');
+  await selectReaderWord(page, 'tired');
+  await page.getByRole('toolbar', { name: 'Selection tools' }).getByRole('button', { name: 'Look up in the dictionary or the Story Bible' }).click();
+  await page.keyboard.press('Tab');
+  await expect(page.locator(`section[aria-label="${RAIL}"] [data-rail-heading]`).first()).toBeFocused();
+});
