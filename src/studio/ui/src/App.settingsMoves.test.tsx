@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 // Every dirty Settings source against every in-page move that would unmount the panel under it asks first, and Cancel keeps what was typed (#3400, #3456).
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { act } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { ApiProvider } from './api/ApiContext';
 import { createMockApi } from './api/mockApi';
 import { CommandRouter } from './input/router';
 import { overlay } from './overlay/overlayService';
+import { SAVE_LIMIT_MS } from './studio/drafts/unsavedDrafts';
 import { ThemeProvider } from './theme/ThemeContext';
 
 configure({ asyncUtilTimeout: 12_000 });
@@ -18,10 +20,10 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const categories = () => screen.getByRole('navigation', { name: 'Settings categories' });
-const openSettings = async () => {
+const openSettings = async (overrides: Parameters<typeof createMockApi>[0] = {}) => {
   render(
     <ThemeProvider>
-      <ApiProvider api={createMockApi()}>
+      <ApiProvider api={createMockApi(overrides)}>
         <CommandRouter>
           <App />
         </CommandRouter>
@@ -94,4 +96,29 @@ describe('a dirty Settings source against every in-page move (#3456)', () => {
       });
     }
   }
+});
+
+describe('a Settings save that lands after its limit (#3491)', () => {
+  it('takes the slow-save message away', async () => {
+    let land = () => {};
+    await openSettings({ saveSettings: () => new Promise<never>((resolve) => (land = () => resolve(true as never))) });
+    await sources[0]!.hold();
+    const slow = () => screen.queryByText('Saving is taking too long. What you typed is still here.');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fireEvent.click(within(screen.getAllByRole('banner')[0]!).getByRole('button', { name: /, switch project$/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Save & continue' }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(SAVE_LIMIT_MS + 100);
+      });
+      await waitFor(() => expect(slow()).not.toBeNull());
+      await act(async () => {
+        land();
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      await waitFor(() => expect(slow()).toBeNull());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

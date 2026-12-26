@@ -135,7 +135,7 @@ describe('SuspectedLines', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Dismiss: down the hole' }));
     await waitFor(() => expect(screen.getByText('Dismissed')).toBeTruthy());
     const [row] = await journal.entries();
-    expect(row).toMatchObject({ label: 'Dismissed a suspected line', undoable: true });
+    expect(row).toMatchObject({ label: 'Dismissed the suspected line “down the hole”', undoable: true });
     expect((await journal.undoLast()).ok).toBe(true);
     expect(review).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'unreviewed' }));
     await waitFor(() => expect(screen.getByText('Suspected · 2')).toBeTruthy());
@@ -241,7 +241,7 @@ describe('suspected lines feed Pickups', () => {
       expect.any(Function),
       expect.objectContaining({ entry: expect.any(Number) }),
     );
-    expect(toastUndo.mock.calls[0][2]).toMatchObject({ undone: '1 suspected line removed from Pickups.', showUndone: true });
+    expect(toastUndo.mock.calls[0][2]).toMatchObject({ undone: '1 suspected line removed from Pickups.' });
     const undone = await toastUndo.mock.calls[0][1]();
     expect(undone.ok).toBe(true);
     expect(review).toHaveBeenLastCalledWith({ id: 'c8:p9:skipped:2-5', evidenceVersion: 'v2', status: 'unreviewed', note: '' });

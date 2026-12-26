@@ -19,6 +19,9 @@ async function typePronunciation(page: Page, word: string, say: string): Promise
   await selectReaderWord(page, word);
   await page.getByRole('toolbar', { name: 'Selection tools' }).getByRole('button', { name: 'Look up in the dictionary or the Story Bible' }).click();
   const rail = page.locator(`section[aria-label="${RAIL}"]`).first();
+  // The card's heading takes the keyboard a moment after it is drawn. A press or a key would call that off, but filling a box and focusing a control
+  // from a test are neither, so what follows waits for it: left pending, it took the focus off a rail tab before the next key (#4814).
+  await expect(rail.getByRole('heading', { name: word, exact: true })).toBeFocused();
   await rail.getByLabel(`Pronunciation of ${word} for my dictionary`).fill(say);
   return rail;
 }

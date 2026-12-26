@@ -219,7 +219,7 @@ const STORY_BIBLE_DETAIL: Replacer[] = [
     control: 'another row',
     asks: /selectRow = \(id\?: string, after\?: \(\) => void\) => \{[\s\S]*?if \(id !== undefined && id === selectedId && !pendingNewEntity && !looseId\)[\s\S]*?\n {4}guarded\(/,
   },
-  { file: 'storybible/Guide.tsx', control: 'Add entry', asks: /addEntity = \(\) =>\s*guarded\(/ },
+  { file: 'storybible/Guide.tsx', control: 'Add entry', asks: /openNewEntry = \(keptKey\?: string\) =>\s*guarded\(/ },
   { file: 'storybible/Guide.tsx', control: 'a suggestion opened from the list', asks: /onOpenLoose=\{\(id\) => guarded\(/ },
 ];
 const SETTINGS_PANE: Replacer[] = [

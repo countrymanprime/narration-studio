@@ -117,11 +117,12 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
         overlay.toastUndo(replaced ? 'Stopping place moved.' : 'Stopping place marked.', () => journal.undo(entryId), {
           entry: entryId,
           topic: STOP_TOPIC,
+          ...undoKey,
         });
       else overlay.toast('Your stopping place is already there.');
       return stop;
     },
-    [env, journal, overlay],
+    [env, journal, overlay, undoKey],
   );
 
   const [flashId, setFlashId] = useState<string | null>(null);

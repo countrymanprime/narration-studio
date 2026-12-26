@@ -37,7 +37,18 @@ entry starts unlocked and can be locked once it has been saved. The buttons move
 second click of a double click on them does nothing: press again to press what is now there. Edit puts you in the name, and Save and
 Discard changes put you back on Edit. You can open
 another entry while a change is still being saved: the answer does not move you back or touch what you are typing, and its message names the
-entry it was for (with **Open** when it failed). Back on an entry whose lock has not been answered yet, **Edit** and **Lock** wait until it is. While an entry is being saved, **Discard changes** is off and says to wait.
+entry it was for (with **Open** when it failed and the entry is still there). This covers Save, Lock, Rescan, the speaker colour, a relationship,
+a merge, Delete, Mark reviewed and a new entry. Back on an entry whose lock has not been answered yet, **Edit** and **Lock** wait until it is. While an entry is being saved, **Discard changes** is off and says to wait.
+
+**When a Save fails after you have left the entry**, what you typed is kept. Its row says **Not saved**, and opening it (from the message's
+**Open** or from the list, also after visiting another page) shows it in edit mode with your text, to save again or discard. A new entry that was
+not created keeps its name the same way: **Open** on the message, or **Add entry**, brings its form back. The text is kept only while the app is
+running, so closing the window or switching project first asks “Your changes to Alice were not saved. Discard them before leaving?”:
+**Keep editing** opens the entry with your text, and **Discard & continue** drops it and goes on.
+
+![Story Bible - a Save that failed after another entry was opened: the row says Not saved and the message offers Open](../../images/ui/storybible-save-failed-late.webp)
+
+![Story Bible - switching project with text a failed Save left unsaved asks Unsaved changes, with Keep editing and Discard & continue](../../images/ui/storybible-kept-leave-confirm.webp)
 **Accept**, **Reject** and **Mark reviewed** each say which suggestion, and on which entry, with **Undo** (“Rejected “Bill” on White Rabbit”). History and “Undone: …” use the same words, and “Undone: …” shows on screen, so **Ctrl+Z** from another entry says what came back. A long one is cut short in the messages; History shows it whole (up to about 200 characters). **Undo** after **Save and accept** brings the suggestion back as it was suggested, without what you typed over it. A double click on a suggestion’s button presses it once, although another
 button may then take its place.
 

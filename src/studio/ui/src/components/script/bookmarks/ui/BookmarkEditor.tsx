@@ -2,7 +2,7 @@ import { useContext, useEffect, useId, useRef, useState, type ReactElement } fro
 import { askFocus, type AskedFocus } from '../../../../hooks/focusIsLost';
 import { BOOKMARK_LABEL_MAX, BOOKMARK_NOTE_MAX, type Bookmark } from '../../../../api/contracts/bookmarks';
 import { IconButton } from '../../../primitives/IconButton';
-import { Popover } from '../../../primitives/Popover';
+import { Popover, POPOVER_POPUP_SELECTOR } from '../../../primitives/Popover';
 import { TextField } from '../../../primitives/TextField';
 import { KeyHint } from '../../../primitives/KeyHint';
 import { EditorKeysContext } from '../../../../input/editorKeys';
@@ -33,12 +33,16 @@ function Count({ length, max }: { length: number; max: number }) {
  */
 export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove }: BookmarkEditorProps) {
   const [open, setOpen] = useState(false);
+  // Opened over a text being read, where the room above the reading line can be small.
+  const [lower, setLower] = useState(false);
   const [label, setLabel] = useState(bookmark.label);
   const [note, setNote] = useState(bookmark.note);
   // In the Booth the take keys win over the fields and the delete button, so the editor says so.
   const booth = useContext(EditorKeysContext);
   const keysId = useId();
-  const [take, ...alsoTake] = booth?.take ?? [];
+  // During the DAW's own take the app cannot stop it, so Enter in a box only saves, with no word about the take (#4796).
+  const enterSaves = booth?.startedInDaw ?? false;
+  const [take, ...alsoTake] = enterSaves ? [['Enter']] : (booth?.take ?? []);
   const deleteLabel = bookmark.kind === 'stop' ? 'Clear stopping place' : 'Delete bookmark';
   // What the host holds now, so a blur followed by a close saves once.
   const saved = useRef({ label: bookmark.label, note: bookmark.note });
@@ -66,6 +70,7 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
     return onUpdate(bookmark.id, next.label, next.note);
   };
 
+  const reading = booth?.reading ?? false;
   const change = (next: boolean): void => {
     if (next) {
       saved.current = { label: bookmark.label, note: bookmark.note };
@@ -73,11 +78,31 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
       setNote(bookmark.note);
       deleting.current = false;
       pressed.current = false;
+      setLower(reading);
     } else {
       save();
     }
     setOpen(next);
   };
+
+  // A take or cold read that starts under the open editor closes it and saves (#4742): the text is read now, not noted. The one exception (#4796) is
+  // a take started in the DAW while the keyboard is in here: the editor stays, so typing is not cut off and the next letters do not reach the page.
+  // With the window not in front (Record was pressed in the DAW) nobody is typing, so it is placed again, above the line being read.
+  const [placedAgain, setPlacedAgain] = useState(0);
+  const fields = useRef<HTMLDivElement>(null);
+  const wasReading = useRef(reading);
+  useEffect(() => {
+    if (reading && !wasReading.current && open) {
+      const inside = fields.current?.closest(POPOVER_POPUP_SELECTOR)?.contains(document.activeElement);
+      if (!(booth?.startedInDaw && inside)) change(false);
+      else if (!document.hasFocus()) {
+        setLower(true);
+        setPlacedAgain((count) => count + 1);
+      }
+    }
+    wasReading.current = reading;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs as a take or cold read starts, with what the editor holds then
+  }, [reading]);
 
   // What is typed is kept first, so the delete's Undo brings it back: a press on the icon takes the field's blur before it saves (#4677).
   const remove = async (): Promise<void> => {
@@ -100,8 +125,11 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
       align="start"
       open={open}
       onOpenChange={change}
+      stayPut={booth?.place}
+      placeKey={placedAgain}
     >
       <div
+        ref={fields}
         className="flex w-[min(20rem,calc(100vw-3rem))] flex-col gap-2"
         onKeyDownCapture={(event) => {
           if (!event.repeat) pressed.current = true;
@@ -127,7 +155,7 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
             onClick={() => void remove()}
           />
         </div>
-        <div>
+        <div data-enter-saves={enterSaves ? '' : undefined}>
           <TextField
             label="Label"
             placeholder="Label"
@@ -136,7 +164,8 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
             onChange={setLabel}
             onBlur={save}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') {
+              // An Enter that confirms an input method's word is that word's.
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
                 event.preventDefault();
                 change(false);
               }
@@ -144,24 +173,32 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
           />
           <Count length={label.length} max={BOOKMARK_LABEL_MAX} />
         </div>
-        <div>
+        <div data-enter-saves={enterSaves ? '' : undefined}>
           {/* native-control-ok: Field's textarea has no length limit or blur-to-save, and no primitive offers a bare textarea */}
           <textarea
             aria-label="Note"
             placeholder="Note"
             maxLength={BOOKMARK_NOTE_MAX}
             autoFocus
-            rows={4}
+            rows={lower ? 2 : 4}
             value={note}
             onChange={(event) => setNote(event.target.value)}
             onBlur={save}
-            className="box-border min-h-20 w-full rounded-[var(--control-radius)] border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-[0.6rem] text-[0.88rem] leading-[1.35] text-[var(--text)]"
+            onKeyDown={(event) => {
+              if (enterSaves && event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                change(false);
+              }
+            }}
+            className={`box-border ${lower ? 'min-h-10' : 'min-h-20'} w-full rounded-[var(--control-radius)] border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-[0.6rem] text-[0.88rem] leading-[1.35] text-[var(--text)]`}
           />
           <Count length={note.length} max={BOOKMARK_NOTE_MAX} />
         </div>
         {booth && (
           <div id={keysId} className="grid grid-cols-[fit-content(60%)_minmax(0,1fr)] items-center gap-x-[0.625rem] gap-y-1">
-            {take && <KeyHint column keys={take} also={alsoTake.length > 0 ? alsoTake : undefined} action="Save, and start or stop the take" />}
+            {take && (
+              <KeyHint column keys={take} also={alsoTake.length > 0 ? alsoTake : undefined} action={enterSaves ? 'Save' : 'Save, and start or stop the take'} />
+            )}
             <KeyHint column keys={booth.press.label.split('+')} action="New line in Note" />
           </div>
         )}

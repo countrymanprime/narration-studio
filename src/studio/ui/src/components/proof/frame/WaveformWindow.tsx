@@ -1,12 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { HIT_AREA_PLACED } from '../../primitives/hitArea';
+import { Button } from '../../primitives/Button';
+import { Icon } from '../../primitives/Icon';
 import { IconButton } from '../../primitives/IconButton';
 import { TooltipTarget } from '../../primitives/Tooltip';
 import { PeaksCanvas } from './PeaksCanvas';
 import type { PeaksSegment } from './peaksJoin';
-import { clusterPins, earliestInView, type Band, type Pin } from './pins';
+import { clusterPins, earliestInView, type Band, type Pin, clusterName, nextInCluster } from './pins';
 import { centreWindow, edgeStep, followSecond, MIN_WINDOW, nudgeWindow, resizeWindow, stepLength, zoomWindow, type TimeWindow } from './windowMath';
 import { clock } from '../../../clock';
+import { noteTime } from '../findingFormat';
 import { plural } from '../../../plural';
 
 /** The ruler's clock: minutes always two digits, as the mock draws it. */
@@ -18,7 +21,9 @@ const OVERVIEW_HEIGHT = 34;
 const FALLBACK_WIDTH = 860;
 
 /** A pin's press target: 24 px (the hit-area floor), centred on its time and on one line along the top, whatever the dot's size (R3PF-6). */
-const PIN_TARGET = 'absolute top-0 flex size-6 -translate-x-1/2 items-center justify-center rounded-full';
+const PIN_TARGET = 'flex size-6 items-center justify-center rounded-full';
+/** Where a pin stands, by the middle of its target. */
+const PIN_PLACE = 'absolute top-0 -translate-x-1/2';
 const PIN_HALF = '0.75rem';
 /** The dot drawn in the target: a pin's 12 px (16 px selected), or a cluster's numbered 20 px. */
 const PIN_DOT = 'flex items-center justify-center rounded-full border-2';
@@ -59,6 +64,11 @@ export type WaveformWindowProps = {
   onFollow?: (id: string) => void;
   /** The notes in this chapter, for the waveform's name. */
   noteCount: number;
+  /** What is drawn along the bottom of the zoomed waveform, under the pins, and how high it stands; a band's name stands above it. */
+  lanes?: ReactNode;
+  lanesHeight?: number;
+  /** The chosen note as the list writes it (`time` null for a note with none), named where the Note panel lies under the list (#4799). */
+  chosen?: { time: string | null; words: string };
 };
 
 /**
@@ -79,6 +89,9 @@ export function WaveformWindow({
   onPin,
   onFollow = onPin,
   noteCount,
+  lanes,
+  lanesHeight = 0,
+  chosen,
 }: WaveformWindowProps) {
   const [waveRef, width] = useWidth();
   const overviewRef = useRef<HTMLDivElement>(null);
@@ -212,7 +225,26 @@ export function WaveformWindow({
     const inView = selected && selected.sec >= win.start && selected.sec <= win.start + win.len;
     change(inView ? followSecond(next, selected.sec, total) : next, false);
   };
-  const clusters = clusterPins(pins, win.start, win.len, width, selectedId);
+  // Where the selected note lies when the window has been moved off it: the way back to it (#4763).
+  const away = selected ? (selected.sec < win.start ? 'earlier' : selected.sec > end ? 'later' : null) : null;
+  const backName = selected && away ? `Show the selected note, ${away}, ${noteTime(selected.sec)}` : '';
+  // The button goes once the note is in view, and the focus goes to the note's pin.
+  const toPin = useRef(false);
+  const wave = waveRef;
+  useLayoutEffect(() => {
+    if (!toPin.current || away) return;
+    toPin.current = false;
+    const pins = wave.current?.querySelectorAll<HTMLElement>('[data-pin], [data-cluster]') ?? [];
+    Array.from(pins)
+      .find((pin) => pin.dataset.pin === selectedId || pin.dataset.cluster?.split(',').includes(selectedId ?? ''))
+      ?.focus({ preventScroll: true });
+  });
+  const showSelected = (): void => {
+    if (!selected) return;
+    toPin.current = true;
+    change(followSecond(win, selected.sec, total), false);
+  };
+  const clusters = clusterPins(pins, win.start, win.len, width);
   const x = (sec: number): number => ((sec - win.start) / win.len) * 100;
   const label = `Chapter waveform, ${at(win.start)} to ${at(end)}, ${plural(noteCount, 'note')} in this chapter`;
 
@@ -220,10 +252,31 @@ export function WaveformWindow({
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2 text-sm">
         <span className="text-[var(--text-muted)]">Showing</span>
-        <span className="font-mono text-[var(--text)]" data-window-label>
-          {at(win.start)}–{at(end)}
+        {/* Where the chosen note is named after the times, the line stays one line and the words give way; with the panel beside, the button wraps
+            under the times where the line is too narrow. The zoom buttons stay where they are. */}
+        <span className={`flex min-w-0 flex-1 items-center gap-2 ${chosen ? 'min-[1180px]:flex-wrap' : 'flex-wrap'}`}>
+          <span className={`font-mono text-[var(--text)] ${chosen ? 'whitespace-nowrap' : ''}`} data-window-label>
+            {at(win.start)}–{at(end)}
+          </span>
+          {selected && away ? (
+            <TooltipTarget text={backName} className="flex-none">
+              <Button variant="secondary" size="sm" aria-label={backName} onClick={showSelected}>
+                <Icon name={away === 'earlier' ? 'noteEarlier' : 'noteLater'} /> <span className="font-mono">{noteTime(selected.sec)}</span>
+              </Button>
+            </TooltipTarget>
+          ) : null}
+          {chosen ? (
+            // The button says the time of a note outside the window, in the time's place.
+            <span className="w-0 min-w-0 flex-1 truncate text-[var(--text-muted)] min-[1180px]:hidden" title={chosen.words} data-chosen-note>
+              {chosen.time !== null && !away ? (
+                <>
+                  Note <span className="font-mono">{chosen.time}</span> ·{' '}
+                </>
+              ) : null}
+              {chosen.words}
+            </span>
+          ) : null}
         </span>
-        <span className="flex-1" />
         <TooltipTarget text="Zoom out">
           <IconButton action="zoomOut" repeats disabledReason={zoomOutTo == null ? 'Zoom out' : undefined} onClick={() => zoom(1)} />
         </TooltipTarget>
@@ -273,29 +326,33 @@ export function WaveformWindow({
               key={band.id}
               data-band={band.id}
               // See-through, so the trace under the playing take still shows, its label at the bottom, clear of the pins along the top (R3PF-1).
-              className={`pointer-events-none absolute inset-y-1 flex items-end overflow-hidden rounded border text-xs ${band.tone === 'ok' ? 'border-[var(--ok)] bg-[color-mix(in_srgb,var(--ok-soft)_45%,transparent)] text-[var(--ok-text)]' : 'border-[var(--line-strong)] text-[var(--text-muted)]'}`}
-              style={{ left: `${x0}%`, width: `${x1 - x0}%` }}
+              className={`pointer-events-none absolute top-1 flex items-end overflow-hidden rounded border text-xs ${band.tone === 'ok' ? 'border-[var(--ok)] bg-[color-mix(in_srgb,var(--ok-soft)_45%,transparent)] text-[var(--ok-text)]' : 'border-[var(--line-strong)] text-[var(--text-muted)]'}`}
+              // The band ends where the lanes begin, so its edge crosses none of them and its name stands above them; with none it stops 4 px short.
+              style={{ left: `${x0}%`, width: `${x1 - x0}%`, bottom: Math.max(4, lanesHeight) }}
             >
               <span className="px-1">{band.label}</span>
             </div>
           );
         })}
+        {lanes}
         {clusters.map((cluster) => {
           if (cluster.pins.length > 1) {
-            const mid = ((cluster.x0 + cluster.x1) / 2 / width) * 100;
+            const name = clusterName(cluster, selectedId);
+            const held = cluster.pins.some((pin) => pin.id === selectedId);
             return (
-              // native-control-ok: a pin is placed on the waveform by time and must be a plain focusable mark; no primitive positions itself.
-              <button
-                key={cluster.pins[0].id}
-                type="button"
-                aria-label={`${plural(cluster.pins.length, 'note')}`}
-                data-cluster={cluster.pins.map((p) => p.id).join(',')}
-                onClick={() => onPin(cluster.pins[0].id)}
-                className={`${PIN_TARGET} [&>span]:size-5 [&>span]:border-[var(--text)] [&>span]:bg-[var(--surface)] [&>span]:text-xs [&>span]:font-bold [&>span]:text-[var(--text)]`}
-                style={{ left: inTrack(mid, PIN_HALF) }}
-              >
-                <span className={PIN_DOT}>{cluster.pins.length}</span>
-              </button>
+              <TooltipTarget key={cluster.pins[0].id} text={name} className={PIN_PLACE} style={{ left: inTrack((cluster.x0 / width) * 100, PIN_HALF) }}>
+                {/* native-control-ok: a pin is placed on the waveform by time and must be a plain focusable mark; no primitive positions itself. */}
+                <button
+                  type="button"
+                  aria-label={name}
+                  aria-pressed={held}
+                  data-cluster={cluster.pins.map((p) => p.id).join(',')}
+                  onClick={() => onPin(nextInCluster(cluster, selectedId))}
+                  className={`${PIN_TARGET} [&>span]:border-[var(--text)] [&>span]:bg-[var(--surface)] [&>span]:text-xs [&>span]:font-bold [&>span]:text-[var(--text)] ${held ? '[&>span]:size-6 [&>span]:border-[3px]' : '[&>span]:size-5'}`}
+                >
+                  <span className={PIN_DOT}>{cluster.pins.length}</span>
+                </button>
+              </TooltipTarget>
             );
           }
           const pin = cluster.pins[0];
@@ -310,7 +367,7 @@ export function WaveformWindow({
               data-pin={pin.id}
               data-hollow={pin.done || undefined}
               onClick={() => onPin(pin.id)}
-              className={PIN_TARGET}
+              className={`${PIN_TARGET} ${PIN_PLACE}`}
               style={{ left: inTrack((cluster.x0 / width) * 100, PIN_HALF) }}
             >
               <span

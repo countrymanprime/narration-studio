@@ -1,5 +1,5 @@
 import { focusIsLost } from '../../../hooks/focusIsLost';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import type { Finding } from '../../../api/contracts/findings';
 import { useSearchSource } from '../../../registries/search';
 import { IconButton } from '../../primitives/IconButton';
@@ -61,6 +61,7 @@ export function NotesPanel({
   view = '',
   lead,
   actions,
+  pinned,
 }: {
   findings: readonly Finding[];
   allChapters: boolean;
@@ -83,6 +84,8 @@ export function NotesPanel({
   lead?: ReactNode;
   /** The page's icons after find in notes (mock: Import proofer sheet, Export for proofer). */
   actions?: ReactNode;
+  /** The note whose waveform pin was just pressed (`NotesTable`). */
+  pinned?: RefObject<string | null>;
 }) {
   const [chip, setChip] = useState<NoteChip>('all');
   // On from the start, as in the mock (`winFilter: true`): the list follows the stretch the waveform shows once it is narrower than the chapter.
@@ -106,9 +109,14 @@ export function NotesPanel({
     [base, chip, inView, narrow, win, query, selectedId],
   );
 
-  // The page's own keys (J/K, the arrows, the step after a decision) walk the rows shown here, not every note the chapter holds.
+  // A note with no time has no place in the waveform window, so from it "In view" cannot say which notes are its neighbours: the steps go along the
+  // list without it. The rows drawn stay as they are, so nothing moves under the pointer (#4799).
+  const adrift = base.find((r) => r.id === selectedId)?.seconds === null;
+  const walk = useMemo(() => (adrift ? base.filter((r) => matchesChip(r, chip) && matchesFind(r, query)) : rows), [adrift, base, chip, query, rows]);
+
+  // The page's own keys (J/K, the arrows, the step after a decision) walk these rows, not every note the chapter holds.
   // `rows` is rebuilt whenever the waveform window object is, so the ids are compared by value before the page is told.
-  const shownIds = useMemo(() => rows.map((r) => r.id), [rows]);
+  const shownIds = useMemo(() => walk.map((r) => r.id), [walk]);
   const shownKey = shownIds.join('\u0000');
   const reported = useRef<string | null>(null);
   useEffect(() => {
@@ -172,9 +180,9 @@ export function NotesPanel({
   useSearchSource(useMemo(() => notesSource(() => latest.current.base, findFromMenu), [findFromMenu]));
 
   const move = (step: 1 | -1) => {
-    if (rows.length === 0) return;
-    const at = rows.findIndex((r) => r.id === selectedId);
-    const next = rows[clamp(at < 0 ? (step > 0 ? 0 : rows.length - 1) : at + step, 0, rows.length - 1)];
+    if (walk.length === 0) return;
+    const at = walk.findIndex((r) => r.id === selectedId);
+    const next = walk[clamp(at < 0 ? (step > 0 ? 0 : walk.length - 1) : at + step, 0, walk.length - 1)];
     focusOnSelect.current = true;
     onSelect(next.id);
   };
@@ -271,6 +279,7 @@ export function NotesPanel({
         tabIndex={0}
         role="group"
         aria-label="Notes scroll area"
+        data-notes-scroll=""
       >
         <NotesTable
           rows={rows}
@@ -282,6 +291,7 @@ export function NotesPanel({
           badge={badge}
           linked={linked}
           view={view}
+          pinned={pinned}
         />
       </div>
     </section>

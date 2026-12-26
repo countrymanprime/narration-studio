@@ -799,3 +799,20 @@ describe('a keyboard-only hint (TooltipTarget keyboardOnly)', () => {
     expect((await screen.findByRole('tooltip')).textContent).toBe('Flag');
   });
 });
+
+describe('a context menu opening on a hinted control', () => {
+  it('closes the hint, so Escape has only the menu to close (#4797)', async () => {
+    const user = userEvent.setup();
+    render(
+      <TooltipProvider>
+        <TooltipTarget text="Read to here">
+          <button type="button">flag</button>
+        </TooltipTarget>
+      </TooltipProvider>,
+    );
+    await user.tab();
+    await screen.findByRole('tooltip');
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'flag' }));
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+  });
+});

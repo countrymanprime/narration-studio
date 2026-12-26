@@ -967,6 +967,20 @@
   },
   {
     "page": "storybible",
+    "state": "save-failed-late",
+    "viewport": "desktop",
+    "docName": "storybible-save-failed-late",
+    "caption": "Story Bible - a Save that failed after another entry was opened: the row says Not saved and the message offers Open"
+  },
+  {
+    "page": "storybible",
+    "state": "kept-leave-confirm",
+    "viewport": "desktop",
+    "docName": "storybible-kept-leave-confirm",
+    "caption": "Story Bible - switching project with text a failed Save left unsaved asks Unsaved changes, with Keep editing and Discard & continue"
+  },
+  {
+    "page": "storybible",
     "state": "entry-editing",
     "viewport": "desktop",
     "docName": "storybible-entry-editing",

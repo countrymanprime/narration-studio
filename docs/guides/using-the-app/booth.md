@@ -68,7 +68,7 @@ built-in recorder). In a window shorter than about 26 rem (416 px), or shorter t
 the same choice as **Column width** in [Settings › Reader text](settings.md), drawn by the Script's own reading column: centred in the text area, the width's characters a line or the whole text area, whichever is less, so each choice narrows the text equally on both sides and the column follows the window up to that width; **+** and **-** change the size too, and the Booth opens at the size
 and width you last chose. The width is the line length on both pages: **Medium** is 64 characters a line, **Narrow** 48, **Wide** 80 and
 **Full** 100, and a line never runs past the text area, so at a large size or in a narrow window two widths can look the same. A change of font, size or width keeps your place: the word you are reading stays at its height, and if you have scrolled away to look ahead, the lines at the top of the view stay. The button at the right shows or hides the side panel, and is drawn pressed while the panel is open; in a window 1280 pixels wide or narrower the panel is a
-drawer that starts closed, and the top bar wraps onto a second row when it runs out of room: the status chips, **Text settings** and the
+drawer that starts closed (Escape closes it; with a menu, the jump menu or a question open over it, Escape closes that first), and the top bar wraps onto a second row when it runs out of room: the status chips, **Text settings** and the
 side-panel button move together and stay at the right edge. The chapter picker is as wide as the chapter's name, up to 340 pixels.
 
 ![Booth - the Text settings: the font and size of the text you read](../../images/ui/booth-text-settings.webp)
@@ -397,6 +397,8 @@ Right-click the text for **Bookmark here** (on a word), **Next phrase**, **Back 
 
 One rule decides where a take starts: where you chose, else where the recording ends, else the beginning. Any move of your place chooses the start: a click on a word, the arrow keys, **Next phrase** and **Back one phrase**, a find jump, a bookmark jump (in this chapter or another), a jump to a pickup, **Record from here** on the Script and a pickup session's first line. **Record** (Space) starts from where the text now shows you: it looks the place up and records over it as the Record section describes. The take starts exactly where you chose, on the word the cursor is on, never at the start of its sentence; a click in the space between two words or two sentences, or past the end of a line, chooses the nearest word. If the word you chose was not recorded before, the take starts right after the last word before it in that paragraph that was; when none was, it goes on from the end of the chapter's audio. Proofing later checks the words you said against the script, for accuracy and timing. A move away from a start you chose moves the start with it, and a move that does not move the cursor (an arrow at the end of the chapter) changes nothing; a step to another word of the same sentence chooses that word. Moving onto the place where your recording ends chooses it like any other place, so **Record** then records over it; a partly recorded chapter opens on that place, and pressing Record without moving continues from there. A chapter with no recording opens where you last left it, else at the beginning; a place you left a chapter at counts as one you chose. During a take the voice keeps the cursor, so a move then only drops a start you chose before it.
 
+A bookmark's editor stays where it opened while the text moves under it, so you can finish a note. During a take or a cold read it opens above the line being read, over text you have already read, and scrolls if there is little room. A take or cold read that starts while it is open closes it and keeps what you typed. The one exception: a take you start in REAPER while the keyboard is in the editor leaves it open, so your typing is not cut off; if this app's window is not in front, the editor moves above the line being read. During that take **Enter** only saves the note, and you stop the take in REAPER. When it closes, the keyboard goes back to its flag if you can see it, else to the page. Opening the side panel closes the editor, keeps what you typed, and leaves the keyboard on the button you pressed; the panel never leaves it on something it covers.
+
 In a bookmark's editor the take key still works: **Enter** saves what you typed and starts or stops the take. **Shift+Enter** makes a new line in **Note**, and presses **Delete bookmark** when you are on it. The editor says so at its foot. **Space** types a space.
 
 After you delete a bookmark, the keyboard goes to the next flag on screen, or to the page; after **Undo** it goes back to the flag if you can see it. The messages show your Undo key.
@@ -562,6 +564,9 @@ A resume prompt that finds the chapter's track missing or linked twice has a **L
 A chapter that is partly recorded opens at the word after the recording ends, so **Recorded through** and the reading position
 agree. The Booth reads where the recording ends from the DAW now, the saved project, or its own record of your last reading. Record
 continues from there with nothing to choose; to start somewhere else, click the word.
+
+The Booth and the Companion read this again when a take stops. If that read fails, a message says "The recorded amount is from before this
+take." with **Retry**. It comes after **Take saved**, and goes when a read answers, when the next take starts, or when you leave the chapter.
 
 ## Voice samples
 
