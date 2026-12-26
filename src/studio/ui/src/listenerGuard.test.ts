@@ -24,6 +24,9 @@ const PERMANENT: Record<string, Reason> = {
   'src/components/booth/voices/afterPrompt.ts': {
     note: 'Escape within the moment after Link or create a folder cancels the dialog that is about to open, a key owned by that pending open and heard for 250 ms only, not a command',
   },
+  'src/components/script/page/layout/RailPanel.tsx': {
+    note: "only watches: a key with the focus on something ends the panel's wait to focus a looked-up word's heading (#4663), so a narrator who has gone on keeps the keyboard. It runs no action and prevents nothing, not a command",
+  },
   'src/components/booth/side/BoothSidePanel.tsx': { note: 'Escape closes the side panel when it is a drawer, a widget key owned by the panel, not a command' },
   'src/components/recordingcheck/CheckRecordingsDialog.tsx': {
     note: 'Escape while a check runs asks to stop it, a widget key owned by the dialog, not a command',
