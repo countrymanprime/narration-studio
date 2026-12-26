@@ -65,7 +65,7 @@ export type BackupsViewProps = {
  * already read stay, and with none Retry stands in their place. Props only, so the stories can show every state.
  */
 export function BackupsView({ daw, reason, loadError, onRetry, rows, drafts, onChange, onCommit, onClearOverride }: BackupsViewProps) {
-  useErrorToast(loadError ? `The backups settings could not be read: ${loadError}.` : '', onRetry);
+  const sayAgain = useErrorToast(loadError ? `The backups settings could not be read: ${loadError}.` : '', onRetry);
   const row = (key: string) => rows.find((candidate) => candidate.field.key === key);
   const windowRow = row(WINDOW_KEY);
   const retention = row(RETENTION_KEY);
@@ -73,7 +73,17 @@ export function BackupsView({ daw, reason, loadError, onRetry, rows, drafts, onC
     // The Settings row above already carries the heading ("Audacity backups"), so the section is named, not headed again.
     <section aria-label="Backups" className="space-y-2 pt-3">
       {loadError && rows.length === 0 ? (
-        onRetry && <IconButton action="retry" ref={keepFocusOnRemoval} type="button" onClick={onRetry} />
+        onRetry && (
+          <IconButton
+            action="retry"
+            ref={keepFocusOnRemoval}
+            type="button"
+            onClick={() => {
+              onRetry();
+              sayAgain();
+            }}
+          />
+        )
       ) : reason ? (
         <p style={{ color: 'var(--text-muted)' }}>{reason}</p>
       ) : (
@@ -163,8 +173,32 @@ export function BackupsSection() {
   }, [reads, caps, readSettings, settingsRead]);
 
   const saveAgain = useRef<(scope: Scope, values: Record<string, string | null>) => Promise<void>>(async () => {});
+  // Which save of each key went out last: the Retry of an earlier one does nothing, so it cannot write an older value over a newer one.
+  const sent = useRef<Record<string, number>>({});
+  const sends = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      overlay.dismissTopic(SAVE_TOPIC);
+    };
+  }, []);
   const save = useCallback(
     async (scope: Scope, values: Record<string, string | null>) => {
+      const mine = ++sends.current;
+      for (const key in values) sent.current[key] = mine;
+      // The same save again, with what the box holds now; a cleared override stays cleared.
+      const again = () => {
+        if (!mounted.current || Object.keys(values).some((key) => sent.current[key] !== mine)) return;
+        const held = latestDrafts.current;
+        const now = Object.entries(values).map(([key, value]) => [key, value !== null && held[key] !== undefined ? held[key] || null : value] as const);
+        const unsaveable = now.some(([key, value]) => {
+          const row = latestRows.current.find((candidate) => candidate.field.key === key);
+          return row !== undefined && value !== null && isNotANumber(row, value);
+        });
+        if (!unsaveable) void saveAgain.current(scope, Object.fromEntries(now));
+      };
       try {
         await system.saveSettings(TOOL, scope, values);
         overlay.dismissTopic(SAVE_TOPIC);
@@ -172,11 +206,11 @@ export function BackupsSection() {
         // Only what was saved leaves the form: what is being typed in the other box stays.
         holdDrafts(Object.fromEntries(Object.entries(latestDrafts.current).filter(([key]) => !(key in values))));
       } catch (error) {
-        // Saving the same values again is safe, and the box keeps them.
+        // Saving again is safe, and the box keeps what was typed. A section that is gone says it with no Retry.
         overlay.toast(`The change was not saved: ${apiErrorMessage(error)}.`, {
           tone: 'error',
           topic: SAVE_TOPIC,
-          action: retryAction(() => void saveAgain.current(scope, values)),
+          action: mounted.current ? retryAction(again) : undefined,
         });
       }
     },
@@ -184,6 +218,8 @@ export function BackupsSection() {
   );
 
   saveAgain.current = save;
+  const latestRows = useRef(rows);
+  latestRows.current = rows;
 
   const commit = (key: string) => {
     const row = rows.find((candidate) => candidate.field.key === key);

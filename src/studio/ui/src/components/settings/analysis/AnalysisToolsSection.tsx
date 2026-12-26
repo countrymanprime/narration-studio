@@ -23,7 +23,7 @@ export function AnalysisToolsSection({ bare = false }: { bare?: boolean }) {
   const prompt = useAnalysisPrompt();
   useErrorToast(prompt.error);
   const listFailed = Boolean(tools.loadError && !tools.tools);
-  useErrorToast(listFailed ? `The analysis tools could not be listed: ${tools.loadError}` : '', () => void tools.reload());
+  const sayNotListed = useErrorToast(listFailed ? `The analysis tools could not be listed: ${tools.loadError}` : '', () => void tools.reload());
   const [consent, setConsent] = useState<AssetItem[]>();
   const [removing, setRemoving] = useState<AssetItem>();
   const [removePending, setRemovePending] = useState(false);
@@ -59,7 +59,7 @@ export function AnalysisToolsSection({ bare = false }: { bare?: boolean }) {
         <div className="space-y-3">
           {listFailed ? (
             // The toast says why; the way to ask again stays where the list goes.
-            <IconButton action="retry" onClick={() => void tools.reload()} />
+            <IconButton action="retry" onClick={() => void tools.reload().then(sayNotListed)} />
           ) : (
             <ul className="m-0 flex list-none flex-col p-0">
               {(tools.tools ?? []).map((tool) => {

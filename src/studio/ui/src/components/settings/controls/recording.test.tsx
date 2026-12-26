@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { findToast } from '../../../fixtures/toasts';
+import { clearToasts, findToast } from '../../../fixtures/toasts';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -452,6 +452,20 @@ describe('Recording & DAW: Microphone', () => {
     expect((await findToast(/audio service is not running/)).action?.label).toBe('Retry');
     expect(within(row('daw.mic')).queryByText(/audio service/)).toBeNull();
     expect(within(row('daw.mic')).getByRole('textbox')).toBeTruthy();
+  });
+
+  it('says REAPER’s microphone is not known when it cannot be asked, and says so again when asked again', async () => {
+    const api = createMockApi({
+      teleprompterReaperInput: async () => {
+        throw new Error('no answer');
+      },
+    });
+    await renderPage({ api, category: 'Recording & DAW' });
+    await findToast('REAPER could not be asked');
+    expect(within(row('daw.mic')).getByText('REAPER’s microphone is not known.')).toBeTruthy();
+    clearToasts();
+    fireEvent.click(within(row('daw.mic')).getByRole('button', { name: 'Ask REAPER again' }));
+    await findToast('REAPER could not be asked');
   });
 });
 

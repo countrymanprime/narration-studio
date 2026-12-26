@@ -6,9 +6,9 @@ import { useApi } from '../../api/ApiContext';
 import type { UpdateStatus, WorkJob } from '../../types';
 import { Button } from '../primitives/Button';
 import { ConfirmDialog } from '../primitives/ConfirmDialog';
+import { HelpButton } from '../primitives/HelpButton';
 import { StatusBadge } from '../primitives/StatusBadge';
 import { retryAction } from '../primitives/Toast';
-import { TooltipTarget } from '../primitives/Tooltip';
 import { WorkDialog } from '../primitives/WorkDialog';
 import { UpdateDownloadDialog } from './UpdateDownloadDialog';
 import { brand } from '../../brand.gen';
@@ -44,6 +44,17 @@ export function UpdatesPanel() {
   const [downloading, setDownloading] = useState(false);
   const [confirmingInstall, setConfirmingInstall] = useState(false);
   const [installing, setInstalling] = useState<WorkJob>();
+  // What the host remembers of a check that failed, told once, again for each check that answers it, and kept as a badge beside the result.
+  const sayFailedAgain = useErrorToast(status?.failure, () => void check());
+  // The toast goes with the panel, and nothing with a Retry is raised after it: it would check for a panel that is gone.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      overlay.dismissTopic(TOPIC);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -72,14 +83,15 @@ export function UpdatesPanel() {
     overlay.dismissTopic(TOPIC);
     try {
       setStatus(await api.updateCheck());
+      sayFailedAgain();
     } catch (failure) {
-      say(failure, () => void checkNow.current());
+      if (mounted.current) say(failure, () => void checkNow.current());
     } finally {
       setChecking(false);
       // The button was disabled while it ran, which drops keyboard focus; the result is announced, and focus comes back to it.
       checkButton.current?.focus();
     }
-  }, [api]);
+  }, [api, sayFailedAgain]);
 
   const checkNow = useRef(check);
   checkNow.current = check;
@@ -109,8 +121,6 @@ export function UpdatesPanel() {
     [api],
   );
 
-  // What the host remembers of a check that failed, told once and kept as a badge beside the result.
-  useErrorToast(status?.failure, () => void check());
   if (!status)
     return unread ? (
       <div className="flex flex-col items-start gap-2 text-[0.875rem]">
@@ -147,12 +157,11 @@ export function UpdatesPanel() {
                 <b className="font-semibold">Not checked yet.</b>
               )}
               {status.failure && (
-                <TooltipTarget text={status.failure}>
+                <>
                   <StatusBadge tone="danger" label="Check failed" />
-                </TooltipTarget>
+                  <HelpButton label="Why the update check failed">{status.failure}</HelpButton>
+                </>
               )}
-              {/* The reason for a screen reader, which the badge's hint does not reach. */}
-              <span className="sr-only">{status.failure}</span>
             </span>
             {detail.length > 0 && <p className="m-0 text-[0.8125rem] text-[var(--text-muted)]">{capitalise(detail.join(' · '))}</p>}
             {available?.replaces && status.downloaded && !status.canInstall && (

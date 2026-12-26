@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { findToast } from '../../../fixtures/toasts';
+import { clearToasts, findToast } from '../../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { overlay } from '../../../overlay/overlayService';
@@ -283,6 +283,11 @@ describe('Settings: Models & downloads', () => {
     await renderModels({ seed: { assets: 'damaged' } });
     const small = await ready('whisper/small');
     expect(within(small).getByText('Needs repair')).toBeTruthy();
+    const why = within(small).getByRole('button', { name: /^Why .* needs repair$/ });
+    why.focus();
+    fireEvent.click(why);
+    expect(await screen.findByText('A file failed its check.')).toBeTruthy();
+    fireEvent.click(why);
     fireEvent.click(within(small).getByRole('button', { name: /^Repair/ }));
     await waitFor(() => expect(within(asset('whisper/small')).getByText('Installed · checked')).toBeTruthy(), SLOW);
   });
@@ -410,6 +415,16 @@ describe('Settings: Models & downloads', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await ready('whisper/small');
+  });
+
+  it('keeps a line once the toast has gone, and says a Retry that fails the same way again', async () => {
+    const assetsList = vi.fn().mockRejectedValue(new Error('The folder did not answer.'));
+    await renderModels({ overrides: { assetsList } });
+    await findToast('The list of models could not be read.');
+    clearToasts();
+    expect(screen.getByText('No models to show.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await findToast('The list of models could not be read.');
   });
   it('opens the asset folder from the Models folder row and says when the host refuses', async () => {
     const assetsOpenFolder = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('No file manager.'));

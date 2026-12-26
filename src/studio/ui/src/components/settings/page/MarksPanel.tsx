@@ -31,7 +31,7 @@ export function MarksView({ types, error, onRetry, onEdit }: MarksViewProps) {
 
 /** The pills, or the reading and failed states, without a panel: the Settings page's Marks row draws these beside its own Edit button. */
 export function MarksList({ types, error, onRetry }: Pick<MarksViewProps, 'types' | 'error' | 'onRetry'>) {
-  useErrorToast(error, onRetry);
+  const sayAgain = useErrorToast(error, onRetry);
   return (
     <>
       {types && (
@@ -47,7 +47,16 @@ export function MarksList({ types, error, onRetry }: Pick<MarksViewProps, 'types
         // As tall as the Retry button whether it is there or not, so a failed read moves nothing.
         <div className="flex min-h-8 items-center gap-2">
           <span className="text-sm text-[var(--text-muted)]">{error ? 'No mark types to show.' : 'Reading the mark types…'}</span>
-          {error && onRetry && <IconButton action="retry" size="sm" onClick={onRetry} />}
+          {error && onRetry && (
+            <IconButton
+              action="retry"
+              size="sm"
+              onClick={() => {
+                onRetry();
+                sayAgain();
+              }}
+            />
+          )}
         </div>
       )}
     </>

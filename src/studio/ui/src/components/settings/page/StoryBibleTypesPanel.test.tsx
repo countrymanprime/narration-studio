@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { findToast, toastTexts } from '../../../fixtures/toasts';
+import { clearToasts, findToast, toastTexts } from '../../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -318,6 +318,28 @@ describe('Story Bible types panel (SN-M53)', () => {
     );
     expect((await findToast('no project is open')).action?.label).toBe('Retry');
     expect(within(panel()).queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps a Retry in the panel after the toast has gone, and takes the toast away with the panel', async () => {
+    const api = createMockApi();
+    const real = api.guideTypes.bind(api);
+    let failing = true;
+    api.guideTypes = async () => {
+      if (failing) throw new Error('no project is open');
+      return real();
+    };
+    const view = render(
+      <ApiProvider api={api}>
+        <StoryBibleTypesPanel />
+      </ApiProvider>,
+    );
+    await findToast('no project is open');
+    clearToasts();
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Retry' }));
+    await findToast('no project is open');
+    view.unmount();
+    expect(toastTexts()).toEqual([]);
+    failing = false;
   });
 });
 

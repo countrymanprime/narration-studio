@@ -657,10 +657,25 @@ describe('Settings: editing', () => {
     await renderPage({ api });
     pick('Speech to text');
     await screen.findByRole('heading', { level: 2, name: 'Speech to text' });
-    await waitFor(() => expect(document.querySelector('[data-heavy="stt.backgroundModel"]')?.textContent).toBe('Heavy'));
+    await waitFor(() => expect(document.querySelector('[data-heavy="stt.backgroundModel"]')?.textContent).toBe('Heavy?'));
+    // The reason is behind a "?" that a keyboard reaches and opens.
+    const why = within(row('stt.backgroundModel')).getByRole('button', { name: /^Why .* is heavy$/ });
+    why.focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(screen.getAllByText(/much slower/)).toHaveLength(2));
+    await userEvent.keyboard('{Escape}');
     const described = within(row('stt.backgroundModel')).getByText(/much slower/);
     expect(described.className).toContain('sr-only');
     expect(within(row('stt.backgroundModel')).getByRole('combobox').getAttribute('aria-describedby')).toContain(described.id);
+  });
+
+  it('makes a switched-off control’s reason a tab stop, so its hint opens by keyboard', async () => {
+    await renderPage();
+    pick('Project');
+    await waitForRow('project.speakerFallback');
+    if (!row('project.speakerFallbackModel')) fireEvent.click(screen.getByRole('button', { name: /Advanced/ }));
+    const off = within(row('project.speakerFallbackModel')).getByRole('group', { name: /local model/ });
+    expect(off.getAttribute('tabindex')).toBe('0');
   });
 
   it('keeps the previous value and says why when the host refuses', async () => {
@@ -1227,6 +1242,25 @@ describe('Settings: states', () => {
     await screen.findByRole('heading', { level: 2, name: 'Recording & DAW' });
     await waitFor(() => expect(toastTexts()).toEqual([]));
     expect(screen.queryByRole('button', { name: 'Read the settings again' })).toBeNull();
+    expect(screen.queryByText('Settings not read')).toBeNull();
+  });
+
+  it('keeps “Settings not read” and its reason after the toast has gone, and says a Retry that fails the same way again', async () => {
+    const api = createMockApi();
+    api.settingsForScope = async () => {
+      throw new Error('the settings file is damaged');
+    };
+    await renderPage({ api });
+    await findToast('Your settings could not be read.');
+    clearToasts();
+    expect(screen.getByText('Settings not read')).toBeTruthy();
+    // The reason opens from the keyboard.
+    screen.getByRole('button', { name: 'Why your settings were not read' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(await screen.findByText(/^the settings file is damaged\. Nothing can be changed/)).toBeTruthy();
+    await userEvent.keyboard('{Escape}');
+    fireEvent.click(screen.getByRole('button', { name: 'Read the settings again' }));
+    await findToast('Your settings could not be read.');
   });
 
   it('does not toast a read failure the page already says, and toasts a project read failure it does not (alignment audit R3SE2-4)', async () => {
@@ -1252,7 +1286,14 @@ describe('Settings: states', () => {
     const told = vi.fn();
     await renderPage({ api: other, notify: told });
     await waitFor(() =>
-      expect(told).toHaveBeenCalledWith(expect.stringContaining('the project file is locked'), 'error', expect.objectContaining({ label: 'Retry' })),
+      expect(told).toHaveBeenCalledWith(
+        expect.stringContaining('the project file is locked'),
+        'error',
+        expect.objectContaining({ label: 'Retry' }),
+        undefined,
+        undefined,
+        'settings-read:project',
+      ),
     );
     expect(toastTexts().filter((text) => text.includes('Your settings could not be read.'))).toEqual([]);
   });

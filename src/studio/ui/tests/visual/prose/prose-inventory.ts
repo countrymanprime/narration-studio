@@ -662,6 +662,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     class: 'state',
   },
   { file: 'components/settings/RetailSamplePanel.tsx', text: 'The saved sample cannot be shown: ….', class: 'error' },
+  { file: 'components/settings/page/SettingsPage.tsx', text: '…. Nothing can be changed until the file can be read.', class: 'error' },
   {
     file: 'components/settings/controls/AppearanceBodies.tsx',
     text: '“Off with her head!” the Queen shouted at the top of her voice. Nobody moved.',

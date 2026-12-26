@@ -47,6 +47,8 @@ export type StoryBibleTypesViewProps = {
   onAdd: (name: string) => Promise<boolean>;
   /** An empty name, refused before it reaches the host. */
   onRefuse: (message: string) => void;
+  /** Reads the types again after a failed read. */
+  onRetry?: () => void;
 };
 
 function TypeRow({
@@ -172,7 +174,19 @@ function useRowKeys(types: readonly GuideType[] | undefined) {
 }
 
 /** The rows and the New type field without a panel: the Settings page's Entry types row draws this. */
-export function StoryBibleTypesList({ types, counts, busy = false, error, onRename, onColour, onSpeaks, onRemove, onAdd, onRefuse }: StoryBibleTypesViewProps) {
+export function StoryBibleTypesList({
+  types,
+  counts,
+  busy = false,
+  error,
+  onRename,
+  onColour,
+  onSpeaks,
+  onRemove,
+  onAdd,
+  onRefuse,
+  onRetry,
+}: StoryBibleTypesViewProps) {
   const rowKey = useRowKeys(types);
   const removal = useRowRemoval();
   const [name, setName] = useState('');
@@ -223,7 +237,11 @@ export function StoryBibleTypesList({ types, counts, busy = false, error, onRena
             ))}
           </ul>
         ) : (
-          <p className="m-0 text-sm text-[var(--text-muted)]">{error ? 'No types to show.' : 'Reading the Story Bible types…'}</p>
+          // As tall as the Retry button whether it is there or not, so a failed read moves nothing.
+          <div className="flex min-h-8 items-center gap-2">
+            <span className="text-sm text-[var(--text-muted)]">{error ? 'No types to show.' : 'Reading the Story Bible types…'}</span>
+            {error && onRetry && <IconButton action="retry" size="sm" onClick={onRetry} />}
+          </div>
         )}
         {types && (
           <div className="flex items-center gap-3 pl-6">
@@ -288,6 +306,7 @@ export function useStoryBibleTypes(): StoryBibleTypesViewProps {
     [port],
   );
 
+  const readAgain = useRef<() => void>(undefined);
   useEffect(() => {
     let live = true;
     const start = () =>
@@ -295,9 +314,12 @@ export function useStoryBibleTypes(): StoryBibleTypesViewProps {
         () => live && clear(),
         (failure: unknown) => live && say(`The Story Bible types could not be read: ${apiErrorMessage(failure)}`, start),
       );
+    readAgain.current = start;
     start();
     return () => {
       live = false;
+      // The toast goes with the panel: its Retry would read for a list that is gone.
+      overlay.dismissTopic(TOPIC);
     };
   }, [read, say, clear]);
 
@@ -340,5 +362,6 @@ export function useStoryBibleTypes(): StoryBibleTypesViewProps {
     onRemove: (name) => void change('remove', () => port.guideTypeRemove(name)),
     onAdd: (name) => change('add', () => port.guideTypeAdd(name)),
     onRefuse: say,
+    onRetry: () => readAgain.current?.(),
   };
 }

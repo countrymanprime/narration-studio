@@ -256,10 +256,9 @@ export function SettingRowView({ row, children, flash, wide }: { row: SettingMet
               )}
               {/* A warning on the value chosen, beside the control so it takes no line of its own. */}
               {heavy && (
-                <span data-heavy={row.id} className="flex-none">
-                  <TooltipTarget text={heavy}>
-                    <StatusBadge tone="warning" label="Heavy" />
-                  </TooltipTarget>
+                <span data-heavy={row.id} className="inline-flex flex-none items-center gap-1.5">
+                  <StatusBadge tone="warning" label="Heavy" />
+                  <HelpButton label={`Why ${row.label} is heavy`}>{heavy}</HelpButton>
                 </span>
               )}
               {/* Before Reset, so it does not move when Reset comes and goes. */}
@@ -354,7 +353,7 @@ export function SettingRowView({ row, children, flash, wide }: { row: SettingMet
         {row.live === 'workerPlan' && global && <WorkerPlanNote value={own ?? comp} again={store.saved?.n} />}
         {saved && (hasCustom || !global) && <SavedWord key={store.saved?.n} />}
       </div>
-      {/* The reason a value was refused or is heavy, for the control's description. It is told to the eye by the toast and the Heavy badge. */}
+      {/* The reason a value was refused or is heavy, for the control's description. It is told to the eye by the toast and the "?" beside the Heavy badge. */}
       <span id={`${uid}h`} className="sr-only">
         {heavy}
       </span>

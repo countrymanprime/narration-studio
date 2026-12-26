@@ -68,7 +68,10 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
   const shown = rows.filter((view) => filter === 'all' || GROUP_OF_KIND[view.item.kind] === filter);
   const installed = assets.views.filter((view) => view.status === 'installed').length;
   const usesFor = (view: AssetView) => usesOf(view.item, fieldsOf);
-  useErrorToast(!catalog && loadError ? `The list of models could not be read. ${loadError} Your downloads are not touched.` : '', () => void assets.refresh());
+  const sayUnread = useErrorToast(
+    !catalog && loadError ? `The list of models could not be read. ${loadError} Your downloads are not touched.` : '',
+    () => void assets.refresh(),
+  );
 
   if (!catalog && !loadError) {
     return (
@@ -81,12 +84,13 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
     );
   }
   if (!catalog) {
-    // The toast says why; the frame keeps the list's place, with the ways on.
+    // The toast says why; the frame keeps the list's place, with a line that stays and the ways on.
     return (
       <div className="flex flex-col gap-3">
         <Heading category={category} />
         <div className="flex flex-wrap items-center gap-2">
-          <IconButton action="retry" size="sm" onClick={() => void assets.refresh()} />
+          <span className="text-sm text-[var(--text-muted)]">No models to show.</span>
+          <IconButton action="retry" size="sm" onClick={() => void assets.refresh().then(sayUnread)} />
           <IconButton action="openFolder" size="sm" onClick={openFolder} />
         </div>
       </div>

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { findToast } from '../../fixtures/toasts';
+import { clearToasts, findToast, toastTexts } from '../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
@@ -8,7 +8,10 @@ import type { NarrationApi, UpdateStatus } from '../../types';
 import { UpdatesPanel } from './UpdatesPanel';
 import { brand } from '../../brand.gen';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  clearToasts();
+});
 
 function renderPanel(seed: MockUpdateSeed | undefined, overrides: Partial<NarrationApi> = {}) {
   const api = createMockApi(overrides, seed ? { update: seed } : {});
@@ -47,9 +50,9 @@ describe('UpdatesPanel', () => {
   it('says why a check failed and keeps the button to try again', async () => {
     renderPanel('failed');
     // The failure of an earlier check is remembered state, read out politely, not an alert raised each time the page opens.
-    expect((await screen.findByText('Could not reach GitHub to check for updates.')).closest('[role="status"]')).toBeTruthy();
+    // The badge is in the status region; the reason is behind its "?".
+    expect((await screen.findByText('Check failed')).closest('[role="status"]')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByText('Check failed')).toBeTruthy();
     expect((await findToast('Could not reach GitHub to check for updates.')).action?.label).toBe('Retry');
     expect(screen.getByRole('button', { name: 'Check now' })).toBeTruthy();
   });
@@ -175,7 +178,7 @@ describe('UpdatesPanel, more', () => {
         failure: 'GitHub answered the update check with status 502.',
       }),
     });
-    expect(await screen.findByText(/status 502/)).toBeTruthy();
+    expect(await screen.findByText('Check failed')).toBeTruthy();
     expect(screen.queryByText(/You have the latest version/)).toBeNull();
   });
 });
@@ -311,5 +314,32 @@ describe('UpdatesPanel, installing', () => {
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Show the downloaded file' }));
     await findToast('explorer is not available');
+  });
+});
+
+describe('UpdatesPanel, a check that fails again', () => {
+  it('says the same failure again on each Check now, with the reason behind a "?"', async () => {
+    renderPanel('failed');
+    const failure = 'Could not reach GitHub to check for updates.';
+    await findToast(failure);
+    clearToasts();
+    const why = screen.getByRole('button', { name: 'Why the update check failed' });
+    why.focus();
+    fireEvent.click(why);
+    expect(await screen.findByText(failure)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Check now' }));
+    await findToast(failure);
+  });
+
+  it('takes its toast away with the panel, and a check that fails after that raises nothing', async () => {
+    let fail: (reason: Error) => void = () => undefined;
+    const updateCheck = vi.fn(() => new Promise<UpdateStatus>((_, reject) => (fail = reject)));
+    renderPanel('failed', { updateCheck });
+    const toast = await findToast('Could not reach GitHub');
+    act(() => toast.action!.onAction());
+    cleanup();
+    expect(toastTexts()).toEqual([]);
+    await act(async () => fail(new Error('the host stopped answering')));
+    expect(toastTexts()).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { findToast, pressToastAction } from '../../../fixtures/toasts';
+import { clearToasts, findToast, pressToastAction } from '../../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { overlay } from '../../../overlay/overlayService';
@@ -336,5 +336,16 @@ describe('AnalysisToolsSection', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     act(() => pressToastAction(toast));
     expect(await row('gliner')).toBeTruthy();
+  });
+});
+
+describe('a list that cannot be read', () => {
+  it('says a Retry that fails the same way again', async () => {
+    const list = vi.fn().mockRejectedValue(new Error('The registry could not be read.'));
+    mount({ overrides: { assetsList: list } });
+    await findToast('The analysis tools could not be listed');
+    clearToasts();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await findToast('The analysis tools could not be listed');
   });
 });

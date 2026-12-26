@@ -2,10 +2,10 @@ import { useRef } from 'react';
 import { useErrorToast } from '../../../hooks/useErrorToast';
 import { useKeepFocusInside } from '../../../hooks/useKeepFocusInside';
 import { Button } from '../../primitives/Button';
+import { HelpButton } from '../../primitives/HelpButton';
 import { IconButton } from '../../primitives/IconButton';
 import { ProgressBar } from '../../primitives/ProgressBar';
 import { StatusBadge } from '../../primitives/StatusBadge';
-import { TooltipTarget } from '../../primitives/Tooltip';
 import { installPill } from '../installPill';
 import { TableRow } from '../../primitives/Table';
 import { TABLE_CELL_CLASS } from '../../primitives/tableStyles';
@@ -87,7 +87,7 @@ export function AssetRow({ view, pages, inUse, removeRefusal = '', go, install, 
   const downloading = status === 'downloading' || status === 'verifying';
   const busy = downloading || checking;
   const size = formatSize(item.diskSize || item.downloadSize);
-  // Why the badge says what it says: in its hint, so the row keeps its height.
+  // Why the badge says what it says: behind a "?", so the row keeps its height.
   const reason = status === 'repair' ? 'A file failed its check.' : status === 'unavailable' ? (item.unavailableReason ?? '') : '';
   return (
     <TableRow data={{ 'data-asset': `${item.kind}/${item.id}`, 'data-status': status }} className={CARD_ROW}>
@@ -101,10 +101,10 @@ export function AssetRow({ view, pages, inUse, removeRefusal = '', go, install, 
         {item.description && <span className="block text-[0.8125rem]">{item.description}</span>}
       </th>
       <Cell label="Status" className={CARD_WIDE}>
-        <TooltipTarget text={reason}>
+        <span className="inline-flex items-center gap-2">
           <StatusBadge tone={tone} label={status === 'downloading' ? `Downloading ${view.percent}%` : label} />
-        </TooltipTarget>
-        <span className="sr-only">{reason}</span>
+          {reason && <HelpButton label={status === 'repair' ? `Why ${name} needs repair` : `Why ${name} is unavailable`}>{reason}</HelpButton>}
+        </span>
         {status === 'installed' && !checking && inUse.length > 0 && (
           <span className="block text-[0.75rem] text-[var(--text-muted)]">In use: {inUse.join(', ')}</span>
         )}

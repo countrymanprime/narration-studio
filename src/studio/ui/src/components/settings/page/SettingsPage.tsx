@@ -8,6 +8,8 @@ import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
 import { useErrorToast } from '../../../hooks/useErrorToast';
 import { Heading } from '../../primitives/Heading';
+import { HelpButton } from '../../primitives/HelpButton';
+import { StatusBadge } from '../../primitives/StatusBadge';
 import { Icon } from '../../primitives/Icon';
 import { SearchField } from '../../primitives/SearchField';
 import { LoadingRegion, Skeleton } from '../../primitives/Skeleton';
@@ -273,10 +275,8 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
   const category = CATEGORIES.find((candidate) => candidate.id === cat);
   const loading = !settled && cat !== 'models';
   const broken = Boolean(store.readError.global) && !loaded && cat !== 'models';
-  useErrorToast(
-    broken ? `Your settings could not be read. ${store.readError.global}. Nothing can be changed until the file can be read.` : '',
-    () => void store.reload(),
-  );
+  const unreadable = broken ? `${store.readError.global}. Nothing can be changed until the file can be read.` : '';
+  const sayUnreadable = useErrorToast(broken ? `Your settings could not be read. ${unreadable}` : '', () => void store.reload());
   const crumb = searching ? (text ? 'Search results' : filter === 'changed' ? 'Changed from the default' : 'Set for this project') : categoryLabel(cat);
 
   let content;
@@ -377,8 +377,14 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
               </Button>
             )}
             <span className="flex-1" />
-            {/* The toast goes after a while; the way to read again stays here. */}
-            {broken && <IconButton action="retry" size="sm" label="Read the settings again" onClick={() => void store.reload()} />}
+            {/* The toast goes after a while; what is wrong, why and the way to read again stay here. */}
+            {broken && (
+              <span className="flex items-center gap-2">
+                <StatusBadge tone="danger" label="Settings not read" />
+                <HelpButton label="Why your settings were not read">{unreadable}</HelpButton>
+                <IconButton action="retry" size="sm" label="Read the settings again" onClick={() => void store.reload().then(sayUnreadable)} />
+              </span>
+            )}
             <div role="search" className="flex flex-wrap items-center gap-2.5 @max-[760px]:w-full">
               <div className="w-[260px] min-w-0 flex-[1_1_180px]">
                 <div

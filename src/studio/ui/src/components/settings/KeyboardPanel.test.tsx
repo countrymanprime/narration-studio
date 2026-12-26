@@ -187,11 +187,10 @@ describe('KeyboardPanel', () => {
     expect(group.getByRole('status').textContent).toMatch(/^→ already runs "Next word"\./);
     expect(group.getByRole('status').textContent).not.toMatch(/Also used by/);
     // ArrowRight is held by three page rows (Booth, Proof's prep state and its chapter step): Replace takes it from all of them, and the line says so.
-    fireEvent.click(group.getByRole('button', { name: 'Move it here' }));
-    const question = await screen.findByRole('alertdialog', { name: 'Take → for "Next paragraph"?' });
-    expect(question.textContent).toContain('Move it here takes it from "Next word"');
-    expect(question.textContent).toContain('left with no key.');
-    fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+    expect(group.getByRole('status').textContent).toContain('Move it here takes it from "Next word"');
+    // The press is the decision: the line has said what it takes, and no question follows.
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(group.getByRole('status').textContent).toContain('left with no key.');
     expect(group.queryByRole('button', { name: 'Add' })).toBeNull();
     expect(group.queryByRole('button', { name: 'Remove all keys' })).toBeNull();
     expect(group.getByRole('button', { name: 'Try another key' })).toBeTruthy();
@@ -302,11 +301,8 @@ describe('KeyboardPanel', () => {
     const { saveSettings } = await renderWithOverrides({ 'proof.decide.pickup': ['Shift+KeyQ'], 'booth.roll': ['Shift+KeyQ'] });
     const group = await openRecorderFor('Back');
     keydown({ code: 'KeyQ', shiftKey: true });
+    expect(group.getByRole('status').textContent).toMatch(/takes it from "[^"]+" and "[^"]+"[,.]/);
     fireEvent.click(group.getByRole('button', { name: 'Replace all keys' }));
-    const question = await screen.findByRole('alertdialog');
-    expect(question.textContent).toMatch(/takes it from "[^"]+" and "[^"]+"[,.]/);
-    expect(saveSettings).not.toHaveBeenCalled();
-    fireEvent.click(within(question).getByRole('button', { name: 'Replace all keys' }));
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     const [, , values] = saveSettings.mock.calls[0] as [string, string, { overrides: string }];
     const bindings = JSON.parse(values.overrides).bindings as Record<string, string[]>;
@@ -322,7 +318,6 @@ describe('KeyboardPanel', () => {
     keydown({ code: 'ArrowRight' });
 
     fireEvent.click(group.getByRole('button', { name: 'Replace all keys' }));
-    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Replace all keys' }));
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     const [, , values] = saveSettings.mock.calls[0] as [string, string, { overrides: string }];
     const saved = JSON.parse(values.overrides);
@@ -450,10 +445,8 @@ describe('KeyboardPanel', () => {
     const group = await openRecorderFor('Roll again');
     // Space is one of "Record or stop"'s three keys.
     keydown({ code: 'Space' });
-    fireEvent.click(group.getByRole('button', { name: 'Move it here' }));
-    const question = await screen.findByRole('alertdialog');
-    expect(question.textContent).toContain('Move it here takes it from "Record or stop".');
-    expect(question.textContent).not.toContain('left with no key');
+    expect(group.getByRole('status').textContent).toContain('Move it here takes it from "Record or stop".');
+    expect(group.getByRole('status').textContent).not.toContain('left with no key');
   });
 
   it('Try another key clears the capture and returns to the idle prompt without saving', async () => {
@@ -597,7 +590,7 @@ describe('KeyboardPanel', () => {
     const group = await openRecorderFor('Record or stop');
     keydown({ code: 'KeyR' });
     fireEvent.click(group.getByRole('button', { name: 'Move it here' }));
-    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Move it here' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     expect(bindingsOf(saveSettings)).toEqual({ 'reading.toggle': ['Space', 'Enter', 'NumpadEnter', 'KeyR'], 'booth.roll': [] });
     expect(notify).toHaveBeenCalledWith(
@@ -615,11 +608,9 @@ describe('KeyboardPanel', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Reset Roll again' }));
     const group = within(await screen.findByRole('group', { name: 'Change "Roll again"' }));
     await waitFor(() => expect(group.getByRole('status').textContent).toContain('R already runs "Record or stop".'));
-    fireEvent.click(group.getByRole('button', { name: 'Replace' }));
-    const question = await screen.findByRole('alertdialog', { name: 'Reset "Roll again"?' });
-    expect(question.textContent).toContain('Replace takes R from "Record or stop", which is then left with no key.');
+    expect(group.getByRole('status').textContent).toContain('Replace takes R from "Record or stop", which is then left with no key.');
     expect(saveSettings).not.toHaveBeenCalled();
-    fireEvent.click(within(question).getByRole('button', { name: 'Replace' }));
+    fireEvent.click(group.getByRole('button', { name: 'Replace' }));
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     expect(bindingsOf(saveSettings)).toEqual({ 'reading.toggle': [] });
   });
@@ -719,11 +710,8 @@ describe('KeyboardPanel', () => {
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Reset Record or stop' }));
     const group = within(await screen.findByRole('group', { name: 'Change "Record or stop"' }));
-    await waitFor(() => expect(group.getByRole('status').textContent).toContain('already runs "Roll again".'));
-    fireEvent.click(group.getByRole('button', { name: 'Replace' }));
-    const question = await screen.findByRole('alertdialog');
-    expect(question.textContent).toContain('Replace takes Space from "Roll again".');
-    expect(question.textContent).toContain('Replace also removes R and F9.');
+    await waitFor(() => expect(group.getByRole('status').textContent).toContain('Replace takes Space from "Roll again".'));
+    expect(group.getByRole('status').textContent).toContain('Replace also removes R and F9.');
     expect(saveSettings).not.toHaveBeenCalled();
   });
 

@@ -83,7 +83,7 @@ function DawMic() {
     });
   };
   useEffect(() => void read(), [read]);
-  useErrorToast(answer === 'failed' ? `${dawName} could not be asked which microphone it records from.` : '', ask);
+  const sayNotAsked = useErrorToast(answer === 'failed' ? `${dawName} could not be asked which microphone it records from.` : '', ask);
 
   // Settings that cannot be read leave the row its picker, off like the rest of the page (alignment audit R3SE2-19).
   if (!global) return <ManualMic />;
@@ -114,7 +114,15 @@ function DawMic() {
   );
   const checkAgain = (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <Button variant="secondary" size="sm" pending={asking} onClick={ask}>
+      <Button
+        variant="secondary"
+        size="sm"
+        pending={asking}
+        onClick={() => {
+          ask();
+          sayNotAsked();
+        }}
+      >
         {`Ask ${dawName} again`}
       </Button>
       <CheckedStamp at={checkedAt} reads={reads} />
@@ -167,7 +175,7 @@ function DawMic() {
     <div className="flex w-full min-w-0 flex-col items-start gap-1.5">
       <ManualMic />
       {/* The same line whether the DAW answered or not: a read that failed is told by a toast. */}
-      <span className={NOTE_CLASS}>{answer === 'failed' ? `Choose here the microphone the Booth listens on.` : told?.message}</span>
+      <span className={NOTE_CLASS}>{answer === 'failed' ? `${dawName}’s microphone is not known.` : told?.message}</span>
       {told?.reason === 'daw_cannot_report' ? null : checkAgain}
     </div>
   );
