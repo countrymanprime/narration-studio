@@ -21,6 +21,7 @@ type Hung =
   | 'listeningFailsLate'
   | 'listeningAnswersAfterStop'
   | 'listeningFailsEachTime'
+  | 'coldReadSlow'
   | 'listeningAnswersLate'
   | 'firstListeningSlow';
 type Calls = { stops: number; starts: number; hangs: number };
@@ -62,6 +63,16 @@ async function openWith(page: Page, hung: Hung, address = '/'): Promise<void> {
     if (which === 'lookup') overrides.boothPunchTarget = () => (hangOnce() ? new Promise(() => {}) : Promise.resolve({ outcome: 'found', start: 12, end: 20 }));
     if (which === 'listeningFailsLate')
       overrides.teleprompterStart = () => new Promise((_resolve, reject) => setTimeout(() => reject(new Error('the model failed to load')), 14_000));
+    if (which === 'coldReadSlow') {
+      // Answers after 12 s; the starts asked for and the stops sent are counted.
+      overrides.teleprompterStart = () => {
+        w.__calls.starts += 1;
+        return new Promise((resolve) => setTimeout(() => resolve({ status: 'started' }), 12_000));
+      };
+      overrides.teleprompterStop = async () => {
+        w.__calls.stops += 1;
+      };
+    }
     if (which === 'listeningFailsEachTime')
       overrides.teleprompterStart = () => new Promise((_resolve, reject) => setTimeout(() => reject(new Error('the model failed to load')), 4_500));
     if (which === 'firstListeningSlow') {
@@ -381,6 +392,34 @@ test('when both listenings fail, what is on screen is the second take’s own me
   await expect(page.getByText(/Recording did not start/).first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(/The take you stopped is kept/)).toHaveCount(0);
 });
+
+// #4614: a cold read whose listening is slow shows that the press was taken, and a second press calls it off.
+for (const by of ['the mouse', 'the take key'] as const) {
+  test(`a slow cold read is busy at once, says so at 10 s, and a second press by ${by} calls it off (#4614)`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await openWith(page, 'coldReadSlow');
+    await page.getByRole('button', { name: 'Record options' }).click();
+    await page.getByRole('radiogroup', { name: 'Main button' }).getByRole('radio', { name: 'Cold read' }).click();
+    await page.keyboard.press('Escape');
+    const main = page.locator('#brec');
+    const idle = await main.boundingBox();
+    await main.click();
+    await expect(main).toHaveAccessibleName('Cold read, starting. Press to call it off', { timeout: 500 });
+    await expect(main).toHaveAttribute('aria-busy', 'true');
+    expect((await main.boundingBox())?.width).toBe(idle?.width);
+    await expect(page.getByText('The cold read has not started yet. Press again to stop waiting.').first()).toBeVisible({ timeout: 11_000 });
+    if (by === 'the mouse') await main.click();
+    else await page.keyboard.press('Space');
+    await expect(main).toHaveAccessibleName('Cold read', { timeout: 500 });
+    await expect(main).not.toHaveAttribute('aria-busy', 'true');
+    await expect(page.getByText(/has not started yet/)).toHaveCount(0);
+    // The listening answers at 12 s: it is stopped, nothing listens and nothing is said.
+    await expect.poll(async () => (await calls(page)).stops, { timeout: 6000 }).toBeGreaterThan(0);
+    await expect(main).toHaveAccessibleName('Cold read');
+    expect((await calls(page)).starts).toBe(1);
+    await expect(page.getByText(/did not start|was not started/)).toHaveCount(0);
+  });
+}
 
 test('a lookup of the chosen start that never answers ends the press with one error and no "Starting from" beside it', async ({ page }) => {
   await openWith(page, 'lookup');
