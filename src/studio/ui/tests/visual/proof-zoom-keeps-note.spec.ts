@@ -63,7 +63,7 @@ for (const [side, key, back] of [
       // The note at 12.4 s from the start's side, the one at 31.9 s from the end's.
       const time = side === 'Window start' ? '00:00:12.400' : '00:00:31.900';
       await rows.filter({ hasText: time }).click();
-      const shown = await panel(page).innerText();
+      await expect(panel(page)).toContainText(time);
       const before = await edge(page, side).getAttribute('aria-valuenow');
       const steps = side === 'Window start' ? 3 : 6;
       if (by === 'key') {
@@ -81,7 +81,8 @@ for (const [side, key, back] of [
       }
       await expect(page.locator('[data-pin][aria-pressed="true"]')).toHaveCount(0);
       expect(await edge(page, side).getAttribute('aria-valuenow')).not.toBe(before);
-      expect(await panel(page).innerText()).toBe(shown);
+      // The panel fills in as its takes are read, so what it shows is told by the note's time.
+      await expect(panel(page)).toContainText(time);
       await page.locator('body').evaluate(() => (document.activeElement as HTMLElement).blur());
       await page.keyboard.press('p');
       await page.waitForTimeout(300);
