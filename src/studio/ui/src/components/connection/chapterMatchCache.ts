@@ -1,5 +1,7 @@
 import { folderKey } from '../../projectFolder';
 import { useEffect, useReducer } from 'react';
+import { usePort } from '../../ports/usePort';
+import { useChapterTrackProject } from '../chapterTracks/ChapterTrackState';
 import type { ChapterTrackMatch } from '../../api/contracts/chapterTrackMap';
 
 /**
@@ -69,6 +71,18 @@ export function prefetchMatch(project: string | null, chapterId: string, read: (
     settled.add(key);
     tell();
   });
+}
+
+/**
+ * Reads `chapterId`'s match ahead for a page that may open the not-linked dialog for it (null: nothing to read), so the dialog has the tracks to
+ * choose from at once (#3669, #3732). Again when the DAW comes back: it may have restarted with other tracks.
+ */
+export function usePrefetchMatch(chapterId: string | null, reachable: boolean): void {
+  const trackMap = usePort('chapterTrackMap');
+  const project = useChapterTrackProject();
+  useEffect(() => {
+    if (chapterId) prefetchMatch(project, chapterId, () => trackMap.chapterTrackMatch(chapterId), reachable);
+  }, [trackMap, project, chapterId, reachable]);
 }
 
 /**

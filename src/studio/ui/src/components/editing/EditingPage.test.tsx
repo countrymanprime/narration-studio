@@ -627,6 +627,17 @@ describe('EditingPage', () => {
     });
     const best = { trackGuid: '{T-B}', trackName: 'Chapter One', trackIndex: 1, score: 1, source: 'track-name' as const, region: null };
 
+    // #3732: the question's tracks are read while the page is still reading, as on the Booth, not only once the question is up.
+    it('reads the tracks ahead for a chapter with no track, before the question opens', async () => {
+      const chapterTrackMatch = vi.fn(async () => match({ track: best, candidates: [best] }));
+      // A popup held open keeps the question from opening, so the only read there can be is the page's own.
+      const popup = document.body.appendChild(Object.assign(document.createElement('div'), { role: 'menu' }));
+      mount({ projectFolder: 'C:/ahead', api: { ...unlinked, chapterTrackMatch } });
+      await waitFor(() => expect(chapterTrackMatch).toHaveBeenCalled());
+      expect(screen.queryByText('Chapter One is not linked to a track')).toBeNull();
+      popup.remove();
+    });
+
     it('no track linked: the script is plain, nothing is boxed "not read", and a dialog opens by itself to link the chapter', async () => {
       mount({ api: { ...unlinked, chapterTrackMatch: async () => match({ track: best, candidates: [best] }) } });
       await script();
