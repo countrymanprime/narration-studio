@@ -1,9 +1,10 @@
 import { usePrefetchPeaks } from './ribbon/useRibbonPeaks';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isCreditsChapter, isNarrationChapter } from '../../chapterKinds';
 import { headingName } from '../../chapterHeading';
 import { chapterRecordedDetail } from '../../recordedThrough';
 import { CommandScope } from '../../input/router';
+import { useCommand } from '../../input/useCommand';
 import { useUserKeymap } from '../../input/useUserKeymap';
 import { useReadChapters } from '../../studio/useChapters';
 import { folderKey } from '../../projectFolder';
@@ -125,15 +126,26 @@ function EditingLoaded({
   const [errorDetails, setErrorDetails] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const [chosen, setChosen] = useState<string | undefined>(asked);
-  // A chapter the narrator chose in one project is not the choice in another: the project changing under the page starts from the address again.
-  useEffect(() => setChosen(asked), [asked, folderId]);
+  // The chapter the narrator's last step or choice opened, where the chapter dialog is left to its mark (#4643). Kept apart from `moved`, which a step
+  // from a link clears as it drops the link's parameters.
+  const [steppedTo, setSteppedTo] = useState<string>();
+  // The chapters this page has sent the address to and not yet heard back. The address can arrive after the next key press, so one of these is the page's
+  // own step coming back, and must not take the narrator back to it (#4704).
+  const sent = useRef<string[]>([]);
+  // Any other address, or another project under the page, starts from the address again.
+  useEffect(() => {
+    const at = asked === undefined ? -1 : sent.current.indexOf(asked);
+    if (at >= 0) {
+      sent.current.splice(0, at + 1);
+      return;
+    }
+    sent.current = [];
+    setChosen(asked);
+    setSteppedTo(undefined);
+  }, [asked, folderId]);
   // Once the narrator moves to another chapter the link has been used: coming back does not open it again. A new link applies afresh.
   const [moved, setMoved] = useState(false);
   useEffect(() => setMoved(false), [passageId, findingId, t]);
-  // The chapter the narrator's last step or choice opened, where the chapter dialog is left to its mark (#4643). Kept apart from `moved`, which a step
-  // from a link clears as it drops the link's parameters; an address that leads elsewhere forgets it, so arriving there asks.
-  const [steppedTo, setSteppedTo] = useState<string>();
-  useEffect(() => setSteppedTo((id) => (id === asked ? id : undefined)), [asked, folderId]);
 
   useEffect(() => {
     let live = true;
@@ -192,12 +204,15 @@ function EditingLoaded({
       // The narrator's own pick or step: the one place Editing makes a chapter the project's last (opening on the kept chapter, a link's address and a fallback are not written here;
       // a link's click writes where the app carries it out). Picking the chapter already shown is a choice too.
       if (projectFolder && id) saveSharedChapter(projectFolder, id);
+      // Back to the address the page is on: the steps in between are dropped by the router and never arrive.
+      if (id === asked) sent.current = [];
+      else if (onChapter) sent.current.push(id);
       setChosen(id);
       setMoved(true);
       setSteppedTo(id);
       onChapter?.(id);
     },
-    [onChapter, projectFolder],
+    [asked, onChapter, projectFolder],
   );
   const step = useCallback(
     (d: 1 | -1) => {
@@ -209,6 +224,9 @@ function EditingLoaded({
   );
 
   useEditingChapterCommands(list, chapter?.id, choose);
+  // Bound here for as long as the stepper is drawn, not by the script: a chapter still being read, or that could not be read, has arrows too (#4704).
+  useCommand('editing.chapter.next', () => step(1), chapter !== undefined && !error);
+  useCommand('editing.chapter.prev', () => step(-1), chapter !== undefined && !error);
   const stepper = chapter ? <ChapterStepper chapters={list} value={chapter.id} stepKeys={['Alt+↑', 'Alt+↓']} onChange={choose} onStep={step} /> : null;
   const connection = useDawConnection({
     graceMs: dawConnectGraceMs,

@@ -180,3 +180,37 @@ test('Master & QC says the chapter for an arrow, not for a row of the table', as
   await page.getByRole('button', { name: 'Next chapter' }).click();
   await expect(announcer).toHaveText(/^Chapter/);
 });
+
+// The chapter keys step wherever the keyboard is, and three quick presses move three chapters (#4703, #4704).
+test('Master & QC: Alt+Down from a chapter arrow or the list button steps and never scrolls', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Master & QC');
+  await page.locator('tr[data-row]').first().click();
+  const next = page.getByRole('button', { name: 'Next chapter' });
+  await next.click();
+  const top = async () => Math.round((await next.boundingBox())!.y);
+  const at = await top();
+  const label = () => picker(page).getAttribute('aria-label');
+  for (const [key, on] of [
+    ['Alt+ArrowDown', next],
+    ['Alt+ArrowDown', next],
+    ['Alt+ArrowUp', next],
+    ['Alt+ArrowDown', picker(page)],
+  ] as const) {
+    await on.focus();
+    const before = await label();
+    await page.keyboard.press(key);
+    await expect(picker(page)).not.toHaveAttribute('aria-label', before!);
+    await expect(on).toBeFocused();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    expect(await top()).toBe(at);
+  }
+});
+
+test('Editing: three quick presses of Alt+Down move three chapters', async ({ page }) => {
+  await openEditing(page);
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('Alt+ArrowDown');
+  await expect(picker(page)).toHaveAttribute('aria-label', /Chapter 4:/);
+});

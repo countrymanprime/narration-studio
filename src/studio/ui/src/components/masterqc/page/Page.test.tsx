@@ -69,6 +69,26 @@ describe('Master & QC page body', () => {
   };
   const bar = () => screen.getByRole('button', { name: /^Chapter: / });
 
+  it('Alt+Down and Alt+Up step from a chapter arrow, and from a table row the keyboard follows, one chapter a press (#4703)', async () => {
+    withChapters(ALL_PASS);
+    const user = userEvent.setup();
+    const rowNow = () => document.querySelector<HTMLElement>('tr[data-row][aria-selected="true"]')!;
+    const next = await screen.findByRole('button', { name: 'Next chapter' });
+    await user.click(next);
+    const label = () => bar().getAttribute('aria-label');
+    const start = label();
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    const second = label();
+    expect(second).not.toBe(start);
+    await user.keyboard('{Alt>}{ArrowUp}{/Alt}');
+    expect(label()).toBe(start);
+    expect(document.activeElement).toBe(next);
+    rowNow().focus();
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    expect(label()).toBe(second);
+    expect(document.activeElement).toBe(rowNow());
+  });
+
   // #2820: the next step after Proof is to render the chapters in REAPER, so the structure tools sit beside Check files until there are files.
   it('offers the DAW tools beside Check files while no file has been measured, and not once there are files', async () => {
     mount([]);

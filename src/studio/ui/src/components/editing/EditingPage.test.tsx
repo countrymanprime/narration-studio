@@ -1359,6 +1359,39 @@ describe('EditingPage', () => {
       expect(document.querySelector('[data-flagcard="dup"]')).toBeNull();
     });
     // SN-E9: the editing check's "Clean up in Editing" opens the page with the drawer on Clean up.
+    it.each([
+      ['is still being read', () => new Promise<never>(() => {})],
+      ['could not be read', () => Promise.reject(new Error('gone'))],
+    ])('Alt+Down and Alt+Up step while the chapter %s (#4704)', async (_how, workspaceAlignment) => {
+      const onChapter = vi.fn();
+      mount({ onChapter, api: { workspaceAlignment } });
+      await screen.findByRole('button', { name: /Chapter: Chapter One/ });
+      press('ArrowDown', { altKey: true });
+      expect(await screen.findByRole('button', { name: /Chapter: Chapter Two/ })).toBeTruthy();
+      press('ArrowUp', { altKey: true });
+      expect(await screen.findByRole('button', { name: /Chapter: Chapter One/ })).toBeTruthy();
+      expect(onChapter.mock.calls).toEqual([['c2'], ['c1']]);
+    });
+
+    // The router can bring the address after the next key press: the page's own step coming back must not undo that press (#4704).
+    it('keeps the newest step when the address of an earlier one arrives late', async () => {
+      const api = pageApi();
+      const daw = dawFor('reaper');
+      const journal = newJournal();
+      const tree = (chapterId?: string) => (
+        <EditingHost api={api} daw={daw} journal={journal}>
+          <EditingPage hasManuscript dawConnectGraceMs={NEVER} chapterId={chapterId} onChapter={vi.fn()} />
+        </EditingHost>
+      );
+      const view = render(tree());
+      await screen.findByRole('button', { name: /Chapter: Chapter One/ });
+      press('ArrowDown', { altKey: true });
+      press('ArrowUp', { altKey: true });
+      view.rerender(tree('c2'));
+      await act(async () => {});
+      expect(screen.getByRole('button', { name: /Chapter: Chapter One/ })).toBeTruthy();
+    });
+
     it('opens the drawer for a link followed while the page is up', async () => {
       const api = pageApi();
       const daw = dawFor('reaper');
