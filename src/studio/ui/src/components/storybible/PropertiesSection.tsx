@@ -21,15 +21,18 @@ export function PropertiesSection({
   rows,
   editing,
   error,
+  quiet = false,
   onChange,
 }: {
   saved: GuideProperty[];
   rows: DraftProperty[];
   editing: boolean;
   error?: string;
+  /** Said elsewhere (Ctrl+S): marked, not toasted again. */
+  quiet?: boolean;
   onChange: (rows: DraftProperty[]) => void;
 }) {
-  useErrorToast(editing ? error : undefined);
+  useErrorToast(editing && !quiet ? error : undefined);
   const shown = editing ? rows : saved;
   const removal = useRowRemoval();
   return (

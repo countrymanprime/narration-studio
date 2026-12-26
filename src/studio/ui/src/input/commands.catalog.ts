@@ -689,7 +689,7 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
   // refusal, said in a toast, not a silent "Not while recording". No text field in the app answers Ctrl+S, so there is no `fieldsKeep`: it saves from a field too, and preventDefault stops the webview's own save.
   {
     id: 'project.save',
-    label: 'Save the DAW project',
+    label: 'Save the open form and the DAW project',
     scope: 'global',
     defaults: [key('KeyS', ['Mod'])],
     group: 'Edit',
