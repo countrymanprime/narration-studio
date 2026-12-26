@@ -627,6 +627,17 @@ describe('EditingPage', () => {
     });
     const best = { trackGuid: '{T-B}', trackName: 'Chapter One', trackIndex: 1, score: 1, source: 'track-name' as const, region: null };
 
+    // #3732: the question's tracks are read while the page is still reading, as on the Booth, not only once the question is up.
+    it('reads the tracks ahead for a chapter with no track, before the question opens', async () => {
+      const chapterTrackMatch = vi.fn(async () => match({ track: best, candidates: [best] }));
+      // A popup held open keeps the question from opening, so the only read there can be is the page's own.
+      const popup = document.body.appendChild(Object.assign(document.createElement('div'), { role: 'menu' }));
+      mount({ projectFolder: 'C:/ahead', api: { ...unlinked, chapterTrackMatch } });
+      await waitFor(() => expect(chapterTrackMatch).toHaveBeenCalled());
+      expect(screen.queryByText('Chapter One is not linked to a track')).toBeNull();
+      popup.remove();
+    });
+
     it('no track linked: the script is plain, nothing is boxed "not read", and a dialog opens by itself to link the chapter', async () => {
       mount({ api: { ...unlinked, chapterTrackMatch: async () => match({ track: best, candidates: [best] }) } });
       await script();
@@ -1810,6 +1821,18 @@ describe('EditingPage loading state', () => {
     mount({ api: { manuscriptParagraphs: never } });
     expect(await screen.findByRole('group', { name: 'Loading the chapter' })).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Chapter' })).toBeTruthy();
+  });
+
+  it('keeps the chapter bar one element from the read to the page, and on to the next chapter (#4712)', async () => {
+    mount();
+    const bar = await screen.findByRole('group', { name: 'Chapter' });
+    await script();
+    expect(screen.getByRole('group', { name: 'Chapter' })).toBe(bar);
+    const picker = screen.getByRole('button', { name: /^Chapter: / });
+    const before = picker.getAttribute('aria-label');
+    await userEvent.click(screen.getByRole('button', { name: 'Next chapter' }));
+    await waitFor(() => expect(picker.getAttribute('aria-label')).not.toBe(before));
+    expect(screen.getByRole('group', { name: 'Chapter' })).toBe(bar);
   });
 
   it('shows the empty panel, not a skeleton, for a manuscript with no narration chapters', async () => {

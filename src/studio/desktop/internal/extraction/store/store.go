@@ -319,7 +319,7 @@ func (s *Service) Accept(id string, edited *Payload) (Suggestion, error) {
 			if err := checkPayload(*edited); err != nil {
 				return err
 			}
-			current.Payload = *edited
+			current.Edit(*edited)
 		}
 		current.Status, current.Reason = extraction.StatusAccepted, ""
 		return nil

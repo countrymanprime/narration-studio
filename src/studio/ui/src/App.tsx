@@ -492,6 +492,8 @@ function AppRoutes() {
   const drafts = useUnsavedDrafts();
   // The answer being waited for: Cancel (or a new question) moves the token on, so a Save & continue that finishes after it does not leave.
   const moveToken = useRef(0);
+  /** The question (`moveToken`) whose save outlasted the limit: if the text is saved later, that answer no longer takes the exit. */
+  const timedOut = useRef<number | undefined>(undefined);
   const settingsSaving = useRef<Promise<boolean> | null>(null);
   const [resolving, setResolving] = useState(false);
   const [pendingMove, setPendingMove] = useState<PendingMove>();
@@ -503,6 +505,8 @@ function AppRoutes() {
   projectNow.current = data?.projectFolder;
   openMoveRef.current = pendingMove;
   const openMove = (next: PendingMove) => {
+    // Every question, and every new answer to one, starts with no save it gave up on (#3479).
+    timedOut.current = undefined;
     const replaced = openMoveRef.current;
     // Not by another in-page change (more letters typed into the search while it is open): that one carries the box's text on.
     if (replaced?.kind === 'action' && next.kind !== 'action') replaced.onCancel?.();
@@ -520,6 +524,7 @@ function AppRoutes() {
   // engine chip and from every pointer to the retired Tracks page.
   // The engine chip's state: the project's recording engine, REAPER by default.
   const engine = useRecordingEngine();
+  const [checkChip, setCheckChip] = useState<HTMLElement | null>(null);
   const [enginePanelOpen, setEnginePanelOpen] = useState(false);
   const openEnginePanel = useCallback(() => setEnginePanelOpen(true), []);
   // A link inside the panel ("Open workspace" in Chapter links) moves to another page: the panel closes behind it. The one move
@@ -1043,7 +1048,18 @@ function AppRoutes() {
     guardedNavigateRef.current(path, { write: true });
   };
   // Ctrl+, opens Settings from any page; the page then offers Back to the page the narrator left.
+  /**
+   * The page asked for is the one on screen: asking for it only closes what was asked from, so what it shows and the history stay (#4642). The address itself is
+   * compared: a chapter's Proof is a page of its own, and an address that is not found is none. Only Editing carries its chapter in the address.
+   */
+  const alreadyOpen = (page: string): boolean => {
+    const here = location.pathname;
+    if (here !== page && !(page === '/editing' && /^\/editing\/[^/]+$/.test(here))) return false;
+    setProjectPickerOpen(false);
+    return true;
+  };
   const openSettings = () => {
+    if (alreadyOpen('/settings')) return;
     settingsOrigin.markLink();
     jumpTo(addressPagePath('settings'));
   };
@@ -1057,8 +1073,9 @@ function AppRoutes() {
     pages: shellPages({ hasManuscript, dawFileLinked: data?.dawFileLinked ?? false }).filter((page) => !noProject || page.id === '/settings'),
     chapters,
     go: (target) => {
-      if (target.kind === 'page') jumpTo(target.id);
-      else {
+      if (target.kind === 'page') {
+        if (!alreadyOpen(target.id)) jumpTo(target.id);
+      } else {
         if (location.pathname === '/script') setProjectPickerOpen(false);
         goToScriptRef.current(target.id);
       }
@@ -1289,8 +1306,12 @@ function AppRoutes() {
   }, [data?.projectFolder]);
   useEffect(() => {
     if (!nothingLeftToAsk || !pendingMove || moveUnder.current !== data?.projectFolder) return;
-    resolvePendingMove(pendingMove);
-    setPendingMove(undefined);
+    // A save that landed after the question stopped waiting for it is no fresh decision to go: the text is saved and the narrator stays (#3479).
+    if (timedOut.current === moveToken.current) cancelPendingMove();
+    else {
+      resolvePendingMove(pendingMove);
+      setPendingMove(undefined);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the move is read when the question has just emptied.
   }, [nothingLeftToAsk]);
   useEffect(() => {
@@ -1598,6 +1619,7 @@ function AppRoutes() {
     return settingsSaving.current;
   };
   const discardMove = (move: PendingMove) => {
+    timedOut.current = undefined;
     const token = moveToken.current;
     setResolving(true);
     void (async () => {
@@ -1640,6 +1662,7 @@ function AppRoutes() {
         // Nothing here can be saved: the only way on is to discard.
         if (!canSave) return discardMove(pendingMove);
         const token = moveToken.current;
+        timedOut.current = undefined;
         setResolving(true);
         void (async () => {
           try {
@@ -1669,6 +1692,7 @@ function AppRoutes() {
           } catch (error) {
             // A save that threw, or never answered within its limit: the text is where it was typed, and the question can be answered again.
             // The text is where it was typed either way. A save that is only slow may still land, so that is not called a failure.
+            if (error instanceof SaveTimeout) timedOut.current = token;
             if (token === moveToken.current)
               overlay.toast(error instanceof SaveTimeout ? 'Saving is taking too long. What you typed is still here.' : keptNote(notSaved(error)), {
                 tone: 'error',
@@ -1758,13 +1782,17 @@ function AppRoutes() {
                       onOpenZoomMenu={() => openJump(undefined, 'Zoom')}
                       onSwitchProject={openProjectPicker}
                       runningMark={
-                        <RunningMark
-                          pathname={location.pathname}
-                          daw={chipDaw}
-                          projectFolder={data.projectFolder}
-                          chapterTitle={(id) => chapters.find((chapter) => chapter.id === id)?.title ?? 'the chapter'}
-                          onOpenBooth={() => guardedNavigate('/booth')}
-                        />
+                        <>
+                          {/* Where a recording check's chip goes (BackgroundChecks, mounted once below, so moving page keeps what it knows). */}
+                          <span ref={setCheckChip} className="contents" />
+                          <RunningMark
+                            pathname={location.pathname}
+                            daw={chipDaw}
+                            projectFolder={data.projectFolder}
+                            chapterTitle={(id) => chapters.find((chapter) => chapter.id === id)?.title ?? 'the chapter'}
+                            onOpenBooth={() => guardedNavigate('/booth')}
+                          />
+                        </>
                       }
                       theme={{ dark: theme.resolved === 'dark', toggle: toggleTheme }}
                       contextMenu={contextMenu}
@@ -1892,6 +1920,7 @@ function AppRoutes() {
                                     onImport={() => guardedNavigate('/')}
                                     projectFolder={data.projectFolder}
                                     projectName={data.projectName}
+                                    checkSlot={setCheckChip}
                                   />,
                                 )}
                               />
@@ -2001,7 +2030,7 @@ function AppRoutes() {
                           linkingDawFile: dawLink.isBusy,
                         }}
                       />
-                      <BackgroundChecks chapterSync={chapterSync} folded={location.pathname === '/booth'} />
+                      <BackgroundChecks chapterSync={chapterSync} chipInto={checkChip} />
                       {chapterSync?.ask && (
                         <ChapterSyncConsentDialog
                           projectFile={chapterSync.projectFile}

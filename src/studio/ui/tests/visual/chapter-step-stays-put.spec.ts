@@ -100,7 +100,7 @@ for (const { width, height, presses } of [
   });
 }
 
-// A step replaces what Editing draws for the chapter, the bar with it: focus stays on the control that was used, and the chapter dialog is left to its mark (#4643).
+// A step replaces what Editing draws for the chapter round its bar: focus stays on the control that was used, and the chapter dialog is left to its mark (#4643).
 const dialogs = (page: Page) => page.getByRole('dialog').or(page.getByRole('alertdialog'));
 
 async function openEditing(page: Page) {

@@ -175,6 +175,12 @@ describe('one-phrase-is-lit-the-ones-read-are-dimmed-and-one-word-is-marked', ()
     expect(garden.style.boxShadow).toBe('inset 0 -2px 0 var(--place)');
   });
 
+  it('gives a note the key that presses it, and prints nothing but the text and the notes', () => {
+    const { container } = setup({ notes: sampleNotes, pressKey: { label: 'Shift+Enter', aria: 'Shift+Enter', matches: () => false } });
+    expect(container.querySelector('[data-note]')!.getAttribute('aria-keyshortcuts')).toBe('Shift+Enter');
+    expect(container.textContent).not.toContain('native-control-ok');
+  });
+
   it('draws a narrator mark in its type’s colour and the line style it chose, not always a solid underline (D8)', () => {
     setup({ decorations: [{ paragraphId: 'p1', start: 4, end: 10, kind: 'mark', colour: 'info', style: 'wavy', title: 'Breath' }] });
     const garden = [...document.querySelectorAll<HTMLElement>('[data-word]')].find((word) => word.textContent === 'garden')!;

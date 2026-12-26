@@ -1,0 +1,34 @@
+{
+  "entryIds": [
+    "e1",
+    "white-rabbit"
+  ],
+  "settled": [],
+  "suggestion": {
+    "applied": {
+      "description": "A bird who runs the race.",
+      "entryId": "white-rabbit"
+    },
+    "confidence": 0.9,
+    "createdAt": "2026-09-21T10:00:00Z",
+    "entryId": "white-rabbit",
+    "evidence": [],
+    "fp": "entry|the dodo",
+    "id": "s2",
+    "kind": "entry",
+    "payload": {
+      "description": "A bird who runs the race.",
+      "kind": "entry",
+      "name": "White Rabbit",
+      "type": "Character"
+    },
+    "source": "rules",
+    "status": "accepted",
+    "suggested": {
+      "description": "A bird who runs the race.",
+      "kind": "entry",
+      "name": "The Dodo",
+      "type": "Character"
+    }
+  }
+}
