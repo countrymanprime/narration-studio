@@ -186,8 +186,8 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
   const showCategory = useCallback(
     (id: CategoryId) =>
       guarded(() => {
-        setPicks((n) => n + 1);
         setCat(id);
+        setPicks((n) => n + 1);
         saveSettingsCategory(data.projectFolder, id); // only a pick the narrator makes is kept, never a category an address asked for (#4099)
         setQuery('');
         setPending(null);
