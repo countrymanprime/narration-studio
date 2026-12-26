@@ -138,7 +138,7 @@ export function ChapterStepper({
           data-chapter-picker=""
           // Where the page steps with Alt and an arrow (`stepKeys` names it), the chord is its own and not a way into the list (#4703).
           onKeyDown={(event) =>
-            stepKeys !== undefined &&
+            stepKeys?.[0].startsWith('Alt+') === true &&
             event.altKey &&
             event.key.startsWith('Arrow') &&
             (event as typeof event & { preventBaseUIHandler(): void }).preventBaseUIHandler()
