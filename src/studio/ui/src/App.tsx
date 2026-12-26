@@ -3,6 +3,7 @@ import { logUi } from './api/uiLog';
 import { appExtension } from './appExtension';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, useContext } from 'react';
 import { useWindowClose } from './hooks/useWindowClose';
+import { askFocus } from './hooks/focusIsLost';
 import { focusPageMain } from './components/primitives/focusReturn';
 import {
   BrowserRouter,
@@ -211,25 +212,26 @@ const typesText = (event: KeyboardEvent) => event.key.length === 1 && !event.met
  * makes the move at once, so that it lands in the box. A held key, a modifier, a second Escape and the second click of a double click are the answer to the
  * question still arriving, not a move on.
  */
-const afterHandBack = (move: () => void) => {
-  const goneOn = (event: Event) => {
-    if (event instanceof KeyboardEvent ? event.repeat || ['Shift', 'Control', 'Alt', 'Meta', 'Escape'].includes(event.key) : (event as MouseEvent).detail > 1)
-      return;
-    stop();
-    // The narrator is already typing what they meant for the box: move during the keydown, and the browser puts the character there.
-    if (event instanceof KeyboardEvent && typesText(event) && !takesTypedText(document.activeElement)) move();
-  };
-  const stop = () => {
-    clearTimeout(wait);
-    window.removeEventListener('mousedown', goneOn, true);
-    window.removeEventListener('keydown', goneOn, true);
-  };
+const afterHandBack = (target: () => HTMLElement | null | undefined, then: (at: HTMLElement) => void, preventScroll = false) => {
+  const move = (at: HTMLElement | null) => at && then(at);
+  const ask = askFocus({
+    press: 'mousedown',
+    anyKeyEnds: true,
+    echo: (event) => (event instanceof KeyboardEvent ? event.key === 'Escape' : (event as MouseEvent).detail > 1),
+    onMovedOn: (event) => {
+      clearTimeout(wait);
+      // The narrator is already typing what they meant for the box: move during the keydown, and the browser puts the character there.
+      if (!(event instanceof KeyboardEvent) || !typesText(event) || takesTypedText(document.activeElement)) return;
+      const at = target();
+      at?.focus({ preventScroll });
+      move(at ?? null);
+    },
+  });
   const wait = setTimeout(() => {
-    stop();
-    move();
+    // Nothing from the narrator since the question closed: wherever it handed the keyboard back, the move is made.
+    move(ask.give(target, { preventScroll, also: () => true }));
+    ask.cancel();
   }, FOCUS_FAULT_MS);
-  window.addEventListener('mousedown', goneOn, true);
-  window.addEventListener('keydown', goneOn, true);
 };
 /** A key press on the way to stay inside this window of the question opening is the echo of the press that asked, not an answer. */
 const ECHO_MS = 300;
@@ -1653,11 +1655,11 @@ function AppRoutes() {
               cancelPendingMove();
               // The field at fault is brought into view, marked as its own Save marked it (#4634).
               // It takes the focus too; with no field at fault, the entry's own Save does. After the closing question has handed focus back.
-              afterHandBack(() => {
-                const at = document.querySelector<HTMLElement>('[aria-invalid="true"]') ?? document.querySelector<HTMLElement>('[data-entry-save]');
-                at?.focus({ preventScroll: true });
-                at?.scrollIntoView?.({ block: 'center' });
-              });
+              afterHandBack(
+                () => document.querySelector<HTMLElement>('[aria-invalid="true"]') ?? document.querySelector<HTMLElement>('[data-entry-save]'),
+                (at) => at.scrollIntoView?.({ block: 'center' }),
+                true,
+              );
               return;
             }
             setSettingsDirty(false);
@@ -2049,14 +2051,18 @@ function AppRoutes() {
     const taken = settledField !== undefined;
     settledField = undefined;
     if (!field?.isConnected) return;
-    if (taken) setTimeout(() => field.focus(), 0);
-    else
-      afterHandBack(() => {
-        if (document.activeElement !== field && takesTypedText(document.activeElement)) return;
-        field.focus();
+    if (taken) {
+      const ask = askFocus();
+      setTimeout(() => {
+        ask.give(() => field, { also: () => true });
+        ask.cancel();
+      }, 0);
+    } else
+      afterHandBack(
+        () => (document.activeElement !== field && takesTypedText(document.activeElement) ? null : field),
         // A jump to another part of the page may have scrolled it away while it kept, or got back, the focus.
-        field.scrollIntoView?.({ block: 'nearest' });
-      });
+        (at) => at.scrollIntoView?.({ block: 'nearest' }),
+      );
   }
 
   function resolvePendingMove(move: PendingMove) {
