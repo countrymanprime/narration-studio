@@ -77,14 +77,14 @@ export type ChapterLinkDialogProps = {
   onClose: () => void;
 };
 
+/** A failure's words to go inside a sentence of the dialog's own, which closes it: a reason's full stop would double. */
+const reason = (error: unknown): string => apiErrorMessage(error).replace(/\.+$/, '');
+
 /**
  * Variant 2 of the resolve dialog: the chapter is not linked to a track. It names the chapter and offers both fixes: link one of the tracks the
  * host found (the matcher's best match preselected), or have the DAW add a new track named after the chapter and link that
  * (`chapterTrackCreate`). With no tracks to choose from, adding one is the primary action.
  */
-/** A failure's words to go inside a sentence of the dialog's own, which closes it: a reason's full stop would double. */
-const reason = (error: unknown): string => apiErrorMessage(error).replace(/\.+$/, '');
-
 export function ChapterLinkDialog({
   chapterId,
   chapterName: rawChapterName,
