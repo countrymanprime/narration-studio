@@ -42,6 +42,8 @@ chapter with text when none is remembered (with or without a DAW connected, and 
 
 The chapter stepper's list shows how far each chapter is recorded after its name (**45%**, **~30%** for an estimate from the
 track's length, **Complete**), the same figure as the [Booth](booth.md#where-you-stopped) (a chapter with a recorded second on its track never reads 0%).
+After a step or a choice from the list, the keyboard stays on the arrow or the list button you used. While you go through chapters this way, the dialog for a chapter that is
+not linked to a track does not open by itself: use the **Not linked to a track** mark in the header.
 
 The script is one centred column, 64 characters of text a line (the Script and Booth's default measure) with the times at its left, so on a wide
 window the text stays one comfortable line length and does not run across the whole card; in a narrow window it takes the card's width.

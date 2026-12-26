@@ -572,6 +572,9 @@ describe('the chapter in the address is not carried into another project (#4059)
         await screen.findByRole('region', { name: 'Script editor' }); // Proof's chapter button reads the same until the address has moved
         await userEvent.setup().click(await screen.findByRole('button', { name: /^Chapter: Chapter 2:/, hidden: true })); // Editing's picker opens on a real pointer press
         await userEvent.setup().click(await screen.findByRole('menuitemradio', { name: /Chapter 2/ }));
+        // Chapter 2 has no track, and its dialog holds the page against an address typed under it: the narrator closes it first.
+        fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       },
     ],
     [

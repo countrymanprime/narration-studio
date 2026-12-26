@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChapterStepper, ALL_CHAPTERS } from './ChapterStepper';
@@ -400,5 +400,38 @@ describe('ChapterStepper double click', () => {
       expect(onStep).toHaveBeenCalledTimes(4);
       cleanup();
     }
+  });
+});
+
+// A page that draws a new stepper for the new chapter keeps the narrator's place (#4643).
+describe('a ChapterStepper drawn in place of another keeps the keyboard where it was', () => {
+  const bar = (key: string, value = '2') => (
+    <div>
+      <button type="button">Elsewhere</button>
+      <ChapterStepper key={key} chapters={chapters} value={value} onChange={() => {}} onStep={() => {}} />
+    </div>
+  );
+
+  it.each(['Previous chapter', 'Next chapter', 'Chapter: Coda. Change chapter'])('on %s', (name) => {
+    const view = render(bar('a'));
+    screen.getByRole('button', { name: name.replace('Coda', 'The long road north') }).focus();
+    view.rerender(bar('b', '3'));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name }));
+  });
+
+  it('leaves a narrator who has gone elsewhere there', () => {
+    const view = render(bar('a'));
+    screen.getByRole('button', { name: 'Elsewhere' }).focus();
+    view.rerender(bar('b'));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Elsewhere' }));
+  });
+
+  it('does not take focus when it comes back to a page later', async () => {
+    const view = render(bar('a'));
+    screen.getByRole('button', { name: 'Next chapter' }).focus();
+    view.unmount();
+    await act(async () => {});
+    render(bar('b'));
+    expect(document.activeElement).toBe(document.body);
   });
 });

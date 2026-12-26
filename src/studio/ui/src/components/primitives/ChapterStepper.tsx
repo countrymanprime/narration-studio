@@ -1,5 +1,5 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { UNTITLED_CHAPTER } from '../../chapterHeading';
 import { hasVisibleText } from '../../visibleText';
 import { Button } from './Button';
@@ -14,6 +14,12 @@ import { useLeaving } from './useLeaving';
 
 // The value that stands for "All chapters" in `value` and in `onChange`, where the page allows it.
 export const ALL_CHAPTERS = 'all';
+
+// Editing draws a new stepper for each chapter and each load state, in the commit that removes the old one. The old one leaves here which of its
+// controls had the keyboard, and the new one takes it up (#4643). Nobody takes it where the stepper leaves the page: it is dropped a moment later.
+let handedOn: { page: string; held: string } | null = null;
+/** The page in the address, under either router: another page's stepper takes nothing up. */
+const pageNow = () => (window.location.hash.startsWith('#/') ? window.location.hash.slice(1) : window.location.pathname).split(/[/?#]/)[1] ?? '';
 
 /** `detail` is a short note drawn after the name in the list (how far the chapter is recorded: "45%", "Complete"), never in the picker's own label. */
 export type Chapter = { id: string; name: string; detail?: string };
@@ -52,6 +58,29 @@ export function ChapterStepper({
   const named = chapters.map((chapter) => (hasVisibleText(chapter.name) ? chapter : { ...chapter, name: UNTITLED_CHAPTER }));
   const label = isAll ? 'All chapters' : (named[index]?.name ?? '');
   const items: Chapter[] = [...(allowAll ? [{ id: ALL_CHAPTERS, name: 'All chapters' }] : []), ...named];
+
+  const group = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const box = group.current;
+    const before = handedOn;
+    handedOn = null;
+    const page = pageNow();
+    // Only onto an empty focus: a narrator who has gone elsewhere stays there.
+    if (before?.page === page && (document.activeElement === document.body || !document.activeElement)) {
+      box?.querySelector<HTMLElement>(before.held)?.focus({ preventScroll: true });
+    }
+    return () => {
+      const on = document.activeElement;
+      let held: string | null = null;
+      if (on?.closest('[data-chapter-picker], [data-chapter-list]')) held = '[data-chapter-picker]';
+      else if (on && box?.contains(on)) held = `[aria-label="${on.getAttribute('aria-label')}"]`;
+      if (!held) return;
+      handedOn = { page, held };
+      queueMicrotask(() => {
+        handedOn = null;
+      });
+    };
+  }, []);
 
   const arrow = (direction: -1 | 1, name: string, icon: 'previousChapter' | 'nextChapter', key: string | undefined, atEnd: boolean) => {
     // The tip says why the arrow is off, or the key that does the same; with neither it is just the name.
@@ -101,7 +130,7 @@ export function ChapterStepper({
   );
 
   return (
-    <div role="group" aria-label="Chapter" className="flex max-w-full min-w-0 items-center gap-1">
+    <div ref={group} role="group" aria-label="Chapter" className="flex max-w-full min-w-0 items-center gap-1">
       {arrow(-1, 'Previous chapter', 'previousChapter', stepKeys?.[0], !isAll && index <= 0)}
       {arrow(1, 'Next chapter', 'nextChapter', stepKeys?.[1], !isAll && index >= chapters.length - 1)}
       <BaseMenu.Root
@@ -126,6 +155,7 @@ export function ChapterStepper({
           <BaseMenu.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={8} className="z-[var(--z-popover)]">
             <BaseMenu.Popup
               ref={popup}
+              data-chapter-list=""
               // The list opens on the chapter the narrator is on, not the first row: an arrow moves from where they are.
               // MenuPopup takes `initialFocus` at run time (MenuPopup.js) but its typings leave it out, so it goes in as a spread.
               {...{ initialFocus: () => popup.current?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]') ?? true }}
