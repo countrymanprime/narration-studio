@@ -78,6 +78,14 @@ async function readToChip(page: Page) {
   expect(await place()).toBe('in');
 }
 
+async function tabTo(page: Page, attribute: string) {
+  for (let presses = 0; presses < 40; presses += 1) {
+    await page.keyboard.press('Tab');
+    if (await page.evaluate((name) => document.activeElement?.hasAttribute(name), attribute)) return;
+  }
+  throw new Error(`no control with ${attribute} was reached`);
+}
+
 async function tabToChip(page: Page) {
   for (let presses = 0; presses < 40; presses += 1) {
     await page.keyboard.press('Tab');
@@ -345,3 +353,41 @@ test('during a take, a bookmark flag shows no hint, by keyboard or under the mou
   await page.waitForTimeout(1_500);
   await expect(page.locator('[role="tooltip"]')).toHaveCount(0);
 });
+
+// A flag on the line being read is shown exactly at the reading place, which is no reason to forget where the narrator had scrolled to.
+for (const [how, change] of [
+  [
+    'closed after a note is typed',
+    async (page: Page) => {
+      await page.keyboard.type('slow down');
+      await page.keyboard.press('Escape');
+    },
+  ],
+  [
+    'closed by deleting the bookmark',
+    async (page: Page) => {
+      await page
+        .getByRole('dialog')
+        .getByRole('button', { name: /Delete/ })
+        .click();
+    },
+  ],
+] as const) {
+  test(`the view comes back when a flag’s editor is ${how}`, async ({ page }) => {
+    await openBooth(page, { width: 1440, height: 900 });
+    await page.keyboard.press('b');
+    await tabTo(page, 'data-bm');
+    await page.locator('[data-booth-text]').hover();
+    await page.mouse.wheel(0, 1_200);
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(600);
+    const before = await topText(page);
+    await page.keyboard.press('Shift+Enter');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect.poll(() => topText(page)).not.toEqual(before);
+    await change(page);
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect.poll(async () => (await topText(page))[0]).toBe(before[0]);
+    expect(Math.abs(Number((await topText(page))[1]) - Number(before[1]))).toBeLessThan(5);
+  });
+}
