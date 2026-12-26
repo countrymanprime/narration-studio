@@ -9,6 +9,7 @@ import type { PeaksSegment } from './peaksJoin';
 import { clusterPins, earliestInView, type Band, type Pin, clusterName, nextInCluster } from './pins';
 import { centreWindow, edgeStep, followSecond, MIN_WINDOW, nudgeWindow, resizeWindow, stepLength, zoomWindow, type TimeWindow } from './windowMath';
 import { clock } from '../../../clock';
+import { sliderStep } from '../../../input/sliderStep';
 import { noteTime } from '../findingFormat';
 import { plural } from '../../../plural';
 
@@ -157,22 +158,21 @@ export function WaveformWindow({
     if (moved) settle(latest);
   };
 
-  // A slider's keys: the arrows step (Shift for a large one), Page Up and Down step large, Home and End go to the lowest and highest value.
-  const sliderStep = (event: KeyboardEvent): { dir: -1 | 1; big: boolean; toEnd: boolean } | null => {
-    const up = ['ArrowRight', 'ArrowUp', 'PageUp', 'End'].includes(event.key);
-    if (!up && !['ArrowLeft', 'ArrowDown', 'PageDown', 'Home'].includes(event.key)) return null;
+  const keyStep = (event: KeyboardEvent) => {
+    const step = sliderStep(event);
+    if (!step) return null;
     // The page must not scroll, and its chapter-step arrows must not also fire.
     event.preventDefault();
     event.stopPropagation();
-    return { dir: up ? 1 : -1, big: event.shiftKey || event.key.startsWith('Page'), toEnd: event.key === 'Home' || event.key === 'End' };
+    return step;
   };
   const onWindowKey = (event: KeyboardEvent): void => {
-    const step = sliderStep(event);
+    const step = keyStep(event);
     if (!step) return;
     change(step.toEnd ? centreWindow(win, step.dir > 0 ? total : 0, total) : nudgeWindow(win, step.dir, total, step.big), true);
   };
   const onEdgeKey = (which: 'start' | 'end') => (event: KeyboardEvent) => {
-    const step = sliderStep(event);
+    const step = keyStep(event);
     if (!step) return;
     const here = which === 'start' ? win.start : win.start + win.len;
     // Past the chapter's end either way: `resizeWindow` keeps the edge inside its own lowest and highest.
