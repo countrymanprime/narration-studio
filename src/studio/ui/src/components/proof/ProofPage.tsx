@@ -1,3 +1,4 @@
+import { askFocus } from '../../hooks/focusIsLost';
 import { retryAction } from '../primitives/Toast';
 import { tracksUnreadable } from '../chapterTracks/chapterLink';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
@@ -92,6 +93,9 @@ const noteName = (finding: Finding): string => {
 const held = (finding: Finding): Finding => ({ ...finding, review: { ...finding.review } });
 
 /** Whether the Note panel holds something a change of note would drop or stop: text typed and not saved, or a note being heard. */
+/** Long enough for a closed question to have handed the keyboard back. */
+const AFTER_HAND_BACK_MS = 200;
+
 function notePanelHeld(): boolean {
   const panel = document.querySelector('aside[aria-label="Note"]');
   if (!panel) return false;
@@ -607,7 +611,18 @@ export function ProofPage({
     if (before === '' || before === view) return;
     if (document.activeElement === document.body || document.activeElement === null) document.querySelector<HTMLElement>('[data-chapter-picker]')?.focus();
   }, [view]);
-  const keyNotice = useProofKeys({ order, selectedId, select: pickNote, step: pickStep, allChapters: all, toAllChapters: () => pickChapter(ALL_CHAPTERS) });
+  // Out of a box whose text was asked about, the closing question hands the keyboard to the page itself: it belongs on the chapter picker (#4023).
+  const escapeToAll = useCallback(() => {
+    guarded(() => {
+      const ask = askFocus();
+      choose(ALL_CHAPTERS);
+      window.setTimeout(() => {
+        ask.give(() => document.querySelector<HTMLElement>('[data-chapter-picker]'));
+        ask.cancel();
+      }, AFTER_HAND_BACK_MS);
+    });
+  }, [guarded, choose]);
+  const keyNotice = useProofKeys({ order, selectedId, select: pickNote, step: pickStep, allChapters: all, toAllChapters: escapeToAll });
   useProofPageCommands({
     chapters,
     scope,

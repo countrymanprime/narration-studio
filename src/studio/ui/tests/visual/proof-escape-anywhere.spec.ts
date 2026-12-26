@@ -65,13 +65,14 @@ test('a step pressed with Escape opens the chapter last looked at', async ({ pag
   await expect(allChapters(page)).toHaveCount(0);
 });
 
-test('Escape over a half typed vocabulary term keeps it, and the next one leaves', async ({ page }) => {
+test('Escape over a half typed vocabulary term clears the box and stays, and the next one leaves', async ({ page }) => {
   await openChapter(page);
   await page.getByRole('button', { name: 'Compare with the script' }).click();
   const term = page.getByRole('textbox', { name: 'Add a vocabulary term' });
   await term.fill('Cheshire');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Remove Cheshire' })).toBeVisible();
+  await expect(term).toHaveValue('');
+  await expect(page.getByRole('button', { name: 'Remove Cheshire' })).toHaveCount(0);
   await expect(allChapters(page)).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(allChapters(page)).toBeVisible();
@@ -84,4 +85,16 @@ test('the Escape of an input method composing leaves nothing', async ({ page }) 
   await note.dispatchEvent('keydown', { key: 'Escape', code: 'Escape', isComposing: true, bubbles: true });
   await page.waitForTimeout(300);
   await expect(allChapters(page)).toHaveCount(0);
+});
+
+test('after Discard & continue from the reply box the keyboard is on the chapter stepper', async ({ page }) => {
+  await openChapter(page);
+  await page.getByRole('textbox', { name: 'Add a note' }).fill('Dropped reply.');
+  await page.keyboard.press('Escape');
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: /^Discard/ })
+    .click();
+  await expect(allChapters(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Chapter: .*\. Change chapter$/ })).toBeFocused();
 });
