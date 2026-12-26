@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 export const SECTION_LABEL_CLASS =
   "font-['Barlow_Condensed',sans-serif] text-[length:var(--font-size-label)] font-semibold tracking-[var(--tracking-label)] text-[var(--text-muted)] uppercase";
 
-type SectionLabelElement = 'span' | 'div' | 'p' | 'h2' | 'h3' | 'legend';
+type SectionLabelElement = 'span' | 'div' | 'p' | 'h2' | 'h3' | 'h4' | 'dt' | 'legend';
 
 export function SectionLabel({
   as: Tag = 'span',

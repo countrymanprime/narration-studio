@@ -56,6 +56,22 @@ export function DialogActions({ children }: { children: ReactNode }) {
   return slot.row ? createPortal(children, slot.row) : null;
 }
 
+/** A dialog's header row: the title and, when it can be closed, Close. Exported for a `headerless` dialog whose own panel draws it (the status report). */
+export function DialogHeader({ onClose, className = '', children }: { onClose?: () => void; className?: string; children: ReactNode }) {
+  return (
+    <div
+      className={`flex min-h-[3.75rem] flex-none items-center justify-between gap-3 border-b border-[var(--border)] ${INSET} ${className} py-[0.85rem] [@media(max-height:260px)]:py-1! [@media(max-height:400px)]:min-h-0 [@media(max-height:400px)]:py-1.5`}
+    >
+      {children}
+      {onClose && (
+        <IconButton label="Close" data-dialog-close onClick={onClose}>
+          <FontAwesomeIcon icon={faXmark} />
+        </IconButton>
+      )}
+    </div>
+  );
+}
+
 type DialogProps = {
   title: string;
   // Shows the header Close button and lets Escape close the dialog.
@@ -501,18 +517,11 @@ export function Dialog({
             {headerless ? (
               <Parts.Title className="sr-only">{title}</Parts.Title>
             ) : (
-              <div
-                className={`flex min-h-[3.75rem] flex-none items-center justify-between gap-3 border-b border-[var(--border)] ${INSET} ${edgeGutter} py-[0.85rem] [@media(max-height:260px)]:py-1! [@media(max-height:400px)]:min-h-0 [@media(max-height:400px)]:py-1.5`}
-              >
+              <DialogHeader onClose={onClose} className={edgeGutter}>
                 <Parts.Title title={title} className={`flex-1 ${OVERLAY_TITLE_CLASS} line-clamp-3`}>
                   {title}
                 </Parts.Title>
-                {onClose && (
-                  <IconButton label="Close" data-dialog-close onClick={onClose}>
-                    <FontAwesomeIcon icon={faXmark} />
-                  </IconButton>
-                )}
-              </div>
+              </DialogHeader>
             )}
             {/* tabIndex: the body scrolls when content is tall, and a scrolling region must be reachable by keyboard. */}
             <div

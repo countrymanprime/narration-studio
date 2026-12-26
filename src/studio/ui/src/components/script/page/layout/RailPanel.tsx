@@ -12,6 +12,7 @@ import { Tab, TabList, TabPanel, Tabs } from '../../../primitives/Tabs';
 import type { ScriptViewState } from '../data/scriptView';
 import { useScriptView } from '../data/useScriptData';
 import { DRAWER_FOCUS_DELAY_MS } from './useDrawerFocus';
+import { SectionLabel } from '../../../primitives/SectionLabel';
 
 export type RailTab = ScriptViewState['tab'];
 
@@ -69,7 +70,7 @@ export function RailPanel({ body, onClose }: { body: (tab: RailTab) => ReactNode
   return (
     <section ref={section} aria-label={RAIL_LABEL} className={`flex min-h-0 flex-1 flex-col overflow-hidden ${PANEL_FRAME_CLASS}`}>
       <div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2 min-[1281px]:hidden">
-        <span className="text-xs font-semibold tracking-wide text-[var(--text-muted)] uppercase">Lookups and marks</span>
+        <SectionLabel>Lookups and marks</SectionLabel>
         <span className="flex-1" />
         <IconButton action="close" label="Close" size="sm" onClick={onClose} />
       </div>

@@ -8,6 +8,7 @@ import { rowOf } from '../settings/registry/rows';
 import { engineOptionLabel } from './checkSelection';
 import { CHAPTERS_AT_ONCE, DOUBT_SHARES, runProblem, runSummary, withChoice, type RunChoices } from './runChoices';
 import { useWorkerPlan, workerPlanSentences } from './workerPlan';
+import { FIELD_LABEL_CLASSES } from '../primitives/Field';
 
 const engineOptions = (engines: readonly CoverageEngine[]) => engines.map((candidate) => ({ value: candidate.id, label: engineOptionLabel(candidate) }));
 
@@ -21,8 +22,6 @@ const OVERLAP_RANGE = { min: 0, max: 10, step: 1 };
 const WORKER_RANGE = { min: 1, max: 8, step: 1 };
 /** Where the chunk length lands when "Transcribe each recording whole" is turned off. */
 const UNWHOLE_CHUNK_DEFAULT = 60;
-
-const LABEL = 'text-[length:var(--font-size-sm)] font-semibold uppercase';
 
 /**
  * How a recording check is made: the speech model, whether a larger model looks again and at what, and how a long recording is cut up and shared
@@ -47,7 +46,7 @@ export function RunOptions({ engines, choices, onChange }: { engines: CoverageEn
   return (
     <div className="@container flex min-w-0 flex-col gap-3">
       <label className="flex flex-col gap-1">
-        <span className={LABEL}>Speech model</span>
+        <span className={FIELD_LABEL_CLASSES}>Speech model</span>
         <Select label="Speech model" fullWidth value={choices.model} onChange={(model) => onChange({ model })} options={engineOptions(engines.engines)} />
       </label>
       <Checkbox checked={choices.recheck} onChange={(recheck) => onChange({ recheck })}>
@@ -57,7 +56,7 @@ export function RunOptions({ engines, choices, onChange }: { engines: CoverageEn
       {choices.recheck ? (
         <div className="flex flex-col gap-3 pl-6">
           <label className="flex flex-col gap-1">
-            <span className={LABEL}>Larger model</span>
+            <span className={FIELD_LABEL_CLASSES}>Larger model</span>
             <Select
               label="Larger model"
               fullWidth
@@ -67,7 +66,7 @@ export function RunOptions({ engines, choices, onChange }: { engines: CoverageEn
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className={LABEL}>Also look again at words scored under</span>
+            <span className={FIELD_LABEL_CLASSES}>Also look again at words scored under</span>
             <Select
               label="Also look again at words scored under"
               fullWidth
@@ -87,7 +86,7 @@ export function RunOptions({ engines, choices, onChange }: { engines: CoverageEn
           Transcribe each recording whole
         </Checkbox>
         <label className="flex flex-col gap-1">
-          <span className={LABEL}>Chunk length</span>
+          <span className={FIELD_LABEL_CLASSES}>Chunk length</span>
           <Select
             label="Chunk length"
             fullWidth
@@ -101,7 +100,7 @@ export function RunOptions({ engines, choices, onChange }: { engines: CoverageEn
           />
         </label>
         <Slider
-          label={<span className={LABEL}>Overlap between chunks</span>}
+          label={<span className={FIELD_LABEL_CLASSES}>Overlap between chunks</span>}
           aria-label="Overlap between chunks"
           valueText={`${choices.overlapSeconds} s`}
           min={OVERLAP_RANGE.min}
@@ -114,7 +113,7 @@ export function RunOptions({ engines, choices, onChange }: { engines: CoverageEn
         {/* Each hint sits under the controls it explains (alignment audit XPF-20). */}
         <p className="m-0 text-sm text-[var(--text-muted)]">Chunks overlap so a word on an edge is whole in one of them.</p>
         <Slider
-          label={<span className={LABEL}>Parallel workers</span>}
+          label={<span className={FIELD_LABEL_CLASSES}>Parallel workers</span>}
           aria-label="Parallel workers"
           valueText={whole ? '1' : automatic ? 'Automatic' : String(choices.workers)}
           min={WORKER_RANGE.min}
@@ -140,7 +139,7 @@ export function RunOptions({ engines, choices, onChange }: { engines: CoverageEn
               : 'Working out how many run at once…'}
         </p>
         <label className="flex flex-col gap-1">
-          <span className={LABEL}>Chapters at once</span>
+          <span className={FIELD_LABEL_CLASSES}>Chapters at once</span>
           <Select
             label="Chapters at once"
             fullWidth

@@ -11,6 +11,7 @@ import { StatusBadge } from '../../primitives/StatusBadge';
 import { KIND_LABELS, keptLines, suspectedCount, suspectedKey, suspectedLines, toFlagSave, type SuspectedFlag } from './suspectedLinesModel';
 import { focusIsLost } from '../../../hooks/focusIsLost';
 import { useRowRemoval } from '../../../hooks/useRowRemoval';
+import { SECTION_LABEL_CLASS } from '../../primitives/SectionLabel';
 
 /**
  * The Booth side panel's "Suspected" section (research mock `pages/booth/SidePanel.tsx`). The host's live check lists lines it
@@ -133,7 +134,7 @@ export function SuspectedLines({ chapterId, flags: given }: { chapterId: string;
   if (flags.length === 0) return null;
   return (
     <section ref={rows.ref} className="flex flex-col gap-1.5" aria-labelledby="suspected-heading">
-      <h3 ref={heading} tabIndex={-1} id="suspected-heading" className="text-xs font-semibold tracking-wide text-[var(--text-muted)] uppercase">
+      <h3 ref={heading} tabIndex={-1} id="suspected-heading" className={SECTION_LABEL_CLASS}>
         Suspected · {open}
       </h3>
       <ul className="m-0 flex list-none flex-col gap-2 p-0">

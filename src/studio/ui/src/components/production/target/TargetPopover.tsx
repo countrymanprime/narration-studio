@@ -7,6 +7,7 @@ import { ToggleGroup } from '../../primitives/ToggleGroup';
 import type { OwnRate } from './pace.selectors';
 import { clock } from '../../../clock';
 import { formatCount, plural, pluralWord } from '../../../plural';
+import { SectionLabel } from '../../primitives/SectionLabel';
 
 const DASH = '—';
 
@@ -19,7 +20,7 @@ function Cell({ name, rate, target, on }: { name: string; rate: string; target: 
       data-basis={name.toLowerCase()}
       className={`flex flex-col gap-0.5 rounded-[var(--radius-button)] border p-2 ${on ? 'border-[var(--accent)] bg-[var(--bg)]' : 'border-[var(--line-strong)]'}`}
     >
-      <span className="text-xs font-semibold text-[var(--text-muted)] uppercase">{name}</span>
+      <SectionLabel>{name}</SectionLabel>
       <span className="font-mono">
         <b>{rate}</b> <small>w/h</small>
       </span>
@@ -51,7 +52,7 @@ export function TargetPopover({
   const options = [{ value: 'standard', label: 'Standard' }, ...(own.ok ? [{ value: 'own', label: 'Your pace' }] : [])];
   return (
     <div className="flex w-80 max-w-full flex-col gap-2.5">
-      <div className="text-xs font-semibold text-[var(--text-muted)] uppercase">Finished-hour target</div>
+      <SectionLabel as="div">Finished-hour target</SectionLabel>
       <div className="grid grid-cols-2 gap-2">
         <Cell name="Standard" rate={formatCount(WPH)} target={hm(hours.standard)} on={basis === 'standard'} />
         <Cell name="Yours" rate={own.ok ? formatCount(own.value.wph) : DASH} target={hours.own === null ? DASH : hm(hours.own)} on={basis === 'own'} />
@@ -67,7 +68,7 @@ export function TargetPopover({
         )}
       </p>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-[var(--text-muted)] uppercase">Schedule basis</span>
+        <SectionLabel>Schedule basis</SectionLabel>
         <ToggleGroup
           label="Schedule basis"
           look="segmented"

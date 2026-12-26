@@ -40,6 +40,7 @@ import {
 import { addressPath } from '../../navigation/address';
 import { capitalised } from '../../studio/dawNames';
 import { plural, formatCount } from '../../plural';
+import { SectionLabel } from '../primitives/SectionLabel';
 
 /** The host's own refusal sentences (src/studio/desktop/internal/editing/service.go), for a reason the mapping prompt
  * below does not already explain in place. */
@@ -119,9 +120,9 @@ function Results({
   const age = basisSignal ? formatAge(basisSignal.basis.projectFileModTime, now) : '';
   return (
     <section aria-labelledby="editing-check-results" className="space-y-2">
-      <h4 id="editing-check-results" className="text-xs font-semibold tracking-[0.06em] uppercase" style={{ color: 'var(--text-muted)' }}>
+      <SectionLabel as="h4" id="editing-check-results">
         {running ? 'Previous result' : 'Results'}
-      </h4>
+      </SectionLabel>
       <InsetCard>
         <ul className="divide-y divide-[var(--border)]">
           {rows.map((row) => (

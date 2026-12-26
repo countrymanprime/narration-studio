@@ -27,6 +27,7 @@ import { useRecorderMeter } from './useRecorderMeter';
 import type { RecorderMeterView } from './recorderMeter';
 import type { ListeningMic } from '../listening/useListeningMic';
 import { plural } from '../../../plural';
+import { SectionLabel } from '../../primitives/SectionLabel';
 
 export type ListenProps = {
   devices: readonly TeleprompterDevice[];
@@ -357,7 +358,7 @@ function BuiltinInput({ device, onDevice, recording }: { device: string; onDevic
   return (
     <>
       <div className="flex flex-col gap-1.5">
-        <span className={SECTION_LABEL}>Input</span>
+        <SectionLabel>Input</SectionLabel>
         <div data-testid="input-meter" className={reading === null ? 'opacity-50' : ''}>
           <LevelMeter label="Input level" peak={reading?.peak ?? null} rms={reading?.rms ?? null} size="regular" decorative={reading === null} />
         </div>
@@ -375,7 +376,7 @@ function BuiltinInput({ device, onDevice, recording }: { device: string; onDevic
         </div>
       </div>
       <div className="flex flex-col gap-1.5">
-        <span className={SECTION_LABEL}>Microphone</span>
+        <SectionLabel>Microphone</SectionLabel>
         <Devices devices={devices} problem={problem} device={device} onDevice={onDevice} />
       </div>
     </>
@@ -423,7 +424,7 @@ function LevelSliders({ levels, dawName, ownMeter }: { levels: NonNullable<Level
   const outputMeter = reading ? meterFor(state, 'output', dawName) : null;
   return (
     <div className="flex flex-col gap-1.5">
-      <span className={SECTION_LABEL}>Levels</span>
+      <SectionLabel>Levels</SectionLabel>
       <div className="flex flex-col gap-1">
         <LevelRow label="Input level" value={0} shown="—" disabled note={input?.message ?? 'The input level cannot be set from here.'} />
         {inputMeter ? <DawMeter caption={`${dawName} input`} label={`${dawName} input level`} db={inputMeter.db} why={inputMeter.why} /> : null}
@@ -448,7 +449,6 @@ function LevelSliders({ levels, dawName, ownMeter }: { levels: NonNullable<Level
 
 // The popover's sections (Input, Microphone, Levels, Punch) share one label style and one rhythm: 16 px between sections, 6 px from a
 // label to its controls; a control's own label (Input level, Monitor level) is the sentence-case label under it (alignment audit XBO-21).
-const SECTION_LABEL = 'text-xs font-semibold text-[var(--text-muted)] uppercase';
 
 /** How far before a word "Punch from here" starts: a computer-wide number, set here because only punching reads it. Offered with a DAW that has no pre-roll of its own. */
 function AppPrerollRow() {
@@ -513,7 +513,7 @@ function PunchPrerollRow({ dawName, support }: { dawName: string; support: DawCa
   const own = support && support.level !== 'unsupported' && support.level !== 'not_yet_available';
   return (
     <div className="flex flex-col gap-1.5">
-      <span className={SECTION_LABEL}>Punch</span>
+      <SectionLabel>Punch</SectionLabel>
       {own && support.available ? <DawPrerollRow dawName={dawName} /> : null}
       {own && !support.available ? <span className="text-xs [overflow-wrap:anywhere] text-[var(--text-muted)]">{support.message}</span> : null}
       {own ? null : <AppPrerollRow />}
@@ -563,7 +563,7 @@ export function LevelsMenu({
         <div className="flex flex-col gap-4">
           {mainButton ? (
             <div className="flex flex-col gap-1.5">
-              <span className={SECTION_LABEL}>Main button</span>
+              <SectionLabel>Main button</SectionLabel>
               <RadioGroup
                 label="Main button"
                 value={mainButton.cold ? 'cold' : 'record'}
@@ -583,11 +583,11 @@ export function LevelsMenu({
           ) : (
             <>
               <div className="flex flex-col gap-1.5">
-                <span className={SECTION_LABEL}>Input</span>
+                <SectionLabel>Input</SectionLabel>
                 <LevelMeter label="Input level" peak={off ? null : (level?.peak ?? null)} rms={off ? null : (level?.rms ?? null)} size="regular" />
               </div>
               <div className="flex flex-col gap-1.5">
-                <span className={SECTION_LABEL}>Microphone</span>
+                <SectionLabel>Microphone</SectionLabel>
                 {engine === 'builtin' ? (
                   <>
                     <BuiltinDevices device={device} onDevice={onDevice} />

@@ -40,9 +40,7 @@ import { summarizeActivity } from './activityView';
 import { plural } from '../../plural';
 import { useReadChaptersWithLines } from '../../studio/useParagraphIds';
 import type { ChapterWithLines } from '../../api/contracts/manuscript';
-
-/** The dialog's section labels: the Chapters column, Audio to check. */
-const SECTION_LABEL = 'text-[length:var(--font-size-sm)] font-semibold uppercase';
+import { SectionLabel } from '../primitives/SectionLabel';
 
 type Loaded = { chapters: ChapterWithLines[]; results: Record<string, CoverageResult>; engines: CoverageEngines };
 
@@ -301,7 +299,7 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
     return (
       <div className="flex max-h-[calc(80dvh-7rem)] min-h-0 flex-col gap-3 [@media(max-height:36rem)]:max-h-none [@media(max-height:36rem)]:[&_:is(a,button,input,select,summary,[tabindex])]:scroll-mb-14">
         <div className="scroll-y-edges flex min-h-0 flex-1 [scrollbar-gutter:auto] flex-col gap-3 overflow-y-auto [@media(max-height:36rem)]:overflow-visible">
-          <h3 className={`m-0 ${SECTION_LABEL}`}>{headingName(shown)}</h3>
+          <h3 className="m-0 text-sm font-semibold">{headingName(shown)}</h3>
           {run.seen[shown.id] && endedAt !== undefined ? (
             <CheckActivityPanel
               view={summarizeActivity([{ activity: run.seen[shown.id], running: false }])}
@@ -360,7 +358,7 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
           </div>
           <div className="flex min-w-0 flex-col gap-2">
             <div className="flex items-center gap-2">
-              <span className={`flex-1 ${SECTION_LABEL}`}>Chapters</span>
+              <SectionLabel className="flex-1">Chapters</SectionLabel>
               <Button variant="ghost" size="sm" onClick={() => setTicked(new Set(chapters.map((chapter) => chapter.id)))}>
                 All
               </Button>
@@ -432,7 +430,7 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
       <div className="shrink-0 border-t border-[var(--border)] pt-3">
         <dl className="m-0 flex items-baseline justify-between gap-3">
           {/* The form's one label style (alignment audit XPF-20). */}
-          <dt className={SECTION_LABEL}>Audio to check</dt>
+          <SectionLabel as="dt">Audio to check</SectionLabel>
           <dd className="m-0 font-mono">{audio.seconds === 0 && audio.unmeasured > 0 ? 'Not measured' : formatAudio(audio.seconds)}</dd>
         </dl>
         {note ? <p className="m-0 mt-1 text-sm text-[var(--text-muted)]">{note}</p> : null}

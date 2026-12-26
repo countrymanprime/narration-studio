@@ -8,6 +8,10 @@ import { IconButton } from '../../primitives/IconButton';
 import { Checkbox } from '../../primitives/Checkbox';
 import { ToggleGroup } from '../../primitives/ToggleGroup';
 import { amountOffered, DEFAULT_INCLUDE, REPORT_SECTIONS, reportPath, type ReportFormat, type ReportSection } from './reportModel';
+import { SectionLabel } from '../../primitives/SectionLabel';
+import { DialogHeader } from '../../primitives/Dialog';
+import { TitleSubtitle } from '../../primitives/TitleSubtitle';
+import { OVERLAY_TITLE_CLASS } from '../../primitives/panelStyles';
 
 const MUTED = { color: 'var(--text-muted)' };
 const DANGER = { color: 'var(--danger-text)' };
@@ -98,21 +102,17 @@ export function ReportDialog({ projectName, asOf, onClose }: ReportDialogProps) 
     // below the first screen at 390 px or on the bottom edge of a short window (alignment audit XPR2-24, R3PR2-2). It spans the dialog's width
     // (XPR2-23).
     <div className="flex max-h-[calc(80dvh-2px)] w-full flex-col">
-      <div className="flex flex-none items-start justify-between gap-3 border-b border-[var(--border)] px-[1.1rem] py-4">
-        <div>
-          <h2 className="text-[26px] leading-tight font-semibold">Export status report</h2>
-          <p className="text-sm" style={MUTED}>
-            {projectName} · as of {asOf}
-          </p>
-        </div>
-        <IconButton action="close" label="Close" onClick={onClose} />
-      </div>
+      <DialogHeader onClose={onClose}>
+        <h2 className={`flex-1 ${OVERLAY_TITLE_CLASS}`}>
+          <TitleSubtitle layout="stacked" title="Export status report" subtitle={`${projectName} · as of ${asOf}`} />
+        </h2>
+      </DialogHeader>
       <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-[1.1rem] md:grid-cols-[17rem_minmax(0,1fr)]">
         <div className="flex flex-col gap-3.5">
           <fieldset className="flex flex-col gap-2.5">
-            <legend className="mb-2 text-xs font-semibold tracking-wide uppercase" style={MUTED}>
+            <SectionLabel as="legend" className="mb-2">
               Include
-            </legend>
+            </SectionLabel>
             {REPORT_SECTIONS.filter((section) => section.id !== 'money' || offered).map((section) => (
               <Checkbox key={section.id} checked={include[section.id]} onChange={(next) => changeSection(section.id, next)}>
                 {section.label}
@@ -124,9 +124,7 @@ export function ReportDialog({ projectName, asOf, onClose }: ReportDialogProps) 
             rate are left out unless you include them.
           </p>
           <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-semibold tracking-wide uppercase" style={MUTED}>
-              Format
-            </span>
+            <SectionLabel>Format</SectionLabel>
             <div>
               <ToggleGroup label="Format" value={format} onChange={(value) => setFormat(value as ReportFormat)} options={FORMATS} look="segmented" />
             </div>
