@@ -67,9 +67,10 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
   const journal = useJournal();
   const store = useStoreHandle();
   const port = usePort('bookmarks');
+  const manuscript = usePort('manuscript');
   const model = useBookmarks();
   const { bookmarks, update, remove } = model;
-  const env = useMemo(() => ({ journal, port, store }), [journal, port, store]);
+  const env = useMemo(() => ({ journal, port, store, manuscript }), [journal, port, store, manuscript]);
 
   // Marks a spot: with an Undo when it is new, and a sentence when the word already has one.
   const mark = useCallback(

@@ -20,7 +20,7 @@ export function bookmarksByChapter<C extends { id: string }>(list: readonly Book
 }
 
 /** The words the mark sits on, from the start of its word, cut at `max` characters. Empty for a stale bookmark. */
-export function bookmarkSnippet(bookmark: Bookmark, lineText: LineText, max = 56): string {
+export function bookmarkSnippet<B extends Pick<Bookmark, 'offset' | 'stale'>>(bookmark: B, lineText: (bookmark: B) => string | undefined, max = 56): string {
   if (bookmark.stale) return '';
   const text = lineText(bookmark) ?? '';
   let from = Math.min(bookmark.offset, text.length);

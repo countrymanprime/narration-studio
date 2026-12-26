@@ -43,10 +43,11 @@ function said<T>(result: Result<T>): T | null {
  */
 export function useBookmarks(): BookmarksModel {
   const port = usePort('bookmarks');
+  const manuscript = usePort('manuscript');
   const journal = useJournal();
   const store = useStoreHandle();
   const bookmarks = useStudio((s) => s.slots.bookmarks);
-  const env = useMemo(() => ({ journal, port, store }), [journal, port, store]);
+  const env = useMemo(() => ({ journal, port, store, manuscript }), [journal, port, store, manuscript]);
 
   // A mount reads the list now (a re-import may have changed it). A read that fails is recorded in the store's `errors` and said by `failure`.
   useEffect(() => {

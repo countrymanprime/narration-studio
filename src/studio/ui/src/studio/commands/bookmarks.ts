@@ -4,15 +4,21 @@
 // as the host's own sentence and journals nothing. After each command and each undo the `bookmarks` slot is loaded, and once more if that read fails.
 
 import type { Bookmark, BookmarksApi } from '../../api/contracts/bookmarks';
+import type { ManuscriptApi } from '../../api/contracts/manuscript';
+import { headingName } from '../../chapterHeading';
+import { bookmarkSnippet } from '../../components/script/bookmarks/model/selectors';
 import type { Command, Journal, Result } from '../journal/createJournal';
 import type { StudioRegistry } from '../slots';
 import type { StudioStore } from '../store/createStudioStore';
+import { named, type Named } from './named';
 import { currentId, firstId, goneForGood, renamed } from './renames';
 
 export type BookmarkEnv = {
   journal: Pick<Journal, 'act'>;
   port: BookmarksApi;
-  store: Pick<StudioStore<StudioRegistry>, 'getState' | 'load'>;
+  /** Read for the words a bookmark with no label sits on, so the change can name it (#4777). */
+  manuscript: Pick<ManuscriptApi, 'manuscriptParagraphs'>;
+  store: Pick<StudioStore<StudioRegistry>, 'getState' | 'load' | 'ensure'>;
 };
 
 /** A spot in the manuscript: a line and a UTF-16 offset in its text. */
@@ -58,6 +64,33 @@ async function bookmarkFromSlot(env: BookmarkEnv, id: string): Promise<Bookmark 
   return env.store.getState().slots.bookmarks?.find((bookmark) => bookmark.id === id) ?? null;
 }
 
+/** The chapter's heading as every page names it; empty when the list cannot be read. */
+async function chapterOf(env: BookmarkEnv, chapterId: string): Promise<string> {
+  await env.store.ensure('chapters').catch(() => undefined);
+  const chapter = env.store.getState().slots.chapters?.find((row) => row.id === chapterId);
+  return chapter ? headingName(chapter) : '';
+}
+
+/** The words a bookmark is known by: its label, else the words it sits on; empty when neither is there (credits, a stale line). */
+async function wordsOf(env: BookmarkEnv, bookmark: Pick<Bookmark, 'chapterId' | 'paragraphId' | 'offset' | 'stale' | 'label'>): Promise<string> {
+  if (bookmark.label) return bookmark.label;
+  const lines = await env.manuscript.manuscriptParagraphs(bookmark.chapterId).catch(() => []);
+  const text = lines.find((line) => line.id === bookmark.paragraphId)?.text;
+  return bookmarkSnippet(bookmark, () => text, 200);
+}
+
+/** "Added the bookmark “…”", or "Added a bookmark in Chapter 1: …" where it has no words. */
+async function bookmarkName(env: BookmarkEnv, verb: 'Added' | 'Edited' | 'Deleted', bookmark: Parameters<typeof wordsOf>[1]): Promise<Named> {
+  const chapter = await chapterOf(env, bookmark.chapterId);
+  return named(await wordsOf(env, bookmark), (quoted) => `${verb} the bookmark ${quoted}`, `${verb} a bookmark${chapter ? ` in ${chapter}` : ''}`);
+}
+
+/** "Set the stopping place in Chapter 1: …". */
+async function stopName(env: BookmarkEnv, verb: 'Set' | 'Cleared', chapterId: string): Promise<string> {
+  const chapter = await chapterOf(env, chapterId);
+  return `${verb} the stopping place${chapter ? ` in ${chapter}` : ''}`;
+}
+
 const GONE = 'That bookmark is no longer there.';
 const gone = (): Result<never> => refuse('bookmark-gone', GONE);
 
@@ -87,12 +120,16 @@ export async function addBookmark(env: BookmarkEnv, spot: BookmarkSpot): Promise
   if (existing) return { ok: true, value: { bookmark: existing, created: false, entryId: null } };
   // The id is known once the add returns; until then the command claims the whole domain.
   const touches = ['bookmarks'];
-  const result = await journalled<Bookmark>(env, {
+  const command: Command<Bookmark> = {
     label: 'Added a bookmark',
     touches,
     async run() {
       const added = await attempt(() => env.port.bookmarksAdd(spot.chapterId, spot.paragraphId, spot.offset));
-      if (added.ok) touches[0] = `bookmarks/${added.value.id}`;
+      if (added.ok) {
+        touches[0] = `bookmarks/${added.value.id}`;
+        // The journal reads the name once the run has answered, so the add waits on no read.
+        Object.assign(command, await bookmarkName(env, 'Added', added.value));
+      }
       return added;
     },
     async undo(bookmark: Bookmark) {
@@ -102,7 +139,8 @@ export async function addBookmark(env: BookmarkEnv, spot: BookmarkSpot): Promise
       await reload(env);
       return removed;
     },
-  });
+  };
+  const result = await journalled<Bookmark>(env, command);
   return result.ok ? { ok: true, value: { bookmark: result.value.value, created: true, entryId: result.value.id } } : result;
 }
 
@@ -136,7 +174,7 @@ export async function setStop(env: BookmarkEnv, spot: BookmarkSpot): Promise<Res
   const first = (id: string) => `bookmarks/${firstId(env.journal, id)}`;
   const touches = before ? [first(before.id)] : ['bookmarks'];
   const result = await journalled<Bookmark>(env, {
-    label: 'Set the stopping place',
+    label: await stopName(env, 'Set', spot.chapterId),
     touches,
     async run() {
       const placed = await placeStop(env, spot);
@@ -168,7 +206,7 @@ export async function editBookmark(env: BookmarkEnv, id: string, label: string, 
   const before = await bookmarkFromSlot(env, id);
   if (!before) return gone();
   const result = await journalled<Bookmark>(env, {
-    label: 'Edited a bookmark',
+    ...(await bookmarkName(env, 'Edited', before)),
     touches: [`bookmarks/${firstId(env.journal, id)}`],
     run: () => attempt(() => env.port.bookmarksUpdate(id, label, note)),
     async undo() {
@@ -191,7 +229,7 @@ export async function removeBookmark(env: BookmarkEnv, id: string): Promise<Resu
   const old = await bookmarkFromSlot(env, id);
   if (!old) return gone();
   const result = await journalled<null>(env, {
-    label: old.kind === 'stop' ? 'Cleared the stopping place' : 'Deleted a bookmark',
+    ...(old.kind === 'stop' ? { label: await stopName(env, 'Cleared', old.chapterId) } : await bookmarkName(env, 'Deleted', old)),
     touches: [`bookmarks/${firstId(env.journal, id)}`],
     async run() {
       const removed = await attempt(() => env.port.bookmarksRemove(id));

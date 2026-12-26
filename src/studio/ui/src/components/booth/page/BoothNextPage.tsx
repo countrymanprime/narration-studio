@@ -652,6 +652,7 @@ function BoothSession({
       byDaw: take.byDaw,
       undoTake: take.undoTake,
       entry: take.entry,
+      title: take.title,
     });
     return (marks?.count ?? 0) + added;
   };

@@ -766,7 +766,7 @@ describe('proof-decisions-and-undo', () => {
     await waitFor(() => expect(review).toHaveBeenCalledTimes(1));
     await waitFor(async () => expect(await journal.entries()).toHaveLength(1));
     const [entry] = await journal.entries();
-    expect(entry.label).toMatch(/^Decision “Fine as read” at \d/);
+    expect(entry.label).toMatch(/^Decision “Fine as read” at \d\S* in .+/);
     expect(entry.undoable).toBe(true);
     const undone = await journal.undoLast();
     expect(undone.ok).toBe(true);
