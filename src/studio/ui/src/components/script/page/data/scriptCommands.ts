@@ -112,16 +112,21 @@ async function stillThere(env: ScriptCommandEnv, id: string): Promise<Result<Mar
   return mark ? { ok: true, value: mark } : goneForGood(MARK_GONE);
 }
 
+/** What the narrator calls a kind of mark, as the list holds it now: read before the step, for the sentence said once the kind has gone. */
+async function kindName(env: ScriptCommandEnv, key: string): Promise<string> {
+  return isolatedIfRtl((await cached(env, 'marks'))?.types.find((type) => type.key === key)?.name ?? key);
+}
+
 /**
  * A step that needs a kind of mark the narrator has deleted can never run, nor one that would give a mark with no text back to a kind that now
- * asks a question: it is let go, with a sentence (#4697). The host's list decides.
+ * asks a question: it is let go, with a sentence that names the kind (#4697). The host's list decides.
  */
-async function kindThere(env: ScriptCommandEnv, key: string, text?: string): Promise<Result<null>> {
+async function kindThere(env: ScriptCommandEnv, key: string, sentences: { gone: string; asks?: string }): Promise<Result<null>> {
   const listed = await attempt(() => env.marks.marksList());
   if (!listed.ok) return listed;
   const kind = listed.value.types.find((type) => type.key === key);
-  if (!kind) return goneForGood('That kind of mark is no longer there.');
-  return text === '' && kind.asks ? goneForGood('That kind of mark now asks a question, so the change cannot be undone.') : { ok: true, value: null };
+  if (!kind) return goneForGood(sentences.gone);
+  return sentences.asks && kind.asks ? goneForGood(sentences.asks) : { ok: true, value: null };
 }
 
 /** Runs an inverse on a mark that is still there. */
@@ -163,6 +168,7 @@ async function change(env: ScriptCommandEnv, old: Mark, to: MarkChange): Promise
 export async function removeMark(env: ScriptCommandEnv, id: string): Promise<Result<Done<null>>> {
   const old = await markById(env, id);
   if (!old) return markGone();
+  const name = await kindName(env, old.type);
   return journalled<null>(env, ['marks'], {
     label: 'Removed a mark',
     touches: [`marks/${id}`],
@@ -171,18 +177,22 @@ export async function removeMark(env: ScriptCommandEnv, id: string): Promise<Res
       return removed.ok ? { ok: true, value: null } : removed;
     },
     async undo() {
-      const kind = await kindThere(env, old.type);
+      const kind = await kindThere(env, old.type, { gone: `The kind “${name}” was deleted, so the mark cannot come back.` });
       return kind.ok ? attempt(() => env.marks.marksRestore(old)) : kind;
     },
   });
 }
 
 /** The undo of a change in place: the mark as it now is, given the old type, text and status back. */
-function changeBack(env: ScriptCommandEnv, old: Mark) {
+function changeBack(env: ScriptCommandEnv, old: Mark, name: string) {
   return async (): Promise<Result<Mark>> => {
     const now = await stillThere(env, old.id);
     if (!now.ok) return now;
-    const kind = await kindThere(env, old.type, old.text);
+    const kind = await kindThere(env, old.type, {
+      gone: `The kind “${name}” was deleted, so the mark keeps its type.`,
+      // Only a mark with no text has no question to ask.
+      asks: old.text === '' ? `“${name}” now asks a question, so the change cannot be undone.` : undefined,
+    });
     return kind.ok ? change(env, now.value, { type: old.type, text: old.text, status: old.status }) : kind;
   };
 }
@@ -195,7 +205,7 @@ export async function setMarkType(env: ScriptCommandEnv, id: string, type: strin
     label: 'Changed the type of a mark',
     touches: ['marks'],
     run: () => change(env, old, { type }),
-    undo: changeBack(env, old),
+    undo: changeBack(env, old, await kindName(env, old.type)),
   });
 }
 
@@ -218,7 +228,7 @@ export async function editMessage(env: ScriptCommandEnv, id: string, index: numb
       label: 'Edited a message',
       touches: ['marks'],
       run: () => change(env, old, { text }),
-      undo: changeBack(env, old),
+      undo: changeBack(env, old, await kindName(env, old.type)),
     });
   }
   const before = old.thread[index];
