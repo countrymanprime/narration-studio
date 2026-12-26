@@ -120,10 +120,14 @@ export function SuggestionRow({
                     event.currentTarget.closest('[data-sug]')?.querySelector<HTMLElement>('[data-sug-save]')?.click();
                   if (event.key === 'Escape') {
                     event.stopPropagation();
+                    // The box goes with the edit: focus goes back to Edit, as after Discard edit (#4620).
+                    const leave = () => {
+                      refocusEdit.current = true;
+                      setEditing(false);
+                    };
                     // Escape is a way out: with the text changed it asks. The cancel button is the narrator discarding (#3457).
-                    if (text.trim() !== '' && text !== editableText(suggestion.payload))
-                      void confirmDiscard('your edit').then((discard) => discard && setEditing(false));
-                    else setEditing(false);
+                    if (text.trim() !== '' && text !== editableText(suggestion.payload)) void confirmDiscard('your edit').then((discard) => discard && leave());
+                    else leave();
                   }
                 }}
               />

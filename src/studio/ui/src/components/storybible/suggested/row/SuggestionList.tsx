@@ -1,5 +1,6 @@
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import type { ExtractionSuggestion } from '../../../../api/contracts/extraction';
+import { focusIsLost } from '../../../../hooks/focusIsLost';
 import { useRowRemoval } from '../../../../hooks/useRowRemoval';
 import { holdFocusOnSecondButtonClick, isSecondClick, onButton } from '../../../primitives/echoGuard';
 import { SectionLabel } from '../../../primitives/SectionLabel';
@@ -19,6 +20,21 @@ export function SuggestionList({ title, suggestions, contextOf, ...row }: ListPr
   const edit = (from: HTMLElement) => from.closest('section')?.querySelector<HTMLElement>('button[aria-label="Edit this entry"]') ?? null;
   const accepting = useRowRemoval(list, 'accept', undefined, edit);
   const rejecting = useRowRemoval(list, 'reject', undefined, edit);
+  // A suggestion that left and is back was undone: focus goes to it (#4620), unless the narrator has put it somewhere else since.
+  const seen = useRef(new Set<string>());
+  const shown = useRef<readonly string[]>([]);
+  useLayoutEffect(() => {
+    const now = suggestions.map((suggestion) => suggestion.id);
+    const back = now.find((id) => seen.current.has(id) && !shown.current.includes(id));
+    shown.current = now;
+    now.forEach((id) => seen.current.add(id));
+    const at = document.activeElement;
+    if (!back || !(focusIsLost() || list.current?.contains(at) || at?.closest('[data-toast-region]'))) return;
+    [...(list.current?.querySelectorAll<HTMLElement>('[data-sug]') ?? [])]
+      .find((row) => row.dataset.sug === back)
+      ?.querySelector<HTMLElement>('[data-sug-reject]')
+      ?.focus();
+  }, [suggestions]);
   // The empty list keeps its place in the page, hidden, so the press that emptied it can still say where focus goes.
   if (!suggestions.length) return <div ref={list} hidden />;
   return (
