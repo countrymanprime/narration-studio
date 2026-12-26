@@ -279,6 +279,32 @@ for (const field of ['Label', 'Note'])
     await expect(editor.getByRole('textbox', { name: field })).toHaveValue('Typed just now');
   });
 
+test.describe('an undo by key is seen, and works from an untouched box (#4694, #4695)', () => {
+  test.use({ viewport: { width: 960, height: 640 } });
+  const messages = (page: Page) => page.locator('[data-toast-region] [data-toast-text]');
+
+  test("Ctrl+Z in the new bookmark's untouched note takes it away, says so once and leaves the keyboard on the line", async ({ page }) => {
+    await open(page);
+    await page.keyboard.press('b');
+    await expect(page.getByRole('dialog', { name: 'Edit bookmark' })).toBeVisible();
+    await page.keyboard.press('Control+z');
+    await expect(page.locator('[data-reader] [data-bm]')).toHaveCount(0);
+    await expect(messages(page)).toHaveText(['Undone: Added a bookmark']);
+    await lineFocused(page);
+    await page.keyboard.press('Control+z');
+    await expect(messages(page)).toHaveText(['Nothing to undo']);
+  });
+
+  test('a box that was typed in keeps the key', async ({ page }) => {
+    await open(page);
+    await page.keyboard.press('b');
+    const note = page.getByRole('dialog', { name: 'Edit bookmark' }).getByRole('textbox', { name: 'Note' });
+    await note.pressSequentially('kept');
+    await page.keyboard.press('Control+z');
+    await expect(page.locator('[data-reader] [data-bm]')).toHaveCount(1);
+  });
+});
+
 test.describe('in a tiny window the line that gets the keyboard is in sight (#4678)', () => {
   test.use({ viewport: { width: 320, height: 300 } });
   const inSight = (page: Page) =>
