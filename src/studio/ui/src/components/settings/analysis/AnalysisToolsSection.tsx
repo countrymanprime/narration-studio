@@ -22,6 +22,8 @@ export function AnalysisToolsSection({ bare = false }: { bare?: boolean }) {
   const tools = useAnalysisTools(useComponentsPort());
   const prompt = useAnalysisPrompt();
   useErrorToast(prompt.error);
+  const listFailed = Boolean(tools.loadError && !tools.tools);
+  useErrorToast(listFailed ? `The analysis tools could not be listed: ${tools.loadError}` : '', () => void tools.reload());
   const [consent, setConsent] = useState<AssetItem[]>();
   const [removing, setRemoving] = useState<AssetItem>();
   const [removePending, setRemovePending] = useState(false);
@@ -55,15 +57,9 @@ export function AnalysisToolsSection({ bare = false }: { bare?: boolean }) {
       )}
       <Wrap bare={bare}>
         <div className="space-y-3">
-          {tools.loadError && !tools.tools ? (
-            <div
-              className="flex flex-wrap items-center gap-3 rounded-md p-3"
-              role="alert"
-              style={{ background: 'var(--review-soft)', color: 'var(--danger-text)' }}
-            >
-              <span>The analysis tools could not be listed: {tools.loadError}</span>
-              <IconButton action="retry" onClick={() => void tools.reload()} />
-            </div>
+          {listFailed ? (
+            // The toast says why; the way to ask again stays where the list goes.
+            <IconButton action="retry" onClick={() => void tools.reload()} />
           ) : (
             <ul className="m-0 flex list-none flex-col p-0">
               {(tools.tools ?? []).map((tool) => {

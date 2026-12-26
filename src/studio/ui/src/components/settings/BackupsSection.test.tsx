@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { findToast, pressToastAction, toastTexts } from '../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -136,8 +137,11 @@ describe('BackupsSection', () => {
     const box = await windowBox();
     fireEvent.change(box, { target: { value: '60' } });
     fireEvent.blur(box);
-    expect(await screen.findByRole('alert')).toBeTruthy();
-    expect(screen.getByRole('alert').textContent).toContain('the settings file is read-only');
+    const toast = await findToast('The change was not saved: the settings file is read-only.');
+    expect(toast.action?.label).toBe('Retry');
+    expect(screen.queryByRole('alert')).toBeNull();
+    // The typed value stays in its box for the Retry.
+    expect((box as HTMLInputElement).value).toBe('60');
   });
 
   it("the-reason-comes-from-the-capability: present but unavailable shows the capability's own sentence instead of the rows", async () => {
@@ -167,9 +171,10 @@ describe('BackupsSection', () => {
     let fail = true;
     const capabilities = vi.fn(() => (fail ? Promise.reject(new Error('the DAW did not answer')) : Promise.resolve(DAW_SETUPS.audacity)));
     renderSection({ daw: { capabilities } });
-    expect((await screen.findByRole('alert')).textContent).toContain('the DAW did not answer');
+    const toast = await findToast('the DAW did not answer');
+    expect(screen.queryByRole('alert')).toBeNull();
     fail = false;
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    act(() => pressToastAction(toast));
     expect(await windowBox()).toBeTruthy();
   });
 
@@ -177,7 +182,7 @@ describe('BackupsSection', () => {
     let fail = true;
     const capabilities = vi.fn(() => (fail ? Promise.reject(new Error('the DAW did not answer')) : Promise.resolve(DAW_SETUPS.audacity)));
     renderSection({ daw: { capabilities } });
-    await screen.findByRole('alert');
+    await findToast('the DAW did not answer');
     const retry = screen.getByRole('button', { name: 'Retry' });
     await userEvent.click(retry);
     await waitFor(() => expect(capabilities).toHaveBeenCalledTimes(2));
@@ -212,7 +217,7 @@ describe('BackupsSection', () => {
       daw: { subscribeCapabilities },
       overrides: { settingsForScope: vi.fn(async () => Promise.reject(new Error('the settings file is unreadable'))) },
     });
-    await screen.findByRole('alert');
+    await findToast('the settings file is unreadable');
     act(() =>
       report({
         ...DAW_SETUPS.audacity,
@@ -221,7 +226,8 @@ describe('BackupsSection', () => {
       }),
     );
     expect(await screen.findByText(quiet)).toBeTruthy();
-    expect(screen.queryByRole('alert')).toBeNull();
+    await waitFor(() => expect(toastTexts()).toEqual([]));
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
   it('standalone-and-self-contained: it takes no props, so a page can draw it anywhere', async () => {

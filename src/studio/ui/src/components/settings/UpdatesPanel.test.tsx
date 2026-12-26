@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { findToast } from '../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
@@ -48,6 +49,8 @@ describe('UpdatesPanel', () => {
     // The failure of an earlier check is remembered state, read out politely, not an alert raised each time the page opens.
     expect((await screen.findByText('Could not reach GitHub to check for updates.')).closest('[role="status"]')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('Check failed')).toBeTruthy();
+    expect((await findToast('Could not reach GitHub to check for updates.')).action?.label).toBe('Retry');
     expect(screen.getByRole('button', { name: 'Check now' })).toBeTruthy();
   });
 
@@ -96,7 +99,7 @@ describe('UpdatesPanel', () => {
         throw new Error('the host did not answer');
       },
     });
-    expect((await screen.findByRole('alert')).textContent).toContain('the host did not answer');
+    await findToast('the host did not answer');
   });
 });
 
@@ -108,7 +111,7 @@ describe('UpdatesPanel, more', () => {
       },
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Check now' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('the host stopped answering');
+    await findToast('the host stopped answering');
     expect((screen.getByRole('button', { name: 'Check now' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -119,7 +122,7 @@ describe('UpdatesPanel, more', () => {
       },
     });
     fireEvent.click(await screen.findByRole('button', { name: /Release notes/ }));
-    expect((await screen.findByRole('alert')).textContent).toContain('no browser');
+    await findToast('no browser');
   });
 
   it('says so, and offers no check, on a computer that has no release', async () => {
@@ -234,13 +237,13 @@ describe('UpdatesPanel, layout', () => {
     expect([...row.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['Install and restart', 'Release notes', 'Check now']);
   });
 
-  it('shows a failure under the headline, above the buttons, whatever failed', async () => {
+  it('tells a refusal in a toast, never as a line in the panel', async () => {
     renderPanel('install-refused');
     fireEvent.click(await screen.findByRole('button', { name: 'Install and restart' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Install and restart' }));
-    const alert = await screen.findByRole('alert');
-    const check = screen.getByRole('button', { name: 'Check now' });
-    expect(alert.compareDocumentPosition(check) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await findToast('The app is busy');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/The app is busy/)).toBeNull();
   });
 });
 
@@ -270,7 +273,7 @@ describe('UpdatesPanel, installing', () => {
     renderPanel('install-refused');
     fireEvent.click(await screen.findByRole('button', { name: 'Install and restart' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Install and restart' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('The app is busy');
+    await findToast('The app is busy');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('button', { name: 'Install and restart' })).toBeTruthy();
   });
@@ -307,6 +310,6 @@ describe('UpdatesPanel, installing', () => {
       },
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Show the downloaded file' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('explorer is not available');
+    await findToast('explorer is not available');
   });
 });

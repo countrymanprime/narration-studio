@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { findToast, toastTexts } from '../../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -113,7 +114,7 @@ describe('Story Bible types panel (SN-M53)', () => {
     // A taken name is refused by the host: its sentence shows and the field goes back.
     fireEvent.change(nameField('Location'), { target: { value: 'Character' } });
     fireEvent.blur(nameField('Location'));
-    expect((await within(panel()).findByRole('alert')).textContent).toContain('already');
+    await findToast('already');
     expect(nameField('Location').value).toBe('Location');
     expect((await api.guideTypes()).map((type) => type.name)).toContain('Location');
   });
@@ -150,18 +151,18 @@ describe('Story Bible types panel (SN-M53)', () => {
     await waitFor(() => expect(addButton.getAttribute('aria-disabled')).toBeNull(), { timeout: 3000 });
     fireEvent.click(addButton);
     expect(add).not.toHaveBeenCalled();
-    expect((await within(panel()).findByRole('alert')).textContent).toContain('Give the type a new name.');
+    await findToast('Give the type a new name.');
     fireEvent.change(newType, { target: { value: 'character' } });
     fireEvent.click(addButton);
     await waitFor(() => expect(add).toHaveBeenCalledWith('character'));
-    expect((await within(panel()).findByRole('alert')).textContent).toContain('already');
+    await findToast('already');
     expect(newType.value).toBe('character');
 
     fireEvent.change(newType, { target: { value: 'Creature' } });
     fireEvent.keyDown(newType, { key: 'Enter' });
     await screen.findByRole('textbox', { name: 'Type name: Creature' });
     expect(newType.value).toBe('');
-    expect(within(panel()).queryByRole('alert')).toBeNull();
+    await waitFor(() => expect(toastTexts()).toEqual([]));
   });
 
   it('a second press on Remove before the host answers removes nothing more (the next row moves under the pointer)', async () => {
@@ -315,7 +316,8 @@ describe('Story Bible types panel (SN-M53)', () => {
         <StoryBibleTypesPanel />
       </ApiProvider>,
     );
-    expect((await within(panel()).findByRole('alert')).textContent).toContain('no project is open');
+    expect((await findToast('no project is open')).action?.label).toBe('Retry');
+    expect(within(panel()).queryByRole('alert')).toBeNull();
   });
 });
 

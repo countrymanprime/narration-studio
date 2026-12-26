@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiErrorMessage } from '../../api/errorMessage';
+import { useErrorToast } from '../../hooks/useErrorToast';
+import { overlay } from '../../overlay/overlayService';
 import { useApi } from '../../api/ApiContext';
 import type { UpdateStatus, WorkJob } from '../../types';
 import { Button } from '../primitives/Button';
 import { ConfirmDialog } from '../primitives/ConfirmDialog';
+import { StatusBadge } from '../primitives/StatusBadge';
+import { retryAction } from '../primitives/Toast';
+import { TooltipTarget } from '../primitives/Tooltip';
 import { WorkDialog } from '../primitives/WorkDialog';
 import { UpdateDownloadDialog } from './UpdateDownloadDialog';
 import { brand } from '../../brand.gen';
@@ -11,6 +16,11 @@ import { calendarDay } from '../../calendarDay';
 import { useHasProject } from './row/SettingsHost';
 
 const BYTES_PER_MB = 1024 * 1024;
+
+/** One toast topic for what an action here answered, so a newer answer replaces the older one. */
+const TOPIC = 'updates';
+const say = (failure: unknown, retry?: () => void) =>
+  overlay.toast(apiErrorMessage(failure), { tone: 'error', topic: TOPIC, ...(retry ? { action: retryAction(retry) } : {}) });
 
 const capitalise = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -25,7 +35,8 @@ export function UpdatesPanel() {
   const api = useApi();
   const hasProject = useHasProject();
   const [status, setStatus] = useState<UpdateStatus>();
-  const [error, setError] = useState('');
+  // Set only while the status itself could not be read, when Check now is all there is to draw.
+  const [unread, setUnread] = useState(false);
   const [checking, setChecking] = useState(false);
   const checkButton = useRef<HTMLButtonElement>(null);
   // The narrator's steps toward an update: asked to confirm the download, downloading, asked to confirm the install, and installing.
@@ -40,11 +51,15 @@ export function UpdatesPanel() {
       .updateStatus()
       // An event that arrived first is newer than this answer.
       .then((next) => active && setStatus((current) => current ?? next))
-      .catch((failure) => active && setError(apiErrorMessage(failure)));
+      .catch((failure) => {
+        if (!active) return;
+        setUnread(true);
+        say(failure, () => void checkNow.current());
+      });
     // A check the app makes on its own, after this page opened, that found a release.
     const unsubscribe = api.subscribeUpdate((next) => {
       setStatus(next);
-      setError('');
+      overlay.dismissTopic(TOPIC);
     });
     return () => {
       active = false;
@@ -54,11 +69,11 @@ export function UpdatesPanel() {
 
   const check = useCallback(async () => {
     setChecking(true);
-    setError('');
+    overlay.dismissTopic(TOPIC);
     try {
       setStatus(await api.updateCheck());
     } catch (failure) {
-      setError(apiErrorMessage(failure));
+      say(failure, () => void checkNow.current());
     } finally {
       setChecking(false);
       // The button was disabled while it ran, which drops keyboard focus; the result is announced, and focus comes back to it.
@@ -66,37 +81,44 @@ export function UpdatesPanel() {
     }
   }, [api]);
 
+  const checkNow = useRef(check);
+  checkNow.current = check;
+
   const openNotes = useCallback(() => {
-    api.updateOpenNotes().catch((failure) => setError(apiErrorMessage(failure)));
+    api.updateOpenNotes().catch((failure) => say(failure));
   }, [api]);
 
   const showDownload = useCallback(() => {
-    api.updateShowDownload().catch((failure) => setError(apiErrorMessage(failure)));
+    api.updateShowDownload().catch((failure) => say(failure));
   }, [api]);
 
   // The host replaces the running program and closes the app a moment after it answers; an error here means it changed nothing.
   const install = useCallback(
     async (jobId: string, version: string) => {
       setConfirmingInstall(false);
-      setError('');
+      overlay.dismissTopic(TOPIC);
       setInstalling({ id: jobId, kind: 'app_update', phase: 'running', message: `Installing version ${version}…`, percent: 0, logs: [], elapsed: 0 });
       try {
         const job = await api.updateInstall(jobId);
         setInstalling({ id: job.id, kind: 'app_update', phase: 'running', message: job.message, percent: 0, logs: [job.message], elapsed: 0 });
       } catch (failure) {
         setInstalling(undefined);
-        setError(apiErrorMessage(failure));
+        say(failure);
       }
     },
     [api],
   );
 
-  const errorAlert = error && (
-    <p role="alert" className="m-0 text-[var(--danger-text)]">
-      {error}
-    </p>
-  );
-  if (!status) return errorAlert ? <div className="flex flex-col gap-2 text-[0.875rem]">{errorAlert}</div> : null;
+  // What the host remembers of a check that failed, told once and kept as a badge beside the result.
+  useErrorToast(status?.failure, () => void check());
+  if (!status)
+    return unread ? (
+      <div className="flex flex-col items-start gap-2 text-[0.875rem]">
+        <Button ref={checkButton} variant="secondary" disabled={checking} onClick={() => void check()}>
+          {checking ? 'Checking…' : 'Check now'}
+        </Button>
+      </div>
+    ) : null;
 
   const available = status.available;
   // One headline, one muted detail line (the release, whether it is downloaded, when the app last looked), then any failure right under
@@ -116,14 +138,22 @@ export function UpdatesPanel() {
         <>
           {/* One live region for the result, so a screen reader hears what a check found; it is remembered state, not an alert. */}
           <div role="status" className="flex flex-col gap-0.5">
-            {available ? (
-              <b className="font-semibold">Version {available.version} is available</b>
-            ) : status.failure ? null : status.lastChecked ? (
-              <b className="font-semibold">You have the latest version.</b>
-            ) : (
-              <b className="font-semibold">Not checked yet.</b>
-            )}
-            {status.failure && <p className="m-0 text-[var(--danger-text)]">{status.failure}</p>}
+            <span className="flex min-h-6 flex-wrap items-center gap-2">
+              {available ? (
+                <b className="font-semibold">Version {available.version} is available</b>
+              ) : status.failure ? null : status.lastChecked ? (
+                <b className="font-semibold">You have the latest version.</b>
+              ) : (
+                <b className="font-semibold">Not checked yet.</b>
+              )}
+              {status.failure && (
+                <TooltipTarget text={status.failure}>
+                  <StatusBadge tone="danger" label="Check failed" />
+                </TooltipTarget>
+              )}
+              {/* The reason for a screen reader, which the badge's hint does not reach. */}
+              <span className="sr-only">{status.failure}</span>
+            </span>
             {detail.length > 0 && <p className="m-0 text-[0.8125rem] text-[var(--text-muted)]">{capitalise(detail.join(' · '))}</p>}
             {available?.replaces && status.downloaded && !status.canInstall && (
               <p className="m-0 text-[0.8125rem] text-[var(--text-muted)]">{status.installBlockedReason}</p>
@@ -134,7 +164,6 @@ export function UpdatesPanel() {
               </p>
             )}
           </div>
-          {errorAlert}
           <div className="mt-1 flex flex-wrap items-center gap-2">
             {available?.replaces && !status.downloaded && <Button onClick={() => setConfirming(true)}>Download update</Button>}
             {available?.replaces && status.downloaded && status.canInstall && <Button onClick={() => setConfirmingInstall(true)}>Install and restart</Button>}
@@ -150,7 +179,6 @@ export function UpdatesPanel() {
           </div>
         </>
       )}
-      {(status.development || !status.platform) && errorAlert}
       {confirming && available && (
         <ConfirmDialog
           title={`Download version ${available.version}?`}
@@ -173,7 +201,7 @@ export function UpdatesPanel() {
               api
                 .updateStatus()
                 .then(setStatus)
-                .catch((failure) => setError(apiErrorMessage(failure)));
+                .catch((failure) => say(failure));
           }}
         />
       )}

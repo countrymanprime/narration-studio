@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
+import { retryAction, type Notify } from '../../primitives/Toast';
 import { usePort } from '../../../ports/usePort';
 import type { Scope, ScopedSettingField } from '../../../types';
 
@@ -51,7 +52,7 @@ export function SettingsFormsProvider({
   registerActions,
   children,
 }: {
-  notify: (message: string) => void;
+  notify: Notify;
   onDirtyChange: (dirty: boolean) => void;
   registerActions: (actions: { save: () => Promise<boolean>; discard: () => Promise<void> }) => void;
   children: ReactNode;
@@ -65,6 +66,7 @@ export function SettingsFormsProvider({
   // Whether the computer's file has been read yet, and why its last read failed: until it has been read, the Settings page shows that sentence
   // in its own alert instead of the categories (SettingsPage's `broken`).
   const globalRead = useRef<{ loaded: boolean; error?: string }>({ loaded: false });
+  const loadAgain = useRef<(scope: Scope) => Promise<void>>(async () => {});
 
   const load = useCallback(
     (scope: Scope) => {
@@ -85,7 +87,12 @@ export function SettingsFormsProvider({
           else await inFlight.current.global;
           // A failure the page's alert says already is not toasted as well (alignment audit R3SE2-4); any other read failure is.
           const { loaded, error: shown } = globalRead.current;
-          if (loaded || shown !== message) notify(message);
+          if (loaded || shown !== message)
+            notify(
+              message,
+              'error',
+              retryAction(() => void loadAgain.current(scope)),
+            );
         } finally {
           delete inFlight.current[scope];
         }
@@ -95,6 +102,8 @@ export function SettingsFormsProvider({
     },
     [system, notify],
   );
+
+  loadAgain.current = load;
 
   const register = useCallback((id: string, form: SettingsForm | undefined) => {
     if (form) forms.current.set(id, form);

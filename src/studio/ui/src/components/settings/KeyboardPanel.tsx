@@ -6,6 +6,7 @@ import { useOverlay } from '../../overlay/OverlayProvider';
 import { scrollerOf } from '../../hooks/rowWindow';
 import type { ScopedSettingField } from '../../types';
 import { Button } from '../primitives/Button';
+import { ConfirmDialog } from '../primitives/ConfirmDialog';
 import { HelpButton } from '../primitives/HelpButton';
 import { IconButton } from '../primitives/IconButton';
 import { InsetCard } from '../primitives/InsetCard';
@@ -144,7 +145,9 @@ function Recorder({
     setResetting(false);
     setCaptured(gesture);
   }, []);
-  useGestureCapture(!busy, capture, onCancel);
+  // The question before a key is taken from another command; nothing is recorded while it is open.
+  const [asking, setAsking] = useState<{ title: string; body: string; confirmLabel: string; confirm: () => void }>();
+  useGestureCapture(!busy && !asking, capture, onCancel);
   // A live region that is inserted already filled is often not announced, so the prompt goes in once it exists.
   const [announcing, setAnnouncing] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -244,6 +247,8 @@ function Recorder({
           : '';
   const save = (next: (gesture: Gesture) => Keymap) => () => captured && !off && onSave(next(captured));
   const hasKeys = currentGestures.length > 0;
+  const from = `takes it from ${names(others)}${leaves(others, emptied)}`;
+  const takeTitle = `Take ${captured ? keyName(captured) : 'the key'} for "${command.label}"?`;
 
   return (
     <div
@@ -281,12 +286,7 @@ function Recorder({
               {captured && !conflict && !windows ? alsoUsedBy : null}
             </p>
           )}
-          {(resetSays || takes) && (
-            <InsetCard as="p" tone="warn" className="mt-1 text-[0.82rem]">
-              <span style={{ color: 'var(--warn-text)' }}>{resetSays || [takes, removes].filter(Boolean).join(' ')}</span>
-            </InsetCard>
-          )}
-          {/* A free key's main button takes nothing, so what the other one removes is said quietly. */}
+          {/* A free key's main button takes nothing, so what the other one removes is said quietly. What a taken key costs is asked on the press. */}
           {!resetSays && !takes && removes && (
             <p className="mt-1 mb-0 text-[0.82rem]" style={{ color: 'var(--text-muted)' }}>
               {removes}
@@ -295,11 +295,21 @@ function Recorder({
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {resetting && conflict ? (
-            <Button disabledReason={busy ? 'Saving the shortcut' : fixed ? off : ''} onClick={onResetAnyway}>
+            <Button
+              disabledReason={busy ? 'Saving the shortcut' : fixed ? off : ''}
+              onClick={() => setAsking({ title: `Reset "${command.label}"?`, body: resetSays, confirmLabel: 'Replace', confirm: onResetAnyway })}
+            >
               Replace
             </Button>
           ) : (
-            <Button disabledReason={busy ? 'Saving the shortcut' : off} onClick={save((gesture) => addKey(catalog, keymap, command.id, gesture))}>
+            <Button
+              disabledReason={busy ? 'Saving the shortcut' : off}
+              onClick={() => {
+                const add = save((gesture) => addKey(catalog, keymap, command.id, gesture));
+                if (takes) setAsking({ title: takeTitle, body: takes, confirmLabel: 'Move it here', confirm: add });
+                else add();
+              }}
+            >
               {conflict ? 'Move it here' : 'Add'}
             </Button>
           )}
@@ -307,7 +317,17 @@ function Recorder({
             <Button
               variant="secondary"
               disabledReason={busy ? 'Saving the shortcut' : off}
-              onClick={save((gesture) => setKeys(catalog, keymap, command.id, [gesture]))}
+              onClick={() => {
+                const replace = save((gesture) => setKeys(catalog, keymap, command.id, [gesture]));
+                if (takes)
+                  setAsking({
+                    title: takeTitle,
+                    body: [`Replace all keys ${from}`, removes].filter(Boolean).join(' '),
+                    confirmLabel: 'Replace all keys',
+                    confirm: replace,
+                  });
+                else replace();
+              }}
             >
               Replace all keys
             </Button>
@@ -333,6 +353,18 @@ function Recorder({
           </Button>
         </div>
       </InsetCard>
+      {asking && (
+        <ConfirmDialog
+          title={asking.title}
+          body={asking.body}
+          confirmLabel={asking.confirmLabel}
+          confirm={() => {
+            setAsking(undefined);
+            asking.confirm();
+          }}
+          cancel={() => setAsking(undefined)}
+        />
+      )}
     </div>
   );
 }

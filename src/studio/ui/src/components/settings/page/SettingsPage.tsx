@@ -6,7 +6,7 @@ import { useProjectDaw } from '../data/useProjectDaw';
 import type { Bootstrap } from '../../../types';
 import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
-import { InsetCard } from '../../primitives/InsetCard';
+import { useErrorToast } from '../../../hooks/useErrorToast';
 import { Heading } from '../../primitives/Heading';
 import { Icon } from '../../primitives/Icon';
 import { SearchField } from '../../primitives/SearchField';
@@ -273,6 +273,10 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
   const category = CATEGORIES.find((candidate) => candidate.id === cat);
   const loading = !settled && cat !== 'models';
   const broken = Boolean(store.readError.global) && !loaded && cat !== 'models';
+  useErrorToast(
+    broken ? `Your settings could not be read. ${store.readError.global}. Nothing can be changed until the file can be read.` : '',
+    () => void store.reload(),
+  );
   const crumb = searching ? (text ? 'Search results' : filter === 'changed' ? 'Changed from the default' : 'Set for this project') : categoryLabel(cat);
 
   let content;
@@ -373,6 +377,8 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
               </Button>
             )}
             <span className="flex-1" />
+            {/* The toast goes after a while; the way to read again stays here. */}
+            {broken && <IconButton action="retry" size="sm" label="Read the settings again" onClick={() => void store.reload()} />}
             <div role="search" className="flex flex-wrap items-center gap-2.5 @max-[760px]:w-full">
               <div className="w-[260px] min-w-0 flex-[1_1_180px]">
                 <div
@@ -426,19 +432,6 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
               changedIn={changedIn}
             />
             <section aria-labelledby="settings-heading" id="settings-pane" className="flex min-w-0 scroll-mt-3 flex-col gap-4">
-              {store.failing && (
-                <InsetCard tone="warn" role="status" className="flex flex-col items-start gap-1.5 text-[0.875rem]">
-                  <b>Changes cannot be saved right now.</b>
-                  <span>The last change was not kept and the previous value is still in use. The setting says why.</span>
-                </InsetCard>
-              )}
-              {broken && (
-                <InsetCard tone="danger" role="alert" className="flex flex-col items-start gap-1.5 text-[0.875rem]">
-                  <b>Your settings could not be read.</b>
-                  <span>{store.readError.global}. Nothing can be changed until the file can be read.</span>
-                  <IconButton action="retry" size="sm" onClick={() => void store.reload()} />
-                </InsetCard>
-              )}
               {content}
             </section>
           </div>

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { findToast } from '../../../fixtures/toasts';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -439,7 +440,7 @@ describe('Recording & DAW: Microphone', () => {
     const box = await within(row('daw.mic')).findByRole('textbox');
     await userEvent.type(box, 'Studio USB{Enter}');
     await waitFor(() => expect(save).toHaveBeenCalledWith('Teleprompter', 'global', { input_device: 'Studio USB' }));
-    expect(within(row('daw.mic')).getByText(/No microphone was found/)).toBeTruthy();
+    expect(within(row('daw.mic')).getByText(/No microphone is listed/)).toBeTruthy();
   });
 
   it('says why the list could not be read and still offers the text box', async () => {
@@ -448,7 +449,8 @@ describe('Recording & DAW: Microphone', () => {
       { recording: { engine: 'builtin' } },
     );
     await renderPage({ api, category: 'Recording & DAW' });
-    expect(await within(row('daw.mic')).findByText(/audio service is not running/)).toBeTruthy();
+    expect((await findToast(/audio service is not running/)).action?.label).toBe('Retry');
+    expect(within(row('daw.mic')).queryByText(/audio service/)).toBeNull();
     expect(within(row('daw.mic')).getByRole('textbox')).toBeTruthy();
   });
 });
@@ -490,7 +492,7 @@ describe('Recording & DAW: Microphone, settings unreadable', () => {
       throw new Error('the settings file is damaged');
     };
     await renderPage({ api, category: 'Recording & DAW' });
-    await screen.findByRole('alert');
+    await findToast('Your settings could not be read.');
     const select = await within(row('daw.mic')).findByRole('combobox', { name: 'Microphone' });
     expect((select as HTMLSelectElement).disabled).toBe(true);
   });

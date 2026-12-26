@@ -15,6 +15,7 @@ import { ValueControl } from '../row/ValueControl';
 import { onEngineChanged } from '../data/engineSignal';
 import { useProjectDaw } from '../data/useProjectDaw';
 import { resolveListeningMic } from '../../booth/listening/listeningMic';
+import { useErrorToast } from '../../../hooks/useErrorToast';
 
 /** The settings' one width for a select or a text box (row/ValueControl.tsx), so this row's select lines up with the rest of the category. */
 export const FIELD_WIDTH = 'w-80 max-w-full';
@@ -82,6 +83,7 @@ function DawMic() {
     });
   };
   useEffect(() => void read(), [read]);
+  useErrorToast(answer === 'failed' ? `${dawName} could not be asked which microphone it records from.` : '', ask);
 
   // Settings that cannot be read leave the row its picker, off like the rest of the page (alignment audit R3SE2-19).
   if (!global) return <ManualMic />;
@@ -164,7 +166,8 @@ function DawMic() {
   return (
     <div className="flex w-full min-w-0 flex-col items-start gap-1.5">
       <ManualMic />
-      <span className={NOTE_CLASS}>{answer === 'failed' ? `${dawName} could not be asked which microphone it records from.` : told?.message}</span>
+      {/* The same line whether the DAW answered or not: a read that failed is told by a toast. */}
+      <span className={NOTE_CLASS}>{answer === 'failed' ? `Choose here the microphone the Booth listens on.` : told?.message}</span>
       {told?.reason === 'daw_cannot_report' ? null : checkAgain}
     </div>
   );
@@ -191,6 +194,8 @@ function ManualMic() {
     );
   }, [teleprompter]);
   useEffect(load, [load]);
+  const failure = listing.phase === 'ready' ? listing.problem : undefined;
+  useErrorToast(failure ? `The microphones could not be listed: ${failure}` : '', load);
 
   const controlId = `set-${row.id}`;
   const choose = (next: string) => void store.write(row, 'global', next === row.def ? null : next);
@@ -210,14 +215,12 @@ function ManualMic() {
 
   // While the list is read the picker is already there with the current choice (a deep link focuses it at once).
   const devices = listing.phase === 'ready' ? listing.devices : [];
-  const problem = listing.phase === 'ready' ? listing.problem : undefined;
   if (listing.phase === 'ready' && devices.length === 0) {
     return (
       <div className="flex w-full min-w-0 flex-col items-start gap-1.5">
         <ValueControl row={row} field={global} id={controlId} value={value} onChange={choose} />
         <span className="max-w-[60ch] text-[0.8125rem] text-[var(--text-muted)]">
-          {problem ? `The microphones could not be listed: ${problem} ` : 'No microphone was found. '}
-          Type the device name the Booth should use, or leave it empty to listen automatically.
+          No microphone is listed. Type the device name the Booth should use, or leave it empty to listen automatically.
         </span>
         <Button variant="secondary" size="sm" onClick={load}>
           Refresh the list
@@ -248,7 +251,6 @@ function ManualMic() {
         </Button>
         {listing.phase === 'loading' && <span className="text-[0.8125rem] text-[var(--text-muted)]">Looking for microphones…</span>}
       </div>
-      {problem && <span className="max-w-[60ch] text-[0.8125rem] text-[var(--text-muted)]">{problem}</span>}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { ConfirmDialog } from '../../primitives/ConfirmDialog';
 import { HelpButton } from '../../primitives/HelpButton';
 import { IconButton } from '../../primitives/IconButton';
 import { StatusBadge } from '../../primitives/StatusBadge';
+import { TooltipTarget } from '../../primitives/Tooltip';
 import { useSettingsStore } from '../data/SettingsStore';
 import { useBrowserSettingsVersion } from '../../../browserSettings';
 import { choiceLabel, computerValue, isAnyChanged, isBrowserChanged, isChanged, overrideValue, projectValue } from '../data/values';
@@ -65,6 +66,16 @@ function UsedBy({ row }: { row: SettingMeta }) {
 // A label column and a control column (docs/design/design-system.md#settings-rows): stacked in a narrow page, a fixed 12 rem label column
 // from 761 px of page width, `minmax(12rem,16rem)` from 860 (a width in `layoutBreakpoints.ts`). Two equal halves left a tall control's left half empty and pushed every
 // control a different distance from its label (alignment audit cause E). Stacked, 12 px part the meta line from the control under it (R3SE2-15).
+/** A control another switch governs says why it is off in its hint, as a disabled control does; the wrapper stays so the control is not drawn again. */
+function Governed({ by, reason, children }: { by: SettingMeta['governedBy']; reason: string; children: ReactNode }) {
+  if (!by) return children;
+  return (
+    <TooltipTarget className="flex w-full max-w-80 min-w-0" text={reason}>
+      {children}
+    </TooltipTarget>
+  );
+}
+
 /** "Saved", fading after a moment; the caller keys it by the save, so the next save of the same row starts it again. */
 function SavedWord() {
   return <span className="flex-none text-[0.8125rem] text-[var(--ok-text)] motion-ok:animate-[settings-saved_2.5s_forwards]">Saved</span>;
@@ -128,7 +139,8 @@ export function SettingRowView({ row, children, flash, wide }: { row: SettingMet
   // It follows what that switch shows, not only what is saved: with no local model to use, the switch is off whatever was saved.
   const modelMissing = useLocalModelMissing(Boolean(row.governedBy?.needsLocalModel));
   const governedOff = Boolean(governor) && (Boolean(modelMissing) || store.fieldsOf(governor!).global?.effectiveValue !== 'true');
-  const describedBy = `${uid}d${waiting ? ` ${uid}p` : ''}${governedOff ? ` ${uid}g` : ''}${error ? ` ${uid}e` : ''}`;
+  const governedReason = governedOff ? (modelMissing ?? row.governedBy!.reason) : '';
+  const describedBy = `${uid}d${waiting ? ` ${uid}p` : ''}${governedOff ? ` ${uid}g` : ''}${heavy ? ` ${uid}h` : ''}${error ? ` ${uid}e` : ''}`;
 
   /** What the host is sent: a value equal to the default clears the setting instead of pinning it, an emptied number is "not set". */
   const toSend = (value: string, scope: 'global' | 'project'): string | null => {
@@ -228,17 +240,27 @@ export function SettingRowView({ row, children, flash, wide }: { row: SettingMet
                   {choiceLabel(row, comp)}
                 </span>
               ) : (
-                <ValueControl
-                  row={row}
-                  field={global}
-                  id={controlId}
-                  value={comp}
-                  which={row.scope === 'both' ? 'all projects' : undefined}
-                  describedBy={describedBy}
-                  invalid={Boolean(error)}
-                  disabled={governedOff}
-                  onChange={(value) => apply(value, 'global')}
-                />
+                <Governed by={row.governedBy} reason={governedReason}>
+                  <ValueControl
+                    row={row}
+                    field={global}
+                    id={controlId}
+                    value={comp}
+                    which={row.scope === 'both' ? 'all projects' : undefined}
+                    describedBy={describedBy}
+                    invalid={Boolean(error)}
+                    disabled={governedOff}
+                    onChange={(value) => apply(value, 'global')}
+                  />
+                </Governed>
+              )}
+              {/* A warning on the value chosen, beside the control so it takes no line of its own. */}
+              {heavy && (
+                <span data-heavy={row.id} className="flex-none">
+                  <TooltipTarget text={heavy}>
+                    <StatusBadge tone="warning" label="Heavy" />
+                  </TooltipTarget>
+                </span>
               )}
               {/* Before Reset, so it does not move when Reset comes and goes. */}
               {row.beside === 'logFolder' && <OpenLogFolderButton />}
@@ -265,9 +287,10 @@ export function SettingRowView({ row, children, flash, wide }: { row: SettingMet
               )}
               {saved && <SavedWord key={store.saved?.n} />}
             </div>
-            {governedOff && (
-              <span id={`${uid}g`} data-governed-off={row.id} className="text-[0.8125rem] text-[var(--text-muted)]">
-                {modelMissing ?? row.governedBy!.reason}
+            {/* Read with the control; a pointer reads it in the control's hint. */}
+            {row.governedBy && (
+              <span id={`${uid}g`} data-governed-off={governedOff ? row.id : undefined} className="sr-only">
+                {governedReason}
               </span>
             )}
             {global.kind === 'choice' && <AssetNote row={row} value={comp} kindOf={kindOf} />}
@@ -323,31 +346,21 @@ export function SettingRowView({ row, children, flash, wide }: { row: SettingMet
             )}
           </>
         ) : (
-          <span className="text-[0.8125rem] text-[var(--text-muted)]">This setting is not offered by this version of the app.</span>
+          <span className="text-[0.8125rem] text-[var(--text-muted)]">
+            {store.readError.global ? 'Its value has not been read.' : 'This setting is not offered by this version of the app.'}
+          </span>
         )}
         {row.effect && <span className="text-[0.8125rem] text-[var(--text-muted)]">{row.effect}</span>}
         {row.live === 'workerPlan' && global && <WorkerPlanNote value={own ?? comp} again={store.saved?.n} />}
-        {heavy && (
-          <span data-heavy={row.id} className="max-w-[52ch] text-[0.8125rem] text-[var(--warn-text)]">
-            {heavy}
-          </span>
-        )}
-        <span id={`${uid}e`} className="min-h-0 text-[0.8125rem]">
-          {error ? (
-            <span className="flex max-w-[52ch] items-start gap-1.5 text-[var(--danger-text)]">
-              <span
-                aria-hidden="true"
-                className="mt-0.5 inline-block size-4 flex-none rounded-full bg-[var(--danger)] text-center text-[0.6875rem] leading-4 font-bold text-[var(--surface)]"
-              >
-                !
-              </span>
-              {error}
-            </span>
-          ) : saved && (hasCustom || !global) ? (
-            <SavedWord key={store.saved?.n} />
-          ) : null}
-        </span>
+        {saved && (hasCustom || !global) && <SavedWord key={store.saved?.n} />}
       </div>
+      {/* The reason a value was refused or is heavy, for the control's description. It is told to the eye by the toast and the Heavy badge. */}
+      <span id={`${uid}h`} className="sr-only">
+        {heavy}
+      </span>
+      <span id={`${uid}e`} className="sr-only">
+        {error}
+      </span>
       {asking !== undefined && row.costly && (
         <ConfirmDialog
           title={row.costly.title}

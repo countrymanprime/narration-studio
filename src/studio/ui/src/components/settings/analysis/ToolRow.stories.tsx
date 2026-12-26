@@ -66,7 +66,7 @@ export const EveryStatus: Story = {
   },
 };
 
-// A failure after the download (#2251): the host's sentence, and its step, file and cause behind Details, closed until asked for and
+// A failure after the download (#2251): the host's sentence, and its step, file and cause behind a "?", closed until asked for and
 // opened here so the atlas measures the text.
 export const FailedWithDetails: Story = {
   args: {
@@ -82,7 +82,8 @@ export const FailedWithDetails: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByText('Details'));
-    await expect(canvas.getByText('Unpacking torch-2.14.1-cp312-cp312-win_amd64.whl: open: Access is denied.')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: /^What went wrong with / }));
+    // The note is drawn in a layer above the story.
+    await expect(await within(document.body).findByText('Unpacking torch-2.14.1-cp312-cp312-win_amd64.whl: open: Access is denied.')).toBeVisible();
   },
 };
