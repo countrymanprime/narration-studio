@@ -48,6 +48,12 @@ describe('page-state-is-one-reducer', () => {
 
 describe('a range on the waveform', () => {
   const span = { start: 5.35, end: 5.85 };
+  it('marks a selection a drag made, until the cursor moves again (#3696)', () => {
+    const made = pageReducer(initialPageState, { type: 'selectSpan', span: { start: 0, end: 1 }, anchor: 'a', head: 'b', drag: true });
+    expect(made.dragged?.sel).toBe(made.sel);
+    expect(pageReducer(made, { type: 'place', key: 'a' }).dragged).toBeUndefined();
+  });
+
   it('selectSpan selects the words it covers and keeps the exact span for the cut and the effects', () => {
     const s = run({ type: 'selectSpan', span, anchor: a, head: b });
     expect(s).toMatchObject({ cursor: b, sel: { anchor: a, head: b }, span });

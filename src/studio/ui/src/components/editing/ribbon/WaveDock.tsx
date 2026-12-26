@@ -1,3 +1,4 @@
+import { rangeKeys, summarize } from '../model/selection';
 import { READING_TRACKS } from '../../engine/destination';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ContextMenuItem } from '../../primitives/ContextMenu';
@@ -65,7 +66,7 @@ export function WaveDock({ chapterId, clocks, take, playFrom, reason, itemsReadi
   // While a drag runs the page follows only when the words it covers change, so the script is not redrawn at every pixel.
   const lastKeys = useRef('');
   const onRange = useCallback(
-    (span: Span, phase: 'drag' | 'commit') => {
+    (span: Span, phase: 'drag' | 'commit', by?: 'keys') => {
       const { keys } = wordsCovered(words, span);
       const anchor = keys[0] ?? null;
       const head = keys[keys.length - 1] ?? null;
@@ -74,9 +75,17 @@ export function WaveDock({ chapterId, clocks, take, playFrom, reason, itemsReadi
         if (id === lastKeys.current) return;
         lastKeys.current = id;
       } else lastKeys.current = '';
-      dispatch({ type: 'selectSpan', span, anchor, head });
+      dispatch({ type: 'selectSpan', span, anchor, head, drag: by !== 'keys' });
     },
     [words, dispatch],
+  );
+  const barOf = useCallback(
+    (keys: string[]) => {
+      // As the bar counts them: every word from the first to the last, those with no audio between them included.
+      const summary = summarize(doc, keys.length ? rangeKeys(doc, keys[0], keys[keys.length - 1]) : [], [], (s) => s);
+      return { count: summary.items.length, ...(summary.audible.length ? { audio: { start: summary.start, end: summary.end, len: summary.len } } : {}) };
+    },
+    [doc],
   );
   // A tap puts the cursor on the word it lands on, and on no word lets the range go.
   const onTap = useCallback(
@@ -86,7 +95,7 @@ export function WaveDock({ chapterId, clocks, take, playFrom, reason, itemsReadi
     },
     [words, dispatch],
   );
-  const choose = useMemo(() => ({ words, range, onRange, onTap }), [words, range, onRange, onTap]);
+  const choose = useMemo(() => ({ words, range, onRange, barOf, onTap }), [words, range, onRange, barOf, onTap]);
   // When the page lets a scrolled view go (the cursor moved), the waveform shows the cursor's line again.
   const [refocus, setRefocus] = useState(0);
   const held = useRef(false);
