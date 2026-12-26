@@ -71,6 +71,8 @@ type Applied struct {
 	Aliases   []string `json:"aliases,omitempty"`
 	RelID     *int     `json:"relId,omitempty"`
 	PhraseKey string   `json:"phraseKey,omitempty"`
+	// Description is the text written into an entry that was already there and had none, so taking the suggestion back can clear it.
+	Description string `json:"description,omitempty"`
 	// Made is the fingerprint of an entry an edited acceptance created, as it was left: its undo deletes only an entry that still matches.
 	Made string `json:"made,omitempty"`
 }
