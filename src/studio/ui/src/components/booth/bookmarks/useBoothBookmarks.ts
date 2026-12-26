@@ -8,7 +8,7 @@ import { useJournal, useStoreHandle } from '../../../studio/StudioProvider';
 import { addBookmark, setStop, type BookmarkSpot } from '../../../studio/commands/bookmarks';
 import type { ContextMenuItem } from '../../primitives/ContextMenu';
 import { useBookmarkCommands } from '../../script/bookmarks/model/useBookmarkCommands';
-import { useBookmarks } from '../../script/bookmarks/model/useBookmarks';
+import { BOOKMARK_TOPIC, STOP_TOPIC, useBookmarks } from '../../script/bookmarks/model/useBookmarks';
 import type { LineText, Spot } from '../../script/bookmarks/model/selectors';
 import type { BoothUnit, ReadingParagraph } from '../reading/boothUnits';
 import type { ReadingPosition } from '../reading/readingPosition';
@@ -80,7 +80,7 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
         return null;
       }
       const { bookmark, created, entryId } = added.value;
-      if (created && entryId !== null) overlay.toastUndo('Bookmark added.', () => journal.undo(entryId), { entry: entryId });
+      if (created && entryId !== null) overlay.toastUndo('Bookmark added.', () => journal.undo(entryId), { entry: entryId, topic: BOOKMARK_TOPIC });
       else overlay.toast('That word is already bookmarked.');
       return bookmark;
     },
@@ -96,7 +96,11 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
         return null;
       }
       const { stop, replaced, entryId } = set.value;
-      if (entryId !== null) overlay.toastUndo(replaced ? 'Stopping place moved.' : 'Stopping place marked.', () => journal.undo(entryId), { entry: entryId });
+      if (entryId !== null)
+        overlay.toastUndo(replaced ? 'Stopping place moved.' : 'Stopping place marked.', () => journal.undo(entryId), {
+          entry: entryId,
+          topic: STOP_TOPIC,
+        });
       else overlay.toast('Your stopping place is already there.');
       return stop;
     },
@@ -159,7 +163,7 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
         const stop = ribbon.dataset.bmKind === 'stop';
         return [
           { key: 'bookmark-edit', label: stop ? 'Edit stopping place' : 'Edit bookmark', onSelect: () => ribbon.click() },
-          { key: 'bookmark-delete', label: stop ? 'Remove stopping place' : 'Delete bookmark', onSelect: () => void remove(id) },
+          { key: 'bookmark-delete', label: stop ? 'Clear stopping place' : 'Delete bookmark', onSelect: () => void remove(id) },
         ];
       }
       const page = target.closest<HTMLElement>('[data-page-break]');
