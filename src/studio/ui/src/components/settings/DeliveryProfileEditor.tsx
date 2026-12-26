@@ -97,7 +97,7 @@ export function DeliveryProfileEditor({
 
   const update = (id: string, change: Partial<Draft>) => setDrafts((current) => ({ ...current, [id]: { ...current[id], ...change } }));
   const save = () => {
-    if (invalid) return;
+    if (invalid || pending) return;
     const snapshot = { name, drafts: JSON.stringify(drafts) };
     // Recorded only when the save really went: a Save the panel refused sent nothing, and the late answer of the one before is not about this text (#3461 round 10 P1).
     const accepted = onSave({
@@ -139,7 +139,7 @@ export function DeliveryProfileEditor({
     >
       <div className="flex flex-col gap-3">
         <div className="max-w-md">
-          <Field label="Name" value={name} onChange={setName} error={nameProblem} />
+          <Field label="Name" value={name} onChange={setName} onEnter={save} error={nameProblem} />
         </div>
         {/* tabIndex: the table scrolls sideways in a narrow window, and a scrolling region must be reachable by keyboard. */}
         <div
@@ -197,6 +197,7 @@ export function DeliveryProfileEditor({
                                 label={`${rule.label}, ${side === 'min' ? 'lowest' : 'highest'} (${shownUnit(rule)})`}
                                 value={draft[side]}
                                 onChange={(value) => update(rule.id, { [side]: value })}
+                                onEnter={save}
                                 disabled={draft.off}
                                 inputMode="decimal"
                                 mono

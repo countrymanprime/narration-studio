@@ -83,6 +83,9 @@ export function MarksDialog({ saveMarkTypes, onClose }: { saveMarkTypes: SaveMar
   const rows = useRowRemoval();
   const used = (key: string): number => marks.filter((mark) => mark.type === key).length;
 
+  const commitName = (type: MarkType) => {
+    if (type.name !== stored.find((row) => row.key === type.key)?.name) void commit(types);
+  };
   const commit = async (next: MarkType[], removeUses = false): Promise<void> => {
     const turn = ++turns.current.sent;
     setTypes(next);
@@ -141,9 +144,8 @@ export function MarksDialog({ saveMarkTypes, onClose }: { saveMarkTypes: SaveMar
                     value={type.name}
                     maxLength={MARK_TYPE_NAME_MAX}
                     onChange={(name) => rename(index, name)}
-                    onBlur={() => {
-                      if (type.name !== stored.find((row) => row.key === type.key)?.name) void commit(types);
-                    }}
+                    onBlur={() => commitName(type)}
+                    onEnter={() => commitName(type)}
                   />
                 </div>
                 <ColourField

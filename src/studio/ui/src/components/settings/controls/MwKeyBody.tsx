@@ -97,6 +97,9 @@ export function MwKeyBody() {
               value={draft}
               onChange={setDraft}
               secret
+              onEnter={() => {
+                if (draft.trim() !== '' && busy === undefined) void save();
+              }}
               placeholder="Paste your key here"
               error={error}
               disabled={busy !== undefined}

@@ -7,7 +7,7 @@ import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 're
 import { useInRouterContext } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronDown, faCodeMerge, faFloppyDisk, faLock, faLockOpen, faPen, faRotate, faTrash, faXmark } from '@fortawesome/free-solid-svg-icons';
-import type { GuideEntity, GuidePreview, GuideType, TtsInstallJob } from '../../types';
+import type { GuideEntity, GuideType } from '../../types';
 import { canSpeak, isCharacter } from '../../storyBibleTypes.selectors';
 import { entryRowElement } from './entryRowElement';
 import { categoryLabel, CREATABLE_CATEGORIES } from '../../state';
@@ -15,13 +15,11 @@ import { entryColour } from '../../kinds/entityColour';
 import { kindChipColors } from '../../kinds/kindMap';
 import { useApi } from '../../api/ApiContext';
 import { usePort } from '../../ports/usePort';
-import { useAssetInstall } from '../../hooks/useAssetInstall';
 import { overlay } from '../../overlay/overlayService';
 import { useJournalOrOwn } from '../../studio/StudioProvider';
 import { usePendingAction } from '../../hooks/usePendingAction';
-import { AssetFacts } from '../assets/AssetFacts';
-import { AssetInstallPrompt } from '../assets/AssetInstallPrompt';
 import { Icon } from '../primitives/Icon';
+import { PreviewVoicePrompt, type PreviewAssetRequired } from './PreviewVoicePrompt';
 import { hearNameAction } from '../../icons.catalog';
 import { Dot, StatusBadge, badgeClass, badgeStyle } from '../primitives/StatusBadge';
 import { Button } from '../primitives/Button';
@@ -237,8 +235,8 @@ const DISCARD_WAITS = 'Saving. Wait for it to finish.';
 /** An Enter this soon after an add is the same keypress arriving twice. */
 const SAME_PRESS_MS = 600;
 
-/** What the entry list asks the open entry to do (its right-click menu, or a Hear whose voice must be installed first). `nonce` makes the same command twice two commands. */
-export type EntryCommand = { id: string; kind: 'review' | 'delete' | 'hear'; nonce: number };
+/** What the entry list asks the open entry to do (its right-click menu). `nonce` makes the same command twice two commands. */
+export type EntryCommand = { id: string; kind: 'review' | 'delete'; nonce: number };
 
 const NO_CHAPTERS: readonly ChapterRef[] = [];
 /** The rule over a titled section of the entry, as Properties, Relationships and Appears in draw it; an empty section draws none. */
@@ -316,23 +314,7 @@ export function GuideDetail({
   useErrorToast(quietName ? undefined : nameError);
   const [confirmation, setConfirmation] = useState<'delete'>();
   const nameField = useRef<HTMLInputElement>(null);
-  const [ttsPrompt, setTtsPrompt] = useState<{ preview: Extract<GuidePreview, { status: 'asset_required' }>; aliasIndex?: number }>();
-  // The voice download: one install-poll hook for every asset. Success carries on with the preview the narrator asked for.
-  const voiceInstall = useAssetInstall<TtsInstallJob>({
-    start: () => {
-      if (!ttsPrompt) return Promise.reject(new Error('Choose a name to preview first.'));
-      return api.ttsInstall(ttsPrompt.preview.voice.id);
-    },
-    state: (jobId) => api.ttsInstallState(jobId),
-    cancel: (jobId) => api.ttsInstallCancel(jobId),
-    onSuccess: async () => {
-      const aliasIndex = ttsPrompt?.aliasIndex;
-      setTtsPrompt(undefined);
-      notify('Preview voice installed.');
-      await playPreview(aliasIndex);
-    },
-  });
-  const resetVoiceInstall = voiceInstall.reset;
+  const [ttsPrompt, setTtsPrompt] = useState<{ preview: PreviewAssetRequired; aliasIndex?: number }>();
   // Every action that changes the Story Bible goes through this: one at a time, the control that started it says so, and the others
   // wait. Each is a Python process that rewrites the same file, so two at once could lose an update.
   const mutation = usePendingAction();
@@ -355,7 +337,6 @@ export function GuideDetail({
       return api.guidePreview(entity.id, aliasIndex);
     },
     onAssetRequired: (preview, aliasIndex) => {
-      resetVoiceInstall();
       setTtsPrompt({ preview, aliasIndex });
     },
     notify,
@@ -418,9 +399,8 @@ export function GuideDetail({
   useEffect(() => {
     setNameError(undefined);
     setTtsPrompt(undefined);
-    resetVoiceInstall();
     setPropertyError(undefined);
-  }, [entity, resetVoiceInstall]);
+  }, [entity]);
   // The draft is the entry's, its talk rows split out once the types say it speaks. A change of the types alone (they arrive
   // after the entry) leaves a draft being edited as typed; a new or reloaded entry always replaces it.
   const draftEntity = useRef<GuideEntity>(undefined);
@@ -720,10 +700,7 @@ export function GuideDetail({
     justAdded.current = Date.now();
     void setAliasTexts([...entity.aliases.map((alias) => alias.text), value]);
   };
-  const closeVoicePrompt = () => {
-    setTtsPrompt(undefined);
-    resetVoiceInstall();
-  };
+  const closeVoicePrompt = () => setTtsPrompt(undefined);
   const createNewEntity = (category: string) => {
     const issue = nameProblem(draft.name);
     if (issue) {
@@ -981,8 +958,13 @@ export function GuideDetail({
   commandRun.current = (kind) => {
     if (kind === 'delete' && !locked) setConfirmation('delete');
     if (kind === 'review' && entryFlagged(entity) && toVerify === 0) void markReviewed();
-    // The list's Hear found the voice missing: the entry's own play asks again, and shows the install prompt.
-    if (kind === 'hear') void playPreview();
+  };
+
+  // Enter in a single-line box of the entry is its Save button: off, it says why.
+  const saveOnEnter = () => {
+    const blocked = busyReason('save');
+    if (blocked) notify(blocked);
+    else void saveEntryShared();
   };
 
   const kindEditable = !locked && (editing || isNewDraft);
@@ -1001,6 +983,8 @@ export function GuideDetail({
               label="Name"
               aria-invalid={nameError ? true : undefined}
               value={draft.name}
+              // A new entry has no Save: choosing its category creates it.
+              onEnter={isNewDraft ? undefined : saveOnEnter}
               onChange={(name) => {
                 setQuietName(false);
                 setNameError(undefined);
@@ -1342,6 +1326,7 @@ export function GuideDetail({
           error={propertyError}
           quiet={quietProperty}
           invalidRow={propertyError ? findPropertyProblem(draft.properties, speaks)?.row : undefined}
+          onEnter={saveOnEnter}
           onChange={(properties) => {
             setPropertyError(undefined);
             setDraft({ ...draft, properties });
@@ -1440,30 +1425,17 @@ export function GuideDetail({
           }
         />
         {ttsPrompt && (
-          <AssetInstallPrompt
-            ask={{
-              title: 'Download local preview voice?',
-              body: `This local voice is needed to play “${ttsPrompt.aliasIndex === undefined ? entity.canonical_name : (entity.aliases[ttsPrompt.aliasIndex]?.text ?? 'this alias')}”. It is not bundled with the app and will be stored in your per-user asset cache.`,
-              confirmLabel: 'Download voice',
+          <PreviewVoicePrompt
+            preview={ttsPrompt.preview}
+            name={ttsPrompt.aliasIndex === undefined ? entity.canonical_name : (entity.aliases[ttsPrompt.aliasIndex]?.text ?? 'this alias')}
+            onInstalled={async () => {
+              const aliasIndex = ttsPrompt.aliasIndex;
+              setTtsPrompt(undefined);
+              notify('Preview voice installed.');
+              await playPreview(aliasIndex);
             }}
-            workTitle="Downloading preview voice"
-            install={voiceInstall}
             dismiss={closeVoicePrompt}
-          >
-            <AssetFacts
-              label="Voice"
-              name={`${ttsPrompt.preview.voice.displayName} · ${ttsPrompt.preview.voice.locale}`}
-              version={ttsPrompt.preview.voice.version}
-              publisher={ttsPrompt.preview.voice.publisher}
-              license={ttsPrompt.preview.voice.license}
-              licenseUrl={ttsPrompt.preview.voice.licenseUrl}
-              modelCardUrl={ttsPrompt.preview.voice.modelCardUrl}
-              provenanceUrl={ttsPrompt.preview.voice.provenanceUrl}
-              downloadSize={ttsPrompt.preview.downloadSize}
-              diskSize={ttsPrompt.preview.diskSize}
-              installPath={ttsPrompt.preview.installPath}
-            />
-          </AssetInstallPrompt>
+          />
         )}
         {confirmation === 'delete' && (
           <ConfirmDialog
