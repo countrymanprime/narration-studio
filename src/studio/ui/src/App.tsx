@@ -492,6 +492,8 @@ function AppRoutes() {
   const drafts = useUnsavedDrafts();
   // The answer being waited for: Cancel (or a new question) moves the token on, so a Save & continue that finishes after it does not leave.
   const moveToken = useRef(0);
+  /** The question (`moveToken`) whose save outlasted the limit: if the text is saved later, that answer no longer takes the exit. */
+  const timedOut = useRef<number | undefined>(undefined);
   const settingsSaving = useRef<Promise<boolean> | null>(null);
   const [resolving, setResolving] = useState(false);
   const [pendingMove, setPendingMove] = useState<PendingMove>();
@@ -1301,8 +1303,12 @@ function AppRoutes() {
   }, [data?.projectFolder]);
   useEffect(() => {
     if (!nothingLeftToAsk || !pendingMove || moveUnder.current !== data?.projectFolder) return;
-    resolvePendingMove(pendingMove);
-    setPendingMove(undefined);
+    // A save that landed after the question stopped waiting for it is no fresh decision to go: the text is saved and the narrator stays (#3479).
+    if (timedOut.current === moveToken.current) cancelPendingMove();
+    else {
+      resolvePendingMove(pendingMove);
+      setPendingMove(undefined);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the move is read when the question has just emptied.
   }, [nothingLeftToAsk]);
   useEffect(() => {
@@ -1681,6 +1687,7 @@ function AppRoutes() {
           } catch (error) {
             // A save that threw, or never answered within its limit: the text is where it was typed, and the question can be answered again.
             // The text is where it was typed either way. A save that is only slow may still land, so that is not called a failure.
+            if (error instanceof SaveTimeout) timedOut.current = token;
             if (token === moveToken.current)
               overlay.toast(error instanceof SaveTimeout ? 'Saving is taking too long. What you typed is still here.' : keptNote(notSaved(error)), {
                 tone: 'error',
