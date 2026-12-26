@@ -9,6 +9,7 @@ import { useNewestPlay } from '../../../playback/useNewestPlay';
 import { registerAppAudio } from '../../../playback/appAudio';
 import { onPlayStart, startingPlay } from '../../../playback/onePlay';
 import { retryAction } from '../../primitives/Toast';
+import { clamp } from '../../../clamp';
 import { usePort } from '../../../ports/usePort';
 import type { OutputPrefs } from '../../engine/outputPrefs';
 import { useRangePlayer } from '../../engine/useRangePlayer';
@@ -83,7 +84,7 @@ export function useTakeAudition({
   const appTake = useRef({ start: 0, of: 0 });
   const player = useRangePlayer(mediaUrl, { pre: 0, post: 0 }, output, (time) => {
     const { start, of } = appTake.current;
-    setPlayed({ seconds: Math.min(of, Math.max(0, time - start)), of });
+    setPlayed({ seconds: clamp(time - start, 0, of), of });
   });
   const [playing, setPlaying] = useState<string | null>(null);
   const [inDaw, setInDaw] = useState(false);
