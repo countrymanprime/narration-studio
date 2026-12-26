@@ -52,6 +52,8 @@ export function NotesPanel({
   onShownChange,
   window: win,
   badge,
+  linked,
+  view = '',
   lead,
   actions,
 }: {
@@ -66,6 +68,10 @@ export function NotesPanel({
   /** The waveform window (SN-Q42 owns it): the "In view" chip appears only when it is narrower than the chapter. */
   window?: NoteWindow;
   badge?: (row: NoteRow) => ReactNode;
+  /** The note a link or the jump menu asked for: it is shown even if the page has to move. */
+  linked?: string | null;
+  /** The chapter whose notes are listed, or All chapters: a change of it never moves the page. */
+  view?: string;
   /** The page's icon between the sort and find in notes (mock: Check recordings). */
   lead?: ReactNode;
   /** The page's icons after find in notes (mock: Import proofer sheet, Export for proofer). */
@@ -241,6 +247,8 @@ export function NotesPanel({
           onSelect={onSelect}
           onClearFilters={clearFilters}
           badge={badge}
+          linked={linked}
+          view={view}
         />
       </div>
     </section>
