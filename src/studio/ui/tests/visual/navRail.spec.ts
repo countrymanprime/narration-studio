@@ -297,3 +297,19 @@ test('Navigation drawer / a short window keeps Settings and the current page on 
   await page.getByRole('button', { name: 'Open navigation' }).click();
   await expectFootAndCurrentOnScreen(page, '[role="dialog"]', 'Delivery');
 });
+
+// Zoomed, the smallest window is under 640 px of page: the headings give way, so the last page is not left under the fade (#4391).
+for (const height of [600, 580]) {
+  test(`Navigation rail / under 640 px every page is in sight from Production / 960x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width: 960, height });
+    await page.goto('/');
+    await settlePage(page);
+    const list = page.getByRole('navigation', { name: 'Primary navigation' });
+    await expect(list.getByRole('button', { name: 'Production' })).toHaveAttribute('aria-current', 'page');
+    expect(await list.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+    await expect(list.getByRole('button', { name: 'Delivery' })).toBeInViewport({ ratio: 1 });
+    // The groups keep their names for a screen reader.
+    expect(await list.getByRole('group').count()).toBeGreaterThan(3);
+    await expect(list.getByRole('group').nth(1)).toHaveAccessibleName(/\S/);
+  });
+}

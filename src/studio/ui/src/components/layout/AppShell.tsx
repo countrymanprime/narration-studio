@@ -105,12 +105,13 @@ function focusMainOnceDialogsClose(main: HTMLElement | null): (() => void) | und
   };
 }
 
-// Under 800 px high the page list tightens before it scrolls (#4391): no gaps and shorter headings first, then, at 719 and under, 36 px rows too.
+// Under 800 px high the page list tightens before it scrolls (#4391): no gaps and shorter headings first, then, at 719 and under, 36 px rows too; under
+// 640 the headings give way to an 8 px gap and stay only as the groups' names.
 const LIST_CLASS =
   '-mt-0.5 flex min-h-0 flex-1 scroll-chrome-hidden scroll-pt-1 scroll-pb-5 flex-col gap-0.5 overflow-x-hidden overflow-y-auto px-2 pt-1 pb-2 [@media(max-height:799px)]:gap-0 [@media(max-height:719px)]:pb-1 [@media(max-height:719px)]:[&_button]:h-9';
-const GROUP_CLASS = 'flex flex-col gap-0.5 [@media(max-height:799px)]:gap-0';
+const GROUP_CLASS = 'flex flex-col gap-0.5 [@media(max-height:799px)]:gap-0 [@media(max-height:639px)]:[&+&]:mt-2';
 const HEADING_CLASS =
-  'section-label relative flex h-9 items-end px-[0.625rem] pb-1 text-[0.75rem] leading-none tracking-[0.16em] max-[1360px]:[.icon-rail_&]:pl-[0.78125rem] [@media(min-height:720px)_and_(max-height:799px)]:h-7 [@media(max-height:719px)]:h-5 [@media(max-height:719px)]:pb-0.5';
+  'section-label relative flex h-9 items-end px-[0.625rem] pb-1 text-[0.75rem] leading-none tracking-[0.16em] max-[1360px]:[.icon-rail_&]:pl-[0.78125rem] [@media(min-height:720px)_and_(max-height:799px)]:h-7 [@media(min-height:640px)_and_(max-height:719px)]:h-5 [@media(min-height:640px)_and_(max-height:719px)]:pb-0.5 [@media(max-height:639px)]:sr-only';
 
 // The navigation landmark: the one part of the rail and the drawer that scrolls, so the brand above and the foot below stay put. It keeps the
 // current page on screen, and fades at the bottom while more lies below.
