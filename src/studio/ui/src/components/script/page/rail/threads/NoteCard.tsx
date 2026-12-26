@@ -132,17 +132,9 @@ export function NoteCard({
     if (active) ref.current?.scrollIntoView?.({ block: 'nearest' });
   }, [active]);
 
-  // A reply goes to the note's id, and changing the Type gives the note a new one: while a reply is on its way the Type stays (#3458, round 3).
-  const sending = useRef(false);
   const send = async (act: NoteActions['onReply']) => {
     const text = reply;
-    sending.current = true;
-    let sent: boolean;
-    try {
-      sent = await act(mark.id, who, text.trim());
-    } finally {
-      sending.current = false;
-    }
+    const sent = await act(mark.id, who, text.trim());
     // Only what was sent is cleared: text typed while the save was in flight stays in the box (#3400).
     // Only what was sent goes: text typed while the save was in flight stays, without the part already sent (a reply is not sent twice) (#3400).
     if (sent) setReply((now) => withoutSent(now, text));
