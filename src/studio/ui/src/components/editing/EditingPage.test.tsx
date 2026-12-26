@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
+import { OWN_STEP } from './ownStep';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -1373,23 +1375,47 @@ describe('EditingPage', () => {
       expect(onChapter.mock.calls).toEqual([['c2'], ['c1']]);
     });
 
-    // The router can bring the address after the next key press: the page's own step coming back must not undo that press (#4704).
-    it('keeps the newest step when the address of an earlier one arrives late', async () => {
+    // The router can bring the address after the next key press, or only the last of several. `ownStep` is how App's own navigation arrives.
+    function driven() {
       const api = pageApi();
       const daw = dawFor('reaper');
       const journal = newJournal();
-      const tree = (chapterId?: string) => (
+      let go: NavigateFunction = () => {};
+      function App() {
+        go = useNavigate();
+        const chapterId = useLocation().pathname.split('/')[2];
+        return <EditingPage hasManuscript dawConnectGraceMs={NEVER} chapterId={chapterId} onChapter={vi.fn()} />;
+      }
+      render(
         <EditingHost api={api} daw={daw} journal={journal}>
-          <EditingPage hasManuscript dawConnectGraceMs={NEVER} chapterId={chapterId} onChapter={vi.fn()} />
-        </EditingHost>
+          <App />
+        </EditingHost>,
       );
-      const view = render(tree());
-      await screen.findByRole('button', { name: /Chapter: Chapter One/ });
-      press('ArrowDown', { altKey: true });
-      press('ArrowUp', { altKey: true });
-      view.rerender(tree('c2'));
-      await act(async () => {});
-      expect(screen.getByRole('button', { name: /Chapter: Chapter One/ })).toBeTruthy();
+      const arrive = (id: string, own: boolean) => act(async () => void go(`/editing/${id}`, own ? { replace: true, state: OWN_STEP } : undefined));
+      const shows = (name: string) => screen.findByRole('button', { name: new RegExp(`Chapter: Chapter ${name}`) });
+      const steps = (...keys: string[]) => keys.forEach((key) => press(key, { altKey: true }));
+      return { arrive, shows, steps };
+    }
+
+    it('keeps the newest step while the addresses of earlier ones arrive one by one (#4704)', async () => {
+      const { arrive, shows, steps } = driven();
+      await shows('One');
+      steps('ArrowDown', 'ArrowUp', 'ArrowDown');
+      for (const id of ['c2', 'c1']) {
+        await arrive(id, true);
+        expect(await shows('Two')).toBeTruthy();
+      }
+      await arrive('c2', true);
+      expect(await shows('Two')).toBeTruthy();
+    });
+
+    it('follows a later link after steps whose earlier addresses never arrived (#4704)', async () => {
+      const { arrive, shows, steps } = driven();
+      await shows('One');
+      steps('ArrowDown', 'ArrowUp', 'ArrowDown');
+      await arrive('c2', true);
+      await arrive('c1', false);
+      expect(await shows('One')).toBeTruthy();
     });
 
     it('opens the drawer for a link followed while the page is up', async () => {

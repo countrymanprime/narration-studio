@@ -1,5 +1,5 @@
 import { usePrefetchPeaks } from './ribbon/useRibbonPeaks';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { isCreditsChapter, isNarrationChapter } from '../../chapterKinds';
 import { headingName } from '../../chapterHeading';
 import { chapterRecordedDetail } from '../../recordedThrough';
@@ -27,6 +27,7 @@ import { useChapterSource } from './page/useChapterSource';
 import { useDawStatus } from '../connection/useDawStatus';
 import { useDawConnection } from '../connection/useDawConnection';
 import { DAW_CONNECT_GRACE_MS } from '../connection/useDawConnecting';
+import { useOwnStepAddress } from './ownStep';
 import { useEditingChapterCommands } from './page/useEditingPageCommands';
 import type { DawRead } from '../../playback/providers';
 import { apiErrorDetails, apiErrorMessage } from '../../api/errorMessage';
@@ -129,20 +130,21 @@ function EditingLoaded({
   // The chapter the narrator's last step or choice opened, where the chapter dialog is left to its mark (#4643). Kept apart from `moved`, which a step
   // from a link clears as it drops the link's parameters.
   const [steppedTo, setSteppedTo] = useState<string>();
-  // The chapters this page has sent the address to and not yet heard back. The address can arrive after the next key press, so one of these is the page's
-  // own step coming back, and must not take the narrator back to it (#4704).
-  const sent = useRef<string[]>([]);
-  // Any other address, or another project under the page, starts from the address again.
+  const ownStep = useOwnStepAddress();
+  // Any other address starts from the address again. The page's own step coming back does not: it may be older than the last key press (#4704).
   useEffect(() => {
-    const at = asked === undefined ? -1 : sent.current.indexOf(asked);
-    if (at >= 0) {
-      sent.current.splice(0, at + 1);
-      return;
-    }
-    sent.current = [];
+    if (ownStep) return;
+    setChosen(asked);
+    setSteppedTo((id) => (id === asked ? id : undefined));
+    // Only a new address counts: `ownStep` is read as it is when one arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked]);
+  // A chapter chosen in one project is not the choice in another, however the address got there.
+  useEffect(() => {
     setChosen(asked);
     setSteppedTo(undefined);
-  }, [asked, folderId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folderId]);
   // Once the narrator moves to another chapter the link has been used: coming back does not open it again. A new link applies afresh.
   const [moved, setMoved] = useState(false);
   useEffect(() => setMoved(false), [passageId, findingId, t]);
@@ -204,15 +206,12 @@ function EditingLoaded({
       // The narrator's own pick or step: the one place Editing makes a chapter the project's last (opening on the kept chapter, a link's address and a fallback are not written here;
       // a link's click writes where the app carries it out). Picking the chapter already shown is a choice too.
       if (projectFolder && id) saveSharedChapter(projectFolder, id);
-      // Back to the address the page is on: the steps in between are dropped by the router and never arrive.
-      if (id === asked) sent.current = [];
-      else if (onChapter) sent.current.push(id);
       setChosen(id);
       setMoved(true);
       setSteppedTo(id);
       onChapter?.(id);
     },
-    [asked, onChapter, projectFolder],
+    [onChapter, projectFolder],
   );
   const step = useCallback(
     (d: 1 | -1) => {

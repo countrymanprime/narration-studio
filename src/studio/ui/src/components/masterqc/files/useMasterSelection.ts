@@ -48,8 +48,8 @@ export function useMasterSelection({
   }, []);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    // A chord with an arrow is the page's (Alt+Up and Alt+Down step the chapter, #4703).
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    // Alt with an arrow is the page's (Alt+Up and Alt+Down step the chapter, #4703).
+    if (event.altKey) return;
     const index = rows.findIndex((row) => row.id === current);
     const last = rows.length - 1;
     const next =

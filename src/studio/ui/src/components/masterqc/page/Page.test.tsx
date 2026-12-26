@@ -89,6 +89,36 @@ describe('Master & QC page body', () => {
     expect(document.activeElement).toBe(rowNow());
   });
 
+  it('leaves Alt+Down to a form field (#4703)', async () => {
+    withChapters(ALL_PASS);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Next chapter' }));
+    const label = () => bar().getAttribute('aria-label');
+    const start = label();
+    const field = document.body.appendChild(document.createElement('input'));
+    field.focus();
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    expect(label()).toBe(start);
+    field.remove();
+  });
+
+  it('says the chapter for a key from a chapter arrow, not for one from a table row, and leaves Alt+Home to the page', async () => {
+    const said = vi.spyOn(overlay, 'announce');
+    withChapters(ALL_PASS);
+    const user = userEvent.setup();
+    const rowNow = () => document.querySelector<HTMLElement>('tr[data-row][aria-selected="true"]')!;
+    await user.click(await screen.findByRole('button', { name: 'Next chapter' }));
+    await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
+    rowNow().focus();
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    const after = bar().getAttribute('aria-label');
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(said).toHaveBeenCalledTimes(1);
+    await user.keyboard('{Alt>}{Home}{/Alt}');
+    expect(bar().getAttribute('aria-label')).toBe(after);
+    said.mockRestore();
+  });
+
   // #2820: the next step after Proof is to render the chapters in REAPER, so the structure tools sit beside Check files until there are files.
   it('offers the DAW tools beside Check files while no file has been measured, and not once there are files', async () => {
     mount([]);

@@ -1,4 +1,5 @@
 import { isNarrationChapter } from '../../../chapterKinds';
+import { EDITABLE } from '../../../input/targets';
 import { CommandScope } from '../../../input/router';
 import { useCommand } from '../../../input/useCommand';
 import { headingName } from '../../../chapterHeading';
@@ -244,11 +245,13 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
   };
   // The keys step wherever the keyboard is, the chapter arrows included (#4703). From a table row the row the keyboard moves to is read itself.
   const stepByKey = (direction: -1 | 1, target: EventTarget | null) => {
+    // A field or a list of choices keeps the chord: Alt+Down opens it.
+    if (target instanceof Element && target.closest(EDITABLE)) return;
     stepChapter(direction);
     if (target instanceof Element && target.closest('tr[data-row]')) setFromTable(true);
   };
-  useCommand('editing.chapter.next', (e) => stepByKey(1, e.target), bar.length > 0);
-  useCommand('editing.chapter.prev', (e) => stepByKey(-1, e.target), bar.length > 0);
+  useCommand('editing.chapter.next', (e) => stepByKey(1, e.target), bar.length > 0 && chapterOfSelection !== undefined);
+  useCommand('editing.chapter.prev', (e) => stepByKey(-1, e.target), bar.length > 0 && chapterOfSelection !== undefined);
   const currentFile = run.files.find((file) => file.path === selected && file.status === 'measured');
   const chain = mastering.providers?.providers.find((row) => row.name === mastering.providers?.effective);
   const actions: FileActions = {
