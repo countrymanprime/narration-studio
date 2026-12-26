@@ -309,7 +309,9 @@ type Host struct {
 	// MasterPlayQuietest, MasterOpenInDaw, WorkspacePreviewTake and DawStopFilePreview ask them to play a stretch of a file on
 	// disk, to show one, and to stop the preview. Nil with no bridge client or no such role.
 	filePreviewer dawport.FilePreviewer
-	fileRevealer  dawport.FileRevealer
+	// takePreview is the take preview last asked for, so its streamed positions can name the take (bindings_daw_preview.go).
+	takePreview  takePreview
+	fileRevealer dawport.FileRevealer
 	// rangeGain is the DAW port's range_gain role over the same adapter as takeSelector: DawReduceRangeGain
 	// (bindings_daw_reduce_range_gain.go) asks it to lower stretches of a take. Nil with no bridge client or no such role.
 	rangeGain dawport.RangeGainReducer
@@ -933,6 +935,9 @@ func (h *Host) configureLocked(next config) {
 		h.rangeFX, _ = dawAdapter.Role(dawport.CapFXRange).(dawport.RangeFXApplier)
 		h.takeStacker, _ = dawAdapter.Role(dawport.CapStackTakes).(dawport.TakeStacker)
 		h.filePreviewer, _ = dawAdapter.Role(dawport.CapFilePreview).(dawport.FilePreviewer)
+		if h.filePreviewer != nil {
+			h.filePreviewer.OnPreview(h.emitDawPreview)
+		}
 		h.fileRevealer, _ = dawAdapter.Role(dawport.CapFileReveal).(dawport.FileRevealer)
 		h.rangeGain, _ = dawAdapter.Role(dawport.CapRangeGain).(dawport.RangeGainReducer)
 		h.clickRepairer, _ = dawAdapter.Role(dawport.CapClickRepair).(dawport.ClickRepairer)

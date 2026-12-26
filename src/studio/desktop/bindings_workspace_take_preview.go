@@ -37,6 +37,8 @@ func (h *Host) WorkspacePreviewTake(chapterID string, firstToken int, lastToken 
 	resolver, _ := h.dawResolverFor(svc)
 	ctx, cancel := context.WithTimeout(context.Background(), fileActionTimeout)
 	defer cancel()
+	// Named before it is asked: the DAW may stream its first position before the answer is read.
+	h.takePreview.asked(path, start, candidateID)
 	// The path is the saved project's, not the page's, so it counts as picked; filePathRefusal still checks it is a local audio file.
 	return encodeBinding(dawPreviewFileIn(ctx, svc, resolver.Support(dawport.CapFilePreview), svc.filePreviewer, path, true, start, length), nil)
 }
