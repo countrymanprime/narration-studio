@@ -249,6 +249,46 @@ const Section = memo(function Section(props: SectionProps) {
   );
 });
 
+/** A line held where it is on screen while the text around it is laid out again: the words, and how far below the reader's top they were. */
+type LineHold = { line: Range; top: number };
+
+/** How far below the reader's top the words start, in screen pixels. */
+const topIn = (root: HTMLElement, line: Range): number =>
+  (line.getClientRects?.()[0]?.top ?? (line.startContainer as Element).getBoundingClientRect?.().top ?? 0) - root.getBoundingClientRect().top;
+
+/** Scrolls so the held words are at the height they were. */
+function keepAt(root: HTMLElement, hold: LineHold): void {
+  if (!hold.line.startContainer.isConnected) return;
+  // Screen pixels to the reader's own, for a zoomed app.
+  const zoom = root.offsetHeight ? root.getBoundingClientRect().height / root.offsetHeight : 1;
+  const move = (topIn(root, hold.line) - hold.top) / zoom;
+  if (Math.abs(move) > 0.5) root.scrollTop += move;
+}
+
+/**
+ * The words to hold through a change of text size: what is selected, else the line being read, which is the paragraph the header names or,
+ * when that paragraph starts above the reader, the words at the reader's top.
+ */
+function lineToKeep(root: HTMLElement, paragraphId: string | undefined): Range | undefined {
+  const selection = window.getSelection();
+  if (selection && !selection.isCollapsed && selection.rangeCount && root.contains(selection.anchorNode)) return selection.getRangeAt(0).cloneRange();
+  const row = Array.from(root.querySelectorAll<HTMLElement>('[data-para]')).find((item) => item.dataset.para === paragraphId);
+  if (!row) return undefined;
+  const text = row.querySelector<HTMLElement>('p[data-pid]') ?? row;
+  const view = root.getBoundingClientRect();
+  if (row.getBoundingClientRect().top < view.top) {
+    // The first whole line under the top edge: a caret there, widened to one letter so it has a box.
+    const at = document.caretRangeFromPoint?.(text.getBoundingClientRect().left + 2, view.top + 8);
+    if (at && text.contains(at.startContainer) && at.startContainer.nodeType === Node.TEXT_NODE) {
+      at.setEnd(at.startContainer, Math.min(at.startOffset + 1, at.startContainer.textContent!.length));
+      return at;
+    }
+  }
+  const whole = document.createRange();
+  whole.selectNode(text);
+  return whole;
+}
+
 /**
  * The continuous reader: every chapter in one scroll under a sticky header that names the chapter in view and the paragraph
  * ("¶ n of m"). It keeps the spy, the scroll requests, the remembered position and Find's current match in view; each paragraph
@@ -441,8 +481,8 @@ export function Reader(props: ReaderProps) {
     scrollToChapter(chapterId);
     held.current = { chapterId, offset: -8 };
   };
-  /** Where the first draw, a jump or End put the reader, held until the narrator scrolls or a request scrolls it. */
-  const held = useRef<{ chapterId: string; offset: number } | 'end' | null>(null);
+  /** Where the first draw, a jump, End or a change of text size put the reader, held until the narrator scrolls or a request scrolls it. */
+  const held = useRef<{ chapterId: string; offset: number } | LineHold | 'end' | null>(null);
   /**
    * True from the first draw until the narrator's first input (`release`: wheel, pointer, touch, key, a jump or a request). Until then the reader moved itself, and so did the
    * browser (it clamps a place past the end, and again when the header wraps and the content shrinks), so no scroll event writes a place: only the narrator moving it does (#4091).
@@ -454,6 +494,7 @@ export function Reader(props: ReaderProps) {
     const root = scroller.current;
     const place = held.current;
     if (!root || !place) return;
+    if (typeof place === 'object' && 'line' in place) return keepAt(root, place);
     const bound = place === 'end' ? null : root.querySelector<HTMLElement>(`[data-bound][data-ch="${place.chapterId}"]`);
     if (place !== 'end' && !bound) return;
     const top = Math.max(0, place === 'end' ? root.scrollHeight - root.clientHeight : bound!.offsetTop + place.offset);
@@ -536,6 +577,26 @@ export function Reader(props: ReaderProps) {
     // The first draw only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /* A change of the text's size, font, spacing or width keeps the line that was being read where it was (#4676). The new choice is applied a
+     step after it arrives, so the line's place is read while the text is still drawn the old way. */
+  const [applied, setApplied] = useState(vars);
+  const wanted = JSON.stringify(vars);
+  useLayoutEffect(() => {
+    if (wanted === JSON.stringify(applied)) return;
+    const root = scroller.current;
+    const place = held.current;
+    // Several changes with nothing from the narrator between them (a slider being dragged) hold the one line.
+    const holding = typeof place === 'object' && place !== null && 'line' in place && place.line.startContainer.isConnected;
+    if (root && !holding) {
+      const line = lineToKeep(root, measure().line?.paragraphId);
+      if (line) {
+        held.current = { line, top: topIn(root, line) };
+        restoring.current = false;
+      }
+    }
+    setApplied(vars);
+  }, [wanted, applied, vars, measure]);
 
   /* A section drawn above that place after the first draw (the credits, read after the chapters) does not push it down: the reader
      stays there until the narrator moves it or a request scrolls it. */
@@ -803,7 +864,7 @@ export function Reader(props: ReaderProps) {
             fontFamily: 'var(--rf, Georgia, serif)',
             fontSize: 'calc(var(--rs, 18) * 1px)',
             lineHeight: 'var(--rl, 1.7)',
-            ...vars,
+            ...applied,
           }}
           onClick={onClick}
         >

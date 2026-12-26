@@ -46,6 +46,19 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
   // Which `show` is the latest: the view coming back to the reading position ends the one pending, so its late placements (a transition's end, a frame, a timer) do not pull the view away again.
   const showing = useRef(0);
 
+  // The top of a view moved away from the reading position, as a paragraph and how far into it: a change of text size keeps it there (#4676). A share of
+  // the paragraph, not a sentence: one far from the view is held at an estimated height with nothing inside it laid out.
+  const kept = useRef<{ paragraph: HTMLElement; share: number } | null>(null);
+  const keep = useCallback(
+    (y: number): void => {
+      const paragraph = Array.from(text.current?.querySelectorAll<HTMLElement>('[data-paragraph]') ?? []).find(
+        (item) => item.offsetTop + item.offsetHeight > -y,
+      );
+      kept.current = paragraph ? { paragraph, share: (-y - paragraph.offsetTop) / (paragraph.offsetHeight || 1) } : null;
+    },
+    [text],
+  );
+
   const restingY = useCallback((): number | null => {
     const area = box.current;
     const content = text.current;
@@ -86,14 +99,23 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
   // Whenever the word, the mode or the box changes, the text is put where it belongs.
   useLayoutEffect(place);
   useEffect(() => {
-    window.addEventListener('resize', place);
-    const observer = typeof ResizeObserver === 'undefined' || !box.current ? null : new ResizeObserver(place);
+    // The box or the text changed size (the window, the Text size or width, a paragraph far off drawn at its real height): the word being read goes
+    // back to its place, and a view that was moved away keeps the sentence at its top.
+    const resized = (): void => {
+      const rest = restingY();
+      const held = kept.current;
+      if (browse && held?.paragraph.isConnected && rest !== null) away.current = -(held.paragraph.offsetTop + held.share * held.paragraph.offsetHeight) - rest;
+      place();
+    };
+    window.addEventListener('resize', resized);
+    const observer = typeof ResizeObserver === 'undefined' || !box.current ? null : new ResizeObserver(resized);
     if (observer && box.current) observer.observe(box.current);
+    if (observer && text.current) observer.observe(text.current);
     return () => {
-      window.removeEventListener('resize', place);
+      window.removeEventListener('resize', resized);
       observer?.disconnect();
     };
-  }, [place, box]);
+  }, [place, box, text, browse, restingY]);
 
   const scrollBy = useCallback(
     (px: number, eased: boolean): void => {
@@ -104,9 +126,10 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
       away.current = y - rest;
       content.style.transition = eased ? '' : 'none';
       content.style.transform = `translateY(${y}px)`;
+      keep(y);
       onBrowse(Math.abs(away.current) > 1);
     },
-    [text, restingY, clampY, onBrowse],
+    [text, restingY, clampY, keep, onBrowse],
   );
 
   const height = () => box.current?.clientHeight ?? 0;
@@ -127,6 +150,7 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
         const y = clampY(-(target.offsetTop - restAt(area.clientHeight, target.offsetHeight)));
         away.current = y - rest;
         content.style.transform = `translateY(${y}px)`;
+        keep(y);
         onBrowse(Math.abs(away.current) > 1);
       };
       put();
@@ -135,7 +159,7 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
       if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(put));
       setTimeout(put, SETTLE_MS);
     },
-    [box, text, restingY, clampY, onBrowse],
+    [box, text, restingY, clampY, keep, onBrowse],
   );
   const back = useCallback((): void => {
     const content = text.current;
