@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { overlay } from '../../../overlay/overlayService';
 import { resetOpenOnce } from '../../connection/useOpenOnce';
 import type { ChapterAudio } from './chapterSource';
 import { useChapterLink } from './useChapterLink';
@@ -85,5 +86,48 @@ describe('the chapter-not-linked dialog by itself', () => {
     focusIn(html);
     r.rerender({ audio: unlinked, hold: false });
     expect(isOpen(r)).toBe(true);
+  });
+});
+
+describe('what is said for a narrator who cannot see the header (#4326)', () => {
+  const said = () => overlay.getSnapshot().announcement;
+  const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
+  beforeEach(() => {
+    vi.useFakeTimers();
+    overlay.announce('');
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('says the mark when it comes without its dialog, once', async () => {
+    const r = render({ audio: { kind: 'reading' }, hold: false });
+    focusIn('<main><button id="x">b</button></main>');
+    r.rerender({ audio: unlinked, hold: false });
+    await settle();
+    expect(said()).toBe('Not linked to a track');
+    overlay.announce('');
+    r.rerender({ audio: { kind: 'unlinked' }, hold: false });
+    await settle();
+    expect(said()).toBe('');
+  });
+
+  it('leaves it to the dialog when that opens by itself', async () => {
+    const r = render({ audio: { kind: 'reading' }, hold: false });
+    r.rerender({ audio: unlinked, hold: false });
+    await settle();
+    expect(isOpen(r)).toBe(true);
+    expect(said()).toBe('');
+  });
+
+  it('says that the tracks have been read', async () => {
+    const r = render({ audio: { kind: 'reading' }, hold: false });
+    r.rerender({ audio: ready, hold: false });
+    await settle();
+    expect(said()).toBe('Tracks read');
+  });
+
+  it('says nothing on a chapter that opens ready', async () => {
+    render({ audio: ready, hold: false });
+    await settle();
+    expect(said()).toBe('');
   });
 });

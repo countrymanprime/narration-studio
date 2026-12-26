@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
 import { ChapterLinkDialog } from '../../connection/ChapterLinkDialog';
 import { linkStateLabel } from '../../chapterTracks/chapterLink';
@@ -6,6 +6,8 @@ import { destinationFor } from '../../engine/destination';
 import { useVoiceLayout } from '../../engine/voiceLayout';
 import { ConnectionIndicator } from '../../connection/ConnectionIndicator';
 import { useOpenOnce } from '../../connection/useOpenOnce';
+import { overlay } from '../../../overlay/overlayService';
+import { ANNOUNCE_SETTLE_MS } from '../script/useAnnounceCursor';
 import type { ChapterAudio } from './chapterSource';
 import { isLinkProblem } from './NoAudioBanner';
 import { noAudioText } from './noAudioText';
@@ -60,16 +62,17 @@ export function useChapterLink({
     setDecision({ key, yielded: narratorIsOnAControl() });
   }
   const state = useOpenOnce(key, waiting || (key !== null && decision?.key === key && decision.yielded));
-  if (!problem || daw === null || audio.kind === 'ready' || audio.kind === 'empty') return { indicator: null, dialog: null };
-  const text = noAudioText(audio, dialogChapterName(chapterName), daw, layout);
+  const text = daw === null || audio.kind === 'ready' || audio.kind === 'empty' ? null : noAudioText(audio, dialogChapterName(chapterName), daw, layout);
+  const mark =
+    problem && text !== null
+      ? audio.kind === 'missing'
+        ? linkStateLabel('missing', destinationFor(layout).folders)
+        : destinationFor(layout).notLinkedChip
+      : null;
+  useSayTracks(audio.kind, mark, text?.headline ?? null, state.open);
+  if (mark === null || text === null || daw === null) return { indicator: null, dialog: null };
   return {
-    indicator: (
-      <ConnectionIndicator
-        id="noaudio"
-        label={audio.kind === 'missing' ? linkStateLabel('missing', destinationFor(layout).folders) : destinationFor(layout).notLinkedChip}
-        onOpen={state.reopen}
-      />
-    ),
+    indicator: <ConnectionIndicator id="noaudio" label={mark} onOpen={state.reopen} />,
     dialog: state.open ? (
       <ChapterLinkDialog
         chapterId={chapterId}
@@ -89,4 +92,34 @@ export function useChapterLink({
       />
     ) : null,
   };
+}
+
+/**
+ * Says what a narrator who cannot see the header misses (#4326), through the overlay's polite announcer: the link mark when it comes without its
+ * dialog (which says itself), once for each problem, and how a read of the tracks ended. It waits for the page to settle, so a dialog that is
+ * about to open is not spoken over.
+ */
+function useSayTracks(kind: ChapterAudio['kind'], mark: string | null, headline: string | null, dialogOpen: boolean): void {
+  const wasReading = useRef(kind === 'reading');
+  const said = useRef<string | null>(null);
+  useEffect(() => {
+    if (kind === 'reading') {
+      wasReading.current = true;
+      return;
+    }
+    if (mark === null) said.current = null;
+    if (dialogOpen) {
+      said.current = mark;
+      wasReading.current = false;
+      return;
+    }
+    const sentence = mark !== null ? (said.current === mark ? null : mark) : wasReading.current ? (kind === 'ready' ? 'Tracks read' : headline) : null;
+    if (sentence === null) return;
+    const timer = setTimeout(() => {
+      said.current = mark;
+      wasReading.current = false;
+      overlay.announce(sentence);
+    }, ANNOUNCE_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [kind, mark, headline, dialogOpen]);
 }
