@@ -61,3 +61,23 @@ describe('the Name field', () => {
     await vi.waitFor(() => expect(guideEdit).toHaveBeenCalledWith('mad-hatter', expect.objectContaining({ canonical_name: 'HATTER' })));
   });
 });
+
+describe('a property that cannot be saved (#4634)', () => {
+  it('marks the row at fault, and clears the mark when it is typed in again', async () => {
+    editing();
+    for (const value of ['one', 'two']) {
+      fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
+      const names = screen.getAllByRole('textbox', { name: /^Property \d+ name$/ });
+      const values = screen.getAllByRole('textbox', { name: /^Property \d+ value$/ });
+      fireEvent.change(names.at(-1)!, { target: { value: 'Height' } });
+      fireEvent.change(values.at(-1)!, { target: { value } });
+    }
+    const second = screen.getAllByRole('textbox', { name: /^Property \d+ name$/ }).at(-1)!;
+    expect(second.getAttribute('aria-invalid')).toBeNull();
+    save();
+    await vi.waitFor(() => expect(second.getAttribute('aria-invalid')).toBe('true'));
+    expect(document.querySelectorAll('[aria-invalid="true"]')).toHaveLength(1);
+    fireEvent.change(second, { target: { value: 'Weight' } });
+    expect(second.getAttribute('aria-invalid')).toBeNull();
+  });
+});

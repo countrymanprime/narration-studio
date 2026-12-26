@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { withoutCredits } from './chapterKinds';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createRoot } from 'react-dom/client';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { App } from './App';
 import { chapterName } from './chapterName';
 import { ApiProvider } from './api/ApiContext';
@@ -1762,8 +1762,8 @@ describe('App jump-menu Settings categories', () => {
 // holder. A new case that mounts the app again must find a mount to share or raise the budget with its cost measured.
 // What it does not see: the warm-up's own mount (cleared from the count, so the real mounts are 50 of them with it), a test that renders `<App />`
 // directly instead of through `renderApp`, and, with `-t` selecting a few cases, any overshoot (it can only fail on a full run of the block).
-// 13 to 17 for #3400: Save & continue over a slow, a failing and a silent save, and a blur-saved box, each needing its own `saveSettings` (about 1 s each warm); 17 to 20 for the engine panel link, an overlay dialog's link from dirty Settings, and test holders in an overlay dialog; 20 to 21 for a question whose holder went away; 21 to 22 for a question whose held set changes while it is open; 22 to 24 for a save that rejects with nothing useful and a dialog that closes itself on a guarded link; 24 to 30 for a save that rejects after the limit, a wire error, the focus after pointer events, a slow second Enter, and two failure reasons; 30 to 37 for the Story Bible screen of #3400: an entry edit held through the exits table, the in-page moves, a new entry, the unsaveable relationship row, the approval note, and text typed while the entry's own Save is in flight; 49 to 52 for #4099: a link held by the Unsaved changes question, a browser Back from dirty Settings onto an Editing chapter, Settings' Back to the page, and a held link dropped by a project switch, and Settings' Back held by the question (about 0.5 s each warm); 54 to 60 for #4617: Ctrl+S over an entry edit it saves, over one typed in while it or REAPER is out or silent, over one that fails, and over one it cannot (about 0.5 s each warm).
-const MOUNT_BUDGET = 60;
+// 13 to 17 for #3400: Save & continue over a slow, a failing and a silent save, and a blur-saved box, each needing its own `saveSettings` (about 1 s each warm); 17 to 20 for the engine panel link, an overlay dialog's link from dirty Settings, and test holders in an overlay dialog; 20 to 21 for a question whose holder went away; 21 to 22 for a question whose held set changes while it is open; 22 to 24 for a save that rejects with nothing useful and a dialog that closes itself on a guarded link; 24 to 30 for a save that rejects after the limit, a wire error, the focus after pointer events, a slow second Enter, and two failure reasons; 30 to 37 for the Story Bible screen of #3400: an entry edit held through the exits table, the in-page moves, a new entry, the unsaveable relationship row, the approval note, and text typed while the entry's own Save is in flight; 49 to 52 for #4099: a link held by the Unsaved changes question, a browser Back from dirty Settings onto an Editing chapter, Settings' Back to the page, and a held link dropped by a project switch, and Settings' Back held by the question (about 0.5 s each warm); 54 to 60 for #4617: Ctrl+S over an entry edit it saves, over one typed in while it or REAPER is out or silent, over one that fails, and over one it cannot (about 0.5 s each warm); 60 to 61 for #4634: a Story Bible save the leave question joined, then the entry's own Save refused (about 0.6 s warm).
+const MOUNT_BUDGET = 61;
 describe('App Back and Forward', () => {
   // The first mount in a process pays for module initialisation and a cold JIT (the first case took 2.2 s alone and over 15 s with a dozen runs sharing four cores, about eight times a warm case),
   // which would otherwise land on whichever case runs first when only this block is run. It is paid here, with a limit of its own.
@@ -2208,12 +2208,22 @@ describe('App Back and Forward', () => {
 
     it('a save that fails is not called saved by a second press, and text put back while it is out is kept (#4617)', async () => {
       const answers: { done: () => void; fail: () => void }[] = [];
+      // Answered when the test says so, and stored by the same mock the page reads, so the reload after a save shows it.
+      const host = createMockApi();
       const guideEdit = vi.fn(
-        () => new Promise<void>((resolve, reject) => answers.push({ done: resolve, fail: () => reject(new Error('The words file is locked.')) })),
+        (id: string, fields: Parameters<typeof host.guideEdit>[1]) =>
+          new Promise<void>((resolve, reject) =>
+            answers.push({
+              done: () => void host.guideEdit(id, fields).then(() => resolve()),
+              fail: () => reject(new Error('The words file is locked.')),
+            }),
+          ),
       );
-      await openStoryBible({ guideEdit: guideEdit as never });
-      await typeEntryEdit();
-      const box = screen.getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement;
+      await openStoryBible({ guideEdit: guideEdit as never, guideEntities: host.guideEntities });
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit this entry' }));
+      const box = (await screen.findByRole('textbox', { name: 'Description' })) as HTMLTextAreaElement;
+      const original = box.value;
+      fireEvent.change(box, { target: { value: 'Typed but not saved.' } });
       const press = () => fireEvent.keyDown(box, { key: 's', code: 'KeyS', ctrlKey: true });
       box.focus();
       press();
@@ -2221,13 +2231,13 @@ describe('App Back and Forward', () => {
       await act(async () => answers[0]!.fail());
       expect(await screen.findByText(/^“.*Alice.*” was not saved: The words file is locked\./)).toBeTruthy();
       expect(guideEdit).toHaveBeenCalledOnce();
-      // The old text put back while the next save is out stays in the box.
-      const sentText = box.value;
+      // The ORIGINAL text put back while the next save is out stays in the box, though the save stores the other.
       press();
-      fireEvent.change(box, { target: { value: 'What it said before.' } });
+      fireEvent.change(box, { target: { value: original } });
       await act(async () => answers[1]!.done());
-      expect(box.value).toBe('What it said before.');
-      expect(box.value).not.toBe(sentText);
+      await waitFor(() => expect(guideEdit).toHaveBeenCalledTimes(2));
+      expect(await screen.findByText(/What you typed since is not saved yet\.$/)).toBeTruthy();
+      expect(box.value).toBe(original);
     });
 
     it('Ctrl+S with a name the entry cannot save says why first, marks the field, and still saves the project (#4617)', async () => {
@@ -2242,6 +2252,41 @@ describe('App Back and Forward', () => {
       expect(name.getAttribute('aria-invalid')).toBe('true');
       expect(guideEdit).not.toHaveBeenCalled();
       expect(screen.getAllByRole('alert')).toHaveLength(1);
+      // Save & continue over it gives the reason, and brings the field into view (#4634).
+      // jsdom has no scrollIntoView of its own.
+      const scrolled = vi.fn(function (this: Element) {
+        return this;
+      });
+      const had = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = scrolled as never;
+      onTestFinished(() => {
+        Element.prototype.scrollIntoView = had;
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Add entry' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Save & continue' }));
+      expect(await screen.findByText(/did not save: it needs a name\. What you typed is still here\.$/)).toBeTruthy();
+      await waitFor(() => expect(scrolled.mock.contexts).toContain(name));
+      await waitFor(() => expect(document.activeElement).toBe(name));
+      // One message about it, the question's: the entry's own says nothing beside it.
+      expect(screen.queryByText('Give this entry a name.')).toBeNull();
+    });
+
+    it('an entry save the question only joined leaves the next Save to say why it failed (#4634)', async () => {
+      const answers: ((error: Error) => void)[] = [];
+      const guideEdit = vi.fn(() => new Promise<void>((_, reject) => answers.push(reject)));
+      await openStoryBible({ guideEdit: guideEdit as never });
+      await typeEntryEdit();
+      const own = () => fireEvent.click(screen.getByRole('button', { name: 'Save changes to this entry' }));
+      own();
+      await waitFor(() => expect(answers).toHaveLength(1));
+      fireEvent.click(screen.getByRole('button', { name: 'Add entry' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Save & continue' }));
+      await act(async () => answers[0]!(new Error('First refusal.')));
+      await screen.findByText(/did not save: first refusal/);
+      own();
+      await waitFor(() => expect(answers).toHaveLength(2));
+      await act(async () => answers[1]!(new Error('Second refusal.')));
+      await waitFor(() => expect(screen.getAllByText(/Second refusal/).length).toBeGreaterThan(0));
     });
 
     it('a Story Bible entry being edited asks before Find in the manuscript, another row and Add entry; Keep editing keeps the text (#3400)', async () => {
