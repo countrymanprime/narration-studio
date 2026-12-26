@@ -1,14 +1,21 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { pastStartGuard } from './helpers/startGuard';
 import { settlePage } from './helpers/settle';
 import { goToPage } from './drivers/shared';
 
-// #3848: the read after a take says how far it reached. When it fails the figures on screen are from before the take, and the Booth says so, with Retry.
-test.use({ viewport: { width: 1440, height: 900 } });
+// #3848: the read after a take says how far it reached. When it fails the figures on screen are from before the take, and the Booth says so, with
+// Retry, behind "Take saved".
+test.use({ viewport: { width: 960, height: 640 } });
 
 type Host = { __fail?: boolean; __NARRATION_MOCK_BASE__: { manuscriptChapters: () => Promise<unknown> } };
 
-test('a failed read after a take is said, and Retry reads again', async ({ page }) => {
+const record = (page: Page) => page.getByRole('button', { name: /^Record$/ });
+const stop = (page: Page) => page.getByRole('button', { name: /^Stop$/ });
+const messages = (page: Page) => page.getByRole('region', { name: 'Messages' });
+const stale = (page: Page) => messages(page).getByText('The recorded amount is from before this take.');
+
+/** A take stopped with the read after it failing: "Take saved" and its Undo are in front. */
+async function stoppedWithAFailedRead(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const host = window as unknown as Host;
     (window as unknown as { __NARRATION_MOCK_OVERRIDES__: Record<string, unknown> }).__NARRATION_MOCK_OVERRIDES__ = {
@@ -21,17 +28,44 @@ test('a failed read after a take is said, and Retry reads again', async ({ page 
   await page.goto('/');
   await settlePage(page);
   await goToPage(page, 'Booth');
-  const record = page.getByRole('button', { name: /^Record$/ });
-  await expect(record).toBeEnabled();
-  await record.click();
-  const stop = page.getByRole('button', { name: /^Stop$/ });
-  await expect(stop).toBeVisible();
+  await expect(record(page)).toBeEnabled();
+  await record(page).click();
+  await expect(stop(page)).toBeVisible();
   await pastStartGuard(page);
   await page.evaluate(() => ((window as unknown as Host).__fail = true));
-  await stop.click();
-  const said = page.getByRole('region', { name: 'Messages' }).getByText('How far the chapter is recorded could not be read again', { exact: false });
-  await expect(said).toBeVisible();
+  await stop(page).click();
+  await expect(messages(page).getByText('Take saved')).toBeVisible();
+  await expect(messages(page).getByRole('button', { name: 'Undo' })).toBeVisible();
+}
+
+/** Takes away the messages in front until the one about the recorded amount shows. */
+async function reach(page: Page): Promise<void> {
+  for (let n = 0; n < 4 && !(await stale(page).isVisible()); n += 1) await messages(page).getByRole('button', { name: 'Dismiss message' }).first().click();
+  await expect(stale(page)).toBeVisible();
+}
+
+test('a failed read after a take is said behind Take saved, and Retry reads again', async ({ page }) => {
+  await stoppedWithAFailedRead(page);
+  await reach(page);
   await page.evaluate(() => ((window as unknown as Host).__fail = false));
-  await page.getByRole('button', { name: 'Retry' }).click();
-  await expect(said).toHaveCount(0);
+  await messages(page).getByRole('button', { name: 'Retry' }).click();
+  await expect(stale(page)).toHaveCount(0);
+});
+
+test('the message is gone during the next take', async ({ page }) => {
+  await stoppedWithAFailedRead(page);
+  await reach(page);
+  await pastStartGuard(page);
+  await record(page).click();
+  await expect(stop(page)).toBeVisible();
+  await expect(stale(page)).toHaveCount(0);
+});
+
+test('the message does not follow out of the Booth', async ({ page }) => {
+  await stoppedWithAFailedRead(page);
+  await reach(page);
+  // The Booth has no navigation rail: the narrator leaves with Back.
+  await page.evaluate(() => window.history.back());
+  await expect(record(page)).toHaveCount(0);
+  await expect(stale(page)).toHaveCount(0);
 });

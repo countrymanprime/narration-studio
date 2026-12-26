@@ -1,3 +1,4 @@
+import { useStaleRecordedNotice } from '../../../hooks/useStaleRecordedNotice';
 import { useEffect, useRef, useState } from 'react';
 import type { RecordedThrough } from '../../../api/contracts/manuscript';
 import type { ReadingParagraph } from '../reading/boothUnits';
@@ -23,6 +24,9 @@ type Args = {
   /** A take is being listened to: when it ends, how far each chapter is recorded is read again. */
   listening: boolean;
   refreshRecorded: () => void;
+  /** The read after the last take failed, and how to stop saying so. */
+  recordedStale: boolean;
+  forgetRecordedStale: () => void;
   seek: (paragraphId: string, word: number) => void;
   /** Puts the reading somewhere without choosing it as the start. */
   place: (paragraphId: string, word: number) => void;
@@ -48,6 +52,8 @@ export function useChapterResume({
   position,
   listening,
   refreshRecorded,
+  recordedStale,
+  forgetRecordedStale,
   seek,
   place,
   setOpened,
@@ -79,6 +85,7 @@ export function useChapterResume({
     if (wasListening.current && !listening) refreshRecorded();
     wasListening.current = listening;
   }, [listening, refreshRecorded]);
+  useStaleRecordedNotice({ stale: recordedStale, taking: listening, chapterId: chapter?.id, retry: refreshRecorded, forget: forgetRecordedStale });
 
   const placeParagraph = position?.paragraphId;
   const placeWord = position?.word;

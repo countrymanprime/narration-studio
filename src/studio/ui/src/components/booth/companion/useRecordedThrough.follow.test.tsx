@@ -64,7 +64,7 @@ describe('the Companion follows the shared chapter list', () => {
     expect(screen.getByText('25')).toBeTruthy();
   });
 
-  it('says a read after a take that failed, and takes the message away when the next one answers', async () => {
+  it('says a read after a take that failed, until the next take starts or the Companion is left', async () => {
     const { chapters } = await createMockApi().manuscriptChapters();
     const answers: { resolve: (list: typeof chapters) => void; reject: (error: Error) => void }[] = [];
     const read = () => new Promise<typeof chapters>((resolve, reject) => void answers.push({ resolve, reject }));
@@ -80,10 +80,14 @@ describe('the Companion follows the shared chapter list', () => {
     view.rerender(<Probe active />);
     view.rerender(<Probe active={false} />);
     await act(async () => answers[1]!.reject(new Error('The manuscript could not be read.')));
-    expect(said()).toEqual([expect.stringContaining('How far the chapter is recorded could not be read again')]);
+    expect(said()).toEqual(['The recorded amount is from before this take.']);
+    // The next take starts: the message is about the take before it.
     view.rerender(<Probe active />);
+    expect(said()).toEqual([]);
     view.rerender(<Probe active={false} />);
-    await act(async () => answers[2]!.resolve(chapters));
+    await act(async () => answers[2]!.reject(new Error('Still not.')));
+    expect(said()).toHaveLength(1);
+    view.unmount();
     expect(said()).toEqual([]);
   });
 });

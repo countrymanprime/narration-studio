@@ -102,8 +102,6 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/chapterTracks/ChapterTrackState.tsx#1': yes(
     'The chapter links read changes nothing; Retry reads the tracks and the links again (one toast for a run of failed reads).',
   ),
-  'src/components/booth/companion/useRecordedThrough.ts#1': yes('The read after a take changes nothing; Retry reads how far the chapter is recorded again.'),
-  'src/components/booth/page/useBoothData.ts#1': yes('The read after a take changes nothing; Retry reads how far each chapter is recorded again.'),
   'src/components/connection/ChapterLinkDialog.tsx#1': no(
     'Check again, in the dialog the message is about, reads them again; a second button for it would do the same thing.',
   ),
