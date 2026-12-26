@@ -793,6 +793,20 @@ describe('the not-linked dialog', () => {
       expect(document.body.textContent).not.toContain('Not checked yet.');
     });
 
+    it('takes the failed re-read message away when the dialog closes', async () => {
+      prefetchMatch('C:/Projects/Alice', 'c3', async () => match());
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const dialog = inProject(<ConnectionResolveDialog {...link()} />, {
+        chapterTrackMatch: async () => {
+          throw new Error('REAPER did not answer');
+        },
+      });
+      await waitFor(() => expect(rereadSaid()).toHaveLength(1));
+      // Every way of closing ends in the dialog leaving the tree.
+      dialog.unmount();
+      expect(rereadSaid()).toEqual([]);
+    });
+
     it('puts the tracks of an answered read back when a later Check again fails', async () => {
       let fail = false;
       inProject(<ConnectionResolveDialog {...link()} />, {

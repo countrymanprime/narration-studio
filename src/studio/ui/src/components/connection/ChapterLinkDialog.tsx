@@ -157,6 +157,8 @@ export function ChapterLinkDialog({
     setRefused(false);
     overlay.dismissTopic(REREAD_TOPIC);
   }, [overlay]);
+  // However the dialog closes, the message goes with it: it speaks of tracks that are no longer shown.
+  useEffect(() => () => overlay.dismissTopic(REREAD_TOPIC), [overlay]);
   const [creating, setCreating] = useState(() => pendingCreates.has(chapterId));
   // In a Voice folders project the host makes a folder with a Narrator track for the chapter (ChapterTrackCreate), so the words say folder.
   const dest = destinationFor(useVoiceLayout());
