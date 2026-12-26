@@ -676,6 +676,8 @@ describe('Settings: editing', () => {
     if (!row('project.speakerFallbackModel')) fireEvent.click(screen.getByRole('button', { name: /Advanced/ }));
     const off = within(row('project.speakerFallbackModel')).getByRole('group', { name: /local model/ });
     expect(off.getAttribute('tabindex')).toBe('0');
+    act(() => off.focus());
+    expect((await screen.findByRole('tooltip')).textContent).toMatch(/local model/);
   });
 
   it('keeps the previous value and says why when the host refuses', async () => {
