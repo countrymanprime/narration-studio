@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { CommandRouter, CommandScope } from '../../input/router';
+import { defaultKeymap, type Keymap } from '../../input/keymap';
 import { press, useProofKeys } from './useProofKeys';
 
 afterEach(() => {
@@ -50,5 +51,33 @@ describe('Escape and a layer (#4023)', () => {
   it('leaves an open menu its Escape, and takes it while the menu is only closing', () => {
     expect(escapeWith('<div role="menu"></div>')).toBe(0);
     expect(escapeWith('<div role="menu" data-ending-style=""></div>')).toBe(1);
+  });
+});
+
+describe('Escape from a field (#4023)', () => {
+  const toAllChapters = vi.fn();
+  function Keys() {
+    useProofKeys({ order: [], selectedId: null, select: () => {}, step: () => {}, allChapters: false, toAllChapters });
+    return null;
+  }
+  const press = (code: string, keymap?: Keymap) => {
+    toAllChapters.mockClear();
+    cleanup();
+    const view = render(
+      <CommandRouter {...(keymap ? { keymap } : {})}>
+        <CommandScope kind="page">
+          <Keys />
+        </CommandScope>
+        <textarea />
+      </CommandRouter>,
+    );
+    fireEvent.keyDown(view.container.querySelector('textarea')!, { key: code, code });
+    return toAllChapters.mock.calls.length;
+  };
+
+  it('leaves from a text box on Escape, but never on a letter the command is rebound to', () => {
+    expect(press('Escape')).toBe(1);
+    const rebound: Keymap = { ...defaultKeymap(), 'proof.escape': [{ source: 'keyboard', code: 'KeyQ', modifiers: [] }] };
+    expect(press('KeyQ', rebound)).toBe(0);
   });
 });

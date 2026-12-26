@@ -33,7 +33,11 @@ test('Escape from a typed decision note leaves, and the note is there on coming 
   await note.fill('Held note.');
   await page.keyboard.press('Escape');
   await expect(allChapters(page)).toBeVisible();
+  // Out of the box, or the arrow would only move the caret.
+  const picker = page.getByRole('button', { name: /^Chapter: .*\. Change chapter$/ });
+  await picker.focus();
   await page.keyboard.press('ArrowRight');
+  await expect(picker).toContainText('Chapter 1');
   await expect(note).toHaveValue('Held note.');
 });
 
@@ -58,5 +62,26 @@ test('a step pressed with Escape opens the chapter last looked at', async ({ pag
     for (const key of ['Escape', 'ArrowRight']) document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, bubbles: true }));
   });
   await expect(page.getByRole('button', { name: /^Chapter: .*\. Change chapter$/ })).toContainText('Chapter 1');
+  await expect(allChapters(page)).toHaveCount(0);
+});
+
+test('Escape over a half typed vocabulary term keeps it, and the next one leaves', async ({ page }) => {
+  await openChapter(page);
+  await page.getByRole('button', { name: 'Compare with the script' }).click();
+  const term = page.getByRole('textbox', { name: 'Add a vocabulary term' });
+  await term.fill('Cheshire');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Remove Cheshire' })).toBeVisible();
+  await expect(allChapters(page)).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(allChapters(page)).toBeVisible();
+});
+
+test('the Escape of an input method composing leaves nothing', async ({ page }) => {
+  await openChapter(page);
+  const note = page.getByRole('textbox', { name: /Note with the decision/ });
+  await note.focus();
+  await note.dispatchEvent('keydown', { key: 'Escape', code: 'Escape', isComposing: true, bubbles: true });
+  await page.waitForTimeout(300);
   await expect(allChapters(page)).toHaveCount(0);
 });

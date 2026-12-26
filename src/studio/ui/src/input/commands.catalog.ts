@@ -40,9 +40,9 @@ export type CommandDescriptor = {
    * and must be reachable from any (#4246, keyboard walkthrough of #4253).
    */
   throughLayers?: true;
-  /** A modified gesture that a text field already answers (Ctrl+Z is the field's own undo): the router leaves it to the field and runs the command from anywhere else. */
-  /** Runs from a field or a widget that would keep the key, unless that one used it (`preventDefault`): a key no field takes text from, as Escape. */
+  /** Runs from a field or a widget too, while its key is Escape, unless that one used it (`preventDefault`). */
   fromFields?: boolean;
+  /** A modified gesture that a text field already answers (Ctrl+Z is the field's own undo): the router leaves it to the field and runs the command from anywhere else. */
   /** Or `'typing'`: a field keeps the key only while it has typing of its own to take back (`fieldKeepsUndo`, #4695). */
   fieldsKeep?: true | 'typing';
   /**

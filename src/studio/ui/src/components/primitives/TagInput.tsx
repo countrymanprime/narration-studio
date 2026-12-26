@@ -19,7 +19,7 @@ const MAX_TERM_LENGTH = 64;
 //
 // Keyboard: Enter or a typed comma commits the draft (a term never holds a comma); blur commits it too, so a click on
 // Remove, the Suggest action or a page's own submit button never loses what was just typed (the blur fires, and its
-// commit lands, before that click's own handler runs - the DOM's own event order, not a workaround here). Backspace on
+// commit lands, before that click's own handler runs - the DOM's own event order, not a workaround here). Escape over typed text commits it too. Backspace on
 // an empty draft removes the most recently added tag (superseding 0055's opposite decision). A paste that
 // contains a comma or newline commits at once instead of sitting as draft text needing a further Enter; an ordinary
 // single-term paste is left as draft text like typing it would be.
@@ -66,6 +66,12 @@ export function TagInput({
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     // Enter that commits an input-method composition is not a submit.
     if (event.nativeEvent.isComposing) return;
+    if (event.key === 'Escape' && draft.trim() !== '') {
+      // The page's Escape may take this box away, and a box removed never blurs: the term is kept first, and this press does no more (#4023).
+      event.preventDefault();
+      submit();
+      return;
+    }
     if (event.key === 'Enter' || event.key === ',') {
       // A term never holds a comma: typing one commits the draft instead of inserting it.
       event.preventDefault();
