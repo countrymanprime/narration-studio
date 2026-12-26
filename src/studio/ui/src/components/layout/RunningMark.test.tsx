@@ -590,6 +590,30 @@ describe('the mark of a take the DAW records elsewhere', () => {
     await waitFor(() => expect(mark()).toBeNull());
   });
 
+  it('stays through a moment REAPER goes quiet, which reads as not recording', async () => {
+    const page = await leftThenElsewhere('another track');
+    await page.goTo('/booth');
+    const answering = page.daw.capabilities.bind(page.daw);
+    page.daw.capabilities = async () => ({ ...(await answering()), reachable: false });
+    await page.reaper(false);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 300)));
+    page.daw.capabilities = answering;
+    await page.reaper(true);
+    await page.goTo('/script');
+    await waitFor(() => expect(mark()).toBeTruthy());
+  });
+
+  it('saves the take when REAPER stops it while the mark’s Stop is still out', async () => {
+    const page = await leftThenElsewhere('another track');
+    page.daw.recordStop = vi.fn(async () => {
+      await page.stoppedInReaper();
+      return { ok: false, changed: false, message: 'no', refused: 'no', undoSteps: 0, notOurs: true as const };
+    });
+    await stopOnMark();
+    await waitFor(() => expect(toasts(page)).toContain('Take saved'));
+    expect(toasts(page).filter((text) => text.includes('did not start'))).toEqual([]);
+  });
+
   it('stops it from the mark and says the take is saved', async () => {
     const page = await leftThenElsewhere('another track');
     page.answers.stop = true;

@@ -134,7 +134,12 @@ export function RunningMark({
     else overlay.toastUndo(TAKE_SAVED, () => journal.undo(entry), { entry, survivesMoves: 1, undone: TAKE_UNDONE, showUndone: true });
   };
   const stopRecording = async (chapterId: string | undefined): Promise<void> => {
+    endedMeanwhile.current = null;
     const stopped = await stopLeftTake(port, (late) => void saved(late, chapterId));
+    // The DAW's own Stop got there first: the take ended, so it is saved, whatever this Stop was answered.
+    const byDaw = endedMeanwhile.current;
+    if (byDaw !== null && (stopped === null || stopped === NOT_OURS))
+      return saved({ result: { ok: true, changed: true, message: '', undoSteps: byDaw }, project: startedTake().project }, chapterId);
     // No topic: the mark goes with this answer, and the message stays.
     if (stopped === NOT_OURS) return overlay.toast(NOT_OUR_RECORDING(recorderNameCapital(daw), recorderName(daw)), { tone: 'error' });
     if (stopped) return saved(stopped, chapterId);
@@ -146,9 +151,12 @@ export function RunningMark({
     overlay.toast(`${recorderNameCapital(daw)} did not stop${why}. Stop it in ${recorderName(daw)}.`, { tone: 'error', topic: STOP_FAILED_TOPIC });
   };
   // The DAW's own Stop ended a take no Booth is on screen to hear (#4637): the entry and the message the mark's own Stop makes. The Booth hears its own.
+  const endedMeanwhile = useRef<number | null>(null);
   const ended = useRef<(undoSteps: number) => void>(() => undefined);
   ended.current = (undoSteps) => {
-    if (isActivePath(pathname, '/booth') || stopState.busy === 'recording') return;
+    if (isActivePath(pathname, '/booth')) return;
+    // While the mark's own Stop is out its answer says what happened; this is kept for a Stop that answers it stopped nothing.
+    if (stopState.busy === 'recording') return void (endedMeanwhile.current = undoSteps);
     const take = startedTake();
     void saved({ result: { ok: true, changed: true, message: '', undoSteps }, project: take.project }, take.chapterId);
   };

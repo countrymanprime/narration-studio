@@ -208,6 +208,10 @@ const dropClaim = (): void => {
   appTakeRunning = false;
   appTakeChapterId = undefined;
   appTakeRunWritten = false;
+  claimChanged();
+};
+/** Only a DAW that answers it does not record, or a stop, ends a recording elsewhere: never an answer about the track, a failed read or a quiet DAW. */
+const endElsewhere = (): void => {
   recordingElsewhere = null;
   claimChanged();
 };
@@ -254,6 +258,7 @@ export const stopLeftTake = async (daw: DawClient, late: (stopped: LeftTakeStopp
     // A Booth opened while the stop was out follows the take itself.
     if (mountedBooths !== 0 || leftTakeChapter() !== chapterId) return;
     dropClaim();
+    endElsewhere();
     const letGo = letGoLeftTake;
     letGoLeftTake = null;
     letGo?.();
@@ -307,7 +312,15 @@ const dawIdle = (daw: DawClient): Promise<boolean> =>
 /** Drops the claim when the DAW answers idle and no Booth is mounted (a Booth that is has its own reads) and no start was sent while it was asked. */
 const dropClaimIfIdle = async (daw: DawClient): Promise<void> => {
   const asked = startsSent;
-  if ((await dawIdle(daw)) && mountedBooths === 0 && startsSent === asked) dropClaim();
+  if ((await dawIdle(daw)) && mountedBooths === 0 && startsSent === asked) {
+    dropClaim();
+    endElsewhere();
+  }
+};
+/** As `dropClaimIfIdle`, for a recording elsewhere, which a Booth that is open does not follow either. */
+const endElsewhereIfIdle = async (daw: DawClient): Promise<void> => {
+  const asked = startsSent;
+  if ((await dawIdle(daw)) && startsSent === asked) endElsewhere();
 };
 // The end of a take can be learned with no event at all (lost, or pushed while the DAW was quiet), so a left take is also asked for on a timer (#3770).
 let leftPoll: number | undefined;
@@ -325,6 +338,7 @@ const pollLeftTake = (): void => {
       idle = answered ? idle + 1 : 0;
       if (idle < 2 || mountedBooths > 0 || startsSent !== asked) return;
       dropClaim();
+      endElsewhere();
       const letGo = letGoLeftTake;
       letGoLeftTake = null;
       letGo?.();
@@ -335,7 +349,8 @@ const watchClaim = (daw: DawClient): void => {
   if (claimWatch?.daw === daw) return;
   claimWatch?.off();
   const ask = () => {
-    if ((appTakeRunning || recordingElsewhere !== null) && mountedBooths === 0) void dropClaimIfIdle(daw);
+    if (recordingElsewhere !== null) void endElsewhereIfIdle(daw);
+    if (appTakeRunning && mountedBooths === 0) void dropClaimIfIdle(daw);
   };
   const offTransport = daw.subscribeTransport?.((transport) => {
     if (!transport.recording) ask();
@@ -408,6 +423,8 @@ export const forgetAppTake = (): void => {
   appTakeRunning = false;
   appTakeChapterId = undefined;
   appTakeRunWritten = false;
+  recordingElsewhere = null;
+  startedChapter = undefined;
   justStarted.reset();
   lastStopAt = 0;
   setResting(false);
@@ -667,7 +684,6 @@ export function useRecordControl({
     if (!recording && !appTakeRunning && project?.playState && project.playState !== 'recording') {
       appTakeChapterId = undefined;
       appTakeRunWritten = false;
-      if (recordingElsewhere !== null) dropClaim();
     }
   }, [recording, project?.playState]);
   // A take the DAW holds that this app neither pressed nor can claim: the narrator pressed Record in the DAW itself (#3666). It is the Booth's running take
