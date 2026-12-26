@@ -452,6 +452,12 @@ export function ProofPage({
     },
     [select],
   );
+  // A note the address names while Proof is already open is selected too: Keep editing on the leave question goes to a finding this way (#4810).
+  const named = params.get('finding');
+  useEffect(() => {
+    if (named && named !== selectedRef.current) guarded(() => select(named));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a move to an address says this; a note chosen since is not undone.
+  }, [named, locationKey]);
   const pickChapter = useCallback(
     (next: string) => {
       if (next !== (scopeRef.current.all ? ALL_CHAPTERS : scopeRef.current.scope)) guarded(() => choose(next));

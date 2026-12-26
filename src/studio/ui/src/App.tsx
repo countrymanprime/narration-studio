@@ -32,10 +32,8 @@ import { useShellCommands } from './components/layout/useShellCommands';
 import { useJournalEntries } from './components/layout/useJournalEntries';
 import { OverlayProvider, useOverlay } from './overlay/OverlayProvider';
 import { dawShortName, StudioProvider, useJournal, useStoreHandle, useStudio } from './studio/StudioProvider';
-import { isolatedIfRtl } from './visibleText';
-import { plural } from './plural';
 import { UnsavedDraftsProvider, useUnsavedDrafts, withinSaveLimit, SaveTimeout, type AskOptions } from './studio/drafts/unsavedDrafts';
-import { discardVerdict, draftQuestion, saveVerdict, SETTINGS_HELD } from './studio/drafts/draftSentence';
+import { discardVerdict, draftQuestion, keptSentence, saveVerdict, SETTINGS_HELD } from './studio/drafts/draftSentence';
 import { useUndoToastLifetime } from './studio/useUndoToastLifetime';
 import type { Journal } from './studio/journal/createJournal';
 import { MANUSCRIPT_CHANGED } from './studio/slots';
@@ -545,12 +543,11 @@ function AppRoutes() {
     }
     const end = new AbortController();
     askingKept.current = { forClose, end, onCancel };
-    const what = held.length > 2 ? plural(held.length, 'entry', 'entries') : held.map((entry) => isolatedIfRtl(entry.name)).join(' and ');
     void overlay
       .confirm(
         {
           title: 'Unsaved changes',
-          body: `Your changes to ${what} were not saved. Discard them before leaving?`,
+          body: keptSentence(held),
           confirmLabel: 'Discard & continue',
           confirmVariant: 'danger',
           cancelLabel: 'Keep editing',

@@ -226,6 +226,13 @@ to review, and you stay on that note while the list still shows it (with the **D
 Leaving Proof for Booth, Script or Editing and coming Back opens the note you had selected, with the note you had typed for
 it and not yet saved.
 
+A note typed for a decision and not saved is kept only while the app is running, so closing the window or switching project first
+asks, once for all of them: “Your note on 1 finding was not saved. Discard it before leaving?” **Keep editing** goes to the first
+such note with your text in the box, and **Discard & continue** drops the text and goes on. A reload of the page asks too, with
+the browser's own question. Moving inside the app never asks about it.
+
+![Proof - switching project with a note typed for a decision and not saved asks Unsaved changes, with Keep editing and Discard & continue](../../images/ui/proof-decision-note-leave-confirm.webp)
+
 A decision is always made on the evidence you are looking at. If the check ran again after the note was shown and the
 evidence changed, the decision is not saved: **The evidence changed** shows what you saw (**Before**) and what the check
 hears **Now**, and keeps your note; when the check heard the same words and only their timing or confidence moved, it says
