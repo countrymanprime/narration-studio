@@ -165,6 +165,9 @@ func (b *extractionBible) Create(name, category string, aliases []string, descri
 	return b.s.createInHost(name, category, aliases, description, nil, b.lookups())
 }
 
+// SameName reports whether a new entry named c would be refused for an entry holding a (claimID).
+func (b *extractionBible) SameName(a, c string) bool { return nameKey(a) == nameKey(c) }
+
 func (b *extractionBible) SetDescription(id, value string) error {
 	return b.s.Edit(id, "description", value)
 }
