@@ -80,7 +80,7 @@ export function ChapterStepper({
       shown.current = before.value;
       // Only if the narrator has not moved on (`askFocus`).
       const held = before.held;
-      held?.ask.give(() => box?.querySelector<HTMLElement>(held.control), { preventScroll: true });
+      held?.ask.give(() => box?.querySelector<HTMLElement>(held.control));
     }
     before?.held?.ask.cancel();
     return () => {
