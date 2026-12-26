@@ -33,6 +33,15 @@ describe('fieldKeepsUndo', () => {
     },
   );
 
+  it('keeps it for a box left and come back to', () => {
+    const box = field('<div><textarea data-t></textarea><button></button></div>');
+    box.focus();
+    type(box, 'a');
+    document.querySelector('button')!.focus();
+    box.focus();
+    expect(fieldKeepsUndo(box)).toBe(true);
+  });
+
   it('gives it up again once the app changes what was typed, as Add empties a reply box', () => {
     const box = field('<textarea data-t></textarea>');
     type(box, 'a reply');

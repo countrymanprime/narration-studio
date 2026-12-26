@@ -38,6 +38,12 @@ describe('the answer to an undo by key', () => {
     expect(texts()).toEqual(['Bookmark added.']);
   });
 
+  it('keeps a right-to-left name held apart when the cut falls inside it', () => {
+    const { overlay, texts } = setup();
+    overlay.sayUndone(`Removed \u2068${'ص'.repeat(100)}\u2069.`);
+    expect(texts()[0]!.endsWith('…\u2069')).toBe(true);
+  });
+
   it('cuts a very long name, and a refusal takes the same place', () => {
     const { overlay, texts } = setup();
     overlay.sayUndone(`Added “${'long '.repeat(40)}” to the Story Bible`);
