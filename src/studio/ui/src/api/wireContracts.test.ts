@@ -259,6 +259,7 @@ import { unknownKeys } from './schemas/strictness';
 import { GOLDEN } from './contractGoldens';
 import { parseWire, parseWireJson, type WireContext } from './wire/parseWire';
 import { WireError } from './wire/WireError';
+import type { DawPreviewPosition } from './contracts/daw';
 import { creditsRows } from '../components/booth/readerModel';
 
 // docs/architecture/wire-contracts.md: the fixtures are the contract. Every payload the Go host and the Python sidecars write to
@@ -3481,6 +3482,22 @@ describe('answers of the mock client for the settings, voice, model, transcript 
     const previewGone = await api.workspacePreviewTake(measured.id, 0, 1, 'take:{NOT-OFFERED}:{TAKE}');
     expectMatches(dawResultSchema, previewGone, 'mock preview take, not offered');
     expect(previewGone).toMatchObject({ ok: false, code: 'stale' });
+    // daw_preview_position: a take preview the mock starts says where it is and, once, that it is over, as the script's stream does.
+    const streaming = createMockApi({}, { ...linked, daw: {} });
+    const [heardTake] = (await streaming.workspaceTakes(measured.id, 0, 1)).candidates;
+    const heard: DawPreviewPosition[] = [];
+    const stop = streaming.subscribeDawPreview((position) => heard.push(position));
+    vi.useFakeTimers();
+    try {
+      expect((await streaming.workspacePreviewTake(measured.id, 0, 1, heardTake!.id)).ok).toBe(true);
+      await vi.advanceTimersByTimeAsync(61_000);
+    } finally {
+      vi.useRealTimers();
+      stop();
+    }
+    for (const position of heard) expectMatches(dawPreviewSchema, position, 'mock daw_preview_position');
+    expect(heard.at(-1)).toMatchObject({ takeId: heardTake!.id, over: true });
+    expect(heard.filter((position) => position.over)).toHaveLength(1);
     // The bridge refuses a preview while the DAW records, so the mock does (a take shown as playing during a recording hid the Retry path).
     const recordingApi = createMockApi({}, { ...linked, daw: { transport: { playing: false, recording: true } } });
     const whileRecording = await recordingApi.workspacePreviewTake(measured.id, 0, 1, first.id);
@@ -4103,7 +4120,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
     expect(refused.refused).toBe((await off.dawCapabilities()).capabilities.follow_position.message);
   });
 
-  it('daw_preview_position: the host goldens parse, every key is required, and the mock streams a take preview to its end as the host does', async () => {
+  it('daw_preview_position: the host goldens parse and every key is required (the mock’s stream is checked with its takes, below)', () => {
     for (const name of ['daw-preview-position-playing.json', 'daw-preview-position-over.json']) expectMatches(dawPreviewSchema, readGolden(name), name);
     const whole = readGolden('daw-preview-position-playing.json') as Record<string, unknown>;
     for (const key of Object.keys(whole))

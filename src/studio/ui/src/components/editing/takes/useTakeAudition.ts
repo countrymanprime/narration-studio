@@ -142,12 +142,18 @@ export function useTakeAudition({
 
   // The DAW says where its preview is, and when it ended by itself: the timer below is only for a DAW that says nothing (an older script).
   const previewToken = useRef(0);
+  /** Whether this press's preview has said where it is: an "over" that comes first is an earlier preview's, still on its way. */
+  const previewHeard = useRef(false);
   useEffect(
     () =>
       daw.subscribePreview?.((position) => {
         const now = shown.current;
         if (!now.inDaw || now.playing !== position.takeId) return;
-        if (!position.over) return setPlayed({ seconds: position.elapsed, of: position.length });
+        if (!position.over) {
+          previewHeard.current = true;
+          return setPlayed({ seconds: position.elapsed, of: position.length });
+        }
+        if (!previewHeard.current) return;
         clearTimer();
         previewPlayOwner.release(previewToken.current);
         setPlaying(null);
@@ -210,6 +216,7 @@ export function useTakeAudition({
           setPlaying(t.id);
           setInDaw(true);
           previewToken.current = token;
+          previewHeard.current = false;
           let why: string;
           let final = false;
           try {

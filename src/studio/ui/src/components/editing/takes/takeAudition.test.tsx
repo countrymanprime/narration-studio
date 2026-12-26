@@ -773,6 +773,17 @@ describe('where-the-take-is-while-it-plays', () => {
     expect(result.current.stops).toBe(stops);
   });
 
+  it('does not end a take on an "over" that comes before any position of this press: it is an earlier preview’s', async () => {
+    const { result, at } = streamed();
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    at('take-1', 4, true);
+    expect(result.current.playingId).toBe('take-1');
+    at('take-1', 1);
+    at('take-1', 4, true);
+    expect(result.current.playingId).toBeNull();
+  });
+
   it('starts the next play with no position, and ignores a position after a stop', async () => {
     const { result, at } = streamed();
     act(() => result.current.play(LINE.takes[0]));

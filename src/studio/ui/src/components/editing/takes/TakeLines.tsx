@@ -96,7 +96,7 @@ function TakeRow({ passage, take, suggestedId, ...rest }: TakeLinesProps & { tak
             <ProgressBar
               size="thin"
               label={`${take.label} playing`}
-              value={Math.min(100, (100 * played.seconds) / Math.max(1, played.of))}
+              value={Math.min(100, (100 * played.seconds) / Math.max(Number.EPSILON, played.of))}
               valueText={`${clock(played.seconds)} of ${clock(played.of)}`}
             />
           </span>
