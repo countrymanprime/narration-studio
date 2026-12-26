@@ -2,7 +2,6 @@ import { retryAction } from '../primitives/Toast';
 import { tracksUnreadable } from '../chapterTracks/chapterLink';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { headingName } from '../../chapterHeading';
-import { isolatedIfRtl } from '../../visibleText';
 import { chapterRecordedDetail } from '../../recordedThrough';
 import { loadSharedChapter, saveSharedChapter } from '../../sharedChapter';
 import { useQuietWindow } from '../../quietWindow';
@@ -41,6 +40,7 @@ import { ProofHeader } from './frame/ProofHeader';
 import { WaveformWindow } from './frame/WaveformWindow';
 import { FIRST_WINDOW, followSecond, type TimeWindow } from './frame/windowMath';
 import { useKeepFocusInside } from '../../hooks/useKeepFocusInside';
+import { isolatedIfRtl, shortened } from '../../visibleText';
 import { Inspector } from './inspector/Inspector';
 import { decisionLabel, fixKindOf } from './resolution';
 import { TypeSelect } from './inspector/TypeSelect';
@@ -79,6 +79,15 @@ const pinColour = (type: FindingNoteType): string => {
 
 const isNarration = (chapter: ChapterWithLines) => isCreditsChapter(chapter) || isNarrationChapter(chapter);
 const chapterOf = (finding: Finding) => finding.manuscript?.chapter_id ?? '';
+/** How much of a note's words a message takes, so that the decision always shows after them. */
+const NAME_SHOWN = 40;
+
+/** What a message calls a note: its time, or for a note without one the words it marks, else its type. */
+const noteName = (finding: Finding): string => {
+  const row = noteRow(finding);
+  return row.seconds === null ? shortened(row.marked || row.type, NAME_SHOWN) : row.time;
+};
+
 /** A note as the page holds it: its review copied, so Undo knows the decision before, whatever the client does with the object it returned. */
 const held = (finding: Finding): Finding => ({ ...finding, review: { ...finding.review } });
 
@@ -445,7 +454,7 @@ export function ProofPage({
       let failure: unknown;
       const home = chapters.find((c) => c.id === chapterOf(before));
       const result = await reviewFinding(journal, findingsApi, before, request, {
-        label: `Decision “${decisionLabel(request.status ?? 'unreviewed', request.fix ?? fixKindOf(before))}” at ${noteRow(before).time}${home ? ` in ${isolatedIfRtl(headingName(home))}` : ''}`,
+        label: `Decision “${decisionLabel(request.status ?? 'unreviewed', request.fix ?? fixKindOf(before))}” ${before.time_range ? 'at' : 'on'} ${isolatedIfRtl(noteName(before))}${home ? ` in ${isolatedIfRtl(headingName(home))}` : ''}`,
         describe: describeApiError,
         onFailure: (error) => {
           failure = error;
@@ -493,8 +502,13 @@ export function ProofPage({
         // A decision ends the way back to the note a filter moved off.
         moved.current = null;
         undone.current = null;
-        if (after) guarded(() => select(after));
-        overlay.toastUndo(`${noteRow(next).time} · ${noteRow(next).resolution.label}`, () => journal.undo(entry), { entry });
+        // Reopen is work on the note on screen, so it stays there.
+        if (after && next.review.status !== 'unreviewed') guarded(() => select(after));
+        // One message for decisions: the newest takes the place of the last, and its Undo takes back the newest.
+        overlay.toastUndo(`${isolatedIfRtl(noteName(next))} · ${noteRow(next).resolution.label}`, () => journal.undo(entry), {
+          entry,
+          topic: 'proof-decision',
+        });
       }
       announcePickupListChanged();
     },
