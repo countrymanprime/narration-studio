@@ -465,7 +465,7 @@ func (r *run) reverseOne(s *store.Suggestion) (string, error) {
 	}
 	switch {
 	case present && a.Created && e.FlaggedEntry:
-		if err := b.Delete(e.ID); err != nil {
+		if err := r.deleteEntry(e.ID); err != nil {
 			return "", err
 		}
 		s.EntryID = nil
@@ -696,7 +696,7 @@ func (a *Applier) Unedit(id string) (Result, error) {
 			case now != s.Applied.Made:
 				return refused(fmt.Sprintf("“%s” has been changed or used since you accepted it, so the acceptance was not undone.", e.Name)), nil
 			}
-			if err := a.bible.Delete(e.ID); err != nil {
+			if err := r.deleteEntry(e.ID); err != nil {
 				return Result{}, err
 			}
 			r.log("delete", e.ID, e.Name)
@@ -947,42 +947,104 @@ func toAdd(s store.Suggestion) bool {
 	return s.Status == extraction.StatusAcceptedAuto && s.Applied == nil
 }
 
-// relink puts back an added relationship whose entry was deleted, once an entry answers to each of its names again (#4733). The
-// suggestion keeps its status while it waits: what the narrator accepted stays accepted. A relationship the narrator removed
-// while both entries are there is left removed.
+// added says whether a suggestion is a relationship the narrator or the rule has put in the Story Bible.
+func added(s store.Suggestion) bool {
+	return s.Kind == extraction.KindRelationship && s.Applied != nil && s.Applied.EntryID != "" && (s.Status == extraction.StatusAccepted || s.Status == extraction.StatusAcceptedAuto)
+}
+
+// joined says whether from has a relationship to the entry with this id under this label.
+func joined(from Entry, to, label string) bool {
+	return slices.ContainsFunc(from.Relations, func(x Relation) bool { return x.To == to && fold(x.Label) == fold(label) })
+}
+
+// deleteEntry deletes an entry, first recording which added relationships go with it (#4733). One the narrator had already
+// removed by hand is not there to be lost.
+func (r *run) deleteEntry(id string) error {
+	a := r.a
+	entries, err := a.bible.Entries()
+	if err != nil {
+		return err
+	}
+	all, err := a.store.List()
+	if err != nil {
+		return err
+	}
+	for _, s := range all {
+		if !added(s) || s.Applied.Lost {
+			continue
+		}
+		from, ok := entryByID(entries, s.Applied.EntryID)
+		if !ok {
+			continue
+		}
+		target := s.Applied.ToID
+		if target == "" {
+			if to, ok := resolve(entries, s.Payload.To); ok {
+				target = to.ID
+			}
+		}
+		if from.ID != id && target != id {
+			continue
+		}
+		s = clone(s)
+		if joined(from, target, s.Payload.Relation) {
+			s.Applied.Lost = true
+		} else {
+			// Removed by hand before now: nothing of it is in the Story Bible, so there is nothing to put back.
+			s.Applied.EntryID, s.Applied.ToID = "", ""
+		}
+		if err := r.save(s); err != nil {
+			return err
+		}
+	}
+	return a.bible.Delete(id)
+}
+
+// relink puts back a lost relationship once an entry answers to each of its names again. The suggestion keeps its status while
+// it waits: what the narrator accepted stays accepted. It also notices an entry deleted outside this step, by its missing id.
 func (r *run) relink() error {
 	a := r.a
 	all, err := a.store.List()
 	if err != nil {
 		return err
 	}
+	all = slices.DeleteFunc(all, func(s store.Suggestion) bool { return !added(s) })
+	if len(all) == 0 {
+		return nil
+	}
+	// Read once, and again only after a change: a read of a large Story Bible is slow.
+	entries, err := a.bible.Entries()
+	if err != nil {
+		return err
+	}
+	byID := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		byID[e.ID] = true
+	}
 	for _, s := range all {
-		if s.Kind != extraction.KindRelationship || s.Applied == nil || (s.Status != extraction.StatusAccepted && s.Status != extraction.StatusAcceptedAuto) {
-			continue
+		lost := s.Applied.Lost
+		if !lost {
+			switch {
+			case !byID[s.Applied.EntryID]:
+				lost = true
+			case s.Applied.ToID != "":
+				lost = !byID[s.Applied.ToID]
+			default:
+				// Recorded before ToID: a renamed target keeps the label, so it is not taken for lost.
+				from, _ := entryByID(entries, s.Applied.EntryID)
+				_, toOK := resolve(entries, s.Payload.To)
+				lost = !toOK && !slices.ContainsFunc(from.Relations, func(x Relation) bool { return fold(x.Label) == fold(s.Payload.Relation) })
+			}
 		}
-		entries, err := a.bible.Entries()
-		if err != nil {
-			return err
+		if !lost {
+			continue
 		}
 		s = clone(s)
 		from, fromOK := resolve(entries, s.Payload.Entry)
 		to, toOK := resolve(entries, s.Payload.To)
-		was := s.Applied.Lost
-		if owner, ok := entryByID(entries, s.Applied.EntryID); !ok {
-			s.Applied.Lost = true
-		} else if s.Applied.ToID != "" {
-			if _, ok := entryByID(entries, s.Applied.ToID); !ok {
-				s.Applied.Lost = true
-			}
-		} else if !toOK && !slices.ContainsFunc(owner.Relations, func(x Relation) bool { return fold(x.Label) == fold(s.Payload.Relation) }) {
-			// Recorded before ToID: a renamed target keeps the label, so it is not taken for lost.
-			s.Applied.Lost = true
-		}
-		if !s.Applied.Lost {
-			continue
-		}
 		if !fromOK || !toOK || from.ID == to.ID || from.Locked || to.Locked {
-			if !was {
+			if !s.Applied.Lost {
+				s.Applied.Lost = true
 				if err := r.save(s); err != nil {
 					return err
 				}
@@ -990,11 +1052,14 @@ func (r *run) relink() error {
 			continue
 		}
 		// A merge has already moved the relationship to the entry that took the name.
-		if !slices.ContainsFunc(from.Relations, func(x Relation) bool { return x.To == to.ID && fold(x.Label) == fold(s.Payload.Relation) }) {
+		if !joined(from, to.ID, s.Payload.Relation) {
 			if err := a.bible.Relate(from.ID, to.ID, s.Payload.Relation); err != nil {
 				return err
 			}
 			r.log("relationship", from.ID, s.Payload.Relation+" "+to.Name)
+			if entries, err = a.bible.Entries(); err != nil {
+				return err
+			}
 		}
 		s.Applied.EntryID, s.Applied.ToID, s.Applied.Lost = from.ID, to.ID, false
 		setEntryID(&s, from.ID)

@@ -139,3 +139,55 @@ func TestExtractionMergeKeepsARelationshipSuggestionApplied(t *testing.T) {
 		t.Fatalf("after the merge = %+v %+v", got, got.Applied)
 	}
 }
+
+// Save and accept deletes the scan's entry and makes it again, under the same id: its relationships survive, and one the
+// narrator removed by hand stays removed.
+func TestExtractionAcceptWithAnEditKeepsTheEntrysRelationships(t *testing.T) {
+	for name, edit := range map[string]string{"the same text": "The Dodo", "another case": "the Dodo"} {
+		t.Run(name, func(t *testing.T) {
+			host, bible := extractionHost(t)
+			host.extractionBible = namedIDs{bible}
+			meet := func(from, to, label string) store.Raw {
+				return store.Raw{Payload: store.Payload{Kind: extraction.KindRelationship, Entry: from, To: to, Relation: label}, Confidence: extractionConfidence(0.95)}
+			}
+			if _, err := host.extractionStore().Ingest(store.SourceImported, []store.Raw{meet("Alice", "The Dodo", "meets"), meet("Alice", "The Dodo", "likes")}, store.Context{}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := apply.New(host.extractionStore(), namedIDs{bible}).Settle(); err != nil {
+				t.Fatal(err)
+			}
+			labels := func() []string {
+				alice, _ := entryOf(t, bible, "Alice")
+				var out []string
+				for _, r := range alice.Relations {
+					out = append(out, r.Label)
+				}
+				return out
+			}
+			if got := labels(); len(got) != 2 {
+				t.Fatalf("added = %v", got)
+			}
+			// Once round, so that the entry's id is the one its name makes, as it is from the start in the real Story Bible.
+			dodo := suggestionAbout(t, host, "The Dodo")
+			decodeDecision(t)(host.ExtractionAccept(dodo.ID, ptr(edit)))
+			decodeDecision(t)(host.ExtractionReopen(dodo.ID))
+			if got := labels(); len(got) != 2 {
+				t.Fatalf("after once round = %v", got)
+			}
+			// The narrator removes one by hand.
+			for i := range bible.Entities {
+				if bible.Entities[i].Name == "Alice" {
+					bible.Entities[i].Relations = slices.DeleteFunc(bible.Entities[i].Relations, func(r apply.Relation) bool { return r.Label == "likes" })
+				}
+			}
+			decodeDecision(t)(host.ExtractionAccept(dodo.ID, ptr(edit)))
+			if got := labels(); !slices.Equal(got, []string{"meets"}) {
+				t.Fatalf("after the accept = %v", got)
+			}
+			decodeDecision(t)(host.ExtractionReopen(dodo.ID))
+			if got := labels(); !slices.Equal(got, []string{"meets"}) {
+				t.Fatalf("after the undo = %v", got)
+			}
+		})
+	}
+}
