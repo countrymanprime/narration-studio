@@ -19,6 +19,7 @@ const NAMED_CODES: Record<string, string> = {
   NumpadAdd: 'Num +',
   NumpadSubtract: 'Num -',
   NumpadDecimal: 'Num .',
+  ContextMenu: 'Menu',
   Escape: 'Esc',
   NumpadEnter: 'Num Enter',
   Space: 'Space',

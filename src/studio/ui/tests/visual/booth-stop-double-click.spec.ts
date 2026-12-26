@@ -210,9 +210,16 @@ test('a chapter arrow is reached straight after choosing its page in the side na
     const picker = page.getByRole('button', { name: /^Chapter: / });
     await expect(picker).toBeVisible();
     // Editing steps back from a later chapter.
-    if (arrow === 'Previous chapter') await page.keyboard.press('Alt+ArrowDown');
+    if (arrow === 'Previous chapter') {
+      const first = (await picker.getAttribute('aria-label'))!;
+      await page.keyboard.press('Alt+ArrowDown');
+      await expect(picker).not.toHaveAttribute('aria-label', first);
+    }
+    const button = page.getByRole('button', { name: arrow });
+    // The bar is drawn again with the chapter: measure it once it is back.
+    await expect(button).toBeVisible();
     const before = await picker.getAttribute('aria-label');
-    const box = (await page.getByRole('button', { name: arrow }).boundingBox())!;
+    const box = (await button.boundingBox())!;
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await expect(picker).not.toHaveAttribute('aria-label', before!);
   }

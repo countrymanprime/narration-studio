@@ -20,6 +20,7 @@ describe('codeLabel', () => {
   it('names the zoom keys a narrator reads on the cap', () => {
     expect(codeLabel('Equal')).toBe('=');
     expect(codeLabel('NumpadAdd')).toBe('Num +');
+    expect(codeLabel('ContextMenu')).toBe('Menu');
     expect(codeLabel('Numpad0')).toBe('Num 0');
   });
 
