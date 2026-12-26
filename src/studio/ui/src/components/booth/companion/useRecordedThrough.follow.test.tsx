@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { chaptersOf } from '../../../api/chaptersOf';
 import { createMockApi } from '../../../api/mockApi';
+import { overlay } from '../../../overlay/overlayService';
 import { createJournal } from '../../../studio/journal/createJournal';
 import { StudioProvider } from '../../../studio/StudioProvider';
 import * as shared from '../../../studio/useChapters';
@@ -61,5 +62,28 @@ describe('the Companion follows the shared chapter list', () => {
     // The follow read of the first chapter answers last.
     await act(async () => answers[1]!(list));
     expect(screen.getByText('25')).toBeTruthy();
+  });
+
+  it('says a read after a take that failed, and takes the message away when the next one answers', async () => {
+    const { chapters } = await createMockApi().manuscriptChapters();
+    const answers: { resolve: (list: typeof chapters) => void; reject: (error: Error) => void }[] = [];
+    const read = () => new Promise<typeof chapters>((resolve, reject) => void answers.push({ resolve, reject }));
+    vi.spyOn(shared, 'useReadChapters').mockReturnValue(read);
+    vi.spyOn(shared, 'useOnChapterListChange').mockImplementation(() => {});
+    const said = () => overlay.getSnapshot().toasts.map((toast) => toast.text);
+    function Probe({ active }: { active: boolean }) {
+      useRecordedThrough(chapters[0]!.id, active);
+      return null;
+    }
+    const view = render(<Probe active={false} />);
+    await act(async () => answers[0]!.resolve(chapters));
+    view.rerender(<Probe active />);
+    view.rerender(<Probe active={false} />);
+    await act(async () => answers[1]!.reject(new Error('The manuscript could not be read.')));
+    expect(said()).toEqual([expect.stringContaining('How far the chapter is recorded could not be read again')]);
+    view.rerender(<Probe active />);
+    view.rerender(<Probe active={false} />);
+    await act(async () => answers[2]!.resolve(chapters));
+    expect(said()).toEqual([]);
   });
 });

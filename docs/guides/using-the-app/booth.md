@@ -560,6 +560,9 @@ A chapter that is partly recorded opens at the word after the recording ends, so
 agree. The Booth reads where the recording ends from the DAW now, the saved project, or its own record of your last reading. Record
 continues from there with nothing to choose; to start somewhere else, click the word.
 
+The Booth and the Companion read this again when a take stops. If that read fails, a message says the figure could not be read again, with
+**Retry**; what is on screen until then is from before the take.
+
 ## Voice samples
 
 A voice sample is a stretch of your own recording that you marked in [Editing](editing.md#marking-a-voice-sample) as how a character
