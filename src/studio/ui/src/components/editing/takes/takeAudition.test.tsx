@@ -16,7 +16,7 @@ import { READ_FAILED, type DawRead } from '../../../playback/providers';
 import { PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
 import type { LinePassage, LineTake } from './types';
 import { appAudioPlaying } from '../../../playback/appAudio';
-import { useTakeAudition } from './useTakeAudition';
+import { TAKE_UNPLAYABLE, useTakeAudition } from './useTakeAudition';
 
 const FELL_BACK = 'Played in the app instead.';
 
@@ -603,5 +603,49 @@ describe('a-recording-stops-the-take-and-the-comparison-run', () => {
     expect(audio.pause).toHaveBeenCalled();
     expect(result.current.playingId).toBeNull();
     expect(result.current.stops).toBe(stops + 1);
+  });
+});
+
+describe('a-take-s-own-stop-and-a-file-that-will-not-play', () => {
+  it('counts a press of the playing take as a stop, so a comparison does not start the next one (#4148)', async () => {
+    const { result } = mount(DAW_SETUPS.builtin);
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    const stops = result.current.stops;
+    act(() => result.current.play(LINE.takes[0]));
+    expect(result.current.playingId).toBeNull();
+    expect(result.current.stops).toBe(stops + 1);
+  });
+
+  it("says why when the app cannot play the take's file, offers Retry, and holds a comparison on it (#4079)", async () => {
+    const { result } = mount(DAW_SETUPS.builtin);
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    notices.length = 0;
+    retries.length = 0;
+    act(() => void audio.dispatchEvent(new Event('error')));
+    expect(result.current.playingId).toBeNull();
+    expect(result.current.waitingId).toBe('take-1');
+    expect(notices).toEqual([TAKE_UNPLAYABLE]);
+    audio.play.mockClear();
+    act(() => retries[0]!());
+    await flush();
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    expect(result.current.playingId).toBe('take-1');
+  });
+});
+
+describe('leaving-the-page-withdraws-what-was-said-about-a-play', () => {
+  it('takes down the "played in the app instead" notice with the page, so it does not follow to another one (#4082)', async () => {
+    const dismissed = vi.spyOn(overlay, 'dismissTopic');
+    const previewTake = vi.fn(async (): Promise<DawResult> => ({ ok: false, changed: false, message: 'REAPER is busy.', undoSteps: 0 }));
+    const { result, unmount } = mount(DAW_SETUPS.reaper, { previewTake }, undefined, true);
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    expect(toast).toHaveBeenLastCalledWith(expect.stringContaining(FELL_BACK), { topic: 'editing-take-retry' });
+    dismissed.mockClear();
+    unmount();
+    expect(dismissed).toHaveBeenCalledWith('editing-take-retry');
+    dismissed.mockRestore();
   });
 });

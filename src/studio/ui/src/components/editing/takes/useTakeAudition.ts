@@ -20,6 +20,9 @@ const TAKE_TOPIC = 'editing-take-retry';
 /** Said when a take is no longer under its line: at once for its play, and for a Retry pressed after it left. */
 const TAKE_GONE = "This take's line is not on the page any more.";
 
+/** Said when the app's own player cannot play the take's file (#4079): a press is never silent. */
+export const TAKE_UNPLAYABLE = "This take couldn't be played. Check that its source file is still where the project expects it.";
+
 /** The longest stretch the DAW's preview plays (bridge.MaxPreviewSeconds); a longer take plays its first minute. */
 const MAX_PREVIEW_SECONDS = 60;
 
@@ -40,9 +43,9 @@ export interface TakeAuditionOptions {
 export interface TakeAudition {
   /** The take playing now, or null. */
   playingId: string | null;
-  /** The take whose play is being asked, or that was asked and played nothing (the notice offers Retry), or null; a comparison holds on it. */
+  /** The take whose play is being asked, or that was asked and played nothing, its file included (the notice offers Retry), or null; a comparison holds on it. */
   waitingId: string | null;
-  /** How many times `stop` was called from outside the takes (the script's Play): a comparison run ends on a change; a take's own press or end does not change it. */
+  /** How many times the narrator or something else stopped the takes (the script's Play, a press of the playing take): a comparison run ends on a change; a take ending by itself does not change it. */
   stops: number;
   /** Plays the take, or stops it when it is the one playing. */
   play: (take: LineTake) => void;
@@ -75,6 +78,8 @@ export function useTakeAudition({
   const timer = useRef<number | undefined>(undefined);
   const asked = useRef(0);
   const newest = useNewestPlay(TAKE_TOPIC);
+  /** The newest press, as `newest` counts it, for a Retry offered after it returned. */
+  const pressed = useRef(0);
   const playAgain = useRef<(take: LineTake) => void>(() => {});
   const live = useRef({ caps, read, notify, passageOf, stopChapter });
   useEffect(() => {
@@ -132,11 +137,23 @@ export function useTakeAudition({
     [stopFromOutside],
   );
 
+  /** A Retry's press: the take as it is now (one trimmed or deleted since is not played from its old range), only while `ask` is the newest. */
+  const retry = useCallback(
+    (take: LineTake, ask: number) => {
+      const current = live.current.passageOf(take)?.takes.find((x) => x.id === take.id);
+      if (!newest.current(ask)) return;
+      if (current) playAgain.current(current);
+      else live.current.notify(TAKE_GONE);
+    },
+    [newest],
+  );
+
   const play = useCallback(
     (take: LineTake) => {
-      if (playing === take.id && (inDaw || player.isPlaying)) return stop();
+      if (playing === take.id && (inDaw || player.isPlaying)) return stopFromOutside();
       const { caps: now, read: dawRead, notify: say, passageOf: lineOf, stopChapter: quiet } = live.current;
       const ask = newest.begin();
+      pressed.current = ask;
       setFailedId(null);
       if (now === null && dawRead?.failed) void dawRead.retry();
       const name = dawNameOf(now);
@@ -238,24 +255,21 @@ export function useTakeAudition({
           }
         }
         // Retry only when nothing played: a take that fell back to the app and plays is not offered a Retry, which would stop it.
-        if (notice && asked.current === mine)
-          say(
-            notice,
-            by === null
-              ? () => {
-                  // The take as it is now: one trimmed or deleted since is not played from its old range.
-                  const current = live.current.passageOf(take)?.takes.find((x) => x.id === take.id);
-                  if (!newest.current(ask)) return;
-                  if (current) playAgain.current(current);
-                  else live.current.notify(TAKE_GONE);
-                }
-              : undefined,
-          );
+        if (notice && asked.current === mine) say(notice, by === null ? () => retry(take, ask) : undefined);
       });
     },
-    [daw, player, playing, inDaw, stop, stopFromOutside, newest, stopPreview],
+    [daw, player, playing, inDaw, stop, stopFromOutside, newest, stopPreview, retry],
   );
   playAgain.current = play;
+
+  // The app's player could not play the take: known in the same render the take stops sounding, so a comparison holds on it and does not move on.
+  const unplayable = player.loadError && !inDaw ? playing : null;
+  useEffect(() => {
+    if (unplayable === null) return;
+    const take = live.current.passageOf({ id: unplayable } as LineTake)?.takes.find((x) => x.id === unplayable);
+    const ask = pressed.current;
+    live.current.notify(TAKE_UNPLAYABLE, take ? () => retry(take, ask) : undefined, true);
+  }, [unplayable, retry]);
 
   useEffect(
     () => () => {
@@ -267,5 +281,5 @@ export function useTakeAudition({
     [],
   );
 
-  return { playingId: inDaw || player.isPlaying ? playing : null, waitingId: askingId ?? failedId, stops, play, stop: stopFromOutside };
+  return { playingId: inDaw || player.isPlaying ? playing : null, waitingId: askingId ?? failedId ?? unplayable, stops, play, stop: stopFromOutside };
 }
