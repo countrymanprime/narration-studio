@@ -15,6 +15,8 @@ import { useUnsavedDraft } from './studio/drafts/unsavedDrafts';
 const probe = vi.hoisted(() => ({
   saves: vi.fn(),
   hang: false,
+  landCleans: false,
+  setDirty: (_dirty: boolean) => {},
   blurSave: false,
   refocus: false,
   inDialog: false,
@@ -24,13 +26,17 @@ vi.mock('./components/script/page/ScriptPage', () => ({
   ScriptPage: function ProbePage() {
     // A blur-saving field holds nothing until the focus leaves it (`blurSave`), the way a Settings row or a due date does.
     const [dirty, setDirty] = useState(!probe.blurSave);
+    probe.setDirty = setDirty;
     useUnsavedDraft('probe-draft', {
       dirty,
       label: 'a probe note',
       save: async () => {
         if (probe.hang)
           return new Promise<boolean>((resolve) => {
-            probe.land = resolve;
+            probe.land = (saved: boolean) => {
+              if (saved && probe.landCleans) setDirty(false);
+              resolve(saved);
+            };
           });
         probe.saves();
         setDirty(false);
@@ -69,6 +75,7 @@ configure({ asyncUtilTimeout: 12_000 });
 beforeEach(() => {
   probe.saves.mockClear();
   probe.hang = false;
+  probe.landCleans = false;
   probe.blurSave = false;
   probe.refocus = false;
   probe.inDialog = false;
@@ -395,5 +402,49 @@ describe('a save that lands after the limit takes its slow-save message away (#3
     await waitFor(() => expect(slow()).toBe(true));
     await act(async () => probe.land?.(true));
     await waitFor(() => expect(slow()).toBe(false));
+  });
+});
+
+describe('a save that lands after the limit does not take the exit by itself (#3479)', () => {
+  it('closes the question and leaves the narrator on the page', async () => {
+    probe.hang = true;
+    probe.landCleans = true;
+    await mount();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Production' })[0]!);
+    const asked = await question();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      fireEvent.click(within(asked).getByRole('button', { name: 'Save & continue' }));
+      await act(async () => void vi.advanceTimersByTime(15_001));
+    } finally {
+      vi.useRealTimers();
+    }
+    await act(async () => probe.land?.(true));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(window.location.pathname).toBe('/script');
+  });
+
+  it('does not hold back a later exit, once that question was answered again', async () => {
+    probe.hang = true;
+    probe.landCleans = true;
+    await mount();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Production' })[0]!);
+    const asked = await question();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      fireEvent.click(within(asked).getByRole('button', { name: 'Save & continue' }));
+      await act(async () => void vi.advanceTimersByTime(15_001));
+    } finally {
+      vi.useRealTimers();
+    }
+    fireEvent.click(within(asked).getByRole('button', { name: 'Discard & continue' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    // A later question whose draft goes away by itself still carries out its move.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Script' })[0]!);
+    await screen.findByRole('heading', { name: 'Probe page' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Production' })[0]!);
+    await question();
+    await act(async () => probe.setDirty(false));
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
   });
 });
