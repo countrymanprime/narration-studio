@@ -651,3 +651,42 @@ describe('take-rows-name-where-they-start-and-what-they-are', () => {
     expect(document.querySelector('[data-dupnote]')).toBeNull();
   });
 });
+
+describe('a-take-that-plays-shows-where-it-is', () => {
+  it('fills the take’s own bar and says the time, for the take that plays and no other (#4083)', () => {
+    const passage = measuredPassage();
+    const id = passage.takes[0]!.id;
+    render(
+      <TakeLines
+        passage={passage}
+        onTake={null}
+        keptId={null}
+        playingId={id}
+        played={{ seconds: 6, of: 60 }}
+        gate={{ ok: true }}
+        onKeep={vi.fn()}
+        onPlay={vi.fn()}
+      />,
+    );
+    const bars = screen.getAllByRole('progressbar');
+    expect(bars).toHaveLength(1);
+    expect(bars[0]!.getAttribute('aria-valuenow')).toBe('10');
+    expect(bars[0]!.getAttribute('aria-valuetext')).toBe('0:06 of 1:00');
+    expect(document.querySelector(`[data-take="${id}"]`)!.textContent).toContain('at 0:06 of 1:00');
+    expect(document.querySelectorAll('[data-take-played]')).toHaveLength(1);
+  });
+});
+
+describe('a-take-that-plays-says-when-only-its-first-part-does', () => {
+  it('says "of the first 1:00" for a take longer than what plays, and just the length otherwise', () => {
+    const passage = measuredPassage();
+    const long = { ...passage, takes: passage.takes.map((t, i) => (i === 0 ? { ...t, sourceLength: 612 } : t)) };
+    const id = long.takes[0]!.id;
+    const props = { onTake: null, keptId: null, playingId: id, gate: { ok: true as const }, onKeep: vi.fn(), onPlay: vi.fn() };
+    const view = render(<TakeLines passage={long} {...props} played={{ seconds: 16, of: 60 }} />);
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuetext')).toBe('0:16 of the first 1:00');
+    expect(document.querySelector(`[data-take="${id}"]`)!.textContent).toContain('at 0:16 of the first 1:00');
+    view.rerender(<TakeLines passage={long} {...props} played={{ seconds: 16, of: 612 }} />);
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuetext')).toBe('0:16 of 10:12');
+  });
+});

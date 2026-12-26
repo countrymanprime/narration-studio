@@ -1,4 +1,5 @@
 // Shared by the page's tests and stories: the host's own measure payload reshaped into the cases the Master & QC page draws.
+import { CommandRouter } from '../../../input/router';
 import type { ReactNode } from 'react';
 import measureSuccess from '../../../../../../../tests/fixtures/contracts/measure-success.json';
 import { ApiProvider } from '../../../api/ApiContext';
@@ -64,8 +65,12 @@ export function apiOf(job: MeasureJob, profile: DeliveryProfile = acx, overrides
 
 export function PageHost({ api, children }: { api: NarrationApi; children: ReactNode }) {
   return (
-    <ApiProvider api={api}>
-      <PortOverrides clients={{ daw: createMockDawClient(DAW_SETUPS.reaper, { chapterIds: [], candidateIds: [], findingIds: [] }) }}>{children}</PortOverrides>
-    </ApiProvider>
+    <CommandRouter>
+      <ApiProvider api={api}>
+        <PortOverrides clients={{ daw: createMockDawClient(DAW_SETUPS.reaper, { chapterIds: [], candidateIds: [], findingIds: [] }) }}>
+          {children}
+        </PortOverrides>
+      </ApiProvider>
+    </CommandRouter>
   );
 }

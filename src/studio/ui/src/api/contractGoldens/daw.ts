@@ -16,6 +16,7 @@ import {
   dawPunchPrerollSchema,
   dawPlaceSchema,
   dawPositionSchema,
+  dawPreviewSchema,
   dawProjectEditedSchema,
   wordTimesSchema,
   dawProjectStateSchema,
@@ -166,6 +167,9 @@ export const dawGoldens: Record<string, z.ZodType> = {
   'daw-position-playing.json': dawPositionSchema,
   'daw-position-recording.json': dawPositionSchema,
   'daw-position-stopped-other-project.json': dawPositionSchema,
+  // daw_preview_position (bindings_daw_preview_test.go): a take's preview playing, and its end.
+  'daw-preview-position-over.json': dawPreviewSchema,
+  'daw-preview-position-playing.json': dawPreviewSchema,
   // <app>/backups.json, the file the host reads back (backups_contract_test.go): an empty table and one with two rows.
   'daw-backups-empty.json': dawBackupsFileSchema,
   'daw-backups-two.json': dawBackupsFileSchema,

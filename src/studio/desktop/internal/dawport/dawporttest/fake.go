@@ -275,6 +275,9 @@ func (r filePreviewRole) StopFilePreview(context.Context) (dawport.FilePreviewSt
 	return dawport.FilePreviewStopped{}, r.do("StopFilePreview")
 }
 
+// OnPreview streams nothing: the fake plays no audio.
+func (r filePreviewRole) OnPreview(func(dawport.PreviewPosition)) {}
+
 type fileRevealRole struct{ role }
 
 func (r fileRevealRole) RevealFile(context.Context, string) (dawport.FileRevealed, error) {

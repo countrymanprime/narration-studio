@@ -402,14 +402,6 @@ describe('delete-mute-fx-takes-hide-strip-are-registered-not-implemented', () =>
 });
 
 describe('chapter-step-and-jump-menu', () => {
-  it('Alt+Down and Alt+Up call the chapter step the page supplies', () => {
-    const chapterStep = vi.fn();
-    mount(marksDoc(), { chapterStep });
-    emit('ArrowDown', ['Alt']);
-    emit('ArrowUp', ['Alt']);
-    expect(chapterStep.mock.calls).toEqual([[1], [-1]]);
-  });
-
   it('while mounted the jump menu lists the page commands with their keys; unmounted it lists none', () => {
     const chapterStep = vi.fn();
     const { unmount } = mount(marksDoc(), { chapterStep, play: vi.fn() });

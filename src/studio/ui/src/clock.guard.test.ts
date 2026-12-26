@@ -66,7 +66,11 @@ const FINE = /^components\/(editing|proof)\//;
 const DURATIONS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'components/editing/backups/BackupsInspector.tsx': { 'clock(total)': "the chapter's whole length beside a backup's span" },
   'components/editing/bar/SelectionBar.tsx': { 'clock(end)': "the chapter's length after the transport position" },
-  'components/editing/takes/TakeLines.tsx': { 'clock(take.sourceLength)': "a take's source length" },
+  'components/editing/takes/TakeLines.tsx': {
+    'clock(take.sourceLength)': "a take's source length",
+    'clock(played.of)': 'the length of what plays of a take',
+    'clock(played.seconds) x2': "the elapsed time of a take's play",
+  },
   'components/editing/range/replace/ReplaceDialog.tsx': {
     'clock(f.length)': 'the length of their file',
     'clock(length)': "the length of their file, in the waveform's name",
