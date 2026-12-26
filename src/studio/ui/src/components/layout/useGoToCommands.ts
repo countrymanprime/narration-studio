@@ -39,6 +39,8 @@ export function useGoToCommands({
             id: `goto.page.${page.id}`,
             group: 'Go to',
             label: `Go to ${page.label}`,
+            // "Open Settings" stands for Settings.
+            pageName: page.label === 'Settings' ? undefined : page.label,
             disabledReason: page.disabledReason,
             run: () => open({ kind: 'page', id: page.id }),
           })),
