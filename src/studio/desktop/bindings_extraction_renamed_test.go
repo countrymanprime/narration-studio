@@ -125,4 +125,25 @@ func TestExtractionTakesARelationshipBackFromARenamedEntry(t *testing.T) {
 			t.Fatalf("after the undo = %+v", alice.Relations)
 		}
 	})
+	t.Run("another name of the entry stays as suggested", func(t *testing.T) {
+		host, bible := extractionHost(t)
+		for j := range bible.Entities {
+			if bible.Entities[j].Name == "White Rabbit" {
+				bible.Entities[j].Aliases = []string{"Bunny"}
+			}
+		}
+		offer := store.Raw{Payload: store.Payload{Kind: extraction.KindRelationship, Entry: "Alice", To: "Bunny", Relation: "knows"}, Confidence: extractionConfidence(0.95)}
+		if _, err := host.extractionStore().Ingest(store.SourceImported, []store.Raw{offer}, store.Context{}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := apply.New(host.extractionStore(), bible).Settle(); err != nil {
+			t.Fatal(err)
+		}
+		all, _ := host.extractionStore().List()
+		i := slices.IndexFunc(all, func(s store.Suggestion) bool { return s.Payload.To == "Bunny" })
+		decodeDecision(t)(host.ExtractionAccept(all[i].ID, ptr("greets")))
+		if back := decodeDecision(t)(host.ExtractionReopen(all[i].ID)); back.Suggestion.Payload.To != "Bunny" {
+			t.Fatalf("after the undo = %+v", back.Suggestion.Payload)
+		}
+	})
 }

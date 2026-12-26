@@ -860,7 +860,11 @@ func follow(s *store.Suggestion, entries []Entry) bool {
 		return false
 	}
 	to, ok := entryByID(entries, s.Applied.ToID)
-	if !ok || to.Name == s.Payload.To {
+	if !ok {
+		return false
+	}
+	// A name that still finds the entry, another of its names included, is the narrator's text and stays.
+	if named, ok := resolve(entries, s.Payload.To); ok && named.ID == to.ID {
 		return false
 	}
 	if s.Suggested != nil && s.Suggested.To == s.Payload.To {
