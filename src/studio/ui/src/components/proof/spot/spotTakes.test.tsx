@@ -90,7 +90,7 @@ describe('inspector-section-lists-takes-with-raw-play', () => {
   it('lists the takes with length and a Kept pill, the kept take heard against the script', () => {
     view();
     expect(screen.getByRole('heading', { name: 'Takes at this spot · 3' })).toBeTruthy();
-    expect(screen.getAllByText('3.5 s')).toHaveLength(3);
+    expect(screen.getAllByText('0:03')).toHaveLength(3);
     expect(screen.getByText('✓ Kept')).toBeTruthy();
     expect(document.querySelector('[data-heard=c] del')!.textContent).toBe('it');
     expect(document.querySelector('[data-heard=c] ins')!.textContent).toBe('myself');
