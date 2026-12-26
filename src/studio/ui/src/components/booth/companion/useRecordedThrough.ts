@@ -22,10 +22,14 @@ export function useRecordedThrough(
   const [chapter, setChapter] = useState<ThisChapterRead | null>();
   const [read, setRead] = useState(false);
   // Audio saved, moved or deleted while the Companion sits open (#3848): taken from the store's new list, never read again here.
+  const shown = useRef(chapterId);
+  shown.current = chapterId;
   useOnChapterListChange(() => {
     if (active) return;
     void readChapters().then(
       (chapters) => {
+        // The read can wait for one in flight: an answer for a chapter the Companion has left is dropped.
+        if (shown.current !== chapterId) return;
         const found = chapters.find((chapter) => chapter.id === chapterId);
         setRecorded((held) => unchanged(held, found ? recordedAtOf(found) : undefined));
         setChapter((held) => unchanged(held, found ? { status: found.status, recordedSeconds: found.recordedSeconds ?? null } : null));

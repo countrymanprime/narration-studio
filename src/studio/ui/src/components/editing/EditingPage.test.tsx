@@ -122,6 +122,28 @@ function AppTellsStore({ folder }: { folder: string }) {
 }
 
 describe('EditingPage', () => {
+  it('shows in the chapter menu how far a chapter is now recorded, without being opened again', async () => {
+    let percent = 20;
+    mount({
+      api: {
+        manuscriptChapters: async () =>
+          chaptersOf(
+            CHAPTERS_WITH_CREDITS.map((c) => ({
+              ...c,
+              recordedSeconds: 60,
+              recordedThrough: { paragraphId: 'p1', word: 0, percent, complete: false, confident: true, source: 'daw' as const },
+            })),
+          ),
+      },
+    });
+    await script();
+    fireEvent.click(screen.getByRole('button', { name: /Change chapter/ }));
+    expect((await screen.findByRole('menu')).textContent).toContain('20%');
+    percent = 45;
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(screen.getByRole('menu').textContent).toContain('45%'));
+  });
+
   it('the-page-is-the-script', async () => {
     mount();
     await script();
