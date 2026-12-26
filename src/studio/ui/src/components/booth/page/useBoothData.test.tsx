@@ -159,4 +159,27 @@ describe('useBoothData after an Undo (#4765)', () => {
     await waitFor(() => expect(result.current.cues[0]!.corrected).toBe(before.corrected));
     expect(result.current.cues[0]!.speaker_entity_id).toBe(before.speaker_entity_id);
   });
+
+  it('drops an older read that answers after a newer one', async () => {
+    const api = createMockApi();
+    const journal = createJournal({ dawName: () => 'the DAW', dawLastAction: async () => 'unknown' });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <ApiProvider api={api}>
+        <StudioProvider journal={journal}>{children}</StudioProvider>
+      </ApiProvider>
+    );
+    const { result } = renderHook(() => useBoothData(null), { wrapper });
+    await waitFor(() => expect(result.current.cues.length).toBeGreaterThan(0));
+    const now = result.current.cues;
+    const stale = now.map((cue) => ({ ...cue, speaker_entity_id: null, corrected: true }));
+    let answerFirst = () => {};
+    vi.spyOn(api, 'guideDialogueCues')
+      .mockImplementationOnce(() => new Promise((resolve) => (answerFirst = () => resolve(stale))))
+      .mockResolvedValue(now);
+    const command = { label: 'x', touches: [], run: async () => ({ ok: true as const, value: null }), undo: async () => ({ ok: true as const, value: null }) };
+    await act(async () => void (await journal.act(command)));
+    await act(async () => void (await journal.undoLast()));
+    await act(async () => answerFirst());
+    expect(result.current.cues).toEqual(now);
+  });
 });

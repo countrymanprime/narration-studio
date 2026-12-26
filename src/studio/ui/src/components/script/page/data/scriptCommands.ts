@@ -286,7 +286,7 @@ export async function stepPrep(env: ScriptCommandEnv, chapter: ChapterNameInput 
 
 /* ---------- Speakers and Story Bible entries ---------- */
 
-/** Confirms who speaks a quoted phrase. Undo gives the phrase its earlier speaker (or none) back, as the narrator's correction. */
+/** Confirms who speaks a quoted phrase. Undo puts the phrase back as it was, a suggestion as a suggestion (#4765). */
 export async function confirmSpeaker(env: ScriptCommandEnv, cueId: string, entryId: string): Promise<Result<Done<null>>> {
   const cue = Object.values(env.data.getState().cues)
     .flatMap((held) => held.value ?? [])

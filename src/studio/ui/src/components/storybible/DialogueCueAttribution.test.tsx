@@ -74,3 +74,33 @@ describe('dialogue-cue-attribution-after-an-undo', () => {
     await waitFor(() => expect(read.mock.calls.length).toBeGreaterThanOrEqual(2));
   });
 });
+
+describe('dialogue-cue-attribution-late-answer', () => {
+  it('drops an older read that answers after a newer one, and keeps the list when a re-read fails', async () => {
+    const api = createMockApi();
+    const journal = createJournal({ dawName: () => 'the DAW', dawLastAction: async () => 'unknown' });
+    const [first] = await api.guideDialogueCues();
+    const current = { ...first!, speaker_entity_id: 'mad-hatter', corrected: false, quote_text: 'Now' };
+    const read = vi.spyOn(api, 'guideDialogueCues').mockResolvedValue([current]);
+    const hatter = { id: 'mad-hatter', canonical_name: 'The Hatter', category: 'Character', aliases: [] } as unknown as GuideEntity;
+    render(
+      <ApiProvider api={api}>
+        <StudioProvider journal={journal}>
+          <DialogueCueAttribution entity={hatter} entities={[hatter]} canSpeak={() => true} notify={vi.fn()} />
+        </StudioProvider>
+      </ApiProvider>,
+    );
+    await screen.findByText('Dialogue cues');
+    let answerFirst = () => {};
+    read.mockImplementationOnce(() => new Promise((resolve) => (answerFirst = () => resolve([{ ...current, quote_text: 'Stale' }]))));
+    const command = { label: 'x', touches: [], run: async () => ({ ok: true as const, value: null }), undo: async () => ({ ok: true as const, value: null }) };
+    await act(async () => void (await journal.act(command)));
+    await act(async () => void (await journal.undoLast()));
+    await act(async () => answerFirst());
+    expect(screen.queryByText(/Stale/)).toBeNull();
+    read.mockRejectedValue(new Error('offline'));
+    await act(async () => void (await journal.act(command)));
+    expect(screen.queryByText(/offline/)).toBeNull();
+    expect(screen.getByText('Dialogue cues')).toBeTruthy();
+  });
+});

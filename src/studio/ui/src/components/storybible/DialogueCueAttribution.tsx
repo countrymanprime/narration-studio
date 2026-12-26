@@ -3,6 +3,7 @@ import { describeApiError } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
 import { cueSuggestionReason, suggestionReasonLine } from '../manuscript/dialogueCues.selectors';
 import { attributeCue, UNKNOWN_SPEAKER } from '../../studio/commands/attributeCue';
+import { answerOrder } from '../../studio/answerOrder';
 import { useJournalOrOwn } from '../../studio/StudioProvider';
 import { usePendingAction } from '../../hooks/usePendingAction';
 import type { GuideDialogueCue, GuideEntity } from '../../types';
@@ -37,19 +38,28 @@ export function DialogueCueAttribution({
   const [cues, setCues] = useState<GuideDialogueCue[]>();
   const [loadError, setLoadError] = useState<string>();
 
-  const load = useCallback(async () => {
-    try {
-      setCues(await api.guideDialogueCues());
-      setLoadError(undefined);
-    } catch (error) {
-      setLoadError(describeApiError(error));
-    }
-  }, [api]);
+  // Every read takes its place in one order: a late answer never puts an undone speaker back.
+  const [cueOrder] = useState(answerOrder);
+  const load = useCallback(
+    async (quiet = false) => {
+      const asked = cueOrder();
+      try {
+        const next = await api.guideDialogueCues();
+        if (!asked.show()) return;
+        setCues(next);
+        setLoadError(undefined);
+      } catch (error) {
+        // A failed re-read in the background keeps the list the narrator is looking at.
+        if (!quiet && !asked.late()) setLoadError(describeApiError(error));
+      }
+    },
+    [api, cueOrder],
+  );
   useEffect(() => {
     void load();
   }, [load]);
   // An Undo changes a line without this section asking: read again, so the next change records the line as it is now.
-  useEffect(() => journal.subscribe(() => void load()), [journal, load]);
+  useEffect(() => journal.subscribe(() => void load(true)), [journal, load]);
 
   const correct = (cue: GuideDialogueCue, speakerEntityId: string) =>
     mutation.run(`correct:${cue.id}`, async () => {
