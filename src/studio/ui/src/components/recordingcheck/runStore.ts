@@ -32,8 +32,8 @@ export interface CheckRunStore {
   subscribe: (listener: () => void) => () => void;
   begin: (ids: readonly string[], limit: number, options: CoverageStartOptions, model: string, notice: CheckRunNotice) => void;
   stop: () => Promise<void>;
-  /** Adds chapters to the run in progress. */
-  queue: (ids: readonly string[]) => void;
+  /** Adds chapters to the run in progress; `options` are used only by a run found after a reload, which has none of its own. */
+  queue: (ids: readonly string[], options?: CoverageStartOptions) => void;
   /** Runs `ended` once, when the run in progress is over, whether or not a dialog shows it by then: for an opener that reads what the check changed. */
   whenEnded: (ended: () => void) => void;
   clearAsk: () => void;
@@ -167,7 +167,10 @@ function makeStore(coverage: CoverageApi, first: CheckRunNotice): CheckRunStore 
       dispatch({ type: 'stop' });
       return coverage.coverageCancel();
     },
-    queue: (ids) => dispatch({ type: 'queue', ids }),
+    queue: (ids, chosen) => {
+      if (chosen && Object.keys(options).length === 0) options = chosen;
+      dispatch({ type: 'queue', ids });
+    },
     whenEnded: (ended) => {
       if (view.run.step === 'running') openers.add(ended);
     },

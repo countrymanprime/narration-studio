@@ -48,6 +48,8 @@ export function BackgroundChecks({ chapterSync, folded = false }: { chapterSync:
   const { run, model } = useSyncExternalStore(store.subscribe, store.get);
   const mine = run.step === 'running' && !store.attached() ? run : undefined;
   const checking = mine ? Object.keys(mine.active) : [];
+  // A download asked for in one project is not offered in the next: its chapter ids name other chapters there.
+  useEffect(() => system.subscribeProjectAttach(() => store.clearAsk()), [system, store]);
 
   useEffect(() => {
     let active = true;

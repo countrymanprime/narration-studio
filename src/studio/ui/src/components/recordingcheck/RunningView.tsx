@@ -1,3 +1,4 @@
+import { keepFocusOnRemoval } from '../layout/keepFocusOnRemoval';
 import type { CoverageActivity } from '../../api/contracts/coverage';
 import type { ManuscriptChapter } from '../../api/contracts/manuscript';
 import { headingName } from '../../chapterHeading';
@@ -41,7 +42,7 @@ export function RunningView({
       {others.length > 0 && onQueue ? (
         <div className="flex flex-wrap items-center gap-3">
           <p className="m-0 min-w-0 flex-1 [overflow-wrap:anywhere]">{others.map((chapter) => headingName(chapter)).join(', ')}: not part of this check.</p>
-          <Button variant="secondary" onClick={onQueue}>
+          <Button ref={keepFocusOnRemoval} variant="secondary" onClick={onQueue}>
             Check after these
           </Button>
         </div>

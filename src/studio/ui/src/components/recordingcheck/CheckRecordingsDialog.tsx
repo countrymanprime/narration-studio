@@ -246,7 +246,21 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
   if (running) {
     // Chapters this dialog was opened for that the run does not have (another check is going on): offered to wait their turn.
     const others = chapters.filter((chapter) => preselected.includes(chapter.id) && !run.ids.includes(chapter.id));
-    return <RunningView chapters={chapters} run={run} model={runModel} onStop={stop} others={others} onQueue={() => store.queue(others.map((c) => c.id))} />;
+    return (
+      <RunningView
+        chapters={chapters}
+        run={run}
+        model={runModel}
+        onStop={stop}
+        others={others}
+        onQueue={() =>
+          store.queue(
+            others.map((c) => c.id),
+            choices ? startOptions(choices) : undefined,
+          )
+        }
+      />
+    );
   }
 
   const firstLabel = engine?.label ?? model;
