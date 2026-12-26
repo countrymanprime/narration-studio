@@ -62,7 +62,7 @@ type Story = StoryObj<typeof meta>;
 export const ThreeLinesOneDone: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText('Pickups · 2 of 2 left')).toBeTruthy();
+    await expect(canvas.getByText('Pickups · 2 of 3 left')).toBeTruthy();
     await expect(canvas.getByRole('button', { name: /The roses watched her go/ }).getAttribute('aria-current')).toBe('true');
     await expect(canvas.getByText('Recorded')).toBeTruthy();
     await userEvent.click(canvas.getByRole('button', { name: /A new day began/ }));
