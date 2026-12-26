@@ -198,7 +198,7 @@ export function createOverlayService(): OverlayService {
   };
   const sayDone = (sentence: string, show: boolean, topic?: string) => {
     dropRefusal();
-    if (show) toast(sentence, { topic });
+    if (show) toast(sentence, { topic }, undefined, true);
     else sayOnce(withBalancedIsolates(sentence));
   };
   let lastId = 0;
@@ -233,7 +233,7 @@ export function createOverlayService(): OverlayService {
   // toast, though the region has not drawn its id yet.
   let shown = new Set<number>();
   const onScreenNow = (m: ToastMessage) => shown.has(m.id) || (m.replaces !== undefined && shown.has(m.replaces));
-  const toast = (raw: string, options: ToastOptions = {}, undo?: ToastMessage['undo']) => {
+  const toast = (raw: string, options: ToastOptions = {}, undo?: ToastMessage['undo'], answer = options.topic === UNDO_ANSWER_TOPIC) => {
     // Bidi controls (an override that reverses the words after it) are not text a narrator reads; a message of nothing else is not a message.
     // The isolates the app puts round a name (U+2068 … U+2069, `bidiIsolated`) stay when balanced: they keep a right-to-left name from turning its sentence around (#4113); a stray or unclosed one goes.
     const text = withBalancedIsolates(raw);
@@ -249,6 +249,7 @@ export function createOverlayService(): OverlayService {
       durationMs: options.durationMs,
       undo,
       about: options.entry,
+      ...(answer ? { answer } : {}),
     };
     // A message that says what one on screen already says, with the same action or none, is that message again, and one on the same topic
     // is its newer word: either replaces the old one (its timer starts again), so a repeated press, three adds in a row ("Milestone added."
@@ -336,7 +337,7 @@ export function createOverlayService(): OverlayService {
                   );
                 },
                 // An undo that threw is said as a refusal is: the change is still there.
-                () => toast(UNDO_FAILED, { tone: 'error' }),
+                () => toast(UNDO_FAILED, { tone: 'error' }, undefined, true),
               );
             },
           },

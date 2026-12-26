@@ -39,6 +39,8 @@ export type ToastMessage = {
   icon?: IconDefinition;
   topic?: string;
   durationMs?: number;
+  /** The answer to what the narrator just asked for (an undo): it stands in front of every other message, at once (#4781). */
+  answer?: boolean;
   /** The journal entry a message with no Undo reports: it goes when that entry is undone. */
   about?: number;
   /** Set on an Undo toast by the overlay service: the toast offers to take a change back, and goes when that change is no longer there to take back. */
@@ -885,7 +887,7 @@ export function routeTabAcrossToasts(event: { key: string; shiftKey: boolean; pr
  * with no Undo (`newestEntry`, the newest change any toast in the queue undoes).
  */
 const toastRank = (message: ToastMessage, newestEntry: number): number =>
-  message.tone === 'error' ? 3 : message.undo ? (message.undo.entry === newestEntry ? 2 : 0) : message.action ? 1 : 0;
+  message.answer ? 4 : message.tone === 'error' ? 3 : message.undo ? (message.undo.entry === newestEntry ? 2 : 0) : message.action ? 1 : 0;
 /** The newest change an Undo toast in `queue` undoes. */
 const newestEntryOf = (queue: readonly ToastMessage[]): number => Math.max(...queue.map((m) => m.undo?.entry ?? Number.NEGATIVE_INFINITY));
 /** How the shown toasts stand, top first: by rank (an error, an Undo, an offer, a notice), the newest first within one. The Booth's "Take saved" stands above its "Check
@@ -898,7 +900,7 @@ const standOrderIn =
   };
 
 /**
- * Which toasts show, in the order they stand, top first (#4246). The rule, by rank (an error, then an Undo, then an offer, then a plain notice):
+ * Which toasts show, in the order they stand, top first (#4246). The rule, by rank (an undo's answer, then an error, an Undo, an offer, a plain notice):
  * - A toast that is showing keeps its place against a toast of the same or a lower rank: a newer notice never pushes the Booth's "Check recordings" offer off.
  * - A waiting toast of a higher rank takes the place of the lowest-ranked one showing, the oldest of that rank, which waits again: an error over any information, the
  *   newest Undo over an older notice. Never the toast that has focus (`kept`).
