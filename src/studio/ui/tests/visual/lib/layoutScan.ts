@@ -595,7 +595,14 @@ export function scanLayout(): LayoutHit[] {
         const x = horizontal ? (a.right + b.left) / 2 : a.left + a.width / 2;
         const y = horizontal ? a.top + a.height / 2 : (a.bottom + b.top) / 2;
         const there = document.elementFromPoint(x, y);
-        return !there || there === parent || there.contains(parent);
+        if (there) return there === parent || there.contains(parent);
+        // Below the fold nothing can be hit: whether something is drawn in the gap is read from the row's own children (#4645).
+        return ![...parent.children].some((child) => {
+          const rect = child.getBoundingClientRect();
+          return (
+            rect.width > 0 && rect.height > 0 && (horizontal ? rect.left >= a.right && rect.right <= b.left : rect.top >= a.bottom && rect.bottom <= b.top)
+          );
+        });
       };
       const gaps = rects
         .slice(1)

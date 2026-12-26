@@ -30,7 +30,7 @@ function narratorIsOnAControl(): boolean {
 
 /**
  * The chapter-not-linked mark and dialog for the Editing page. The indicator replaces the banner; the dialog opens by itself once for the chapter
- * (`useOpenOnce`, held while the DAW dialog is up so two never stack and while the links are only the last run's copy, and not at all when the narrator is already on a control (in the page or in a menu over it) by the time the problem is known: the page
+ * (`useOpenOnce`, held while the DAW dialog is up so two never stack and while the links are only the last run's copy, not at all after a step or a choice of chapter (#4643), and not when the narrator is already on a control (in the page or in a menu over it) by the time the problem is known: the page
  * paints from the copy of the last run before the links are read (#4303), and a modal that came then would take the keyboard from them; the mark opens it) and links the chosen track in place, after which the page reads the chapter again.
  */
 export function useChapterLink({
@@ -39,6 +39,7 @@ export function useChapterLink({
   chapterName,
   daw,
   hold,
+  stepped = false,
   onReread,
 }: {
   audio: ChapterAudio;
@@ -46,6 +47,8 @@ export function useChapterLink({
   chapterName: string;
   daw: string | null;
   hold: boolean;
+  /** The narrator got here by stepping or choosing a chapter: they are going through chapters, so only the mark opens the dialog (#4643). */
+  stepped?: boolean;
   onReread: () => void;
 }): { indicator: ReactNode; dialog: ReactNode } {
   const layout = useVoiceLayout();
@@ -65,7 +68,7 @@ export function useChapterLink({
   if (key === null) {
     if (decision !== null) setDecision(null);
   } else if (!waiting && decision?.key !== key) {
-    setDecision({ key, yielded: narratorIsOnAControl() });
+    setDecision({ key, yielded: stepped || narratorIsOnAControl() });
   }
   const state = useOpenOnce(key, waiting || (key !== null && decision?.key === key && decision.yielded));
   const text = daw === null || audio.kind === 'ready' || audio.kind === 'empty' ? null : noAudioText(audio, dialogChapterName(chapterName), daw, layout);
