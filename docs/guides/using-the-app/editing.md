@@ -163,6 +163,10 @@ cursor stopped, not every word it passed. A flagged word says what its card says
 (**Add note…**, **Mark as voice sample…**, and the delete, mute and effects dialogs), by Esc, **Cancel** or **Save** (**Cancel** and Esc ask first when a note or label is typed: **Keep editing** or **Discard**), focus is back on the text
 and the selection is as you left it. Playback says "Playing" when it starts and "Stopped" when it ends.
 
+The screen reader also says **Not linked to a track** (or what else is wrong with the link) when that mark appears without its
+dialog, and **Finished reading the tracks** when the page has read them. After a step to another chapter it is said with the chapter, the
+name first: "Chapter 4: …. Not linked to a track."
+
 The key hints at the foot of the page name what **Enter** does where the cursor is: **Open flag card** on a flagged word, **Keep take (T picks which)** on any other word, and **Keep take** once T has opened the line's takes. Enter on a word that is not flagged keeps the take the keys are on, or the line's active take if T has not been pressed.
 
 A flagged word opens its card: what the script says and what was heard, and the choice to keep the word as read, which
