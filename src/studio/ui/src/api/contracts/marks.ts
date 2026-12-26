@@ -94,6 +94,11 @@ export interface MarksApi {
   marksDeleteMessage(id: string, index: number): Promise<MarkThreadDeleted>;
   /** Puts a deleted message back at `index`, from 0 to the thread's length; another index is refused. */
   marksRestoreMessage(id: string, index: number, message: ThreadMessage): Promise<Mark>;
+  /** Gives a mark another type or other opening text in place: its id, its replies with their times and the time it was made are kept. A type
+   * that asks needs its question. It is its own inverse. */
+  marksChange(id: string, type: string, text: string): Promise<Mark>;
+  /** Puts a deleted mark back as it was, id, replies and times included; refused when it is there already or its kind is gone. */
+  marksRestore(mark: Mark): Promise<Mark>;
   /** Resolves or reopens a question; a mark whose type does not ask refuses. Each is the other's inverse. */
   marksSetStatus(id: string, status: 'open' | 'resolved'): Promise<Mark>;
 }

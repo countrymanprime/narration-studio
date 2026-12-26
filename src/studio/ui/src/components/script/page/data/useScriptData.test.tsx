@@ -193,7 +193,8 @@ describe('marks-and-threads-are-journalled', () => {
     await act(async () => void (await hook.result.current.commands.setStatus(id, 'resolved')));
     let changed = '';
     await act(async () => void (changed = (await hook.result.current.commands.setMarkType(id, 'stress'))!.id));
-    expect(markOf(hook, id)).toBeUndefined();
+    // In place (#4696): the same mark, its reply with the time it had.
+    expect(changed).toBe(id);
     expect(markOf(hook, changed)).toMatchObject({ type: 'stress', text: 'Which spelling?', thread: [{ text: 'This one.' }] });
     expect(markOf(hook, changed)?.status).toBeUndefined();
     await undoLast(hook);
