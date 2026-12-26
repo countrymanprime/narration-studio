@@ -611,6 +611,8 @@ export function ProofPage({
               sort={sort}
               onSortChange={setSort}
               selectedId={selectedId}
+              linked={params.get('finding')}
+              view={scope}
               onShownChange={setShown}
               onSelect={(id) => {
                 const open = opening.current;

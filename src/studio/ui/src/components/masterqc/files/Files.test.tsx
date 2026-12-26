@@ -52,27 +52,42 @@ describe('Master & QC files', () => {
     expect(openingId(rowsOf(ALL_PASS))).toBe(ALL_PASS[0]!.path);
   });
 
-  it('brings the selected row into the capped, scrolling box, the opening one and a chapter restored later', async () => {
+  // jsdom has no layout: the box is 100 px tall and every row lies below it, so bringing the selected one in moves the box.
+  const layout = () => {
     const scrolled: string[] = [];
+    const paged = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return (this.tagName === 'TR' ? { top: 200, bottom: 240, height: 40 } : { top: 0, bottom: 100, height: 0 }) as DOMRect;
+    });
     const original = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = function (this: Element) {
       scrolled.push(this.textContent ?? '');
     };
+    return {
+      /** The rows the page itself was asked to move for. */
+      scrolled,
+      box: () => screen.getByRole('group', { name: 'Per-file checks scroll area' }),
+      restore: () => {
+        paged.mockRestore();
+        Element.prototype.scrollIntoView = original;
+      },
+    };
+  };
+
+  // #4631: stepping to a chapter scrolls the table's box, never the page, so the chapter arrows stay under the pointer.
+  it('brings the selected row into the capped, scrolling box without moving the page', async () => {
+    const page = layout();
     try {
       mount();
-      await waitFor(() => expect(scrolled.some((text) => /Chapter 0?4/.test(text))).toBe(true));
+      await waitFor(() => expect(page.box().scrollTop).toBeGreaterThan(0));
+      expect(page.scrolled).toEqual([]);
     } finally {
-      Element.prototype.scrollIntoView = original;
+      page.restore();
     }
   });
 
   // The kept chapter, or a `#file=` link, is selected before the delivery profile and the files are read: the box and its rows come later, and the selected row is still brought into view.
   it('scrolls a row selected before the table existed once the table and its rows arrive', () => {
-    const scrolled: string[] = [];
-    const original = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = function (this: Element) {
-      scrolled.push(this.textContent ?? '');
-    };
+    const page = layout();
     try {
       const target = failingTwo().path;
       const view = render(
@@ -80,15 +95,14 @@ describe('Master & QC files', () => {
           <FilesDemo files={TWO_FAIL} initial={target} noProfile />
         </Host>,
       );
-      expect(scrolled).toEqual([]);
       view.rerender(
         <Host>
           <FilesDemo files={TWO_FAIL} initial={target} />
         </Host>,
       );
-      expect(scrolled.some((text) => /Chapter 0?4/.test(text))).toBe(true);
+      expect(page.box().scrollTop).toBeGreaterThan(0);
     } finally {
-      Element.prototype.scrollIntoView = original;
+      page.restore();
     }
   });
 

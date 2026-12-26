@@ -1,0 +1,59 @@
+// Stepping chapters with the pointer held still (#4631): opening a chapter never scrolls the page, so the arrows stay under the pointer and every click lands.
+import { expect, test, type Page } from '@playwright/test';
+import { goToPage } from './drivers/shared';
+import { settlePage } from './helpers/settle';
+
+const picker = (page: Page) => page.getByRole('button', { name: /^Chapter: / });
+
+/** Clicks `name`'s own first place until the book ends that way; answers how many chapters it moved. */
+async function stepThrough(page: Page, name: 'Next chapter' | 'Previous chapter', at: { x: number; y: number }): Promise<number> {
+  const arrow = page.getByRole('button', { name });
+  let moved = 0;
+  while ((await arrow.getAttribute('aria-disabled')) !== 'true') {
+    const before = (await picker(page).getAttribute('aria-label'))!;
+    await page.mouse.click(at.x, at.y);
+    await expect(picker(page), `click ${moved + 1} on ${name} landed`).not.toHaveAttribute('aria-label', before);
+    moved += 1;
+  }
+  return moved;
+}
+
+const centre = async (page: Page, name: string) => {
+  const box = (await page.getByRole('button', { name }).boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+
+for (const size of [
+  { width: 960, height: 640 },
+  { width: 1200, height: 700 },
+  { width: 1440, height: 900 },
+]) {
+  for (const name of ['Proof', 'Master & QC'] as const) {
+    test(`every click lands stepping through the book on ${name} at ${size.width}x${size.height}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await page.goto('/');
+      await settlePage(page);
+      await goToPage(page, name);
+      // Master & QC draws the bar once a chapter's row is chosen; Proof opens on All chapters.
+      if (name === 'Master & QC') await page.locator('tr[data-row]').first().click();
+      else await page.getByRole('button', { name: 'Next chapter' }).click();
+      await expect(picker(page)).toBeVisible();
+      const next = await centre(page, 'Next chapter');
+      expect(await stepThrough(page, 'Next chapter', next)).toBeGreaterThan(0);
+      const previous = await centre(page, 'Previous chapter');
+      expect(await stepThrough(page, 'Previous chapter', previous)).toBeGreaterThan(1);
+    });
+  }
+}
+
+test('Down in the Proof notes list still brings the selected note into view', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Proof');
+  const rows = page.locator('tr[data-row]');
+  await rows.first().focus();
+  const count = await rows.count();
+  for (let i = 1; i < count; i += 1) await page.keyboard.press('ArrowDown');
+  await expect(page.locator('tr[aria-selected="true"]')).toBeInViewport();
+});
