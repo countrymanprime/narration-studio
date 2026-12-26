@@ -107,19 +107,26 @@ test('removing the last chip goes to the chip before it, not to Clear all', asyn
   await expect(chips.nth(0)).toBeFocused();
 });
 
-// Held text is asked about before the next row opens, and Keep editing keeps it (#4727, #3404).
-test('a decision that moves the queue on asks about an unsaved entry edit first', async ({ page }) => {
-  await openQueue(page);
-  await page.locator('tr[data-entry-id="white-rabbit"]').click();
-  await page.getByRole('button', { name: 'Edit this entry' }).click();
-  await page.getByRole('textbox', { name: 'Description' }).fill('Held text');
-  // Its two suggestions to verify: the second takes it out of the queue, and the row before it is a loose suggestion.
-  for (let decision = 0; decision < 2; decision += 1) {
-    await page.locator('[data-sug-reject]').first().click();
-    await page.waitForTimeout(600);
-  }
-  const question = page.getByRole('alertdialog');
-  await expect(question).toBeVisible();
-  await question.getByRole('button', { name: 'Keep editing' }).click();
-  await expect(page.getByRole('textbox', { name: 'Description' })).toHaveValue('Held text');
-});
+// Held text keeps the queue on the entry: the decision counts, nothing is asked, and the keyboard is back in the box (#4751).
+for (const how of ['accept', 'reject'] as const) {
+  test(`${how} of the last suggestion stays on an entry with unsaved text`, async ({ page }) => {
+    await openQueue(page);
+    await page.locator('tr[data-entry-id="white-rabbit"]').click();
+    await page.getByRole('button', { name: 'Edit this entry' }).click();
+    const box = page.getByRole('textbox', { name: 'Description' });
+    await box.fill('Held text');
+    const suggestions = page.locator('[data-sug]');
+    for (let left = await suggestions.count(); left > 0; left -= 1) {
+      const suggestion = suggestions.first();
+      // The mock refuses one acceptance (a name another entry owns), so that one is rejected.
+      const verb = how === 'accept' && (await suggestion.innerText()).includes('the Queen') ? 'reject' : how;
+      await suggestion.locator(`[data-sug-${verb}]`).click();
+      await expect(suggestions).toHaveCount(left - 1);
+      await page.waitForTimeout(600);
+    }
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    await expect(box).toHaveValue('Held text');
+    await expect(box).toBeFocused();
+    await expect(page.locator('tr[data-entry-id="white-rabbit"]')).toHaveCount(0);
+  });
+}

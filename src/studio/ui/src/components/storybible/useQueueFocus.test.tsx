@@ -9,9 +9,9 @@ afterEach(cleanup);
 const A: QueueRow = { id: 'a', loose: false };
 const B: QueueRow = { id: 'b', loose: false };
 
-function Probe({ queue, version, open }: { queue: readonly QueueRow[]; version: number; open: (row: QueueRow) => void }) {
+function Probe({ queue, version, open, held = false }: { queue: readonly QueueRow[]; version: number; open: (row: QueueRow) => void; held?: boolean }) {
   const detail = useRef<HTMLDivElement>(null);
-  const { pressed } = useQueueFocus({ queue, current: queue[0], version, open, detail });
+  const { pressed, typed } = useQueueFocus({ queue, current: queue[0], version, open, detail, held: () => held });
   return (
     <>
       <input aria-label="Search entries" />
@@ -22,7 +22,8 @@ function Probe({ queue, version, open }: { queue: readonly QueueRow[]; version: 
           ))}
         </tbody>
       </table>
-      <div ref={detail} onClickCapture={pressed}>
+      <div ref={detail} onClickCapture={pressed} onInputCapture={typed}>
+        <textarea aria-label="Description" />
         <button data-sug-accept="">Accept</button>
       </div>
     </>
@@ -42,12 +43,24 @@ describe('useQueueFocus', () => {
     const open = vi.fn();
     const view = render(<Probe queue={[A, B]} version={0} open={open} />);
     fireEvent.click(view.getByRole('button'));
-    const search = view.getByRole('textbox');
+    const search = view.getByRole('textbox', { name: 'Search entries' });
     fireEvent.mouseDown(search);
     search.focus();
     view.rerender(<Probe queue={[B]} version={1} open={open} />);
     expect(open).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(search);
+  });
+
+  it('stays on the entry and goes to the typed box while text is held (#4751)', () => {
+    const open = vi.fn();
+    const view = render(<Probe queue={[A, B]} version={0} open={open} held />);
+    const box = view.getByRole('textbox', { name: 'Description' });
+    fireEvent.input(box, { target: { value: 'typed' } });
+    fireEvent.mouseDown(view.getByRole('button'));
+    fireEvent.click(view.getByRole('button'));
+    view.rerender(<Probe queue={[B]} version={1} open={open} held />);
+    expect(open).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(box);
   });
 
   it('forgets the press once an answer leaves the row in the queue', () => {

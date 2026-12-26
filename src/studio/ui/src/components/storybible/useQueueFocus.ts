@@ -1,6 +1,6 @@
 // Working through Needs verification by keyboard (#4727): when a decision takes the open row out of the queue, the next row is opened and
 // gets the keyboard; after the last row, the one before; with the queue empty, the Clear beside "No entries match".
-import { useCallback, useEffect, useRef, type MouseEvent } from 'react';
+import { useCallback, useEffect, useRef, type FormEvent, type MouseEvent } from 'react';
 import { askFocus, type AskedFocus } from '../../hooks/focusIsLost';
 import { handFocusAfterPress } from '../primitives/echoGuard';
 
@@ -16,6 +16,7 @@ export function useQueueFocus({
   version,
   open,
   detail,
+  held,
 }: {
   /** The rows of the queue as listed, or null when the queue is not what is on screen. */
   queue: readonly QueueRow[] | null;
@@ -26,6 +27,8 @@ export function useQueueFocus({
   /** Opens a row and then gives it the keyboard; it may ask about held text first, and does neither when the narrator stays. */
   open: (row: QueueRow) => void;
   detail: { current: HTMLElement | null };
+  /** Whether the page holds text that is not saved: the queue then stays on the open entry (#4751). */
+  held: () => boolean;
 }) {
   const pending = useRef<{ key: string; index: number; version: unknown; ask: AskedFocus } | null>(null);
   const drop = useCallback(() => {
@@ -33,6 +36,11 @@ export function useQueueFocus({
     pending.current = null;
   }, []);
   useEffect(() => drop, [drop]);
+  const box = useRef<HTMLElement | null>(null);
+  /** On the detail's input: the box the narrator is typing in, to give the keyboard back to. */
+  const typed = (event: FormEvent) => {
+    if (takesText(event.target as Element)) box.current = event.target as HTMLElement;
+  };
 
   /** On the detail's clicks, before the button: a decision is being made on the open row. */
   const pressed = (event: MouseEvent) => {
@@ -56,7 +64,11 @@ export function useQueueFocus({
     const next = queue[waiting.index] ?? queue[waiting.index - 1];
     // In the detail the keyboard may have been handed to another control as the row went; out of a text box it is never taken.
     const also = (at: Element) => !takesText(at) && Boolean(detail.current?.contains(at));
-    if (next) {
+    if (held()) {
+      // The decision counts and the entry stays open: no question the narrator did not ask for, and the keyboard goes to the text.
+      const given = waiting.ask.give(() => (box.current?.isConnected ? box.current : null), { scroll: true, also });
+      if (given) handFocusAfterPress(given);
+    } else if (next) {
       if (waiting.ask.stands({ also })) open(next);
     } else {
       const given = waiting.ask.give(() => document.querySelector<HTMLElement>('[data-queue-clear]'), { scroll: true, also });
@@ -67,5 +79,5 @@ export function useQueueFocus({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- looked at when the queue or an answer changes it.
   }, [listed, version]);
 
-  return { pressed };
+  return { pressed, typed };
 }
