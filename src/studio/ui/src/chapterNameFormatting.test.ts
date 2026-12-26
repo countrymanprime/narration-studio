@@ -102,12 +102,12 @@ describe('the allow-list still holds', () => {
 // `chapterHeading` reads the parts from and what the sidecars share, so no component asks for it: only the short and plain forms.
 export function countDashNames(source: string, fileName = 'probe.tsx'): number {
   const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  let imported = false;
+  // The names the formatter is imported as: a component's own helper of the same name is not it.
+  const imported = new Set<string>();
   let count = 0;
   const visit = (node: ts.Node): void => {
-    // A component's own helper of the same name (a chapter's name from its id) is not this formatter.
-    if (ts.isImportDeclaration(node) && /\/chapterName$/.test((node.moduleSpecifier as ts.StringLiteral).text)) imported = true;
-    if (imported && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'chapterName') {
+    if (ts.isImportSpecifier(node) && (node.propertyName ?? node.name).text === 'chapterName') imported.add(node.name.text);
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && imported.has(node.expression.text)) {
       const form = node.arguments[1];
       if (!form || !ts.isStringLiteral(form) || form.text === 'full') count += 1;
     }
@@ -118,8 +118,11 @@ export function countDashNames(source: string, fileName = 'probe.tsx'): number {
 }
 
 describe('no page shows the dash-joined chapter name', () => {
-  test('no component asks chapterName() for a form that joins with a dash', () => {
-    const dashed = sourceFiles(componentsRoot)
+  test('nothing asks chapterName() for a form that joins with a dash', () => {
+    // The two modules that make the names read the dash form's parts.
+    const formatters = [join(uiRoot, 'src', 'chapterHeading.ts'), join(uiRoot, 'src', 'chapterName.ts')];
+    const dashed = sourceFiles(join(uiRoot, 'src'))
+      .filter((file) => !formatters.includes(file))
       .filter((file) => countDashNames(readFileSync(file, 'utf8'), file) > 0)
       .map((file) => relative(uiRoot, file));
     expect(dashed, 'show the name through headingName() (chapterHeading.ts)').toEqual([]);
@@ -129,6 +132,7 @@ describe('no page shows the dash-joined chapter name', () => {
     const from = "import { chapterName, context } from '../chapterName';\n";
     expect(countDashNames(`${from}chapterName(c); chapterName(c, 'full'); chapterName(c, context('A'));`)).toBe(3);
     expect(countDashNames(`${from}chapterName(c, 'short'); chapterName(c, 'plain');`)).toBe(0);
+    expect(countDashNames("import { chapterName as named } from '../chapterName'; named(c);")).toBe(1);
     expect(countDashNames('const chapterName = (id: string) => id; chapterName(x);')).toBe(0);
   });
 });

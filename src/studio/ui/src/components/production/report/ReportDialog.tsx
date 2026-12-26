@@ -103,8 +103,8 @@ export function ReportDialog({ projectName, asOf, onClose }: ReportDialogProps) 
     // (XPR2-23).
     <div className="flex max-h-[calc(80dvh-2px)] w-full flex-col">
       <DialogHeader onClose={onClose}>
-        <h2 className={`flex-1 ${OVERLAY_TITLE_CLASS}`}>
-          <TitleSubtitle layout="stacked" title="Export status report" subtitle={`${projectName} · as of ${asOf}`} />
+        <h2 className={`min-w-0 flex-1 ${OVERLAY_TITLE_CLASS}`}>
+          <TitleSubtitle layout="stacked" inHeader truncate title="Export status report" subtitle={`${projectName} · as of ${asOf}`} />
         </h2>
       </DialogHeader>
       <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-[1.1rem] md:grid-cols-[17rem_minmax(0,1fr)]">
