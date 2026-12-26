@@ -195,7 +195,7 @@ export type ChapterTrackLink = {
   /** Added in the page (`followLiveTracks`), never on the wire: the linked track is on the DAW's live list and not in the saved file. */
   notSaved?: boolean;
   /** `uncheckedList`: the link would read missing, but the list it was judged against cannot be trusted (#3416). Set by the UI. */
-  unchecked?: { label: string; why: string };
+  unchecked?: { label: string; why: string; step?: string; muted?: true };
 };
 
 /** One direct child of a chapter's linked folder. */

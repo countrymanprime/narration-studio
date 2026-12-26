@@ -23,7 +23,7 @@ import { ProofingStagePanel } from './ProofingStagePanel';
 import { NativeTakesPanel } from './NativeTakesPanel';
 import { useChapterCompare } from './useChapterCompare';
 import { chapterTrackCountOf } from '../../api/chapterTrackItems';
-import { chapterLink, linkStateLabel, linkStateOf } from '../chapterTracks/chapterLink';
+import { chapterLink, linkStateLabel, linkStateOf, uncheckedList, uncheckedSentence, type Unchecked } from '../chapterTracks/chapterLink';
 import { useVoiceLayout } from '../engine/voiceLayout';
 import { destinationFor } from '../engine/destination';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
@@ -51,17 +51,17 @@ type ChapterViewProps = {
 };
 
 /** One strip row for a chapter whose link is a problem: the state's shared word in bold, the sentence, and the way to fix it here. */
-function LinkProblem({ state, fix }: { state: 'unlinked' | 'missing'; fix: ReactNode }) {
+function LinkProblem({ state, unchecked, fix }: { state: 'unlinked' | 'missing'; unchecked: Unchecked | null; fix: ReactNode }) {
   const layout = useVoiceLayout();
   const folders = layout === 'folders';
   const { noun } = destinationFor(layout);
   const children = state === 'unlinked' ? `This chapter isn’t linked to a REAPER ${noun} yet.` : `This chapter’s linked ${noun} is no longer in the project.`;
   return (
     <p>
-      <b className="font-semibold" style={{ color: 'var(--text)' }}>
-        {linkStateLabel(state, folders)}.
+      <b className="font-semibold" style={{ color: unchecked?.muted ? 'var(--text-muted)' : 'var(--text)' }}>
+        {unchecked ? unchecked.label : `${linkStateLabel(state, folders)}.`}
       </b>{' '}
-      {children} {fix}
+      {unchecked?.why ? `${uncheckedSentence(unchecked, noun)}.` : unchecked ? null : children} {fix}
     </p>
   );
 }
@@ -200,8 +200,8 @@ function ChapterView({ chapterId, notify, transcript, dawFileLinked, goToManuscr
         </p>
       ),
       // Said only once the links have answered: before that, no guid means not read yet.
-      links.linksReadAt !== null && !linkedTrackGuid && <LinkProblem key="link" state="unlinked" fix={linkTrack.button} />,
-      linkMissing && <LinkProblem key="missing" state="missing" fix={linkTrack.button} />,
+      links.linksReadAt !== null && !linkedTrackGuid && <LinkProblem key="link" state="unlinked" unchecked={null} fix={linkTrack.button} />,
+      linkMissing && <LinkProblem key="missing" state="missing" unchecked={uncheckedList(links.live)} fix={linkTrack.button} />,
     ].filter(Boolean);
     content = frame(
       `Proof · ${headingName(chapter)}`,

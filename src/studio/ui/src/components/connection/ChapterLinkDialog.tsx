@@ -1,4 +1,4 @@
-import type { Unchecked } from '../chapterTracks/chapterLink';
+import { uncheckedList } from '../chapterTracks/chapterLink';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { linkFailureSentence } from '../chapterTracks/linkFailure';
 import type { ChapterTrackCreateResult, ChapterTrackMatch, ChapterTrackSetResult, ChapterTrackSummary } from '../../api/contracts/chapterTrackMap';
@@ -65,8 +65,6 @@ export type ChapterLinkDialogProps = {
   dawName: string;
   /** The chapter was linked to a track that is no longer in the saved project; linking replaces that link. */
   missing?: boolean;
-  /** With `missing`: why the track cannot be called gone (`uncheckedList`); the title and the waiting line say that instead. */
-  unchecked?: Unchecked | null;
   /** The chapter is linked to more than one track (the Booth's `several_links`): linking one replaces them all. */
   several?: boolean;
   /** Whether the DAW can add a track from here (its `track_create` capability); absent, the host's answer to the press decides. */
@@ -97,7 +95,6 @@ export function ChapterLinkDialog({
   sentence,
   dawName,
   missing = false,
-  unchecked = null,
   several = false,
   create,
   onLinked,
@@ -112,7 +109,9 @@ export function ChapterLinkDialog({
   const overlay = useOverlay();
   // The links are the app's one chapter-track state, not a snapshot of the dialog's own: a link made here shows on the Engine panel, the Booth
   // and Settings at once, and one made there shows here (#3350). Only the links are watched; the match is this chapter's own question.
-  const { mappings: links, applyMappings, refreshLinks, outline } = useChapterTrackState({ enabled: true, tracks: false });
+  const { mappings: links, applyMappings, refreshLinks, outline, live } = useChapterTrackState({ enabled: true, tracks: false });
+  // Every screen that opens this dialog says the same of a track that could not be checked, so the dialog judges it (#3416).
+  const unchecked = missing ? uncheckedList(live) : null;
   // The Booth read the tracks ahead (#3669): the dialog opens with them to choose from and reads again behind them.
   const projectNow = useChapterTrackProject();
   const [read, setRead] = useState<Read>(() => {
@@ -429,7 +428,7 @@ export function ChapterLinkDialog({
           {read.status === 'failed'
             ? `Can't tell which tracks ${dawName} has.`
             : missing && unchecked
-              ? `Waiting for ${unchecked.label === 'Checking…' ? 'REAPER to answer' : `REAPER’s list`}, or for another ${dest.noun} to be chosen.`
+              ? `Waiting for ${unchecked.muted ? 'REAPER to answer' : `REAPER’s list`}, or for another ${dest.noun} to be chosen.`
               : missing
                 ? `Waiting for ${chapterName} to be linked to a ${dest.noun} that is in the project.`
                 : `Waiting for ${chapterName} to be linked.`}

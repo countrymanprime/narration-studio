@@ -97,7 +97,6 @@ export function useChapterLink({
         }
         dawName={daw}
         missing={audio.kind === 'missing'}
-        unchecked={unchecked}
         onLinked={onReread}
         onCheckedAgain={onReread}
         returnFocus={() => document.querySelector<HTMLElement>('#noaudio button')}

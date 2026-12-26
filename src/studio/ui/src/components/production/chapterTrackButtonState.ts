@@ -3,7 +3,7 @@
 import type { ChapterTrackLink } from '../../types';
 import { plural } from '../../plural';
 import { destinationFor } from '../engine/destination';
-import { uncheckedSentence, type Unchecked } from '../chapterTracks/chapterLink';
+import { uncheckedSentence, uncheckedSpoken, type Unchecked } from '../chapterTracks/chapterLink';
 import type { VoiceTracksLayout } from '../../api/contracts/voiceTracks';
 
 export type ChapterTrackButtonState =
@@ -134,7 +134,7 @@ export function chapterTrackButtonLabel(chapterTitle: string, state: ChapterTrac
     case 'ambiguous':
       return `${head}: ${plural(state.count, `possible ${noun}`)}, choose one`;
     case 'missing':
-      return state.unchecked ? `${head}: ${state.unchecked.label.toLowerCase()}, ${state.unchecked.why}` : `${head}: linked ${noun} is missing`;
+      return state.unchecked ? `${head}: ${uncheckedSpoken(state.unchecked)}` : `${head}: linked ${noun} is missing`;
     case 'unlinked':
       return `${head}: not linked`;
   }

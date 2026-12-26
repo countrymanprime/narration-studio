@@ -382,7 +382,7 @@ function ChapterLinkRow({
   const destination = destinationFor(folders ? 'folders' : 'flat');
   const untold = row.state === 'missing' ? unchecked : null;
   const badge = untold
-    ? { ...STATE_BADGE[row.state], tone: 'warning' as const, label: untold.label }
+    ? { ...STATE_BADGE[row.state], tone: untold.muted ? ('neutral' as const) : ('warning' as const), label: untold.label }
     : { ...STATE_BADGE[row.state], label: linkStateLabel(row.state, folders) };
   // What the check will do with the pick, said before it is pressed: the track and what it is, what it replaces, and a chapter that loses it.
   const picked = tracks.find((track) => track.guid === pick);
@@ -489,7 +489,7 @@ function ChapterLinkRow({
         ) : (
           <span
             className="line-clamp-2 leading-[1.125rem]"
-            style={{ color: untold ? 'var(--warn-text)' : 'var(--danger-text)' }}
+            style={{ color: untold?.muted ? 'var(--text-muted)' : untold ? 'var(--warn-text)' : 'var(--danger-text)' }}
             title={untold ? uncheckedPhrase(untold) : destination.linkedMissing}
           >
             {untold ? uncheckedPhrase(untold) : destination.linkedMissing}

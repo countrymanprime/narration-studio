@@ -48,28 +48,49 @@ export const NOT_SAVED_YET = 'Not saved yet';
  * Why a link whose track is not in the list shown cannot be called missing, said instead of Track missing (#3416): the track may well be in the
  * DAW. `label` is the chip's words, `why` the reason after it.
  */
-export type Unchecked = { label: string; why: string };
+export type Unchecked = {
+  label: string;
+  why: string;
+  /** What the narrator can do about it, for the screen with room to say it. */
+  step?: string;
+  /** Said plainly, with no warning colour: nothing is wrong yet. */
+  muted?: true;
+};
 
 const CANT_TELL = 'Can’t tell';
-const NO_ANSWER: Unchecked = { label: CANT_TELL, why: 'REAPER did not answer' };
-const OUTDATED: Unchecked = { label: CANT_TELL, why: 'the app’s script in REAPER is out of date' };
-const TOO_MANY: Unchecked = { label: CANT_TELL, why: 'REAPER has more tracks than the app can list' };
-const STILL_CHECKING: Unchecked = { label: 'Checking…', why: 'REAPER has not answered yet' };
+const untold = (why: string, step: string): Unchecked => ({ label: CANT_TELL, why, step });
+const NO_ANSWER = untold('REAPER did not answer', 'Open the project in REAPER to check');
+const NOT_CONNECTED = untold('REAPER is not connected to this app', 'Open the project in REAPER to check');
+const CANNOT_LIST = untold('REAPER cannot list its tracks to this app', 'Open the project in REAPER to check');
+const OUTDATED = untold('the app’s script in REAPER is out of date', 'Import the script again from this app’s REAPER folder');
+const TOO_MANY = untold('REAPER has more tracks than the app can list', 'Save the project in REAPER and read the tracks again');
+const OTHER_PROJECT = untold('REAPER has another project open', 'Open this project in REAPER to check');
+const STILL_CHECKING: Unchecked = { label: 'Checking the tracks…', why: '', muted: true };
 
-/** The DAW has a list to give and this read has not got it, or null when the list shown can be judged (also for a project with no live list at all). */
-export function uncheckedList(live: { reason: string; error: string; readAt: number | null; busy: boolean }): Unchecked | null {
+/**
+ * Null when the list shown can be judged: it is REAPER's own, or the project has no list to ask for (Audacity, whose `unsupported` carries no
+ * message). "Track missing" is said only then.
+ */
+export function uncheckedList(live: { reason: string; message: string; error: string; readAt: number | null; busy: boolean }): Unchecked | null {
   if (live.reason === 'not_running' || live.reason === 'failed' || (!!live.error && live.readAt === null)) return NO_ANSWER;
+  if (live.reason === 'standalone') return NOT_CONNECTED;
+  if (live.reason === 'unsupported') return live.message ? CANNOT_LIST : null;
   if (live.reason === 'outdated') return OUTDATED;
   if (live.reason === 'too_many') return TOO_MANY;
+  if (live.reason === 'other_project') return OTHER_PROJECT;
   return live.busy && live.readAt === null ? STILL_CHECKING : null;
 }
 
 /** The whole sentence, naming what may or may not be there ("track “Vocals”", "folder"). */
 export const uncheckedSentence = (unchecked: Unchecked, what: string): string =>
-  `${unchecked === STILL_CHECKING ? 'Still checking' : CANT_TELL} whether the linked ${what} is still there: ${unchecked.why}`;
+  unchecked.why ? `${CANT_TELL} whether the linked ${what} is still there: ${unchecked.why}` : unchecked.label;
 
-/** The label and the reason as one phrase, for a tooltip or an accessible name. */
-export const uncheckedPhrase = (unchecked: Unchecked): string => `${unchecked.label}: ${unchecked.why}`;
+/** The label and the reason as one phrase, for a tooltip. */
+export const uncheckedPhrase = (unchecked: Unchecked): string => (unchecked.why ? `${unchecked.label}: ${unchecked.why}` : unchecked.label);
+
+/** The same inside an accessible name, after what it is about. */
+export const uncheckedSpoken = (unchecked: Unchecked): string =>
+  unchecked.why ? `${unchecked.label.toLowerCase()}, ${unchecked.why}` : unchecked.label.toLowerCase();
 
 /** The state's name as a label, in the project's words: a Voice folders chapter is linked to folders, not tracks. Every surface words a state through this. */
 export function linkStateLabel(state: ChapterLinkState, folders: boolean): string {

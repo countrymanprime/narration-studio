@@ -6,7 +6,7 @@
 import type { ChapterSyncChapter, ChapterTrackLink } from '../../types';
 import { chapterTrackButtonState } from './chapterTrackButtonState';
 import { plural } from '../../plural';
-import { linkStateLabel, type Unchecked } from '../chapterTracks/chapterLink';
+import { linkStateLabel, uncheckedSpoken, type Unchecked } from '../chapterTracks/chapterLink';
 import { destinationFor, READING_TRACKS } from '../engine/destination';
 import type { VoiceTracksLayout } from '../../api/contracts/voiceTracks';
 
@@ -134,7 +134,7 @@ export function chapterCheckStatusText(
         return {
           label: status.unchecked.label,
           detail: status.unchecked.why,
-          name: `Recording check for ${chapterTitle}: ${status.unchecked.label.toLowerCase()}, ${status.unchecked.why}`,
+          name: `Recording check for ${chapterTitle}: ${uncheckedSpoken(status.unchecked)}`,
         };
       return {
         label: linkStateLabel('missing', folders),

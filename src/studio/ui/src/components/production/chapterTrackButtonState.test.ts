@@ -213,7 +213,7 @@ describe('a track the DAW has and the saved file does not (#3416)', () => {
   });
 });
 
-const UNANSWERED = uncheckedList({ reason: 'not_running', error: '', readAt: 1, busy: false })!;
+const UNANSWERED = uncheckedList({ reason: 'not_running', message: '', error: '', readAt: 1, busy: false })!;
 
 describe('the DAW list not read (#3416)', () => {
   const link: ChapterTrackLink = {
@@ -236,18 +236,22 @@ describe('the DAW list not read (#3416)', () => {
   });
 
   it('is unchecked while the DAW did not answer, could not list everything, or has not answered yet, each with its reason', () => {
-    const live = { reason: '', error: '', readAt: 1, busy: false };
+    const live = { reason: '', message: '', error: '', readAt: 1, busy: false };
     const why = (over: Partial<typeof live>) => uncheckedList({ ...live, ...over })?.why ?? null;
     expect(why({})).toBeNull();
     expect(why({ reason: 'not_running' })).toBe('REAPER did not answer');
     expect(why({ reason: 'failed' })).toBe('REAPER did not answer');
     expect(why({ reason: 'outdated' })).toBe('the app’s script in REAPER is out of date');
     expect(why({ reason: 'too_many' })).toBe('REAPER has more tracks than the app can list');
-    expect(why({ reason: 'standalone' })).toBeNull();
+    expect(why({ reason: 'standalone' })).toBe('REAPER is not connected to this app');
+    expect(why({ reason: 'other_project' })).toBe('REAPER has another project open');
+    expect(why({ reason: 'unsupported', message: 'REAPER cannot list its tracks to this app.' })).toBe('REAPER cannot list its tracks to this app');
+    // Audacity's snapshot: the list is the one it gave.
+    expect(why({ reason: 'unsupported' })).toBeNull();
     expect(why({ error: 'x' })).toBeNull();
     expect(why({ error: 'x', readAt: null as unknown as number })).toBe('REAPER did not answer');
     // The first read: out, and nothing heard yet. A project whose tracks are never read live (none out) is not "checking" for good.
-    expect(why({ readAt: null as unknown as number, busy: true })).toBe('REAPER has not answered yet');
+    expect(why({ readAt: null as unknown as number, busy: true })).toBe('');
     expect(why({ readAt: null as unknown as number })).toBeNull();
     expect(why({ busy: true })).toBeNull();
   });

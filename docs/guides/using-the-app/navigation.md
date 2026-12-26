@@ -348,9 +348,11 @@ whose track is missing keeps Change and Clear. Until you save the project in REA
 as do the chapter's **Rec.** column on [Production](production.md) and its track panel; so does any linked track REAPER has and the saved project
 does not. It reads **Track missing** once REAPER's list no longer has the track. When the app could not check REAPER's
 list, a linked track the saved project does not have reads **Can't tell** instead, with why: **REAPER did not
-answer**, **the app's script in REAPER is out of date** or **REAPER has more tracks than the app can list**. It reads
-**Checking…** while the first read is still out. The track may well be in REAPER. The **Rec.** column, the track
-panel, the Booth, the Editing page and the **Link chapters** dialog say the same. While REAPER records, or when it is closed or not answering, nothing is added and a
+answer**, **REAPER is not connected to this app**, **REAPER cannot list its tracks to this app**, **the app's script
+in REAPER is out of date**, **REAPER has more tracks than the app can list** or **REAPER has another project open**.
+While the first read is still out it reads **Checking the tracks…**. The track may well be in REAPER. The **Rec.**
+column, the track panel, the Booth, Editing, Proof, Pickups and the **Link chapters** dialog follow the same rule.
+While REAPER records, or when it is closed or not answering, nothing is added and a
 message says why. Nothing is added either when the chapter is already linked to a track, or when a track or folder already has the
 name the new one would get: link that one with the track picker instead. While one track is being added, the other rows' buttons are off.
 If the project's last folder was left open in REAPER, that folder is closed on its last track first, so the new track is never inside

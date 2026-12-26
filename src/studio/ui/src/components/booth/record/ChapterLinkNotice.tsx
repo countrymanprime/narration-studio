@@ -68,7 +68,6 @@ export function ChapterLinkNotice({
           dawName={dawName}
           several={several}
           missing={state === 'missing'}
-          unchecked={unchecked}
           // The host's own sentence points at the audio engine panel; this dialog is that fix, so it says what Record waits for instead.
           sentence={
             several

@@ -9,7 +9,7 @@ import { hm } from '../../schedule/dates';
 import { WPH } from '../../schedule/estimates';
 import { chapterCheckStatusText, type ChapterCheckStatus } from '../chapterCheckStatus';
 import { plural } from '../../../plural';
-import { linkStateLabel, NOT_SAVED_YET, uncheckedSentence, type Unchecked } from '../../chapterTracks/chapterLink';
+import { linkStateLabel, NOT_SAVED_YET, uncheckedSentence, uncheckedSpoken, type Unchecked } from '../../chapterTracks/chapterLink';
 import { destinationFor } from '../../engine/destination';
 import type { VoiceTracksLayout } from '../../../api/contracts/voiceTracks';
 
@@ -203,7 +203,7 @@ function measuredFigure(
       : chapter.recordedUnavailable
         ? unavailable(layout)[chapter.recordedUnavailable]
         : NOT_READ;
-  const label = unchecked ? `${name}: ${unchecked.label.toLowerCase()}, ${unchecked.why}` : `${name}: recorded ${state.text.toLowerCase()}`;
+  const label = unchecked ? `${name}: ${uncheckedSpoken(unchecked)}` : `${name}: recorded ${state.text.toLowerCase()}`;
   return { kind: 'none', text: state.text, label, tip: state.tip };
 }
 

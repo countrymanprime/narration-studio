@@ -16,7 +16,7 @@ import { overlay } from '../../../overlay/overlayService';
 import { dawPlayOwner } from '../../../playback/dawPlayOwner';
 import { useNewestPlay } from '../../../playback/useNewestPlay';
 import { APP, playReadiness, playThrough, quietWhileRecording, type PlaybackProvider } from '../../../playback/providers';
-import { chapterLink, linkStateOf, tracksUnreadable, type ChapterLinkState } from '../../chapterTracks/chapterLink';
+import { chapterLink, linkStateOf, tracksUnreadable, uncheckedList, uncheckedSentence, type ChapterLinkState } from '../../chapterTracks/chapterLink';
 import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
 
 /** The Retry a line that played nothing offers is one toast at a time; a newer press, Stop or leaving the page withdraws it. */
@@ -196,7 +196,16 @@ export function usePlayOriginal(onRefused: (sentence: string, retry?: () => void
       const found = project ? chapterTrackOf(project.tracks, link.trackGuid) : undefined;
       const spot = sourceSpot(found?.items ?? [], pickup);
       // Why there is nothing to play, in the link's own terms (the same words the Engine list and Editing use), not one sentence for every case.
-      const missing = tracksUnreadable(shared.current) ?? (!project ? NO_AUDIO : noSpotReason(linkStateOf(link, Boolean(found)), layout));
+      const state = linkStateOf(link, Boolean(found));
+      // Not called gone while the list it was looked for in cannot be trusted (#3416).
+      const unchecked = state === 'missing' ? uncheckedList(shared.current.live) : null;
+      const missing =
+        tracksUnreadable(shared.current) ??
+        (!project
+          ? NO_AUDIO
+          : unchecked
+            ? `${uncheckedSentence(unchecked, destinationFor(layout).noun)}, so the original cannot be played.`
+            : noSpotReason(state, layout));
       // The state is a few seconds old at most; a press asks it to read again for the next one.
       const app: PlaybackProvider<PickupItem> = {
         name: APP,

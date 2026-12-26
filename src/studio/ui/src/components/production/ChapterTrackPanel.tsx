@@ -166,11 +166,13 @@ export function ChapterTrackPanel({
           <LiveTracksLine live={trackState.live} />
           {/* The state's own sentence (chapter-track-link-control mocks 03-05). */}
           {state?.kind === 'missing' && (
-            <InsetCard as="p" role={state.unchecked ? undefined : 'alert'} tone={state.unchecked ? 'warn' : 'danger'}>
-              {state.unchecked ? (
+            <InsetCard as="p" role={state.unchecked ? undefined : 'alert'} tone={state.unchecked?.muted ? 'neutral' : state.unchecked ? 'warn' : 'danger'}>
+              {state.unchecked?.muted ? (
+                <span style={{ color: 'var(--text-muted)' }}>{state.unchecked.label}</span>
+              ) : state.unchecked ? (
                 <>
                   {uncheckedSentence(state.unchecked, `${noun}${link.track?.trackName ? ` “${trackName(link.track.trackName)}”` : ''}`)}, and the saved project
-                  does not have it. Open the project in REAPER to check, or choose another {noun}.
+                  does not have it. {state.unchecked.step}, or choose another {noun}.
                 </>
               ) : (
                 <span style={{ color: 'var(--danger-text)' }}>
