@@ -237,9 +237,9 @@ test.describe('at 320 x 300', () => {
   });
 });
 
-// What a quick Tab after Look up does depends on where the focus is (#4663). The closing toolbar gives the keyboard back to the line of text (#4640), so the Tab goes
-// on from it to the next control and the word's heading does not take it back. With nothing focused, the Tab moves nothing and the heading still takes the keyboard,
-// which is never left nowhere.
+// What a quick Tab after Look up does depends on where the focus is (#4663). Got it on the first-use tip (pressed on arrival) leaves the keyboard on the line of text
+// (#4640), and pressing the selection toolbar does not take it, so the Tab goes on from that line and the word's heading does not take it back. With nothing
+// focused, the Tab moves nothing and the heading still takes the keyboard, which is never left nowhere.
 async function lookUp(page: Page): Promise<Locator> {
   await page.goto('/');
   await settlePage(page);
@@ -251,7 +251,10 @@ async function lookUp(page: Page): Promise<Locator> {
 
 test('a quick Tab from the line after Look up goes on from the line and stays there', async ({ page }) => {
   const heading = await lookUp(page);
+  const line = page.locator('[data-para]:focus');
+  await expect(line).toHaveCount(1);
   await page.keyboard.press('Tab');
+  await expect(line).toHaveCount(0);
   const put = await page.evaluateHandle(() => document.activeElement);
   await expect(heading).toBeVisible();
   // Past the panel's wait for the heading (220 ms after it is there), so a heading that was going to take the keyboard has had its turn.
