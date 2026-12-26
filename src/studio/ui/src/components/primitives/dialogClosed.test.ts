@@ -96,6 +96,18 @@ describe('the second click of a double click that closed a dialog', () => {
     }
   });
 
+  it('is stopped when the first click shut the drawer it was on, which is inert while it slides out (#4650)', () => {
+    const drawer = document.createElement('div');
+    const row = document.createElement('button');
+    drawer.append(row);
+    document.body.append(drawer, outside);
+    click(row, 1);
+    expect(click(row, 2)).toBe(false);
+    click(row, 1);
+    drawer.setAttribute('inert', '');
+    expect(click(outside, 2)).toBe(true);
+  });
+
   it('lets a double click through after a press by key closed the dialog', async () => {
     const { viewport, dialog } = open();
     click(dialog, 0);

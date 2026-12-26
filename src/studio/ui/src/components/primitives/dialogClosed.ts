@@ -74,10 +74,10 @@ if (typeof window !== 'undefined') {
   const nameOf = (control: Element) => control.getAttribute('aria-label') ?? control.textContent;
   let begunInDialog = false;
   let begun: { control: Element; name: string | null; dialog: Element | null; at: number } | undefined;
-  // Renamed, or gone from the page (or on its way out: a menu fading), other than from the dialog the second click is still in.
+  // Renamed, or gone from the page (or on its way out: a menu fading; or `inert`: a drawer sliding shut, #4650), other than from the dialog the second click is still in.
   const changed = ({ control, name, dialog }: NonNullable<typeof begun>, target: Element | null) =>
     nameOf(control) !== name ||
-    ((!control.isConnected || control.closest('[data-ending-style]') !== null) && !(dialog && dialog === target?.closest(DIALOG_SELECTOR)));
+    ((!control.isConnected || control.closest('[data-ending-style], [inert]') !== null) && !(dialog && dialog === target?.closest(DIALOG_SELECTOR)));
   // When the press was made, not when a busy page got to it (#3633).
   const madeAt = (event: Event) => Date.now() - Math.max(0, performance.now() - event.timeStamp);
   const swallow = (event: MouseEvent) => {
