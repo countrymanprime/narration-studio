@@ -48,7 +48,9 @@ func main() {
 	})
 	window := app.Window.NewWithOptions(mainWindowOptions(host.startupZoom()))
 	watchFileDrop(window, host.onFilesDropped)
-	host.windowClose = newCloseGate(func() { emitEvent(windowCloseRequestedEvent, map[string]any{}) }, window.Close, closeAskTimeout)
+	host.windowClose = newCloseGate(func(taking bool) {
+		emitEvent(windowCloseRequestedEvent, windowCloseRequest(taking, host.recordStarting()))
+	}, window.Close, closeAskTimeout)
 	host.windowClose.taking = host.takeRunningOrStarting
 	watchWindowClosing(window, host.windowClose.closing)
 	if err := app.Run(); err != nil {

@@ -171,6 +171,7 @@ export function scanSource(file: string, source: string): Found {
 
 /** A name the app itself defines, not a narrator's or an author's: allowed, with why. The key is `<file>: <expression>`; an entry that no toast uses any more fails. */
 const APP_DEFINED: Record<string, string> = {
+  'App.tsx: brand.name': "the product's own name (brand.gen.ts)",
   'components/booth/leave/useBoothLeaveGuard.ts: now.daw.name': 'the name of a DAW product (REAPER, Audacity) or the built-in recorder',
   'components/booth/page/useBoothPage.ts: recorderLabel': 'the name of a DAW product (REAPER, Audacity) or the built-in recorder',
   'components/booth/record/RecordSetup.tsx: Name': 'the name of a DAW product (REAPER, Audacity) or the built-in recorder',

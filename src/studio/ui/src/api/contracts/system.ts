@@ -141,8 +141,8 @@ export interface SystemApi {
   /** The narrator's answer to the close question: true closes the window now (they saved, or chose Discard & continue), false keeps it open. */
   windowCloseAnswer(closeWindow: boolean): Promise<void>;
   /** The `window:close-requested` event: the host cancelled a close of the window because the page holds a draft, and wants the unsaved-changes question put. */
-  subscribeWindowCloseRequested(onRequested: () => void): () => void;
+  subscribeWindowCloseRequested(onRequested: (request?: WindowCloseRequested) => void): () => void;
 }
 
-/** The payload of `window:close-requested`: nothing (the request is the event itself). */
-export type WindowCloseRequested = Record<string, never>;
+/** The payload of `window:close-requested`: whether the host holds a take of this app's, running or starting, and whether it is only starting (#4769). */
+export type WindowCloseRequested = { taking?: boolean; starting?: boolean };

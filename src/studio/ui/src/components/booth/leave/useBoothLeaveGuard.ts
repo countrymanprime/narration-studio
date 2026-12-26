@@ -74,6 +74,25 @@ async function confirmedWithin(check: Promise<boolean> | undefined): Promise<boo
   }
 }
 
+// What says "Stopping the take…" again while a stop is waited for: the message has an X, and a second exit or close must not meet silence (#3349).
+let stillStopping: (() => void) | null = null;
+export const sayStillStopping = (): void => stillStopping?.();
+
+/** Says "Stopping the take…" for a stop that is waited for, and can be said again (`sayStillStopping`) until the returned call takes it away. */
+export function sayStoppingTake(overlay: Pick<OverlayService, 'toast' | 'dismissTopic'>, before?: () => void): () => void {
+  const say = () => {
+    before?.();
+    overlay.dismissTopic(PRESS_NOTE_TOPIC);
+    overlay.toast('Stopping the take…', { topic: STOPPING_TOPIC, durationMs: STOPPING_TOAST_MS });
+  };
+  stillStopping = say;
+  say();
+  return () => {
+    stillStopping = null;
+    overlay.dismissTopic(STOPPING_TOPIC);
+  };
+}
+
 type Deps = {
   guard: Pick<LeaveGuardStore, 'setLeaveGuard'>;
   overlay: Pick<OverlayService, 'confirm' | 'toast' | 'dismissTopic'>;
@@ -110,14 +129,6 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
   const { recording } = session;
   // The take ended in the DAW (REAPER, the pedal, the host's own limit) while this decision waits on its stop: the stop wait is woken at once and leaves
   // with no refusal question, which would be about a take that is already over.
-  // True while "Stopping the take…" is the narrator's only sign that the decision is waiting. A second exit in that time says it again: the message has an X, and a
-  // narrator who closed it and pressed another exit would otherwise be ignored with nothing on screen (#3349).
-  const waiting = useRef(false);
-  const sayStopping = useCallback(() => {
-    sessionRef.current.quiet?.();
-    overlay.dismissTopic(PRESS_NOTE_TOPIC);
-    overlay.toast('Stopping the take…', { topic: STOPPING_TOPIC, durationMs: STOPPING_TOAST_MS });
-  }, [overlay]);
   const wakeOnEnd = useRef<(() => void) | null>(null);
   useEffect(() => {
     const wake = wakeOnEnd.current;
@@ -184,7 +195,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
       };
       const now = sessionRef.current;
       if (asking.current) {
-        if (waiting.current) sayStopping();
+        sayStillStopping();
         return asking.current.then(() => false);
       }
       // The chapter question hands focus back to the picker only when the narrator asked from it: from any other route they never went there (#4339).
@@ -222,8 +233,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
           }
           // What the narrator sees while the DAW answers; each wait below ends within LEAVE_WAIT_MS (the stop's within LEAVE_STOP_WAIT_MS), in the refusal question when it does not.
           // Up for the whole of the waits (three: a Stop still out and the stop at most LEAVE_STOP_WAIT_MS each, the run at most LEAVE_WAIT_MS), so it never expires while a stop is still pending; `dismissTopic` takes it away.
-          waiting.current = true;
-          sayStopping();
+          const said = sayStoppingTake(overlay, () => sessionRef.current.quiet?.());
           let sentence: string;
           try {
             // A start still out when the question was answered lands first; if it did not start a take there is nothing to stop. A stop the page
@@ -292,8 +302,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
             // Whatever this attempt ended in releases what the stop held back (`deferTell`): a move (after the run is written, before `go`), the take the DAW ended while the stop was
             // still out, a refusal or a gone page. Nothing stays held for good: an answer that comes after this is raised at once, where the narrator is.
             sessionRef.current.arrived?.();
-            waiting.current = false;
-            overlay.dismissTopic(STOPPING_TOPIC);
+            said();
           }
           // The stop was refused or never answered: nothing changed that this app knows of, so the take may still run. The question stays, now with a way out.
           refusedOnce = true;
@@ -309,7 +318,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
       asking.current = pending;
       return pending;
     },
-    [overlay, sayStopping],
+    [overlay],
   );
 
   useEffect(() => {
@@ -336,7 +345,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
     async (next: string, go: (next: string) => void): Promise<boolean> => {
       // A move already decided is on its way (the question is open, or the stop and the run are being written): this exit is the same one, and does not go twice.
       if (asking.current) {
-        if (waiting.current) sayStopping();
+        sayStillStopping();
         return await asking.current;
       }
       if (!sessionRef.current.recording && !sessionRef.current.endUnconfirmed?.()) {
@@ -349,7 +358,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
       }
       return false;
     },
-    [decide, sayStopping],
+    [decide],
   );
 
   // Stable: the page's unmount effect depends on them and must not re-run (and stop a take) on every render.

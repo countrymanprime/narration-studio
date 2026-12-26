@@ -799,7 +799,7 @@ func TestContractCreditsChangedIsABooleanForTheLibraryAndTheProjectValues(t *tes
 	contractfile.Check(t, "credits-changed", true)
 }
 
-// The payload of the window:close-requested event (windowclose.go): no fields, the request is the event itself.
+// The payload of the window:close-requested event (windowclose.go): whether a take of this app's runs or is starting.
 func TestContractWindowCloseRequested(t *testing.T) {
-	contractfile.Check(t, "window-close-requested", map[string]any{})
+	contractfile.Check(t, "window-close-requested", windowCloseRequest(true, false))
 }

@@ -83,5 +83,7 @@ export const diagnosticsPreviewSchema = z.object({
 /** WindowZoom's and WindowSetZoom's answer. */
 export const windowZoomSchema = z.object({ level: z.number() }) satisfies z.ZodType<WindowZoom>;
 
-/** The `window:close-requested` event: no fields; a close of the window the host cancelled because a draft is held. */
-export const windowCloseRequestedSchema = z.object({}).strict() satisfies z.ZodType<WindowCloseRequested>;
+/** The `window:close-requested` event: a close of the window the host cancelled because a draft is held or a take of the app's runs or is starting (`taking`). */
+export const windowCloseRequestedSchema = z
+  .object({ taking: z.boolean().optional(), starting: z.boolean().optional() })
+  .strict() satisfies z.ZodType<WindowCloseRequested>;

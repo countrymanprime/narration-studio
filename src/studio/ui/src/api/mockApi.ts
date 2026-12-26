@@ -708,7 +708,8 @@ export function createMockApi(
   let takeChapterId: string | undefined;
   const withTake: NarrationApi = {
     ...withAudacityFacts,
-    bootstrap: async () => ({ ...(await withAudacityFacts.bootstrap()), ...(takeChapterId ? { takeChapterId } : {}) }),
+    // As the host, which lets the chapter go when the take ends in the DAW: only while the DAW's take is still this app's.
+    bootstrap: async () => ({ ...(await withAudacityFacts.bootstrap()), ...(takeChapterId && dawControl.ownTake() ? { takeChapterId } : {}) }),
     readAloudRecordStart: async (chapterId) => {
       const answer = await withAudacityFacts.readAloudRecordStart(chapterId);
       if (answer.outcome === 'started') takeChapterId = chapterId;

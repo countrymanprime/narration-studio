@@ -401,12 +401,18 @@ func (h *Host) recordStarting() bool {
 }
 
 // takeRunningOrStarting is whether closing the window would end a take of this app's: one in the DAW it started or is starting, or one of
-// the built-in recorder. A take started in the DAW itself is not one: closing does not touch it.
+// the built-in recorder. A take started in the DAW itself is not one: closing does not touch it. A DAW take whose end never reached the host (the
+// DAW crashed) is not one either, once a fresh heartbeat says the DAW does not record.
 func (h *Host) takeRunningOrStarting() bool {
-	if h.recordStarting() || h.readAloudRecordingActive() {
+	if h.recordStarting() {
 		return true
 	}
 	svc := h.services()
+	if h.readAloudRecordingActive() {
+		if _, recording, known := heartbeatTransport(svc); !known || recording {
+			return true
+		}
+	}
 	return svc.recorder != nil && svc.recorder.Recording()
 }
 

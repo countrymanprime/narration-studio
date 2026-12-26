@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { brand } from '../../../brand.gen';
 import { renderHook, act, render, screen, waitFor } from '@testing-library/react';
 import { OverlayHost } from '../../../overlay/OverlayHost';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -1194,12 +1195,12 @@ describe('a take the DAW started (#3666)', () => {
 // #4769: closing the window is the leave question with "close" as one more destination.
 describe('closing the window from the Booth', () => {
   it.each([
-    [{}, 'Stop recording?', 'REAPER is recording. Closing Narration Studio stops it and saves the take.', 'Keep recording'],
-    [{ startPending: true }, 'Close while a take is starting?', 'REAPER is starting a take. Closing Narration Studio stops it once it has started.', 'Stay'],
+    [{}, 'Stop recording?', `REAPER is recording. Closing ${brand.name} stops it and saves the take.`, 'Keep recording'],
+    [{ startPending: true }, 'Close while a take is starting?', `REAPER is starting a take. Closing ${brand.name} stops it once it has started.`, 'Stay'],
     [
       { recording: false, endUnconfirmed: () => true },
-      'Close Narration Studio?',
-      'REAPER may still be recording. Closing Narration Studio tries to stop the take.',
+      `Close ${brand.name}?`,
+      `REAPER may still be recording. Closing ${brand.name} tries to stop the take.`,
       'Stay',
     ],
   ] as const)('asks in the words of the state %#', (over, title, body, cancelLabel) => {

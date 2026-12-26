@@ -4,7 +4,17 @@ import { pressAgeMs } from '../components/primitives/echoGuard';
 import type { ClaimEvent, CommandClaim, CommandClaims } from './router';
 import { holdAgain, notePick, pickHeld, resetPickHold } from './pickHold';
 import { STOP_GUARD_MS } from './stopGuard';
-import { closableLayerOpen, insidePicker, insideQuestionLayer, OWNS_KEYS, pickerOpen, questionLayerOpen, takesTypedText } from './targets';
+import {
+  closableLayerOpen,
+  insidePicker,
+  insideQuestionLayer,
+  OWNS_KEYS,
+  pickerOpen,
+  questionLayerOpen,
+  softLayerOpen,
+  softLayerShown,
+  takesTypedText,
+} from './targets';
 
 /**
  * The Booth's take keys (`reading.toggle`: Space, Enter, the numpad's Enter, and a pedal's Space; `booth.mode.switch`: Ctrl+Alt+Space) start or stop a take, whatever has focus or is open
@@ -102,17 +112,17 @@ const sendEscape = (): void => {
  * Closes the popup the take key found open (a menu, a popover, the engine panel) the way Escape does. The take acts at once; the popup is going. An Escape closes one layer: a note that a
  * focused icon opened (a tooltip is a popover too) or a menu opened from a row of the engine panel takes the first one, so a layer that is still open a frame later gets another, a few times at most.
  */
-function closeTopLayer(closing: () => void | (() => void)): () => void {
-  if (!closableLayerOpen()) return () => {};
+function closeTopLayer(closing: () => void | (() => void), layerOpen: () => boolean = closableLayerOpen): () => void {
+  if (!layerOpen()) return () => {};
   const undo = closing();
   sendEscape();
   let rounds = 3;
   let frame = 0;
   const again = (): void => {
     frame = 0;
-    if (--rounds < 0 || questionLayerOpen() || !closableLayerOpen()) {
+    if (--rounds < 0 || questionLayerOpen() || !layerOpen()) {
       // A layer that is still open when the retries end, or a question that opened meanwhile, did not close: it keeps its own hand-back.
-      if (typeof undo === 'function' && closableLayerOpen()) undo();
+      if (typeof undo === 'function' && layerOpen()) undo();
       return;
     }
     sendEscape();
@@ -123,6 +133,22 @@ function closeTopLayer(closing: () => void | (() => void)): () => void {
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
   };
+}
+
+/** How long `closeSoftLayers` waits for a closed popup to leave the page, and then for it to hand the focus back. */
+const LAYERS_GONE_MS = 1000;
+const HAND_BACK_MS = 50;
+
+/**
+ * Closes every open menu, popover and list as its own Escape would (a bookmark's editor saves), for a question nobody on the page asked for: the window's
+ * close (#4769). Resolves once they are off the page and the focus is back where they were opened from, so the question opens with nothing over it.
+ */
+export async function closeSoftLayers(): Promise<void> {
+  if (!softLayerShown()) return;
+  closeTopLayer(() => {}, softLayerOpen);
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  for (let waited = 0; softLayerShown() && waited < LAYERS_GONE_MS; waited += HAND_BACK_MS) await pause(HAND_BACK_MS);
+  await pause(HAND_BACK_MS);
 }
 
 /** What a take key runs, and what the router asks before it (`useCommand(id, run, true, claims)`): `act` starts or stops the take, after the open popup has closed; `closing` runs first when one is open (the Booth hands the page its focus: `claimFocusForPage(true)`). */
