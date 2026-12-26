@@ -5,7 +5,7 @@ import { BookmarkEditor } from '../../script/bookmarks/ui/BookmarkEditor';
 import { BookmarkRibbon } from '../../script/bookmarks/ui/BookmarkRibbon';
 import { RIBBON_HEIGHT } from '../../script/bookmarks/ui/ribbonTops';
 import { TooltipTarget } from '../../primitives/Tooltip';
-import { PressKeyContext, withPressKey } from '../reading/pressKey';
+import { PressKeyContext, withPressKey } from '../../../input/pressKey';
 import type { BoothUnit, ReadingParagraph } from '../reading/boothUnits';
 import { unitAtPosition } from '../reading/readingPosition';
 import { wordElements } from '../reading/wordElements';
@@ -52,7 +52,7 @@ function StaleMark({
 }) {
   const pressKey = useContext(PressKeyContext);
   return (
-    <TooltipTarget text={withPressKey(tip, pressKey) || tip} className="absolute left-0" style={{ top }}>
+    <TooltipTarget text={tip} keyboardText={withPressKey(tip, pressKey)} className="absolute left-0" style={{ top }}>
       <BookmarkEditor
         bookmark={bookmark}
         snippet=""

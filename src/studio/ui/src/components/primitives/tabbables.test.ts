@@ -43,3 +43,20 @@ describe('tabStopPast', () => {
     expect(tabStopPast(buttons[0], true)).toBe(after);
   });
 });
+
+describe('a drawer over the text', () => {
+  it('counts a control behind it as out of sight, and not one beside it or behind a hidden one', () => {
+    const { buttons } = area('90', [100]);
+    const cover = document.body.appendChild(document.createElement('aside'));
+    cover.setAttribute('data-tab-cover', '');
+    cover.getBoundingClientRect = () => ({ left: 100, right: 400, top: 0, bottom: 400 }) as DOMRect;
+    const at = (left: number) => (buttons[0].getBoundingClientRect = () => ({ left, width: 20, top: 100, bottom: 120, height: 20 }) as DOMRect);
+    at(200);
+    expect(outOfTabSight(buttons[0])).toBe(true);
+    at(10);
+    expect(outOfTabSight(buttons[0])).toBe(false);
+    at(200);
+    cover.hidden = true;
+    expect(outOfTabSight(buttons[0])).toBe(false);
+  });
+});

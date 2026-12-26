@@ -1,6 +1,7 @@
 // Speaker labels by keyboard. Tab visits only what can be read where the text stands and never moves it (#4665), and a focused label names the key that
 // presses it (#4666). A label the reading has since left is shown before its list opens (#3970).
 import { expect, test, type Page } from '@playwright/test';
+import { boothDrivers } from './drivers/booth';
 import { goToPage } from './drivers/shared';
 import { settlePage } from './helpers/settle';
 import { boothChapterReady } from './helpers/viewTop';
@@ -198,4 +199,35 @@ test('a bookmark flag reached by Tab names the key that opens it', async ({ page
   await expect(page.getByRole('tooltip', { name: /\(Shift\+Enter\)$/ })).toBeVisible();
   await page.keyboard.press('Shift+Enter');
   await expect(page.getByRole('dialog', { name: /bookmark/i })).toBeVisible();
+});
+
+test('the flag hint names the key for the keyboard only', async ({ page }) => {
+  await openBooth(page);
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Bookmark here' }).click();
+  await page.locator('[data-booth-text] [data-bm]').first().hover();
+  await expect(page.getByRole('tooltip')).toBeVisible();
+  await expect(page.getByRole('tooltip')).not.toContainText('Shift+Enter');
+});
+
+test('Tab passes by a flag behind the side panel', async ({ page }) => {
+  await openBooth(page);
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Bookmark here' }).click();
+  await page.getByRole('button', { name: 'Side panel' }).click();
+  await expect(page.locator('#booth-side')).toBeVisible();
+  for (let presses = 0; presses < 40; presses += 1) {
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => document.activeElement?.hasAttribute('data-bm'))).toBe(false);
+  }
+});
+
+test('a note under a paragraph starts its own line at a narrow width', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await boothDrivers['marked-note'](page);
+  const lefts = await page.evaluate(() => {
+    const note = document.querySelector('[data-booth-text] [data-note]')!;
+    return [note.getBoundingClientRect().left, note.closest('[data-paragraph]')!.getBoundingClientRect().left];
+  });
+  expect(Math.abs(lefts[0] - lefts[1])).toBeLessThan(2);
 });

@@ -20,7 +20,7 @@ import { useBrowseView, type BrowseView } from './useBrowseView';
 import { TooltipTarget } from '../../primitives/Tooltip';
 import { tabGoesBack, tabIsMovingFocus } from '../../primitives/echoGuard';
 import { outOfTabSight, tabStopPast } from '../../primitives/tabbables';
-import { PressKeyContext, withPressKey, type PressKey } from './pressKey';
+import { PressKeyContext, withPressKey, type PressKey } from '../../../input/pressKey';
 import { clamp } from '../../../clamp';
 
 /** The Booth text sizes: 24 to 72 px in steps of 4. */
@@ -377,20 +377,23 @@ export function BoothText({
                 {notes
                   .filter((note) => note.paragraphId === paragraph.id)
                   .map((note) => (
-                    <TooltipTarget key={note.id} text={withPressKey('Open note', pressKey)} keyboardOnly className="block w-fit">
-                      {/* native-control-ok: a note set in the running text at its size, which Button's padded chrome would break */}
-                      <button
-                        type="button"
-                        aria-keyshortcuts={pressKey?.aria}
-                        data-note={note.id}
-                        onClick={() => onNote?.(note.id)}
-                        // The end marker follows the mark's colour (D8).
-                        style={note.colour ? { boxShadow: `inset 0.25em 0 0 var(${markToken(note.colour)})`, paddingLeft: '1.1em' } : undefined}
-                        className="mt-2 block w-fit cursor-pointer rounded-md bg-[var(--accent-soft)] px-[0.8em] py-[0.4em] text-left text-[0.42em] font-medium text-[var(--accent-strong)]"
-                      >
-                        {note.name}: {note.text}
-                      </button>
-                    </TooltipTarget>
+                    // The note starts its own line under the paragraph; the hint's wrapper is an inline box, so a block holds it.
+                    <span key={note.id} className="block w-fit">
+                      <TooltipTarget text={withPressKey('Open note', pressKey)} keyboardOnly>
+                        {/* native-control-ok: a note set in the running text at its size, which Button's padded chrome would break */}
+                        <button
+                          type="button"
+                          aria-keyshortcuts={pressKey?.aria}
+                          data-note={note.id}
+                          onClick={() => onNote?.(note.id)}
+                          // The end marker follows the mark's colour (D8).
+                          style={note.colour ? { boxShadow: `inset 0.25em 0 0 var(${markToken(note.colour)})`, paddingLeft: '1.1em' } : undefined}
+                          className="mt-2 block w-fit cursor-pointer rounded-md bg-[var(--accent-soft)] px-[0.8em] py-[0.4em] text-left text-[0.42em] font-medium text-[var(--accent-strong)]"
+                        >
+                          {note.name}: {note.text}
+                        </button>
+                      </TooltipTarget>
+                    </span>
                   ))}
               </p>
             );

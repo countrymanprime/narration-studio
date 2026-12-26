@@ -5,7 +5,7 @@ import { bookmarkSnippet, bookmarkTip, type LineText } from '../model/selectors'
 import { BookmarkEditor } from './BookmarkEditor';
 import { CHANGE_HIGHLIGHT_CLASSES } from '../../../primitives/changeHighlight';
 import { useContext } from 'react';
-import { PressKeyContext, withPressKey } from '../../../booth/reading/pressKey';
+import { PressKeyContext, withPressKey } from '../../../../input/pressKey';
 
 export type BookmarkRibbonProps = {
   bookmark: Bookmark;
@@ -28,7 +28,7 @@ export function BookmarkRibbon({ bookmark, lineText, top, flash = false, onUpdat
   const tip = bookmarkTip(bookmark, lineText);
   const hasNote = bookmark.note.trim() !== '';
   return (
-    <TooltipTarget text={withPressKey(tip, pressKey) || tip} className="absolute left-0" style={{ top }}>
+    <TooltipTarget text={tip} keyboardText={withPressKey(tip, pressKey)} className="absolute left-0" style={{ top }}>
       <BookmarkEditor
         bookmark={bookmark}
         snippet={bookmarkSnippet(bookmark, lineText, 48)}

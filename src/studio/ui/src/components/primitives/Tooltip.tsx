@@ -121,6 +121,7 @@ export function TooltipTarget({
   hoverDelayMs = HOVER_DELAY_MS,
   showOnArrival = false,
   keyboardOnly = false,
+  keyboardText,
 }: {
   text: string;
   children: ReactNode;
@@ -136,6 +137,8 @@ export function TooltipTarget({
   showOnArrival?: boolean;
   /** Opens on keyboard focus only, never under the pointer: for a hint that names a key, on a control set in text being read. */
   keyboardOnly?: boolean;
+  /** Shown in place of `text` when keyboard focus opened the hint: the same words with the key, which means nothing under the pointer. */
+  keyboardText?: string;
 }) {
   const disabledChild = isValidElement(children) && Boolean((children.props as { disabled?: boolean }).disabled);
   const host = useRef<HTMLSpanElement>(null);
@@ -146,6 +149,7 @@ export function TooltipTarget({
   const touched = useRef(false);
   const pendingFocus = useRef<ReactFocusEvent<HTMLElement> | null>(null);
   const [open, setOpen] = useState(false);
+  const [byFocus, setByFocus] = useState(false);
 
   // `showOnArrival`: no focus event follows a refusal to open the hint, and a narrator at the keyboard has no pointer to rest on the box.
   const hadText = useRef(text !== '');
@@ -246,6 +250,7 @@ export function TooltipTarget({
           disabled={text === ''}
           open={open}
           onOpenChange={(next, details) => {
+            if (next) setByFocus(details.reason === 'trigger-focus');
             if (!keyboardOnly || !next || details.reason === 'trigger-focus') setOpen(next);
           }}
         >
@@ -261,7 +266,7 @@ export function TooltipTarget({
                 {...{ [HINT_POPUP_ATTRIBUTE]: '' }}
                 className={HINT_POPUP_CLASSES}
               >
-                {text}
+                {(byFocus && keyboardText) || text}
               </BaseTooltip.Popup>
             </BaseTooltip.Positioner>
           </BaseTooltip.Portal>

@@ -3,7 +3,7 @@ import type { EntityColour } from '../../../kinds/entityColour';
 import { kindChipColors, kindDef, type KindId } from '../../../kinds/kindMap';
 import { Popover } from '../../primitives/Popover';
 import { TooltipTarget } from '../../primitives/Tooltip';
-import { PressKeyContext, withPressKey } from './pressKey';
+import { PressKeyContext, withPressKey } from '../../../input/pressKey';
 import { badgeStyle } from '../../primitives/StatusBadge';
 import { useBoothSamplesContext } from '../samples/BoothSamplesContext';
 import { UNKNOWN_SPEAKER } from './boothUnits';
@@ -46,7 +46,7 @@ export function SpeakerChip({ phraseKey, speaker, confirmed, colour, speakers, o
       aria-keyshortcuts={pressKey?.aria}
       style={style}
       onClick={(event) => event.stopPropagation()}
-      className="mr-[0.7em] inline cursor-pointer rounded-[5px] border border-solid px-[0.6em] py-[0.2em] align-[0.55em] font-['Barlow_Condensed',sans-serif] text-[0.34em] leading-normal font-bold tracking-[0.12em] whitespace-nowrap uppercase"
+      className="mr-[0.7em] inline cursor-pointer rounded-[5px] border border-solid px-[0.6em] py-[0.2em] align-[0.55em] font-['Barlow_Condensed',sans-serif] text-[0.34em] leading-normal font-bold tracking-[0.12em] whitespace-nowrap uppercase focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)]"
     >
       {speaker}
     </button>
