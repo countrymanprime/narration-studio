@@ -1,4 +1,4 @@
-import { useContext, useId, useRef, useState, type ReactElement } from 'react';
+import { useContext, useEffect, useId, useRef, useState, type ReactElement } from 'react';
 import { askFocus, type AskedFocus } from '../../../../hooks/focusIsLost';
 import { BOOKMARK_LABEL_MAX, BOOKMARK_NOTE_MAX, type Bookmark } from '../../../../api/contracts/bookmarks';
 import { IconButton } from '../../../primitives/IconButton';
@@ -48,6 +48,15 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
   const deleting = useRef(false);
   // Whether a key has gone down in the editor since it opened: before that, a repeat is of the key that opened it (a held B).
   const pressed = useRef(false);
+
+  // The bookmark changed under the open editor (an undo by key, #4694): a box still holding what was saved takes the new text, and only what the
+  // narrator typed since is theirs to save, so closing never writes the undone text back.
+  useEffect(() => {
+    const was = saved.current;
+    if (draft.current.label === was.label) setLabel(bookmark.label);
+    if (draft.current.note === was.note) setNote(bookmark.note);
+    saved.current = { label: bookmark.label, note: bookmark.note };
+  }, [bookmark.label, bookmark.note]);
 
   const save = (): unknown => {
     const next = draft.current;

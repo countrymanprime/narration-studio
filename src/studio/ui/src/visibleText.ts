@@ -164,3 +164,15 @@ export const withBalancedIsolates = (text: string): string => {
   for (const entry of open) if (entry.kept) out[entry.at] = '';
   return out.join('');
 };
+
+/** At most `max` characters of a name from a file, the last an ellipsis when something was left out. An isolate the cut left open is closed, so a right-to-left name in it stays held apart. */
+export const shortened = (text: string, max: number): string => {
+  const all = Array.from(text);
+  if (all.length <= max) return text;
+  const kept = all
+    .slice(0, max - 1)
+    .join('')
+    .trimEnd();
+  const open = (kept.match(/[\u2066-\u2068]/g)?.length ?? 0) - (kept.match(/\u2069/g)?.length ?? 0);
+  return `${kept}…${'\u2069'.repeat(Math.max(0, open))}`;
+};

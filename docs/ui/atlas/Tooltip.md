@@ -72,7 +72,6 @@ Storybook title: `Primitives/Tooltip`. Source: `src/components/primitives/Toolti
 - `src/components/primitives/TreeSelect.tsx`
 - `src/components/production/ImportReview.tsx`
 - `src/components/production/ManuscriptImport.tsx`
-- `src/components/production/overview/CheckCountsCard.tsx`
 - `src/components/production/overview/KpiRow.tsx`
 - `src/components/production/pipeline/PageHeader.tsx`
 - `src/components/production/pipeline/PipelineTable.tsx`

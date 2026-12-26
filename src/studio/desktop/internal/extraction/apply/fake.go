@@ -147,6 +147,7 @@ func (f *FakeBible) CorrectCue(cueID, speakerID string) error {
 	if i < 0 {
 		return fmt.Errorf("no cue %q", cueID)
 	}
-	f.CueList[i].SpeakerID, f.CueList[i].Corrected = speakerID, speakerID != ""
+	// As the real Story Bible: a correction stays a correction, the clearing of one included.
+	f.CueList[i].SpeakerID, f.CueList[i].Corrected = speakerID, true
 	return nil
 }

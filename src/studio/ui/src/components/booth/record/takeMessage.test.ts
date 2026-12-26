@@ -52,6 +52,13 @@ describe('sayTakeMessage (#4455)', () => {
     expect(shown()).toEqual([['Removed the take.', undefined]]);
   });
 
+  it('its answers take the one place every undo answers in (#4694)', async () => {
+    const { overlay, ctrlZ, shown } = await stopped();
+    await ctrlZ();
+    overlay.sayUndone('Added a bookmark');
+    expect(shown()).toEqual([['Undone: Added a bookmark', undefined]]);
+  });
+
   it('Remove the take removes it and says so', async () => {
     const { overlay, journal, ctrlZ, shown } = await stopped();
     await ctrlZ();

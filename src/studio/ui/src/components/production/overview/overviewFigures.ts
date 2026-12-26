@@ -67,7 +67,8 @@ export type KpiInputs = {
   due: Date | null;
   /** The day the page reads from, which decides whether a date prints its year. */
   today: Date;
-  openPickups: number;
+  /** Open pickup lines, or why they are not counted: the list is still being read, or cannot be. */
+  openPickups: number | 'reading' | 'unread';
   /** Minutes in the booth to redo the pickups. */
   pickupMinutes: Measured<number>;
   delivery: Measured<DeliveryCounts>;
@@ -138,10 +139,17 @@ export function kpiTiles({ k, book, due, today, openPickups, pickupMinutes, deli
       key: 'pickups',
       target: 'pickups',
       label: 'Open pickups',
-      value: String(openPickups),
+      // Zero says there is nothing to do, so a list that is not read is not counted.
+      value: typeof openPickups === 'number' ? String(openPickups) : '—',
       // Booth time once a pickup session has been timed; a measured count has no "not measured yet" under it.
-      ...(pickupMinutes.ok ? { hint: `about ${pickupMinutes.value} min` } : {}),
-      tip: 'Time in the booth',
+      ...(openPickups === 'reading'
+        ? { hint: 'Reading…' }
+        : openPickups === 'unread'
+          ? { hint: 'Not read' }
+          : pickupMinutes.ok
+            ? { hint: `about ${pickupMinutes.value} min` }
+            : {}),
+      tip: openPickups === 'unread' ? 'The pickup list could not be read' : 'Time in the booth',
       tone: 'neutral',
     },
     delivery.ok

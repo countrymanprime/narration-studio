@@ -1604,7 +1604,7 @@ export function ExtractionReject(id: string): $CancellablePromise<string> {
 /**
  * ExtractionReopen is the undo of accept, reject and review: the suggestion goes back to the status the 75% rule gives
  * it now. An automatic acceptance stays applied and is flagged Review again; one that needs verification has what the
- * decision applied taken back. An edited text stays as edited.
+ * decision applied taken back. An accepted text the narrator had edited goes back to the suggested one.
  */
 export function ExtractionReopen(id: string): $CancellablePromise<string> {
     return $Call.ByID(1021499254, id);
@@ -2053,6 +2053,13 @@ export function MarksAdd(chapterID: string, paragraphID: string, start: number, 
 }
 
 /**
+ * MarksChange gives a mark another type or other opening text in place and returns the mark: its id, replies and times are kept.
+ */
+export function MarksChange(id: string, typeKey: string, text: string): $CancellablePromise<string> {
+    return $Call.ByID(4212812524, id, typeKey, text);
+}
+
+/**
  * MarksDeleteMessage removes the thread's message at index and returns {mark, message}: the mark as it now is and the
  * message removed, for MarksRestoreMessage to put back.
  */
@@ -2088,6 +2095,13 @@ export function MarksRemove(id: string): $CancellablePromise<string> {
  */
 export function MarksReply(id: string, who: string, text: string): $CancellablePromise<string> {
     return $Call.ByID(2924112552, id, who, text);
+}
+
+/**
+ * MarksRestore puts a deleted mark back as it was, id, replies and times included, and returns it.
+ */
+export function MarksRestore(mark: marks$0.Mark): $CancellablePromise<string> {
+    return $Call.ByID(4170493094, mark);
 }
 
 /**

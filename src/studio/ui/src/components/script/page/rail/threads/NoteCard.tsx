@@ -71,16 +71,19 @@ export function NoteCard({
   remove: ReturnType<typeof useRowRemoval>['remove'];
 }) {
   const [reply, setReply] = useState('');
-  const [who, setWho] = useState<MarkThreadAuthor>(asks ? 'author' : 'you');
+  // Only a question has an author to answer it: any other note is the narrator's own, whatever was chosen while the mark asked (#4696). The
+  // card is kept through a change of type, so the choice is read with the type, and a new question starts on the author.
+  const [chosen, setWho] = useState<MarkThreadAuthor | null>(null);
+  const who: MarkThreadAuthor = asks ? (chosen ?? 'author') : 'you';
   const ref = useRef<HTMLElement>(null);
   // The messages are a list of their own inside the card: after the last one, focus stays here, on the reply box (#4466).
   const { remove: removeMessage } = useRowRemoval(ref, 'message');
   const type = types.find((row) => row.key === mark.type);
   const resolved = mark.status === 'resolved';
   const messages = markMessages(mark);
-  // A message keeps its list item, and an editor open on it keeps the text typed in it, when one above it is deleted and its index moves up, or when the host rebuilds the
-  // thread (a Type change gives the note a new id and every reply a new time): it is told apart by who wrote it and what it says, and the order among those that say the same,
-  // never by where it stands or by a time the host writes again (#3400, qa-breaker on #3458, rounds 2 and 4).
+  // A message keeps its list item, and an editor open on it keeps the text typed in it, when one above it is deleted and its index moves up: it is
+  // told apart by who wrote it and what it says, and the order among those that say the same, never by where it stands (#3400, qa-breaker on
+  // #3458, rounds 2 and 4).
   const sameMessage = new Map<string, number>();
   const messageKey = new Map<number, string>();
   for (const message of messages) {
@@ -129,17 +132,9 @@ export function NoteCard({
     if (active) ref.current?.scrollIntoView?.({ block: 'nearest' });
   }, [active]);
 
-  // A reply goes to the note's id, and changing the Type gives the note a new one: while a reply is on its way the Type stays (#3458, round 3).
-  const sending = useRef(false);
   const send = async (act: NoteActions['onReply']) => {
     const text = reply;
-    sending.current = true;
-    let sent: boolean;
-    try {
-      sent = await act(mark.id, who, text.trim());
-    } finally {
-      sending.current = false;
-    }
+    const sent = await act(mark.id, who, text.trim());
     // Only what was sent is cleared: text typed while the save was in flight stays in the box (#3400).
     // Only what was sent goes: text typed while the save was in flight stays, without the part already sent (a reply is not sent twice) (#3400).
     if (sent) setReply((now) => withoutSent(now, text));
@@ -210,10 +205,6 @@ export function NoteCard({
           className="min-w-0 flex-1"
           value={mark.type}
           onChange={(value) => {
-            if (sending.current) {
-              overlay.toast('Wait until your reply is added to change the type.');
-              return;
-            }
             void actions.onType(mark.id, value);
           }}
           options={types.map((row) => ({ value: row.key, label: row.name }))}

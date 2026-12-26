@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import { JOURNAL_LIMIT, type Journal } from '../../studio/journal/createJournal';
 import { useOverlay } from '../../overlay/OverlayProvider';
-import { UNDO_REFUSED_TOPIC, type OverlayService } from '../../overlay/overlayService';
+import { UNDO_ANSWER_TOPIC, type OverlayService } from '../../overlay/overlayService';
 import { Button } from '../primitives/Button';
 import { IconButton } from '../primitives/IconButton';
 import { ECHO_WINDOW_MS, pressAgeMs } from '../primitives/echoGuard';
@@ -72,7 +72,7 @@ function HistoryPanel({ journal, dawName, pressFocused }: { journal: HistoryJour
     removedAt.current = rows?.findIndex((r) => r.id === row.id) ?? null;
     journal.forget(row.id);
     // Its "did not confirm" message is about a row that is gone.
-    overlay.dismissTopic(UNDO_REFUSED_TOPIC);
+    overlay.dismissTopic(UNDO_ANSWER_TOPIC);
     overlay.toast(`Removed from the history. Nothing changed in ${dawName}.`);
   };
 
@@ -89,7 +89,7 @@ function HistoryPanel({ journal, dawName, pressFocused }: { journal: HistoryJour
             return (
               <li key={row.id}>
                 {/* The label has the panel's width, and the Undo sits on its own line, so its busy state moves nothing. */}
-                <p>{row.label}</p>
+                <p className="break-words">{row.detail ?? row.label}</p>
                 <div className="mt-1 flex items-center gap-2">
                   <time dateTime={new Date(row.at).toISOString()} className="text-[length:var(--font-size-sm)] text-[var(--text-muted)]">
                     {new Date(row.at).toLocaleTimeString()}

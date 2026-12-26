@@ -102,6 +102,7 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
           await Promise.all(chapters.map(async (chapter) => [chapter.id, await coverage.coverageResult(chapter.id)] as const)),
         );
         if (!active) return;
+        store.learn(Object.fromEntries(allChapters.map((chapter) => [chapter.id, headingName(chapter)])));
         setLoaded({ chapters, results, engines });
         setChoices(startChoices(engines));
         // Opened with no chapter in mind (Proof's all chapters): the chapters whose check is not up to date, the rule every page's own list uses.
@@ -117,7 +118,7 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
     return () => {
       active = false;
     };
-  }, [readChapters, coverage, preselected]);
+  }, [readChapters, coverage, preselected, store]);
 
   // A finished or stopped run reports from the stored results, not from the run. It closes unless a chapter was refused: the host's words stay in its row.
   useEffect(() => {
@@ -135,7 +136,7 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
       }
       if (run.step === 'stopped') overlay.toast(stoppedToast(finished.length, run.interrupted));
       // A run whose every chapter was refused checked nothing: the rows say why, so no "Checked 0 chapters" says it again.
-      else if (finished.length > 0 || Object.keys(run.messages).length === 0) overlay.toast(finishedToast(runTotals(finished)));
+      else if (finished.length > 0 || Object.keys(run.messages).length === 0) overlay.toast(finishedToast(runTotals(finished), store.namesOf(run.finished)));
       if (run.step === 'stopped' || Object.keys(run.messages).length === 0) close();
       else setLoaded(merged);
     })();

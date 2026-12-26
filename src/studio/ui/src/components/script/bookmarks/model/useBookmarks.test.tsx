@@ -162,7 +162,7 @@ describe('add-without-undo-when-an-editor-follows', () => {
     const { result } = setup();
     await waitFor(() => expect(result.current.model.bookmarks).toEqual([]));
     await act(async () => void (await result.current.model.add(spot(0, 4), { undo: false })));
-    expect(toast).toHaveBeenCalledWith('Bookmark added.', { topic: 'bookmark' });
+    expect(toast).toHaveBeenCalledWith('Bookmark added.', { topic: 'bookmark', entry: expect.any(Number) });
     expect(toastUndo).not.toHaveBeenCalled();
     expect(await result.current.journal.entries()).toHaveLength(1);
   });

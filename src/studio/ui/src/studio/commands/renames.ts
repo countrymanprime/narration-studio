@@ -1,5 +1,5 @@
-// Some changes make a thing again under a new id: a delete's Undo, and a mark's change of type or opening words. The steps journalled before
-// name the old one, so their inverses ask here what it is called now, and their `touches` what it was called first (#4684).
+// Undoing a bookmark's delete makes it again under a new id. The steps journalled before name the old one, so their inverses ask here what it is
+// called now, and their `touches` what it was called first (#4684).
 
 import { GONE_FOR_GOOD, type Result } from '../journal/createJournal';
 
