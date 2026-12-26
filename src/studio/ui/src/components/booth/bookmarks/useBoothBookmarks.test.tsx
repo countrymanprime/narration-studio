@@ -119,7 +119,7 @@ describe('b-bookmarks-the-reading-position-and-says-so-with-an-undo', () => {
     press('KeyB');
     await waitFor(() => expect(result.current.bookmarks).toHaveLength(1));
     expect(result.current.bookmarks![0]).toMatchObject({ chapterId: chapters[0].id, paragraphId: paragraphs[0].id, offset: wordStart(paragraphs[0].text, 2) });
-    expect(toastUndo).toHaveBeenCalledWith('Bookmark added.', expect.any(Function), { entry: expect.any(Number) });
+    expect(toastUndo).toHaveBeenCalledWith('Bookmark added.', expect.any(Function), { entry: expect.any(Number), topic: 'bookmark' });
     await act(async () => void (await toastUndo.mock.calls[0][1]()));
     await waitFor(() => expect(result.current.bookmarks).toEqual([]));
   });
@@ -229,7 +229,7 @@ describe('read-to-here-marks-one-stopping-place-per-chapter', () => {
     expect(toastUndo).toHaveBeenLastCalledWith('Stopping place moved.', expect.any(Function), expect.anything());
   });
 
-  it("a stopping place's ribbon offers Edit and Remove stopping place", async () => {
+  it("a stopping place's ribbon offers Edit and Clear stopping place", async () => {
     const { result } = await setup();
     await act(async () => result.current.menuItems(pageLabel(paragraphs[0].id, 0))[0].onSelect());
     await waitFor(() => expect(stops(result.current.bookmarks)).toHaveLength(1));
@@ -237,7 +237,7 @@ describe('read-to-here-marks-one-stopping-place-per-chapter', () => {
     ribbon.dataset.bm = stops(result.current.bookmarks)[0].id;
     ribbon.dataset.bmKind = 'stop';
     const items = result.current.menuItems(ribbon);
-    expect(items.map((item) => item.label)).toEqual(['Edit stopping place', 'Remove stopping place']);
+    expect(items.map((item) => item.label)).toEqual(['Edit stopping place', 'Clear stopping place']);
     await act(async () => items[1].onSelect());
     await waitFor(() => expect(result.current.bookmarks).toEqual([]));
   });
