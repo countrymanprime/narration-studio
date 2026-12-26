@@ -7,7 +7,7 @@ import type { DawCapabilities } from '../../../api/contracts/daw';
 import { overlay } from '../../../overlay/overlayService';
 import { useNewestPlay } from '../../../playback/useNewestPlay';
 import { registerAppAudio } from '../../../playback/appAudio';
-import { onSampleStart } from '../../voicesamples/samplePlayerStore';
+import { onPlayStart, startingPlay } from '../../../playback/onePlay';
 import { retryAction } from '../../primitives/Toast';
 import { usePort } from '../../../ports/usePort';
 import type { OutputPrefs } from '../../engine/outputPrefs';
@@ -21,8 +21,8 @@ const TAKE_TOPIC = 'editing-take-retry';
 /** Said when a take is no longer under its line: at once for its play, and for a Retry pressed after it left. */
 const TAKE_GONE = "This take's line is not on the page any more.";
 
-/** Said when the app's own player cannot play the take's file (#4079): a press is never silent. */
-export const TAKE_UNPLAYABLE = "This take couldn't be played. Check that its source file is still where the project expects it.";
+/** Said when the app's own player cannot play the take's file (#4079): a press is never silent. It names the take a comparison waits on. */
+export const takeUnplayable = (label: string): string => `${label} couldn't be played. Check that its source file is still where the project expects it.`;
 
 /** The longest stretch the DAW's preview plays (bridge.MaxPreviewSeconds); a longer take plays its first minute. */
 const MAX_PREVIEW_SECONDS = 60;
@@ -112,6 +112,8 @@ export function useTakeAudition({
     player.stop();
     // A failed stop leaves at most the rest of one preview playing in the DAW, which ends on its own.
     if (shown.current.playing !== null && shown.current.inDaw) stopPreview(dawNameOf(live.current.caps));
+    // Asked twice before the page renders (the script's Play and `startingPlay`), the DAW is told once.
+    shown.current = { ...shown.current, playing: null };
     setPlaying(null);
     setInDaw(false);
     setFailedId(null);
@@ -124,8 +126,9 @@ export function useTakeAudition({
     setStops((n) => n + 1);
   }, [stop]);
 
-  // A voice sample takes the audio: the take stops, in the app or the DAW, and a comparison run ends with it instead of playing over the sample.
-  useEffect(() => onSampleStart(stopFromOutside), [stopFromOutside]);
+  // Something else starting to play (a voice sample, the script, a Compare) takes the audio: the take stops, in the app or the DAW, and a
+  // comparison run ends with it instead of playing over what started (playback/onePlay.ts).
+  useEffect(() => onPlayStart(stopFromOutside), [stopFromOutside]);
 
   // The recording stops the take (the range player), and ends a comparison run with it.
   useEffect(
@@ -231,6 +234,8 @@ export function useTakeAudition({
       };
       quiet();
       stop();
+      // The preview and the app's player are not the DAW's transport, so nothing here waits for a stop to land.
+      void startingPlay(stopFromOutside);
       const mine = asked.current;
       setAskingId(take.id);
       // A DAW that has not yet answered may still be recording: the room is kept quiet for it too (a failed capabilities read leaves the check out: the DAW is not known to be there; a failed projectState read does not hold the play back).
@@ -272,7 +277,7 @@ export function useTakeAudition({
     if (unplayable === null) return;
     const take = live.current.passageOf({ id: unplayable } as LineTake)?.takes.find((x) => x.id === unplayable);
     const ask = pressed.current;
-    live.current.notify(TAKE_UNPLAYABLE, take ? () => retry(take, ask) : undefined, true);
+    live.current.notify(takeUnplayable(take?.label ?? 'This take'), take ? () => retry(take, ask) : undefined, true);
   }, [unplayable, retry]);
 
   useEffect(

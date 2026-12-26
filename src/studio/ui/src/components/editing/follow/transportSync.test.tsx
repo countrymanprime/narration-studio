@@ -21,6 +21,7 @@ import { setDawRecording } from '../../../playback/appAudio';
 import { dawPlayOwner } from '../../../playback/dawPlayOwner';
 import { ANSWER_OWED_MS, LEASE_RENEW_MS, SILENT_MS } from './useDawTransportSync';
 import { READ_FAILED, recordingSentence, type DawRead } from '../../../playback/providers';
+import { onPlayStart, startingPlay } from '../../../playback/onePlay';
 import { PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
 
 const FELL_BACK = 'Played in the app instead.';
@@ -554,6 +555,34 @@ describe("the script's play stops a take (#4124)", () => {
     act(() => press());
     await wait(10);
     expect(stopTake).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the script's play and the other players (#4139)", () => {
+  it('stops them, and asks the DAW to play only once a stop it must wait for has landed', async () => {
+    await ready();
+    let landed = (): void => undefined;
+    const other = vi.fn(() => new Promise<void>((resolve) => (landed = resolve)));
+    const leave = onPlayStart(other);
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    expect(other).toHaveBeenCalledTimes(1);
+    leave();
+    expect(calls('play')).toHaveLength(0);
+    await act(async () => void landed());
+    await wait(10);
+    expect(calls('play')).toHaveLength(1);
+  });
+
+  it('is stopped by another player that starts', async () => {
+    await ready();
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    expect(state().playing).toBe(true);
+    act(() => void startingPlay());
+    await wait(10);
+    expect(state().playing).toBe(false);
+    expect(calls('stop').length).toBeGreaterThan(0);
   });
 });
 
