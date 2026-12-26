@@ -229,7 +229,7 @@ const afterHandBack = (target: () => HTMLElement | null | undefined, then: (at: 
   });
   const wait = setTimeout(() => {
     // Nothing from the narrator since the question closed: wherever it handed the keyboard back, the move is made.
-    move(ask.give(target, { preventScroll, also: () => true }));
+    move(ask.give(target, { scroll: !preventScroll, also: () => true }));
     ask.cancel();
   }, FOCUS_FAULT_MS);
 };
@@ -2044,7 +2044,7 @@ function AppRoutes() {
     if (taken) {
       const ask = askFocus();
       setTimeout(() => {
-        ask.give(() => field, { also: () => true });
+        ask.give(() => field, { scroll: true, also: () => true });
         ask.cancel();
       }, 0);
     } else

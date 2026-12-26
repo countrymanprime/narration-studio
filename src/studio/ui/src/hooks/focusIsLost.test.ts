@@ -128,12 +128,27 @@ describe('a focus asked for now and given later (#4685)', () => {
     ask.cancel();
   });
 
-  it('says whether the page may scroll', () => {
+  it('scrolls only for a caller that asks', () => {
     const { at, target } = mount();
     const focus = vi.spyOn(at('target'), 'focus');
     const ask = askFocus();
-    ask.give(target, { preventScroll: true });
-    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    ask.give(target);
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+    at('asker').focus();
+    ask.give(target, { scroll: true });
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: false });
+    ask.cancel();
+  });
+
+  it.each([
+    ['switched off', (element: HTMLElement) => element.setAttribute('disabled', '')],
+    ['hidden', (element: HTMLElement) => element.setAttribute('hidden', '')],
+  ])('gives nothing to a target that is %s', (_name, off) => {
+    const { at, target } = mount();
+    off(at('target'));
+    const ask = askFocus();
+    expect(ask.give(target)).toBeNull();
+    expect(document.activeElement).toBe(at('asker'));
     ask.cancel();
   });
 
@@ -152,13 +167,23 @@ describe('a focus asked for now and given later (#4685)', () => {
     ask.cancel();
   });
 
-  it('gives a keyboard left on nothing when the caller says so, whatever was pressed meanwhile', () => {
+  it('gives back to a keyboard whose control went after a key on it, when the caller says so', () => {
     const { at, target } = mount();
     const ask = askFocus();
     press(at('asker'), 'ArrowDown');
+    expect(ask.give(target, { whenLost: true })).toBeNull();
     at('asker').remove();
     expect(ask.give(target)).toBeNull();
     expect(ask.give(target, { whenLost: true })).toBe(at('target'));
+    ask.cancel();
+  });
+
+  it('a wait ended by a press stays ended when the focus later falls to nothing', () => {
+    const { at, target } = mount();
+    const ask = askFocus();
+    at('asker').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    at('asker').remove();
+    expect(ask.give(target, { whenLost: true })).toBeNull();
     ask.cancel();
   });
 
