@@ -1604,7 +1604,7 @@ export function ExtractionReject(id: string): $CancellablePromise<string> {
 /**
  * ExtractionReopen is the undo of accept, reject and review: the suggestion goes back to the status the 75% rule gives
  * it now. An automatic acceptance stays applied and is flagged Review again; one that needs verification has what the
- * decision applied taken back. An edited text stays as edited.
+ * decision applied taken back. An accepted text the narrator had edited goes back to the suggested one.
  */
 export function ExtractionReopen(id: string): $CancellablePromise<string> {
     return $Call.ByID(1021499254, id);
@@ -1853,6 +1853,14 @@ export function GuideRelate(id: string, otherID: string, label: string): $Cancel
 
 export function GuideRescan(id: string): $CancellablePromise<string> {
     return $Call.ByID(2984124370, id);
+}
+
+/**
+ * GuideRestoreCue undoes the narrator's change of one line's speaker: the line goes back exactly as state says it was, confirmed or
+ * not, which GuideCorrectCue, always a confirmation, cannot do.
+ */
+export function GuideRestoreCue(cueID: string, state: $models.GuideCueState): $CancellablePromise<string> {
+    return $Call.ByID(1795203079, cueID, state);
 }
 
 /**

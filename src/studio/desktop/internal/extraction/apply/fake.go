@@ -149,5 +149,16 @@ func (f *FakeBible) CorrectCue(cueID, speakerID string) error {
 	}
 	// As the real Story Bible: a correction stays a correction, the clearing of one included.
 	f.CueList[i].SpeakerID, f.CueList[i].Corrected = speakerID, true
+	f.CueList[i].Source, f.CueList[i].Reason = "correction", ""
+	return nil
+}
+
+func (f *FakeBible) RestoreCue(cue Cue) error {
+	i := slices.IndexFunc(f.CueList, func(c Cue) bool { return c.ID == cue.ID })
+	if i < 0 {
+		return fmt.Errorf("no cue %q", cue.ID)
+	}
+	at := &f.CueList[i]
+	at.SpeakerID, at.Source, at.Corrected, at.Reason = cue.SpeakerID, cue.Source, cue.Corrected, cue.Reason
 	return nil
 }

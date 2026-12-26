@@ -28,7 +28,8 @@ export type ScriptCommandEnv = {
     'marksList' | 'marksAdd' | 'marksRemove' | 'marksReply' | 'marksEditMessage' | 'marksDeleteMessage' | 'marksRestoreMessage' | 'marksSetStatus'
   >;
   scriptPrep: Pick<ScriptPrepApi, 'scriptPrepSetChapter'>;
-  storyBible: Pick<StoryBibleApi, 'guideAttributeSpeakers' | 'guideCorrectCue' | 'guideCreate' | 'guideDelete' | 'guideRestoreSpeakers'> & PronounceApi;
+  storyBible: Pick<StoryBibleApi, 'guideAttributeSpeakers' | 'guideCorrectCue' | 'guideRestoreCue' | 'guideCreate' | 'guideDelete' | 'guideRestoreSpeakers'> &
+    PronounceApi;
   data: Pick<ScriptData, 'getState' | 'load' | 'loadCues'>;
   /** Says a change aloud (the overlay service's live region). */
   announce: (text: string) => void;
