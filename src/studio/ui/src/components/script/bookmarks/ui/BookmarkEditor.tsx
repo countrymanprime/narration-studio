@@ -100,6 +100,7 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
       align="start"
       open={open}
       onOpenChange={change}
+      stayPut={booth !== null}
     >
       <div
         className="flex w-[min(20rem,calc(100vw-3rem))] flex-col gap-2"
