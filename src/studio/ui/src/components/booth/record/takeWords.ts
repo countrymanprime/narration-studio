@@ -3,6 +3,11 @@
 
 import { isolatedIfRtl, shortened } from '../../../visibleText';
 
+/** How long an offer or a note about the take that just stopped stays ("Check recordings", the recorded amount being old). */
+export const AFTER_TAKE_MS = 10_000;
+/** The topic of the message that says the recorded amount is from before the take: an undo of the take takes it away (#3848). */
+export const RECORDED_STALE_TOPIC = 'booth-recorded-stale';
+
 /** What the app says of a take it stopped (and saved). */
 export const TAKE_SAVED = 'Take saved';
 /** Said when the lines held from a take the Booth was left with cannot go on Pickups: the take is saved all the same. */

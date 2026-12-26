@@ -1,3 +1,4 @@
+import { clock } from '../../../clock';
 import { useApi } from '../../../api/ApiContext';
 import { IconButton } from '../../primitives/IconButton';
 import { SectionLabel } from '../../primitives/SectionLabel';
@@ -21,8 +22,6 @@ function Markup({ nodes }: { nodes: MarkupNode[] }) {
     );
   });
 }
-
-const seconds = (value: number) => `${value.toFixed(1)} s`;
 
 /**
  * The Inspector's "Takes at this spot · N" (research mock `SpotTakes`), for its `spot` slot. Read-only: each take has a play button
@@ -81,7 +80,7 @@ export function SpotTakes({
                   onClick={() => press(take)}
                 />
                 <span className="font-semibold">{take.label}</span>
-                <span className="text-[var(--text-muted)]">{seconds(take.sourceLength)}</span>
+                <span className="text-[var(--text-muted)]">{clock(take.sourceLength)}</span>
                 {take.kept ? (
                   <StatusBadge tone={statusTone('kept_take')} label="✓ Kept" />
                 ) : take.active ? (

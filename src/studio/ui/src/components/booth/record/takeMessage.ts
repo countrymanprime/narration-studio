@@ -1,7 +1,7 @@
 import { UNDO_ANSWER_TOPIC, type OverlayService } from '../../../overlay/overlayService';
 import { plural } from '../../../plural';
 import type { Journal, Result } from '../../../studio/journal/createJournal';
-import { takeUndone } from './takeWords';
+import { RECORDED_STALE_TOPIC, takeUndone } from './takeWords';
 
 /** One journal entry a stopped take left behind: the pickups it marked recorded, or the suspected lines it added to Pickups. */
 export type TakeChange = { kind: 'pickups' | 'lines'; entry: number; count: number };
@@ -62,6 +62,7 @@ export function sayTakeMessage(
     entry: newest.entry,
     topic,
     survivesMoves,
+    clears: [RECORDED_STALE_TOPIC],
     undone: take ? `${takeUndone(take.title)} ${allBack(changes)}` : allBack(changes),
   });
   // What an undo by key or History leaves standing is its answer, so it takes the one place for those (#4694).
@@ -73,6 +74,7 @@ export function sayTakeMessage(
           entry: take.entry,
           label: 'Remove the take',
           topic: UNDO_ANSWER_TOPIC,
+          clears: [RECORDED_STALE_TOPIC],
           undone: takeUndone(take.title),
         });
       else overlay.toast(text, { topic: UNDO_ANSWER_TOPIC });

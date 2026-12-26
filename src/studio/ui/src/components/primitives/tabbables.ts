@@ -8,11 +8,18 @@ export const tabbables = (root: ParentNode): HTMLElement[] =>
     (el) => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[hidden], [inert]') && (el.checkVisibility?.({ visibilityProperty: true }) ?? true),
   );
 
-const coveredAt = (x: number, y: number): boolean =>
-  [...document.querySelectorAll('[data-tab-cover]:not([hidden])')].some((cover) => {
+/** Whether a drawer over the text (`[data-tab-cover]`) lies over the middle of a control that is not part of it. A box of no size counts as clear. */
+export function underCover(el: Element): boolean {
+  const box = el.getBoundingClientRect();
+  if (box.height <= 0) return false;
+  const x = box.left + box.width / 2;
+  const y = box.top + box.height / 2;
+  return [...document.querySelectorAll('[data-tab-cover]:not([hidden])')].some((cover) => {
+    if (cover.contains(el)) return false;
     const over = cover.getBoundingClientRect();
     return x >= over.left && x <= over.right && y >= over.top && y <= over.bottom;
   });
+}
 
 /**
  * Whether a control is scrolled out of sight in an area Tab never scrolls (`[data-tab-in-view]`, the Script's and the Booth's text): Tab passes it by,
@@ -26,7 +33,7 @@ export function outOfTabSight(el: HTMLElement): boolean {
   const view = area.getBoundingClientRect();
   const box = el.getBoundingClientRect();
   if (box.height <= 0) return false;
-  if (coveredAt(box.left + box.width / 2, box.top + box.height / 2)) return true;
+  if (underCover(el)) return true;
   const fade = Number(area.dataset.tabInView) || 0;
   return fade ? box.top < view.top + fade || box.bottom > view.bottom - fade : box.bottom <= view.top || box.top >= view.bottom;
 }
