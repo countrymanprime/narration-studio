@@ -71,7 +71,10 @@ export function NoteCard({
   remove: ReturnType<typeof useRowRemoval>['remove'];
 }) {
   const [reply, setReply] = useState('');
-  const [who, setWho] = useState<MarkThreadAuthor>(asks ? 'author' : 'you');
+  // Only a question has an author to answer it: any other note is the narrator's own, whatever was chosen while the mark asked (#4696). The
+  // card is kept through a change of type, so the choice is read with the type, and a new question starts on the author.
+  const [chosen, setWho] = useState<MarkThreadAuthor | null>(null);
+  const who: MarkThreadAuthor = asks ? (chosen ?? 'author') : 'you';
   const ref = useRef<HTMLElement>(null);
   // The messages are a list of their own inside the card: after the last one, focus stays here, on the reply box (#4466).
   const { remove: removeMessage } = useRowRemoval(ref, 'message');

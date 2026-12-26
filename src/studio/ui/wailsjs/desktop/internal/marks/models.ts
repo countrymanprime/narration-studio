@@ -3,47 +3,114 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Create as $Create } from "@wailsio/runtime";
+import { Create as $Create } from '@wailsio/runtime';
+
+/**
+ * Mark is one mark as stored. Start and End are UTF-16 code units into the paragraph's text (a JS string index, the page's
+ * own unit), Start before End; Quote is the line's own text for the range when it was placed. A note brought across from the
+ * reader without an anchor sits at the start of its line with an empty range.
+ */
+export class Mark {
+  'id': string;
+  'chapterId': string;
+  'paragraphId': string;
+  'start': number;
+  'end': number;
+  'quote': string;
+  'type': string;
+  'text': string;
+  'status'?: string;
+  'thread': Message[];
+  'createdAt': string;
+
+  /** Creates a new Mark instance. */
+  constructor($$source: Partial<Mark> = {}) {
+    if (!('id' in $$source)) {
+      this['id'] = '';
+    }
+    if (!('chapterId' in $$source)) {
+      this['chapterId'] = '';
+    }
+    if (!('paragraphId' in $$source)) {
+      this['paragraphId'] = '';
+    }
+    if (!('start' in $$source)) {
+      this['start'] = 0;
+    }
+    if (!('end' in $$source)) {
+      this['end'] = 0;
+    }
+    if (!('quote' in $$source)) {
+      this['quote'] = '';
+    }
+    if (!('type' in $$source)) {
+      this['type'] = '';
+    }
+    if (!('text' in $$source)) {
+      this['text'] = '';
+    }
+    if (!('thread' in $$source)) {
+      this['thread'] = [];
+    }
+    if (!('createdAt' in $$source)) {
+      this['createdAt'] = '0001-01-01T00:00:00.000Z';
+    }
+
+    Object.assign(this, $$source);
+  }
+
+  /**
+   * Creates a new Mark instance from a string or object.
+   */
+  static createFrom($$source: any = {}): Mark {
+    const $$createField9_0 = $$createType1;
+    let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+    if ('thread' in $$parsedSource) {
+      $$parsedSource['thread'] = $$createField9_0($$parsedSource['thread']);
+    }
+    return new Mark($$parsedSource as Partial<Mark>);
+  }
+}
 
 /**
  * MarkType is one of the narrator's ways of marking up. Key names it in each mark; Asks makes its marks questions that track a
  * reply.
  */
 export class MarkType {
-    "key": string;
-    "name": string;
-    "colour": string;
-    "style": string;
-    "asks": boolean;
+  'key': string;
+  'name': string;
+  'colour': string;
+  'style': string;
+  'asks': boolean;
 
-    /** Creates a new MarkType instance. */
-    constructor($$source: Partial<MarkType> = {}) {
-        if (!("key" in $$source)) {
-            this["key"] = "";
-        }
-        if (!("name" in $$source)) {
-            this["name"] = "";
-        }
-        if (!("colour" in $$source)) {
-            this["colour"] = "";
-        }
-        if (!("style" in $$source)) {
-            this["style"] = "";
-        }
-        if (!("asks" in $$source)) {
-            this["asks"] = false;
-        }
-
-        Object.assign(this, $$source);
+  /** Creates a new MarkType instance. */
+  constructor($$source: Partial<MarkType> = {}) {
+    if (!('key' in $$source)) {
+      this['key'] = '';
+    }
+    if (!('name' in $$source)) {
+      this['name'] = '';
+    }
+    if (!('colour' in $$source)) {
+      this['colour'] = '';
+    }
+    if (!('style' in $$source)) {
+      this['style'] = '';
+    }
+    if (!('asks' in $$source)) {
+      this['asks'] = false;
     }
 
-    /**
-     * Creates a new MarkType instance from a string or object.
-     */
-    static createFrom($$source: any = {}): MarkType {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new MarkType($$parsedSource as Partial<MarkType>);
-    }
+    Object.assign(this, $$source);
+  }
+
+  /**
+   * Creates a new MarkType instance from a string or object.
+   */
+  static createFrom($$source: any = {}): MarkType {
+    let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+    return new MarkType($$parsedSource as Partial<MarkType>);
+  }
 }
 
 /**
@@ -51,30 +118,34 @@ export class MarkType {
  * written, as RFC 3339.
  */
 export class Message {
-    "who": string;
-    "text": string;
-    "at": string;
+  'who': string;
+  'text': string;
+  'at': string;
 
-    /** Creates a new Message instance. */
-    constructor($$source: Partial<Message> = {}) {
-        if (!("who" in $$source)) {
-            this["who"] = "";
-        }
-        if (!("text" in $$source)) {
-            this["text"] = "";
-        }
-        if (!("at" in $$source)) {
-            this["at"] = "";
-        }
-
-        Object.assign(this, $$source);
+  /** Creates a new Message instance. */
+  constructor($$source: Partial<Message> = {}) {
+    if (!('who' in $$source)) {
+      this['who'] = '';
+    }
+    if (!('text' in $$source)) {
+      this['text'] = '';
+    }
+    if (!('at' in $$source)) {
+      this['at'] = '';
     }
 
-    /**
-     * Creates a new Message instance from a string or object.
-     */
-    static createFrom($$source: any = {}): Message {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new Message($$parsedSource as Partial<Message>);
-    }
+    Object.assign(this, $$source);
+  }
+
+  /**
+   * Creates a new Message instance from a string or object.
+   */
+  static createFrom($$source: any = {}): Message {
+    let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+    return new Message($$parsedSource as Partial<Message>);
+  }
 }
+
+// Private type creation functions
+const $$createType0 = Message.createFrom;
+const $$createType1 = $Create.Array($$createType0);

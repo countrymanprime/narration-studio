@@ -430,7 +430,7 @@ describe('edits-a-message-and-deletes-one-with-undo', () => {
 });
 
 describe('deleting a message keeps what is typed under it (#3404)', () => {
-  it('a reply typed in the card stays when the opening message is deleted, which replaces the mark with a new id', async () => {
+  it('a reply typed in the card stays when the opening message is deleted, which changes the mark in place', async () => {
     const { note } = await seed();
     await api.marksReply(note.id, 'you', 'Second message');
     const { user } = mount();
@@ -473,8 +473,8 @@ describe('change-type-and-delete', () => {
     const { user } = mount();
     await screen.findByRole('article', { name: /Word stress/ });
     await user.selectOptions(card(note.id).getByRole('combobox', { name: 'Type' }), 'emo');
-    await waitFor(async () => expect((await marks()).find((mark) => mark.quote === note.quote && mark.type === 'emo')).toBeTruthy());
-    expect((await marks()).find((mark) => mark.id === note.id)).toBeUndefined();
+    // In place (#4696): the same note, with its new type.
+    await waitFor(async () => expect((await marks()).find((mark) => mark.id === note.id)?.type).toBe('emo'));
   });
 
   it('the trash asks before it deletes a note that has a reply typed under it, and Cancel leaves both (#3400)', async () => {
@@ -661,21 +661,32 @@ describe('the open edit follows its message, not its index (#3458, qa-breaker ro
     await act(async () => release());
   });
 
-  it('the same note comes back under a new id with replies carrying a later time: the dirty editor survives (#3458 X1)', async () => {
-    // The mock stamps a message to the second, as the host does; the rebuild a Type change makes happens seconds later.
+  it('a change of type keeps the note and the times of its replies, and the dirty editor survives (#3458 X1, #4696)', async () => {
+    // The mock stamps a message to the second, as the host does; the change happens seconds later.
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-14T10:00:00Z') });
     const asked = await thread(2);
+    const times = (await marks()).find((mark) => mark.id === asked.id)!.thread.map((message) => message.at);
     const { user } = mount();
     await screen.findByRole('article', { name: /Query for author/ });
     await user.click(card(asked.id).getAllByRole('button', { name: 'Edit this message' })[2]!);
     await user.type(editorOf(asked.id), ' TYPED');
     vi.setSystemTime(new Date('2026-11-14T10:00:09Z'));
-    const before = document.querySelector('[data-mark]')!.getAttribute('data-mark');
     await user.selectOptions(card(asked.id).getByRole('combobox', { name: 'Type' }), 'stress');
-    await waitFor(() => expect(document.querySelector('[data-mark]')!.getAttribute('data-mark')).not.toBe(before));
-    const replaced = document.querySelector<HTMLElement>('[data-mark]')!.getAttribute('data-mark')!;
-    expect(editorOf(replaced).value).toBe('r2 TYPED');
+    await waitFor(async () => expect((await marks()).find((mark) => mark.id === asked.id)?.type).toBe('stress'));
+    expect((await marks()).find((mark) => mark.id === asked.id)!.thread.map((message) => message.at)).toEqual(times);
+    expect(editorOf(asked.id).value).toBe('r2 TYPED');
     vi.useRealTimers();
+  });
+
+  it("a note typed after a change from a query is the narrator's own, not the author's (#4696)", async () => {
+    const asked = await thread(0);
+    const { user } = mount();
+    await screen.findByRole('article', { name: /Query for author/ });
+    await user.selectOptions(card(asked.id).getByRole('combobox', { name: 'Type' }), 'stress');
+    await screen.findByRole('article', { name: /Word stress/ });
+    await user.type(card(asked.id).getByRole('textbox', { name: 'Add to this note' }), 'mine');
+    await user.click(card(asked.id).getByRole('button', { name: 'Reply' }));
+    await waitFor(async () => expect((await marks()).find((mark) => mark.id === asked.id)?.thread.at(-1)?.who).toBe('you'));
   });
 
   it('identical messages: deleting the twin above the edited one leaves the editor on the one that is left (#3458 X3)', async () => {
