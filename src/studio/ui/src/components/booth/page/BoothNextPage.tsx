@@ -690,6 +690,10 @@ function BoothSession({
     const own = document.activeElement?.closest<HTMLElement>('[data-bm]');
     const target = own ?? page.root.current?.querySelector<HTMLElement>('[data-booth-text] [data-current]');
     if (!target) return;
+    // "Here" is never a word nobody can see: a view that has left the word (scrolled, or gone to a focused speaker label) goes back to it first.
+    const area = page.root.current?.querySelector('[data-booth-text]')?.getBoundingClientRect();
+    const at = target.getBoundingClientRect();
+    if (!own && area && (at.top < area.top || at.bottom > area.bottom)) page.view.current?.back();
     menuByKey.current = !own;
     openContextMenu(target, target.getBoundingClientRect());
     menuByKey.current = false;

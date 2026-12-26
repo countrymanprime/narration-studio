@@ -66,6 +66,20 @@ test('Shift+F10 opens the menu of the word you are on, with Read to here and Rea
   await page.getByRole('menuitem', { name: /^Read to page \d+$/ }).press('Enter');
   await expect(page.getByRole('button', { name: /^Read to here/ })).toBeAttached();
   await expect(page.locator('[data-page-break][tabindex]')).toHaveCount(0);
+  // A flag with the focus keeps its own menu.
+  await page.getByRole('button', { name: /^Read to here/ }).focus();
+  await page.keyboard.press('Shift+F10');
+  await expect(page.getByRole('menuitem', { name: 'Remove stopping place' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  // With the view scrolled away from the word, the text goes back to it before the menu opens.
+  await page.mouse.move(400, 300);
+  await page.mouse.wheel(0, -3000);
+  await expect(page.locator('[data-booth-text] [data-current]')).not.toBeInViewport();
+  await page.keyboard.press('Shift+F10');
+  await expect(page.getByRole('menuitem', { name: 'Read to here' })).toBeVisible();
+  await expect(page.locator('[data-booth-text] [data-current]')).toBeInViewport();
+  await page.keyboard.press('Escape');
   // The mouse menu on a word stays as it was.
   await page.locator('[data-booth-text] [data-current]').click({ button: 'right' });
   await expect(page.getByRole('menuitem', { name: 'Read to here' })).toBeVisible();
