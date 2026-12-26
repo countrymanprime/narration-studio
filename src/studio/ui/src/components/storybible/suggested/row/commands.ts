@@ -11,6 +11,8 @@ export type DecisionEnv = {
   port: ExtractionApi;
   /** Called with what a decision, or the undo of one, did, so the page can show the suggestion as it is now. */
   changed?: (decision: ExtractionDecision) => void;
+  /** Called as the undo of the decision on suggestion `id` starts, by whatever route: the message, Ctrl+Z or History. */
+  undoing?: (id: string) => void;
   /** Called after a decision that said something to the narrator ("Accepted"), with the way to take it back. */
   said?: (text: string, undo: () => Promise<Result<unknown>>, entry: number) => void;
 };
@@ -42,6 +44,7 @@ async function decide(
       return decided;
     },
     async undo() {
+      env.undoing?.(id);
       const reopened = await attempt(() => env.port.extractionReopen(id));
       if (reopened.ok) env.changed?.(reopened.value);
       return reopened;
