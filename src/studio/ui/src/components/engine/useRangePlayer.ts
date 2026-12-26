@@ -28,6 +28,8 @@ export function useRangePlayer(
   roll: { pre: number; post: number } = { pre: AUDITION_PRE_ROLL_SECONDS, post: AUDITION_POST_ROLL_SECONDS },
   // The narrator's volume, mute, speed and output (Editing's output controls); absent leaves the element as the webview makes it.
   output?: OutputPrefs,
+  // Told where the audio is (source seconds) as it plays, for a caller that shows it.
+  onTime?: (time: number) => void,
 ) {
   const audioRef = useRef<HTMLAudioElement | undefined>(undefined);
   if (!audioRef.current) audioRef.current = new Audio();
@@ -45,12 +47,15 @@ export function useRangePlayer(
   loopRef.current = loop;
   const rollRef = useRef(roll);
   rollRef.current = roll;
+  const onTimeRef = useRef(onTime);
+  onTimeRef.current = onTime;
 
   useEffect(() => {
     const audio = audioRef.current!;
     const onTimeUpdate = () => {
       const active = rangeRef.current;
       if (!active) return;
+      onTimeRef.current?.(audio.currentTime);
       const stopAt = active.rangeEnd + rollRef.current.post;
       if (audio.currentTime < stopAt) return;
       if (loopRef.current) {

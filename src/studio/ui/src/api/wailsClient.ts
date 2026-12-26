@@ -52,6 +52,7 @@ import {
   dawPunchPrerollSchema,
   dawPlaceSchema,
   dawPositionSchema,
+  dawPreviewSchema,
   dawProjectStateSchema,
   dawResultSchema,
   dawProjectEditedSchema,
@@ -795,6 +796,7 @@ export const wailsClient: NarrationApi = {
   dawTransportSync: (action, seconds, until = 0, chapterId = '') =>
     decode(dawResultSchema, 'DawTransportSync', host.DawTransportSync(action, seconds, until, chapterId)),
   subscribeDawPosition: (onUpdate) => subscribeChecked('daw_position_changed', dawPositionSchema, onUpdate),
+  subscribeDawPreview: (onUpdate) => subscribeChecked('daw_preview_position', dawPreviewSchema, onUpdate),
   dawBackupAround: (chapterId, firstToken, lastToken, label) =>
     decode(dawResultSchema, 'DawBackupAround', host.DawBackupAround(chapterId, firstToken, lastToken, label)),
   dawRestoreBackup: (backupId) => decode(dawResultSchema, 'DawRestoreBackup', host.DawRestoreBackup(backupId)),

@@ -721,6 +721,7 @@ export function EditingBody(props: EditingBodyProps) {
                 onTake={pid === current ? lineTakes.onTake : null}
                 keptId={keep.kept[pid] ?? null}
                 playingId={audition.playingId}
+                played={audition.played}
                 waitingId={audition.waitingId}
                 stops={audition.stops}
                 hiddenIds={hide.hiddenIds(pid)}
