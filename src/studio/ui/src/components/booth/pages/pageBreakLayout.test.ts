@@ -101,3 +101,10 @@ describe('wordsPerPageOf', () => {
     expect(wordsPerPageOf({})).toBe(WORDS_PER_PAGE);
   });
 });
+
+describe('a paragraph that draws nothing', () => {
+  it("is not a page's first paragraph: the next one with text starts the page (#3298)", () => {
+    const paragraphs = [para('p1', words(6)), para('blank', '\u200b \u200b'), para('p3', words(4, 6))];
+    expect(pageBreaks(paragraphs, boothUnits(paragraphs), 5).map((b) => b.paragraphId)).toEqual(['p3']);
+  });
+});

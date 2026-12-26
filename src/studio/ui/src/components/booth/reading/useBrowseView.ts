@@ -7,6 +7,8 @@ export type BrowseView = {
   down: (screens: number) => void;
   /** Brings a paragraph into the resting place without moving the reading position (a search hit during a take). */
   show: (paragraphId: string) => void;
+  /** Puts the word being read back in its resting place at once, when the view has left it. */
+  back: () => void;
 };
 
 type Options = {
@@ -135,7 +137,24 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
     },
     [box, text, restingY, clampY, onBrowse],
   );
-  useImperativeHandle(viewRef, () => ({ down: (screens) => scrollBy(screens * height(), true), up: (screens) => scrollBy(-screens * height(), true), show }));
+  const back = useCallback((): void => {
+    const content = text.current;
+    const rest = restingY();
+    if (!content || rest === null) return;
+    showing.current += 1;
+    away.current = 0;
+    // The browser also scrolls the box itself to show something far off that took the focus.
+    if (box.current) box.current.scrollTop = 0;
+    content.style.transition = 'none';
+    content.style.transform = `translateY(${rest}px)`;
+    onBrowse(false);
+  }, [box, text, restingY, onBrowse]);
+  useImperativeHandle(viewRef, () => ({
+    down: (screens) => scrollBy(screens * height(), true),
+    up: (screens) => scrollBy(-screens * height(), true),
+    show,
+    back,
+  }));
 
   const onWheel = (event: WheelEvent): void => {
     if (!event.deltaY) return;
