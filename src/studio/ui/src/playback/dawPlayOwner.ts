@@ -10,6 +10,10 @@
 
 /** How long after a stop is answered a reading already on its way may still say the DAW plays. */
 const STOP_TAIL_MS = 600;
+/** The DAW runs a play and answers it together: its own play is first heard at most this long before its answer, and this close to the
+ * place it was asked to play from. A play heard earlier, or elsewhere, is one the narrator pressed in the DAW. */
+const ANSWERED_TOGETHER_MS = 1500;
+const ASKED_PLACE_SECONDS = 0.5;
 
 /** One owner of one kind of DAW play. The transport (the script, Hear it, Pickups) has `dawPlayOwner`; the DAW's file preview (a take's audition) is a second play in the DAW, so it has its own. */
 export function createPlayOwner() {
@@ -26,6 +30,9 @@ export function createPlayOwner() {
   let stops = 0;
   let stoppedAt = 0;
   let staleUntil = 0;
+  // The DAW play a page is following that no press of the app's owns, and the pages to tell when an old play of the app's is stopped.
+  let followed: { since: number; position: number } | null = null;
+  const lateStops = new Set<() => void>();
 
   const self = {
     /** A play was asked of the DAW; call what this answers when the answer comes. */
@@ -63,6 +70,21 @@ export function createPlayOwner() {
     /** Whether a "playing" reading is of a play the app has let go of. An unanswered stop, or an abandoned ask, counts for `unansweredFor` ms. */
     stale: (unansweredFor: number): boolean =>
       Date.now() < staleUntil || (stops > 0 && Date.now() - stoppedAt < unansweredFor) || (asks > 0 && Date.now() - abandonedAt < unansweredFor),
+    /** A page started (with where), or stopped (null), following a DAW play that is not the app's. */
+    follows: (play: { position: number } | null): void => {
+      followed = play && { since: Date.now(), position: play.position };
+    },
+    /** Whether the DAW play a page follows is one the narrator pressed, not the app's play from project second `asked` answered now (#4655). */
+    narratorPlays: (asked: number): boolean =>
+      followed !== null && (Date.now() - followed.since > ANSWERED_TOGETHER_MS || Math.abs(followed.position - asked) > ASKED_PLACE_SECONDS),
+    /** `listener` puts out what its page lit for an old play: called when that play's late answer stops it, whichever page asked (#4654). */
+    onLateStop: (listener: () => void): (() => void) => {
+      lateStops.add(listener);
+      return () => void lateStops.delete(listener);
+    },
+    lateStopped: (): void => {
+      for (const listener of lateStops) listener();
+    },
     /** A new press's token. */
     begin: (): number => ++begun,
     /** The press sent the DAW a play: the DAW's play is its now. */
@@ -107,6 +129,7 @@ export function createPlayOwner() {
       stops = 0;
       stoppedAt = 0;
       staleUntil = 0;
+      followed = null;
     },
   };
   return self;

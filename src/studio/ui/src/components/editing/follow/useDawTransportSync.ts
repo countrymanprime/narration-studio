@@ -183,6 +183,19 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
     }
   }, [ready, guard]);
 
+  // A play the page had given up, or left, may have been followed as it started (#4142, #4654): its word goes out with it.
+  useEffect(
+    () =>
+      dawPlayOwner.onLateStop(() => {
+        const l = live.current;
+        if (mine.current == null || l.state.playT !== mine.current || l.state.held) return;
+        mine.current = null;
+        dawPlaying.current = false;
+        l.dispatch({ type: 'play', t: null });
+      }),
+    [],
+  );
+
   const stopDaw = useCallback((): void => {
     void stopAndSay(dawNameOf(live.current.caps), stopFailedToast, () =>
       // Until the DAW answers the stop, what it reports playing is the play being stopped (#4141).
@@ -251,6 +264,7 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
         dawPlaying.current = true;
         heard = { at: Date.now(), position: pos.playPosition };
         if (range.current) range.current.head = pos.playPosition;
+        if (!owns.current && started) dawPlayOwner.follows({ position: pos.playPosition });
         if (!owns.current && !(l.state.playT != null && l.state.playT !== mine.current) && started) l.onDawPlay();
         const end = l.clock?.end() ?? null;
         head(pos.playPosition, owns.current && end !== null && pos.playPosition >= end);
@@ -267,6 +281,7 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
           return;
         }
         dawPlaying.current = false;
+        dawPlayOwner.follows(null);
         if (owns.current) {
           endOwnPlay();
         } else if (mine.current != null && l.state.playT === mine.current) {
@@ -278,6 +293,7 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
     return () => {
       clearInterval(carry);
       unsubscribe();
+      dawPlayOwner.follows(null);
     };
   }, [sync, active, visible, guard, endOwnPlay]);
 
@@ -431,15 +447,11 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
       // it settles (the DAW's one play is then the newer one).
       if (epoch.current !== mineEpoch) {
         dawPlayOwner.stopOrOrphan(token, () => {
+          // A Play the narrator pressed in the DAW since is theirs to stop (#4655).
+          if (dawPlayOwner.narratorPlays(project)) return;
           dawPlayOwner.linger(STALE_PLAY_MS);
           stopDaw();
-          // A play the page had given up may have been followed as it started (#4142): its word goes out with it.
-          const l = live.current;
-          if (mine.current != null && l.state.playT === mine.current && !l.state.held) {
-            mine.current = null;
-            dawPlaying.current = false;
-            l.dispatch({ type: 'play', t: null });
-          }
+          dawPlayOwner.lateStopped();
         });
         return null;
       }

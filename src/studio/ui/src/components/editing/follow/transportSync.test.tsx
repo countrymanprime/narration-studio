@@ -561,14 +561,15 @@ describe("the script's play stops a take (#4124)", () => {
 function heldBridge(which: readonly string[] = ['play', 'playRange', 'stop']) {
   const api = createMockApi({}, { daw: {} });
   const real = api.dawTransportSync.bind(api) as (...a: unknown[]) => Promise<never>;
-  const queue: Array<() => void> = [];
+  const queue: Array<(answerOnly?: boolean) => void> = [];
   let tail: Promise<unknown> = Promise.resolve();
   let holding = true;
   const held = new Set(which);
   api.dawTransportSync = ((action: string, ...rest: unknown[]) => {
     if (!holding || !held.has(action)) return real(action, ...rest);
     return new Promise((resolve, reject) => {
-      queue.push(() => {
+      queue.push((answerOnly) => {
+        if (answerOnly) return resolve({ ok: true } as never);
         tail = tail.then(() => real(action, ...rest)).then(resolve, reject);
       });
     });
@@ -585,6 +586,14 @@ function heldBridge(which: readonly string[] = ['play', 'playRange', 'stop']) {
   return {
     api,
     setCaps: (caps: DawCapabilities) => view.rerender(page(caps)),
+    /** Answers every held call with `ok` without running it in the DAW: a play it ran long ago whose answer is only now coming. */
+    answerOnly: async () => {
+      holding = false;
+      for (const run of queue.splice(0)) run(true);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+      });
+    },
     /** Answers every held call, in the order asked, and the ones asked after. */
     release: async () => {
       holding = false;
@@ -1721,5 +1730,72 @@ describe('script-transport-races: leave, stop and give-up (#4141, #4142)', () =>
     await wait(6_000);
     expect(calls('stop')).toHaveLength(1);
     expect(lit()).toBe('p-2:3');
+  });
+});
+
+// #4655, #4654: what an old play's late answer may do.
+describe("script-transport-races: an old play's late answer (#4655, #4654)", () => {
+  /** A play the DAW is never heard to run, given up with a lost lease, its `ok` still to come. */
+  const givenUp = async () => {
+    const bridge = heldBridge(['play', 'playRange']);
+    await wait(10);
+    daw.streamChangesOnly(true);
+    act(() => playback.playFrom(t0('p-2:1')));
+    act(() => bridge.setCaps(DAW_SETUPS['reaper-off']));
+    await wait(10);
+    act(() => bridge.setCaps(DAW_SETUPS.reaper));
+    await wait(100);
+    return bridge;
+  };
+
+  it('leaves a Play pressed in the DAW at another place running', async () => {
+    const bridge = await givenUp();
+    act(() => daw.moveInDaw({ playing: true, head: at(t0('p-1:1')) }));
+    await wait(100);
+    expect(state().playing).toBe(true);
+    // The old play was run before the narrator's: only its answer is left.
+    await bridge.answerOnly();
+    expect(calls('stop')).toHaveLength(0);
+    expect(state().playing).toBe(true);
+    expect(lit()).toBe('p-1:1');
+  });
+
+  it('leaves a Play pressed in the DAW at the same place, well before the answer, running', async () => {
+    const bridge = await givenUp();
+    act(() => daw.moveInDaw({ playing: true, head: at(t0('p-2:1')) }));
+    await wait(5_000);
+    await bridge.answerOnly();
+    expect(calls('stop')).toHaveLength(0);
+    expect(state().playing).toBe(true);
+  });
+
+  it('still stops its own old play, heard starting as its answer comes', async () => {
+    const bridge = await givenUp();
+    await bridge.release();
+    await wait(100);
+    expect(calls('stop')).toHaveLength(1);
+    expect(state().playing).toBe(false);
+  });
+
+  it('puts out the word a page opened again lit for a play answered long after the page was left', async () => {
+    const bridge = heldBridge(['play', 'playRange']);
+    await wait(10);
+    daw.streamChangesOnly(true);
+    act(() => playback.playFrom(t0('p-2:1')));
+    act(() => playback.stop());
+    cleanup();
+    render(
+      <ApiProvider api={bridge.api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS.reaper} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    await wait(12_000);
+    await bridge.release();
+    await wait(100);
+    expect(calls('stop').length).toBeGreaterThan(0);
+    expect(state().playing).toBe(false);
+    expect(lit()).toBeNull();
   });
 });
