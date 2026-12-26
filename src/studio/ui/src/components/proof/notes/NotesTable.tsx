@@ -86,6 +86,27 @@ const NARROW_GROUP = '@max-[40rem]:col-span-full @max-[40rem]:block @max-[40rem]
  * grouped by chapter with "<n> open". Type and resolution chips are as wide as their longest word so a decision never moves a cell.
  * One row is in the tab order; the rest are reached with the arrow keys the panel handles.
  */
+/** How long a note asked for is kept in view while the page around it is still being drawn. */
+const SETTLING_MS = 3000;
+
+/** Reveals now and again whenever the page's height changes (the waveform and takes above load late and push the row down, #4673), until the narrator acts. */
+function revealUntilTouched(list: HTMLElement | null, reveal: () => void): (() => void) | undefined {
+  reveal();
+  if (!list || typeof ResizeObserver === 'undefined') return undefined;
+  const observer = new ResizeObserver(reveal);
+  // The cards above push the list down as they grow: each box around it up to the page is watched.
+  for (let box = list.parentElement; box && box.tagName !== 'MAIN'; box = box.parentElement) observer.observe(box);
+  const acts = ['wheel', 'pointerdown', 'keydown'] as const;
+  const stop = () => {
+    clearTimeout(timer);
+    observer.disconnect();
+    for (const act of acts) window.removeEventListener(act, stop, true);
+  };
+  const timer = setTimeout(stop, SETTLING_MS);
+  for (const act of acts) window.addEventListener(act, stop, true);
+  return stop;
+}
+
 export function NotesTable({
   rows,
   total,
@@ -132,7 +153,9 @@ export function NotesTable({
     if (!selectedListed) return;
     const moved = rows.some((r) => r.id === before.current.id);
     before.current.id = selectedId;
-    if (moved || selectedId === linked) body.current?.querySelector('tr[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+    const reveal = () => body.current?.querySelector('tr[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+    if (selectedId === linked && !moved) return revealUntilTouched(body.current, reveal);
+    if (moved || selectedId === linked) reveal();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs for a change of selection or of chapter, not of the list around it
   }, [view, selectedId, selectedListed]);
 

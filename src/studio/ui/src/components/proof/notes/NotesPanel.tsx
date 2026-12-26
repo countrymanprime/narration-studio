@@ -42,6 +42,9 @@ const isTyping = (target: EventTarget | null): boolean =>
  * already in the order `sort` asked for; the sort choice is reported up so the container puts it in `FindingsQuery.sort`.
  * Selection is the caller's (SN-Q42 and the Inspector read it).
  */
+/** How long typing in Find in notes must pause before the selection follows the list. */
+const FIND_PAUSE_MS = 300;
+
 export function NotesPanel({
   findings,
   allChapters,
@@ -50,6 +53,7 @@ export function NotesPanel({
   selectedId,
   onSelect,
   onShownChange,
+  onFiltered,
   window: win,
   badge,
   linked,
@@ -65,6 +69,8 @@ export function NotesPanel({
   onSelect: (id: string) => void;
   /** The ids the list shows right now, in order, so the page's own keys step through the same rows. */
   onShownChange?: (ids: readonly string[]) => void;
+  /** The ids the chips and Find in notes leave listed ("In view" apart), or null when neither filters. Told once typing pauses. */
+  onFiltered?: (ids: readonly string[] | null) => void;
   /** The waveform window (SN-Q42 owns it): the "In view" chip appears only when it is narrower than the chapter. */
   window?: NoteWindow;
   badge?: (row: NoteRow) => ReactNode;
@@ -107,6 +113,25 @@ export function NotesPanel({
     reported.current = shownKey;
     onShownChange?.(shownIds);
   }, [shownKey, shownIds, onShownChange]);
+
+  // What the chips and the find box list, for the selection to follow (#4672). "In view" is left out: it moves with the waveform, which moves with
+  // the selection.
+  const filtering = chip !== 'all' || query.trim() !== '';
+  const listedKey = filtering
+    ? base
+        .filter((r) => matchesChip(r, chip) && matchesFind(r, query))
+        .map((r) => r.id)
+        .join('\u0000')
+    : null;
+  const tellFiltered = useRef(onFiltered);
+  tellFiltered.current = onFiltered;
+  useEffect(() => {
+    const tell = () => tellFiltered.current?.(listedKey === null ? null : listedKey === '' ? [] : listedKey.split('\u0000'));
+    // A find waits for the typing to pause, so the Note panel does not jump at every letter.
+    if (query === '') return tell();
+    const wait = setTimeout(tell, FIND_PAUSE_MS);
+    return () => clearTimeout(wait);
+  }, [listedKey, query]);
 
   // What had focus when find opened, so Escape hands it back; the Find button when that is gone or was the field itself.
   const findOpener = useRef<HTMLElement | null>(null);
