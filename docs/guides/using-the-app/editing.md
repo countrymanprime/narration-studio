@@ -103,7 +103,8 @@ Editing reads where each word sits in the DAW again after each edit there, and w
 A chapter has to be linked to a track (see [Linking chapters to tracks](navigation.md#linking-chapters-to-tracks)) for
 its words to carry the times they were heard at. A chapter with no audio to edit shows the script plain, with no word marked
 "not read". When the cause is a link (no track linked, or the linked track is not in the saved project), a dialog opens by
-itself, once for the chapter: it names the chapter, offers the REAPER tracks the app found in a dropdown, with the best match chosen, and
+itself, once for the chapter. It never opens over another dialog, menu or popover: it waits for that to close, and if the
+keyboard is then on a button, the mark in the header is left to open it. The dialog names the chapter, offers the REAPER tracks the app found in a dropdown, with the best match chosen, and
 **Link track** links the one you pick, after which the page reads the chapter at once. **Create a new track** has REAPER add a
 track named after the chapter and links it instead (the main button when the project has no tracks); REAPER arms the new track at once and disarms every other track, so it is the one armed track and Record has exactly one to record on. In a Voice folders project the dialog lists, above **Create a new folder**, the voices and Extras the folder is made with after its Narrator (the [Booth](booth.md) guide has the list). Save the REAPER project
 so the page can read the new track. When the Booth has already read this chapter's tracks, or the app has the tracks it read on its last run, the dialog lists them at once (nothing chosen until its own check answers), reads them again behind the list and says when it last checked; a read the host is slow to answer does not hold the list back. Otherwise **Link track** says on its tooltip that it is still reading them. If you close it with the X, the
