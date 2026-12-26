@@ -28,12 +28,24 @@ export type SuggestionPayload =
   | { kind: 'speaker'; quote: string; speaker: string };
 
 /** What applying a suggestion changed in the Story Bible, so rejecting it can take that back. */
-export type SuggestionApplied = { entryId?: string; created?: boolean; aliases?: string[]; relId?: number; phraseKey?: string };
+export type SuggestionApplied = {
+  entryId?: string;
+  created?: boolean;
+  aliases?: string[];
+  relId?: number;
+  phraseKey?: string;
+  made?: string;
+  description?: string;
+  toId?: string;
+  lost?: boolean;
+};
 
 export type ExtractionSuggestion = {
   id: string;
   kind: SuggestionKind;
   payload: SuggestionPayload;
+  /** What `payload` was before the narrator's edit, kept so that the undo of accepting it puts it back. */
+  suggested?: SuggestionPayload;
   /** The entry this belongs to, once the Story Bible has one. */
   entryId: string | null;
   evidence: SuggestionEvidence[];
@@ -138,7 +150,8 @@ export interface ExtractionApi {
   /** Makes an automatic acceptance the narrator's and clears the Review flag it set; refused on one that needs verification. */
   extractionReview(id: string): Promise<ExtractionDecision>;
   /** The undo of accept, reject and review: back to the status the rule gives it now, an automatic acceptance applied and flagged
-   * Review, one that needs verification with what the decision applied taken back. An edited text stays as edited. */
+   * Review, one that needs verification with what the decision applied taken back. An accepted text the narrator had edited goes back to
+   * the suggested one. */
   extractionReopen(id: string): Promise<ExtractionDecision>;
   /** Every extraction source, rules first, with whether it can run now and why not. */
   extractionSources(): Promise<ExtractionSource[]>;

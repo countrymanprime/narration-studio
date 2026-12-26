@@ -19,6 +19,7 @@ import { headingName } from '../../../chapterHeading';
 import { chapterName } from '../../../chapterName';
 import { useUserKeymap } from '../../../input/useUserKeymap';
 import { gestureAriaShortcut, gestureKeys } from '../../../input/hints';
+import { gestureFromKeyboardEvent, serializeGesture } from '../../../input/gestures';
 import { CommandScope } from '../../../input/router';
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { useCommand } from '../../../input/useCommand';
@@ -59,8 +60,7 @@ import { RecordControl } from '../record/RecordControl';
 import { RecordSetup } from '../record/RecordSetup';
 import { ChapterLinkNotice, type Created } from '../record/ChapterLinkNotice';
 import { ChapterLinkDialog } from '../../connection/ChapterLinkDialog';
-import { prefetchMatch } from '../../connection/chapterMatchCache';
-import { useChapterTrackProject } from '../../chapterTracks/ChapterTrackState';
+import { usePrefetchMatch } from '../../connection/usePrefetchMatch';
 import { recordSetupFor } from '../record/recordSetupModel';
 import { HELD_TOPIC, notWhileRecording, type RecordBlock } from '../record/useRecordControl';
 import { COLD_READ_CHAPTER_CHANGED, heldInDawSentence, startWaitingSentence, TEXT_NOT_READ, WAITING_FOR_TEXT } from '../toastSentences';
@@ -140,6 +140,8 @@ type Props = {
   projectFolder?: string;
   /** The book's name, shown in the top bar so the narrator knows which one is open (#4099). */
   projectName?: string;
+  /** The top bar's place for a recording check's chip (BoothTop). */
+  checkSlot?: (element: HTMLElement | null) => void;
 };
 
 /**
@@ -156,7 +158,7 @@ const BOOTH_ONE_TOAST_BELOW_PX = 700;
 /** How long the voice prompt takes to leave (its exit waits a frame, then returns focus to its button): the link dialog opens after that. */
 const LINK_AFTER_POPUP_MS = 250;
 
-export function BoothNextPage({ hasManuscript, navigate, onImport, exitTo = BOOTH_LINKS.script, projectFolder = '', projectName }: Props) {
+export function BoothNextPage({ hasManuscript, navigate, onImport, exitTo = BOOTH_LINKS.script, projectFolder = '', projectName, checkSlot }: Props) {
   // One toast at a time in a window under 700 px tall: three stood over the line being read and its marker (small-window walkthrough of #4253).
   useOneToast(BOOTH_ONE_TOAST_BELOW_PX);
   // The page title is visually hidden: the reading surface is the page (as the old Booth's).
@@ -176,7 +178,7 @@ export function BoothNextPage({ hasManuscript, navigate, onImport, exitTo = BOOT
         }}
       >
         {hasManuscript ? (
-          <BoothLoaded navigate={navigate} exitTo={exitTo} projectFolder={projectFolder} projectName={projectName} />
+          <BoothLoaded navigate={navigate} exitTo={exitTo} projectFolder={projectFolder} projectName={projectName} checkSlot={checkSlot} />
         ) : (
           <NeedManuscript title="Booth" onImport={onImport} />
         )}
@@ -210,11 +212,13 @@ function BoothLoaded({
   exitTo,
   projectFolder,
   projectName,
+  checkSlot,
 }: {
   navigate: (next: string) => void;
   exitTo: string;
   projectFolder: string;
   projectName?: string;
+  checkSlot?: Props['checkSlot'];
 }) {
   // Leaving the Booth puts back the input monitoring it turned on; stepping through chapters inside it does not.
   const overlay = useOverlay();
@@ -393,6 +397,7 @@ function BoothLoaded({
         readDawFirst={readDawFirst}
         projectFolder={projectFolder}
         projectName={projectName}
+        checkSlot={checkSlot}
         returnTo={goingBackTo ?? undefined}
         onReturned={() => {
           setReturning(null);
@@ -432,6 +437,7 @@ type SessionProps = {
   /** The project the place is kept under, and the place to go back to (the Booth opened on the chapter the narrator left). */
   projectFolder: string;
   projectName?: string;
+  checkSlot?: (element: HTMLElement | null) => void;
   returnTo?: LastPlace;
   /** The place is back (or there was none): the page stops offering it, so a later visit to this chapter in the same Booth opens where it is. */
   onReturned: () => void;
@@ -458,6 +464,7 @@ function BoothSession({
   readDawFirst,
   projectFolder,
   projectName,
+  checkSlot,
   returnTo,
   onReturned,
   adopt,
@@ -692,7 +699,7 @@ function BoothSession({
     const own = document.activeElement?.closest<HTMLElement>('[data-bm]');
     const target = own ?? page.root.current?.querySelector<HTMLElement>('[data-booth-text] [data-current]');
     if (!target) return;
-    // "Here" is never a word nobody can see: a view that has left the word (scrolled, or gone to a focused speaker label) goes back to it first.
+    // "Here" is never a word nobody can see: a view that has left the word (scrolled) goes back to it first.
     const area = page.root.current?.querySelector('[data-booth-text]')?.getBoundingClientRect();
     const at = target.getBoundingClientRect();
     if (!own && area && (at.top < area.top || at.bottom > area.bottom)) page.view.current?.back();
@@ -725,6 +732,17 @@ function BoothSession({
   const recordedLabel = recordedThroughLabel(chapter ? data.recordedAt[chapter.id] : undefined, paragraphs);
 
   const side = useBoothSideOpen();
+  const pressGestures = keymap['booth.focused.press'];
+  const pressKey = useMemo(() => {
+    const [first] = pressGestures ?? [];
+    if (!first) return undefined;
+    const bound = new Set(pressGestures?.map(serializeGesture));
+    return {
+      label: gestureKeys(first).join('+'),
+      aria: gestureAriaShortcut(first),
+      matches: (event: KeyboardEvent) => bound.has(serializeGesture(gestureFromKeyboardEvent(event))),
+    };
+  }, [pressGestures]);
   const marks = useBoothMarks((message) => overlay.toast(message, { tone: 'error' }));
   const decorated = useMemo(
     () => (source.kind === 'chapter' ? boothDecorations(paragraphs, entities, marks, types) : { decorations: [], notes: [] }),
@@ -963,13 +981,7 @@ function BoothSession({
   const capabilities = control.capabilities;
   // The tracks the dialog for an unlinked chapter offers are read here, in the background, as soon as the chapter is known: the
   // dialog then opens with them (#3669). A read that fails leaves the dialog to read for itself.
-  const trackMap = usePort('chapterTrackMap');
-  const linkProject = useChapterTrackProject();
-  // Again when the DAW comes back (it may have restarted with other tracks); a read newer than 30 s is not repeated.
-  const dawReachable = capabilities?.reachable === true;
-  useEffect(() => {
-    if (recordId) prefetchMatch(linkProject, recordId, () => trackMap.chapterTrackMatch(recordId), dawReachable);
-  }, [trackMap, linkProject, recordId, dawReachable]);
+  usePrefetchMatch(recordId || null, capabilities?.reachable === true);
   // The held choice, with its tool and state. After a re-read that failed it may be a step behind, so when the capability report is about that same tool the chip
   // takes the state from the report; for another tool the report says nothing (it is REAPER's until Audacity answers), so the held state stands.
   const { choice: heldChoice, error: choiceError } = useProjectDawChoiceState();
@@ -1124,6 +1136,7 @@ function BoothSession({
           {/* The top bar keeps the drawer open: its toggle opens and closes it, and nothing else on it is the text. */}
           <div data-booth-side-keep="">
             <BoothTop
+              checkSlot={checkSlot}
               project={projectName}
               chapter={
                 // The chapter cannot change during a take: the stepper is off while one runs and its tips say so. The Booth binds no key to it.
@@ -1203,6 +1216,8 @@ function BoothSession({
                   </LoadingRegion>
                 ) : (
                   <BoothText
+                    pressKey={pressKey}
+                    quiet={dawRecording || control.starting}
                     paragraphs={paragraphs}
                     position={page.position}
                     ghost={page.ghost}

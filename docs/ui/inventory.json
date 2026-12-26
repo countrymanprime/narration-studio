@@ -293,6 +293,7 @@
         "src/components/booth/voices/WhoIsInDialog.tsx",
         "src/components/connection/ChapterLinkDialog.tsx",
         "src/components/connection/ResolveShell.tsx",
+        "src/components/connection/useLinkTrack.tsx",
         "src/components/credits/CreditsSetupBanner.tsx",
         "src/components/credits/CreditsSetupDialog.tsx",
         "src/components/delivery/page/OutputPanel.tsx",
@@ -549,6 +550,7 @@
       "consumers": [
         "src/components/booth/page/BoothNextPage.tsx",
         "src/components/editing/EditingPage.tsx",
+        "src/components/editing/page/useChapterLink.tsx",
         "src/components/masterqc/page/MasterPage.tsx",
         "src/components/pickups/list/PickupsTable.tsx",
         "src/components/proof/ProofPage.tsx",
@@ -1042,6 +1044,7 @@
         "src/components/production/ManuscriptImport.tsx",
         "src/components/project/NewProjectDialog.tsx",
         "src/components/proof/proofOptions/ProofOptions.tsx",
+        "src/components/recordingcheck/CheckRecordingsDialog.tsx",
         "src/components/recordingcheck/background/BackgroundChecksNotice.tsx",
         "src/components/script/page/tools/select/MarkComposer.tsx",
         "src/components/script/page/tools/select/MarksDialog.tsx",
@@ -1423,7 +1426,8 @@
         "src/components/layout/EngineChip.tsx",
         "src/components/layout/RunningMark.tsx",
         "src/components/layout/TimerChip.tsx",
-        "src/components/masterqc/page/MasterPage.tsx"
+        "src/components/masterqc/page/MasterPage.tsx",
+        "src/components/recordingcheck/background/BackgroundCheckStatus.tsx"
       ],
       "a11yDebt": false
     },
@@ -2735,6 +2739,7 @@
         "src/components/primitives/SlideOver.tsx",
         "src/components/primitives/TreeSelect.tsx",
         "src/components/production/target/TargetInfoButton.tsx",
+        "src/components/recordingcheck/background/BackgroundCheckStatus.tsx",
         "src/components/script/bookmarks/ui/BookmarkEditor.tsx",
         "src/components/script/page/layout/SpeakerLayer.tsx",
         "src/components/script/page/rail/words/DefinitionSourceMenu.tsx",
@@ -4459,6 +4464,8 @@
         "src/components/booth/ReaderText.tsx",
         "src/components/booth/bookmarks/BookmarkRibbons.tsx",
         "src/components/booth/page/CreditsWarning.tsx",
+        "src/components/booth/reading/BoothText.tsx",
+        "src/components/booth/reading/SpeakerChip.tsx",
         "src/components/booth/resume/RecordedThroughChip.tsx",
         "src/components/booth/voices/VoiceControl.tsx",
         "src/components/chapterTracks/SavedProjectChip.tsx",

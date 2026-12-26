@@ -2,6 +2,8 @@ package apply
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -302,7 +304,7 @@ func (r *run) applyOne(s *store.Suggestion, flag bool) (problem string, err erro
 		if err := b.Relate(e.ID, to.ID, p.Relation); err != nil {
 			return "", err
 		}
-		s.Applied = &store.Applied{EntryID: e.ID}
+		s.Applied = &store.Applied{EntryID: e.ID, ToID: to.ID}
 		r.log("relationship", e.ID, p.Relation+" "+to.Name)
 	case extraction.KindProperty, extraction.KindClaim:
 		return r.applyProperty(s, p, e)
@@ -345,11 +347,13 @@ func (r *run) applyEntry(s *store.Suggestion, p store.Payload, entries []Entry, 
 			}
 			r.log("alias", hit.ID, strings.Join(added, ", "))
 		}
+		wrote := ""
 		if hit.Description == "" && p.Description != "" {
 			if err := b.SetDescription(hit.ID, p.Description); err != nil {
 				return "", err
 			}
 			r.log("description", hit.ID, p.Description)
+			wrote = p.Description
 		}
 		if flag {
 			for _, a := range added {
@@ -358,7 +362,7 @@ func (r *run) applyEntry(s *store.Suggestion, p store.Payload, entries []Entry, 
 				}
 			}
 		}
-		s.Applied = &store.Applied{EntryID: hit.ID, Aliases: added}
+		s.Applied = &store.Applied{EntryID: hit.ID, Aliases: added, Description: wrote}
 		return "", nil
 	}
 	id, err := b.Create(p.Name, categoryFor(p.Type), free, p.Description)
@@ -453,9 +457,15 @@ func (r *run) reverseOne(s *store.Suggestion) (string, error) {
 		return SentenceLocked, nil
 	}
 	p := s.Payload
+	if present && a.Description != "" && e.Description == a.Description {
+		if err := b.SetDescription(e.ID, ""); err != nil {
+			return "", err
+		}
+		r.log("description", e.ID, "")
+	}
 	switch {
 	case present && a.Created && e.FlaggedEntry:
-		if err := b.Delete(e.ID); err != nil {
+		if err := r.deleteEntry(e.ID); err != nil {
 			return "", err
 		}
 		s.EntryID = nil
@@ -583,7 +593,7 @@ func (a *Applier) Accept(id string, edited *store.Payload) (Result, error) {
 		if problem, err := r.reverseOne(&s); err != nil || problem != "" {
 			return r.refuse(s, problem, err)
 		}
-		s.Payload = *edited
+		s.Edit(*edited)
 	}
 	if s.Applied == nil {
 		if problem, err := r.applyOne(&s, false); err != nil || problem != "" {
@@ -597,7 +607,113 @@ func (a *Applier) Accept(id string, edited *store.Payload) (Result, error) {
 	if err := r.save(s); err != nil {
 		return r.res, err
 	}
-	return r.settle()
+	res, err := r.settle()
+	if err != nil || s.Suggested == nil || s.Applied == nil || !s.Applied.Created {
+		return res, err
+	}
+	return res, a.stamp(s.ID)
+}
+
+// stamp records what an edited acceptance left in the entry it created, once everything that waited for it has attached.
+func (a *Applier) stamp(id string) error {
+	all, err := a.store.List()
+	if err != nil {
+		return err
+	}
+	s, ok := find(all, id)
+	if !ok || s.Applied == nil {
+		return nil
+	}
+	s = clone(s)
+	if s.Applied.Made, err = a.left(s.Applied.EntryID); err != nil {
+		return err
+	}
+	return a.store.Restore(s)
+}
+
+// left fingerprints an entry and what points at it: relationships to it and lines it speaks.
+func (a *Applier) left(id string) (string, error) {
+	entries, err := a.bible.Entries()
+	if err != nil {
+		return "", err
+	}
+	cues, err := a.bible.Cues()
+	if err != nil {
+		return "", err
+	}
+	entry, _ := entryByID(entries, id)
+	var about []string
+	for _, e := range entries {
+		for _, r := range e.Relations {
+			if r.To == id {
+				about = append(about, e.ID+"\x00"+r.Label)
+			}
+		}
+	}
+	for _, c := range cues {
+		if c.SpeakerID == id {
+			about = append(about, c.ID)
+		}
+	}
+	slices.Sort(about)
+	whole, err := json.Marshal(struct {
+		Entry Entry
+		About []string
+	}{entry, about})
+	return fmt.Sprintf("%x", sha256.Sum256(whole)), err
+}
+
+// Unedit takes back what an accepted suggestion's edited text applied and gives the suggestion its suggested text again, to be
+// decided. One that was not edited is left as it is.
+func (a *Applier) Unedit(id string) (Result, error) {
+	all, err := a.store.List()
+	if err != nil {
+		return Result{}, err
+	}
+	s, ok := find(all, id)
+	if !ok {
+		return refused(sentenceGone), nil
+	}
+	if s.Suggested == nil || s.Status != extraction.StatusAccepted {
+		return Result{}, nil
+	}
+	r := a.newRun()
+	// Accepting cleared the Review flag, which is what reverseOne deletes a created entry by, so an entry the edited text made
+	// is removed here, while it still is only what that text made.
+	if s.Kind == extraction.KindEntry && s.Applied != nil && s.Applied.Created {
+		entries, err := a.bible.Entries()
+		if err != nil {
+			return Result{}, err
+		}
+		if e, present := entryByID(entries, s.Applied.EntryID); present {
+			now, err := a.left(e.ID)
+			if err != nil {
+				return Result{}, err
+			}
+			switch {
+			case e.Locked:
+				return refused(SentenceLocked), nil
+			case now != s.Applied.Made:
+				return refused(fmt.Sprintf("“%s” has been changed or used since you accepted it, so the acceptance was not undone.", e.Name)), nil
+			}
+			if err := r.deleteEntry(e.ID); err != nil {
+				return Result{}, err
+			}
+			r.log("delete", e.ID, e.Name)
+		}
+		s.Applied, s.EntryID = nil, nil
+	}
+	if problem, err := r.reverseOne(&s); err != nil || problem != "" {
+		if err != nil {
+			return r.res, err
+		}
+		return refused(problem), nil
+	}
+	s.Payload, s.Suggested = *s.Suggested, nil
+	if err := r.save(s); err != nil {
+		return r.res, err
+	}
+	return r.finish()
 }
 
 // refuse records why a suggestion could not be applied: it waits, with the sentence, and the caller is told.
@@ -820,12 +936,138 @@ func (r *run) settle() (Result, error) {
 			break
 		}
 	}
+	if err := r.relink(); err != nil {
+		return r.res, err
+	}
 	return r.finish()
 }
 
 // toAdd is whether settle adds s to the Story Bible.
 func toAdd(s store.Suggestion) bool {
 	return s.Status == extraction.StatusAcceptedAuto && s.Applied == nil
+}
+
+// added says whether a suggestion is a relationship the narrator or the rule has put in the Story Bible.
+func added(s store.Suggestion) bool {
+	return s.Kind == extraction.KindRelationship && s.Applied != nil && s.Applied.EntryID != "" && (s.Status == extraction.StatusAccepted || s.Status == extraction.StatusAcceptedAuto)
+}
+
+// joined says whether from has a relationship to the entry with this id under this label.
+func joined(from Entry, to, label string) bool {
+	return slices.ContainsFunc(from.Relations, func(x Relation) bool { return x.To == to && fold(x.Label) == fold(label) })
+}
+
+// deleteEntry deletes an entry, first recording which added relationships go with it (#4733). One the narrator had already
+// removed by hand is not there to be lost.
+func (r *run) deleteEntry(id string) error {
+	a := r.a
+	entries, err := a.bible.Entries()
+	if err != nil {
+		return err
+	}
+	all, err := a.store.List()
+	if err != nil {
+		return err
+	}
+	for _, s := range all {
+		if !added(s) || s.Applied.Lost {
+			continue
+		}
+		from, ok := entryByID(entries, s.Applied.EntryID)
+		if !ok {
+			continue
+		}
+		target := s.Applied.ToID
+		if target == "" {
+			if to, ok := resolve(entries, s.Payload.To); ok {
+				target = to.ID
+			}
+		}
+		if from.ID != id && target != id {
+			continue
+		}
+		s = clone(s)
+		if joined(from, target, s.Payload.Relation) {
+			s.Applied.Lost = true
+		} else {
+			// Removed by hand before now: nothing of it is in the Story Bible, so there is nothing to put back.
+			s.Applied.EntryID, s.Applied.ToID = "", ""
+		}
+		if err := r.save(s); err != nil {
+			return err
+		}
+	}
+	return a.bible.Delete(id)
+}
+
+// relink puts back a lost relationship once an entry answers to each of its names again. The suggestion keeps its status while
+// it waits: what the narrator accepted stays accepted. It also notices an entry deleted outside this step, by its missing id.
+func (r *run) relink() error {
+	a := r.a
+	all, err := a.store.List()
+	if err != nil {
+		return err
+	}
+	all = slices.DeleteFunc(all, func(s store.Suggestion) bool { return !added(s) })
+	if len(all) == 0 {
+		return nil
+	}
+	// Read once, and again only after a change: a read of a large Story Bible is slow.
+	entries, err := a.bible.Entries()
+	if err != nil {
+		return err
+	}
+	byID := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		byID[e.ID] = true
+	}
+	for _, s := range all {
+		lost := s.Applied.Lost
+		if !lost {
+			switch {
+			case !byID[s.Applied.EntryID]:
+				lost = true
+			case s.Applied.ToID != "":
+				lost = !byID[s.Applied.ToID]
+			default:
+				// Recorded before ToID: a renamed target keeps the label, so it is not taken for lost.
+				from, _ := entryByID(entries, s.Applied.EntryID)
+				_, toOK := resolve(entries, s.Payload.To)
+				lost = !toOK && !slices.ContainsFunc(from.Relations, func(x Relation) bool { return fold(x.Label) == fold(s.Payload.Relation) })
+			}
+		}
+		if !lost {
+			continue
+		}
+		s = clone(s)
+		from, fromOK := resolve(entries, s.Payload.Entry)
+		to, toOK := resolve(entries, s.Payload.To)
+		if !fromOK || !toOK || from.ID == to.ID || from.Locked || to.Locked {
+			if !s.Applied.Lost {
+				s.Applied.Lost = true
+				if err := r.save(s); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		// A merge has already moved the relationship to the entry that took the name.
+		if !joined(from, to.ID, s.Payload.Relation) {
+			if err := a.bible.Relate(from.ID, to.ID, s.Payload.Relation); err != nil {
+				return err
+			}
+			r.log("relationship", from.ID, s.Payload.Relation+" "+to.Name)
+			if entries, err = a.bible.Entries(); err != nil {
+				return err
+			}
+		}
+		s.Applied.EntryID, s.Applied.ToID, s.Applied.Lost = from.ID, to.ID, false
+		setEntryID(&s, from.ID)
+		if err := r.save(s); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // newNames are the names and other names the suggestions to add would give the Story Bible that no entry has yet.

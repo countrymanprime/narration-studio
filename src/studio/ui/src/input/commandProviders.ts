@@ -11,6 +11,8 @@ export type ProvidedCommand = {
   group: string;
   label: string;
   hint?: string;
+  /** Set on a command that opens a page: the page's name. The jump menu lists such a row first when the name is typed. */
+  pageName?: string;
   /** Why the command cannot run now. The jump menu lists it off with this reason and running it does nothing. */
   disabledReason?: string;
   /** A word at the end of the row ("Retry"). */

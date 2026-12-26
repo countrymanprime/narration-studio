@@ -17,12 +17,12 @@ afterEach(() => {
 });
 
 /** App's wiring: one chapter sync subscription handed down. */
-function Harness({ api, folded }: { api: NarrationApi; folded?: boolean }) {
+function Harness({ api }: { api: NarrationApi }) {
   const chapterSync = useChapterSync(api);
-  return <BackgroundChecks chapterSync={chapterSync} folded={folded} />;
+  return <BackgroundChecks chapterSync={chapterSync} />;
 }
 
-function mount(seed: MockApiSeed, folded = false) {
+function mount(seed: MockApiSeed) {
   const api = createMockApi({}, seed);
   const saveSettings = vi.spyOn(api, 'saveSettings');
   const coverageCancel = vi.spyOn(api, 'coverageCancel');
@@ -35,7 +35,7 @@ function mount(seed: MockApiSeed, folded = false) {
   };
   render(
     <ApiProvider api={api}>
-      <Harness api={api} folded={folded} />
+      <Harness api={api} />
     </ApiProvider>,
   );
   // Ends the mock's held background run as a finished check, as the host's coverage:state does.
@@ -46,11 +46,19 @@ function mount(seed: MockApiSeed, folded = false) {
   return { api, saveSettings, coverageCancel, toast, finishHeldRun };
 }
 
+/** Presses the header's chip and answers the details it opens; open already, it is answered as it is. */
+async function details(name = 'Background recording check') {
+  const open = screen.queryByRole('dialog', { name });
+  if (open) return open;
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${name}:`) }));
+  return screen.findByRole('dialog', { name });
+}
+
 describe('BackgroundChecks', () => {
   it('shows nothing when nothing is checked or waiting', async () => {
     const { api } = mount({});
     await api.chapterSyncState();
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Background recording check' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Background recording check:/ })).toBeNull());
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
@@ -77,9 +85,12 @@ describe('BackgroundChecks', () => {
 
   it('shows a running check with its models and queue, and toasts its start once', async () => {
     const { toast } = mount({ backgroundChecks: 'running' });
-    const status = await screen.findByRole('region', { name: 'Background recording check' });
+    const status = await details();
     await waitFor(() => expect(status.textContent).toMatch(/Checking .+ in the background · 42%/));
     await waitFor(() => expect(status.textContent).toContain('chapter 1 of 2 · tiny + small'));
+    // Spoken without the percent, so a screen reader is not told every step.
+    const spoken = screen.getAllByRole('status').map((one) => one.textContent ?? '');
+    expect(spoken.some((text) => /^Checking .+ in the background$/.test(text))).toBe(true);
     expect(screen.getByRole('progressbar')).toBeTruthy();
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
     expect(toast.mock.calls[0][0]).toMatch(/in the background with tiny \+ small\. Only audio not checked before is listened to\./);
@@ -87,32 +98,34 @@ describe('BackgroundChecks', () => {
 
   it('Cancel stops this check only', async () => {
     const { coverageCancel, saveSettings } = mount({ backgroundChecks: 'running' });
+    await details();
     await screen.findByRole('button', { name: 'Cancel' });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(coverageCancel).toHaveBeenCalled());
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Background recording check' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Background recording check:/ })).toBeNull());
     expect(saveSettings).not.toHaveBeenCalled();
   });
 
   it('Pause turns background checks off, stops the running one and offers Resume', async () => {
     const { coverageCancel, saveSettings, toast } = mount({ backgroundChecks: 'running' });
+    await details();
     fireEvent.click(await screen.findByRole('button', { name: 'Pause' }));
     await waitFor(() => expect(saveSettings).toHaveBeenCalledWith('RecordingCoverage', 'global', { background_checks: 'false' }));
     await waitFor(() => expect(coverageCancel).toHaveBeenCalled());
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining('paused'), expect.objectContaining({ action: expect.anything() })));
-    const status = await screen.findByRole('region', { name: 'Background recording check' });
+    const status = await details();
     await waitFor(() => expect(status.textContent).toContain('Background checks paused'));
     await outwaitEcho();
     fireEvent.click(within(status).getByRole('button', { name: 'Resume' }));
     await waitFor(() => expect(saveSettings).toHaveBeenCalledWith('RecordingCoverage', 'global', { background_checks: null }));
     // Resumed, the chapter still waiting shows again, with why it has not started.
-    await waitFor(() => expect(screen.getByRole('region', { name: 'Background recording check' }).textContent).toContain('1 chapter waiting to be checked'));
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Background recording check' }).textContent).toContain('1 chapter waiting to be checked'));
   });
 
   it('Pause and Resume also clear a project override, which the host layers over Global, so the corner and the host agree', async () => {
     const { api, saveSettings } = mount({ backgroundChecks: 'waiting' });
     await api.saveSettings('RecordingCoverage', 'project', { background_checks: 'true' });
-    const region = () => screen.findByRole('region', { name: 'Background recording check' });
+    const region = () => details();
     fireEvent.click(within(await region()).getByRole('button', { name: 'Pause' }));
     await waitFor(() => expect(saveSettings).toHaveBeenCalledWith('RecordingCoverage', 'project', { background_checks: null }));
     const overrideSet = async () => (await api.settingsForScope('project')).RecordingCoverage?.find((f) => f.key === 'background_checks')?.isSet;
@@ -126,60 +139,37 @@ describe('BackgroundChecks', () => {
 
   it('says how many chapters wait and why when none can start', async () => {
     mount({ backgroundChecks: 'waiting' });
-    const status = await screen.findByRole('region', { name: 'Background recording check' });
+    const status = await details();
     expect(status.textContent).toContain('2 chapters waiting to be checked: REAPER is recording');
     expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
   });
 
   it('says when everything waiting was checked', async () => {
     const { finishHeldRun } = mount({ backgroundChecks: 'running' });
-    const status = await screen.findByRole('region', { name: 'Background recording check' });
+    const status = await details();
     await waitFor(() => expect(status.textContent).toMatch(/42%/));
     await finishHeldRun();
     await waitFor(() =>
-      expect(screen.getByRole('region', { name: 'Background recording check' }).textContent).toContain('Background checks done: 1 chapter checked'),
+      expect(screen.getByRole('dialog', { name: 'Background recording check' }).textContent).toContain('Background checks done: 1 chapter checked'),
     );
   });
 
-  it('Hide folds the corner to a chip that opens it again', async () => {
-    mount({ backgroundChecks: 'running' });
-    fireEvent.click(await screen.findByRole('button', { name: 'Hide' }));
-    const chip = await screen.findByRole('button', { name: /Checking in the background · 42%/ });
-    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
-    await outwaitEcho();
-    fireEvent.click(chip);
-    expect(await screen.findByRole('button', { name: 'Pause' })).toBeTruthy();
-  });
-
-  it('a double click on Pause does not resume, and a double click on Hide does not reopen the card (class of #3034)', async () => {
+  it('a double click on Pause does not resume (class of #3034)', async () => {
     const { saveSettings } = mount({ backgroundChecks: 'running' });
+    await details();
     fireEvent.click(await screen.findByRole('button', { name: 'Pause' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Resume' }));
     await waitFor(() => expect(saveSettings).toHaveBeenCalledWith('RecordingCoverage', 'global', { background_checks: 'false' }));
     expect(saveSettings).toHaveBeenCalledTimes(1);
   });
 
-  it('a double click on Hide does not open the chip it folds to (class of #3034)', async () => {
-    mount({ backgroundChecks: 'running' });
-    fireEvent.click(await screen.findByRole('button', { name: 'Hide' }));
-    fireEvent.click(await screen.findByRole('button', { name: /Checking in the background · 42%/ }));
-    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
-    expect(screen.getByRole('button', { name: /Checking in the background · 42%/ })).toBeTruthy();
-  });
-
-  it('a double click on the chip does not cancel the check, and a double click on Resume does not pause again (class of #3034)', async () => {
+  it('a double click on the chip does not cancel the check (class of #3034)', async () => {
     const { coverageCancel } = mount({ backgroundChecks: 'running' });
-    fireEvent.click(await screen.findByRole('button', { name: 'Hide' }));
-    await outwaitEcho();
-    fireEvent.click(await screen.findByRole('button', { name: /Checking in the background · 42%/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    const chip = await screen.findByRole('button', { name: /^Background recording check:/ });
+    fireEvent.click(chip);
+    fireEvent.click(chip);
     await new Promise((done) => setTimeout(done, 100));
     expect(coverageCancel).not.toHaveBeenCalled();
-  });
-
-  it('starts folded in the Booth, so it never covers the text being read', async () => {
-    mount({ backgroundChecks: 'running' }, true);
-    expect(await screen.findByRole('button', { name: /Checking in the background · 42%/ })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
+    expect(await screen.findByRole('dialog', { name: 'Background recording check' })).toBeTruthy();
   });
 });

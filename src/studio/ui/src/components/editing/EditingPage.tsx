@@ -29,6 +29,7 @@ import { useDawStatus } from '../connection/useDawStatus';
 import { useDawConnection } from '../connection/useDawConnection';
 import { DAW_CONNECT_GRACE_MS } from '../connection/useDawConnecting';
 import { useOwnStepAddress } from './ownStep';
+import { useKeptBar } from './page/useKeptBar';
 import { useEditingChapterCommands } from './page/useEditingPageCommands';
 import type { DawRead } from '../../playback/providers';
 import { apiErrorDetails, apiErrorMessage } from '../../api/errorMessage';
@@ -247,7 +248,9 @@ function EditingLoaded({
   // Bound here for as long as the stepper is drawn, not by the script: a chapter still being read, or that could not be read, has arrows too (#4704).
   useCommand('editing.chapter.next', () => step(1), chapter !== undefined && !error);
   useCommand('editing.chapter.prev', () => step(-1), chapter !== undefined && !error);
-  const stepper = chapter ? <ChapterStepper chapters={list} value={chapter.id} stepKeys={['Alt+↑', 'Alt+↓']} onChange={choose} onStep={step} /> : null;
+  const { kept, slot: stepper } = useKeptBar(
+    chapter && !error ? <ChapterStepper chapters={list} value={chapter.id} stepKeys={['Alt+↑', 'Alt+↓']} onChange={choose} onStep={step} /> : null,
+  );
   const connection = useDawConnection({
     graceMs: dawConnectGraceMs,
     onDialogOpen: setDawDialogOpen,
@@ -259,6 +262,7 @@ function EditingLoaded({
   return (
     <CommandScope kind="page">
       {connection.dialog}
+      {kept}
       <section aria-label="Script editor" className="flex h-full min-h-0 flex-col">
         <div className="flex h-full min-h-0 flex-col">
           {error ? (
