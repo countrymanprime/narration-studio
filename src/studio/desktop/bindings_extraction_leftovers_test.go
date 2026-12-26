@@ -16,23 +16,40 @@ func relatedTo(t *testing.T, bible *apply.FakeBible, from, to string) bool {
 	return present && slices.ContainsFunc(a.Relations, func(r apply.Relation) bool { return r.To == b.ID })
 }
 
-// Rejecting an entry takes the relationships to it; undoing that brings them back (#4733).
+// Rejecting an entry takes the relationships to and from it; undoing that brings them back, reviewed ones included, and
+// another relationship with the same label does not hide the loss (#4733).
 func TestExtractionUndoOfARejectedEntryBringsItsRelationshipsBack(t *testing.T) {
-	host, bible := extractionHost(t)
-	if _, err := host.extractionStore().Ingest(store.SourceImported, []store.Raw{{Payload: store.Payload{Kind: extraction.KindRelationship, Entry: "Alice", To: "The Dodo", Relation: "meets"}, Confidence: extractionConfidence(0.95)}}, store.Context{}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := apply.New(host.extractionStore(), bible).Settle(); err != nil {
-		t.Fatal(err)
-	}
-	if !relatedTo(t, bible, "Alice", "The Dodo") {
-		t.Fatal("the scan did not add the relationship")
-	}
-	dodo := suggestionAbout(t, host, "The Dodo")
-	decodeDecision(t)(host.ExtractionReject(dodo.ID))
-	decodeDecision(t)(host.ExtractionReopen(dodo.ID))
-	if !relatedTo(t, bible, "Alice", "The Dodo") {
-		t.Fatal("the relationship did not come back")
+	for name, reviewed := range map[string]bool{"added by the scan": false, "reviewed": true} {
+		t.Run(name, func(t *testing.T) {
+			host, bible := extractionHost(t)
+			meet := func(from, to string) store.Raw {
+				return store.Raw{Payload: store.Payload{Kind: extraction.KindRelationship, Entry: from, To: to, Relation: "meets"}, Confidence: extractionConfidence(0.95)}
+			}
+			offers := []store.Raw{meet("Alice", "The Dodo"), meet("Alice", "White Rabbit"), meet("The Dodo", "Alice")}
+			if _, err := host.extractionStore().Ingest(store.SourceImported, offers, store.Context{}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := apply.New(host.extractionStore(), bible).Settle(); err != nil {
+				t.Fatal(err)
+			}
+			if !relatedTo(t, bible, "Alice", "The Dodo") || !relatedTo(t, bible, "The Dodo", "Alice") {
+				t.Fatal("the scan did not add the relationships")
+			}
+			if reviewed {
+				all, _ := host.extractionStore().List()
+				for _, s := range all {
+					if s.Payload.Relation == "meets" {
+						decodeDecision(t)(host.ExtractionReview(s.ID))
+					}
+				}
+			}
+			dodo := suggestionAbout(t, host, "The Dodo")
+			decodeDecision(t)(host.ExtractionReject(dodo.ID))
+			decodeDecision(t)(host.ExtractionReopen(dodo.ID))
+			if !relatedTo(t, bible, "Alice", "The Dodo") || !relatedTo(t, bible, "The Dodo", "Alice") {
+				t.Fatalf("a relationship did not come back: %+v", bible.Entities)
+			}
+		})
 	}
 }
 
