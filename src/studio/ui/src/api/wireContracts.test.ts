@@ -6372,6 +6372,8 @@ describe('the extraction bindings', () => {
     expect(accepted.entryIds).toEqual(['white-rabbit']);
     const edited = parseWire(extractionDecisionSchema, readGolden('extraction-accept-edited.json'), ctx('extraction accept edited'));
     expect(edited.suggestion.suggested).toBeDefined();
+    const described = parseWire(extractionDecisionSchema, readGolden('extraction-accept-described.json'), ctx('extraction accept described'));
+    expect(described.suggestion.applied?.description).toBeTruthy();
   });
 
   it('the schema refuses an unknown kind, status or source, a confidence outside 0..1, a mismatched payload and an unknown key', () => {
