@@ -426,10 +426,14 @@ function ScriptWorkspace({
     async (id: string) => {
       const line = bookmarksNow.current.list.find((bookmark) => bookmark.id === id);
       await bookmarksNow.current.remove(id);
-      window.setTimeout(() => {
+      // At once, so a Tab pressed straight after Delete goes on from the line; and again once the popup has gone, in case its closing took the keyboard.
+      const keep = () => {
         const at = document.activeElement;
-        if (!at || at === document.body || at.tagName === 'MAIN' || !at.isConnected) focusLine(line ?? null);
-      }, ARRIVAL_FOCUS_MS);
+        if (!at || at === document.body || at.tagName === 'MAIN' || !at.isConnected || at.closest('[data-popover-popup], [role="menu"]'))
+          focusLine(line ?? null);
+      };
+      window.setTimeout(keep);
+      window.setTimeout(keep, ARRIVAL_FOCUS_MS);
     },
     [focusLine],
   );

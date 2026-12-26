@@ -175,6 +175,17 @@ test.describe('by keyboard at 960x640', () => {
     expect(await scrolled(page)).toBe(before);
   });
 
+  test('a Tab pressed straight after Delete bookmark goes on from the line', async ({ page }) => {
+    await open(page);
+    await page.keyboard.press('b');
+    await expect(editor(page)).toBeVisible();
+    await page.getByRole('button', { name: 'Delete bookmark' }).press('Enter');
+    await expect(editor(page)).toBeHidden();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: 'Skip to content' })).not.toBeFocused();
+    await expect(page.locator('body')).not.toBeFocused();
+  });
+
   for (const message of [true, false])
     test(`Tab and Shift+Tab go round the bookmark editor, ${message ? 'with a message up' : 'with none'}`, async ({ page }) => {
       await open(page);
