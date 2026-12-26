@@ -1,7 +1,7 @@
 import { UNDO_ANSWER_TOPIC, type OverlayService } from '../../../overlay/overlayService';
 import { plural } from '../../../plural';
 import type { Journal, Result } from '../../../studio/journal/createJournal';
-import { TAKE_UNDONE } from './takeWords';
+import { takeUndone } from './takeWords';
 
 /** One journal entry a stopped take left behind: the pickups it marked recorded, or the suspected lines it added to Pickups. */
 export type TakeChange = { kind: 'pickups' | 'lines'; entry: number; count: number };
@@ -38,7 +38,7 @@ export function sayTakeMessage(
     /** Oldest first. */
     changes: readonly TakeChange[];
     /** The take's history entry, when a DAW stopped it. */
-    take?: { entry: number; undo: () => Promise<Result<unknown>> };
+    take?: { entry: number; undo: () => Promise<Result<unknown>>; title?: string };
     survivesMoves?: number;
   },
 ): void {
@@ -62,7 +62,7 @@ export function sayTakeMessage(
     entry: newest.entry,
     topic,
     survivesMoves,
-    undone: take ? `${TAKE_UNDONE} ${allBack(changes)}` : allBack(changes),
+    undone: take ? `${takeUndone(take.title)} ${allBack(changes)}` : allBack(changes),
     showUndone: true,
   });
   // What an undo by key or History leaves standing is its answer, so it takes the one place for those (#4694).
@@ -70,9 +70,15 @@ export function sayTakeMessage(
     overlay.undoSays(change.entry, () => {
       const text = `${back(change)}. The take is kept.`;
       if (change.kind === 'pickups' && take)
-        overlay.toastUndo(text, take.undo, { entry: take.entry, label: 'Remove the take', topic: UNDO_ANSWER_TOPIC, undone: TAKE_UNDONE, showUndone: true });
+        overlay.toastUndo(text, take.undo, {
+          entry: take.entry,
+          label: 'Remove the take',
+          topic: UNDO_ANSWER_TOPIC,
+          undone: takeUndone(take.title),
+          showUndone: true,
+        });
       else overlay.toast(text, { topic: UNDO_ANSWER_TOPIC });
     });
   }
-  if (take) overlay.undoSays(take.entry, () => overlay.toast(TAKE_UNDONE, { topic: UNDO_ANSWER_TOPIC }));
+  if (take) overlay.undoSays(take.entry, () => overlay.toast(takeUndone(take.title), { topic: UNDO_ANSWER_TOPIC }));
 }

@@ -4,7 +4,7 @@ import { createJournal } from '../../../studio/journal/createJournal';
 import { sayTakeMessage } from './takeMessage';
 
 /** A stopped pickup take as the journal holds it: the take in the DAW, then the marks, then the lines. */
-async function stopped() {
+async function stopped(title?: string) {
   const overlay = createOverlayService();
   const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'this' });
   const entry = async (label: string, daw: boolean) => {
@@ -27,7 +27,7 @@ async function stopped() {
       { kind: 'pickups', entry: marks, count: 1 },
       { kind: 'lines', entry: lines, count: 1 },
     ],
-    take: { entry: take, undo: () => journal.undo(take) },
+    take: { entry: take, undo: () => journal.undo(take), title },
   });
   // Ctrl+Z, as the app does it.
   const ctrlZ = async () => {
@@ -50,6 +50,14 @@ describe('sayTakeMessage (#4455)', () => {
     expect(shown()).toEqual([['1 pickup is open again. The take is kept.', 'Remove the take']]);
     await ctrlZ();
     expect(shown()).toEqual([['Removed the take.', undefined]]);
+  });
+
+  it('names the chapter whose take it removed (#4777)', async () => {
+    const { ctrlZ, shown } = await stopped('Chapter 1: Down the Rabbit-Hole');
+    await ctrlZ();
+    await ctrlZ();
+    await ctrlZ();
+    expect(shown()).toEqual([['Removed the take of Chapter 1: Down the Rabbit-Hole.', undefined]]);
   });
 
   it('its answers take the one place every undo answers in (#4694)', async () => {
