@@ -59,6 +59,7 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
   const readChapters = useReadChaptersWithLines();
   const coverage = usePort('coverage');
   const whisper = usePort('whisper');
+  const system = usePort('system');
   const overlay = useOverlay();
   const navigate = useGuardedNavigate();
   const capability = useCapability('review');
@@ -67,7 +68,7 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
   const [choices, setChoices] = useState<RunChoices>();
   const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set(preselected));
   // The run lives outside the dialog (runStore.ts), so it goes on when the dialog is closed and is here again when it is opened.
-  const store = checkRunStore(coverage, { toast: (text, options) => overlay.toast(text, options) });
+  const store = checkRunStore(coverage, system, { toast: (text, options) => overlay.toast(text, options) });
   const { run, model: runModel, refusedWhy, ask } = useSyncExternalStore(store.subscribe, store.get);
   useEffect(() => store.attach(), [store]);
   // Refused rows whose cause was fixed in place (a track linked): their block goes.

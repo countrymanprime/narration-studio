@@ -16,6 +16,7 @@ import type { NarrationApi } from '../../types';
 import { ChapterTrackStateProvider } from '../chapterTracks/ChapterTrackState';
 import { BackgroundChecks } from './background/BackgroundChecks';
 import { openCheckRecordings } from './openCheckRecordings';
+import { checkRunStore } from './runStore';
 
 afterEach(() => {
   act(() => {
@@ -192,5 +193,16 @@ describe('a check outlives its dialog (#4090)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Download model' }));
     await vi.waitFor(() => expect(h.starts).toEqual(['a']));
     expect(starts).toEqual(['a']);
+  });
+
+  it('drops a held download when another project is attached, the shell down or not, and keeps it when the switch is refused', () => {
+    let attach: (state: { attached: boolean; reason?: string }) => void = () => undefined;
+    const h = host();
+    const store = checkRunStore(h.api, { subscribeProjectAttach: (on) => ((attach = on), () => undefined) }, { toast: () => undefined });
+    const cleared = vi.spyOn(store, 'clearAsk');
+    attach({ attached: false, reason: 'The app is busy.' });
+    expect(cleared).not.toHaveBeenCalled();
+    attach({ attached: true });
+    expect(cleared).toHaveBeenCalledTimes(1);
   });
 });

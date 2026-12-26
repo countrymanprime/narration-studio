@@ -1,4 +1,5 @@
 import type { CoverageApi, CoverageReason, CoverageStartOptions, CoverageStartResult } from '../../api/contracts/coverage';
+import type { SystemApi } from '../../api/contracts/system';
 import { describeApiError } from '../../api/errorMessage';
 import { idleRun, runReducer, type RunAction, type RunState } from './checkRun';
 import { finishedToast, runTotals, stoppedToast } from './checkSelection';
@@ -46,10 +47,15 @@ export interface CheckRunStore {
 
 const stores = new WeakMap<CoverageApi, CheckRunStore>();
 
-export function checkRunStore(coverage: CoverageApi, notice: CheckRunNotice): CheckRunStore {
+export function checkRunStore(coverage: CoverageApi, system: Pick<SystemApi, 'subscribeProjectAttach'>, notice: CheckRunNotice): CheckRunStore {
   const known = stores.get(coverage);
   if (known) return known;
   const made = makeStore(coverage, notice);
+  // Heard by the store, which outlives the shell the picker takes down. A download asked for in one project is not offered in the next, where its
+  // chapter ids name other chapters; a switch the host refused changes nothing.
+  system.subscribeProjectAttach((state) => {
+    if (state.attached) made.clearAsk();
+  });
   stores.set(coverage, made);
   return made;
 }
@@ -174,7 +180,9 @@ function makeStore(coverage: CoverageApi, first: CheckRunNotice): CheckRunStore 
     whenEnded: (ended) => {
       if (view.run.step === 'running') openers.add(ended);
     },
-    clearAsk: () => publish({ ...view, ask: undefined }),
+    clearAsk: () => {
+      if (view.ask) publish({ ...view, ask: undefined });
+    },
     attach: () => {
       attached += 1;
       // The page's own progress goes while a dialog shows the run.
