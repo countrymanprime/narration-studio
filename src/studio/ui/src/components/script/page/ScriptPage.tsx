@@ -426,7 +426,7 @@ function ScriptWorkspace({
       if (spot) void bookmarkAt(spot);
     },
     stepFrom,
-    onNone: () => overlay.toast('No bookmarks yet.'),
+    onNone: (sentence) => overlay.toast(sentence),
   });
   // Deleted from its editor or its menu, a bookmark takes its mark with it, and the keyboard with that: it goes to the line (#4640).
   // Read when a delete runs, so the handler stays one: the menu registered with it is not registered again at every draw.

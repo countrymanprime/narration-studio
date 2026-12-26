@@ -169,7 +169,7 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
     onGoTo,
     onHere,
     stepFrom,
-    onNone: () => overlay.toast('No bookmarks yet.'),
+    onNone: (sentence) => overlay.toast(sentence),
     onWrapped: (dir) => overlay.toast(dir > 0 ? 'That was the last bookmark: back to the first.' : 'That was the first bookmark: on to the last.'),
   });
 

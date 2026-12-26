@@ -61,6 +61,9 @@ export function bookmarkTip(bookmark: Bookmark, lineText: LineText): string {
 
 const spotOf = (b: Bookmark): Spot => ({ chapterId: b.chapterId, paragraph: b.paragraph, offset: b.offset });
 
+/** Whether a bookmark has a place to go to: one whose line has changed has none. */
+const hasPlace = (bookmark: Bookmark): boolean => !bookmark.stale && bookmark.paragraph !== null;
+
 /**
  * The bookmark after (`dir` 1) or before (-1) `from`, wrapping round the book, and whether it wrapped (went past the last to the first,
  * or back from the first to the last). It never answers the place `from` already is, and skips stale ones (they have no place to go to).
@@ -72,7 +75,7 @@ export function stepBookmarksWrapped(
   dir: 1 | -1,
   from: Spot | null,
 ): { bookmark: Bookmark; wrapped: boolean } | null {
-  const live = list.filter((b) => !b.stale && b.paragraph !== null);
+  const live = list.filter(hasPlace);
   if (live.length === 0) return null;
   if (!from) return { bookmark: dir > 0 ? live[0] : live[live.length - 1], wrapped: false };
   const chapterAt = new Map(chapters.map((c, i) => [c.id, i]));
@@ -86,6 +89,17 @@ export function stepBookmarksWrapped(
   if (others.length === 0) return null;
   const ahead = dir > 0 ? others.find((b) => cmp(spotOf(b), from) > 0) : [...others].reverse().find((b) => cmp(spotOf(b), from) < 0);
   return ahead ? { bookmark: ahead, wrapped: false } : { bookmark: dir > 0 ? others[0] : others[others.length - 1], wrapped: true };
+}
+
+/**
+ * Why a step found nowhere to go (#4788), as the sentence to show, and the bookmark to show again when the only place is where the narrator is:
+ * its flag pulses, as when it is gone to.
+ */
+export function nowhereToGo(list: readonly Bookmark[]): { sentence: string; goTo?: Bookmark } {
+  if (list.length === 0) return { sentence: 'No bookmarks yet.' };
+  const only = list.find(hasPlace);
+  if (only) return { sentence: 'You are at your only bookmark.', goTo: only };
+  return { sentence: 'Your bookmarks are on lines that have changed, so there is no place to go to.' };
 }
 
 /** `stepBookmarksWrapped` without the wrap: the bookmark after or before `from`, or null. */
