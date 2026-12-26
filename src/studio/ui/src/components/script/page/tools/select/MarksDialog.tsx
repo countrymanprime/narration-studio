@@ -76,9 +76,17 @@ export function MarksDialog({ saveMarkTypes, onClose }: { saveMarkTypes: SaveMar
   // an answer older than one already kept is dropped, and the rows are redrawn from the host only when the newest save has answered, so a late
   // answer never puts an earlier choice back under the narrator's hand.
   const turns = useRef({ sent: 0, answered: 0, kept: 0 });
+  // Names typed and not sent yet, by mark key: Enter leaves the narrator in the box, so the host's answer and the re-read after it must not put the sent name
+  // back over what is being typed (#3495).
+  const typed = useRef(new Map<string, string>());
+  const keepTyped = (fromHost: MarkType[]): MarkType[] =>
+    fromHost.map((row) => {
+      const name = typed.current.get(row.key);
+      return name === undefined ? row : { ...row, name };
+    });
   useEffect(() => {
     saved.current = stored;
-    if (turns.current.answered === turns.current.sent) setTypes(stored);
+    if (turns.current.answered === turns.current.sent) setTypes(keepTyped(stored));
   }, [stored]);
   const rows = useRowRemoval();
   const used = (key: string): number => marks.filter((mark) => mark.type === key).length;
@@ -88,6 +96,7 @@ export function MarksDialog({ saveMarkTypes, onClose }: { saveMarkTypes: SaveMar
   };
   const commit = async (next: MarkType[], removeUses = false): Promise<void> => {
     const turn = ++turns.current.sent;
+    typed.current.clear();
     setTypes(next);
     const answer = await saveMarkTypes(next, removeUses);
     turns.current.answered += 1;
@@ -95,20 +104,14 @@ export function MarksDialog({ saveMarkTypes, onClose }: { saveMarkTypes: SaveMar
       turns.current.kept = turn;
       saved.current = answer;
     }
-    if (turn !== turns.current.sent) return;
-    const stored = saved.current;
-    // A name typed on since this save was sent (Enter leaves the narrator in the box) is kept, to be saved in its turn (#3495).
-    setRows((rows) => {
-      if (rows.types.length !== next.length || stored.length !== next.length) return rowsFor(rows, stored);
-      return rowsFor(
-        rows,
-        stored.map((row, index) => (rows.types[index]!.name === next[index]!.name ? row : { ...row, name: rows.types[index]!.name })),
-      );
-    });
+    if (turn === turns.current.sent) setTypes(keepTyped(saved.current));
   };
   const edit = (index: number, change: Partial<MarkType>): Promise<void> => commit(types.map((row, i) => (i === index ? { ...row, ...change } : row)));
-  const rename = (index: number, name: string): void =>
+  const rename = (index: number, name: string): void => {
+    const key = types[index]?.key;
+    if (key) typed.current.set(key, name);
     setRows((rows) => ({ ...rows, types: rows.types.map((row, i) => (i === index ? { ...row, name } : row)) }));
+  };
   // A rename commits when its field is left. Escape closes the dialog before any blur, so a name typed and not yet left is saved on the way out: nothing typed here is dropped,
   // and no question is needed because saving it is what leaving the field would have done (#3458, qa-breaker).
   const close = (): void => {

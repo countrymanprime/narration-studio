@@ -1,4 +1,8 @@
 import type { KeyboardEvent } from 'react';
+import { answeredFromBox } from './dialogClosed';
+
+/** Not a held Enter, nor the one that ends an input method's word (229: what some send without saying they are composing, as `KeyboardSource` checks). */
+export const isOwnEnter = (event: KeyboardEvent): boolean => !event.repeat && !event.nativeEvent?.isComposing && event.keyCode !== 229;
 
 /**
  * Enter in a single-line box does what that box's Save does (#3495, council on #4529). A held Enter and the Enter that ends an input method's word do nothing,
@@ -7,6 +11,7 @@ import type { KeyboardEvent } from 'react';
 export const enterKey = (onEnter: () => void) => (event: KeyboardEvent) => {
   if (event.key !== 'Enter' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   event.preventDefault();
-  // 229: what some input methods send for their own Enter without saying it is composing (`KeyboardSource` checks the same).
-  if (!event.repeat && !event.nativeEvent.isComposing && event.keyCode !== 229) onEnter();
+  if (!isOwnEnter(event)) return;
+  if (event.target instanceof Element && event.target.closest('[role="dialog"], [role="alertdialog"]')) answeredFromBox();
+  onEnter();
 };

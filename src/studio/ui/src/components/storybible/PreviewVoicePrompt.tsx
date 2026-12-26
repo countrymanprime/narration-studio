@@ -1,5 +1,5 @@
-import { useApi } from '../../api/ApiContext';
 import { useAssetInstall } from '../../hooks/useAssetInstall';
+import { usePort } from '../../ports/usePort';
 import type { GuidePreview, TtsInstallJob } from '../../types';
 import { AssetFacts } from '../assets/AssetFacts';
 import { AssetInstallPrompt } from '../assets/AssetInstallPrompt';
@@ -21,11 +21,11 @@ export function PreviewVoicePrompt({
   onInstalled: () => void | Promise<void>;
   dismiss: () => void;
 }) {
-  const api = useApi();
+  const tts = usePort('tts');
   const install = useAssetInstall<TtsInstallJob>({
-    start: () => api.ttsInstall(preview.voice.id),
-    state: (jobId) => api.ttsInstallState(jobId),
-    cancel: (jobId) => api.ttsInstallCancel(jobId),
+    start: () => tts.ttsInstall(preview.voice.id),
+    state: (jobId) => tts.ttsInstallState(jobId),
+    cancel: (jobId) => tts.ttsInstallCancel(jobId),
     onSuccess: onInstalled,
   });
   return (

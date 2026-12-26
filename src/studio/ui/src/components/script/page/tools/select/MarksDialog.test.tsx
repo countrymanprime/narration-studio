@@ -119,6 +119,21 @@ describe('define-marks-edits-the-types', () => {
     expect(name.value).toBe('Stress point');
   });
 
+  it('keeps what is typed after Enter when the marks are read again after its save (#3495)', async () => {
+    const dialog = await openDialog();
+    const name = within(dialog).getAllByLabelText('Mark name')[0]! as HTMLInputElement;
+    const real = api.marksList.bind(api);
+    vi.spyOn(api, 'marksList').mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      return real();
+    });
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Stress{Enter}');
+    await userEvent.type(name, ' point');
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(name.value).toBe('Stress point');
+  });
+
   it('Escape with a renamed mark type keeps the name or asks before closing (#3458)', async () => {
     const dialog = await openDialog();
     const name = within(dialog).getAllByLabelText('Mark name')[0]!;
