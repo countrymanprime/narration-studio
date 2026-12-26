@@ -35,7 +35,7 @@ export function RecordControl({
     calledOffElsewhere?: boolean;
   };
   /** The side menu picked Cold read: the button reads it and starts one (`on` while it listens: Stop); Record's own reasons do not apply. */
-  cold?: { mode: boolean; on: boolean };
+  cold?: { mode: boolean; on: boolean; starting?: boolean };
   describedBy?: string;
   /** The take keys, for `aria-keyshortcuts` (`ariaKeyShortcuts` over the narrator's keymap): a screen reader announces them with the button. */
   keyShortcuts?: string;
@@ -50,15 +50,18 @@ export function RecordControl({
   const stop = recording || (coldMode && cold?.on);
   // Busy while a start or a stop is out; the label is never dimmed.
   const stopOut = recording && Boolean(control.stopPending);
-  const pending = stopOut || (Boolean(control.pending) && !recording && !coldMode);
+  const coldOut = coldMode && !cold?.on && Boolean(cold?.starting);
+  const pending = stopOut || coldOut || (Boolean(control.pending) && !recording && !coldMode);
   const calledOff = useSyncExternalStore(subscribeCalledOff, calledOffName);
   const busyName = stopOut
     ? 'Stop, waiting for the take to stop'
-    : calledOff
-      ? control.calledOffElsewhere
-        ? 'Record, called off'
-        : calledOff
-      : 'Record, starting. Press to call it off';
+    : coldOut
+      ? 'Cold read, starting. Press to call it off'
+      : calledOff
+        ? control.calledOffElsewhere
+          ? 'Record, called off'
+          : calledOff
+        : 'Record, starting. Press to call it off';
   // The take keys on the button's tooltip: a window too short for the footer's hints still shows them where the narrator looks for Record.
   const keysText = takeKeys && takeKeys.length > 0 ? ` (${takeKeys.map((chord) => chord.join('+')).join(' or ')})` : '';
   const keyTip = keysText ? `${stop ? 'Stop' : 'Record'}${keysText}` : undefined;

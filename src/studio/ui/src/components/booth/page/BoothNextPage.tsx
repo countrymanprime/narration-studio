@@ -1279,7 +1279,7 @@ function BoothSession({
             record={
               <RecordControl
                 control={{ ...control, reason: footerWhy, toggle: page.pressMain, pending: page.startPending || voices.takeQueued }}
-                cold={{ mode: page.coldRead.mode, on: page.coldRead.on }}
+                cold={{ mode: page.coldRead.mode, on: page.coldRead.on, starting: page.coldRead.out }}
                 keyShortcuts={ariaKeyShortcuts(keymap['reading.toggle'] ?? [])}
                 takeKeys={takeKeyChords(keymap)}
               />
