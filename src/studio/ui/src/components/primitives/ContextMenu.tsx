@@ -270,7 +270,17 @@ export function ContextMenu({
   };
   const beside = anchor ? { anchor, side: 'bottom' as const, align: 'start' as const, sideOffset: 4 } : {};
   return (
-    <BaseContextMenu.Root onOpenChange={track}>
+    <BaseContextMenu.Root
+      onOpenChange={(open) => {
+        track(open);
+        // Closed before it took the keyboard (Escape at once): the library returns no focus then, so the control it was opened from still has it (#4802).
+        const from = openedFrom.current;
+        if (!open && focusPageOnClose && from && document.activeElement === from) {
+          from.blur();
+          handFocusToPage();
+        }
+      }}
+    >
       <BaseContextMenu.Trigger className={className} onContextMenu={items.length > 0 || onOpen ? opened : undefined}>
         {children}
       </BaseContextMenu.Trigger>
