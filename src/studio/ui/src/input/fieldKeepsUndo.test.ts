@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // When a field keeps the undo key for its own undo (#4695).
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { fieldKeepsUndo, watchTyping } from './targets';
+import { fieldKeepsUndo, noteTyped, watchTyping } from './targets';
 
 beforeAll(() => watchTyping());
 afterEach(() => void (document.body.innerHTML = ''));
@@ -39,6 +39,14 @@ describe('fieldKeepsUndo', () => {
     type(box, 'a');
     document.querySelector('button')!.focus();
     box.focus();
+    expect(fieldKeepsUndo(box)).toBe(true);
+  });
+
+  it('keeps it for a box the narrator emptied without typing, as by a clear button (#4766)', () => {
+    const box = field('<input type="text" data-t>');
+    type(box, 'word');
+    box.value = '';
+    noteTyped(box);
     expect(fieldKeepsUndo(box)).toBe(true);
   });
 
