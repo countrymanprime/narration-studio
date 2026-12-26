@@ -18,7 +18,10 @@ import { BackgroundChecks } from './background/BackgroundChecks';
 import { openCheckRecordings } from './openCheckRecordings';
 
 afterEach(() => {
-  act(() => void overlay.getSnapshot().toasts.forEach((t) => overlay.dismissToast(t.id)));
+  act(() => {
+    for (const entry of overlay.getSnapshot().dialogs) if ('close' in entry) entry.close();
+    for (const toast of overlay.getSnapshot().toasts) overlay.dismissToast(toast.id);
+  });
   cleanup();
 });
 
@@ -34,7 +37,7 @@ function host(state?: CoverageState) {
   const starts: string[] = [];
   let cancelled = 0;
   const api = createMockApi({
-    manuscriptChapters: async () => chaptersOf([chapter('a'), chapter('b')]),
+    manuscriptChapters: async () => chaptersOf([chapter('a'), chapter('b'), chapter('c')]),
     coverageEngines: async () => engines,
     coverageResult: async (id) => ({ chapterId: id, state: 'never', reasons: [] }),
     coverageState: async () => state ?? { runId: '', phase: 'idle', percent: 0, message: '' },
@@ -106,5 +109,88 @@ describe('a check outlives its dialog (#4090)', () => {
     expect(h.cancels()).toBe(1);
     expect(h.starts).toEqual([]);
     expect(corner()).toBeNull();
+  });
+
+  it('tells the opener again when the run ends, even reopened from the page meanwhile, and leaves the next dialog on the form', async () => {
+    const h = host();
+    page(h.api);
+    const ended = vi.fn();
+    act(() => void openCheckRecordings(['a'], { onClosed: ended }));
+    await userEvent.click(within(await dialog()).getByRole('button', { name: 'Check 1 chapter' }));
+    await userEvent.click(within(await dialog()).getByRole('button', { name: 'Close' }));
+    expect(ended).toHaveBeenCalledTimes(1);
+    await userEvent.click(within(corner()!).getByRole('button', { name: 'Show' }));
+    await userEvent.click(within(await dialog()).getByRole('button', { name: 'Close' }));
+    await h.emit({ runId: 'run-a', phase: 'complete' });
+    expect(ended).toHaveBeenCalledTimes(2);
+    act(() => void openCheckRecordings(['a']));
+    expect(await within(await dialog()).findByRole('button', { name: 'Check 1 chapter' })).toBeTruthy();
+  });
+
+  it('stops the whole run when the check is cancelled elsewhere: the next chapter does not start', async () => {
+    const h = host();
+    page(h.api);
+    act(() => void openCheckRecordings(['a', 'b']));
+    await userEvent.click(within(await dialog()).getByRole('button', { name: 'Check 2 chapters' }));
+    await userEvent.click(within(await dialog()).getByRole('button', { name: 'Close' }));
+    await h.emit({ runId: 'run-a', phase: 'cancelled' });
+    expect(h.starts).toEqual(['a']);
+    expect(corner()).toBeNull();
+  });
+
+  it('offers a chapter it was opened for, that the run does not have, to wait its turn', async () => {
+    const h = host();
+    page(h.api);
+    act(() => void openCheckRecordings(['a']));
+    await userEvent.click(within(await dialog()).getByRole('button', { name: 'Check 1 chapter' }));
+    await userEvent.click(within(await dialog()).getByRole('button', { name: 'Close' }));
+    act(() => void openCheckRecordings(['c']));
+    expect((await dialog()).textContent).toContain('not part of this check');
+    await userEvent.click(within(await dialog()).getByRole('button', { name: 'Check after these' }));
+    expect((await dialog()).textContent).not.toContain('not part of this check');
+    await h.emit({ runId: 'run-a', phase: 'complete' });
+    expect(h.starts).toEqual(['a', 'c']);
+  });
+
+  it('keeps the chapters a model was asked for, so the download starts them from whichever dialog shows it', async () => {
+    const h = host();
+    let missing = true;
+    const starts: string[] = [];
+    const api: NarrationApi = {
+      ...h.api,
+      coverageStart: async (id, options) => {
+        if (!missing) return h.api.coverageStart(id, options);
+        starts.push(id);
+        return {
+          status: 'asset_required',
+          model: {
+            id: 'small',
+            displayName: 'Small',
+            publisher: 'p',
+            version: '1',
+            license: 'MIT',
+            licenseUrl: 'https://x.test',
+            modelCardUrl: 'https://x.test',
+            provenanceUrl: 'https://x.test',
+          },
+          installState: 'not_installed',
+          downloadSize: 1,
+          diskSize: 1,
+          installPath: 'C:/models',
+        } as Awaited<ReturnType<NarrationApi['coverageStart']>>;
+      },
+      whisperInstall: async () => ({ id: 'job-1', modelId: 'small', phase: 'success', message: 'Installed', percent: 100 }) as never,
+      whisperInstallState: async () => ({ id: 'job-1', modelId: 'small', phase: 'success', message: 'Installed', percent: 100 }) as never,
+    };
+    page(api);
+    act(() => void openCheckRecordings(['a', 'b']));
+    await userEvent.click(await within(await dialog()).findByRole('button', { name: 'Check 2 chapters' }, { timeout: 3000 }));
+    await screen.findByRole('button', { name: 'Download model' });
+    act(() => overlay.getSnapshot().dialogs.forEach((entry) => 'close' in entry && entry.close()));
+    act(() => void openCheckRecordings([]));
+    missing = false;
+    await userEvent.click(await screen.findByRole('button', { name: 'Download model' }));
+    await vi.waitFor(() => expect(h.starts).toEqual(['a']));
+    expect(starts).toEqual(['a']);
   });
 });

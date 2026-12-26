@@ -9,7 +9,23 @@ import { overallPercent, type RunState } from './checkRun';
 
 /** The run in progress: a bar per chapter under its name (the real percent for each one running, full for the ones through, empty for the ones
  * waiting) and Stop checking beside the line that says what runs (alignment audit XPF-18, R3PF-8: the card's button says the same). */
-export function RunningView({ chapters, run, model, onStop }: { chapters: readonly ManuscriptChapter[]; run: RunState; model: string; onStop: () => void }) {
+export function RunningView({
+  chapters,
+  run,
+  model,
+  onStop,
+  others = [],
+  onQueue,
+}: {
+  chapters: readonly ManuscriptChapter[];
+  run: RunState;
+  /** The model the run checks with; '' when the run was found on the host after a reload. */
+  model: string;
+  onStop: () => void;
+  /** Chapters the dialog was opened for that the run does not have, and how to add them behind it. */
+  others?: readonly ManuscriptChapter[];
+  onQueue?: () => void;
+}) {
   const view = summarizeActivity(
     run.ids.map((id) => ({ activity: run.active[id]?.activity ?? run.seen[id], pass: run.active[id]?.pass, running: id in run.active })),
   );
@@ -17,11 +33,19 @@ export function RunningView({ chapters, run, model, onStop }: { chapters: readon
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
-        <p className="m-0 min-w-0 flex-1 text-[var(--text-muted)]">Checking with {model}…</p>
+        <p className="m-0 min-w-0 flex-1 text-[var(--text-muted)]">{model ? `Checking with ${model}…` : 'Checking…'}</p>
         <Button variant="secondary" onClick={onStop}>
           Stop checking
         </Button>
       </div>
+      {others.length > 0 && onQueue ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="m-0 min-w-0 flex-1 [overflow-wrap:anywhere]">{others.map((chapter) => headingName(chapter)).join(', ')}: not part of this check.</p>
+          <Button variant="secondary" onClick={onQueue}>
+            Check after these
+          </Button>
+        </div>
+      ) : null}
       <CheckActivityPanel view={view} percent={overall} startedAt={run.startedAt} ticking />
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
         {run.ids.map((id) => {

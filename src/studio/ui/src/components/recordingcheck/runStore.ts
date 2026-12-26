@@ -8,7 +8,10 @@ import { finishedToast, runTotals, stoppedToast } from './checkSelection';
 // finds the run the host still has; chapters that had not started yet are gone with the page.
 
 /** A start the host held because a model it needs is not installed. */
-export type ModelAsk = Extract<CoverageStartResult, { status: 'asset_required' | 'recheck_asset_required' }>;
+export type ModelAsk = Extract<CoverageStartResult, { status: 'asset_required' | 'recheck_asset_required' }> & {
+  /** The chapters that were not checked yet, to start once the model is there, whichever dialog is open by then. */
+  ids: readonly string[];
+};
 
 export interface CheckRunView {
   run: RunState;
@@ -19,10 +22,9 @@ export interface CheckRunView {
   ask?: ModelAsk;
 }
 
-/** How a run that ends with no dialog open is told: a toast, and whatever the opener wanted done when the check was over. */
+/** How a run that ends with no dialog open is told. */
 export interface CheckRunNotice {
   toast: (text: string, options?: { tone?: 'error' }) => unknown;
-  ended?: () => void;
 }
 
 export interface CheckRunStore {
@@ -30,6 +32,10 @@ export interface CheckRunStore {
   subscribe: (listener: () => void) => () => void;
   begin: (ids: readonly string[], limit: number, options: CoverageStartOptions, model: string, notice: CheckRunNotice) => void;
   stop: () => Promise<void>;
+  /** Adds chapters to the run in progress. */
+  queue: (ids: readonly string[]) => void;
+  /** Runs `ended` once, when the run in progress is over, whether or not a dialog shows it by then: for an opener that reads what the check changed. */
+  whenEnded: (ended: () => void) => void;
   clearAsk: () => void;
   /** A dialog shows the run: it reports the end itself. Returns the way to let go; the last one gone leaves the telling to the store. */
   attach: () => () => void;
@@ -55,6 +61,9 @@ function makeStore(coverage: CoverageApi, first: CheckRunNotice): CheckRunStore 
   let requested = new Set<string>();
   let reported = false;
   let attached = 0;
+  const openers = new Set<() => void>();
+  /** Runs seen to be over, so a page load does not follow one that ended while its state was on the way. */
+  const over = new Set<string>();
   const listeners = new Set<() => void>();
 
   const publish = (next: CheckRunView): void => {
@@ -66,6 +75,11 @@ function makeStore(coverage: CoverageApi, first: CheckRunNotice): CheckRunStore 
     if (run === view.run) return;
     publish({ ...view, run });
     start();
+    if (run.step === 'done' || run.step === 'stopped') {
+      const told = [...openers];
+      openers.clear();
+      for (const ended of told) ended();
+    }
     report();
   };
 
@@ -81,7 +95,7 @@ function makeStore(coverage: CoverageApi, first: CheckRunNotice): CheckRunStore 
           if (mine !== requested) return;
           if (answer.status === 'asset_required' || answer.status === 'recheck_asset_required') {
             // Nothing started: the run goes back to the form and the dialog asks for the model.
-            publish({ ...view, ask: view.ask ?? answer });
+            publish({ ...view, ask: view.ask ?? { ...answer, ids: view.run.ids.filter((one) => !view.run.finished.includes(one)) } });
             dispatch({ type: 'halt' });
             if (!attached) notice.toast('The check needs a speech model. Open Check recordings to download it.', { tone: 'error' });
             return;
@@ -102,6 +116,8 @@ function makeStore(coverage: CoverageApi, first: CheckRunNotice): CheckRunStore 
     if ((run.step !== 'done' && run.step !== 'stopped') || attached || reported) return;
     reported = true;
     const tell = notice;
+    // Told, so the next dialog starts from the form.
+    publish({ ...view, run: idleRun, refusedWhy: {} });
     void Promise.all(run.finished.map((id) => coverage.coverageResult(id))).then(
       (finished) => {
         if (run.step === 'stopped') tell.toast(stoppedToast(finished.length, run.interrupted));
@@ -109,7 +125,6 @@ function makeStore(coverage: CoverageApi, first: CheckRunNotice): CheckRunStore 
           if (finished.length > 0) tell.toast(finishedToast(runTotals(finished)));
           for (const message of Object.values(run.messages)) tell.toast(message, { tone: 'error' });
         }
-        tell.ended?.();
       },
       (error: unknown) => tell.toast(describeApiError(error), { tone: 'error' }),
     );
@@ -117,6 +132,9 @@ function makeStore(coverage: CoverageApi, first: CheckRunNotice): CheckRunStore 
 
   coverage.subscribeCoverage((state) => {
     if (!state.runId) return;
+    if (state.phase !== 'running') over.add(state.runId);
+    // A check cancelled somewhere else (Proof's card, a project closing) stops the whole run: the next chapter must not start over that press.
+    if (state.phase === 'cancelled' && Object.values(view.run.active).some((one) => one.runId === state.runId)) return dispatch({ type: 'stop' });
     if (state.phase === 'running') dispatch({ type: 'progress', runId: state.runId, percent: state.percent, pass: state.pass, activity: state.activity });
     else if (state.phase === 'complete' || state.phase === 'cancelled' || state.phase === 'failed')
       dispatch({ type: 'ended', runId: state.runId, phase: state.phase, message: state.message, activity: state.activity });
@@ -124,7 +142,7 @@ function makeStore(coverage: CoverageApi, first: CheckRunNotice): CheckRunStore 
   // A page loaded while the host checks follows that run. A background check has its own place on the page.
   coverage.coverageState().then(
     (state) => {
-      if (state.phase === 'running' && !state.background && state.runId && state.chapterId) {
+      if (state.phase === 'running' && !state.background && state.runId && state.chapterId && !over.has(state.runId)) {
         dispatch({ type: 'adopt', id: state.chapterId, runId: state.runId, percent: state.percent, at: Date.now() });
       }
     },
@@ -148,6 +166,10 @@ function makeStore(coverage: CoverageApi, first: CheckRunNotice): CheckRunStore 
     stop: () => {
       dispatch({ type: 'stop' });
       return coverage.coverageCancel();
+    },
+    queue: (ids) => dispatch({ type: 'queue', ids }),
+    whenEnded: (ended) => {
+      if (view.run.step === 'running') openers.add(ended);
     },
     clearAsk: () => publish({ ...view, ask: undefined }),
     attach: () => {

@@ -77,12 +77,18 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
   const [viewError, setViewError] = useState('');
   // When the run that produced the shown result ended, so its activity panel's clock stops there.
   const [endedAt, setEndedAt] = useState<number>();
-  // The chapters of the last run, started again after a download or a "first pass only".
-  const lastIds = useRef<readonly string[]>([]);
 
   // However the dialog goes (Cancel, Escape, a finished run), the opener hears once; a run still going tells it again when it ends.
   const closed = useRef(onClosed);
-  useEffect(() => () => closed.current?.(), []);
+  useEffect(
+    () => () => {
+      const opener = closed.current;
+      if (!opener) return;
+      opener();
+      store.whenEnded(opener);
+    },
+    [store],
+  );
 
   useEffect(() => {
     let active = true;
@@ -141,14 +147,17 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
     (runIds: readonly string[]) => {
       const chosen = choicesRef.current;
       if (!chosen) return;
-      lastIds.current = runIds;
       setCleared(new Set());
       setViewing(undefined);
       const label = enginesRef.current?.engines.find((candidate) => candidate.id === chosen.model)?.label ?? chosen.model;
-      store.begin(runIds, chosen.chapters, startOptions(chosen), label, { toast: (text, options) => overlay.toast(text, options), ended: closed.current });
+      store.begin(runIds, chosen.chapters, startOptions(chosen), label, { toast: (text, options) => overlay.toast(text, options) });
     },
     [store, overlay],
   );
+
+  // The chapters a held start was for, kept while the download runs (the ask is cleared as it ends).
+  const askedIds = useRef<readonly string[]>([]);
+  if (ask) askedIds.current = ask.ids;
 
   // The model's download, asked for when a start was held for it; once installed, the same chapters start again.
   const install = useAssetInstall<WhisperInstallJob>({
@@ -161,7 +170,7 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
       // The installed model's line drops its "not installed"; a failed read keeps the old list, and the run starts either way.
       const engines = await coverage.coverageEngines().catch(() => undefined);
       if (engines) setLoaded((current) => current && { ...current, engines });
-      begin(lastIds.current);
+      begin(askedIds.current);
     },
   });
 
@@ -234,7 +243,11 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
 
   if (loadError) return <p role="alert">{loadError}</p>;
   if (!loaded || !choices) return <p aria-live="polite">Loading…</p>;
-  if (running) return <RunningView chapters={chapters} run={run} model={runModel || (engine?.label ?? model)} onStop={stop} />;
+  if (running) {
+    // Chapters this dialog was opened for that the run does not have (another check is going on): offered to wait their turn.
+    const others = chapters.filter((chapter) => preselected.includes(chapter.id) && !run.ids.includes(chapter.id));
+    return <RunningView chapters={chapters} run={run} model={runModel} onStop={stop} others={others} onQueue={() => store.queue(others.map((c) => c.id))} />;
+  }
 
   const firstLabel = engine?.label ?? model;
   const prompt = ask ? (
@@ -257,7 +270,7 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
                   install.reset();
                   setChoices((current) => current && { ...current, recheck: false });
                   if (choicesRef.current) choicesRef.current = { ...choicesRef.current, recheck: false };
-                  begin(lastIds.current);
+                  begin(askedIds.current);
                 },
               },
             }
