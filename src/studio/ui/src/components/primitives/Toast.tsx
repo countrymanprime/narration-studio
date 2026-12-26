@@ -15,7 +15,7 @@ import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { faCircleExclamation, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { tabbables } from './tabbables';
+import { outOfTabSight, tabbables } from './tabbables';
 
 export type ToastTone = 'info' | 'error';
 /**
@@ -1049,7 +1049,8 @@ export function leaveToastsForward(): boolean {
   const back = handBackTargets(cameFrom).find((el) => !el.closest('[data-toast-region]'));
   if (!back) return leaveToasts();
   stopMenuReturn?.();
-  const all = tabbables(openModalLayer() ?? document.body).filter((el) => !el.closest('[data-toast-region]') && el !== back);
+  // Where Tab goes with no message on screen: past what is scrolled out of sight where Tab never scrolls (#4623).
+  const all = tabbables(openModalLayer() ?? document.body).filter((el) => !el.closest('[data-toast-region]') && el !== back && !outOfTabSight(el));
   const after = all.filter((el) => (back.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
   const handed = focusFirst([...after, ...all.filter((el) => !after.includes(el))]);
   cameFrom = null;

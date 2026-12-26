@@ -25,7 +25,7 @@ import { useJustChanged } from '../../../primitives/changeHighlight';
 import { POPOVER_POPUP_SELECTOR } from '../../../primitives/Popover';
 import { tabIsMovingFocus } from '../../../primitives/echoGuard';
 import { ReaderColumn } from '../../../primitives/ReaderColumn';
-import { tabbables } from '../../../primitives/tabbables';
+import { outOfTabSight, tabbables } from '../../../primitives/tabbables';
 import { openSelectionMenu, selectionToolbarButton } from '../tools/select/wordSelect';
 import { READER_COLUMN_VAR } from '../tools/text/readerText';
 import { buildLayerIndex, paragraphLayers, type Layer, type LayerSources } from './layers';
@@ -63,6 +63,8 @@ export type ReaderProps = {
   onHandled?: (request: HandledRequest) => void;
   /** The line the header names changed. */
   onLineInView?: (line: { chapterId: string; paragraphId: string }) => void;
+  /** The chapter list stands beside the text rather than in a drawer over it. */
+  chapterListBeside?: boolean;
   /** The page zoom, so a measured line is in the paragraph's own pixels. */
   zoom?: number;
   /** The matches, the current one, and `request`, which changes each time the narrator chooses a match, so choosing the current one again scrolls back to it. */
@@ -268,6 +270,7 @@ export function Reader(props: ReaderProps) {
     pendingBm = null,
     onHandled,
     onLineInView,
+    chapterListBeside = true,
     zoom = 1,
     find = null,
     activeMarkId = null,
@@ -569,8 +572,9 @@ export function Reader(props: ReaderProps) {
       if (at === undefined || reach(at)) {
         jumpTo(pendingJump);
         // The heading takes focus, so the next Tab and a screen reader start at the chapter the narrator chose (#2902), unless the
-        // narrator chose it in the chapter list: focus stays there so Down steps to the next chapter.
-        if (!document.activeElement?.closest('ul[aria-label="Chapters"]')) {
+        // narrator chose it in the chapter list beside the text: focus stays there so Down steps to the next chapter. A list that is a drawer closes, so
+        // the heading takes it from there too (#4625).
+        if (!(chapterListBeside && document.activeElement?.closest('ul[aria-label="Chapters"]'))) {
           // The reader's own focus on the jumped-to heading is not the narrator moving focus in (`onFocus` below).
           ownFocus.current = true;
           root.querySelector<HTMLElement>(`[data-bound][data-ch="${pendingJump}"] h2`)?.focus({ preventScroll: true });
@@ -694,15 +698,7 @@ export function Reader(props: ReaderProps) {
 
   /* Tab never moves the reading place: it stops only on the text's controls that are on screen, and from the last of them goes on past the reader. A control
      further down is reached by scrolling to it with the reading keys first. */
-  const onScreen = (): HTMLElement[] => {
-    const root = scroller.current as HTMLDivElement;
-    const view = root.getBoundingClientRect();
-    return tabbables(root).filter((el) => {
-      const box = el.getBoundingClientRect();
-      // A box of no size is one not measured.
-      return !box.height || (box.bottom > view.top && box.top < view.bottom);
-    });
-  };
+  const onScreen = (): HTMLElement[] => tabbables(scroller.current as HTMLDivElement).filter((el) => !outOfTabSight(el));
   const tabTo = (event: KeyboardEvent, el: HTMLElement | undefined): void => {
     if (!el) return;
     event.preventDefault();
@@ -766,6 +762,7 @@ export function Reader(props: ReaderProps) {
         tabIndex={0}
         aria-label="Script reader. Up and down arrows scroll. Left and right arrows change the prep state of the chapter in view. Shift and the arrows select words; Enter or Tab then reaches the selection tools."
         className="relative min-h-0 flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
+        data-tab-in-view=""
         onScroll={onScroll}
         onWheel={takeOver}
         onPointerDown={takeOver}

@@ -454,10 +454,11 @@ func fakeBuildSidecar(mode string, args []string) int {
 }
 
 // readWordsFile reads the host's list of words once, as the sidecar does (Python's read_text raises on a file it cannot read), and
-// returns the error. A failed read used to leave an empty list, so the fake answered nothing and the host reported an answer it could not
+// returns the error. It reads with persist.ReadFile, which shares delete access: the host's rename into place still holds the file for a
+// moment on Windows, where the sidecar tries the read again (#4638). A failed read used to leave an empty list, so the fake answered nothing and the host reported an answer it could not
 // read, which hid the real cause.
 func readWordsFile(path string) ([]string, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := persist.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("could not read the words file %s: %w", path, err)
 	}

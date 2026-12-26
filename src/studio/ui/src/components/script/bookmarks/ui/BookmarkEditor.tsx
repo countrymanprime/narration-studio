@@ -51,6 +51,8 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
   draft.current = { label, note };
   // Set while the delete icon is pressed, so the blur it causes does not save a draft of a bookmark that is going.
   const deleting = useRef(false);
+  // Whether a key has gone down in the editor since it opened: before that, a repeat is of the key that opened it (a held B).
+  const pressed = useRef(false);
 
   const save = (): void => {
     const next = draft.current;
@@ -66,6 +68,7 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
       setLabel(bookmark.label);
       setNote(bookmark.note);
       deleting.current = false;
+      pressed.current = false;
     } else {
       save();
     }
@@ -80,7 +83,14 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
 
   return (
     <Popover trigger={trigger} label="Edit bookmark" side="bottom" align="start" open={open} onOpenChange={change}>
-      <div className="flex w-[min(20rem,calc(100vw-3rem))] flex-col gap-2" onKeyDown={trapTab}>
+      <div
+        className="flex w-[min(20rem,calc(100vw-3rem))] flex-col gap-2"
+        onKeyDown={trapTab}
+        onKeyDownCapture={(event) => {
+          if (!event.repeat) pressed.current = true;
+          else if (!pressed.current) event.preventDefault();
+        }}
+      >
         <div className="flex items-center gap-2">
           <span
             className="min-w-0 flex-1 truncate font-serif text-[0.8rem] text-[var(--text-muted)] italic"
