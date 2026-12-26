@@ -6,7 +6,8 @@ export type BrowseView = {
   up: (screens: number) => void;
   down: (screens: number) => void;
   /** Brings a paragraph (by its id: a search hit during a take) or a control in the text into the resting place without moving the reading position. */
-  show: (place: string | HTMLElement) => void;
+  /** Returns the way back: the view as it was, unless the narrator has since scrolled, stepped or asked for another place. */
+  show: (place: string | HTMLElement) => (() => void) | undefined;
   /** Puts the word being read back in its resting place at once, when the view has left it. */
   back: () => void;
 };
@@ -144,6 +145,7 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
       const content = text.current;
       const rest = restingY();
       if (!content || rest === null || !px) return;
+      showing.current += 1;
       const y = clampY(rest + away.current - px);
       away.current = y - rest;
       content.style.transition = eased ? '' : 'none';
@@ -156,7 +158,7 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
 
   const height = () => box.current?.clientHeight ?? 0;
   const show = useCallback(
-    (place: string | HTMLElement): void => {
+    (place: string | HTMLElement): (() => void) | undefined => {
       const area = box.current;
       const content = text.current;
       const rest = restingY();
@@ -165,6 +167,7 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
           ? content && Array.from(content.querySelectorAll<HTMLElement>('[data-paragraph]')).find((item) => item.dataset.paragraph === place)
           : place;
       if (!area || !content || !target || rest === null) return;
+      const was = { away: away.current, browse, top: kept.current };
       // A control jumps into place: what its press opens is placed beside it at once, and a text still sliding would leave that behind, off screen.
       content.style.transition = typeof place === 'string' ? '' : 'none';
       showing.current += 1;
@@ -190,8 +193,23 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
       content.addEventListener('transitionend', put, { once: true });
       if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(put));
       setTimeout(put, SETTLE_MS);
+      return () => {
+        const now = restingY();
+        if (showing.current !== mine || now === null || Math.abs(away.current - was.away) <= 1) return;
+        showing.current += 1;
+        // Following the voice again, or back to the place scrolled to by hand.
+        // The hand-scrolled place is the text that was at the top: the distance alone drifts as paragraphs on the way are drawn at their real heights.
+        const top = was.top?.paragraph.isConnected ? -(was.top.paragraph.offsetTop + was.top.share * was.top.paragraph.offsetHeight) : now + was.away;
+        const y = was.browse ? clampY(top) : now;
+        away.current = y - now;
+        area.scrollTop = 0;
+        content.style.transition = 'none';
+        content.style.transform = `translateY(${y}px)`;
+        keep(y);
+        onBrowse(was.browse);
+      };
     },
-    [box, text, restingY, clampY, keep, onBrowse],
+    [box, text, restingY, clampY, keep, browse, onBrowse],
   );
   const back = useCallback((): void => {
     const content = text.current;

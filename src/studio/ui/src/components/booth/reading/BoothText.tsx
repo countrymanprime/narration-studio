@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useMemo, useRef, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, type CSSProperties, type ReactNode, type Ref } from 'react';
 import {
   boothUnits,
   readingParagraphs,
@@ -217,6 +217,27 @@ function estimatedEm(text: string): number {
 /** The height of the fade over the text's top and bottom edges, the `h-[90px]` of the box's `before` and `after`. */
 const FADE_PX = 90;
 
+/**
+ * Calls `done` once what pressing `control` opened has closed again (#4665): its list or editor, or for a note the side panel drawn over the text. Returns
+ * the way to stop waiting.
+ */
+function onceClosed(control: HTMLElement, done: () => void): () => void {
+  const isOpen = (): boolean =>
+    control.hasAttribute('data-note')
+      ? document.querySelector('[data-tab-cover]:not([hidden])') !== null
+      : control.isConnected && control.getAttribute('aria-expanded') === 'true';
+  let opened = false;
+  const observer = new MutationObserver(() => {
+    if (isOpen()) opened = true;
+    else if (opened) {
+      observer.disconnect();
+      done();
+    }
+  });
+  observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-expanded', 'hidden'] });
+  return () => observer.disconnect();
+}
+
 export function BoothText({
   paragraphs: given,
   position,
@@ -269,6 +290,9 @@ export function BoothText({
     viewRef,
   });
 
+  const stopWaiting = useRef<() => void>(() => {});
+  useEffect(() => () => stopWaiting.current(), []);
+
   // Every sentence is a memoised view: a step moves the reading position and must re-render the two sentences it touches, not every word of the
   // chapter. So what each sentence is given stays the same between renders: the callbacks read the latest props through a ref, and the list of
   // speakers is the same array until a name in it changes.
@@ -309,7 +333,10 @@ export function BoothText({
       // The reading can move on from under a focused label or flag. Pressing it then (the narrator's key, as the hint names it) shows it first, so what it opens is beside it.
       onKeyDownCapture={(event) => {
         const control = event.target as HTMLElement;
-        if (pressKey?.matches(event.nativeEvent) && inOwnDom(event) && outOfTabSight(control)) show(control);
+        if (!pressKey?.matches(event.nativeEvent) || !inOwnDom(event) || !outOfTabSight(control)) return;
+        const back = show(control);
+        stopWaiting.current();
+        if (back) stopWaiting.current = onceClosed(control, back);
       }}
       onClick={(event) => {
         if (inOwnDom(event) && !(event.target as Element).closest('[data-unit],[data-note],button')) onBackground?.();

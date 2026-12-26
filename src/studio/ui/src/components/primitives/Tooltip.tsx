@@ -259,7 +259,8 @@ export function TooltipTarget({
             render={(props) => <TriggerBridge props={props as TriggerProps} host={host} latest={latest} onProps={onProps} />}
           />
           <BaseTooltip.Portal>
-            <BaseTooltip.Positioner side="top" sideOffset={hintOffset} collisionPadding={8} className="z-[var(--z-tooltip)]">
+            {/* A hint whose control is scrolled out of its area is not drawn: kept on screen, it would name nothing and lie over whatever is there. */}
+            <BaseTooltip.Positioner side="top" sideOffset={hintOffset} collisionPadding={8} className="z-[var(--z-tooltip)] data-[anchor-hidden]:invisible">
               <BaseTooltip.Popup
                 ref={(popup: HTMLElement | null) => rememberHintHost(popup, host.current)}
                 role="tooltip"

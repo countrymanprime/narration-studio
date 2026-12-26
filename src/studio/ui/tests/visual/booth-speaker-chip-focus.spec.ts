@@ -120,6 +120,8 @@ test('the mouse resting on a label shows no hint', async ({ page }) => {
   await expect(page.getByRole('tooltip', { name: /Change speaker/ })).toHaveCount(0);
 });
 
+const currentTop = (page: Page) => page.evaluate(() => Math.round(document.querySelector('[data-current]')!.getBoundingClientRect().top));
+
 /** Whether the focused or open label is clear of both fades. */
 const readableChip = (page: Page) =>
   page.evaluate((css) => {
@@ -143,6 +145,8 @@ for (const size of [
     await page.mouse.wheel(0, 20_000);
     await page.mouse.move(0, 0);
     await expect.poll(() => focusedInText(page)).toBe('hidden');
+    await page.waitForTimeout(600);
+    const before = await currentTop(page);
     await page.keyboard.press('Shift+Enter');
     const list = page.getByRole('dialog', { name: 'Speaker' });
     await expect(list).toBeVisible();
@@ -150,11 +154,10 @@ for (const size of [
     await expect.poll(() => onScreen(page, '[data-popover-popup]'), { timeout: 3_000 }).toBe(true);
     await page.keyboard.press('Escape');
     await expect(list).toBeHidden();
+    // Closing what the press opened puts the text back where it was, with the focus still on the label and no hint over the header (#4665).
+    await expect.poll(() => currentTop(page)).toBe(before);
     await expect(page.locator(`${chips}:focus`)).toHaveCount(1);
-    expect(await readableChip(page)).toBe(true);
-    const hint = await page.getByRole('tooltip', { name: /Change speaker/ }).boundingBox();
-    const text = await page.locator('[data-booth-text]').boundingBox();
-    expect(hint!.y).toBeGreaterThanOrEqual(text!.y);
+    await expect(page.getByRole('tooltip', { name: /Change speaker/ })).toBeHidden();
   });
 }
 
@@ -240,4 +243,56 @@ test('a hint goes when its button loses focus, after Tab has passed the text bot
   for (const key of ['Tab', 'Tab', 'Shift+Tab', 'Shift+Tab']) await page.keyboard.press(key);
   await expect(page.getByRole('button', { name: 'Text settings' })).toBeFocused();
   await expect(page.getByRole('tooltip')).toHaveCount(1);
+});
+
+test('a scroll of the narrator’s own while the list is open wins over going back', async ({ page }) => {
+  await openBooth(page);
+  await readToChip(page);
+  await tabToChip(page);
+  await page.locator('[data-booth-text]').hover();
+  await page.mouse.wheel(0, 20_000);
+  await page.mouse.move(0, 0);
+  await expect.poll(() => focusedInText(page)).toBe('hidden');
+  await page.waitForTimeout(600);
+  const before = await currentTop(page);
+  await page.keyboard.press('Shift+Enter');
+  await expect(page.getByRole('dialog', { name: 'Speaker' })).toBeVisible();
+  await page.mouse.move(100, 300);
+  await page.mouse.wheel(0, 300);
+  await page.waitForTimeout(500);
+  const scrolled = await currentTop(page);
+  expect(scrolled).not.toBe(before);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(700);
+  expect(await currentTop(page)).toBe(scrolled);
+});
+
+/** The text at the top of the view: the first paragraph reaching into it, and how far its top is from the view's. */
+const topText = (page: Page) =>
+  page.evaluate(() => {
+    const top = document.querySelector('[data-booth-text]')!.getBoundingClientRect().top;
+    const first = [...document.querySelectorAll('[data-booth-text] [data-paragraph]')].find((p) => p.getBoundingClientRect().bottom > top)!;
+    return [first.getAttribute('data-paragraph'), Math.round((first.getBoundingClientRect().top - top) / 4)];
+  });
+
+test('a note pressed from out of sight gives the view back when the side panel closes', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await boothDrivers['marked-note'](page);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#booth-side')).toBeHidden();
+  await page.locator('[data-booth-text] [data-note]').evaluate((note: HTMLElement) => note.focus({ preventScroll: true }));
+  await page.locator('[data-booth-text]').hover();
+  await page.mouse.wheel(0, 2_000);
+  await page.mouse.move(0, 0);
+  await expect.poll(() => focusedInText(page)).toBe('hidden');
+  await page.waitForTimeout(600);
+  const before = await topText(page);
+  await page.keyboard.press('Shift+Enter');
+  await expect(page.locator('#booth-side')).toBeVisible();
+  await expect.poll(() => topText(page)).not.toEqual(before);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#booth-side')).toBeHidden();
+  // The same text at the top, within a few pixels: paragraphs drawn on the way take their real heights.
+  await expect.poll(async () => (await topText(page))[0]).toBe(before[0]);
+  expect(Math.abs(Number((await topText(page))[1]) - Number(before[1]))).toBeLessThan(5);
 });
