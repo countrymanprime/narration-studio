@@ -74,3 +74,28 @@ test('Master & QC opened by a link can be stepped and left', async ({ page }) =>
   expect(await top()).toBe(at);
   await goToPage(page, 'Script');
 });
+
+// Opening a chapter leaves the note below a small window: a decision key shows it first, and only the next press marks it.
+for (const { width, height, presses } of [
+  { width: 960, height: 640, presses: 2 },
+  { width: 1280, height: 720, presses: 1 },
+]) {
+  test(`W at ${width}x${height} marks the note only once it or its panel is on screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await settlePage(page);
+    await goToPage(page, 'Proof');
+    await page.getByRole('button', { name: 'Next chapter' }).click();
+    await expect(picker(page)).toHaveAttribute('aria-label', /Chapter 1/);
+    const row = page.locator('tr[aria-selected="true"]');
+    await expect(row).toBeAttached();
+    const marked = page.locator('[data-toast-text]', { hasText: /Fine as read/i });
+    for (let press = 1; press < presses; press += 1) {
+      await page.keyboard.press('w');
+      await expect(row).toBeInViewport();
+      await expect(marked).toHaveCount(0);
+    }
+    await page.keyboard.press('w');
+    await expect(marked).toHaveCount(1);
+  });
+}

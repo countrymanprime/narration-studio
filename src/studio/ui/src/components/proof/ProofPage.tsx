@@ -484,7 +484,7 @@ export function ProofPage({
     if (before === '' || before === view) return;
     if (document.activeElement === document.body || document.activeElement === null) document.querySelector<HTMLElement>('[data-chapter-picker]')?.focus();
   }, [view]);
-  useProofKeys({ order, selectedId, select: pickNote, step: pickStep, allChapters: all, toAllChapters: () => pickChapter(ALL_CHAPTERS) });
+  const keyNotice = useProofKeys({ order, selectedId, select: pickNote, step: pickStep, allChapters: all, toAllChapters: () => pickChapter(ALL_CHAPTERS) });
   useProofPageCommands({
     chapters,
     scope,
@@ -525,6 +525,9 @@ export function ProofPage({
   return (
     <CommandScope kind="page">
       <div className="flex min-h-full flex-col">
+        <div role="status" className="sr-only">
+          {keyNotice}
+        </div>
         <div
           // `content-start`: in one column the cards keep their own heights and 16 px gaps instead of sharing out the window's spare
           // height (XPF-8); side by side, the notes card fills its row down to the Inspector's end (XPF-7).
