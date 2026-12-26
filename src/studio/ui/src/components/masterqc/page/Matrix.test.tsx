@@ -7,6 +7,7 @@ import { ApiProvider } from '../../../api/ApiContext';
 import { DAW_SETUPS } from '../../../fixtures/daw';
 import { overlay } from '../../../overlay/overlayService';
 import { createMockDawClient, type DawClient } from '../../../ports/daw';
+import { CommandRouter } from '../../../input/router';
 import { PortOverrides } from '../../../ports/usePort';
 import type { DawCapabilities } from '../../../api/contracts/daw';
 import type { MeasureFileResult, MeasureJob, NarrationApi } from '../../../types';
@@ -27,11 +28,13 @@ function mount(files: readonly MeasureFileResult[], overrides: Partial<Narration
   const client = daw ?? createMockDawClient(DAW_SETUPS.reaper, { chapterIds: [], candidateIds: [], findingIds: [], measuredFiles: files });
   const api = apiOf(jobOf(files), acx, overrides);
   render(
-    <ApiProvider api={api}>
-      <PortOverrides clients={{ daw: client }}>
-        <MasterPage {...PROPS} />
-      </PortOverrides>
-    </ApiProvider>,
+    <CommandRouter>
+      <ApiProvider api={api}>
+        <PortOverrides clients={{ daw: client }}>
+          <MasterPage {...PROPS} />
+        </PortOverrides>
+      </ApiProvider>
+    </CommandRouter>,
   );
   return { api, client };
 }

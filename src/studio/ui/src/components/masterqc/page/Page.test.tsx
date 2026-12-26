@@ -3,7 +3,7 @@ import { overlay } from '../../../overlay/overlayService';
 import { resetOpenOnce } from '../../connection/useOpenOnce';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { USER_MESSAGE, WireError } from '../../../api/wire/WireError';
@@ -68,6 +68,57 @@ describe('Master & QC page body', () => {
     );
   };
   const bar = () => screen.getByRole('button', { name: /^Chapter: / });
+
+  it('Alt+Down and Alt+Up step from a chapter arrow, and from a table row the keyboard follows, one chapter a press (#4703)', async () => {
+    withChapters(ALL_PASS);
+    const user = userEvent.setup();
+    const rowNow = () => document.querySelector<HTMLElement>('tr[data-row][aria-selected="true"]')!;
+    const next = await screen.findByRole('button', { name: 'Next chapter' });
+    await user.click(next);
+    const label = () => bar().getAttribute('aria-label');
+    const start = label();
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    const second = label();
+    expect(second).not.toBe(start);
+    await user.keyboard('{Alt>}{ArrowUp}{/Alt}');
+    expect(label()).toBe(start);
+    expect(document.activeElement).toBe(next);
+    rowNow().focus();
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    expect(label()).toBe(second);
+    expect(document.activeElement).toBe(rowNow());
+  });
+
+  it('leaves Alt+Down to a form field (#4703)', async () => {
+    withChapters(ALL_PASS);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Next chapter' }));
+    const label = () => bar().getAttribute('aria-label');
+    const start = label();
+    const field = document.body.appendChild(document.createElement('input'));
+    field.focus();
+    // Not prevented: a select opens on this chord.
+    expect(fireEvent.keyDown(field, { key: 'ArrowDown', code: 'ArrowDown', altKey: true })).toBe(true);
+    expect(label()).toBe(start);
+    field.remove();
+  });
+
+  it('says the chapter for a key from a chapter arrow, not for one from a table row, and leaves Alt+Home to the page', async () => {
+    const said = vi.spyOn(overlay, 'announce');
+    withChapters(ALL_PASS);
+    const user = userEvent.setup();
+    const rowNow = () => document.querySelector<HTMLElement>('tr[data-row][aria-selected="true"]')!;
+    await user.click(await screen.findByRole('button', { name: 'Next chapter' }));
+    await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
+    rowNow().focus();
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    const after = bar().getAttribute('aria-label');
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(said).toHaveBeenCalledTimes(1);
+    await user.keyboard('{Alt>}{Home}{/Alt}');
+    expect(bar().getAttribute('aria-label')).toBe(after);
+    said.mockRestore();
+  });
 
   // #2820: the next step after Proof is to render the chapters in REAPER, so the structure tools sit beside Check files until there are files.
   it('offers the DAW tools beside Check files while no file has been measured, and not once there are files', async () => {

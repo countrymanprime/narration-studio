@@ -1,4 +1,6 @@
 import { isNarrationChapter } from '../../../chapterKinds';
+import { CommandScope } from '../../../input/router';
+import { useCommand } from '../../../input/useCommand';
 import { headingName } from '../../../chapterHeading';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
@@ -240,6 +242,16 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
     const next = bar[bar.findIndex((candidate) => candidate.id === chapterOfSelection?.id) + direction];
     if (next) goToChapter(next.id);
   };
+  // The keys step wherever the keyboard is, the chapter arrows included (#4703). From a table row the row the keyboard moves to is read itself.
+  const stepByKey = (direction: -1 | 1, target: EventTarget | null) => {
+    // The retail sample is no chapter: Up goes back to the last one. The keys are still taken there, or the page scrolls to its end.
+    const last = bar[bar.length - 1];
+    if (chapterOfSelection) stepChapter(direction);
+    else if (direction === -1 && last) goToChapter(last.id);
+    if (target instanceof Element && target.closest('tr[data-row]')) setFromTable(true);
+  };
+  useCommand('editing.chapter.next', (e) => stepByKey(1, e.target), bar.length > 0);
+  useCommand('editing.chapter.prev', (e) => stepByKey(-1, e.target), bar.length > 0);
   const currentFile = run.files.find((file) => file.path === selected && file.status === 'measured');
   const chain = mastering.providers?.providers.find((row) => row.name === mastering.providers?.effective);
   const actions: FileActions = {
@@ -249,129 +261,131 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
   };
 
   return (
-    <div className={PAGE_COLUMN_CLASS}>
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(19rem,22.4rem)]">
-        {/* Below xl the page is one column: the files and their checks, then the delivery package (the answer to "can I deliver?",
+    <CommandScope kind="page">
+      <div className={PAGE_COLUMN_CLASS}>
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(19rem,22.4rem)]">
+          {/* Below xl the page is one column: the files and their checks, then the delivery package (the answer to "can I deliver?",
             XMS-5), then the rest. The left column's own box gives way (`contents`) so the package can sit between its parts. */}
-        <div className="flex min-w-0 flex-col gap-4 max-xl:contents">
-          {/* The mock's header row lives in the table's panel: the title, the chapter bar, the profile as a pill, then the refresh icon. The
+          <div className="flex min-w-0 flex-col gap-4 max-xl:contents">
+            {/* The mock's header row lives in the table's panel: the title, the chapter bar, the profile as a pill, then the refresh icon. The
               run controls and Master to spec have no equivalent in the mock and stay as built, beside the icon. */}
-          {(() => {
-            const heading = (
-              <>
-                <Heading title="Master & QC" />
-                {bar.length > 0 && chapterOfSelection && (
-                  <ChapterStepper
-                    chapters={bar}
-                    value={chapterOfSelection.id}
-                    stepKeys={['Alt+↑', 'Alt+↓']}
-                    onChange={goToChapter}
-                    onStep={stepChapter}
-                    quiet={fromTable}
-                  />
-                )}
-                {profile && (
-                  <HeaderChip title="Open Delivery" onClick={onOpenDelivery}>
-                    {profileName(profile)}
-                  </HeaderChip>
-                )}
-              </>
-            );
-            const controls = (
-              <>
-                {/* Picks the files for Master to spec below (no mock equivalent, kept as built): the secondary way in, beside Check files…;
+            {(() => {
+              const heading = (
+                <>
+                  <Heading title="Master & QC" />
+                  {bar.length > 0 && chapterOfSelection && (
+                    <ChapterStepper
+                      chapters={bar}
+                      value={chapterOfSelection.id}
+                      stepKeys={['Alt+↑', 'Alt+↓']}
+                      onChange={goToChapter}
+                      onStep={stepChapter}
+                      quiet={fromTable}
+                    />
+                  )}
+                  {profile && (
+                    <HeaderChip title="Open Delivery" onClick={onOpenDelivery}>
+                      {profileName(profile)}
+                    </HeaderChip>
+                  )}
+                </>
+              );
+              const controls = (
+                <>
+                  {/* Picks the files for Master to spec below (no mock equivalent, kept as built): the secondary way in, beside Check files…;
                     the card's own labelled "Choose files to master…" is the primary (#2931). */}
-                <IconButton
-                  action="masterAllToSpec"
-                  label="Master all to spec…"
-                  onClick={() => void jobs.pick()}
-                  pending={jobs.picking}
-                  disabledReason={jobs.exportRunning ? 'An export is running' : undefined}
+                  <IconButton
+                    action="masterAllToSpec"
+                    label="Master all to spec…"
+                    onClick={() => void jobs.pick()}
+                    pending={jobs.picking}
+                    disabledReason={jobs.exportRunning ? 'An export is running' : undefined}
+                  />
+                  <DawConnectionChip stillWorks={(name) => `You can measure files and read reports. Chapters that live in ${name} wait until it is running.`} />
+                  <MeasureControls run={run} />
+                  {/* #2820: with nothing measured the next step is to render the chapters in the DAW, so its structure tools sit beside Check files. */}
+                  {run.files.length === 0 && <DawToolsButton groups={['structure']} />}
+                </>
+              );
+              // What the card says under its controls, at its own inset: what could not be read with Retry at the card's right edge, a
+              // link that names nothing here, and the run's progress and outcome, under the button that started it (R3MS-1, XMS-10, XMS-19).
+              const notices = [
+                staleLink !== undefined && (
+                  <Notice key="stale" label="Link not found">
+                    {run.files.length === 0
+                      ? `The link names ${staleLink}, but no files are measured yet. Check files to measure them.`
+                      : `The link names ${staleLink}, which this check does not include. It may have been renamed, moved or not measured yet.`}
+                    <Button variant="secondary" size="sm" onClick={() => setPicked(undefined)}>
+                      Show the first file instead
+                    </Button>
+                  </Notice>
+                ),
+                hasMeasureProgress(run) && <MeasureProgress key="run" run={run} />,
+              ];
+              // One element either way, so the header's buttons survive the profile and the chapters arriving.
+              return (
+                <FilesTable
+                  files={run.files}
+                  profile={profile && chaptersRead ? profile : undefined}
+                  slots={chapters}
+                  openPickups={openPickups}
+                  texts={texts}
+                  heading={heading}
+                  controls={controls}
+                  notices={notices}
+                  selected={selected}
+                  onSelect={select}
+                  onOpening={opening}
+                  actions={actions}
+                  linked={picked === focusFile ? selected : undefined}
                 />
-                <DawConnectionChip stillWorks={(name) => `You can measure files and read reports. Chapters that live in ${name} wait until it is running.`} />
-                <MeasureControls run={run} />
-                {/* #2820: with nothing measured the next step is to render the chapters in the DAW, so its structure tools sit beside Check files. */}
-                {run.files.length === 0 && <DawToolsButton groups={['structure']} />}
+              );
+            })()}
+            {profile && chaptersRead && (
+              <>
+                {staleLink === undefined && (current || run.files.length > 0) && (
+                  <FileChecks row={current} chapterLabel={chapterOfSelection && headingName(chapterOfSelection)} actions={actions} />
+                )}
+                {currentFile && rulesClosed !== currentFile.path && (
+                  <FileRulesPanel file={currentFile} profile={profile} onClose={() => setRulesClosed(currentFile.path)} />
+                )}
               </>
-            );
-            // What the card says under its controls, at its own inset: what could not be read with Retry at the card's right edge, a
-            // link that names nothing here, and the run's progress and outcome, under the button that started it (R3MS-1, XMS-10, XMS-19).
-            const notices = [
-              staleLink !== undefined && (
-                <Notice key="stale" label="Link not found">
-                  {run.files.length === 0
-                    ? `The link names ${staleLink}, but no files are measured yet. Check files to measure them.`
-                    : `The link names ${staleLink}, which this check does not include. It may have been renamed, moved or not measured yet.`}
-                  <Button variant="secondary" size="sm" onClick={() => setPicked(undefined)}>
-                    Show the first file instead
-                  </Button>
-                </Notice>
-              ),
-              hasMeasureProgress(run) && <MeasureProgress key="run" run={run} />,
-            ];
-            // One element either way, so the header's buttons survive the profile and the chapters arriving.
-            return (
-              <FilesTable
-                files={run.files}
-                profile={profile && chaptersRead ? profile : undefined}
-                slots={chapters}
-                openPickups={openPickups}
-                texts={texts}
-                heading={heading}
-                controls={controls}
-                notices={notices}
-                selected={selected}
-                onSelect={select}
-                onOpening={opening}
-                actions={actions}
-                linked={picked === focusFile ? selected : undefined}
+            )}
+            <div className="flex min-w-0 flex-col gap-4 max-xl:order-2">
+              <Panel title="Book consistency" subtitle={profile ? `RMS by file against ${rangeOf(profile)}` : undefined}>
+                <Consistency files={run.files} profile={profile} />
+              </Panel>
+              <MasterToSpecPanel jobs={jobs} chain={chain} onStartRefused={mastering.reload} onCheckFiles={() => void run.chooseOther()} />
+              <MasteringChain
+                providers={mastering.providers}
+                problem={mastering.problem}
+                saveProblem={mastering.saveProblem}
+                saving={mastering.saving}
+                locked={jobs.exportRunning || jobs.starting}
+                onChoose={mastering.choose}
+                retry={mastering.reload}
               />
-            );
-          })()}
-          {profile && chaptersRead && (
-            <>
-              {staleLink === undefined && (current || run.files.length > 0) && (
-                <FileChecks row={current} chapterLabel={chapterOfSelection && headingName(chapterOfSelection)} actions={actions} />
-              )}
-              {currentFile && rulesClosed !== currentFile.path && (
-                <FileRulesPanel file={currentFile} profile={profile} onClose={() => setRulesClosed(currentFile.path)} />
-              )}
-            </>
-          )}
-          <div className="flex min-w-0 flex-col gap-4 max-xl:order-2">
-            <Panel title="Book consistency" subtitle={profile ? `RMS by file against ${rangeOf(profile)}` : undefined}>
-              <Consistency files={run.files} profile={profile} />
-            </Panel>
-            <MasterToSpecPanel jobs={jobs} chain={chain} onStartRefused={mastering.reload} onCheckFiles={() => void run.chooseOther()} />
-            <MasteringChain
-              providers={mastering.providers}
-              problem={mastering.problem}
-              saveProblem={mastering.saveProblem}
-              saving={mastering.saving}
-              locked={jobs.exportRunning || jobs.starting}
-              onChoose={mastering.choose}
-              retry={mastering.reload}
+              <DiagnosticsSection measuredPaths={run.paths} openSettings={openSettings} projectFolder={projectFolder} />
+              <ReportExportPanel busy={run.running} measured={run.files.length > 0} />
+            </div>
+          </div>
+          {/* Beside a left column ten screens long the package stays in view (XMS-4). */}
+          <div className="flex min-w-0 flex-col gap-4 max-xl:order-1 xl:sticky xl:top-0">
+            <PackageChecks
+              profile={profile}
+              chapters={chapters}
+              files={run.files}
+              loading={!chaptersRead || (!profile && !profileProblem)}
+              encoded={
+                chaptersRead
+                  ? { done: jobs.exportJob?.files.filter((file) => file.status === 'done' && file.encodedPath).length ?? 0, total: chapters.length }
+                  : undefined
+              }
+              onOpenDelivery={onOpenDelivery}
             />
-            <DiagnosticsSection measuredPaths={run.paths} openSettings={openSettings} projectFolder={projectFolder} />
-            <ReportExportPanel busy={run.running} measured={run.files.length > 0} />
           </div>
         </div>
-        {/* Beside a left column ten screens long the package stays in view (XMS-4). */}
-        <div className="flex min-w-0 flex-col gap-4 max-xl:order-1 xl:sticky xl:top-0">
-          <PackageChecks
-            profile={profile}
-            chapters={chapters}
-            files={run.files}
-            loading={!chaptersRead || (!profile && !profileProblem)}
-            encoded={
-              chaptersRead
-                ? { done: jobs.exportJob?.files.filter((file) => file.status === 'done' && file.encodedPath).length ?? 0, total: chapters.length }
-                : undefined
-            }
-            onOpenDelivery={onOpenDelivery}
-          />
-        </div>
       </div>
-    </div>
+    </CommandScope>
   );
 }
