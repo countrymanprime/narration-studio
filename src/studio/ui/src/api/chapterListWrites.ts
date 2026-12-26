@@ -25,9 +25,18 @@ export const CHAPTER_LIST_WRITERS: ReadonlySet<string> = new Set([
   // The saved project is what the recorded lengths are measured in, and a Booth take that ends writes the reading file `recordedThrough` is read from.
   'dawSaveProject',
   'teleprompterStop',
-  // The credits are chapters of the list.
+  // The credits are chapters of the list, counted from their filled-in text: their status, their templates and the values filled into them (#4641).
   'setCreditsStatus',
+  'saveCreditsTemplate',
+  'deleteCreditsTemplate',
+  'saveCreditsProjectValues',
+  'creditsSetupSave',
 ]);
+
+/** Calls that write the list only for some arguments. A setting saved is one only when it is the narrator's name, which the credits are filled with. */
+export const CHAPTER_LIST_WRITERS_WHEN: Readonly<Record<string, (args: readonly unknown[]) => boolean>> = {
+  saveSettings: ([, , values]) => typeof values === 'object' && values !== null && 'narrator_name' in values,
+};
 
 const listeners = new Set<() => void>();
 
@@ -51,10 +60,13 @@ export function withChapterListWrites(api: NarrationApi): NarrationApi {
   return new Proxy(api, {
     get(target, property, receiver) {
       const value: unknown = Reflect.get(target, property, receiver);
-      if (typeof property !== 'string' || typeof value !== 'function' || !CHAPTER_LIST_WRITERS.has(property)) return value;
+      if (typeof property !== 'string' || typeof value !== 'function') return value;
+      const when = CHAPTER_LIST_WRITERS_WHEN[property];
+      if (!when && !CHAPTER_LIST_WRITERS.has(property)) return value;
       const known = wrappers.get(property);
       if (known) return known;
       const wrapper = (...args: unknown[]) => {
+        if (when && !when(args)) return Reflect.apply(value, target, args) as unknown;
         let outcome: unknown;
         try {
           outcome = Reflect.apply(value, target, args);
