@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useContextProvider, type ContextProvider } from '../../../registries/context';
 import type { DeliveryProfile, MeasureFileResult } from '../../../types';
 import { IconButton } from '../../primitives/IconButton';
@@ -197,14 +197,19 @@ export function FilesTable({
     [bind],
   );
   const rowCount = rows.length;
+  // The link already shown: coming back to its chapter later is a step like any other.
+  const shownLink = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!current || !scroller || rowCount === 0) return;
     const mark = [...scroller.querySelectorAll('[data-file]')].find((node) => node.getAttribute('data-file') === current);
     const row = mark?.closest('tr');
     if (!row) return;
     // Stepping to a chapter scrolls the table's own box only: moving the page would take the chapter arrows from under the pointer (#4631).
-    if (current === linked) return row.scrollIntoView?.({ block: 'nearest' });
-    scrollWithin(scroller, row);
+    if (current === linked && shownLink.current !== linked) {
+      shownLink.current = linked;
+      // Not returned: newer engines answer with a promise, which React would call as the effect's cleanup.
+      row.scrollIntoView?.({ block: 'nearest' });
+    } else scrollWithin(scroller, row);
   }, [current, scroller, rowCount, linked]);
   // A message rows share is said once, in the card, and no row repeats it; with no file measured at all one line says so for every row.
   const shared = useMemo(() => sharedWaiting(rows), [rows]);

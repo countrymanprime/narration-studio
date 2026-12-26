@@ -106,6 +106,30 @@ describe('Master & QC files', () => {
     }
   });
 
+  // A newer engine's scrollIntoView answers with a promise, which must not become the effect's cleanup; and a link is followed once.
+  it('shows a linked row by moving the page once, and survives stepping away and back', () => {
+    const page = layout();
+    Element.prototype.scrollIntoView = function (this: Element) {
+      page.scrolled.push(this.textContent ?? '');
+      return Promise.resolve() as unknown as void;
+    };
+    try {
+      const target = failingTwo().path;
+      const table = (selected: string) => (
+        <Host>
+          <FilesDemo files={TWO_FAIL} initial={selected} linked={target} />
+        </Host>
+      );
+      const view = render(table(target));
+      fireEvent.click(row('Chapter 01'));
+      fireEvent.click(row('Chapter 04'));
+      expect(page.scrolled).toHaveLength(1);
+      view.unmount();
+    } finally {
+      page.restore();
+    }
+  });
+
   // jsdom has no layout: this checks the clearance is set on the scrolling box (the real heights are checked by hand, see the pull request). With the sticky header 36 px tall, a row scrolled
   // into view upwards would otherwise stop under it.
   it('keeps the scrolling box clear of the sticky header, so a row scrolled into view stops below it', () => {

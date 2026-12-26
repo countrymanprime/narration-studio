@@ -57,3 +57,20 @@ test('Down in the Proof notes list still brings the selected note into view', as
   for (let i = 1; i < count; i += 1) await page.keyboard.press('ArrowDown');
   await expect(page.locator('tr[aria-selected="true"]')).toBeInViewport();
 });
+
+// A link to a chapter's row shows it once; stepping away and back keeps the page still, and leaving the page works.
+test('Master & QC opened by a link can be stepped and left', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 500 });
+  await page.goto('/master#file=chapter-9');
+  await settlePage(page);
+  await expect(picker(page)).toBeVisible();
+  const next = page.getByRole('button', { name: 'Next chapter' });
+  const top = async () => Math.round((await next.boundingBox())!.y);
+  await page.evaluate(() => document.querySelectorAll('*').forEach((el) => el.scrollTop && (el.scrollTop = 0)));
+  const at = await top();
+  await next.click();
+  await page.getByRole('button', { name: 'Previous chapter' }).click();
+  await expect(picker(page)).toHaveAttribute('aria-label', /Chapter 9/);
+  expect(await top()).toBe(at);
+  await goToPage(page, 'Script');
+});
