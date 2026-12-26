@@ -66,7 +66,7 @@ export function ScriptDoc({ reason, explained = false, onParagraphRender }: Scri
   }, [firstViewed]);
   useAnnounceCursor();
   useOpenAtWord(box, state.restored ? state.cursor : null);
-  useWordInSight(box, headKey, state.keyMoves ?? 0);
+  useWordInSight(box, headKey, state.keyMoves ?? 0, state.cardMove === state.keyMoves);
 
   useEffect(() => {
     const up = (): void => {

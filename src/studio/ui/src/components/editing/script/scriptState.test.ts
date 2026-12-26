@@ -126,5 +126,10 @@ describe('only a move by key is counted, so only it brings the word into sight (
     expect(pageReducer(keyed, { type: 'place', key: 'p-1:1' }).keyMoves).toBe(1);
     expect(pageReducer(keyed, { type: 'extend', key: 'p-1:1' }).keyMoves).toBe(1);
     expect(pageReducer(keyed, { type: 'select', anchor: 'p-1:0', head: 'p-1:2', byKey: true }).keyMoves).toBe(2);
+    // A flag key's move brings the card too; the next arrow does not.
+    const flag = pageReducer(keyed, { type: 'place', key: 'p-1:1', byKey: true, card: true });
+    expect(flag.cardMove).toBe(flag.keyMoves);
+    const arrow = pageReducer(flag, { type: 'place', key: 'p-1:2', byKey: true });
+    expect(arrow.cardMove).not.toBe(arrow.keyMoves);
   });
 });

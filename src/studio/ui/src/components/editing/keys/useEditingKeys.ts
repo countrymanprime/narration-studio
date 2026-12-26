@@ -63,12 +63,12 @@ function focusFlag(doc: ChapterDoc, dispatch: (a: PageAction) => void, it: DocIt
   if (it.st === 'extra') {
     const run = doc.items.filter((x) => x.pid === it.pid && x.st === 'extra' && x.run === it.run && !x.cut);
     if (run.length) {
-      dispatch({ type: 'select', anchor: run[0].key, head: run[run.length - 1].key, byKey: true });
+      dispatch({ type: 'select', anchor: run[0].key, head: run[run.length - 1].key, byKey: true, card: true });
       dispatch({ type: 'openFlag', key: run.some((x) => x.dup) ? `dup:${it.pid}` : run[0].key });
       return;
     }
   }
-  dispatch({ type: 'place', key: it.key, byKey: true });
+  dispatch({ type: 'place', key: it.key, byKey: true, card: true });
   dispatch({ type: 'openFlag', key: it.key });
 }
 

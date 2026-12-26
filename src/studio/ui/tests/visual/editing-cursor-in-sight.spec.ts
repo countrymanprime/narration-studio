@@ -15,6 +15,18 @@ const inSight = (page: Page) =>
   });
 const scrolled = (page: Page) => script(page).evaluate((box) => box.scrollTop);
 
+/** Whether the open flag card is wholly inside the script, and the cursor's word too wherever the two fit it together. */
+const cardInSight = (page: Page) =>
+  script(page).evaluate((box) => {
+    const word = document.getElementById(box.getAttribute('aria-activedescendant') ?? '')?.getBoundingClientRect();
+    const card = box.querySelector('[data-flagcard]')?.getBoundingClientRect();
+    const view = box.getBoundingClientRect();
+    if (!word || !card) return { card: false, word: false };
+    const inside = (r: DOMRect) => r.top >= view.top - 1 && r.bottom <= view.bottom + 1;
+    const fit = Math.max(word.bottom, card.bottom) - Math.min(word.top, card.top) <= view.height;
+    return { card: inside(card), word: !fit || inside(word) };
+  });
+
 /** Scrolls so the cursor's word sits at the very edge of the script, one key from leaving it. */
 const toEdge = (page: Page, edge: 'top' | 'bottom') =>
   script(page).evaluate((box, side) => {
@@ -54,12 +66,17 @@ for (const size of [
       }
     }
 
-    test('Editing keeps the cursor in sight as the flag keys step', async ({ page }) => {
+    test('Editing shows the flag keys’ card whole, and the word with it when both fit', async ({ page }) => {
       await open(page, 0);
-      for (const key of ['BracketRight', 'BracketRight', 'BracketRight', 'BracketRight', 'BracketLeft', 'BracketLeft']) {
+      await page.locator('[data-script] [data-k="p-2:4"]').click();
+      for (const key of ['BracketRight', 'BracketRight', 'BracketRight', 'BracketLeft', 'BracketLeft']) {
         await page.keyboard.press(key);
-        await expect.poll(() => inSight(page), { message: key }).toBe(true);
+        await expect.poll(() => cardInSight(page), { message: key }).toEqual({ card: true, word: true });
       }
+      // From far away, the paragraphs between not yet drawn.
+      await page.locator('[data-script] [data-k="p-9:5"]').click();
+      await page.keyboard.press('BracketLeft');
+      await expect.poll(() => cardInSight(page), { message: 'from far away' }).toEqual({ card: true, word: true });
     });
 
     test('Editing brings the cursor back while the voice plays, once the narrator has scrolled away from it', async ({ page }) => {
@@ -79,8 +96,9 @@ for (const size of [
       for (let press = 0; press < 150; press += 1) await page.keyboard.down('ArrowRight');
       await page.keyboard.up('ArrowRight');
       await expect.poll(() => inSight(page)).toBe(true);
-      for (let press = 0; press < 8; press += 1) {
-        await page.keyboard.press('Shift+ArrowDown');
+      // Far enough that the selection's moving end leaves the first view.
+      for (let press = 0; press < 40; press += 1) {
+        await page.keyboard.press('Shift+ArrowRight');
         await expect.poll(() => inSight(page), { message: `press ${press + 1}` }).toBe(true);
       }
     });
@@ -99,10 +117,12 @@ for (const size of [
 
     test('Editing scrolls nothing for a click', async ({ page }) => {
       await open(page, 0.5);
-      // A word at the very edge of the script, half a line from leaving it.
+      // The word half below the edge, clicked on the half that shows.
       await toEdge(page, 'bottom');
+      await script(page).evaluate((box) => (box.scrollTop -= 12));
       const before = await scrolled(page);
-      await page.locator(`#${(await script(page).getAttribute('aria-activedescendant'))!.replace(/[:.]/g, '\\$&')}`).click();
+      const at = (await page.locator(`[id="${await script(page).getAttribute('aria-activedescendant')}"]`).boundingBox())!;
+      await page.mouse.click(at.x + at.width / 2, at.y + 4);
       await page.waitForTimeout(300);
       expect(await scrolled(page)).toBe(before);
     });
