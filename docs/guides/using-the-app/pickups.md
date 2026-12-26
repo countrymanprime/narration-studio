@@ -139,7 +139,7 @@ above the list, so its buttons are on screen without scrolling. From there:
 
 - **Open N in Booth** opens the Booth on those lines, starting with the first line's chapter (see
   [A pickup session](booth.md#a-pickup-session)). With no lines in the session it is off (outlined). Its tooltip and a screen
-  reader's description say why, and beside the list (and on the narrowest windows) so does a line under the buttons: there are no pickups yet, every line in view is recorded, or every open line is left out.
+  reader's description say why, and beside the list so does a line under the buttons: there are no pickups yet, every line in view is recorded, or every open line is left out.
 - **Add N as markers in** the DAW (the same button as **Add marker in** on [Proof](proof.md#going-to-a-note-in-the-daw) and on Editing's flag cards), the flag beside it, puts a pickup marker at each line's place and says "Pickup markers for N lines are in
   REAPER." (or that those markers were already there). It is off, with the reason, when the DAW cannot add markers, and with REAPER when no project file is linked (its tooltip and a screen reader's description say "Link a REAPER project (.rpp) file to add markers.", the same ask as the top bar's badge). With
   Audacity the markers are labels on a label track named "<!-- brand:identity.audacityLabelTrack -->Narration Studio<!-- /brand -->", written `[nu:pickup open] …` (and

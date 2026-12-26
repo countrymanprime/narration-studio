@@ -39,6 +39,7 @@ export function ChapterStepper({
   allowAll = false,
   stepKeys,
   disabled,
+  quiet = false,
   onChange,
   onStep,
 }: {
@@ -52,6 +53,8 @@ export function ChapterStepper({
   stepKeys?: readonly [string, string];
   // Why the whole control is off right now (a take is running): the arrows and the picker are disabled and the tip says why instead of the key.
   disabled?: string;
+  /** The page says this change itself (a table row that was chosen), so the chapter is not announced again. */
+  quiet?: boolean;
   onChange: (id: string) => void;
   onStep: (direction: -1 | 1) => void;
 }) {
@@ -97,15 +100,15 @@ export function ChapterStepper({
       });
     };
   }, []);
-  // The new chapter is said once, politely, however it was reached: an arrow, the list, a key the page binds (#4644). Never while the control is off (a take).
+  // The new chapter is said once, politely, however it was reached: an arrow, the list, a key the page binds (#4644). Never while the control is off (a take) or the page says it (`quiet`).
   useEffect(() => {
     const before = shown.current;
     shown.current = value;
-    if (disabled !== undefined) return clearTimeout(saying);
+    if (disabled !== undefined || quiet) return clearTimeout(saying);
     if (before === undefined || before === value || !label) return;
     clearTimeout(saying);
     saying = setTimeout(() => overlay.announce(label), CHAPTER_SAID_AFTER_MS);
-  }, [value, label, disabled]);
+  }, [value, label, disabled, quiet]);
 
   const arrow = (direction: -1 | 1, name: string, icon: 'previousChapter' | 'nextChapter', key: string | undefined, atEnd: boolean) => {
     // The tip says why the arrow is off, or the key that does the same; with neither it is just the name.

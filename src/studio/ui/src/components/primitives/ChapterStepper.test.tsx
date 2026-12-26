@@ -455,6 +455,17 @@ describe('ChapterStepper says the chapter a step opened', () => {
     expect(said).not.toHaveBeenCalled();
   });
 
+  it('says nothing for a change the page says itself, and drops a step still waiting', () => {
+    const view = open();
+    view.rerender(bar('2'));
+    view.rerender(bar('3', { quiet: true }));
+    wait();
+    expect(said).not.toHaveBeenCalled();
+    view.rerender(bar('2'));
+    wait();
+    expect(said.mock.calls).toEqual([['The long road north']]);
+  });
+
   it('says it from the stepper a page draws in place of the old one', () => {
     const view = open();
     view.rerender(bar('1', {}, 'a'));
