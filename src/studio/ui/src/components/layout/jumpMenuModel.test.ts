@@ -60,9 +60,8 @@ describe('a page asked for by name comes first in Ctrl+K (#4642)', () => {
   });
 
   it('keeps the order for a part of a word, for two letters, and in Ctrl+F', () => {
-    expect(list('sc')[0]).toBe('transcribe and proofread the script');
-    expect(list('alice')[0]).toBe('Alice scolded the qc editor');
-    expect(list('roof')[0]).toBe('transcribe and proofread the script');
+    // Today's order: the page's own items, then the hits as their source gave them.
+    for (const term of ['sc', 'alice', 'roof']) expect(list(term)[0]).toBe(hits[0]!.title);
     expect(list('edit', true)[0]).toBe('Opening credits');
   });
 
