@@ -16,9 +16,10 @@ import { READ_FAILED, type DawRead } from '../../../playback/providers';
 import { PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
 import type { LinePassage, LineTake } from './types';
 import { appAudioPlaying } from '../../../playback/appAudio';
-import { playSample, stopSample } from '../../voicesamples/samplePlayerStore';
+import { playSample, samplePlayerState, stopSample } from '../../voicesamples/samplePlayerStore';
 import { useTakeCompare } from './useTakeCompare';
-import { TAKE_UNPLAYABLE, useTakeAudition } from './useTakeAudition';
+import { onPlayStart, startingPlay } from '../../../playback/onePlay';
+import { takeUnplayable, useTakeAudition } from './useTakeAudition';
 
 const FELL_BACK = 'Played in the app instead.';
 
@@ -628,7 +629,7 @@ describe('a-take-s-own-stop-and-a-file-that-will-not-play', () => {
     act(() => void audio.dispatchEvent(new Event('error')));
     expect(result.current.playingId).toBeNull();
     expect(result.current.waitingId).toBe('take-1');
-    expect(notices).toEqual([TAKE_UNPLAYABLE]);
+    expect(notices).toEqual([takeUnplayable('take-1')]);
     audio.play.mockClear();
     act(() => retries[0]!());
     await flush();
@@ -709,5 +710,31 @@ describe('the-audition-and-the-comparison-together', () => {
     expect(result.current.compare.running).toBeNull();
     expect(result.current.audition.playingId).toBeNull();
     expect(audio.play).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a-take-starting-takes-the-audio', () => {
+  it('stops a voice sample and every other player, and is stopped by one that starts (#4139)', async () => {
+    const other = vi.fn();
+    const leave = onPlayStart(other);
+    const { result } = mount(DAW_SETUPS.builtin);
+    act(() => playSample('s1', { by: Symbol(), url: '/s.wav', report: () => undefined }));
+    other.mockClear();
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    expect(samplePlayerState().status).toBe('idle');
+    expect(other).toHaveBeenCalledTimes(1);
+    act(() => void startingPlay());
+    expect(result.current.playingId).toBeNull();
+    leave();
+  });
+
+  it('says "could not be played" last when the file fails as soon as it is asked, so the fallback notice does not stand over it', async () => {
+    const previewTake = vi.fn(async (): Promise<DawResult> => ({ ok: false, changed: false, message: 'REAPER is busy.', undoSteps: 0 }));
+    const { result } = mount(DAW_SETUPS.reaper, { previewTake });
+    audio.play.mockImplementation(async () => void audio.dispatchEvent(new Event('error')));
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    expect(notices.at(-1)).toBe(takeUnplayable('take-1'));
   });
 });

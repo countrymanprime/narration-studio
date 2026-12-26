@@ -145,6 +145,9 @@ export const PROJECT_CHANGED: Result<never> = refusal('project-changed', 'Anothe
 /** What the narrator is told when a DAW edit outlived its project; said by `act`, and by a command run outside it. */
 export const projectChangedInDaw = (name: string): string => `Another project opened before ${name} finished your edit. Check the earlier project in ${name}.`;
 
+/** The code of an inverse whose thing is not there any more: it can never run, so the entry is dropped once the reason has been said (#4684). */
+export const GONE_FOR_GOOD = 'gone-for-good';
+
 /** How an inverse passes on the DAW's refusal of `undoLast`. */
 export const dawUndoRefusal = (answer: { refused?: string; message: string; code?: string }): Result<never> =>
   refusal(answer.code === 'unconfirmed' ? UNCONFIRMED : 'daw_refused', answer.refused ?? answer.message);
@@ -324,7 +327,7 @@ export function createJournal(options: JournalOptions): Journal {
         entry.unconfirmed = true;
         emit();
       }
-      if (answer.ok) {
+      if (answer.ok || answer.refusal.code === GONE_FOR_GOOD) {
         entries = entries.filter((e) => e.id !== entry.id);
         emit();
       }

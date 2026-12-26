@@ -659,6 +659,11 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
             invalid={templatesLoaded && templateDirty && blankName}
             value={draftName}
             disabled={!templatesLoaded || switching}
+            onEnter={() => {
+              // As the Save template button: off, it says why.
+              if (saveBlocked) notify(saveBlocked);
+              else if (templatesLoaded && !busy) void saveTemplate();
+            }}
             onChange={(value) => {
               setDraftName(value);
               setTemplateDirty(true);

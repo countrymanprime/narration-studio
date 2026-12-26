@@ -36,18 +36,19 @@ export function TakeCompare(props: TakeCompareArgs) {
           <>
             <Select label="First take to compare" value={c.aId} options={options} onChange={c.setA} />
             <Select label="Second take to compare" value={c.bId} options={options} onChange={c.setB} />
+            {/* While A then B plays, the same button stops it, as Play every take does. */}
             <Button
               variant="secondary"
               data-abplay
-              aria-disabled={c.abReason ? true : undefined}
-              title={c.abReason ?? undefined}
-              onClick={() => (c.abReason ? undefined : c.playAB())}
+              data-tstop={c.running === 'ab' ? true : undefined}
+              aria-disabled={c.running !== 'ab' && c.abReason ? true : undefined}
+              title={c.running !== 'ab' ? (c.abReason ?? undefined) : undefined}
+              onClick={() => (c.running === 'ab' ? c.stop() : c.abReason ? undefined : c.playAB())}
             >
-              A then B
+              {c.running === 'ab' ? 'Stop comparing' : 'A then B'}
             </Button>
           </>
         ) : null}
-        {c.running === 'ab' ? <IconButton action="stop" label="Stop comparing" data-tstop onClick={c.stop} /> : null}
       </div>
       {c.levelGap !== null && passage.takes.length > 1 ? (
         <span className="text-[var(--text-muted)]" data-compare-level>

@@ -1,4 +1,5 @@
-import { Fragment, memo, useCallback, useMemo, useRef, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { Fragment, memo, useCallback, useMemo, useRef, type CSSProperties, type ReactNode, type Ref, useEffect } from 'react';
+import { closableLayerOpen } from '../../../input/targets';
 import {
   boothUnits,
   readingParagraphs,
@@ -139,6 +140,36 @@ function nearestWord(root: HTMLElement, x: number, y: number): HTMLElement | nul
   return best?.element ?? null;
 }
 
+/** The controls set in the text whose press is their own and never chooses a word. */
+const TEXT_CONTROL = '[data-speaker-chip],[data-bm],[data-note]';
+
+/**
+ * Whether the press now being clicked closed a list or a panel. Noted when the button goes down, on the window ahead of the popup's own listeners, since
+ * it has closed by the click. The second press of a double click keeps the first's answer: a double click to dismiss chose no word. A press on the
+ * trigger of an open popup is that trigger's own.
+ */
+function useClosingPress(): { readonly current: boolean } {
+  const closing = useRef(false);
+  useEffect(() => {
+    let open = false;
+    const down = (event: PointerEvent) => {
+      // The side panel as a drawer is a layer too: it closes on this press, and the clicks that follow it in a double or triple click land on the text.
+      const drawer = event.target instanceof Element && event.target.closest('[data-booth-side-scrim]') !== null;
+      open = drawer || (closableLayerOpen() && !(event.target instanceof Element && event.target.closest('[aria-expanded="true"]')));
+    };
+    const pressed = (event: MouseEvent) => {
+      if (event.button === 0) closing.current = open || (event.detail >= 2 && closing.current);
+    };
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('mousedown', pressed, true);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('mousedown', pressed, true);
+    };
+  }, []);
+  return closing;
+}
+
 /**
  * Whether a click is on something drawn inside the element that heard it. A list opened from a speaker chip is portaled out of the text, yet React still
  * sends its clicks up to the paragraph: a click in its search box must not move the reading position (#4259).
@@ -268,6 +299,7 @@ export function BoothText({
 
   const box = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLDivElement>(null);
+  const closing = useClosingPress();
   const { onWheel, show } = useBrowseView({
     box,
     text,
@@ -315,6 +347,13 @@ export function BoothText({
         window.setTimeout(() => {
           if (document.activeElement === target && !inView(target, box.current)) show(id);
         }, CHIP_SETTLE_MS);
+      }}
+      // A press that closed a list or a panel does only that (#4664): its click reaches no word, so the place a take starts at does not move.
+      onClickCapture={(event) => {
+        // Never a word chosen; a control in the text (a speaker label, a flag, a note) still does its own job, as one outside the text does.
+        if (event.detail === 0 || !closing.current || !inOwnDom(event) || (event.target as Element).closest(TEXT_CONTROL)) return;
+        event.preventDefault();
+        event.stopPropagation();
       }}
       onClick={(event) => {
         if (inOwnDom(event) && !(event.target as Element).closest('[data-unit],[data-note],button')) onBackground?.();

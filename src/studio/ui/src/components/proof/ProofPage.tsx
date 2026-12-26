@@ -58,6 +58,7 @@ import { TakesBadge } from './spot/TakesBadge';
 import { useSpotTakes } from './spot/useSpotTakes';
 import { useChapterTimeline } from './useChapterTimeline';
 import { useProofKeys } from './useProofKeys';
+import { STOP_HEARING_LABEL } from './inspector/HearIt';
 import { useProofPageCommands } from './useProofPageCommands';
 import { useNoteContextMenu } from './useNoteContextMenu';
 import { hasRecording } from './checkcard/cardSelectors';
@@ -77,6 +78,15 @@ const isNarration = (chapter: ChapterWithLines) => isCreditsChapter(chapter) || 
 const chapterOf = (finding: Finding) => finding.manuscript?.chapter_id ?? '';
 /** A note as the page holds it: its review copied, so Undo knows the decision before, whatever the client does with the object it returned. */
 const held = (finding: Finding): Finding => ({ ...finding, review: { ...finding.review } });
+
+/** Whether the Note panel holds something a change of note would drop or stop: text typed and not saved, or a note being heard. */
+function notePanelHeld(): boolean {
+  const panel = document.querySelector('aside[aria-label="Note"]');
+  if (!panel) return false;
+  // Only what the narrator typed: "Who wrote this" comes filled in. The panel's card marks each field as it is typed in.
+  const typed = [...panel.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-typed]')].some((field) => field.value.trim() !== '');
+  return typed || panel.querySelector(`button[aria-label^="${STOP_HEARING_LABEL}"]`) !== null;
+}
 
 /**
  * Proof (research mock `pages/Proof.tsx`): the whole book as a strip of chapters and one list of notes, or one chapter with its
@@ -310,9 +320,47 @@ export function ProofPage({
     [projectFolder, scope],
   );
   // The first note is selected while none is (the mock opens on one), so the Inspector is never empty while there are notes.
+  // A chip or a find can hide the selected note (#4672): the first listed one is then selected, or none when nothing is listed, and clearing the
+  // filters goes back, unless a note was chosen or decided meanwhile.
+  const [filtered, setFiltered] = useState<readonly string[] | null>(null);
+  const moved = useRef<{ from: string; to: string | null } | null>(null);
+  const undone = useRef<string | null>(null);
+  const hidesAll = filtered !== null && filtered.length === 0;
   useEffect(() => {
-    if (findings.length > 0 && !findings.some((f) => f.id === selectedId)) select(findings[0].id);
-  }, [findings, selectedId, select]);
+    if (findings.length === 0 || findings.some((f) => f.id === selectedId)) return;
+    if (!(hidesAll && selectedId === null)) select(findings[0].id);
+  }, [findings, selectedId, select, hidesAll]);
+  useEffect(() => {
+    moved.current = null;
+    setFiltered(null);
+  }, [scope]);
+  const follow = useCallback(
+    (listed: readonly string[] | null) => {
+      setFiltered(listed);
+      const current = selectedRef.current;
+      if (listed === null) {
+        const back = moved.current;
+        moved.current = null;
+        if (back && back.to === current && !notePanelHeld()) select(back.from);
+        return;
+      }
+      // Kept, though hidden: something typed and not saved in the Note panel, a note being heard, and one Undo has just gone back to.
+      if ((current !== null && listed.includes(current)) || (current !== null && undone.current === current) || notePanelHeld()) return;
+      const to = listed[0] ?? null;
+      const from = moved.current && moved.current.to === current ? moved.current.from : current;
+      if (from === null) {
+        if (to !== null) select(to);
+        return;
+      }
+      moved.current = { from, to };
+      if (to !== null) select(to);
+      else {
+        selectedRef.current = null;
+        setSelectedId(null);
+      }
+    },
+    [select],
+  );
   const selected = findings.find((f) => f.id === selectedId) ?? null;
   // The rows the notes list shows (a chip, the find box or the "In view" window can hide some): keys and the step after a decision follow them.
   const [shown, setShown] = useState<readonly string[] | null>(null);
@@ -328,6 +376,13 @@ export function ProofPage({
   const guarded = useGuardedAction();
   const guardedRef = useRef(guarded);
   guardedRef.current = guarded;
+  const [pressed, setPressed] = useState<string | null>(null);
+  // Forgotten on leaving a chapter, by any way: coming back later is a step like any other, and the page stays (#4631).
+  const leftScope = useRef(scope);
+  useEffect(() => {
+    if (leftScope.current !== ALL_CHAPTERS && leftScope.current !== scope) setPressed(null);
+    leftScope.current = scope;
+  }, [scope]);
   const pickNote = useCallback(
     (id: string) => {
       if (id !== selectedRef.current) guarded(() => select(id));
@@ -373,6 +428,7 @@ export function ProofPage({
           const home = chapterOf(before);
           const leavesChapter = Boolean(home && !scopeRef.current.all && scopeRef.current.scope !== home);
           const move = () => {
+            undone.current = request.id;
             select(request.id);
             if (home && leavesChapter) choose(home);
           };
@@ -402,6 +458,9 @@ export function ProofPage({
       if (decided && entry !== undefined) {
         const after = order[order.indexOf(next.id) + 1];
         // The decision is saved; stepping on would drop a note typed under this one, so that asks.
+        // A decision ends the way back to the note a filter moved off.
+        moved.current = null;
+        undone.current = null;
         if (after) guarded(() => select(after));
         overlay.toastUndo(`${noteRow(next).time} · ${noteRow(next).resolution.label}`, () => journal.undo(entry), { entry });
       }
@@ -614,9 +673,10 @@ export function ProofPage({
               sort={sort}
               onSortChange={setSort}
               selectedId={selectedId}
-              linked={params.get('finding')}
+              linked={params.get('finding') ?? pressed}
               view={scope}
               onShownChange={setShown}
+              onFiltered={follow}
               onSelect={(id) => {
                 const open = opening.current;
                 opening.current = false;
@@ -626,7 +686,11 @@ export function ProofPage({
                 guarded(() => {
                   select(id); // selecting the note that is already selected changes nothing; the press may still open its chapter below
                   const note = findings.find((f) => f.id === id);
-                  if (open && all && note && chapterOf(note)) choose(chapterOf(note));
+                  if (open && all && note && chapterOf(note)) {
+                    // The note pressed is asked for: its chapter opens with it in view (#4673).
+                    setPressed(id);
+                    choose(chapterOf(note));
+                  }
                 });
               }}
               window={chapter && total > 0 ? { start: win.start, len: Math.min(win.len, total), total } : undefined}
@@ -642,6 +706,7 @@ export function ProofPage({
           </div>
           <div
             ref={holdInspector}
+            onInput={(event) => (event.target as HTMLElement).setAttribute('data-typed', '')}
             style={sideBySide && selected ? { height: pageAreaHeight } : undefined}
             // With no note to show it is a placeholder at its own height, not a card the height of the page (XPF-27).
             className={`min-w-0 scroll-mt-[var(--page-gutter)] rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 min-[1180px]:col-start-2 min-[1180px]:row-span-2 min-[1180px]:row-start-1 min-[1180px]:self-start ${selected ? 'min-[1180px]:sticky min-[1180px]:top-0' : ''}`}

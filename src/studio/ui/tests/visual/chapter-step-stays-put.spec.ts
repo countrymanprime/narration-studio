@@ -180,3 +180,21 @@ test('Master & QC says the chapter for an arrow, not for a row of the table', as
   await page.getByRole('button', { name: 'Next chapter' }).click();
   await expect(announcer).toHaveText(/^Chapter/);
 });
+
+// A note pressed in All chapters is shown once: stepping away from its chapter and back keeps the page still (#4673 with #4631).
+test('after pressing a note, stepping away and back keeps the arrows where they are', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Proof');
+  await page.locator('tr[data-row]').first().click();
+  await expect(picker(page)).toHaveAttribute('aria-label', /Chapter 1/);
+  await page.evaluate(() => document.querySelectorAll('*').forEach((el) => el.scrollTop && (el.scrollTop = 0)));
+  const previous = page.getByRole('button', { name: 'Previous chapter' });
+  const at = (await previous.boundingBox())!.y;
+  await page.getByRole('button', { name: 'Next chapter' }).click();
+  await expect(picker(page)).toHaveAttribute('aria-label', /Chapter 2/);
+  await previous.click();
+  await expect(picker(page)).toHaveAttribute('aria-label', /Chapter 1/);
+  expect((await previous.boundingBox())!.y).toBe(at);
+});
