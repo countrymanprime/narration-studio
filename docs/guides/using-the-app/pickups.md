@@ -42,7 +42,7 @@ exported on [Proof](proof.md#the-notes).
 
 ![Pickups - all chapters: the chapter stepper, Check recordings and Add a pickup by hand in the head, the lines grouped by chapter, and the Pickup session panel](../../images/ui/pickups-list.webp)
 
-The chapter stepper at the top shows every chapter or one (Alt+Up and Alt+Down step it, and a double click on one of its arrows moves one chapter; from All chapters a step goes to the chapter this page last had, else the project's last chapter). Choosing a chapter here saves it as the project's last chapter for the other pages, but Pickups itself reopens on All chapters. The opening and closing credits are chapters in the stepper too, named by title, and show no pickup lines because a credits file has no text to re-read. Chapters are named by number and
+The chapter stepper at the top shows every chapter or one (Alt+Up and Alt+Down step it, and a double click on one of its arrows moves one chapter; from All chapters a step goes to the chapter this page last had, else the project's last chapter). A screen reader hears the new chapter's name, or **All chapters**, once after a step. In a very narrow window the bar has a line of its own and a long name is cut, so the arrows do not move. Choosing a chapter here saves it as the project's last chapter for the other pages, but Pickups itself reopens on All chapters. The opening and closing credits are chapters in the stepper too, named by title, and show no pickup lines because a credits file has no text to re-read. Chapters are named by number and
 title ("Chapter 3: A Caucus-Race and a Long Tale"). The lines are grouped by chapter, each group with how many lines are open, and each line has:
 
 - a box that includes it in the next session, or leaves it out (Space on a selected line does the same); a line left out has its time and words greyed;
@@ -139,7 +139,7 @@ above the list, so its buttons are on screen without scrolling. From there:
 
 - **Open N in Booth** opens the Booth on those lines, starting with the first line's chapter (see
   [A pickup session](booth.md#a-pickup-session)). With no lines in the session it is off (outlined). Its tooltip and a screen
-  reader's description say why, and beside the list (and on the narrowest windows) so does a line under the buttons: there are no pickups yet, every line in view is recorded, or every open line is left out.
+  reader's description say why, and beside the list so does a line under the buttons: there are no pickups yet, every line in view is recorded, or every open line is left out.
 - **Add N as markers in** the DAW (the same button as **Add marker in** on [Proof](proof.md#going-to-a-note-in-the-daw) and on Editing's flag cards), the flag beside it, puts a pickup marker at each line's place and says "Pickup markers for N lines are in
   REAPER." (or that those markers were already there). It is off, with the reason, when the DAW cannot add markers, and with REAPER when no project file is linked (its tooltip and a screen reader's description say "Link a REAPER project (.rpp) file to add markers.", the same ask as the top bar's badge). With
   Audacity the markers are labels on a label track named "<!-- brand:identity.audacityLabelTrack -->Narration Studio<!-- /brand -->", written `[nu:pickup open] …` (and

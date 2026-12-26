@@ -37,6 +37,14 @@ describe('the chapter-not-linked dialog by itself', () => {
     expect(isOpen(r)).toBe(true);
   });
 
+  it('does not open by itself after a step or a choice of chapter, whatever has focus, and the mark is there (#4643)', () => {
+    const r = renderHook(() =>
+      useChapterLink({ audio: unlinked, chapterId: 'c1', chapterName: 'Ch', daw: 'REAPER', hold: false, stepped: true, onReread: () => {} }),
+    );
+    expect(isOpen(r)).toBe(false);
+    expect(r.result.current.indicator).not.toBeNull();
+  });
+
   it('does not open by itself while the links are only the copy’s, and opens once a read proved them', () => {
     tracks.state = { fromCopy: true, confirmedAt: null };
     const r = render({ audio: unlinked, hold: false });

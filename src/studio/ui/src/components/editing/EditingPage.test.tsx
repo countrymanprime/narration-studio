@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import userEvent from '@testing-library/user-event';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -561,6 +561,37 @@ describe('EditingPage', () => {
         expect(note).not.toBeNull();
         return note!;
       });
+
+    // As the app drives the page: a step changes the address, which drops a link's parameters, and the host answers late.
+    it('a step from a link opens no dialog, and another address after it asks again (#4643)', async () => {
+      const links = async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return unlinked.chapterTrackMapList!();
+      };
+      const api = pageApi({ ...unlinked, chapterTrackMapList: links });
+      const daw = dawFor('reaper');
+      const journal = newJournal();
+      let go: (address: { chapterId: string; findingId?: string }) => void = () => {};
+      function App() {
+        const [address, setAddress] = useState<{ chapterId: string; findingId?: string }>({ chapterId: 'c1', findingId: FINDING.id });
+        go = setAddress;
+        return (
+          <EditingHost api={api} daw={daw} journal={journal}>
+            <EditingPage hasManuscript dawConnectGraceMs={NEVER} {...address} onChapter={(chapterId) => setAddress({ chapterId })} />
+          </EditingHost>
+        );
+      }
+      render(<App />);
+      await closeDialog();
+      press('ArrowDown', { altKey: true });
+      await screen.findByRole('button', { name: /Chapter: Chapter Two/ });
+      await shown();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      press('ArrowUp', { altKey: true });
+      await screen.findByRole('button', { name: /Chapter: Chapter One/ });
+      act(() => go({ chapterId: 'c2' }));
+      await dialog();
+    });
 
     it('Check recordings in the header is off, with its reason, while the chapter has no audio (#4042)', async () => {
       mount({ api: unlinked });
@@ -1328,6 +1359,22 @@ describe('EditingPage', () => {
       expect(document.querySelector('[data-flagcard="dup"]')).toBeNull();
     });
     // SN-E9: the editing check's "Clean up in Editing" opens the page with the drawer on Clean up.
+    it('opens the drawer for a link followed while the page is up', async () => {
+      const api = pageApi();
+      const daw = dawFor('reaper');
+      const journal = newJournal();
+      const tree = (tab?: 'cleanup') => (
+        <EditingHost api={api} daw={daw} journal={journal}>
+          <EditingPage hasManuscript dawConnectGraceMs={NEVER} drawer={tab} />
+        </EditingHost>
+      );
+      const view = render(tree());
+      await script();
+      expect(drawerButton().getAttribute('aria-pressed')).toBe('false');
+      view.rerender(tree('cleanup'));
+      expect(drawerButton().getAttribute('aria-pressed')).toBe('true');
+    });
+
     it('opens with the drawer on the tab it is given', async () => {
       mount({ drawer: 'cleanup' });
       await script();
