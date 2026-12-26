@@ -619,7 +619,7 @@ To mark where you mean to stop, right-click a word, or a page's label, and choos
 ## A pickup session
 
 **Open N in Booth** on [Pickups](pickups.md#pickup-session) opens the Booth on the chosen lines, at the first line's chapter. A
-**Pickups · 1 of 3 left** chip on the top bar counts the lines you opened that are still open (**Pickups · all 3 done** at the
+**Pickups · 1 of 3 left** chip on the top bar counts the lines you opened that are still open (with one line, **Pickups · 1 left**, then **Pickups · 1 done**; **Pickups · all 3 done** at the
 end; the rest of the list is on [Pickups](pickups.md)), and the side panel lists them first, each with its chapter
 and time on a card of its own: a chip says **Open** or **Recorded**, and the line you are on is framed. In the text, each pickup
 line has a bar down its left side and starts a little further in. Click a line, or press **N** and **Shift+N**, to go to the next or previous one, in another

@@ -87,7 +87,7 @@ describe('pickupsLabel (#4455)', () => {
 
   it('counts what is left of the lines opened in this visit', () => {
     expect(pickupsLabel(lines(false, true, true))).toBe('Pickups · 1 of 3 left');
-    expect(pickupsLabel(lines(false))).toBe('Pickups · 1 of 1 left');
+    expect(pickupsLabel(lines(false))).toBe('Pickups · 1 left');
     expect(pickupsLabel(lines(true, true, true))).toBe('Pickups · all 3 done');
     expect(pickupsLabel([])).toBe('Pickups');
   });

@@ -16,6 +16,8 @@ export const openCount = (lines: readonly PickupItem[]): number => lines.filter(
 export function pickupsLabel(lines: readonly PickupItem[]): string {
   const left = openCount(lines);
   if (lines.length === 0) return 'Pickups';
+  // One pickup is not "1 of 1" or "all 1" of anything.
+  if (lines.length === 1) return left === 0 ? 'Pickups · 1 done' : 'Pickups · 1 left';
   return left === 0 ? `Pickups · all ${lines.length} done` : `Pickups · ${left} of ${lines.length} left`;
 }
 

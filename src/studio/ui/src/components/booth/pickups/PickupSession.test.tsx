@@ -356,10 +356,10 @@ describe('a pickup session in the Booth', () => {
   it('reads the list again when another Booth session changes it (the Undo after "Stop and open")', async () => {
     const h = host(LIST());
     mount(h, { ids: ['a'] });
-    await screen.findByText('Pickups · 1 of 1 left');
+    await screen.findByText('Pickups · 1 left');
     h.inDaw('a', true);
     act(() => announcePickupListChanged());
-    expect(await screen.findByText('Pickups · all 1 done')).toBeTruthy();
+    expect(await screen.findByText('Pickups · 1 done')).toBeTruthy();
   });
 
   it('a-take-that-ran-over-a-line: one line reads as singular, and a take that stopped before the line leaves it open', async () => {
@@ -379,7 +379,7 @@ describe('a pickup session in the Booth', () => {
   it('a-take-that-ran-over-a-line: leaving mid-take marks recorded lines quietly', async () => {
     const h = host(LIST());
     mount(h, { ids: ['a'] });
-    await screen.findByText('Pickups · 1 of 1 left');
+    await screen.findByText('Pickups · 1 left');
     await act(async () => {
       await stop({ began: 0, stopped: 1, quiet: true });
     });
@@ -401,7 +401,7 @@ describe('a pickup session in the Booth', () => {
   it('a-take-that-leaves-by-stop-and-leave-raises-its-sentence-when-the-move-calls-for-it', async () => {
     const h = host(LIST());
     mount(h, { ids: ['a'] });
-    await screen.findByText('Pickups · 1 of 1 left');
+    await screen.findByText('Pickups · 1 left');
     const held: (() => void)[] = [];
     await act(async () => {
       await stop({ began: 0, stopped: 1, quiet: true, survivesMoves: 1, later: (raise) => void held.push(raise) });
@@ -416,14 +416,14 @@ describe('a pickup session in the Booth', () => {
   it('done-writes-through-to-the-marker: both ways, and a refusal leaves the line open and says why', async () => {
     const h = host(LIST());
     mount(h, { ids: ['a'] });
-    await screen.findByText('Pickups · 1 of 1 left');
+    await screen.findByText('Pickups · 1 left');
     h.refuse('REAPER has no marker there.');
     await act(async () => {
       expect(await stop({ began: 0, stopped: 1 })).toBe(0);
     });
     expect(toasts()).toHaveLength(1);
     expect(toasts()[0]).toContain('REAPER has no marker there.');
-    expect(screen.getByText('Pickups · 1 of 1 left')).toBeTruthy();
+    expect(screen.getByText('Pickups · 1 left')).toBeTruthy();
     h.refuse(null);
     await act(async () => {
       await stop({ began: 0, stopped: 1 });
@@ -482,7 +482,7 @@ describe('a pickup session in the Booth', () => {
     expect(screen.getAllByRole('button', { name: /^Dismiss:/ })).toHaveLength(1);
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss: down the hole' }));
     expect(h.api.pickupsRemove).toHaveBeenCalledWith('s');
-    expect(await screen.findByText('Pickups · 1 of 1 left')).toBeTruthy();
+    expect(await screen.findByText('Pickups · 1 left')).toBeTruthy();
     expect(screen.queryByText('Automatic')).toBeNull();
     expect(toasts()).toContain('Dismissed.');
   });
