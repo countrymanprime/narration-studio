@@ -29,7 +29,7 @@ for (const [width, height] of [
       const pin = pins.nth(n);
       const time = (await pin.getAttribute('aria-label'))!.split(' at ')[1]!;
       await pin.click({ timeout: 4000 });
-      await expect(line(page)).toContainText(`${time} · `);
+      await expect(line(page)).toContainText(`Note ${time} · `);
       // One line, however long the note's words are.
       expect(await line(page).evaluate((element) => element.getClientRects().length === 1 && element.getBoundingClientRect().height < 24)).toBe(true);
       await expect(line(page)).toHaveAttribute('title', /\S/);

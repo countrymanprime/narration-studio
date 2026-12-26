@@ -268,7 +268,11 @@ export function WaveformWindow({
           {chosen ? (
             // The button says the time of a note outside the window, in the time's place.
             <span className="w-0 min-w-0 flex-1 truncate text-[var(--text-muted)] min-[1180px]:hidden" title={chosen.words} data-chosen-note>
-              {chosen.time !== null && !away ? <span className="font-mono">{chosen.time} · </span> : null}
+              {chosen.time !== null && !away ? (
+                <>
+                  Note <span className="font-mono">{chosen.time}</span> ·{' '}
+                </>
+              ) : null}
               {chosen.words}
             </span>
           ) : null}
@@ -322,9 +326,9 @@ export function WaveformWindow({
               key={band.id}
               data-band={band.id}
               // See-through, so the trace under the playing take still shows, its label at the bottom, clear of the pins along the top (R3PF-1).
-              className={`pointer-events-none absolute inset-y-1 flex items-end overflow-hidden rounded border text-xs ${band.tone === 'ok' ? 'border-[var(--ok)] bg-[color-mix(in_srgb,var(--ok-soft)_45%,transparent)] text-[var(--ok-text)]' : 'border-[var(--line-strong)] text-[var(--text-muted)]'}`}
-              // The band stops 4 px above the waveform's bottom; its name stands above the lanes there.
-              style={{ left: `${x0}%`, width: `${x1 - x0}%`, paddingBottom: Math.max(0, lanesHeight - 4) }}
+              className={`pointer-events-none absolute top-1 flex items-end overflow-hidden rounded border text-xs ${band.tone === 'ok' ? 'border-[var(--ok)] bg-[color-mix(in_srgb,var(--ok-soft)_45%,transparent)] text-[var(--ok-text)]' : 'border-[var(--line-strong)] text-[var(--text-muted)]'}`}
+              // The band ends where the lanes begin, so its edge crosses none of them and its name stands above them; with none it stops 4 px short.
+              style={{ left: `${x0}%`, width: `${x1 - x0}%`, bottom: Math.max(4, lanesHeight) }}
             >
               <span className="px-1">{band.label}</span>
             </div>

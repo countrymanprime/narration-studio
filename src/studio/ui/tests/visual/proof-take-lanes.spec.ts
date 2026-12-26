@@ -83,6 +83,16 @@ for (const size of [
   }
 }
 
+test('the playing take’s band ends where the lanes begin', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await chapter(page, [3, 5]);
+  await notes(page).filter({ hasText: '00:00:31.900' }).click();
+  await expect(page.locator('[data-take-lanes]')).toBeVisible();
+  const lanes = await page.locator('[data-take-lanes]').evaluate((element) => element.getBoundingClientRect().top);
+  const band = await page.locator('[data-band]').evaluate((element) => element.getBoundingClientRect().bottom);
+  expect(band).toBeLessThanOrEqual(lanes + 0.5);
+});
+
 test('a pin over a spot with lanes can be pressed', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await chapter(page, [3, 5]);
