@@ -1380,6 +1380,8 @@ export function useBoothPage(options: BoothPageOptions) {
     const said = endOfChapter.current;
     endOfChapter.current = false;
     const seconds = now.elapsed();
+    // The notes of the press that started the take are about the running take: they go with it, so none covers what the stop says (#4455).
+    if (!calledOffOut()) overlay.dismissTopic(PRESS_NOTE_TOPIC);
     void tellStopped(false).then(({ marked, take }) => {
       setTakes((all) => [...all, { seconds, entry: take.entry ?? null }]);
       // A take that marked or added pickups says so in that toast, with its Undo; else the take says so here. For a take the DAW started that toast says it ended, so the
