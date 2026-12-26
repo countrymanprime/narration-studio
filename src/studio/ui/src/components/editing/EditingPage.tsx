@@ -6,7 +6,8 @@ import { chapterRecordedDetail } from '../../recordedThrough';
 import { CommandScope } from '../../input/router';
 import { useCommand } from '../../input/useCommand';
 import { useUserKeymap } from '../../input/useUserKeymap';
-import { useReadChapters } from '../../studio/useChapters';
+import { useOnChapterListChange, useReadChapters } from '../../studio/useChapters';
+import { unchanged } from '../../studio/unchanged';
 import { folderKey } from '../../projectFolder';
 import { ProjectChangedError } from '../../studio/store/createStudioStore';
 import type { ManuscriptChapter } from '../../types';
@@ -171,6 +172,26 @@ function EditingLoaded({
       live = false;
     };
   }, [readChapters, attempt, folderId]);
+  // The chapter menu's notes follow the shared list: how far a chapter is recorded changes while the page sits open (#3848).
+  useOnChapterListChange(() => {
+    if (chaptersOf !== folderId) return;
+    // Only the recorded figures: which chapters there are stays as this page read them, so the one on screen is never swapped under the narrator.
+    void readChapters().then(
+      (all) =>
+        setChapters((held) => {
+          if (!held) return held;
+          const now = new Map(all.map((c) => [c.id, c]));
+          return unchanged(
+            held,
+            held.map((c) => {
+              const read = now.get(c.id);
+              return read ? { ...c, recordedSeconds: read.recordedSeconds, recordedThrough: read.recordedThrough } : c;
+            }),
+          );
+        }),
+      () => undefined,
+    );
+  });
   // Retry: forgets the error first, so the skeleton shows with no stale sentence under it, then reads the chapters again.
   const retry = useCallback(() => {
     setError(null);

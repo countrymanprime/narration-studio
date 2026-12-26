@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChapterStatus } from '../../../api/contracts/manuscript';
 import { recordedAtOf, type RecordedAt } from '../../../recordedThrough';
-import { useReadChapters } from '../../../studio/useChapters';
+import { useOnChapterListChange, useReadChapters } from '../../../studio/useChapters';
+import { unchanged } from '../../../studio/unchanged';
 
 /** What "This chapter" draws from the shared list: the chapter's stage and its measured recorded length (null when none). */
 export type ThisChapterRead = { status: ChapterStatus; recordedSeconds: number | null };
@@ -20,6 +21,18 @@ export function useRecordedThrough(
   const [recorded, setRecorded] = useState<RecordedAt>();
   const [chapter, setChapter] = useState<ThisChapterRead | null>();
   const [read, setRead] = useState(false);
+  // Audio saved, moved or deleted while the Companion sits open (#3848): taken from the store's new list, never read again here.
+  useOnChapterListChange(() => {
+    if (active) return;
+    void readChapters().then(
+      (chapters) => {
+        const found = chapters.find((chapter) => chapter.id === chapterId);
+        setRecorded((held) => unchanged(held, found ? recordedAtOf(found) : undefined));
+        setChapter((held) => unchanged(held, found ? { status: found.status, recordedSeconds: found.recordedSeconds ?? null } : null));
+      },
+      () => undefined,
+    );
+  });
   useEffect(() => {
     if (active) return;
     let live = true;
