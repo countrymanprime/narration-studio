@@ -231,3 +231,21 @@ for (const name of ['Proof', 'Booth'] as const) {
     expect(await top()).toBe(at);
   });
 }
+
+test('Master & QC: on the retail sample row Alt+Down does not scroll, and Alt+Up goes back to the last chapter', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Master & QC');
+  const row = page.locator('tr[data-row]').last();
+  await row.click();
+  await row.focus();
+  const top = async () => Math.round((await row.boundingBox())!.y);
+  const at = await top();
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(row).toHaveAttribute('aria-selected', 'true');
+  expect(await top()).toBe(at);
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect(picker(page)).toBeVisible();
+  await expect(row).toHaveAttribute('aria-selected', 'false');
+});

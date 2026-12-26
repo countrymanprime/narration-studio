@@ -3,7 +3,7 @@ import { overlay } from '../../../overlay/overlayService';
 import { resetOpenOnce } from '../../connection/useOpenOnce';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { USER_MESSAGE, WireError } from '../../../api/wire/WireError';
@@ -97,7 +97,8 @@ describe('Master & QC page body', () => {
     const start = label();
     const field = document.body.appendChild(document.createElement('input'));
     field.focus();
-    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    // Not prevented: a select opens on this chord.
+    expect(fireEvent.keyDown(field, { key: 'ArrowDown', code: 'ArrowDown', altKey: true })).toBe(true);
     expect(label()).toBe(start);
     field.remove();
   });
