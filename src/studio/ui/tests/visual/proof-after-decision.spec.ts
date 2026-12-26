@@ -53,6 +53,23 @@ test('Undo from the message by keyboard goes back to the decision button, on the
   await expect(decision(page, 'Defer')).toBeFocused();
 });
 
+test('Undo from the message with the keyboard on a row goes back to the undone note’s row', async ({ page }) => {
+  await proof(page);
+  const notes = page.locator('section[aria-label="Notes"] tbody tr[data-row]');
+  await notes.first().click();
+  const first = await heading(page).innerText();
+  await expect(notes.first()).toBeFocused();
+  await expect(decision(page, 'Fine as read')).toBeEnabled();
+  await page.keyboard.press('w');
+  await expect(heading(page)).not.toHaveText(first);
+  await expect(notes.nth(1)).toBeFocused();
+  await page.keyboard.press('F6');
+  await expect(messages(page).getByRole('button', { name: 'Undo' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(heading(page)).toHaveText(first);
+  await expect(notes.first()).toBeFocused();
+});
+
 for (const size of [
   { width: 960, height: 600 },
   { width: 1024, height: 700 },

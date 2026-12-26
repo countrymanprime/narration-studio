@@ -1,3 +1,4 @@
+import { focusIsLost } from '../../../hooks/focusIsLost';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Finding } from '../../../api/contracts/findings';
 import { useSearchSource } from '../../../registries/search';
@@ -190,7 +191,10 @@ export function NotesPanel({
   useEffect(() => {
     const keyMove = focusOnSelect.current;
     focusOnSelect.current = false;
-    if (!keyMove && !rowFocused.current) return;
+    // The row is followed from a message too (its Undo selects the note again), never from anywhere else the narrator has gone meanwhile.
+    const at = document.activeElement;
+    const followed = rowFocused.current && (focusIsLost() || at?.closest('[data-toast-region]') || root.current?.contains(at));
+    if (!keyMove && !followed) return;
     root.current?.querySelector<HTMLElement>('tr[aria-selected="true"]')?.focus();
   }, [selectedId]);
 
@@ -201,8 +205,10 @@ export function NotesPanel({
       onKeyDown={onKeyDown}
       onFocus={(event) => (rowFocused.current = event.target instanceof HTMLTableRowElement)}
       onBlur={(event) => {
-        // Focus going to another row keeps it; going anywhere else (or out of the window) lets it go.
-        if (!(event.relatedTarget instanceof HTMLTableRowElement && root.current?.contains(event.relatedTarget))) rowFocused.current = false;
+        // Focus going to another row keeps it, and so does a visit to a message, which gives it back; going anywhere else (or out of the window) lets it go.
+        const to = event.relatedTarget;
+        const keeps = to instanceof Element && (to.closest('[data-toast-region]') || (to instanceof HTMLTableRowElement && root.current?.contains(to)));
+        if (!keeps) rowFocused.current = false;
       }}
       // Clipped to its rounded corners, so the selected and last rows' fills and rules end on the card's curve (XPF-25).
       className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)]"
