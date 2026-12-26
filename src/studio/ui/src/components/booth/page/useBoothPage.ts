@@ -1700,18 +1700,17 @@ export function useBoothPage(options: BoothPageOptions) {
   const coldRun = useRef(0);
   const coldPressedAt = useRef(0);
   const coldOut = useRef<Promise<unknown> | null>(null);
-  const coldMine = useRef<ListeningClaim | null>(null);
   // Set from a call off until the start it left out has answered: the host says a cold read is starting before it answers, maybe only after the call off.
-  const coldUnwanted = useRef<{ claim: ListeningClaim | null } | null>(null);
+  // The claim is kept: the host ignores a stop sent before its sidecar is up, so the start's answer stops the session again.
+  const coldUnwanted = useRef<object | null>(null);
   const endUnwantedColdRead = useCallback(() => {
     if (!coldUnwanted.current) return;
-    releaseListening(coldUnwanted.current.claim);
     setEndingColdRead(true);
     latest.current.session.stop();
   }, []);
   useEffect(() => {
     if (coldRead) endUnwantedColdRead();
-  }, [coldRead, endUnwantedColdRead]);
+  }, [coldRead, session.phase, endUnwantedColdRead]);
   // A second press while it starts: nothing is left listening (a start still out is waited for by whatever asks next, and stopped when it answers).
   const callOffColdRead = useCallback(() => {
     coldRun.current += 1;
@@ -1721,14 +1720,13 @@ export function useBoothPage(options: BoothPageOptions) {
     const out = coldOut.current;
     coldOut.current = null;
     if (out) {
-      const unwanted = { claim: coldMine.current };
+      const unwanted = {};
       coldUnwanted.current = unwanted;
       abandonStart(out);
-      void out
-        .finally(() => {
-          if (coldUnwanted.current === unwanted) coldUnwanted.current = null;
-        })
-        .catch(() => undefined);
+      const answered = () => {
+        if (coldUnwanted.current === unwanted) coldUnwanted.current = null;
+      };
+      void out.then(answered, answered);
       if (latest.current.coldRead) endUnwantedColdRead();
     }
     // The second click of a double click on this one is no new cold read.
@@ -1786,7 +1784,6 @@ export function useBoothPage(options: BoothPageOptions) {
       const letGo = () => {
         if (releaseListening(mine)) latest.current.session.stop();
       };
-      coldMine.current = mine;
       // This one's session is its own: nothing left of an earlier call off stops it.
       coldUnwanted.current = null;
       const listening = await limited(

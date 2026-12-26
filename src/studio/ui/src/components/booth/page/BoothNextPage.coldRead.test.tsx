@@ -68,17 +68,21 @@ function fakeHost() {
     events.forEach((listener) => listener(event));
   };
   // `holdStarts` keeps a start unanswered, before the host says anything of it or once it says it is starting, as the real host does while a model loads.
-  let hold: { at: 'before' | 'starting'; released: Promise<void> } | null = null;
-  const holdStarts = (at: 'before' | 'starting') => {
+  let hold: { at: 'before' | 'starting'; released: Promise<void>; unspawned: boolean } | null = null;
+  // `unspawned`: until released the sidecar is not up, and the host answers a stop and does nothing, as its Stop does with no child.
+  let unspawned = false;
+  const holdStarts = (at: 'before' | 'starting', ignoresStop = false) => {
     let release = () => {};
-    hold = { at, released: new Promise<void>((resolve) => (release = resolve)) };
+    hold = { at, released: new Promise<void>((resolve) => (release = resolve)), unspawned: ignoresStop };
     return () => act(async () => void release());
   };
   const teleprompterStart = vi.fn(async (options: TeleprompterStartOptions) => {
     const held = hold;
     if (held?.at === 'before') await held.released;
     publish({ phase: 'starting', chapter: 'c1', engine: 'whisper', coldRead: Boolean(options.coldRead), position: null });
-    if (held?.at === 'starting') await held.released;
+    unspawned = Boolean(held?.unspawned);
+    if (held?.at === 'starting' || unspawned) await held!.released;
+    unspawned = false;
     if (state.phase !== 'starting') throw new Error('the teleprompter stopped before it was listening');
     publish({ phase: 'running' });
     hear(SCRIPT);
@@ -88,7 +92,7 @@ function fakeHost() {
   // While `holdStop` is on, a stop says `stopping` and ends only at `finishStop`, as a sidecar still decoding what it heard does.
   let holdStop = false;
   const teleprompterStop = vi.fn(async () => {
-    if (state.phase !== 'running' && state.phase !== 'starting') return;
+    if (unspawned || (state.phase !== 'running' && state.phase !== 'starting')) return;
     publish({ phase: holdStop ? 'stopping' : 'stopped' });
   });
   const finishStop = () => act(() => publish({ phase: 'stopped' }));
@@ -795,10 +799,10 @@ describe('a-cold-read-that-is-slow-to-start', () => {
     await act(async () => void fireEvent.click(main()));
     await settle();
   };
-  async function started(at: 'before' | 'starting') {
+  async function started(at: 'before' | 'starting', ignoresStop = false) {
     const page = renderPage();
     await ready();
-    const release = page.holdStarts(at);
+    const release = page.holdStarts(at, ignoresStop);
     await pressToggle();
     return { page, release };
   }
@@ -824,6 +828,15 @@ describe('a-cold-read-that-is-slow-to-start', () => {
 
   it('called off before the host says anything, is stopped as soon as the host says it', async () => {
     const { page, release } = await started('before');
+    await pastGuard();
+    await press();
+    await release();
+    await settle();
+    await offAndQuiet(page);
+  });
+
+  it.each(['before', 'starting'] as const)('called off %s, is still stopped when the host ignored the stop because its sidecar was not up yet', async (at) => {
+    const { page, release } = await started(at, true);
     await pastGuard();
     await press();
     await release();
