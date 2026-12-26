@@ -10,6 +10,7 @@ import type { ContextMenuItem } from '../../primitives/ContextMenu';
 import { useBookmarkCommands } from '../../script/bookmarks/model/useBookmarkCommands';
 import { BOOKMARK_TOPIC, STOP_TOPIC, useBookmarks, type UndoKey } from '../../script/bookmarks/model/useBookmarks';
 import { askFocus, focusIsLost, type AskedFocus } from '../../../hooks/focusIsLost';
+import { handFocusAfterPress } from '../../primitives/echoGuard';
 import { flagAfter, flagInSight } from './bookmarkFocus';
 import { pagePlace } from '../../primitives/focusReturn';
 import type { LineText, Spot } from '../../script/bookmarks/model/selectors';
@@ -82,9 +83,13 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
   const { bookmarks, update, remove } = model;
   const env = useMemo(() => ({ journal, port, store }), [journal, port, store]);
 
+  // What was deleted, by the place it marked: an Undo makes it again under a new id.
+  const gone = useRef<Bookmark[]>([]);
   // Marks a spot: with an Undo when it is new, and a sentence when the word already has one.
   const mark = useCallback(
     async (spot: BookmarkSpot): Promise<Bookmark | null> => {
+      // A mark made again on a deleted one's place is a new one, not its Undo.
+      gone.current = gone.current.filter((d) => d.chapterId !== spot.chapterId || d.paragraphId !== spot.paragraphId || d.offset !== spot.offset);
       const added = await addBookmark(env, spot);
       if (!added.ok) {
         overlay.toast(added.refusal.reason, { tone: 'error' });
@@ -168,8 +173,6 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
 
   // A deleted bookmark takes its flag, and the keyboard with that (#4686): it goes to the next flag in sight, never by scrolling, else to the page.
   // Left alone when the narrator has gone on.
-  // What was deleted, by the place it marked: an Undo makes it again under a new id.
-  const gone = useRef<Bookmark[]>([]);
   const removeHere = useCallback(
     async (id: string, ask: AskedFocus = askFocus()): Promise<boolean> => {
       const next = flagAfter(id);
@@ -181,7 +184,12 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
         return removed;
       }
       // During a take the keyboard goes to no other flag, only to the page when it would be on nothing.
-      const give = () => ask.give(() => (recording ? undefined : next()) ?? pagePlace(), { whenLost: true });
+      // Held as a pressed button's replacement is (#4523): the second Shift+Enter of a double press must not open the next flag's editor.
+      let held: HTMLElement | null = null;
+      const give = () => {
+        const got = ask.give(() => (recording ? undefined : next()) ?? pagePlace(), { whenLost: true });
+        if (got && got !== held) handFocusAfterPress((held = got));
+      };
       // At once, so a key pressed straight after goes on from there; and again once the editor or menu has gone.
       window.setTimeout(give);
       window.setTimeout(() => {

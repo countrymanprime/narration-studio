@@ -170,3 +170,20 @@ test('deleted during a take, the keyboard is on the page: Space stops the take a
   await page.keyboard.press('Tab');
   expect(await page.evaluate(() => !!document.activeElement?.closest('main') && document.activeElement !== document.body)).toBe(true);
 });
+
+test('a double press of Delete opens no other bookmark, and a new mark on the same word is not taken for an Undo', async ({ page }) => {
+  await openBooth(page);
+  await focusFlag(page);
+  await page.keyboard.press('Shift+Enter');
+  await dialog(page).getByRole('button', { name: 'Delete bookmark' }).focus();
+  await page.keyboard.press('Shift+Enter');
+  await page.waitForTimeout(90);
+  await page.keyboard.press('Shift+Enter');
+  await page.waitForTimeout(600);
+  await expect(dialog(page)).toHaveCount(0);
+  await expect.poll(() => focused(page)).toBe('MAIN');
+  await page.keyboard.press('b');
+  await expect(page.locator('[data-booth-text] [data-bm]')).toHaveCount(1);
+  await page.waitForTimeout(500);
+  expect(await focused(page)).toBe('MAIN');
+});

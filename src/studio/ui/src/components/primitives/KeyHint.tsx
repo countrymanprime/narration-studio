@@ -47,7 +47,8 @@ export function KeyHint({
   if (column)
     return (
       <span id={id} className={`contents ${className}`}>
-        <span className="flex items-center justify-self-start leading-none">{caps}</span>
+        {/* Several bindings wrap between chords, under each other, and never push the words away. */}
+        <span className={`flex flex-wrap items-center gap-y-1 justify-self-start leading-none ${words}`}>{caps}</span>
         <span className={words}>{action}</span>
       </span>
     );
