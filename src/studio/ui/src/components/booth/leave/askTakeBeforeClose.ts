@@ -1,7 +1,8 @@
 import type { OverlayService } from '../../../overlay/overlayService';
 import type { DawClient } from '../../../ports/daw';
 import type { DawKind } from '../../../api/contracts/daw';
-import { TO_CLOSE, type LeaveGuardStore } from '../../../studio/journal/leaveGuard';
+import { brand } from '../../../brand.gen';
+import { TO_CLOSE, type ConfirmSpec, type LeaveGuardStore } from '../../../studio/journal/leaveGuard';
 import { noAnswerSentence, recorderName } from '../../../studio/dawNames';
 import { within } from '../../../within';
 import { appTakeClaimed, leftTakeChapter } from '../record/useRecordControl';
@@ -19,6 +20,15 @@ type Deps = {
   /** Stops the take as the header's Stop does, so it is saved with its Undo; undefined when the DAW never answered. */
   stop: (daw: DawClient) => Promise<Awaited<ReturnType<DawClient['recordStop']>> | undefined>;
 };
+
+/** Asked when the take could not be asked about (something broke): the narrator decides, so the window can always close (#4769). */
+export const uncheckedTakeSpec = (daw: string): ConfirmSpec => ({
+  title: 'Could not check for a take',
+  body: `If ${daw} is recording, closing ${brand.name} may leave it recording.`,
+  confirmLabel: 'Close anyway',
+  cancelLabel: 'Stay open',
+  safeDefault: true,
+});
 
 /**
  * The take's part of closing the window (#4769): true once the window may close. An open Booth asks its own leave question; with none on the

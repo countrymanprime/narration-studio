@@ -138,12 +138,38 @@ describe('a take of this app during a reload or a close (#4769)', () => {
     await waitFor(() => expect(stopping()).toHaveLength(0));
   });
 
-  it('keeps the window open and says so when the take could not be asked about', async () => {
+  // Something broke while asking about the take: the narrator is asked instead, so the window can always close.
+  const broken = async () => {
     const confirm = vi.spyOn(overlay, 'confirm').mockRejectedValueOnce(new Error('broken'));
     const host = await companion();
     host.request(true);
+    return { host, confirm };
+  };
+  const unchecked = () => screen.findByRole('alertdialog', { name: 'Could not check for a take' });
+
+  it('asks whether to close when the take could not be asked about, and Stay open (focused) or Escape keeps the window', async () => {
+    const { host, confirm } = await broken();
+    const dialog = await unchecked();
+    expect(dialog.textContent).toContain(`If REAPER is recording, closing ${brand.name} may leave it recording.`);
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Stay open' })));
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     await waitFor(() => expect(host.windowCloseAnswer).toHaveBeenCalledWith(false));
-    expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toContain(`${brand.name} could not check for a running take, so it stayed open.`);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    confirm.mockRestore();
+  });
+
+  it('closes on Close anyway', async () => {
+    const { host, confirm } = await broken();
+    fireEvent.click(within(await unchecked()).getByRole('button', { name: 'Close anyway' }));
+    await waitFor(() => expect(host.windowCloseAnswer).toHaveBeenCalledWith(true));
+    confirm.mockRestore();
+  });
+
+  it('closes when that question cannot be shown either', async () => {
+    const confirm = vi.spyOn(overlay, 'confirm').mockRejectedValue(new Error('broken'));
+    const host = await companion();
+    host.request(true);
+    await waitFor(() => expect(host.windowCloseAnswer).toHaveBeenCalledWith(true));
     confirm.mockRestore();
   });
 

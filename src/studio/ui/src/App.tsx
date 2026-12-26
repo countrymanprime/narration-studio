@@ -113,9 +113,9 @@ import { addressWithoutProject, pageOfPath } from './navigation/address';
 import { carryOutPathMove, type PathMove } from './navigation/openChapterIn';
 import { isSameProject } from './projectFolder';
 import { TO_CLOSE, TO_PROJECT_PICKER } from './studio/journal/leaveGuard';
-import { askTakeBeforeClose } from './components/booth/leave/askTakeBeforeClose';
+import { recorderName } from './studio/dawNames';
+import { askTakeBeforeClose, uncheckedTakeSpec } from './components/booth/leave/askTakeBeforeClose';
 import { sayStillStopping } from './components/booth/leave/useBoothLeaveGuard';
-import { brand } from './brand.gen';
 import { closeSoftLayers } from './input/takeKeys';
 import { appTakeClaimed, claimHostTake, dawIdle, leftTakeChapter, noteHostTake, useAppTakeClaimed } from './components/booth/record/useRecordControl';
 import { historyAllowsCut, historyHoldsMove, isOtherProject, pageBoundaryKey, type HistoryEntryState, HISTORY_RESTORED } from './pageBoundaryKey';
@@ -1340,13 +1340,14 @@ function AppRoutes() {
     askingTake.current = true;
     void closeSoftLayers()
       .then(() => askTakeBeforeClose({ journal, overlay, daw, dawKind, taking: options.taking, starting: options.starting, stop: stopLeftTakeAndSave }))
-      .then((go) => (go ? askRef.current(run, options) : options.onCancel()))
       .catch((error: unknown) => {
-        // Not knowing about a take is no leave to close: the window stays open, and says so.
+        // Not knowing about a take, the narrator is asked; a window must never be impossible to close.
         logUi('ui.close', `The window close could not be asked about: ${error instanceof Error ? error.name : 'unknown'}.`);
-        overlay.toast(`${brand.name} could not check for a running take, so it stayed open.`, { tone: 'error' });
-        options.onCancel();
+        return overlay.confirm(uncheckedTakeSpec(recorderName(dawKind)));
       })
+      // That question could not be shown either: the window closes.
+      .catch(() => true)
+      .then((go) => (go ? askRef.current(run, options) : options.onCancel()))
       .finally(() => (askingTake.current = false));
   });
   // A navigation drawer that was open closes a moment later and hands the focus back to its opener, outside the question, so the focus is put back inside it a
