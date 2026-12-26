@@ -95,3 +95,19 @@ test('Undo in the History panel leaves the keyboard in the panel', async ({ page
   await expect(page.locator(`[data-sug="${id}"]`)).toHaveCount(1);
   await expect.poll(() => panel.evaluate((element) => element.contains(document.activeElement))).toBe(true);
 });
+
+// Undo of "Save and accept" brings back what was suggested, not what was typed over it (#4725).
+test('Undo of an edited and accepted suggestion shows the suggested name again', async ({ page }) => {
+  await openSuggestions(page);
+  const row = page.locator('[data-sug]').first();
+  const id = await row.getAttribute('data-sug');
+  const suggested = await row.innerText();
+  await row.locator('[data-sug-edit]').click();
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type('Zedname');
+  await page.keyboard.press('Enter');
+  await expect(page.locator(`[data-sug="${id}"]`)).toHaveCount(0);
+  await page.locator('[data-toast-stack]').getByRole('button', { name: 'Undo' }).last().click();
+  await expect.poll(() => page.locator(`[data-sug="${id}"]`).innerText()).toBe(suggested);
+  await expect(page.getByText('Zedname')).toHaveCount(0);
+});

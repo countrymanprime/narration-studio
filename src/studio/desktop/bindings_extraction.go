@@ -83,7 +83,7 @@ func (h *Host) ExtractionReview(id string) (string, error) {
 
 // ExtractionReopen is the undo of accept, reject and review: the suggestion goes back to the status the 75% rule gives
 // it now. An automatic acceptance stays applied and is flagged Review again; one that needs verification has what the
-// decision applied taken back. An edited text stays as edited.
+// decision applied taken back. An accepted text the narrator had edited goes back to the suggested one.
 func (h *Host) ExtractionReopen(id string) (string, error) {
 	return h.extractionDecide(id, func(app *apply.Applier, current store.Suggestion) (apply.Result, error) {
 		if current.Status != extraction.StatusAccepted && current.Status != extraction.StatusRejected {
@@ -99,12 +99,21 @@ func (h *Host) ExtractionReopen(id string) (string, error) {
 				return apply.Result{Refused: apply.SentenceLocked}, nil
 			}
 		}
+		unedited, err := app.Unedit(id)
+		if err != nil || unedited.Refused != "" {
+			return unedited, err
+		}
+		if current, err = findSuggestion(h.extractionStore(), id); err != nil {
+			return unedited, err
+		}
 		undecided := current
 		undecided.Status, undecided.Reason = extraction.StatusNeedsVerification, ""
 		if err := h.extractionStore().Restore(undecided); err != nil {
 			return apply.Result{}, err
 		}
 		res, err := app.Settle()
+		res.Before = append(unedited.Before, res.Before...)
+		res.Changes = append(unedited.Changes, res.Changes...)
 		if err != nil {
 			return res, err
 		}

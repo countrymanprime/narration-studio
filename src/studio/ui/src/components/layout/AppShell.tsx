@@ -10,6 +10,7 @@ import type { ContextMenuItem } from '../primitives/ContextMenu';
 import { NavButton } from '../primitives/NavButton';
 import { NavDrawer } from '../primitives/NavDrawer';
 import { IconButton } from '../primitives/IconButton';
+import { SCROLL_CUE, useScrollCue } from '../primitives/scrollCue';
 import { KeyChord } from '../primitives/KeyCap';
 import { PageFooterProvider } from '../primitives/KeyHints';
 import { TooltipTarget } from '../primitives/Tooltip';
@@ -102,6 +103,43 @@ function focusMainOnceDialogsClose(main: HTMLElement | null): (() => void) | und
     stop();
     window.clearTimeout(timer);
   };
+}
+
+// Under 800 px high the page list tightens before it scrolls (#4391): no gaps and shorter headings first, then, at 719 and under, 36 px rows too; under
+// 640 the headings give way to an 8 px gap and stay only as the groups' names.
+const LIST_CLASS =
+  '-mt-0.5 flex min-h-0 flex-1 scroll-chrome-hidden scroll-pt-1 scroll-pb-5 flex-col gap-0.5 overflow-x-hidden overflow-y-auto px-2 pt-1 pb-2 [@media(max-height:799px)]:gap-0 [@media(max-height:719px)]:pb-1 [@media(max-height:719px)]:[&_button]:h-9';
+const GROUP_CLASS = 'flex flex-col gap-0.5 [@media(max-height:799px)]:gap-0 [@media(max-height:639px)]:[&+&]:mt-2';
+const HEADING_CLASS =
+  'section-label relative flex h-9 items-end px-[0.625rem] pb-1 text-[0.75rem] leading-none tracking-[0.16em] max-[1360px]:[.icon-rail_&]:pl-[0.78125rem] [@media(min-height:720px)_and_(max-height:799px)]:h-7 [@media(min-height:640px)_and_(max-height:719px)]:h-5 [@media(min-height:640px)_and_(max-height:719px)]:pb-0.5 [@media(max-height:639px)]:sr-only';
+
+// The navigation landmark: the one part of the rail and the drawer that scrolls, so the brand above and the foot below stay put. It keeps the
+// current page on screen, and fades at the bottom while more lies below.
+function PageList({ pathname, children }: { pathname: string; children: ReactNode }) {
+  const list = useRef<HTMLElement>(null);
+  useScrollCue(list, true);
+  useEffect(() => {
+    const element = list.current;
+    if (!element) return;
+    // Absent in jsdom.
+    const show = () => element.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest' });
+    show();
+    if (typeof ResizeObserver === 'undefined') return;
+    // Again when the list gets shorter or taller (a zoom, a smaller window, the rail coming back from the drawer), not when the rail only opens wider.
+    let height = element.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (element.clientHeight === height) return;
+      height = element.clientHeight;
+      show();
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [pathname]);
+  return (
+    <nav ref={list} aria-label="Primary navigation" className={`${LIST_CLASS} ${SCROLL_CUE}`}>
+      {children}
+    </nav>
+  );
 }
 
 export function AppShell({
@@ -230,22 +268,19 @@ export function AppShell({
       <div className="mt-3 flex h-[3.125rem] flex-none items-center gap-[0.625rem] pt-1 pr-4 pb-2.5 pl-[1.125rem] min-[860px]:max-[1360px]:pl-4">
         <Brand />
       </div>
-      <nav aria-label="Primary navigation" className="flex flex-1 flex-col gap-0.5 px-2 pt-0.5 pb-2">
+      <PageList pathname={pathname}>
         {NAV_GROUPS.map((group, index) => (
           <div
             key={group.label}
             role="group"
             aria-label={index === 0 ? group.label : undefined}
             aria-labelledby={index === 0 ? undefined : groupHeadingId(group.label)}
-            className="flex flex-col gap-0.5"
+            className={GROUP_CLASS}
           >
-            {/* Every group but the first is headed, as the mock's `.grp`: 12 px capitals tracked .16em, the row 36 px with the text 4 px
+            {/* Every group but the first is headed, as the mock's `.grp`: 12 px capitals tracked .16em, the row 36 px (less in a short window) with the text 4 px
                 above its bottom, so the group's first item follows at once. Production and Schedule sit straight under the brand block. */}
             {index > 0 && (
-              <div
-                id={groupHeadingId(group.label)}
-                className="section-label relative flex h-9 items-end px-[0.625rem] pb-1 text-[0.75rem] leading-none tracking-[0.16em] max-[1360px]:[.icon-rail_&]:pl-[0.78125rem]"
-              >
+              <div id={groupHeadingId(group.label)} className={HEADING_CLASS}>
                 {group.label}
               </div>
             )}
@@ -264,8 +299,8 @@ export function AppShell({
             ))}
           </div>
         ))}
-      </nav>
-      {/* The foot: Theme and Settings on the rail's own inset, 12 px above its bottom edge, with no rule above them (the mock draws none). */}
+      </PageList>
+      {/* The foot: Theme and Settings on the rail's own inset, 12 px above its bottom edge, with no rule above them (the mock draws none). It never scrolls. */}
       <div className="rail-foot flex flex-none flex-col gap-0.5 px-2 pt-2 pb-3">
         {theme && (
           // Light theme is a half-filled circle: the mock's sun (solid or outline) has short rays that read as a second gear over Settings
@@ -309,7 +344,7 @@ export function AppShell({
             onClick={(event) => (event.target as Element).closest('button') && setRailShut(true)}
             onPointerLeave={() => setRailShut(false)}
             onFocus={() => setRailShut(false)}
-            className="icon-rail flex w-16 flex-col overflow-x-hidden overflow-y-auto border-r border-[var(--border)] bg-[var(--surface)] min-[860px]:max-[1360px]:absolute min-[860px]:max-[1360px]:inset-y-0 min-[860px]:max-[1360px]:left-0 min-[1360px]:static min-[1360px]:w-54 max-[1360px]:rail-open:w-59 max-[1360px]:rail-open:shadow-[var(--shadow-lg)] motion-ok:transition-[width,box-shadow] motion-ok:duration-(--motion-fast) max-[1360px]:[&_.brand-name]:invisible max-[1360px]:rail-open:[&_.brand-name]:visible max-[1360px]:[&_.section-label]:text-transparent max-[1360px]:rail-open:[&_.section-label]:text-[var(--text-muted)] max-[1360px]:[&_button]:pl-[0.78125rem] max-[1360px]:[&_button]:text-[0px] max-[1360px]:rail-open:[&_button]:text-[0.9375rem]"
+            className="icon-rail scroll-chrome-hidden flex w-16 flex-col overflow-x-hidden overflow-y-auto border-r border-[var(--border)] bg-[var(--surface)] min-[860px]:max-[1360px]:absolute min-[860px]:max-[1360px]:inset-y-0 min-[860px]:max-[1360px]:left-0 min-[1360px]:static min-[1360px]:w-54 max-[1360px]:rail-open:w-59 max-[1360px]:rail-open:shadow-[var(--shadow-lg)] motion-ok:transition-[width,box-shadow] motion-ok:duration-(--motion-fast) max-[1360px]:[&_.brand-name]:invisible max-[1360px]:rail-open:[&_.brand-name]:visible max-[1360px]:[&_.section-label]:text-transparent max-[1360px]:rail-open:[&_.section-label]:text-[var(--text-muted)] max-[1360px]:[&_button]:pl-[0.78125rem] max-[1360px]:[&_button]:text-[0px] max-[1360px]:rail-open:[&_button]:text-[0.9375rem]"
           >
             {navigation}
           </div>

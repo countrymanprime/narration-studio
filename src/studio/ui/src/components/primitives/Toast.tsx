@@ -81,8 +81,8 @@ export function toastLifetimeMs(message: Pick<ToastMessage, 'tone' | 'durationMs
 }
 
 // The cue that the text has more above or below, in the toast's own colours, drawn only while the text scrolls (on text that fits it left two grey blocks in the scrollbar gutter).
-// Builds new because (b): Disclosure's `scrollCue` is a mask on its panel driven by that panel's own `data-more-below` bookkeeping and fades the bottom only; reusing it here would turn Disclosure into a
-// both-ends cue for text on an inverted surface, a new purpose for it.
+// Builds new because (b): `SCROLL_CUE` (scrollCue.ts) is a mask driven by its box's `data-more-below` bookkeeping and fades the bottom only; reusing it here would turn it into a
+// both-ends cue for text on an inverted surface, a new purpose.
 const TEXT_SCROLL_CUE =
   '[background:linear-gradient(var(--toast-bg)_30%,transparent)_center_top/100%_1rem_no-repeat_local,linear-gradient(to_top,var(--toast-bg)_30%,transparent)_center_bottom/100%_1rem_no-repeat_local,linear-gradient(color-mix(in_srgb,var(--toast-text)_40%,transparent),transparent)_center_top/100%_0.5rem_no-repeat_scroll,linear-gradient(to_top,color-mix(in_srgb,var(--toast-text)_40%,transparent),transparent)_center_bottom/100%_0.5rem_no-repeat_scroll]';
 
