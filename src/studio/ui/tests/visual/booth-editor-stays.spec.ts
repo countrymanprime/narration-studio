@@ -218,3 +218,18 @@ test('a take started from the app while the keyboard stays in the box closes the
   await expect(editor(page)).toHaveCount(0);
   await expect(flag(page)).toHaveAccessibleName(/Typed/);
 });
+
+for (const box of ['Label', 'Note'] as const) {
+  test(`an Enter that confirms an input method’s word in ${box} leaves the editor open (#4796)`, async ({ page }) => {
+    await openBooth(page, 960, 640);
+    await typeInEditor(page);
+    await startInDaw(page);
+    await expect(stop(page)).toBeVisible({ timeout: 10_000 });
+    const field = editor(page).getByRole('textbox', { name: box });
+    await field.focus();
+    await field.dispatchEvent('keydown', { key: 'Enter', code: 'Enter', isComposing: true, bubbles: true, cancelable: true });
+    await expect(editor(page)).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(editor(page)).toHaveCount(0);
+  });
+}

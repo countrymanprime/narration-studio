@@ -164,7 +164,8 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
             onChange={setLabel}
             onBlur={save}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') {
+              // An Enter that confirms an input method's word is that word's.
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
                 event.preventDefault();
                 change(false);
               }
@@ -184,7 +185,7 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
             onChange={(event) => setNote(event.target.value)}
             onBlur={save}
             onKeyDown={(event) => {
-              if (enterSaves && event.key === 'Enter' && !event.shiftKey) {
+              if (enterSaves && event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
                 change(false);
               }
