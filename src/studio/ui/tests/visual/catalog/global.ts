@@ -42,7 +42,8 @@ export const globalStates: StateEntry[] = [
   {
     page: 'global',
     state: 'background-check-booth',
-    description: 'A background check in progress while the Booth is open: the corner starts folded to its chip, so it never covers the text being read',
+    description:
+      'A background check in progress while the Booth is open: the chip in the Booth\u2019s top bar opened, with nothing over the text being read until then',
   },
   {
     page: 'global',

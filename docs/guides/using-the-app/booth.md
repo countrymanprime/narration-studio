@@ -715,8 +715,8 @@ press **Check recordings** chapter by chapter.
   runs below everything else.
 - **You can see and stop it.** A **Checking** chip in every page's header, beside your DAW's chip, shows how far it has got;
   press it for the chapter and how many chapters wait. **Pause** turns background checks off (the message that follows has
-  **Resume**), and **Cancel** stops this check until the chapter changes again. In the Booth the chip is at the bottom left,
-  folded so it never covers the text you read; pressing it opens it, and **Hide** folds it again.
+  **Resume**), and **Cancel** stops this check until the chapter changes again. The Booth has the same chip in its
+  top bar, beside **REC** and the recording setup, so nothing covers the text you read.
 
 ![The first-time notice before the app checks recordings in the background](../../images/ui/background-check-notice.webp)
 

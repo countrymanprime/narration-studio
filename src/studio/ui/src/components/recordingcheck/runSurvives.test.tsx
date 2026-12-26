@@ -136,6 +136,16 @@ describe('a check outlives its dialog (#4090)', () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole('main')));
   });
 
+  it('keeps the details closed for a background check that follows one that ended under them', async () => {
+    const h = host({ runId: 'run-a', chapterId: 'a', phase: 'running', percent: 30, message: '' });
+    page(h.api);
+    await details();
+    await h.emit({ runId: 'run-a', phase: 'complete' });
+    await h.emit({ runId: 'bg-1', chapterId: 'b', phase: 'running', percent: 5, background: true });
+    expect(await screen.findByRole('button', { name: /^Background recording check:/ })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('does not reopen the details by themselves for the next check', async () => {
     const h = host();
     page(h.api);

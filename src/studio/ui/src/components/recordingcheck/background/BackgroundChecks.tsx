@@ -24,17 +24,14 @@ function titleIn(titles: ReadonlyMap<string, string>, chapterId: string | undefi
 /**
  * Background recording checks, app-wide (#2251): the first-time notice before the host checks anything on its own, a toast when
  * a background check starts (`job:ended` already says when it ends), and the progress that stays on screen whatever page the
- * narrator is on, with Pause and Cancel. `chapterSync` is App's one `chaptersync:state` subscription; `folded` starts the progress folded
- * to its chip (the Booth, where it would cover the text being read).
+ * narrator is on, with Pause and Cancel. `chapterSync` is App's one `chaptersync:state` subscription.
  */
 export function BackgroundChecks({
   chapterSync,
-  folded = false,
   chipInto,
 }: {
   chapterSync: ChapterSyncState | undefined;
-  folded?: boolean;
-  /** The header's slot for the chip; without one (a test, the Booth) the chip is drawn where this is mounted. */
+  /** The header's slot for the chip (BackgroundCheckStatus). */
   chipInto?: HTMLElement | null;
 }) {
   const coverage = usePort('coverage');
@@ -182,7 +179,6 @@ export function BackgroundChecks({
         onPause={pause}
         onCancel={cancel}
         onResume={resume}
-        folded={folded}
         chipInto={chipInto}
       />
       {background && needsNotice(background) && !chapterSync?.ask && (

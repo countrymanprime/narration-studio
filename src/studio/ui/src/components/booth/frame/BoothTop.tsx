@@ -96,6 +96,7 @@ export function BoothTop({
   panelId,
   pickups,
   text,
+  checkSlot,
 }: {
   /** The open book's name; absent or empty draws nothing. */
   project?: string;
@@ -120,6 +121,8 @@ export function BoothTop({
   pickups?: string | null;
   /** The text popover's choices; absent, the bar has no text button. */
   text?: BoothTextChoice;
+  /** Where a recording check's chip goes, as in the app header (BackgroundChecks). */
+  checkSlot?: (element: HTMLElement | null) => void;
 }) {
   const drawer = useSidePanelDrawer();
   return (
@@ -154,6 +157,7 @@ export function BoothTop({
       ) : null}
       {/* The bar's tools are one group kept at the right edge: when the bar wraps they move to the next row together, never under Previous. */}
       <div data-booth-tools="" className="ml-auto flex flex-none items-center gap-2.5 whitespace-nowrap">
+        {checkSlot ? <span ref={checkSlot} className="contents" /> : null}
         {recording || stopping ? (
           <Badge
             shape="pill"

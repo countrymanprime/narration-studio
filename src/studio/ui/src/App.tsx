@@ -1909,6 +1909,7 @@ function AppRoutes() {
                                     onImport={() => guardedNavigate('/')}
                                     projectFolder={data.projectFolder}
                                     projectName={data.projectName}
+                                    checkSlot={setCheckChip}
                                   />,
                                 )}
                               />
@@ -2018,7 +2019,7 @@ function AppRoutes() {
                           linkingDawFile: dawLink.isBusy,
                         }}
                       />
-                      <BackgroundChecks chapterSync={chapterSync} folded={location.pathname === '/booth'} chipInto={checkChip} />
+                      <BackgroundChecks chapterSync={chapterSync} chipInto={checkChip} />
                       {chapterSync?.ask && (
                         <ChapterSyncConsentDialog
                           projectFile={chapterSync.projectFile}

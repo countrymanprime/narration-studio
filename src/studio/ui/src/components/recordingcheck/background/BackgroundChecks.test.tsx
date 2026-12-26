@@ -17,12 +17,12 @@ afterEach(() => {
 });
 
 /** App's wiring: one chapter sync subscription handed down. */
-function Harness({ api, folded }: { api: NarrationApi; folded?: boolean }) {
+function Harness({ api }: { api: NarrationApi }) {
   const chapterSync = useChapterSync(api);
-  return <BackgroundChecks chapterSync={chapterSync} folded={folded} />;
+  return <BackgroundChecks chapterSync={chapterSync} />;
 }
 
-function mount(seed: MockApiSeed, folded = false) {
+function mount(seed: MockApiSeed) {
   const api = createMockApi({}, seed);
   const saveSettings = vi.spyOn(api, 'saveSettings');
   const coverageCancel = vi.spyOn(api, 'coverageCancel');
@@ -35,7 +35,7 @@ function mount(seed: MockApiSeed, folded = false) {
   };
   render(
     <ApiProvider api={api}>
-      <Harness api={api} folded={folded} />
+      <Harness api={api} />
     </ApiProvider>,
   );
   // Ends the mock's held background run as a finished check, as the host's coverage:state does.
@@ -154,24 +154,7 @@ describe('BackgroundChecks', () => {
     );
   });
 
-  /** The Booth keeps the corner: opens its folded chip, so Hide is on screen. */
-  async function boothCard() {
-    fireEvent.click(await screen.findByRole('button', { name: /Checking in the background · 42%/ }));
-    await outwaitEcho();
-  }
-
-  it('Hide folds the Booth’s corner to a chip that opens it again', async () => {
-    mount({ backgroundChecks: 'running' }, true);
-    await boothCard();
-    fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
-    const chip = await screen.findByRole('button', { name: /Checking in the background · 42%/ });
-    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
-    await outwaitEcho();
-    fireEvent.click(chip);
-    expect(await screen.findByRole('button', { name: 'Pause' })).toBeTruthy();
-  });
-
-  it('a double click on Pause does not resume, and a double click on Hide does not reopen the card (class of #3034)', async () => {
+  it('a double click on Pause does not resume (class of #3034)', async () => {
     const { saveSettings } = mount({ backgroundChecks: 'running' });
     await details();
     fireEvent.click(await screen.findByRole('button', { name: 'Pause' }));
@@ -180,26 +163,13 @@ describe('BackgroundChecks', () => {
     expect(saveSettings).toHaveBeenCalledTimes(1);
   });
 
-  it('a double click on Hide does not open the chip it folds to (class of #3034)', async () => {
-    mount({ backgroundChecks: 'running' }, true);
-    await boothCard();
-    fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
-    fireEvent.click(await screen.findByRole('button', { name: /Checking in the background · 42%/ }));
-    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
-    expect(screen.getByRole('button', { name: /Checking in the background · 42%/ })).toBeTruthy();
-  });
-
   it('a double click on the chip does not cancel the check (class of #3034)', async () => {
-    const { coverageCancel } = mount({ backgroundChecks: 'running' }, true);
-    fireEvent.click(await screen.findByRole('button', { name: /Checking in the background · 42%/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    const { coverageCancel } = mount({ backgroundChecks: 'running' });
+    const chip = await screen.findByRole('button', { name: /^Background recording check:/ });
+    fireEvent.click(chip);
+    fireEvent.click(chip);
     await new Promise((done) => setTimeout(done, 100));
     expect(coverageCancel).not.toHaveBeenCalled();
-  });
-
-  it('starts folded in the Booth, so it never covers the text being read', async () => {
-    mount({ backgroundChecks: 'running' }, true);
-    expect(await screen.findByRole('button', { name: /Checking in the background · 42%/ })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
+    expect(await screen.findByRole('dialog', { name: 'Background recording check' })).toBeTruthy();
   });
 });

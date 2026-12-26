@@ -80,7 +80,8 @@ export const globalDrivers: Record<string, Driver> = {
   },
   'background-check-booth': async (page) => {
     await openBooth(page, '?mockBackgroundChecks=running');
-    await page.getByRole('button', { name: /Checking in the background · 42%/ }).waitFor();
+    await page.getByRole('button', { name: /^Background recording check:/ }).click();
+    await page.getByRole('dialog', { name: 'Background recording check' }).waitFor();
   },
   'background-check-waiting': async (page) => {
     await page.goto('/?mockBackgroundChecks=waiting');
