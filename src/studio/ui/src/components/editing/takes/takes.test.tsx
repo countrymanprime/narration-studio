@@ -676,3 +676,17 @@ describe('a-take-that-plays-shows-where-it-is', () => {
     expect(document.querySelectorAll('[data-take-played]')).toHaveLength(1);
   });
 });
+
+describe('a-take-that-plays-says-when-only-its-first-part-does', () => {
+  it('says "of the first 1:00" for a take longer than what plays, and just the length otherwise', () => {
+    const passage = measuredPassage();
+    const long = { ...passage, takes: passage.takes.map((t, i) => (i === 0 ? { ...t, sourceLength: 612 } : t)) };
+    const id = long.takes[0]!.id;
+    const props = { onTake: null, keptId: null, playingId: id, gate: { ok: true as const }, onKeep: vi.fn(), onPlay: vi.fn() };
+    const view = render(<TakeLines passage={long} {...props} played={{ seconds: 16, of: 60 }} />);
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuetext')).toBe('0:16 of the first 1:00');
+    expect(document.querySelector(`[data-take="${id}"]`)!.textContent).toContain('at 0:16 of the first 1:00');
+    view.rerender(<TakeLines passage={long} {...props} played={{ seconds: 16, of: 612 }} />);
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuetext')).toBe('0:16 of 10:12');
+  });
+});

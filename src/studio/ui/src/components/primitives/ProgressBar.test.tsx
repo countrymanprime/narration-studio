@@ -64,4 +64,10 @@ describe('ProgressBar', () => {
     expect(fill.className).toContain('motion-still:w-full');
     expect(fill.className).toContain('motion-still:opacity-35');
   });
+
+  it('draws a line inside the track only when asked, so the whole length is seen', () => {
+    const track = (outlined: boolean) => render(<ProgressBar label="Take" value={20} outlined={outlined} />).container.querySelector('.progressbar')!;
+    expect(track(true).className).toContain('var(--line-strong)');
+    expect(track(false).className).not.toContain('var(--line-strong)');
+  });
 });

@@ -230,7 +230,7 @@ export function useTakeAudition({
                 return { played: true };
               }
               previewPlayOwner.settle(token, dropPreview);
-              // The DAW says nothing when a preview ends, so the take is shown playing for as long as it plays.
+              // A DAW that does not say when a preview ends (a script from before it streamed positions) is timed here.
               timer.current = window.setTimeout(
                 () => {
                   if (asked.current !== mine) return;

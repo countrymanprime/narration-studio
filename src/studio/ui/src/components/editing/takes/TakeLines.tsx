@@ -62,6 +62,8 @@ function TakeRow({ passage, take, suggestedId, ...rest }: TakeLinesProps & { tak
   const share = take.evidence?.matched.ok ? Math.round(take.evidence.matched.value) : parts ? matchedShare(parts) : null;
   const playing = playingId === take.id;
   const played = playing ? (rest.played ?? null) : null;
+  // Only the first part of a long take plays in the DAW's preview: the length said is that part's, and says so.
+  const playedOf = played === null ? '' : `${played.of < take.sourceLength - 0.5 ? 'the first ' : ''}${clock(played.of)}`;
   const kept = keptId === take.id;
   return (
     <div
@@ -95,9 +97,10 @@ function TakeRow({ passage, take, suggestedId, ...rest }: TakeLinesProps & { tak
           <span data-take-played className="block max-[30rem]:hidden" style={{ maxWidth: `${Math.max(3, Math.round(take.sourceLength * 16))}px` }}>
             <ProgressBar
               size="thin"
+              outlined
               label={`${take.label} playing`}
               value={Math.min(100, (100 * played.seconds) / Math.max(Number.EPSILON, played.of))}
-              valueText={`${clock(played.seconds)} of ${clock(played.of)}`}
+              valueText={`${clock(played.seconds)} of ${playedOf}`}
             />
           </span>
         )}
@@ -130,7 +133,7 @@ function TakeRow({ passage, take, suggestedId, ...rest }: TakeLinesProps & { tak
       <div className="font-['IBM_Plex_Mono',ui-monospace,monospace] text-[12px] text-[var(--text-muted)]">
         {[
           take.start === undefined ? null : clock(take.start, { full: true }),
-          played === null ? `${clock(take.sourceLength)} long` : `at ${clock(played.seconds)} of ${clock(played.of)}`,
+          played === null ? `${clock(take.sourceLength)} long` : `at ${clock(played.seconds)} of ${playedOf}`,
           sourceLabel,
           take.evidence ? placedLabel(take.evidence.via) : null,
         ]
