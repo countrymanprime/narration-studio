@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { keyLayerOpen } from '../../input/targets';
+import { keyLayerPresent } from '../../input/targets';
 import { appAudioPlaying } from '../../playback/appAudio';
 import { useLayerOpen } from './useLayerOpen';
 
@@ -73,7 +73,7 @@ export function useOpenOnce(
     }
     // Held: the key stays unseen, so the hold ending is what opens it.
     // Read as well as followed: a popup drawn in this same pass is on screen before the watch has said so.
-    if (hold || keyLayerOpen()) return;
+    if (hold || layered || keyLayerPresent()) return;
     opened.add(key);
     lastKey.current = key;
     // Over a running play it would take the keyboard from Space (#4056), and opening at the pause would take the next one: it is left to the mark or the message.

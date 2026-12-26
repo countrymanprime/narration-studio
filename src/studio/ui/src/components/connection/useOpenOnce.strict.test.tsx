@@ -93,9 +93,21 @@ describe('useOpenOnce while a popup is open', () => {
     popup.setAttribute('role', 'dialog');
     render(<Probe hold={false} />);
     expect(screen.getByText('shut')).toBeTruthy();
-    popup.setAttribute('data-ending-style', '');
+    popup.setAttribute('hidden', '');
     expect(await screen.findByText('open')).toBeTruthy();
     popup.remove();
+  });
+
+  it('keeps waiting while a popup is still closing, its hand-back of the focus to come', async () => {
+    const popup = document.body.appendChild(document.createElement('div'));
+    popup.setAttribute('role', 'dialog');
+    render(<Probe hold={false} />);
+    popup.setAttribute('data-ending-style', '');
+    popup.setAttribute('inert', '');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(screen.getByText('shut')).toBeTruthy();
+    popup.remove();
+    expect(await screen.findByText('open')).toBeTruthy();
   });
 
   it("opens on the narrator's own press over a popup", async () => {

@@ -7,7 +7,7 @@ import { useVoiceLayout } from '../../engine/voiceLayout';
 import { ConnectionIndicator } from '../../connection/ConnectionIndicator';
 import { useOpenOnce } from '../../connection/useOpenOnce';
 import { useLayerOpen } from '../../connection/useLayerOpen';
-import { keyLayerOpen } from '../../../input/targets';
+import { keyLayerPresent } from '../../../input/targets';
 import type { ChapterAudio } from './chapterSource';
 import { isLinkProblem } from './NoAudioBanner';
 import { noAudioText } from './noAudioText';
@@ -55,9 +55,9 @@ export function useChapterLink({
   const [decision, setDecision] = useState<{ key: string; yielded: boolean } | null>(null);
   // A popup the narrator has open holds the decision too (#4325), so where they are is judged once it has closed.
   const undecided = key !== null && decision?.key !== key;
-  // Followed so the page draws again when the popup goes; what decides is the page as it is now.
-  useLayerOpen(undecided);
-  const waiting = hold || (fromCopy && confirmedAt === null) || (undecided && keyLayerOpen());
+  // Followed until the popup has gone and given the focus back; read as well, for one drawn in this same pass.
+  const layered = useLayerOpen(undecided);
+  const waiting = hold || (fromCopy && confirmedAt === null) || (undecided && (layered || keyLayerPresent()));
   // Decided once, the first render the dialog could open (nothing holds it): a narrator who is on a control then keeps it, and the dialog is left to the mark for this problem.
   // A hold that ends later (the DAW dialog closed, the read answered) is when it is decided, not before.
   if (key === null) {
