@@ -37,6 +37,7 @@ export type SuggestionApplied = {
   made?: string;
   description?: string;
   toId?: string;
+  lost?: boolean;
 };
 
 export type ExtractionSuggestion = {

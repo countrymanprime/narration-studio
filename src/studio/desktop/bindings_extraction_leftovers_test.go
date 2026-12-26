@@ -2,12 +2,26 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"desktop/internal/extraction"
 	"desktop/internal/extraction/apply"
 	"desktop/internal/extraction/store"
 )
+
+// namedIDs gives an entry the id its name makes, as the real Story Bible does, so one deleted and made again has the same id.
+type namedIDs struct{ *apply.FakeBible }
+
+func (b namedIDs) Create(name, category string, aliases []string, description string) (string, error) {
+	id, err := b.FakeBible.Create(name, category, aliases, description)
+	if err != nil {
+		return "", err
+	}
+	named := strings.ReplaceAll(strings.ToLower(name), " ", "-")
+	b.Entities[slices.IndexFunc(b.Entities, func(e apply.Entry) bool { return e.ID == id })].ID = named
+	return named, nil
+}
 
 func relatedTo(t *testing.T, bible *apply.FakeBible, from, to string) bool {
 	t.Helper()
@@ -25,6 +39,7 @@ func TestExtractionUndoOfARejectedEntryBringsItsRelationshipsBack(t *testing.T) 
 	}{"added by the scan": {confidence: 0.95}, "reviewed": {confidence: 0.95, reviewed: true}, "accepted below the threshold": {confidence: 0.5, byHand: true}} {
 		t.Run(name, func(t *testing.T) {
 			host, bible := extractionHost(t)
+			host.extractionBible = namedIDs{bible}
 			meet := func(from, to string) store.Raw {
 				return store.Raw{Payload: store.Payload{Kind: extraction.KindRelationship, Entry: from, To: to, Relation: "meets"}, Confidence: extractionConfidence(how.confidence)}
 			}
@@ -32,7 +47,7 @@ func TestExtractionUndoOfARejectedEntryBringsItsRelationshipsBack(t *testing.T) 
 			if _, err := host.extractionStore().Ingest(store.SourceImported, offers, store.Context{}); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := apply.New(host.extractionStore(), bible).Settle(); err != nil {
+			if _, err := apply.New(host.extractionStore(), namedIDs{bible}).Settle(); err != nil {
 				t.Fatal(err)
 			}
 			all, _ := host.extractionStore().List()

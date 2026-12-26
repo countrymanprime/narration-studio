@@ -964,29 +964,39 @@ func (r *run) relink() error {
 		if err != nil {
 			return err
 		}
-		if _, ok := entryByID(entries, s.Applied.EntryID); ok {
-			// A file from before ToID cannot tell a lost target from a relationship removed by hand, so it is left alone.
-			if _, ok := entryByID(entries, s.Applied.ToID); ok || s.Applied.ToID == "" {
-				continue
-			}
-		}
+		s = clone(s)
 		from, fromOK := resolve(entries, s.Payload.Entry)
 		to, toOK := resolve(entries, s.Payload.To)
-		if !fromOK || !toOK || from.ID == to.ID {
+		was := s.Applied.Lost
+		if owner, ok := entryByID(entries, s.Applied.EntryID); !ok {
+			s.Applied.Lost = true
+		} else if s.Applied.ToID != "" {
+			if _, ok := entryByID(entries, s.Applied.ToID); !ok {
+				s.Applied.Lost = true
+			}
+		} else if !toOK && !slices.ContainsFunc(owner.Relations, func(x Relation) bool { return fold(x.Label) == fold(s.Payload.Relation) }) {
+			// Recorded before ToID: a renamed target keeps the label, so it is not taken for lost.
+			s.Applied.Lost = true
+		}
+		if !s.Applied.Lost {
 			continue
 		}
-		s = clone(s)
+		if !fromOK || !toOK || from.ID == to.ID || from.Locked || to.Locked {
+			if !was {
+				if err := r.save(s); err != nil {
+					return err
+				}
+			}
+			continue
+		}
 		// A merge has already moved the relationship to the entry that took the name.
 		if !slices.ContainsFunc(from.Relations, func(x Relation) bool { return x.To == to.ID && fold(x.Label) == fold(s.Payload.Relation) }) {
-			if from.Locked || to.Locked {
-				continue
-			}
 			if err := a.bible.Relate(from.ID, to.ID, s.Payload.Relation); err != nil {
 				return err
 			}
 			r.log("relationship", from.ID, s.Payload.Relation+" "+to.Name)
 		}
-		s.Applied.EntryID, s.Applied.ToID = from.ID, to.ID
+		s.Applied.EntryID, s.Applied.ToID, s.Applied.Lost = from.ID, to.ID, false
 		setEntryID(&s, from.ID)
 		if err := r.save(s); err != nil {
 			return err
