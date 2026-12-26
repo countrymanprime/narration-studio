@@ -344,7 +344,7 @@ func TestACoverageCheckEndsWithOneJobEventAndFillsRecordedFraction(t *testing.T)
 	ended := nextJobEnd(t, events)
 	host.services().coverage.Wait()
 
-	if ended.Kind != jobKindCoverage || ended.Outcome != jobOutcomeSuccess || ended.Message != "Text present: 8 of 10 words." {
+	if ended.Kind != jobKindCoverage || ended.Outcome != jobOutcomeSuccess || ended.Message != "Checked Chapter One: text present 8 of 10 words." {
 		t.Fatalf("job:ended = %+v", ended)
 	}
 	noMoreJobEnds(t, events)

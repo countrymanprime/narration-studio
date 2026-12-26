@@ -41,6 +41,10 @@ export interface CheckRunStore {
   /** A dialog shows the run: it reports the end itself. Returns the way to let go; the last one gone leaves the telling to the store. */
   attach: () => () => void;
   attached: () => boolean;
+  /** Remembers what chapters are called, so the end of a run can name them with no dialog open. */
+  learn: (names: Readonly<Record<string, string>>) => void;
+  /** The known names of these chapters, in their order. */
+  namesOf: (ids: readonly string[]) => string[];
   /** True once, to whoever tells the run's end first. */
   claimReport: () => boolean;
 }
@@ -67,6 +71,8 @@ function makeStore(coverage: CoverageApi, first: CheckRunNotice): CheckRunStore 
   let requested = new Set<string>();
   let reported = false;
   let attached = 0;
+  const names = new Map<string, string>();
+  const namesOf = (ids: readonly string[]) => ids.flatMap((id) => names.get(id) ?? []);
   const openers = new Set<() => void>();
   /** Runs seen to be over, so a page load does not follow one that ended while its state was on the way. */
   const over = new Set<string>();
@@ -128,7 +134,7 @@ function makeStore(coverage: CoverageApi, first: CheckRunNotice): CheckRunStore 
       (finished) => {
         if (run.step === 'stopped') tell.toast(stoppedToast(finished.length, run.interrupted));
         else {
-          if (finished.length > 0) tell.toast(finishedToast(runTotals(finished)));
+          if (finished.length > 0) tell.toast(finishedToast(runTotals(finished), namesOf(run.finished)));
           for (const message of Object.values(run.messages)) tell.toast(message, { tone: 'error' });
         }
       },
@@ -196,6 +202,10 @@ function makeStore(coverage: CoverageApi, first: CheckRunNotice): CheckRunStore 
       };
     },
     attached: () => attached > 0,
+    learn: (known) => {
+      for (const [id, name] of Object.entries(known)) names.set(id, name);
+    },
+    namesOf,
     claimReport: () => {
       if (reported) return false;
       reported = true;

@@ -1,7 +1,7 @@
 import type { CoverageEngine, CoverageResult } from '../../api/contracts/coverage';
 import type { ManuscriptChapter } from '../../api/contracts/manuscript';
 import { audibleSeconds, hasAudio } from '../../recordedThrough';
-import { plural } from '../../plural';
+import { nameList, plural } from '../../plural';
 
 /**
  * The chapters the dialog offers: the ones with a recording. A length the host measured counts; so does a stored share when no length is known.
@@ -74,8 +74,9 @@ export function runTotals(checked: readonly CoverageResult[]): { chapters: numbe
   };
 }
 
-export function finishedToast(totals: ReturnType<typeof runTotals>): string {
-  return `Checked ${plural(totals.chapters, 'chapter', 'chapters')} · ${plural(totals.linesToRedo, 'line', 'lines')} to redo · ${totals.notToTheEnd} not recorded to the end`;
+/** Names up to three chapters where every one is known (a run found after a reload has none), else counts them. */
+export function finishedToast(totals: ReturnType<typeof runTotals>, names: readonly string[] = []): string {
+  return `Checked ${names.length === totals.chapters && names.length > 0 ? nameList(names, 'chapter', 3) : plural(totals.chapters, 'chapter', 'chapters')} · ${plural(totals.linesToRedo, 'line', 'lines')} to redo · ${totals.notToTheEnd} not recorded to the end`;
 }
 
 export function stoppedToast(finished: number, interrupted = 1): string {

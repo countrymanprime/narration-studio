@@ -302,7 +302,7 @@ func (s *Service) finish(running *job) {
 			message = err.Error()
 		} else {
 			report, outcome, phase = parsed, evidence.LedgerComplete, PhaseComplete
-			message = fmt.Sprintf("Text present: %s of %s.", grouped(parsed.Summary.PresentTokens), words(parsed.Summary.BodyTokens))
+			message = finishedMessage(running.basis.Title, parsed.Summary)
 		}
 	case code == exitCancelled:
 		outcome, phase, message = evidence.LedgerPartial, PhaseCancelled, "Cancelled. The items already transcribed are kept for the next check."
@@ -366,6 +366,16 @@ func (s *Service) inputsUnchanged(running *job) error {
 		return fmt.Errorf("the word equivalences or vocabulary hints changed during the recording check; check again")
 	}
 	return nil
+}
+
+// finishedMessage is what a completed run says, in its state and as the app's "finished" message, which shows wherever the
+// narrator is: so it names the chapter and says the check is done (#4090). A chapter with no heading is not named.
+func finishedMessage(title string, summary Summary) string {
+	figures := fmt.Sprintf("%s of %s.", grouped(summary.PresentTokens), words(summary.BodyTokens))
+	if title = strings.Join(strings.Fields(title), " "); title == "" {
+		return "Text present: " + figures
+	}
+	return fmt.Sprintf("Checked %s: text present %s", title, figures)
 }
 
 // record is the run's ledger record: scope, the fingerprint the saved

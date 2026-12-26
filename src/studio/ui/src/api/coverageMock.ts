@@ -530,7 +530,9 @@ export function createCoverageMock(deps: Deps): CoverageApi & {
     measured.set(chapter.id, fraction);
     stale.delete(chapter.id);
     const report = reportOf(chapter, fraction);
-    const message = `Text present: ${report.presentTokens.toLocaleString('en-US')} of ${plural(report.bodyTokens, 'word')}.`;
+    // The host's words (`finishedMessage` in internal/coverage/run.go).
+    const figures = `${report.presentTokens.toLocaleString('en-US')} of ${plural(report.bodyTokens, 'word')}.`;
+    const message = chapter.title ? `Checked ${chapter.title}: text present ${figures}` : `Text present: ${figures}`;
     state = {
       ...state,
       phase: 'complete',

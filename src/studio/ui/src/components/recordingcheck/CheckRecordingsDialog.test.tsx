@@ -360,7 +360,7 @@ describe('CheckRecordingsDialog', () => {
     results.b = stored('current', 1);
     emit({ runId: 'run-2', phase: 'complete' });
     await waitFor(() => expect(service.getSnapshot().dialogs).toHaveLength(0));
-    expect(toasts(service)).toEqual(['Checked 2 chapters · 3 lines to redo · 1 not recorded to the end']);
+    expect(toasts(service)).toEqual(['Checked Chapter a and Chapter b · 3 lines to redo · 1 not recorded to the end']);
   });
 
   it('refusals-are-shown-in-plain-words-with-the-host-words-and-the-page-that-fixes-them', async () => {
