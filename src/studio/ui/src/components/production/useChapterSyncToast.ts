@@ -2,6 +2,7 @@ import { faLayerGroup } from '@fortawesome/free-solid-svg-icons';
 import { useEffect, useRef } from 'react';
 import { describeApiError } from '../../api/errorMessage';
 import type { ChapterSyncApi } from '../../api/contracts/chapterSync';
+import { useOverlay } from '../../overlay/OverlayProvider';
 import { useChapterSync } from '../../hooks/useChapterSync';
 import type { Notify } from '../primitives/Toast';
 import { chapterSyncBatchToastText } from './chapterSyncToastText';
@@ -25,6 +26,7 @@ export function useChapterSyncToast({
   onState: () => void;
 }) {
   const state = useChapterSync(api);
+  const overlay = useOverlay();
   // The latest callbacks, so a new closure on each render does not re-run the effects below.
   const latest = useRef({ notify, trackName, onState });
   latest.current = { notify, trackName, onState };
@@ -36,20 +38,22 @@ export function useChapterSyncToast({
     if (!batch || batch.linked.length === 0 || lastBatchAt.current === batch.at) return;
     lastBatchAt.current = batch.at;
     const { notify: say, trackName: name } = latest.current;
+    const linked = chapterSyncBatchToastText(batch, name);
     say(
-      chapterSyncBatchToastText(batch, name),
+      linked,
       'info',
       {
         label: 'Undo',
         onAction: () => {
-          void Promise.all(batch.linked.map((link) => api.chapterSyncUndo(link.trackGuid))).catch((error) =>
-            latest.current.notify(describeApiError(error), 'error'),
+          void Promise.all(batch.linked.map((link) => api.chapterSyncUndo(link.trackGuid))).then(
+            () => overlay.sayUndone(linked, undefined, true),
+            (error) => latest.current.notify(describeApiError(error), 'error'),
           );
         },
       },
       faLayerGroup,
     );
-  }, [state?.batch, api]);
+  }, [state?.batch, api, overlay]);
 
   const sawState = useRef(false);
   useEffect(() => {

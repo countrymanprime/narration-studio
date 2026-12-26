@@ -36,7 +36,7 @@ export function useSuggestionDecisions(onChanged?: (decision: ExtractionDecision
       port,
       changed: (decision) => heard.current?.(decision),
       undoing: askUndoFocus,
-      // Shown once undone: the suggestion may be on an entry that is not on screen (#4726).
+      // The suggestion may be on an entry that is not on screen (#4726).
       said: (text, undo, entry) => overlay.toastUndo(text, undo, { entry }),
     }),
     [journal, port],
