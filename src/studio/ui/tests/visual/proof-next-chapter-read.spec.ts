@@ -98,6 +98,8 @@ for (const wait of [60, 1500]) {
     // Back to the chapter with several notes: the arrow moves the selection there.
     await page.keyboard.press('ArrowLeft');
     await expect(page).toHaveURL(/chapter=chapter-1/);
+    // The address changes before the notes are in, and chapter 2's one row would pass the next line: wait for a row only chapter 1 has.
+    await expect(rows(page).nth(1)).toBeVisible();
     await expect(rows(page).first()).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(rows(page).nth(1)).toBeFocused();
