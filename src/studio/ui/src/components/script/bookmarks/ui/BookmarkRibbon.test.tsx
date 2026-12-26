@@ -108,7 +108,7 @@ describe('BookmarkRibbon', () => {
     await user.click(pop.getByRole('button', { name: 'Delete bookmark' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(onRemove).toHaveBeenCalledOnce();
-    expect(onRemove).toHaveBeenCalledWith('b1');
+    expect(onRemove).toHaveBeenCalledWith('b1', expect.anything());
     // Saved first, so the delete's Undo brings the typing back (#4677).
     expect(onUpdate).toHaveBeenCalledExactlyOnceWith('b1', expect.any(String), expect.stringContaining('gone soon'));
     expect(onUpdate.mock.invocationCallOrder[0]!).toBeLessThan(onRemove.mock.invocationCallOrder[0]!);

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { readableFailure } from '../../../../api/errorMessage';
+import { askFocus, type AskedFocus } from '../../../../hooks/focusIsLost';
 import type { Bookmark } from '../../../../api/contracts/bookmarks';
 import { overlay } from '../../../../overlay/overlayService';
 import { usePort } from '../../../../ports/usePort';
@@ -24,7 +25,7 @@ export type BookmarksModel = {
   /** Saves label and note as one journal entry. */
   update: (id: string, label: string, note: string) => Promise<boolean>;
   /** Deletes a bookmark, or clears a stopping place, and says so with an Undo. `restored` is called once that Undo has brought it back. */
-  remove: (id: string, restored?: () => void) => Promise<boolean>;
+  remove: (id: string, restored?: (ask: AskedFocus) => void) => Promise<boolean>;
   /** Set while the list could not be read and none is held: what to say instead of "no bookmarks", and the read again (#4608). */
   failure: BookmarksFailure | undefined;
 };
@@ -87,16 +88,26 @@ export function useBookmarks(): BookmarksModel {
   );
   const update = useCallback(async (id: string, label: string, note: string) => said(await editBookmark(env, id, label, note)) !== null, [env]);
   const remove = useCallback(
-    async (id: string, restored?: () => void) => {
+    async (id: string, restored?: (ask: AskedFocus) => void) => {
       const removed = said(await removeBookmark(env, id));
       if (!removed) return false;
       const { entryId, kind } = removed;
       overlay.toastUndo(
         kind === 'stop' ? 'Stopping place cleared.' : 'Bookmark deleted.',
         async () => {
-          const undone = await journal.undo(entryId);
-          if (undone.ok) restored?.();
-          return undone;
+          // Asked at the press: a narrator who goes on while the host answers keeps the keyboard.
+          const ask = restored && askFocus();
+          let handed = false;
+          try {
+            const undone = await journal.undo(entryId);
+            if (undone.ok && ask) {
+              handed = true;
+              restored(ask);
+            }
+            return undone;
+          } finally {
+            if (!handed) ask?.cancel();
+          }
         },
         { entry: entryId, topic: kind === 'stop' ? STOP_TOPIC : BOOKMARK_TOPIC },
       );
