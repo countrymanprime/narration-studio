@@ -457,6 +457,13 @@ func (r *run) reverseOne(s *store.Suggestion) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// What is taken back stays known by id, for putting it back: a record from before FromID and ToID has it only here.
+	if s.Kind != extraction.KindSpeaker && s.FromID == "" {
+		s.FromID = a.EntryID
+	}
+	if s.ToID == "" {
+		s.ToID = a.ToID
+	}
 	e, present := entryByID(entries, a.EntryID)
 	if present && e.Locked {
 		return SentenceLocked, nil
@@ -1151,8 +1158,11 @@ func (r *run) relink() error {
 			continue
 		}
 		s = clone(s)
-		from, fromOK := resolve(entries, s.Payload.Entry)
-		to, toOK := resolve(entries, s.Payload.To)
+		from, fromOK := entryByID(entries, s.Applied.EntryID)
+		if !fromOK {
+			from, fromOK = ownEntry(entries, s)
+		}
+		to, toOK := otherEnd(entries, s)
 		if !fromOK || !toOK || from.ID == to.ID || from.Locked || to.Locked {
 			if !s.Applied.Lost {
 				s.Applied.Lost = true

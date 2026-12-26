@@ -1,7 +1,9 @@
 package main
 
 import (
+	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"desktop/internal/extraction"
@@ -214,5 +216,39 @@ func TestExtractionMergeAndUnmergeKeepsTheEnds(t *testing.T) {
 	alice, _ := entryOf(t, bible, "Alice")
 	if len(alice.Relations) != 1 || alice.Relations[0].To != dodo.ID {
 		t.Fatalf("relations = %+v", alice.Relations)
+	}
+}
+
+// A relationship lost with its target comes back to the entries it was on, though its own entry was renamed since and another
+// took the old name; and a record from before the suggestion kept ids of its own is as good.
+func TestExtractionALostRelationshipReturnsAfterARename(t *testing.T) {
+	for name, strip := range map[string]bool{"kept ids": false, "ids only on what was applied": true} {
+		t.Run(name, func(t *testing.T) {
+			c := renamedCases()["a relationship, its own entry renamed"]
+			c.payload.To = "The Dodo"
+			host, bible, id := c.scanned(t, 0.95)
+			host.extractionBible = namedIDs{bible}
+			if strip {
+				path := store.File(host.services().config.projectFolder)
+				raw, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				raw = []byte(strings.NewReplacer(`"fromId":`, `"unknownFrom":`, "\n      \"toId\":", "\n      \"unknownTo\":").Replace(string(raw)))
+				if err := os.WriteFile(path, raw, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			bible.Entities = append(bible.Entities, apply.Entry{ID: "other", Name: "Alice", Category: "Character"})
+			dodo := suggestionAbout(t, host, "The Dodo")
+			decodeDecision(t)(host.ExtractionReject(dodo.ID))
+			decodeDecision(t)(host.ExtractionReopen(dodo.ID))
+			to, _ := entryOf(t, bible, "The Dodo")
+			from, _ := entryOf(t, bible, "Renamed")
+			other, _ := entryOf(t, bible, "Alice")
+			if len(other.Relations) != 0 || !slices.ContainsFunc(from.Relations, func(r apply.Relation) bool { return r.To == to.ID }) {
+				t.Fatalf("%s: from %+v, other %+v", id, from.Relations, other.Relations)
+			}
+		})
 	}
 }
