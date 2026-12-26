@@ -1,6 +1,7 @@
 package coverage
 
 import (
+	"cmp"
 	"desktop/internal/creditsid"
 	"fmt"
 	"os"
@@ -302,7 +303,7 @@ func (s *Service) finish(running *job) {
 			message = err.Error()
 		} else {
 			report, outcome, phase = parsed, evidence.LedgerComplete, PhaseComplete
-			message = finishedMessage(running.basis.Title, parsed.Summary)
+			message = finishedMessage(cmp.Or(running.basis.Heading, running.basis.Title), parsed.Summary)
 		}
 	case code == exitCancelled:
 		outcome, phase, message = evidence.LedgerPartial, PhaseCancelled, "Cancelled. The items already transcribed are kept for the next check."
@@ -372,10 +373,11 @@ func (s *Service) inputsUnchanged(running *job) error {
 // narrator is: so it names the chapter and says the check is done (#4090). A chapter with no heading is not named.
 func finishedMessage(title string, summary Summary) string {
 	figures := fmt.Sprintf("%s of %s.", grouped(summary.PresentTokens), words(summary.BodyTokens))
-	if title = strings.Join(strings.Fields(title), " "); title == "" {
+	if title = strings.TrimSuffix(strings.Join(strings.Fields(title), " "), ":"); title == "" {
 		return "Text present: " + figures
 	}
-	return fmt.Sprintf("Checked %s: text present %s", title, figures)
+	// A dot between, not a colon: a heading may hold one, or end in its own full stop.
+	return fmt.Sprintf("Checked %s · text present %s", title, figures)
 }
 
 // record is the run's ledger record: scope, the fingerprint the saved

@@ -203,7 +203,11 @@ function makeStore(coverage: CoverageApi, first: CheckRunNotice): CheckRunStore 
     },
     attached: () => attached > 0,
     learn: (known) => {
-      for (const [id, name] of Object.entries(known)) names.set(id, name);
+      // A chapter with no title at all has no name to say: its run is counted.
+      for (const [id, name] of Object.entries(known)) {
+        if (name) names.set(id, name);
+        else names.delete(id);
+      }
     },
     namesOf,
     claimReport: () => {

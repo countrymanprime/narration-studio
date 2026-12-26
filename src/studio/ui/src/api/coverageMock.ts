@@ -1,3 +1,4 @@
+import { headingName } from '../chapterHeading';
 import type { ChapterWithOptionalLines } from './contracts/manuscript';
 // The browser mock's recording coverage (docs/utilities/recording-coverage.md). It answers the same
 // states the host does: a chapter whose fixture carries a recordedFraction has a current check with that share of its
@@ -532,7 +533,8 @@ export function createCoverageMock(deps: Deps): CoverageApi & {
     const report = reportOf(chapter, fraction);
     // The host's words (`finishedMessage` in internal/coverage/run.go).
     const figures = `${report.presentTokens.toLocaleString('en-US')} of ${plural(report.bodyTokens, 'word')}.`;
-    const message = chapter.title ? `Checked ${chapter.title}: text present ${figures}` : `Text present: ${figures}`;
+    const named = headingName(chapter).replace(/:$/, '');
+    const message = named ? `Checked ${named} · text present ${figures}` : `Text present: ${figures}`;
     state = {
       ...state,
       phase: 'complete',
