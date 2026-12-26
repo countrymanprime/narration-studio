@@ -524,6 +524,7 @@ function AppRoutes() {
   // engine chip and from every pointer to the retired Tracks page.
   // The engine chip's state: the project's recording engine, REAPER by default.
   const engine = useRecordingEngine();
+  const [checkChip, setCheckChip] = useState<HTMLElement | null>(null);
   const [enginePanelOpen, setEnginePanelOpen] = useState(false);
   const openEnginePanel = useCallback(() => setEnginePanelOpen(true), []);
   // A link inside the panel ("Open workspace" in Chapter links) moves to another page: the panel closes behind it. The one move
@@ -1781,13 +1782,17 @@ function AppRoutes() {
                       onOpenZoomMenu={() => openJump(undefined, 'Zoom')}
                       onSwitchProject={openProjectPicker}
                       runningMark={
-                        <RunningMark
-                          pathname={location.pathname}
-                          daw={chipDaw}
-                          projectFolder={data.projectFolder}
-                          chapterTitle={(id) => chapters.find((chapter) => chapter.id === id)?.title ?? 'the chapter'}
-                          onOpenBooth={() => guardedNavigate('/booth')}
-                        />
+                        <>
+                          {/* Where a recording check's chip goes (BackgroundChecks, mounted once below, so moving page keeps what it knows). */}
+                          <span ref={setCheckChip} className="contents" />
+                          <RunningMark
+                            pathname={location.pathname}
+                            daw={chipDaw}
+                            projectFolder={data.projectFolder}
+                            chapterTitle={(id) => chapters.find((chapter) => chapter.id === id)?.title ?? 'the chapter'}
+                            onOpenBooth={() => guardedNavigate('/booth')}
+                          />
+                        </>
                       }
                       theme={{ dark: theme.resolved === 'dark', toggle: toggleTheme }}
                       contextMenu={contextMenu}
@@ -1915,6 +1920,7 @@ function AppRoutes() {
                                     onImport={() => guardedNavigate('/')}
                                     projectFolder={data.projectFolder}
                                     projectName={data.projectName}
+                                    checkSlot={setCheckChip}
                                   />,
                                 )}
                               />
@@ -2024,7 +2030,7 @@ function AppRoutes() {
                           linkingDawFile: dawLink.isBusy,
                         }}
                       />
-                      <BackgroundChecks chapterSync={chapterSync} folded={location.pathname === '/booth'} />
+                      <BackgroundChecks chapterSync={chapterSync} chipInto={checkChip} />
                       {chapterSync?.ask && (
                         <ChapterSyncConsentDialog
                           projectFile={chapterSync.projectFile}

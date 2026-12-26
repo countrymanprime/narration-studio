@@ -1943,7 +1943,7 @@
     "state": "background-check-running",
     "viewport": "desktop",
     "docName": "background-check-running",
-    "caption": "Editing - a background check in progress at the bottom left, with Pause and Cancel"
+    "caption": "Editing - a background check in progress: its header chip opened, with Pause and Cancel"
   },
   {
     "page": "editing",

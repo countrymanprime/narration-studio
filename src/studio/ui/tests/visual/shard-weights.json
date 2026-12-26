@@ -270,7 +270,6 @@
     "app.spec.ts|engine / voice-folders-sync": 5.8,
     "app.spec.ts|engine / wrong-project": 10.7,
     "app.spec.ts|global / background-check-booth": 11.1,
-    "app.spec.ts|global / background-check-hidden": 13.9,
     "app.spec.ts|global / background-check-notice": 7.3,
     "app.spec.ts|global / background-check-running": 14.5,
     "app.spec.ts|global / background-check-waiting": 8.4,
