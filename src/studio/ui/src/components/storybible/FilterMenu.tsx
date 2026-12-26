@@ -149,7 +149,7 @@ export function FilterChips({
           }
         />
       ))}
-      <Button variant="link" data-row-remove="filter-chip" onClick={(event) => onRemove(event, () => onChange(NO_FILTER))}>
+      <Button variant="link" onClick={(event) => onRemove(event, () => onChange(NO_FILTER))}>
         Clear all
       </Button>
     </div>

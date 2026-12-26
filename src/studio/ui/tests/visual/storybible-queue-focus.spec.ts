@@ -65,7 +65,7 @@ test('removing filter chips hands the keyboard on, and the last goes to Filter',
   await page.getByRole('menuitemradio', { name: 'None yet' }).click();
   await page.keyboard.press('Escape');
   const chips = page.locator('[data-row-remove="filter-chip"]');
-  await expect(chips).toHaveCount(3);
+  await expect(chips).toHaveCount(2);
   await chips.nth(0).focus();
   await page.keyboard.press('Enter');
   await expect(chips.nth(0)).toBeFocused();
@@ -93,4 +93,33 @@ test('a held Enter decides one suggestion only', async ({ page }) => {
   }
   await page.keyboard.up('Enter');
   await expect.poll(async () => (await queueKeys(page)).length).toBe(before.length - 1);
+});
+
+test('removing the last chip goes to the chip before it, not to Clear all', async ({ page }) => {
+  await openQueue(page);
+  await page.getByRole('button', { name: /^Filter/ }).click();
+  await page.getByRole('menuitemradio', { name: 'None yet' }).click();
+  await page.keyboard.press('Escape');
+  const chips = page.locator('[data-row-remove="filter-chip"]');
+  await expect(chips).toHaveCount(2);
+  await chips.nth(1).focus();
+  await page.keyboard.press('Enter');
+  await expect(chips.nth(0)).toBeFocused();
+});
+
+// Held text is asked about before the next row opens, and Keep editing keeps it (#4727, #3404).
+test('a decision that moves the queue on asks about an unsaved entry edit first', async ({ page }) => {
+  await openQueue(page);
+  await page.locator('tr[data-entry-id="white-rabbit"]').click();
+  await page.getByRole('button', { name: 'Edit this entry' }).click();
+  await page.getByRole('textbox', { name: 'Description' }).fill('Held text');
+  // Its two suggestions to verify: the second takes it out of the queue, and the row before it is a loose suggestion.
+  for (let decision = 0; decision < 2; decision += 1) {
+    await page.locator('[data-sug-reject]').first().click();
+    await page.waitForTimeout(600);
+  }
+  const question = page.getByRole('alertdialog');
+  await expect(question).toBeVisible();
+  await question.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(page.getByRole('textbox', { name: 'Description' })).toHaveValue('Held text');
 });

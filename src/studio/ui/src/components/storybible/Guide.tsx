@@ -268,7 +268,15 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
     queue: verifying ? [...loose.map(({ id }) => ({ id, loose: true })), ...sorted.map(({ id }) => ({ id, loose: false }))] : null,
     current: looseChosen ? { id: looseChosen.id, loose: true } : shown ? { id: shown.id, loose: false } : undefined,
     version: suggestions,
-    open: (row) => (row.loose ? setLooseId(row.id) : selectRow(row.id)),
+    open: (row) => {
+      // The row takes the keyboard once it is the one open, after the question about held text when there is one (#4727).
+      if (!row.loose) return selectRow(row.id, () => setRowToFocus(row.id));
+      guarded(() => {
+        setPendingNewEntity(undefined);
+        setLooseId(row.id);
+        setRowToFocus(row.id);
+      });
+    },
     detail: detailRef,
   });
   // A chip removed hands the keyboard to the next one, else the one before, else Filter (#4727).
@@ -335,14 +343,14 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   }, []);
   const [rowToFocus, setRowToFocus] = useState(() => (location.state as { focusRow?: string } | null)?.focusRow);
   useEffect(() => {
-    if (!rowToFocus || !rows.some((row) => row.id === rowToFocus)) return;
+    if (!rowToFocus || !(rows.some((row) => row.id === rowToFocus) || suggestions.some((suggestion) => suggestion.id === rowToFocus))) return;
     // After the message has gone and handed focus back.
     const timer = window.setTimeout(() => {
       tableRef.current?.focusRow(rowToFocus);
       setRowToFocus(undefined);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [rowToFocus, rows]);
+  }, [rowToFocus, rows, suggestions]);
   const openFromMessage = (id: string) => {
     if (pageOpen.current) selectRowNow.current(id, () => setRowToFocus(id));
     else routerNavigate(addressPath({ page: 'story-bible', entity: id }), { state: { focusRow: id } });

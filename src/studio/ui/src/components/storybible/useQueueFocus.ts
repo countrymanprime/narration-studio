@@ -8,10 +8,6 @@ export type QueueRow = { id: string; loose: boolean };
 
 const DECIDES = '[data-sug-accept], [data-sug-reject], [data-sug-save], [data-sug-reviewed]';
 const keyOf = (row: QueueRow) => `${row.loose ? 'loose' : 'entry'}:${row.id}`;
-const rowElement = (row: QueueRow) =>
-  [...document.querySelectorAll<HTMLElement>(row.loose ? 'tr[data-loose]' : 'tr[data-entry-id]')].find(
-    (element) => (row.loose ? element.dataset.loose : element.dataset.entryId) === row.id,
-  );
 const takesText = (element: Element) => element.matches('input, textarea, select, [contenteditable="true"]');
 
 export function useQueueFocus({
@@ -27,6 +23,7 @@ export function useQueueFocus({
   current: QueueRow | undefined;
   /** Changes with each answer to a decision. */
   version: unknown;
+  /** Opens a row and then gives it the keyboard; it may ask about held text first, and does neither when the narrator stays. */
   open: (row: QueueRow) => void;
   detail: { current: HTMLElement | null };
 }) {
@@ -58,15 +55,15 @@ export function useQueueFocus({
     }
     const next = queue[waiting.index] ?? queue[waiting.index - 1];
     // In the detail the keyboard may have been handed to another control as the row went; out of a text box it is never taken.
-    const given = waiting.ask.give(() => (next ? rowElement(next) : document.querySelector<HTMLElement>('[data-queue-clear]')), {
-      scroll: true,
-      also: (at) => !takesText(at) && Boolean(detail.current?.contains(at)),
-    });
+    const also = (at: Element) => !takesText(at) && Boolean(detail.current?.contains(at));
+    if (next) {
+      if (waiting.ask.stands({ also })) open(next);
+    } else {
+      const given = waiting.ask.give(() => document.querySelector<HTMLElement>('[data-queue-clear]'), { scroll: true, also });
+      // A second Enter of the press that decided presses nothing on what has just taken the keyboard.
+      if (given) handFocusAfterPress(given);
+    }
     drop();
-    if (!given) return;
-    // A second Enter of the press that decided presses nothing on what has just taken the keyboard.
-    handFocusAfterPress(given);
-    if (next) open(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- looked at when the queue or an answer changes it.
   }, [listed, version]);
 
