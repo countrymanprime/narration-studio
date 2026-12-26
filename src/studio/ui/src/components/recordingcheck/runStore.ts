@@ -9,12 +9,12 @@ import { finishedToast, runTotals, stoppedToast } from './checkSelection';
 // finds the run the host still has; chapters that had not started yet are gone with the page.
 
 /** A start the host held because a model it needs is not installed. */
-export type ModelAsk = Extract<CoverageStartResult, { status: 'asset_required' | 'recheck_asset_required' }> & {
+type ModelAsk = Extract<CoverageStartResult, { status: 'asset_required' | 'recheck_asset_required' }> & {
   /** The chapters that were not checked yet, to start once the model is there, whichever dialog is open by then. */
   ids: readonly string[];
 };
 
-export interface CheckRunView {
+interface CheckRunView {
   run: RunState;
   /** The model the run checks with, for the running view; '' when the run was found on the host. */
   model: string;

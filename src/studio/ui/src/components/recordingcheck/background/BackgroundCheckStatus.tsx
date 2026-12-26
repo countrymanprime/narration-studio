@@ -82,7 +82,16 @@ export function BackgroundCheckStatus({
   const chip = useRef<HTMLSpanElement>(null);
   const [anchor, setAnchor] = useState<DOMRect>();
   const [open, setOpen] = useState(false);
-  if (!corner) return null;
+  // The details go with their chip: left open, they would come back over the page with the next one and take the keyboard.
+  if (open && (!corner || folded)) setOpen(false);
+  // Outside the Booth the details are closed most of the time, so what changes (done, waiting, paused) is said from here. The
+  // narrator's own check has its own line (BackgroundChecks).
+  const announcement = (text: string) => (
+    <span role="status" className="sr-only">
+      {text}
+    </span>
+  );
+  if (!corner) return folded ? null : <>{announcement('')}</>;
   const collapsible = corner.kind === 'running' || corner.kind === 'queued' || corner.kind === 'mine';
   const label = corner.kind === 'mine' ? 'Recording check' : 'Background recording check';
   const short =
@@ -186,6 +195,8 @@ export function BackgroundCheckStatus({
   const header = (
     <span ref={chip} data-background-check={corner.kind} className="inline-flex flex-none">
       <HeaderChip
+        aria-haspopup="dialog"
+        aria-expanded={open}
         aria-label={`${label}: ${short}`}
         onClick={() => {
           setAnchor(chip.current!.getBoundingClientRect());
@@ -201,5 +212,10 @@ export function BackgroundCheckStatus({
       ) : null}
     </span>
   );
-  return chipInto ? createPortal(header, chipInto) : header;
+  return (
+    <>
+      {announcement(corner.kind === 'mine' ? '' : headline)}
+      {chipInto ? createPortal(header, chipInto) : header}
+    </>
+  );
 }

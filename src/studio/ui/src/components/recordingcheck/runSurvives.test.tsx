@@ -91,7 +91,7 @@ describe('a check outlives its dialog (#4090)', () => {
     expect(ended).toHaveBeenCalledTimes(1);
     await h.emit({ runId: 'run-a', phase: 'running', percent: 40 });
     expect(chip()!.textContent).toBe('Checking · 20%');
-    expect(screen.getAllByRole('status').map((one) => one.textContent)).toContain('The recording check goes on. Its progress is in the page header.');
+    expect(screen.getAllByRole('status').map((one) => one.textContent)).toContain('The recording check goes on. Its progress stays on screen.');
     const shown = await details();
     expect(shown.textContent).toContain('0 of 2 checked');
     expect(within(shown).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('20');
@@ -103,6 +103,8 @@ describe('a check outlives its dialog (#4090)', () => {
     expect(within(await dialog()).getByRole('button', { name: 'Stop checking' })).toBeTruthy();
     expect(chip()).toBeNull();
     await userEvent.click(within(await dialog()).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: 'Recording check' })).toBeNull();
+    expect(chip()!.getAttribute('aria-expanded')).toBe('false');
     await h.emit({ runId: 'run-b', phase: 'complete' });
     expect(chip()).toBeNull();
     expect(
@@ -122,6 +124,21 @@ describe('a check outlives its dialog (#4090)', () => {
     expect(h.cancels()).toBe(1);
     expect(h.starts).toEqual([]);
     expect(chip()).toBeNull();
+  });
+
+  it('does not reopen the details by themselves for the next check', async () => {
+    const h = host();
+    page(h.api);
+    act(() => void openCheckRecordings(['a']));
+    await userEvent.click(await within(await dialog()).findByRole('button', { name: 'Check 1 chapter' }, { timeout: 4000 }));
+    await userEvent.click(within(await dialog()).getByRole('button', { name: 'Close' }));
+    await userEvent.click(within(await details()).getByRole('button', { name: 'Stop checking' }));
+    expect(chip()).toBeNull();
+    act(() => void openCheckRecordings(['b']));
+    await userEvent.click(await within(await dialog()).findByRole('button', { name: 'Check 1 chapter' }, { timeout: 4000 }));
+    await userEvent.click(within(await dialog()).getByRole('button', { name: 'Close' }));
+    expect(chip()).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Recording check' })).toBeNull();
   });
 
   it('tells the opener again when the run ends, even reopened from the page meanwhile, and leaves the next dialog on the form', async () => {

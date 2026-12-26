@@ -62,7 +62,7 @@ export function BackgroundChecks({
   const [said, setSaid] = useState('');
   const goingOn = !!mine;
   useEffect(() => {
-    setSaid(goingOn ? 'The recording check goes on. Its progress is in the page header.' : '');
+    setSaid(goingOn ? 'The recording check goes on. Its progress stays on screen.' : '');
   }, [goingOn]);
 
   useEffect(() => {
