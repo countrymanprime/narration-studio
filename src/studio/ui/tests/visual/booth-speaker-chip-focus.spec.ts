@@ -119,19 +119,43 @@ test('the mouse resting on a label shows no hint', async ({ page }) => {
   await expect(page.getByRole('tooltip', { name: /Change speaker/ })).toHaveCount(0);
 });
 
-test('pressing a focused label the reading has left shows it, then opens its list', async ({ page }) => {
-  await openBooth(page);
-  await readToChip(page);
-  await tabToChip(page);
-  // The view goes back to the reading place (the page's own key), from under the focused label.
-  await page.locator('[data-booth-text]').hover();
-  await page.mouse.wheel(0, 20_000);
-  await expect.poll(() => focusedInText(page)).toBe('hidden');
-  await page.keyboard.press('Shift+Enter');
-  await expect(page.getByRole('dialog', { name: 'Speaker' })).toBeVisible();
-  await expect.poll(() => onScreen(page, `${chips}[aria-expanded="true"]`), { timeout: 3_000 }).toBe(true);
-  await expect.poll(() => onScreen(page, '[data-popover-popup]'), { timeout: 3_000 }).toBe(true);
-});
+/** Whether the focused or open label is clear of both fades. */
+const readableChip = (page: Page) =>
+  page.evaluate((css) => {
+    const area = document.querySelector('[data-booth-text]')!.getBoundingClientRect();
+    const at = document.querySelector(css)!.getBoundingClientRect();
+    return at.top >= area.top + 90 && at.bottom <= area.bottom - 90;
+  }, chips);
+
+for (const size of [
+  { width: 960, height: 640 },
+  { width: 1440, height: 900 },
+]) {
+  test(`pressing a focused label the reading has left shows it where it can be read, then opens its list, at ${size.width}x${size.height}`, async ({
+    page,
+  }) => {
+    await openBooth(page, size);
+    await readToChip(page);
+    await tabToChip(page);
+    // The view goes back towards the reading place, from under the focused label.
+    await page.locator('[data-booth-text]').hover();
+    await page.mouse.wheel(0, 20_000);
+    await page.mouse.move(0, 0);
+    await expect.poll(() => focusedInText(page)).toBe('hidden');
+    await page.keyboard.press('Shift+Enter');
+    const list = page.getByRole('dialog', { name: 'Speaker' });
+    await expect(list).toBeVisible();
+    await expect.poll(() => readableChip(page), { timeout: 3_000 }).toBe(true);
+    await expect.poll(() => onScreen(page, '[data-popover-popup]'), { timeout: 3_000 }).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(list).toBeHidden();
+    await expect(page.locator(`${chips}:focus`)).toHaveCount(1);
+    expect(await readableChip(page)).toBe(true);
+    const hint = await page.getByRole('tooltip', { name: /Change speaker/ }).boundingBox();
+    const text = await page.locator('[data-booth-text]').boundingBox();
+    expect(hint!.y).toBeGreaterThanOrEqual(text!.y);
+  });
+}
 
 // A take brings the word being read back into the text box, however the view was moved away from it (#4264).
 for (const [how, away] of [

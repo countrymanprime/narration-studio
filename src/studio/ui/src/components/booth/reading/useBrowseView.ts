@@ -5,8 +5,8 @@ import { clamp } from '../../../clamp';
 export type BrowseView = {
   up: (screens: number) => void;
   down: (screens: number) => void;
-  /** Brings a paragraph into the resting place without moving the reading position (a search hit during a take). */
-  show: (paragraphId: string) => void;
+  /** Brings a paragraph (by its id: a search hit during a take) or a control in the text into the resting place without moving the reading position. */
+  show: (place: string | HTMLElement) => void;
   /** Puts the word being read back in its resting place at once, when the view has left it. */
   back: () => void;
 };
@@ -156,11 +156,14 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
 
   const height = () => box.current?.clientHeight ?? 0;
   const show = useCallback(
-    (paragraphId: string): void => {
+    (place: string | HTMLElement): void => {
       const area = box.current;
       const content = text.current;
       const rest = restingY();
-      const target = content && Array.from(content.querySelectorAll<HTMLElement>('[data-paragraph]')).find((item) => item.dataset.paragraph === paragraphId);
+      const target =
+        typeof place === 'string'
+          ? content && Array.from(content.querySelectorAll<HTMLElement>('[data-paragraph]')).find((item) => item.dataset.paragraph === place)
+          : place;
       if (!area || !content || !target || rest === null) return;
       content.style.transition = '';
       showing.current += 1;
@@ -169,7 +172,13 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
       // on the way are drawn at their real heights it is worked out again (twice, as a frame after layout is not always the last one).
       const put = (): void => {
         if (showing.current !== mine) return;
-        const y = clampY(-(target.offsetTop - restAt(area.clientHeight, target.offsetHeight)));
+        // A control's own offset is from whatever holds it, so it is measured against the text instead, in the page's own pixels (Zoom scales the rects).
+        let top = target.offsetTop;
+        if (typeof place !== 'string') {
+          const frame = content.getBoundingClientRect();
+          top = (target.getBoundingClientRect().top - frame.top) / (frame.height / content.offsetHeight || 1);
+        }
+        const y = clampY(-(top - restAt(area.clientHeight, target.offsetHeight)));
         away.current = y - rest;
         content.style.transform = `translateY(${y}px)`;
         keep(y);

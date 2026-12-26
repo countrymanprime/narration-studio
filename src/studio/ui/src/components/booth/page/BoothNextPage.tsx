@@ -19,6 +19,7 @@ import { headingName } from '../../../chapterHeading';
 import { chapterName } from '../../../chapterName';
 import { useUserKeymap } from '../../../input/useUserKeymap';
 import { gestureAriaShortcut, gestureKeys } from '../../../input/hints';
+import { gestureFromKeyboardEvent, serializeGesture } from '../../../input/gestures';
 import { CommandScope } from '../../../input/router';
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { useCommand } from '../../../input/useCommand';
@@ -725,11 +726,17 @@ function BoothSession({
   const recordedLabel = recordedThroughLabel(chapter ? data.recordedAt[chapter.id] : undefined, paragraphs);
 
   const side = useBoothSideOpen();
-  const pressGesture = keymap['booth.focused.press']?.[0];
-  const pressKey = useMemo(
-    () => (pressGesture ? { label: gestureKeys(pressGesture).join('+'), aria: gestureAriaShortcut(pressGesture) } : undefined),
-    [pressGesture],
-  );
+  const pressGestures = keymap['booth.focused.press'];
+  const pressKey = useMemo(() => {
+    const [first] = pressGestures ?? [];
+    if (!first) return undefined;
+    const bound = new Set(pressGestures?.map(serializeGesture));
+    return {
+      label: gestureKeys(first).join('+'),
+      aria: gestureAriaShortcut(first),
+      matches: (event: KeyboardEvent) => bound.has(serializeGesture(gestureFromKeyboardEvent(event))),
+    };
+  }, [pressGestures]);
   const marks = useBoothMarks((message) => overlay.toast(message, { tone: 'error' }));
   const decorated = useMemo(
     () => (source.kind === 'chapter' ? boothDecorations(paragraphs, entities, marks, types) : { decorations: [], notes: [] }),

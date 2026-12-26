@@ -137,7 +137,7 @@ describe('one-phrase-is-lit-the-ones-read-are-dimmed-and-one-word-is-marked', ()
   });
 
   it('gives a note the key that presses it, and prints nothing but the text and the notes', () => {
-    const { container } = setup({ notes: sampleNotes, pressKey: { label: 'Shift+Enter', aria: 'Shift+Enter' } });
+    const { container } = setup({ notes: sampleNotes, pressKey: { label: 'Shift+Enter', aria: 'Shift+Enter', matches: () => false } });
     expect(container.querySelector('[data-note]')!.getAttribute('aria-keyshortcuts')).toBe('Shift+Enter');
     expect(container.textContent).not.toContain('native-control-ok');
   });

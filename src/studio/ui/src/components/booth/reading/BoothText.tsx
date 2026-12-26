@@ -217,15 +217,6 @@ function estimatedEm(text: string): number {
 /** The height of the fade over the text's top and bottom edges, the `h-[90px]` of the box's `before` and `after`. */
 const FADE_PX = 90;
 
-/** The paragraph a control in the text belongs to: the one around it, or for a bookmark's flag in the margin the last one starting at or above it. */
-function paragraphOf(control: HTMLElement, root: HTMLElement): string | undefined {
-  const own = control.closest<HTMLElement>('[data-paragraph]');
-  if (own) return own.dataset.paragraph;
-  const top = control.getBoundingClientRect().top;
-  const all = Array.from(root.querySelectorAll<HTMLElement>('[data-paragraph]'));
-  return (all.reverse().find((paragraph) => paragraph.getBoundingClientRect().top <= top) ?? all[0])?.dataset.paragraph;
-}
-
 export function BoothText({
   paragraphs: given,
   position,
@@ -312,12 +303,10 @@ export function BoothText({
         root.scrollTop = 0;
         if (outOfTabSight(target)) tabStopPast(target, tabGoesBack())?.focus({ preventScroll: true });
       }}
-      // The reading can move on from under a focused label or flag. Pressing it then (Shift+Enter, Shift+Space) shows it first, so what it opens is beside it.
+      // The reading can move on from under a focused label or flag. Pressing it then (the narrator's key, as the hint names it) shows it first, so what it opens is beside it.
       onKeyDownCapture={(event) => {
-        const { currentTarget: root, target } = event;
-        if (!event.shiftKey || (event.key !== 'Enter' && event.key !== ' ') || !inOwnDom(event) || !outOfTabSight(target as HTMLElement)) return;
-        const id = paragraphOf(target as HTMLElement, root);
-        if (id) show(id);
+        const control = event.target as HTMLElement;
+        if (pressKey?.matches(event.nativeEvent) && inOwnDom(event) && outOfTabSight(control)) show(control);
       }}
       onClick={(event) => {
         if (inOwnDom(event) && !(event.target as Element).closest('[data-unit],[data-note],button')) onBackground?.();
