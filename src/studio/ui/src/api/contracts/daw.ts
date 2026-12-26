@@ -694,6 +694,17 @@ export interface DawBackupsApi {
  * whether anything was playing; a capability refusal carries the capability's sentence. */
 export interface DawFilesApi {
   dawStopFilePreview(): Promise<DawResult>;
+  /** Where the DAW's preview of a take is, as it plays, and its end (daw_preview_position). Returns the unsubscribe. */
+  subscribeDawPreview(onUpdate: (position: DawPreviewPosition) => void): () => void;
+}
+
+/** What `daw_preview_position` carries (src/studio/desktop/bindings_daw_preview.go): the take whose preview plays in the DAW, how far into it
+ * the playback is and how long the preview is, in seconds, and whether it is over (it ended by itself; a stop sends nothing). */
+export interface DawPreviewPosition {
+  takeId: string;
+  elapsed: number;
+  length: number;
+  over: boolean;
 }
 
 /** MasterPlayQuietest and MasterOpenInDaw (SN-M97; src/studio/desktop/bindings_master_files.go): Master & QC's Play the quietest 5 s and Open

@@ -227,6 +227,15 @@ export function ProofPage({
     [all, listed, chapters],
   );
   const chapter = all ? undefined : chapters.find((c) => c.id === scope);
+  // A link made from the check card changes what a chapter has recorded: the list this page read once is read again (#2828).
+  const readAfterLink = useCallback(() => {
+    const again = () => {
+      readChapters('afterWrite')
+        .then((list) => setChapters(list.filter(isNarration)))
+        .catch((error: unknown) => overlay.toast(describeApiError(error), { tone: 'error', action: retryAction(again) }));
+    };
+    again();
+  }, [readChapters, overlay]);
   const fallback = lastReadOrFirstTextChapter(chapters, current);
 
   useEffect(() => {
@@ -625,6 +634,7 @@ export function ProofPage({
                 <h2 className="sr-only">{`Recording of ${headingName(chapter)}`}</h2>
                 <CheckCard
                   chapter={chapter}
+                  onLinkChanged={readAfterLink}
                   compare={{ onOpen: () => setCompareFor((open) => (open === chapter.id ? null : chapter.id)), open: compareFor === chapter.id }}
                 />
                 {compareFor === chapter.id && (

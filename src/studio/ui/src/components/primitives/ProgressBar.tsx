@@ -30,6 +30,7 @@ export function ProgressBar({
   valueText,
   size = 'default',
   tone = 'accent',
+  outlined = false,
   className = '',
 }: {
   label: string;
@@ -38,12 +39,16 @@ export function ProgressBar({
   valueText?: string;
   size?: 'default' | 'thin';
   tone?: ProgressBarTone;
+  /** A 1 px line inside the track, for a bar whose full length is itself the information and must be seen against the page. */
+  outlined?: boolean;
   className?: string;
 }) {
   const indeterminate = value === null;
   return (
     <Progress.Root value={value} aria-label={label} aria-valuetext={valueText} className={className}>
-      <Progress.Track className={`progressbar overflow-hidden rounded-full ${SIZE_HEIGHT[size]} ${SIZE_TRACK[size]}`}>
+      <Progress.Track
+        className={`progressbar overflow-hidden rounded-full ${SIZE_HEIGHT[size]} ${SIZE_TRACK[size]}${outlined ? ' shadow-[inset_0_0_0_1px_var(--line-strong)]' : ''}`}
+      >
         <div
           // motion-ok: the fill neither eases nor slides for people who have asked for reduced motion.
           // Nothing measured yet: a 4% fill slides along the track; with reduced motion it cannot slide, so the whole track is filled faintly

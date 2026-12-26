@@ -45,6 +45,9 @@ track's length, **Complete**), the same figure as the [Booth](booth.md#where-you
 After a step or a choice from the list, the keyboard stays on the arrow or the list button you used, and a screen reader hears the new
 chapter's name once (only the last one when you step quickly). While you go through chapters this way, the dialog for a chapter that is
 not linked to a track does not open by itself: use the **Not linked to a track** mark in the header.
+A chapter list you open while a chapter is being read stays open on the same line when the page arrives. The dialog for
+a chapter that is not linked never opens over the list. After you close the list, the mark in the header opens it; if you
+closed the list with a press on empty space, the dialog can also open by itself.
 
 The script is one centred column, 64 characters of text a line (the Script and Booth's default measure) with the times at its left, so on a wide
 window the text stays one comfortable line length and does not run across the whole card; in a narrow window it takes the card's width.
@@ -163,6 +166,10 @@ when Esc lets the selection go. It waits for a quarter of a second without a key
 cursor stopped, not every word it passed. A flagged word says what its card says instead. When a dialog opened from the text closes
 (**Add note…**, **Mark as voice sample…**, and the delete, mute and effects dialogs), by Esc, **Cancel** or **Save** (**Cancel** and Esc ask first when a note or label is typed: **Keep editing** or **Discard**), focus is back on the text
 and the selection is as you left it. Playback says "Playing" when it starts and "Stopped" when it ends.
+
+The screen reader also says **Not linked to a track** (or what else is wrong with the link) when that mark appears without its
+dialog, and **Finished reading the tracks** when the page has read them. After a step to another chapter it is said with the chapter, the
+name first: "Chapter 4: …. Not linked to a track."
 
 The key hints at the foot of the page name what **Enter** does where the cursor is: **Open flag card** on a flagged word, **Keep take (T picks which)** on any other word, and **Keep take** once T has opened the line's takes. Enter on a word that is not flagged keeps the take the keys are on, or the line's active take if T has not been pressed.
 
@@ -415,7 +422,7 @@ Click a line's takes chip or its badge (T steps to the next take) to open its ta
 why it is suggested and the steps that would make the comparison surer: **Trim white space**, **Trim breaths** and
 **Normalise**, each asking before it changes anything in the DAW. Then each take, with its waveform, what share of the
 script it read as written, and its pause, level, noise, clarity and breaths. A take's second line says where it begins, how long it lasts and what the DAW calls it
-(a REAPER take, an Audacity clip or a recorder take). A take reads **Kept**, **Active**, **Muted** or, once you hide the others and look at them again, **Hidden**; the first read of a stacked line wears **First read**. Play a take to hear it: with REAPER linked it plays through REAPER, outside the project and without changing it, so you hear its output and level; if REAPER cannot preview it now, the app plays it and a message says why. With the built-in recorder or Audacity the app plays it. Nothing plays while REAPER is recording. A take longer than a minute plays its first minute. A line with more than one take has **Play every take** above them, which plays them in order, and two pickers with **A then B**, which plays the two you pick. While takes play this way, the button you pressed reads **Stop comparing** and ends it, and so do a take's own Stop, playing another take, playing the script or a voice sample, and Escape on these controls. One thing plays at a time on this page: starting the script, a take, a voice sample or an effect's **Compare** stops whichever of the others is playing. A **Compare** also stops when you close its effect: another effect, another tab or a closed drawer. If a take cannot play, a message says why and offers **Retry**. **Keep take**
+(a REAPER take, an Audacity clip or a recorder take). A take reads **Kept**, **Active**, **Muted** or, once you hide the others and look at them again, **Hidden**; the first read of a stacked line wears **First read**. Play a take to hear it: with REAPER linked it plays through REAPER, outside the project and without changing it, so you hear its output and level; if REAPER cannot preview it now, the app plays it and a message says why. With the built-in recorder or Audacity the app plays it. Nothing plays while REAPER is recording. A take longer than a minute plays its first minute. While a take plays, its bar fills and its line says where it is, such as **at 0:06 of 0:24**, or **at 0:16 of the first 1:00** when only the first part of a long take plays. A line with more than one take has **Play every take** above them, which plays them in order, and two pickers with **A then B**, which plays the two you pick. While takes play this way, the button you pressed reads **Stop comparing** and ends it, and so do a take's own Stop, playing another take, playing the script or a voice sample, and Escape on these controls. One thing plays at a time on this page: starting the script, a take, a voice sample or an effect's **Compare** stops whichever of the others is playing. A **Compare** also stops when you close its effect: another effect, another tab or a closed drawer. If a take cannot play, a message says why and offers **Retry**. **Keep take**
 (Enter) makes it the one that plays, and **Hide others** (H) hides the other takes from the lanes. **Show in REAPER** (it names your DAW)
 moves the DAW to the line, on a DAW that can move to a place in the project.
 

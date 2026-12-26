@@ -5,8 +5,11 @@ import { clamp } from '../../../clamp';
 export type BrowseView = {
   up: (screens: number) => void;
   down: (screens: number) => void;
-  /** Brings a paragraph into the resting place without moving the reading position (a search hit during a take). */
-  show: (paragraphId: string) => void;
+  /**
+   * Brings a paragraph (by its id: a search hit during a take) or a control in the text into the resting place without moving the reading position.
+   * Returns the way back: the view as it was, unless the narrator has since scrolled, stepped or asked for another place.
+   */
+  show: (place: string | HTMLElement) => (() => void) | undefined;
   /** Puts the word being read back in its resting place at once, when the view has left it. */
   back: () => void;
 };
@@ -45,6 +48,9 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
   const away = useRef(0);
   // Which `show` is the latest: the view coming back to the reading position ends the one pending, so its late placements (a transition's end, a frame, a timer) do not pull the view away again.
   const showing = useRef(0);
+  // How many times the narrator has moved the view (a scroll, a show, a return): the way back from a show is refused after another. `showing` cannot
+  // say it, since a placement at the reading position counts there too, and a control on the line being read is shown exactly there.
+  const moves = useRef(0);
   // Whether the view is away from the reading position, known the moment it is moved. `browse` says the same only once React has drawn again, and the
   // text can change size before that (a paragraph drawn at its real height as the wheel brings it in), which then put the view back (#4700).
   const looking = useRef(browse);
@@ -151,6 +157,8 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
       const content = text.current;
       const rest = restingY();
       if (!content || rest === null || !px) return;
+      showing.current += 1;
+      moves.current += 1;
       const y = clampY(rest + away.current - px);
       away.current = y - rest;
       content.style.transition = eased ? '' : 'none';
@@ -164,20 +172,33 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
 
   const height = () => box.current?.clientHeight ?? 0;
   const show = useCallback(
-    (paragraphId: string): void => {
+    (place: string | HTMLElement): (() => void) | undefined => {
       const area = box.current;
       const content = text.current;
       const rest = restingY();
-      const target = content && Array.from(content.querySelectorAll<HTMLElement>('[data-paragraph]')).find((item) => item.dataset.paragraph === paragraphId);
+      const target =
+        typeof place === 'string'
+          ? content && Array.from(content.querySelectorAll<HTMLElement>('[data-paragraph]')).find((item) => item.dataset.paragraph === place)
+          : place;
       if (!area || !content || !target || rest === null) return;
-      content.style.transition = '';
+      const was = { away: away.current, browse, top: kept.current, word: word.current };
+      // A control jumps into place: what its press opens is placed beside it at once, and a text still sliding would leave that behind, off screen.
+      content.style.transition = typeof place === 'string' ? '' : 'none';
       showing.current += 1;
+      moves.current += 1;
       const mine = showing.current;
+      const move = moves.current;
       // A paragraph far from the view is held at an estimated height until it is drawn, so the first place is only near; once the paragraphs
       // on the way are drawn at their real heights it is worked out again (twice, as a frame after layout is not always the last one).
       const put = (): void => {
         if (showing.current !== mine) return;
-        const y = clampY(-(target.offsetTop - restAt(area.clientHeight, target.offsetHeight)));
+        // A control's own offset is from whatever holds it, so it is measured against the text instead, in the page's own pixels (Zoom scales the rects).
+        let top = target.offsetTop;
+        if (typeof place !== 'string') {
+          const frame = content.getBoundingClientRect();
+          top = (target.getBoundingClientRect().top - frame.top) / (frame.height / content.offsetHeight || 1);
+        }
+        const y = clampY(-(top - restAt(area.clientHeight, target.offsetHeight)));
         away.current = y - rest;
         content.style.transform = `translateY(${y}px)`;
         keep(y);
@@ -189,14 +210,33 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
       content.addEventListener('transitionend', put, { once: true });
       if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(put));
       setTimeout(put, SETTLE_MS);
+      return () => {
+        const now = restingY();
+        // A step from a place scrolled to by hand brought the view to the word being read, and stays.
+        const stepped = was.browse && word.current !== was.word;
+        if (moves.current !== move || stepped || now === null || Math.abs(away.current - was.away) <= 1) return;
+        showing.current += 1;
+        // Following the voice again, or back to the place scrolled to by hand.
+        // The hand-scrolled place is the text that was at the top: the distance alone drifts as paragraphs on the way are drawn at their real heights.
+        const top = was.top?.paragraph.isConnected ? -(was.top.paragraph.offsetTop + was.top.share * was.top.paragraph.offsetHeight) : now + was.away;
+        const y = was.browse ? clampY(top) : now;
+        away.current = y - now;
+        area.scrollTop = 0;
+        content.style.transition = 'none';
+        content.style.transform = `translateY(${y}px)`;
+        keep(y);
+        looking.current = was.browse;
+        onBrowse(was.browse);
+      };
     },
-    [box, text, restingY, clampY, keep, onBrowse],
+    [box, text, restingY, clampY, keep, browse, onBrowse],
   );
   const back = useCallback((): void => {
     const content = text.current;
     const rest = restingY();
     if (!content || rest === null) return;
     showing.current += 1;
+    moves.current += 1;
     away.current = 0;
     looking.current = false;
     // The browser also scrolls the box itself to show something far off that took the focus.

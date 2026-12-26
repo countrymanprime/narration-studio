@@ -354,11 +354,6 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     class: 'state',
   },
   {
-    file: 'components/proof/ProofChapterPage.tsx',
-    text: 'This chapter isn’t linked to a REAPER … yet. Link one from the Chapter links table in the audio engine panel.',
-    class: 'empty',
-  },
-  {
     file: 'components/proof/inspector/EvidenceChangedBanner.tsx',
     text: 'The check heard the same words again; their timing or confidence changed.',
     class: 'state',

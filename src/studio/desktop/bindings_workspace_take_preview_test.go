@@ -46,6 +46,17 @@ func TestWorkspacePreviewTakePlaysTheOfferedTakesOwnRangeThroughTheDaw(t *testin
 	}
 }
 
+// #4083: the preview asked for is the one whose streamed positions name the take.
+func TestWorkspacePreviewTakeNamesTheTakeForItsStreamedPositions(t *testing.T) {
+	role := &fakeFiles{}
+	host := previewTakeHost(t, role)
+	decodeDawResult(t)(host.WorkspacePreviewTake("c-0001", 0, 0, hideKeepA))
+	sent := role.previews[0]
+	if got := host.takePreview.takeOf(dawport.PreviewPosition{Path: sent.Path, Start: sent.Start}); got != hideKeepA {
+		t.Fatalf("a position of the preview just asked names %q", got)
+	}
+}
+
 // #4117: a DAW that is recording refuses a preview with the recording code, so a page treats it as final and does not play the take in the app.
 func TestWorkspacePreviewTakeWhileTheDawRecordsRefusesWithTheRecordingCode(t *testing.T) {
 	role := &fakeFiles{err: bridge.ErrRecording}

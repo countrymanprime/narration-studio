@@ -84,6 +84,8 @@ export function BoothSidePanel({
       <aside
         ref={ref}
         id="booth-side"
+        // As a drawer it lies over the text, and Tab there passes by what is behind it.
+        data-tab-cover={drawer ? '' : undefined}
         aria-label="Side panel"
         // A tab stop of its own, so the panel scrolls from the keyboard when it is taller than the window and holds nothing focusable.
         tabIndex={0}

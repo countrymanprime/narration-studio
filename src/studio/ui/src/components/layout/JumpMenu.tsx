@@ -144,10 +144,13 @@ function JumpMenu({
         hint: row.hint,
         keys: gestureKeys(keymap[row.id]?.[0]),
         source: 'command',
+        // Settings has its own command beside "Go to Settings"; it is the one a typed "settings" means. It is last in the side navigation.
+        page: row.id === 'nav.settings' ? { name: 'Settings', order: Number.MAX_SAFE_INTEGER } : undefined,
         disabledReason: off[row.id],
         run: () => runCommand(row.id),
       })),
-      ...providedCommands(catalog).map<Entry>((row) => ({
+      ...providedCommands(catalog).map<Entry>((row, order) => ({
+        page: row.pageName === undefined ? undefined : { name: row.pageName, order },
         id: `provided-${row.id}`,
         group: row.group,
         groupName: row.group,
