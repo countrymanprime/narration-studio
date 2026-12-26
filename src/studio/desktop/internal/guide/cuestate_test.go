@@ -47,7 +47,7 @@ func TestARebuildAfterAnUndoWorksTheLineOutAgain(t *testing.T) {
 	}
 }
 
-// A local model's suggestion comes back with its reason, and a rebuild keeps it (#4765).
+// A local model's suggestion comes back with its reason (#4765).
 func TestUndoOfAChangeToALocalModelLineRestoresItsReason(t *testing.T) {
 	s := attributeProject(t)
 	attributed(t, s)
