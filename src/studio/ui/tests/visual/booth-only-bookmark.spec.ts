@@ -14,8 +14,12 @@ for (const where of ['Booth', 'Script'] as const) {
     await page.keyboard.press('b');
     if (where === 'Script') await page.keyboard.press('Escape');
     await expect(page.locator('[data-bm]').first()).toBeVisible();
+    // The pulse of the bookmark just made, if it has one, has ended.
+    await expect(page.locator('[data-just-changed]')).toHaveCount(0, { timeout: 10_000 });
     for (const key of ['Alt+BracketRight', 'Alt+BracketRight', 'Alt+BracketLeft']) await page.keyboard.press(key);
     await expect(page.getByText('You are at your only bookmark.').first()).toBeAttached();
+    // Its ribbon pulses, as when it is gone to.
+    await expect(page.locator('[data-just-changed]').first()).toBeAttached();
     await expect(page.getByText('No bookmarks yet.')).toHaveCount(0);
   });
 }
