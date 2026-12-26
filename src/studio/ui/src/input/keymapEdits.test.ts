@@ -16,14 +16,17 @@ const everyKey = [
 ];
 
 describe('keymapEdits', () => {
-  // The defaults clash nowhere, and no edit may make them: every command, given every key any command has by default.
-  it('leaves no two commands that run together on one key, whichever edit gives the key', () => {
+  it('has no clash among the defaults', () => {
     expect(findConflicts(COMMAND_CATALOG, defaults)).toEqual([]);
-    for (const command of COMMAND_CATALOG)
-      for (const gesture of everyKey) {
-        expect(findConflicts(COMMAND_CATALOG, addKey(COMMAND_CATALOG, defaults, command.id, gesture))).toEqual([]);
-        expect(findConflicts(COMMAND_CATALOG, setKeys(COMMAND_CATALOG, defaults, command.id, [gesture]))).toEqual([]);
-      }
+  });
+
+  // No edit may make one: every command, given every key any command has by default. One case a command: as one case the whole product (commands by keys,
+  // each a full conflict search) outlasted the time limit on a loaded machine (#4828).
+  it.each(COMMAND_CATALOG.map((command) => command.id))('leaves no two commands that run together on one key, whichever edit gives %s the key', (id) => {
+    for (const gesture of everyKey) {
+      expect(findConflicts(COMMAND_CATALOG, addKey(COMMAND_CATALOG, defaults, id, gesture))).toEqual([]);
+      expect(findConflicts(COMMAND_CATALOG, setKeys(COMMAND_CATALOG, defaults, id, [gesture]))).toEqual([]);
+    }
   });
 
   it('leaves no clash when a row goes back to its default after its key was given away', () => {
