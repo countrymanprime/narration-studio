@@ -15,7 +15,7 @@ import { recordedTakeCommand } from '../booth/record/takeCommand';
 import { takeLeftLines, useLeftLinesAfterTake } from '../booth/suspected/leftTakeLines';
 import type { SuspectedFlag } from '../booth/suspected/suspectedLinesModel';
 import { useSuspectedPickups, type SuspectedTake } from '../booth/suspected/useSuspectedPickups';
-import { NOT_OUR_RECORDING, TAKE_SAVED, TAKE_UNDONE } from '../booth/record/takeWords';
+import { NOT_OUR_RECORDING, TAKE_SAVED, takeUndone } from '../booth/record/takeWords';
 import { LISTENING_STILL_OPEN } from '../booth/toastSentences';
 import { ACTIVE_PHASES, listeningStopOut, subscribeListeningStops } from '../booth/useTeleprompterSession';
 import { HeaderChip } from '../primitives/HeaderChip';
@@ -127,11 +127,11 @@ export function RunningMark({
     const here = project === undefined || isSameProject(project, openFolder);
     const done = here && result.undoSteps > 0 ? await journal.act(recordedTakeCommand({ daw: port, result, title: chapterTitle(chapterId) })) : undefined;
     const entry = done?.ok ? done.value.id : undefined;
-    const undo = entry === undefined ? {} : { entry, undoTake: () => journal.undo(entry) };
+    const undo = entry === undefined ? {} : { entry, undoTake: () => journal.undo(entry), title: chapterTitle(chapterId) };
     // One message for the take and its lines; with none to add, the take's own.
     if (left.length > 0 && (await addLeft(left, undo)) > 0) return;
     if (entry === undefined) overlay.toast(TAKE_SAVED);
-    else overlay.toastUndo(TAKE_SAVED, () => journal.undo(entry), { entry, survivesMoves: 1, undone: TAKE_UNDONE, showUndone: true });
+    else overlay.toastUndo(TAKE_SAVED, () => journal.undo(entry), { entry, survivesMoves: 1, undone: takeUndone(chapterTitle(chapterId)), showUndone: true });
   };
   const stopRecording = async (chapterId: string | undefined): Promise<void> => {
     endedMeanwhile.current = null;

@@ -8,7 +8,7 @@ import { useJournalOrOwn } from '../../../studio/StudioProvider';
 import type { Result } from '../../../studio/journal/createJournal';
 import { keptLines, suspectedLines, toFlagSave, type SuspectedFlag } from './suspectedLinesModel';
 import { plural } from '../../../plural';
-import { LEFT_LINES_NOT_ADDED, TAKE_UNDONE, takeToastOpener } from '../record/takeWords';
+import { LEFT_LINES_NOT_ADDED, takeUndone, takeToastOpener } from '../record/takeWords';
 import { sayTakeMessage, type TakeChange } from '../record/takeMessage';
 import { announcePickupListChanged } from '../../pickups/pickupListChanged';
 
@@ -29,6 +29,8 @@ export type SuspectedTake = {
   before?: TakeChange;
   undoTake?: () => Promise<Result<unknown>>;
   entry?: number;
+  /** The chapter's heading, so the message that takes the take back names it (#4777). */
+  title?: string;
   /** The take was one the DAW started: the app did not save it, so the toast does not say "Take saved". */
   byDaw?: boolean;
 };
@@ -51,11 +53,11 @@ export function useSuspectedPickups({ chapterId, flags }: { chapterId: string; f
   latest.current = { chapterId, flags };
 
   const takeStopped = useCallback(
-    async ({ paragraphIds, left = [], quiet = false, survivesMoves, later, before, undoTake, entry, byDaw = false }: SuspectedTake): Promise<number> => {
+    async ({ paragraphIds, left = [], quiet = false, survivesMoves, later, before, undoTake, entry, title, byDaw = false }: SuspectedTake): Promise<number> => {
       const { chapterId: chapter, flags: all } = latest.current;
       // This page's own flag of a place comes first: a second listen may have cleared it since it was held.
       const read = keptLines(suspectedLines([...suspectedLines(all, paragraphIds), ...left]));
-      const take = undoTake && entry !== undefined ? { entry, undo: undoTake } : undefined;
+      const take = undoTake && entry !== undefined ? { entry, undo: undoTake, title } : undefined;
       // The take's one message: the pickups it marked and the lines added here, whichever it has.
       const sayTake = (change?: TakeChange) => {
         const changes = [before, change].filter((each) => each !== undefined);
@@ -133,7 +135,7 @@ export function useSuspectedPickups({ chapterId, flags }: { chapterId: string; f
                 tone: 'error',
                 entry: take.entry,
                 survivesMoves,
-                undone: TAKE_UNDONE,
+                undone: takeUndone(take.title),
                 showUndone: true,
               })
             : overlay.toast(LEFT_LINES_NOT_ADDED, { tone: 'error' });

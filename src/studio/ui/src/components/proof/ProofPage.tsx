@@ -452,8 +452,9 @@ export function ProofPage({
       if (!before || (before.review.status === request.status && sameFix && (before.review.note ?? '') === request.note))
         return findingsApi.findingsReview(request);
       let failure: unknown;
+      const home = chapters.find((c) => c.id === chapterOf(before));
       const result = await reviewFinding(journal, findingsApi, before, request, {
-        label: `Decision “${decisionLabel(request.status ?? 'unreviewed', request.fix ?? fixKindOf(before))}” ${before.time_range ? 'at' : 'on'} ${isolatedIfRtl(noteName(before))}`,
+        label: `Decision “${decisionLabel(request.status ?? 'unreviewed', request.fix ?? fixKindOf(before))}” ${before.time_range ? 'at' : 'on'} ${isolatedIfRtl(noteName(before))}${home ? ` in ${isolatedIfRtl(headingName(home))}` : ''}`,
         describe: describeApiError,
         onFailure: (error) => {
           failure = error;
@@ -482,7 +483,7 @@ export function ProofPage({
       entryOf.current.set(request.id, result.value.id);
       return result.value.value;
     },
-    [findingsApi, journal, replace, select, choose],
+    [findingsApi, journal, replace, select, choose, chapters],
   );
   const inspectorApi = useMemo(
     () => ({ ...findingsApi, findingsReview: journalledReview, transcriptAddEquivalence: transcriptApi.transcriptAddEquivalence }),
