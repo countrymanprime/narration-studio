@@ -322,7 +322,7 @@ describe('save-to-my-dictionary', () => {
 describe('confirm-a-speaker', () => {
   it('corrects the cue as a journal entry whose undo restores the earlier speaker, and reads the Story Bible again', async () => {
     const entities = vi.spyOn(api, 'guideEntities');
-    const correct = vi.spyOn(api, 'guideCorrectCue');
+    const restore = vi.spyOn(api, 'guideRestoreCue');
     const hook = setup();
     await ready(hook);
     const line = { id: 'p-3', chapterId: 'chapter-1' };
@@ -333,8 +333,9 @@ describe('confirm-a-speaker', () => {
     expect(hook.result.current.speakers.phrasesOf(line)[0]).toMatchObject({ state: 'confirmed', speaker: { id: other.id } });
     expect(entities).toHaveBeenCalledTimes(2);
     await undoLast(hook);
-    expect(correct).toHaveBeenLastCalledWith(before!.cueId, before!.speaker!.id);
-    expect(hook.result.current.speakers.phrasesOf(line)[0]?.speaker?.id).toBe(before!.speaker!.id);
+    expect(restore).toHaveBeenLastCalledWith(before!.cueId, expect.objectContaining({ speakerEntityId: before!.speaker!.id, corrected: false }));
+    // As it looked at first: still a suggestion, not confirmed (#4765).
+    expect(hook.result.current.speakers.phrasesOf(line)[0]).toMatchObject({ state: 'suggested', speaker: { id: before!.speaker!.id } });
     expect(hook.result.current.speakers.unattributed('chapter-6')).toBe(1);
     expect(hook.result.current.facts('chapter-6')).toBe('0 notes · 0 without pronunciation · 1 without a speaker');
   });

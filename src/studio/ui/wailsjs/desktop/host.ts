@@ -1856,6 +1856,14 @@ export function GuideRescan(id: string): $CancellablePromise<string> {
 }
 
 /**
+ * GuideRestoreCue undoes the narrator's change of one line's speaker: the line goes back exactly as state says it was, confirmed or
+ * not, which GuideCorrectCue, always a confirmation, cannot do.
+ */
+export function GuideRestoreCue(cueID: string, state: $models.GuideCueState): $CancellablePromise<string> {
+    return $Call.ByID(1795203079, cueID, state);
+}
+
+/**
  * GuideRestoreSpeakers undoes an attribution run: it puts each listed line back to its earlier suggestion unless the narrator has
  * confirmed or edited it since. It returns the number of lines restored.
  */

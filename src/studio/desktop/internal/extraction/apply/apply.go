@@ -428,8 +428,8 @@ func (r *run) applySpeaker(s *store.Suggestion, p store.Payload, entries []Entry
 		return sentenceNoCue, nil
 	}
 	cue := cues[i]
-	// A line left with no speaker is filled by the narrator's own acceptance, never by the rule: taking a speaker back off a
-	// line leaves it marked as chosen.
+	// A line left with no speaker is filled by the narrator's own acceptance, never by the rule: a line cleared by hand, or
+	// by the reject of a suggestion applied with no record of the line before, is marked as chosen.
 	if cue.Corrected && cue.SpeakerID != who.ID && (flag || cue.SpeakerID != "") {
 		return "You already chose the speaker of that line.", nil
 	}
@@ -440,7 +440,7 @@ func (r *run) applySpeaker(s *store.Suggestion, p store.Payload, entries []Entry
 	if err := r.a.bible.CorrectCue(cue.ID, who.ID); err != nil {
 		return "", err
 	}
-	s.Applied = &store.Applied{EntryID: who.ID, PhraseKey: cue.ID}
+	s.Applied = &store.Applied{EntryID: who.ID, PhraseKey: cue.ID, Prior: &store.PriorCue{SpeakerID: cue.SpeakerID, Source: cue.Source, Corrected: cue.Corrected, Reason: cue.Reason}}
 	r.log("speaker", who.ID, cue.ID)
 	return "", nil
 }
@@ -510,7 +510,13 @@ func (r *run) reverseOne(s *store.Suggestion) (string, error) {
 			return "", err
 		}
 		if slices.ContainsFunc(cues, func(c Cue) bool { return c.ID == a.PhraseKey && c.SpeakerID == a.EntryID }) {
-			if err := b.CorrectCue(a.PhraseKey, ""); err != nil {
+			undo := func() error { return b.CorrectCue(a.PhraseKey, "") }
+			if was := a.Prior; was != nil {
+				undo = func() error {
+					return b.RestoreCue(Cue{ID: a.PhraseKey, SpeakerID: was.SpeakerID, Source: was.Source, Corrected: was.Corrected, Reason: was.Reason})
+				}
+			}
+			if err := undo(); err != nil {
 				return "", err
 			}
 			r.log("unspeak", a.EntryID, a.PhraseKey)

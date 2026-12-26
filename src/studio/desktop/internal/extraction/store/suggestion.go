@@ -71,6 +71,8 @@ type Applied struct {
 	Aliases   []string `json:"aliases,omitempty"`
 	RelID     *int     `json:"relId,omitempty"`
 	PhraseKey string   `json:"phraseKey,omitempty"`
+	// Prior is the line as it was before a speaker was put on it, so taking the suggestion back leaves it as it was (#4756).
+	Prior *PriorCue `json:"prior,omitempty"`
 	// ToID is the entry an added relationship points at.
 	ToID string `json:"toId,omitempty"`
 	// Lost is true from when a deleted entry took the relationship with it until it is put back. It has to be recorded then:
@@ -80,6 +82,14 @@ type Applied struct {
 	Description string `json:"description,omitempty"`
 	// Made is the fingerprint of an entry an edited acceptance created, as it was left: its undo deletes only an entry that still matches.
 	Made string `json:"made,omitempty"`
+}
+
+// PriorCue is what a speaker suggestion wrote over on a quoted line.
+type PriorCue struct {
+	SpeakerID string `json:"speakerId,omitempty"`
+	Source    string `json:"source"`
+	Corrected bool   `json:"corrected,omitempty"`
+	Reason    string `json:"reason,omitempty"`
 }
 
 // Evidence is a quoted stretch of one paragraph; Start and End are UTF-16 code units into the paragraph's text.

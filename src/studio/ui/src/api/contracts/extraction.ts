@@ -34,6 +34,8 @@ export type SuggestionApplied = {
   aliases?: string[];
   relId?: number;
   phraseKey?: string;
+  /** The quoted line as it was before a speaker was put on it. */
+  prior?: { speakerId?: string; source: string; corrected?: boolean; reason?: string };
   made?: string;
   description?: string;
   toId?: string;

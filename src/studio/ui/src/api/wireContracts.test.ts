@@ -5182,6 +5182,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'guideRelate',
       'guideUnrelate',
       'guideCorrectCue',
+      'guideRestoreCue',
       'guideMarkReviewed',
       'guideFlagReview',
       'guideSetSpeakerColor',

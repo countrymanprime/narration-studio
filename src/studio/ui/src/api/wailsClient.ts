@@ -390,6 +390,7 @@ export const wailsClient: NarrationApi = {
   guideDialogueCues: () => decode(guideDialogueCuesSchema, 'GuideDialogueCues', host.GuideDialogueCues()),
   guideDialogueCuesIn: (chapterIds) => decode(guideDialogueCuesSchema, 'GuideDialogueCuesIn', host.GuideDialogueCuesIn([...chapterIds])),
   guideCorrectCue: (cueId, speakerEntityId) => decode(voidResult, 'GuideCorrectCue', host.GuideCorrectCue(cueId, speakerEntityId)),
+  guideRestoreCue: (cueId, state) => decode(voidResult, 'GuideRestoreCue', host.GuideRestoreCue(cueId, state)),
   guideAttributeSpeakers: () => decode(speakerAttributionSchema, 'GuideAttributeSpeakers', host.GuideAttributeSpeakers()),
   // The name's whole pronunciation as Undo writes it back; `status` is read from an older file only and is never written (the host answers the value it stored).
   guidePronunciationRestore: async (id, { status: _status, ...value }, aliasIndex) => {

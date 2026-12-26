@@ -5,7 +5,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createJournal } from '../journal/createJournal';
-import { attributeCue, UNKNOWN_SPEAKER } from './attributeCue';
+import { attributeCue, UNKNOWN_SPEAKER, attributeCueCommand } from './attributeCue';
 
 describe('attributeCue', () => {
   const journal = () => createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'this' });
@@ -27,6 +27,16 @@ describe('attributeCue', () => {
     await attributeCue(j, { guideCorrectCue } as never, { id: 'cue-2', speaker_entity_id: null }, 'hatter');
     await j.undoLast();
     expect(guideCorrectCue).toHaveBeenLastCalledWith('cue-2', UNKNOWN_SPEAKER);
+  });
+
+  it("gives a local model's suggestion back with its reason (#4765)", async () => {
+    const restore = vi.fn(async () => {});
+    const api = { guideCorrectCue: vi.fn(async () => {}), guideRestoreCue: restore };
+    const cue = { id: 'c', speaker_entity_id: 'bo', speaker_source: 'local-model' as const, corrected: false, evidence: { reason: 'Bo answers.' } as never };
+    const command = attributeCueCommand(api, cue, 'ada');
+    await command.run();
+    await command.undo!(null);
+    expect(restore).toHaveBeenCalledWith('c', { speakerEntityId: 'bo', speakerSource: 'local-model', corrected: false, reason: 'Bo answers.' });
   });
 
   it('says the host sentence and journals nothing when the host refuses', async () => {
