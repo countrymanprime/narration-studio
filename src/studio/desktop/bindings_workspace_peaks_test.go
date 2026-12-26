@@ -127,6 +127,22 @@ func TestWorkspacePeaksWithNoProjectRefuses(t *testing.T) {
 	}
 }
 
+func TestWorkspacePeaksAfterShutdownRefuses(t *testing.T) {
+	host := coverageHost(t, workspacePeaksProject(t), true, fakeAlignedCoverageSidecar())
+	if _, err := host.CoverageStart("c-0001", nil); err != nil {
+		t.Fatal(err)
+	}
+	host.services().coverage.Wait()
+	host.ctx, host.cancel = context.WithCancel(context.Background())
+	if err := host.ServiceShutdown(); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, err := host.WorkspacePeaks("c-0001"); err != errAppClosing {
+		t.Fatalf("got %q, %v", got, err)
+	}
+}
+
 func TestWorkspacePeaksCachesAcrossCalls(t *testing.T) {
 	project := workspacePeaksProject(t)
 	host := coverageHost(t, project, true, fakeAlignedCoverageSidecar())

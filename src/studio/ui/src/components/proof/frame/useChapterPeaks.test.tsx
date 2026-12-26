@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
+import { UNANSWERED_RETRY_MS } from '../../editing/ribbon/useRibbonPeaks';
 import { useChapterPeaks } from './useChapterPeaks';
 
 const wrap = (api: ReturnType<typeof createMockApi>) =>
@@ -30,5 +31,25 @@ describe('useChapterPeaks', () => {
     spy.mockClear();
     renderHook(() => useChapterPeaks(undefined), { wrapper: wrap(api) });
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('asks again while the host is still reading a recording, as Editing does (#4092)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const api = createMockApi();
+      const reading = { chapterId: 'ch1', items: [{ index: 0, reason: 'still reading', pending: true }] };
+      const read = { chapterId: 'ch1', items: [{ index: 0, peaks: { minMax: 'AAAA' } }] };
+      const spy = vi
+        .spyOn(api, 'workspacePeaks')
+        .mockResolvedValueOnce(reading as never)
+        .mockResolvedValue(read as never);
+      const { result: hook } = renderHook(() => useChapterPeaks('ch1'), { wrapper: wrap(api) });
+      await waitFor(() => expect(hook.current).toEqual(reading));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(UNANSWERED_RETRY_MS + 200)));
+      await waitFor(() => expect(hook.current).toEqual(read));
+      expect(spy).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
