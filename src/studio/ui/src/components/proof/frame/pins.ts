@@ -11,7 +11,7 @@ export type Cluster = { pins: Pin[]; x0: number; x1: number };
 /** Two pins drawn closer than this (px) would touch and merge into a count. */
 const PIN_MERGE_PX = 16;
 /** Half a pin's target: a pin at either end of the waveform is drawn this far in, so that all of it can be pressed. */
-export const PIN_HALF_PX = 12;
+const PIN_HALF_PX = 12;
 
 /**
  * The pins in the window, merged where they would touch where they are drawn (an end pin is drawn inwards), so none lies over another. The selected pin
