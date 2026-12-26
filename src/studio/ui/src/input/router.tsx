@@ -198,7 +198,11 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
       const reachesPast =
         !typing &&
         commandsForGesture(catalogRef.current, keymapRef.current, 'global', event.gesture).some((row) => row.throughLayers && handlers.current.has(row.id));
-      if (event.gesture.modifiers.length === 0 && guarded && !onlyButton && !reachesPast) return;
+      // Escape only: rebound to a letter, the key is the field's text again.
+      const leavesFields =
+        event.gesture.code === 'Escape' &&
+        commandsForGesture(catalogRef.current, keymapRef.current, 'page', event.gesture).some((row) => row.fromFields && handlers.current.has(row.id));
+      if (event.gesture.modifiers.length === 0 && guarded && !onlyButton && !reachesPast && !leavesFields) return;
       // A key a button's own list already used (the Story Bible's rows walk with the arrows) is not also the page's.
       if (event.gesture.modifiers.length === 0 && guarded && event.consumed?.()) return;
 

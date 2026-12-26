@@ -263,12 +263,18 @@ export function createOverlayService(): OverlayService {
     // with its Undo) or a lost-and-found DAW never stacks the same sentence (alignment audit cause P). An Undo that replaces another takes
     // back the newest change; History still holds the earlier ones.
     // An answer is the newest word on what was undone: it takes the place of the answer before it, whatever that one was about (#4781).
+    // The message of a newer change (one the journal holds) takes the place of an answer too: what was undone is over (#4817). A refusal is an error and stays (#4253).
+    const change = !answer && (undo?.entry ?? options.entry) !== undefined;
+    const answered = (old: ToastMessage) => change && old.answer === true && old.tone !== 'error';
     const again = (old: ToastMessage) =>
+      answered(old) ||
       (answer && old.answer === true) ||
       (options.topic !== undefined && old.topic === options.topic) ||
       (old.action?.label === options.action?.label && old.text === text && old.tone === tone);
     // The same message again takes the place of the old one in the queue (its time starts again when it shows), so a repeated press never stacks the same sentence and the toast on screen is the one replaced, not skipped.
-    const place = snapshot.toasts.findIndex(again);
+    // The answer's place first, where there is one: the new message then stands where it stood, with the keyboard if it had it.
+    const answerAt = snapshot.toasts.findIndex(answered);
+    const place = answerAt < 0 ? snapshot.toasts.findIndex(again) : answerAt;
     const replaced = place < 0 ? undefined : snapshot.toasts[place];
     const newest = replaced ? { ...message, replaces: replaced.id } : message;
     const queue = snapshot.toasts.filter((old, index) => index === place || !again(old)).map((old) => (again(old) ? newest : old));

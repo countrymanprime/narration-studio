@@ -811,7 +811,8 @@ describe('toast queue', () => {
     act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 2, clears: ['check'] }));
     act(() => service.toast('Check this recording against the script?', { topic: 'check' }));
     act(() => service.settleUndo(() => false));
-    expect(service.getSnapshot().toasts.map((t) => t.text)).toEqual(['Removed the take.']);
+    // The answer went when the newer change showed its message (#4817).
+    expect(service.getSnapshot().toasts).toEqual([]);
   });
 
   it('an Undo whose promise rejects says the change is still there (TypeScript review of #4253)', async () => {
