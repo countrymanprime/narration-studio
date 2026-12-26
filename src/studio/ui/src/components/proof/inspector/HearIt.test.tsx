@@ -133,6 +133,20 @@ describe('hear-it-plays-the-note-with-3-s-either-side', () => {
     await act(async () => stopped());
   });
 
+  it('says nothing of an old Stop that failed once a newer press is looping in the DAW', async () => {
+    const t = setup(placed(), looping);
+    await userEvent.click(hear());
+    const stopButton = await screen.findByRole('button', { name: /^Stop hearing it/ });
+    let refuse: () => void = () => undefined;
+    t.api.findingsStopLoop = vi.fn(() => new Promise<FindingNavigation>((resolve) => (refuse = () => resolve(refusedAs('failed', 'No.')))));
+    await userEvent.click(stopButton);
+    await userEvent.click(hear());
+    await screen.findByRole('button', { name: /^Stop hearing it/ });
+    toast.mockClear();
+    await act(async () => refuse());
+    expect(toast).not.toHaveBeenCalled();
+  });
+
   it('stops the loop it started when the Inspector moves to another note', async () => {
     const t = setup(placed(), looping);
     await userEvent.click(hear());

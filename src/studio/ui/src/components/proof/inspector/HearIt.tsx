@@ -131,9 +131,11 @@ export function HearIt({
         looped.current = false;
         dawPlayOwner.release();
         // Not waited for (#4147): the button answers the press at once, as on every other surface, and a stop the DAW refuses or
-        // never answers is said.
-        void stopAndSay(dawName, stopFailedToast, () => dawPlayOwner.whileStopping(() => api.findingsStopLoop()).then(refusalOf));
-        setResult(undefined);
+        // never answers is said, unless a newer press has since started a loop, which that would contradict.
+        const say = (text: string) => {
+          if (!looped.current) stopFailedToast(text);
+        };
+        void stopAndSay(dawName, say, () => dawPlayOwner.whileStopping(() => api.findingsStopLoop()).then(refusalOf));
       }
       setPlaying(null);
       setResult(undefined);
