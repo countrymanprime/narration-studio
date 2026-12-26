@@ -15,6 +15,7 @@
     "entryId": "e2",
     "evidence": [],
     "fp": "entry|the dodo",
+    "fromId": "e1",
     "id": "s2",
     "kind": "entry",
     "payload": {

@@ -99,8 +99,9 @@ type Suggestion struct {
 	Payload   Payload         `json:"payload"`
 	Suggested *Payload        `json:"suggested,omitempty"`
 	EntryID   *string         `json:"entryId"`
-	// ToID is the entry a relationship points at, once it has been added: it is kept when the suggestion is taken back, so
-	// that putting it back finds that entry whatever it is called by then.
+	// FromID and ToID are the entries the suggestion's names first found (ToID: a relationship's other end). Unlike EntryID, a
+	// merge never repoints them, so an unmerge leaves them right; they find the entry whatever it is called by then.
+	FromID          string            `json:"fromId,omitempty"`
 	ToID            string            `json:"toId,omitempty"`
 	Evidence        []Evidence        `json:"evidence"`
 	Confidence      *float64          `json:"confidence"`

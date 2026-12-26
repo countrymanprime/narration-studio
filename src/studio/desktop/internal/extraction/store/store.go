@@ -243,12 +243,17 @@ func build(raw Raw, source Source, fp, id string, ctx Context) Suggestion {
 // attach points a suggestion at the entry it is about, if the Story Bible has one now. One pointing at an entry that is gone (an
 // import's undo removed it) is pointed again, or waits.
 func (s *Suggestion) attach(bible Bible) {
-	// The other end of a relationship is remembered while its name finds it, so a later rename does not lose it (#4753).
-	if s.Kind == extraction.KindRelationship && !slices.ContainsFunc(bible, func(e Entry) bool { return e.ID == s.ToID }) {
+	// Each end is remembered the first time its name finds it, so a later rename does not lose it (#4753).
+	if s.Kind == extraction.KindRelationship && s.ToID == "" {
 		if id, ok := bible.Resolve(s.Payload.To); ok {
 			s.ToID = id
 		}
 	}
+	defer func() {
+		if s.FromID == "" && s.EntryID != nil {
+			s.FromID = *s.EntryID
+		}
+	}()
 	if s.EntryID != nil {
 		if slices.ContainsFunc(bible, func(e Entry) bool { return e.ID == *s.EntryID }) {
 			return
@@ -301,7 +306,7 @@ func (s *Service) settle(bible Bible, include func(Suggestion) bool) ([]Suggesti
 		before := *current
 		current.attach(bible)
 		current.rule()
-		if current.Status != before.Status || current.Reason != before.Reason || !sameEntry(current.EntryID, before.EntryID) || current.ToID != before.ToID {
+		if current.Status != before.Status || current.Reason != before.Reason || !sameEntry(current.EntryID, before.EntryID) || current.ToID != before.ToID || current.FromID != before.FromID {
 			changed = append(changed, *current)
 		}
 	}

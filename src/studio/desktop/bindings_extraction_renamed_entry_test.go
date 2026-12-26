@@ -162,3 +162,57 @@ func TestExtractionARefusedEditChangesNothing(t *testing.T) {
 		})
 	}
 }
+
+// A speaker edit undone leaves the suggestion naming who it named, and a refused or repeated edit keeps the line's speaker.
+func TestExtractionSpeakerEditAndUndo(t *testing.T) {
+	host, bible := extractionHost(t)
+	speaker := func() store.Suggestion {
+		all, _ := host.extractionStore().List()
+		return all[slices.IndexFunc(all, func(s store.Suggestion) bool { return s.Kind == extraction.KindSpeaker })]
+	}
+	who := func() string {
+		return bible.CueList[slices.IndexFunc(bible.CueList, func(c apply.Cue) bool { return c.ID == speaker().Applied.PhraseKey })].SpeakerID
+	}
+	id := speaker().ID
+	decodeDecision(t)(host.ExtractionAccept(id, ptr("The Dodo")))
+	decodeDecision(t)(host.ExtractionReopen(id))
+	decodeDecision(t)(host.ExtractionAccept(id, nil))
+	if who() != "white-rabbit" {
+		t.Fatalf("speaker = %q", who())
+	}
+	// Changing an added speaker writes the new one over the old.
+	decodeDecision(t)(host.ExtractionAccept(id, ptr("The Dodo")))
+	if who() == "white-rabbit" || who() == "" {
+		t.Fatalf("after the edit = %q", who())
+	}
+}
+
+// A merge followed by an unmerge leaves a waiting relationship on the entry it named.
+func TestExtractionMergeAndUnmergeKeepsTheEnds(t *testing.T) {
+	host, bible := extractionHost(t)
+	offer := store.Raw{Payload: store.Payload{Kind: extraction.KindRelationship, Entry: "Alice", To: "The Dodo", Relation: "meets"}, Confidence: extractionConfidence(0.5)}
+	added, err := host.extractionStore().Ingest(store.SourceImported, []store.Raw{offer}, store.Context{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	applier := apply.New(host.extractionStore(), bible)
+	if _, err := applier.Settle(); err != nil {
+		t.Fatal(err)
+	}
+	original := slices.Clone(bible.Entities)
+	dodo, _ := entryOf(t, bible, "The Dodo")
+	bible.Entities = slices.DeleteFunc(slices.Clone(bible.Entities), func(e apply.Entry) bool { return e.ID == dodo.ID })
+	bible.Entities = append(bible.Entities, apply.Entry{ID: "survivor", Name: "Survivor", Category: "Character", Aliases: []string{"The Dodo"}})
+	if _, err := applier.Settle(); err != nil {
+		t.Fatal(err)
+	}
+	bible.Entities = original
+	if _, err := applier.Settle(); err != nil {
+		t.Fatal(err)
+	}
+	decodeDecision(t)(host.ExtractionAccept(added.Added[0].ID, nil))
+	alice, _ := entryOf(t, bible, "Alice")
+	if len(alice.Relations) != 1 || alice.Relations[0].To != dodo.ID {
+		t.Fatalf("relations = %+v", alice.Relations)
+	}
+}

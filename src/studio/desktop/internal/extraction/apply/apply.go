@@ -260,9 +260,9 @@ func (r *run) applyOne(s *store.Suggestion, flag bool) (problem string, err erro
 	case extraction.KindEntry:
 		return r.applyEntry(s, p, entries, flag)
 	case extraction.KindSpeaker:
-		return r.applySpeaker(s, p, entries)
+		return r.applySpeaker(s, p, entries, flag)
 	}
-	e, ok := entryFor(entries, s.EntryID, p.Entry)
+	e, ok := ownEntry(entries, *s)
 	if !ok {
 		return string(extraction.ReasonUnknownEntry), nil
 	}
@@ -298,7 +298,9 @@ func (r *run) applyOne(s *store.Suggestion, flag bool) (problem string, err erro
 		case to.Locked:
 			return fmt.Sprintf("“%s” is locked.", to.Name), nil
 		}
-		s.ToID = to.ID
+		if s.ToID == "" {
+			s.ToID = to.ID
+		}
 		if slices.ContainsFunc(e.Relations, func(x Relation) bool { return x.To == to.ID && fold(x.Label) == fold(p.Relation) }) {
 			return "", nil
 		}
@@ -408,8 +410,8 @@ func (r *run) applyProperty(s *store.Suggestion, p store.Payload, e Entry) (stri
 	return "", nil
 }
 
-func (r *run) applySpeaker(s *store.Suggestion, p store.Payload, entries []Entry) (string, error) {
-	who, ok := entryFor(entries, s.EntryID, p.Speaker)
+func (r *run) applySpeaker(s *store.Suggestion, p store.Payload, entries []Entry, flag bool) (string, error) {
+	who, ok := resolve(entries, p.Speaker)
 	if !ok {
 		return fmt.Sprintf("There is no speaking entry “%s”.", p.Speaker), nil
 	}
@@ -426,7 +428,9 @@ func (r *run) applySpeaker(s *store.Suggestion, p store.Payload, entries []Entry
 		return sentenceNoCue, nil
 	}
 	cue := cues[i]
-	if cue.Corrected && cue.SpeakerID != who.ID {
+	// A line left with no speaker is filled by the narrator's own acceptance, never by the rule: taking a speaker back off a
+	// line leaves it marked as chosen.
+	if cue.Corrected && cue.SpeakerID != who.ID && (flag || cue.SpeakerID != "") {
 		return "You already chose the speaker of that line.", nil
 	}
 	setEntryID(s, who.ID)
@@ -610,7 +614,7 @@ func (a *Applier) Accept(id string, edited *store.Payload) (Result, error) {
 		if problem, err := r.reverseOne(&s); err != nil || problem != "" {
 			return r.refuse(s, problem, err)
 		}
-		rewrite(&s, renamed)
+		s.Edit(renamed)
 	}
 	if s.Applied == nil {
 		if problem, err := r.applyOne(&s, false); err != nil || problem != "" {
@@ -849,25 +853,30 @@ func (a *Applier) Withdraw(ids []string) (Result, error) {
 	return r.settle()
 }
 
-// entryFor is the entry a suggestion means by name: the one with the id it recorded, whatever that is called now, else the one
-// the name finds (#4752, #4753).
-func entryFor(entries []Entry, id *string, name string) (Entry, bool) {
-	if id != nil {
-		if e, ok := entryByID(entries, *id); ok {
-			return e, true
-		}
+// ownEntry is the entry a suggestion is about: the one with the id it recorded, whatever that is called now, else the one its
+// name finds (#4752, #4753). A file written before FromID has only EntryID.
+func ownEntry(entries []Entry, s store.Suggestion) (Entry, bool) {
+	id := s.FromID
+	if id == "" && s.EntryID != nil {
+		id = *s.EntryID
 	}
-	return resolve(entries, name)
+	if e, ok := entryByID(entries, id); ok {
+		return e, true
+	}
+	return resolve(entries, s.Payload.Entry)
 }
 
-// otherEnd is the entry a relationship points at, found as entryFor finds its own.
+// otherEnd is the entry a relationship points at, found as ownEntry finds its own.
 func otherEnd(entries []Entry, s store.Suggestion) (Entry, bool) {
 	if s.Applied != nil && s.Applied.ToID != "" {
 		if to, ok := entryByID(entries, s.Applied.ToID); ok {
 			return to, true
 		}
 	}
-	return entryFor(entries, &s.ToID, s.Payload.To)
+	if to, ok := entryByID(entries, s.ToID); ok {
+		return to, true
+	}
+	return resolve(entries, s.Payload.To)
 }
 
 // follow names a suggestion's entries as they are called now, in what it says and in what was first suggested. A name that
@@ -883,8 +892,8 @@ func follow(s *store.Suggestion, entries []Entry) {
 		return e.Name
 	}
 	entry, to := s.Payload.Entry, s.Payload.To
-	if entry != "" && s.EntryID != nil {
-		e, ok := entryByID(entries, *s.EntryID)
+	if entry != "" {
+		e, ok := ownEntry(entries, *s)
 		s.Payload.Entry = renamed(entry, e, ok)
 	}
 	if s.Kind == extraction.KindRelationship {
@@ -925,16 +934,8 @@ func (a *Applier) trial(s store.Suggestion, edited store.Payload) (string, error
 	if problem, err := r.reverseOne(&s); err != nil || problem != "" {
 		return problem, err
 	}
-	rewrite(&s, edited)
-	return r.applyOne(&s, false)
-}
-
-// rewrite gives a suggestion the narrator's text. A speaker named anew is looked for by that name, not by the id of the old one.
-func rewrite(s *store.Suggestion, edited store.Payload) {
-	if s.Kind == extraction.KindSpeaker && edited.Speaker != s.Payload.Speaker {
-		s.EntryID = nil
-	}
 	s.Edit(edited)
+	return r.applyOne(&s, false)
 }
 
 // lockedFor is the sentence that refuses taking back what s applied, or "" when nothing it touched is locked.
