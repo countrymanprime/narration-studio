@@ -140,6 +140,7 @@ func TestExtractionARefusedEditChangesNothing(t *testing.T) {
 		also func(*apply.FakeBible)
 	}{
 		"a name another entry has": {c: cases["a name"], edit: "White Rabbit"},
+		"a name with a semicolon":  {c: cases["a name"], edit: "Ally; Allie"},
 		"a locked entry": {c: cases["a relationship, the other entry renamed"], edit: "greets", also: func(b *apply.FakeBible) {
 			for i := range b.Entities {
 				if b.Entities[i].ID == "e-w" {
@@ -250,5 +251,36 @@ func TestExtractionALostRelationshipReturnsAfterARename(t *testing.T) {
 				t.Fatalf("%s: from %+v, other %+v", id, from.Relations, other.Relations)
 			}
 		})
+	}
+}
+
+// strictNames takes two names for one as the real Story Bible does: punctuation and spaces aside.
+type strictNames struct{ *apply.FakeBible }
+
+func (strictNames) SameName(a, b string) bool {
+	plain := strings.NewReplacer(" ", "", ".", "")
+	return strings.EqualFold(plain.Replace(a), plain.Replace(b))
+}
+
+// An entry renamed to a name another one holds, give or take a full stop, is refused before the old one is deleted (#4753).
+func TestExtractionARefusedEntryNameKeepsTheEntry(t *testing.T) {
+	host, bible := extractionHost(t)
+	strict := strictNames{bible}
+	bible.Same = strict.SameName
+	host.extractionBible = strict
+	offer := store.Raw{Payload: store.Payload{Kind: extraction.KindEntry, Name: "Al", Type: "Character"}, Confidence: extractionConfidence(0.95)}
+	added, err := host.extractionStore().Ingest(store.SourceRules, []store.Raw{offer}, store.Context{})
+	if err != nil || len(added.Added) != 1 {
+		t.Fatalf("ingest = %+v, %v", added, err)
+	}
+	if _, err := apply.New(host.extractionStore(), strict).Settle(); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := bible.Entries()
+	if _, err := host.ExtractionAccept(added.Added[0].ID, ptr("White  Rabbit.")); err == nil {
+		t.Fatal("the edit was not refused")
+	}
+	if after, _ := bible.Entries(); !jsonEqual(t, after, before) {
+		t.Fatalf("changed:\n %+v\nwas %+v", after, before)
 	}
 }
