@@ -192,6 +192,13 @@ const settleFocusedField = (forClose = false): boolean => {
 };
 /** The field the last exit took the focus from, so Cancel can give it back with the caret. */
 let settledField: HTMLElement | undefined;
+/** The text field last typed in, so Keep editing can put the narrator back in it, cursor and all (#3495). */
+let typedField: HTMLElement | undefined;
+/** Not a search or jump-menu box, and nothing in the question itself. */
+const noteTyping = ({ target }: Event) => {
+  if (target instanceof HTMLElement && target.matches('textarea, input') && !target.closest('[role="combobox"], [data-search-field], [role="alertdialog"]'))
+    typedField = target;
+};
 /** How long a blur's commit takes to reach the shell's dirty flags (a state update, then the effects that report it) before the exit is decided. */
 const SETTLE_MS = 40;
 /** Long enough for the closed question to have handed focus back. */
@@ -1199,6 +1206,10 @@ function AppRoutes() {
   }, []);
   popGuard.isOwnPop = history.isOwnPop;
   useEffect(() => {
+    document.addEventListener('input', noteTyping, true);
+    return () => document.removeEventListener('input', noteTyping, true);
+  }, []);
+  useEffect(() => {
     popGuard.ask = (direction) => openMove({ kind: 'delta', direction });
     popGuard.leaveHeld = () => journal.checkLeave('') !== 'allow';
     popGuard.askLeave = (direction, settled) => attemptDeltaRef.current(direction, true, settled);
@@ -1608,6 +1619,7 @@ function AppRoutes() {
             const verdict = saveVerdict(outcome);
             if (!verdict.proceed) {
               if (verdict.message) overlay.toast(keptNote(verdict.message), { tone: 'error' });
+              cancelPendingMove();
               // The field at fault is brought into view, marked as its own Save marked it (#4634).
               // It takes the focus too; with no field at fault, the entry's own Save does. After the closing question has handed focus back.
               setTimeout(() => {
@@ -1615,7 +1627,7 @@ function AppRoutes() {
                 at?.focus({ preventScroll: true });
                 at?.scrollIntoView?.({ block: 'center' });
               }, FOCUS_FAULT_MS);
-              return cancelPendingMove();
+              return;
             }
             setSettingsDirty(false);
             resolvePendingMove(pendingMove);
@@ -2000,10 +2012,12 @@ function AppRoutes() {
     moveToken.current += 1;
     setResolving(false);
     setPendingMove(undefined);
-    // The caret goes back to the box the exit took it from: its text is still there.
-    const field = settledField;
+    // The caret goes back to the box the exit took it from, or the one last typed in: its text is still there.
+    const field = settledField ?? typedField;
+    // A box the exit did not take the focus from waits for the closed question to hand focus to what was pressed first.
+    const after = settledField ? 0 : FOCUS_FAULT_MS;
     settledField = undefined;
-    if (field?.isConnected) setTimeout(() => field.focus(), 0);
+    if (field?.isConnected) setTimeout(() => field.focus(), after);
   }
 
   function resolvePendingMove(move: PendingMove) {
