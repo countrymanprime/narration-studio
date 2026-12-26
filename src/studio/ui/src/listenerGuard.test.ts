@@ -188,7 +188,8 @@ describe('command listeners stay inside src/input/', () => {
   // Escape meant for the popup (at 800 px the drawer closed and the Text settings popover stayed). Each such listener says how it yields.
   test('every capture-phase Escape listener yields to an open popup above it, and a new one says how', () => {
     const YIELDS: Record<string, string> = {
-      'src/components/booth/side/BoothSidePanel.tsx': 'returns while `closableLayerOpen()`: the popup over the drawer takes the Escape, the drawer the next',
+      'src/components/booth/side/BoothSidePanel.tsx':
+        'returns while `keyLayerOpen()`: whatever is open over the drawer, a dialog or a question too, or a hint on one of its own controls, takes the Escape, the drawer the next',
       'src/components/booth/voices/afterPrompt.ts': 'returns while `closableLayerOpen()`: a popup takes the Escape, the pending open waits for the next one',
       'src/components/primitives/Toast.tsx':
         "its capture-phase keydown (F6's menu return) only cancels a pending refocus on any key and handles no Escape, closes nothing and prevents nothing: there is nothing to yield; the Escape that closes a toast is the toast's own React handler",
@@ -204,9 +205,9 @@ describe('command listeners stay inside src/input/', () => {
       });
     expect(
       found.sort(),
-      'a capture-phase keydown listener that handles Escape: make it yield to an open popup (closableLayerOpen) and add it with its reason',
+      'a capture-phase keydown listener that handles Escape: make it yield to whatever is open above it (`input/targets.ts`) and add it with its reason',
     ).toEqual(Object.keys(YIELDS).sort());
     const panel = readFileSync(join(uiRoot, 'src/components/booth/side/BoothSidePanel.tsx'), 'utf8');
-    expect(panel).toContain('closableLayerOpen()');
+    expect(panel).toContain('keyLayerOpen()');
   });
 });

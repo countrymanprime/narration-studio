@@ -55,7 +55,7 @@ import { chosenAll, chooseAll, recordShownAll, showedAll, recallSelection, remem
 import { SurroundingText } from './around/SurroundingText';
 import { useParagraphsAround } from './around/useParagraphsAround';
 import { SpotTakes } from './spot/SpotTakes';
-import { TakeLanes } from './spot/TakeLanes';
+import { TakeLanes, takeLanesHeight } from './spot/TakeLanes';
 import { TakesBadge } from './spot/TakesBadge';
 import { useSpotTakes } from './spot/useSpotTakes';
 import { useChapterTimeline } from './useChapterTimeline';
@@ -543,6 +543,14 @@ export function ProofPage({
   const total = timeline?.total ?? 0;
   const spots = useSpotTakes(chapter?.id ?? '', chapterNotes);
   const spot = selected ? spots.spotFor(selected.id) : null;
+  // The chosen note named above the waveform, for a window too narrow to show the Note panel beside it.
+  const chosenRow = selected ? noteRow(selected) : null;
+  const chosen = chosenRow
+    ? {
+        time: chosenRow.seconds === null ? null : chosenRow.time,
+        words: `${chosenRow.type.charAt(0).toUpperCase()}${chosenRow.type.slice(1)} · ${chosenRow.headline}`,
+      }
+    : undefined;
   // Show where's text: the selected note's paragraph and its neighbours, its own words marked (research note A5).
   const shownWords = selected?.manuscript?.expected ? { text: selected.manuscript.expected, ordinal: selected.manuscript.span?.ordinal } : undefined;
   const around = useParagraphsAround(manuscriptApi, selected?.manuscript?.chapter_id, selected?.manuscript?.span?.paragraph_id, shownWords);
@@ -560,14 +568,14 @@ export function ProofPage({
       const sec = f.time_range ? timeline.toTimeline(f.time_range.start) : null;
       if (sec === null) return [];
       const row = noteRow(f);
-      return [{ id: f.id, sec, colour: pinColour(row.type), done: row.decided, label: `${row.type} at ${row.time}` }];
+      return [{ id: f.id, sec, colour: pinColour(row.type), done: row.decided, label: `${row.type} at ${row.time}`, time: row.time }];
     });
   }, [chapterNotes, timeline]);
   // The takes sit in project seconds and the window in seconds into the chapter's recording: `shift` is the one less the other.
   const active = spot?.takes.find((t) => t.active);
   const activeAt = active && timeline ? timeline.toTimeline(active.start) : null;
   const shift = active && activeAt !== null ? active.start - activeAt : 0;
-  // The take that plays at the selected spot is a band on the trace; the others sit below in their own lanes.
+  // The take that plays at the selected spot is a band on the trace; the others sit in their own lanes along its bottom.
   const bands = useMemo<Band[]>(
     () =>
       active && activeAt !== null
@@ -725,8 +733,10 @@ export function ProofPage({
                       onPin={pickPin}
                       onFollow={followWaveform}
                       noteCount={chapterNotes.length}
+                      lanes={<TakeLanes spot={spot} winStart={win.start + shift} winLen={Math.min(win.len, total)} />}
+                      lanesHeight={takeLanesHeight(spot)}
+                      chosen={chosen}
                     />
-                    <TakeLanes spot={spot} winStart={win.start + shift} winLen={Math.min(win.len, total)} />
                   </>
                 ) : !timeline ? (
                   <p className="text-sm text-[var(--text-muted)]">Reading the recording…</p>

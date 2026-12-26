@@ -27,6 +27,7 @@ import {
  * - Space, or any key that would insert text (a letter a take key was rebound to), in a field that takes typed text (the speaker and voice search): typing works. A key that types
  *   nothing (F8, PageDown: a footswitch's key) is the take's there too. A field in a popup that is already leaving keeps nothing: it is going.
  * A toast's button is no exception: the take key does not press it, so a take key right after a press on one is a take key like any other.
+ * - Enter in a bookmark editor's box while the DAW's own take runs (`data-enter-saves`): it saves there, since the app cannot stop that take (#4796).
  * There is one more, inside "Stop recording?" only: a button the narrator moved to there does what it says (`focusedAnswerButton`). There is no other exception. A Booth that cannot record (a gate, a start under way, a take REAPER started) still takes the key, and the page says why instead of the focused control acting.
  */
 
@@ -93,6 +94,8 @@ export function takeKeyClaim(event: ClaimEvent, takeRunning = false): CommandCla
   }
   // With no picker open, Enter is the take even in a box that takes a newline (owner rule, #4175). The Booth's one such box, a bookmark's Note, saves what
   // was typed as its popup closes, and Shift+Enter makes the new line; the editor says both (#4708). A key that inserts nothing (F8) is the take's too.
+  // A box marked `data-enter-saves` keeps Enter: a text editor open over a take the DAW itself started, which the app cannot stop (#4796).
+  if (plainEnter && event.target instanceof Element && event.target.matches('input, textarea') && event.target.closest('[data-enter-saves]')) return null;
   const typed = event.types === true && !enter;
   const leaving = event.target instanceof Element && event.target.closest(CLOSING) !== null;
   if (typed && takesTypedText(event.target) && !leaving) return null;

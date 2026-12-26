@@ -73,7 +73,6 @@ export const proofFeedback: Record<string, FeedbackRow> = {
   'src/components/proof/useChapterTimeline.ts::workspaceAlignment#1': row('effect', 'file-io', 'na', 'na', 'ui', 'silent', 'na', 'exempt', 'Only names which peaks belong to which item; a chapter not aligned yet draws flat lines in the window.'),
 
   // Notes list, frame peaks and the alignment port.
-  'src/components/proof/frame/useChapterPeaks.ts::workspacePeaks#1': row('mount', 'file-io', 'na', 'na', 'ui', 'silent', 'na', 'exempt', 'The chapter\'s peaks for the frame\'s waveform window; not a narrator action to retry, and a failure leaves the window empty while the rest of the frame works (SILENT_CATCHES).'),
   'src/ports/alignment.ts::workspaceAlignment#1': row('effect', 'file-io', 'na', 'na', 'ui', 'unhandled', 'na', 'owned', 'The heard words of the alignment port; a rejection reaches the caller, and the first screen to read the port shows it.', '#1119'),
   'src/components/proof/spot/useSpotTakes.ts::workspaceAlignment#1': row('effect', 'file-io', 'na', 'na', 'ui', 'silent', 'na', 'exempt', 'The alignment that places each note in the script for its take counts; a failed read drops the cached promise so the next pass asks again, and the notes show without counts.'),
   'src/components/proof/spot/useSpotTakes.ts::workspaceTakes#1': row('effect', 'file-io', 'na', 'na', 'ui', 'inline', 'na', 'ok', 'The takes under a note\'s passage; a refusal is kept per note as its refusal text and the cache entry is dropped so the next pass asks again.'),

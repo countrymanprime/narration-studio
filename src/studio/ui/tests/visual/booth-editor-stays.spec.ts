@@ -156,3 +156,80 @@ test('a window made lower leaves the open editor under the top bar', async ({ pa
   await page.setViewportSize({ width: 1000, height: 560 });
   await expect.poll(async () => (await editor(page).boundingBox())!.y - (await page.locator('[data-booth-text]').boundingBox())!.y).toBeGreaterThanOrEqual(-1);
 });
+
+/** The take the narrator starts with Record in REAPER itself. */
+const startInDaw = (page: Page) => page.evaluate(() => window.__NARRATION_MOCK_DAW__?.startInDaw());
+
+test('a take started in the DAW while the narrator types leaves the editor open, and Space types in it (#4796)', async ({ page }) => {
+  await openBooth(page, 960, 640);
+  await typeInEditor(page);
+  const at = (await editor(page).boundingBox())!;
+  await startInDaw(page);
+  await expect(stop(page)).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('Space');
+  await page.keyboard.type('here');
+  await expect(editor(page).getByRole('textbox', { name: 'Label' })).toHaveValue('Typed here');
+  await expect(stop(page)).toBeVisible();
+  expect(await editor(page).boundingBox()).toEqual(at);
+});
+
+test('a take started in the DAW with the app’s window not in front leaves the editor open above the line being read, and typing goes on (#4796)', async ({
+  page,
+}) => {
+  await openBooth(page, 960, 640);
+  await typeInEditor(page);
+  // The narrator has gone to REAPER to press Record there.
+  await page.evaluate(() => (document.hasFocus = () => false));
+  await startInDaw(page);
+  await expect(stop(page)).toBeVisible({ timeout: 10_000 });
+  await expect.poll(() => onTheWord(page)).toBe(false);
+  const word = (await page.locator('[data-current]').boundingBox())!;
+  await expect.poll(async () => (await editor(page).boundingBox())!.y + (await editor(page).boundingBox())!.height).toBeLessThanOrEqual(word.y);
+  await page.keyboard.type(' on');
+  await expect(editor(page).getByRole('textbox', { name: 'Label' })).toHaveValue('Typed on');
+});
+
+test('during the DAW’s take the editor says Enter saves, and Enter saves with no message while the take goes on (#4796)', async ({ page }) => {
+  await openBooth(page, 960, 640);
+  await typeInEditor(page);
+  await startInDaw(page);
+  await expect(stop(page)).toBeVisible({ timeout: 10_000 });
+  await expect(editor(page)).not.toContainText('start or stop the take');
+  await editor(page).getByRole('textbox', { name: 'Note' }).fill('breathe');
+  await page.keyboard.press('Enter');
+  await expect(editor(page)).toHaveCount(0);
+  await expect(stop(page)).toBeVisible();
+  await expect(page.getByText(/stop it in REAPER/)).toHaveCount(0);
+  await flag(page).click();
+  await expect(editor(page).getByRole('textbox', { name: 'Note' })).toHaveValue('breathe');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.stopInDaw());
+  await expect(page.getByRole('button', { name: /^Record$/ })).toBeVisible({ timeout: 10_000 });
+  await flag(page).click();
+  await expect(editor(page)).toContainText('start or stop the take');
+});
+
+test('a take started from the app while the keyboard stays in the box closes the editor (#4796)', async ({ page }) => {
+  await openBooth(page, 960, 640);
+  await typeInEditor(page);
+  // A pedal or a key of the app's own leaves the keyboard where it is.
+  await page.getByRole('button', { name: /^Record$/ }).evaluate((button: HTMLButtonElement) => button.click());
+  await expect(stop(page)).toBeVisible();
+  await expect(editor(page)).toHaveCount(0);
+  await expect(flag(page)).toHaveAccessibleName(/Typed/);
+});
+
+for (const box of ['Label', 'Note'] as const) {
+  test(`an Enter that confirms an input method’s word in ${box} leaves the editor open (#4796)`, async ({ page }) => {
+    await openBooth(page, 960, 640);
+    await typeInEditor(page);
+    await startInDaw(page);
+    await expect(stop(page)).toBeVisible({ timeout: 10_000 });
+    const field = editor(page).getByRole('textbox', { name: box });
+    await field.focus();
+    await field.dispatchEvent('keydown', { key: 'Enter', code: 'Enter', isComposing: true, bubbles: true, cancelable: true });
+    await expect(editor(page)).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(editor(page)).toHaveCount(0);
+  });
+}
