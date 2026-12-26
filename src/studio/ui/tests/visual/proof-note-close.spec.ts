@@ -99,6 +99,24 @@ test('Keep editing from another chapter goes to the note typed on, not the first
   await expect(box(page)).toHaveValue(TYPED);
 });
 
+// Keep editing puts the keyboard in the box, at the end of the text: what is typed next is the note, never a decision key.
+for (const from of ['the finding shown', 'another chapter', 'another page'] as const) {
+  test(`after Keep editing from ${from}, typing goes on in the note and decides nothing`, async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 640 });
+    await open(page);
+    await holdNote(page, from === 'another chapter');
+    if (from === 'another page') await goToPage(page, 'Schedule');
+    await exits['a window close'](page);
+    await expect(question(page).getByRole('button', { name: 'Keep editing' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(box(page)).toBeFocused();
+    await expect(box(page)).toBeInViewport();
+    await page.keyboard.type(' pew d');
+    await expect(box(page)).toHaveValue(`${TYPED} pew d`);
+    await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
+  });
+}
+
 test('text put back to what is saved is not asked about', async ({ page }) => {
   await open(page);
   await box(page).fill(TYPED);

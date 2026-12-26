@@ -35,6 +35,24 @@ const noteKey = (id: string) => `proof-note:${id}`;
 type TypedNote = { note: string; over: string };
 
 /**
+ * Puts the keyboard at the end of the finding's note box, once it is drawn (Keep editing on the leave question, #4810): the next words go into the note,
+ * not to the page's keys, which would decide the finding. The box may be a page or a chapter away, and the closing question hands focus back to the
+ * page, so it is asked for until it holds.
+ */
+function focusNote(id: string, tries = 40, held = 0): void {
+  setTimeout(() => {
+    const box = [...document.querySelectorAll<HTMLElement>('[data-decision-note]')].find((one) => one.dataset.decisionNote === id)?.querySelector('textarea');
+    const has = box !== null && box !== undefined && document.activeElement === box;
+    if (box && !has && !document.querySelector('[role="alertdialog"]')) {
+      box.focus();
+      box.setSelectionRange(box.value.length, box.value.length);
+      box.scrollIntoView?.({ block: 'nearest' });
+    }
+    if (tries > 0 && !(has && held >= 2)) focusNote(id, tries - 1, has ? held + 1 : 0);
+  }, 50);
+}
+
+/**
  * The finding the narrator was shown, kept beside the latest one the host gave. A decision goes out with the shown evidence version
  * and is refused here, before the host is asked, while the latest evidence differs from the shown one. A re-check with the same
  * version replaces the finding silently; one that moves it raises `change` until `useNewEvidence`. The decision note lives here, so it
@@ -142,7 +160,10 @@ export function useShownEvidence({
       // Text equal to what is saved, or an empty box over nothing saved, is nothing to keep.
       if (note.trim() === (review.note ?? '').trim()) drafts.forget(key);
       else {
-        const open = () => void drafts.go(addressPath({ page: 'proof', chapter: manuscript?.chapter_id, finding: id }));
+        const open = () => {
+          drafts.go(addressPath({ page: 'proof', chapter: manuscript?.chapter_id, finding: id }));
+          focusNote(id);
+        };
         drafts.keep(key, { kind: 'note', name: '', open, text: { note, over: review.note ?? '' } satisfies TypedNote }, drafts.savedCount(key));
       }
       setState((s) => ({ ...s, note }));

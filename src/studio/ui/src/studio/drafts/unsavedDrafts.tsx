@@ -87,7 +87,7 @@ export type StayingSave = { name: string; problem?: string; since?: () => boolea
 export type StayingSaves = { saves: readonly Promise<StayingSave>[]; notYet: readonly string[] };
 
 /** Text kept for something not on screen: what it is called, the way back to it, and the editor's own record of it. */
-export type KeptText = {
+type KeptText = {
   name: string;
   open: () => void;
   text: unknown;

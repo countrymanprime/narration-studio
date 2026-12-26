@@ -228,7 +228,7 @@ it and not yet saved.
 
 A note typed for a decision and not saved is kept only while the app is running, so closing the window or switching project first
 asks, once for all of them: “Your note on 1 finding was not saved. Discard it before leaving?” **Keep editing** goes to the first
-such note with your text in the box, and **Discard & continue** drops the text and goes on. A reload of the page asks too, with
+such note and puts you at the end of your text in its box, and **Discard & continue** drops the text and goes on. A reload of the page asks too, with
 the browser's own question. Moving inside the app never asks about it.
 
 ![Proof - switching project with a note typed for a decision and not saved asks Unsaved changes, with Keep editing and Discard & continue](../../images/ui/proof-decision-note-leave-confirm.webp)
