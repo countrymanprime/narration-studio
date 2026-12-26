@@ -47,8 +47,8 @@ for (const [width, height] of [
   });
 
   for (const [side, key, arrow] of [
-    ['earlier', 'ArrowRight', '←'],
-    ['later', 'ArrowLeft', '→'],
+    ['earlier', 'ArrowRight', 'arrow-left'],
+    ['later', 'ArrowLeft', 'arrow-right'],
   ] as const) {
     test(`${width}: a window moved off a ${side} note has a button that brings it back`, async ({ page }) => {
       await openProof(page, width, height);
@@ -67,7 +67,7 @@ for (const [width, height] of [
       await slider.focus();
       for (let presses = 0; presses < 60 && (await back(page).count()) === 0; presses += 1) await page.keyboard.press(key);
       await expect(back(page)).toHaveAccessibleName(new RegExp(`${side}, \\d\\d:\\d\\d:\\d\\d\\.\\d{3}$`));
-      await expect(back(page)).toContainText(arrow);
+      await expect(back(page).locator(`svg[data-icon="${arrow}"]`)).toBeVisible();
       const was = await length();
       const before = await scrolled(page);
       await back(page).press('Enter');
@@ -78,3 +78,22 @@ for (const [width, height] of [
     });
   }
 }
+
+test('1440: a press on a group of pins leaves the waveform where it was', async ({ page }) => {
+  await openProof(page, 1440, 900);
+  // The selected note never joins a group, so a later one is selected and the two before it stand as one.
+  await page.locator('tbody tr[aria-selected]', { hasText: '00:00:31.900' }).click();
+  for (let presses = 0; presses < 8; presses += 1) await page.getByRole('button', { name: 'Zoom out' }).click({ force: true });
+  const group = page.locator('[data-cluster]').first();
+  // From the top of the page: at its end, a page made shorter by the next note (no takes to draw) is moved up by the browser.
+  await page.locator('[data-overview]').evaluate((el) => {
+    for (let box = el.parentElement; box; box = box.parentElement) box.scrollTop = 0;
+  });
+  await expect(group).toBeInViewport();
+  const before = await scrolled(page);
+  const at = (await group.boundingBox())!.y;
+  await group.click();
+  await expect(page.locator('[data-pin][aria-pressed="true"]')).toHaveAccessibleName(/00:00:00\.000/);
+  expect(await scrolled(page)).toBe(before);
+  expect((await page.locator('[data-pin][aria-pressed="true"]').boundingBox())!.y).toBe(at);
+});

@@ -421,8 +421,6 @@ export function ProofPage({
     },
     [guarded, select],
   );
-  // The waveform moved off the selected note chooses one itself, so it never asks: with something typed in the Note panel, or a note being heard, the
-  // selection stays (#4761).
   // A pin press brings the note's row into view inside the list only, never the page (#4763).
   const pinned = useRef<string | null>(null);
   const pickPin = useCallback(
@@ -432,6 +430,8 @@ export function ProofPage({
     },
     [pickNote],
   );
+  // The waveform moved off the selected note chooses one itself, so it never asks: with something typed in the Note panel, or a note being heard, the
+  // selection stays (#4761).
   const followWaveform = useCallback(
     (to: string) => {
       if (!notePanelHeld()) select(to);

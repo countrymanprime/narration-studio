@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { HIT_AREA_PLACED } from '../../primitives/hitArea';
 import { Button } from '../../primitives/Button';
+import { Icon } from '../../primitives/Icon';
 import { IconButton } from '../../primitives/IconButton';
 import { TooltipTarget } from '../../primitives/Tooltip';
 import { PeaksCanvas } from './PeaksCanvas';
@@ -249,7 +250,7 @@ export function WaveformWindow({
           {selected && away ? (
             <TooltipTarget text={backName}>
               <Button variant="secondary" size="sm" aria-label={backName} onClick={showSelected}>
-                {away === 'earlier' ? '←' : '→'} <span className="font-mono">{noteTime(selected.sec)}</span>
+                <Icon name={away === 'earlier' ? 'noteEarlier' : 'noteLater'} /> <span className="font-mono">{noteTime(selected.sec)}</span>
               </Button>
             </TooltipTarget>
           ) : null}
