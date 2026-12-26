@@ -19,6 +19,20 @@ async function filterBy(page: Page, ...choices: string[]) {
   await page.getByRole('tooltip').waitFor({ state: 'hidden' });
 }
 
+/** Edits the first entry, saves, opens the second before the answer, and waits for the failure to land. */
+async function saveFailsAfterLeaving(page: Page) {
+  await page.goto('/?mockGuideSave=fails');
+  await settlePage(page);
+  await goToPage(page, 'Story Bible');
+  await entryRows(page).first().click();
+  await clickVisible(page, 'button', 'Edit this entry');
+  await page.getByRole('textbox', { name: 'Description' }).fill('A line typed, and a save that fails.');
+  await clickVisible(page, 'button', 'Save changes to this entry');
+  await entryRows(page).nth(1).click();
+  await confirmDialog(page, 'Unsaved changes').getByRole('button', { name: 'Discard & continue' }).click();
+  await page.getByText('Not saved', { exact: true }).waitFor();
+}
+
 export const storybibleDrivers: Record<string, Driver> = {
   // The entries never answer, so `goToPage` (which waits for the first entry) is not used.
   loading: async (page) => {
@@ -261,6 +275,12 @@ export const storybibleDrivers: Record<string, Driver> = {
   'entry-unlocked': async (page) => {
     await goToPage(page, 'Story Bible');
     await entryRows(page).first().click();
+  },
+  'save-failed-late': saveFailsAfterLeaving,
+  'kept-leave-confirm': async (page) => {
+    await saveFailsAfterLeaving(page);
+    await page.getByRole('button', { name: /, switch project$/ }).click();
+    await confirmDialog(page, 'Unsaved changes').waitFor();
   },
   'entry-editing': async (page) => {
     await goToPage(page, 'Story Bible');
