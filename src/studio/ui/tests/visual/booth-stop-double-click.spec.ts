@@ -208,6 +208,8 @@ test('a chapter arrow is reached straight after choosing its page in the side na
     await item.hover();
     await item.click();
     const picker = page.getByRole('button', { name: /^Chapter: / });
+    // The page before has a picker too: this one is read only once the new page is drawn (#4704).
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
     await expect(picker).toBeVisible();
     // Editing steps back from a later chapter.
     if (arrow === 'Previous chapter') {
