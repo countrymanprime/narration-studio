@@ -47,10 +47,11 @@ export function RecordControl({
   // A cold read needs a microphone, not a recorder: Record's reasons leave it alone.
   const disabled = coldMode ? false : control.disabled;
   const reason = coldMode ? undefined : control.reason;
-  const stop = recording || (coldMode && cold?.on);
+  // A cold read still starting is busy, not yet one to stop: the host reports its session before it answers.
+  const coldOut = coldMode && Boolean(cold?.starting);
+  const stop = recording || (coldMode && cold?.on && !coldOut);
   // Busy while a start or a stop is out; the label is never dimmed.
   const stopOut = recording && Boolean(control.stopPending);
-  const coldOut = coldMode && !cold?.on && Boolean(cold?.starting);
   const pending = stopOut || coldOut || (Boolean(control.pending) && !recording && !coldMode);
   const calledOff = useSyncExternalStore(subscribeCalledOff, calledOffName);
   const busyName = stopOut

@@ -67,8 +67,19 @@ function fakeHost() {
     if (event.type === 'position') state = { ...state, position: event };
     events.forEach((listener) => listener(event));
   };
+  // `holdStarts` keeps a start unanswered, before the host says anything of it or once it says it is starting, as the real host does while a model loads.
+  let hold: { at: 'before' | 'starting'; released: Promise<void> } | null = null;
+  const holdStarts = (at: 'before' | 'starting') => {
+    let release = () => {};
+    hold = { at, released: new Promise<void>((resolve) => (release = resolve)) };
+    return () => act(async () => void release());
+  };
   const teleprompterStart = vi.fn(async (options: TeleprompterStartOptions) => {
+    const held = hold;
+    if (held?.at === 'before') await held.released;
     publish({ phase: 'starting', chapter: 'c1', engine: 'whisper', coldRead: Boolean(options.coldRead), position: null });
+    if (held?.at === 'starting') await held.released;
+    if (state.phase !== 'starting') throw new Error('the teleprompter stopped before it was listening');
     publish({ phase: 'running' });
     hear(SCRIPT);
     if (options.startWord) hear(heardAt(options.startWord));
@@ -98,6 +109,8 @@ function fakeHost() {
   };
   return {
     api,
+    holdStarts,
+    phase: () => state.phase,
     teleprompterStart,
     teleprompterStop,
     teleprompterSaveFlags,
@@ -772,5 +785,62 @@ describe('record-pressed-while-a-voice-choice-is-out', () => {
       const described = (choice.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent);
       expect(described).toContain(COLD_SETTLED);
     }
+  });
+});
+
+// #4614: while a cold read starts, the button is busy and a press calls it off, whatever the host already says of the session.
+describe('a-cold-read-that-is-slow-to-start', () => {
+  const pastGuard = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 1100))));
+  const press = async () => {
+    await act(async () => void fireEvent.click(main()));
+    await settle();
+  };
+  async function started(at: 'before' | 'starting') {
+    const page = renderPage();
+    await ready();
+    const release = page.holdStarts(at);
+    await pressToggle();
+    return { page, release };
+  }
+  const offAndQuiet = async (page: ReturnType<typeof renderPage>) => {
+    await waitFor(() => expect(mainName()).toBe('Cold read'));
+    expect(main().getAttribute('aria-busy')).not.toBe('true');
+    expect(page.phase()).not.toMatch(/^(starting|running)$/);
+    expect(page.teleprompterStart).toHaveBeenCalledTimes(1);
+    expect(page.overlay.getSnapshot().toasts.filter((toast) => /did not start/.test(toast.text))).toEqual([]);
+  };
+
+  it('stays busy once the host says it is starting, and a press ends that session', async () => {
+    const { page, release } = await started('starting');
+    expect(main().getAttribute('aria-label')).toBe('Cold read, starting. Press to call it off');
+    expect(mainName()).toBe('Cold read');
+    await pastGuard();
+    await press();
+    expect(page.teleprompterStop).toHaveBeenCalled();
+    await release();
+    await settle();
+    await offAndQuiet(page);
+  });
+
+  it('called off before the host says anything, is stopped as soon as the host says it', async () => {
+    const { page, release } = await started('before');
+    await pastGuard();
+    await press();
+    await release();
+    await settle();
+    await offAndQuiet(page);
+  });
+
+  it('pressed again while the called-off one is still out, then called off too, never asks for a second start', async () => {
+    const { page, release } = await started('before');
+    await pastGuard();
+    await press();
+    await pastGuard();
+    await press();
+    await pastGuard();
+    await press();
+    await release();
+    await settle();
+    await offAndQuiet(page);
   });
 });

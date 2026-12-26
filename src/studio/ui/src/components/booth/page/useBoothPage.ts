@@ -1700,19 +1700,48 @@ export function useBoothPage(options: BoothPageOptions) {
   const coldRun = useRef(0);
   const coldPressedAt = useRef(0);
   const coldOut = useRef<Promise<unknown> | null>(null);
+  const coldMine = useRef<ListeningClaim | null>(null);
+  // Set from a call off until the start it left out has answered: the host says a cold read is starting before it answers, maybe only after the call off.
+  const coldUnwanted = useRef<{ claim: ListeningClaim | null } | null>(null);
+  const endUnwantedColdRead = useCallback(() => {
+    if (!coldUnwanted.current) return;
+    releaseListening(coldUnwanted.current.claim);
+    setEndingColdRead(true);
+    latest.current.session.stop();
+  }, []);
+  useEffect(() => {
+    if (coldRead) endUnwantedColdRead();
+  }, [coldRead, endUnwantedColdRead]);
   // A second press while it starts: nothing is left listening (a start still out is waited for by whatever asks next, and stopped when it answers).
   const callOffColdRead = useCallback(() => {
     coldRun.current += 1;
     coldReadStarting.current = false;
     setColdStarting(false);
     overlay.dismissTopic(LISTENING_SLOW_TOPIC);
-    if (coldOut.current) abandonStart(coldOut.current);
+    const out = coldOut.current;
     coldOut.current = null;
+    if (out) {
+      const unwanted = { claim: coldMine.current };
+      coldUnwanted.current = unwanted;
+      abandonStart(out);
+      void out
+        .finally(() => {
+          if (coldUnwanted.current === unwanted) coldUnwanted.current = null;
+        })
+        .catch(() => undefined);
+      if (latest.current.coldRead) endUnwantedColdRead();
+    }
     // The second click of a double click on this one is no new cold read.
     noteStop();
-  }, [overlay, noteStop]);
+  }, [overlay, noteStop, endUnwantedColdRead]);
   const toggleColdRead = useCallback(async () => {
     const now = latest.current;
+    // While it starts the button is busy, whatever the host already says of the session: a press calls it off, never stops or starts another.
+    if (coldReadStarting.current) {
+      // The second click of a double click that started it calls nothing off, as for a take.
+      if (Date.now() - coldPressedAt.current >= START_GUARD_MS) callOffColdRead();
+      return;
+    }
     if (now.recording) return notify(coldWhyRef.current);
     if (now.coldRead) {
       setEndingColdRead(true);
@@ -1721,11 +1750,6 @@ export function useBoothPage(options: BoothPageOptions) {
       now.session.stop();
       // The second click of a double click on Stop lands on the Cold read this button turns into (#3633).
       noteStop();
-      return;
-    }
-    if (coldReadStarting.current) {
-      // The second click of a double click that started it calls nothing off, as for a take.
-      if (Date.now() - coldPressedAt.current >= START_GUARD_MS) callOffColdRead();
       return;
     }
     // Every way a cold read starts (the button, Space, the jump menu, the mode switch) is a start: the second click of a double click on Stop is not one (#3633).
@@ -1762,6 +1786,9 @@ export function useBoothPage(options: BoothPageOptions) {
       const letGo = () => {
         if (releaseListening(mine)) latest.current.session.stop();
       };
+      coldMine.current = mine;
+      // This one's session is its own: nothing left of an earlier call off stops it.
+      coldUnwanted.current = null;
       const listening = await limited(
         'listening',
         (coldOut.current = latest.current.session.start({ coldRead: true, startWord: realWord() })),
