@@ -80,7 +80,8 @@ const NAME_SHOWN = 40;
 
 /** Names the one chapter a run checked, when it is known (a run found after a reload has no name); more than one is counted. */
 export function finishedToast(totals: ReturnType<typeof runTotals>, names: readonly string[] = []): string {
-  const which = totals.chapters === 1 && names.length === 1 ? isolatedIfRtl(shortened(names[0], NAME_SHOWN)) : plural(totals.chapters, 'chapter', 'chapters');
+  const named = totals.chapters === 1 ? names[0] : undefined;
+  const which = named ? isolatedIfRtl(shortened(named, NAME_SHOWN)) : plural(totals.chapters, 'chapter', 'chapters');
   return `Checked ${which} · ${plural(totals.linesToRedo, 'line', 'lines')} to redo · ${totals.notToTheEnd} not recorded to the end`;
 }
 
