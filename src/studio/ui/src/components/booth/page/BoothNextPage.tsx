@@ -3,6 +3,7 @@ import { openContextMenu } from '../../primitives/openContextMenu';
 import { mouseDownIsClickThrough, pressIsClickThrough } from '../../primitives/echoGuard';
 import { CHAPTER_PICKER_OR_ROW } from '../releaseFocusToPage';
 import { ariaKeyShortcuts, takeKeyChords } from '../../../input/hints';
+import { EditorKeysContext } from '../../../input/editorKeys';
 import { isolatedIfRtl } from '../../../visibleText';
 import { coldReadNoVoice, useBoothVoices, VOICE_CONTROL_ID } from '../voices/useBoothVoices';
 import { createdSentence, destinationFor } from '../../engine/destination';
@@ -658,7 +659,12 @@ function BoothSession({
     if (startLine.chapterId === chapter?.id && startLine.paragraphId) pick(startLine.paragraphId, 0);
   }, [startLine, units.length, chapter?.id, pick]);
 
+  const bookmarkUndoKey = useMemo(
+    () => (undoGesture ? { keys: gestureKeys(undoGesture), shortcut: gestureAriaShortcut(undoGesture) } : undefined),
+    [undoGesture],
+  );
   const bookmarks = useBoothBookmarks({
+    undoKey: bookmarkUndoKey,
     chapterId: chapter?.id ?? '',
     chapters: chapterLabels,
     paragraphs,
@@ -737,6 +743,12 @@ function BoothSession({
       matches: (event: KeyboardEvent) => bound.has(serializeGesture(gestureFromKeyboardEvent(event))),
     };
   }, [pressGestures]);
+  // What a bookmark's editor says of its keys: the take keys that act in a box (Space types there) and the press key.
+  const editorKeys = useMemo(
+    () =>
+      pressKey && { take: takeKeyChords(keymap).filter((chord) => !(chord.length === 1 && (chord[0] === 'Space' || chord[0]?.length === 1))), press: pressKey },
+    [keymap, pressKey],
+  );
   const marks = useBoothMarks((message) => overlay.toast(message, { tone: 'error' }));
   const decorated = useMemo(
     () => (source.kind === 'chapter' ? boothDecorations(paragraphs, entities, marks, types) : { decorations: [], notes: [] }),
@@ -1249,15 +1261,17 @@ function BoothSession({
                         <>
                           <PageBreaks breaks={breaks} />
                           {bookmarks.bookmarks ? (
-                            <BookmarkRibbons
-                              chapterId={chapter.id}
-                              bookmarks={bookmarks.bookmarks}
-                              paragraphs={paragraphs}
-                              units={units}
-                              flashId={bookmarks.flashId}
-                              onUpdate={bookmarks.update}
-                              onRemove={bookmarks.remove}
-                            />
+                            <EditorKeysContext.Provider value={editorKeys}>
+                              <BookmarkRibbons
+                                chapterId={chapter.id}
+                                bookmarks={bookmarks.bookmarks}
+                                paragraphs={paragraphs}
+                                units={units}
+                                flashId={bookmarks.flashId}
+                                onUpdate={bookmarks.update}
+                                onRemove={bookmarks.remove}
+                              />
+                            </EditorKeysContext.Provider>
                           ) : null}
                         </>
                       ) : undefined

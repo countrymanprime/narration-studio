@@ -8,7 +8,10 @@ import { useJournal, useStoreHandle } from '../../../studio/StudioProvider';
 import { addBookmark, setStop, type BookmarkSpot } from '../../../studio/commands/bookmarks';
 import type { ContextMenuItem } from '../../primitives/ContextMenu';
 import { useBookmarkCommands } from '../../script/bookmarks/model/useBookmarkCommands';
-import { BOOKMARK_TOPIC, STOP_TOPIC, useBookmarks } from '../../script/bookmarks/model/useBookmarks';
+import { BOOKMARK_TOPIC, STOP_TOPIC, useBookmarks, type UndoKey } from '../../script/bookmarks/model/useBookmarks';
+import { askFocus, focusIsLost, type AskedFocus } from '../../../hooks/focusIsLost';
+import { flagAfter, flagInSight } from './bookmarkFocus';
+import { pagePlace } from '../../primitives/focusReturn';
 import type { LineText, Spot } from '../../script/bookmarks/model/selectors';
 import type { BoothUnit, ReadingParagraph } from '../reading/boothUnits';
 import type { ReadingPosition } from '../reading/readingPosition';
@@ -16,8 +19,15 @@ import { positionOfBookmark, spotAtPosition, spotOfWord } from './boothSpot';
 
 /** How long the ribbon of a bookmark just gone to pulses, as the Script's. */
 const FLASH_MS = 1600;
+/** By when a closing editor or menu has given the keyboard back, as the Script's delete waits. */
+const CLOSED_MS = 300;
+
+const sameMark = (a: Bookmark, b: Bookmark): boolean =>
+  a.chapterId === b.chapterId && a.paragraphId === b.paragraphId && a.offset === b.offset && a.kind === b.kind;
 
 export type BoothBookmarksOptions = {
+  /** The narrator's Undo key, shown on the bookmark messages as "Take saved" shows it (#4686). */
+  undoKey?: UndoKey;
   chapterId: string;
   /** The chapters in book order, for stepping across chapters and naming a bookmark's chapter. */
   chapters: readonly { id: string; name: string }[];
@@ -48,7 +58,8 @@ export type BoothBookmarks = {
   /** Makes a spot the chapter's stopping place ("Read to here"), replacing the old one, with an Undo. It only marks the place. */
   readToHere: (spot: BookmarkSpot) => Promise<Bookmark | null>;
   update: (id: string, label: string, note: string) => Promise<boolean>;
-  remove: (id: string) => Promise<boolean>;
+  /** Deletes, and gives the keyboard the next flag in sight or the page. `ask` is the focus asked at the press that deletes. */
+  remove: (id: string, ask?: AskedFocus) => Promise<boolean>;
   /**
    * Items for the page's right-click menu: Bookmark here and Read to here on a word, Read to here on a page marker (at the page's first
    * word), Edit and Delete on a ribbon, nothing elsewhere.
@@ -62,7 +73,7 @@ export type BoothBookmarks = {
  * commands, so the keys, the jump menu and the help sheet come from there. The page passes what it knows and mounts the ribbons.
  */
 export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmarks {
-  const { chapterId, chapters, paragraphs, units, position, recording, whileRecording, paragraphIndex, seek, goToChapter, blocked } = options;
+  const { chapterId, chapters, paragraphs, units, position, recording, whileRecording, paragraphIndex, seek, goToChapter, blocked, undoKey } = options;
   const overlay = useOverlay();
   const journal = useJournal();
   const store = useStoreHandle();
@@ -80,11 +91,11 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
         return null;
       }
       const { bookmark, created, entryId } = added.value;
-      if (created && entryId !== null) overlay.toastUndo('Bookmark added.', () => journal.undo(entryId), { entry: entryId, topic: BOOKMARK_TOPIC });
+      if (created && entryId !== null) overlay.toastUndo('Bookmark added.', () => journal.undo(entryId), { entry: entryId, topic: BOOKMARK_TOPIC, ...undoKey });
       else overlay.toast('That word is already bookmarked.');
       return bookmark;
     },
-    [env, journal, overlay],
+    [env, journal, overlay, undoKey],
   );
 
   // Marks the chapter's stopping place: never a seek, a pause or a stop of the take.
@@ -155,6 +166,48 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
     onWrapped: (dir) => overlay.toast(dir > 0 ? 'That was the last bookmark: back to the first.' : 'That was the first bookmark: on to the last.'),
   });
 
+  // A deleted bookmark takes its flag, and the keyboard with that (#4686): it goes to the next flag in sight, never by scrolling, else to the page.
+  // Left alone during a take, and when the narrator has gone on.
+  // What was deleted, by the place it marked: an Undo makes it again under a new id.
+  const gone = useRef<Bookmark[]>([]);
+  const removeHere = useCallback(
+    async (id: string, ask: AskedFocus = askFocus()): Promise<boolean> => {
+      const next = flagAfter(id);
+      const deleted = bookmarks?.find((bookmark) => bookmark.id === id);
+      if (deleted) gone.current.push(deleted);
+      if (!(await remove(id, undefined, undoKey)) || recording) {
+        ask.cancel();
+        return false;
+      }
+      const give = () => ask.give(() => next() ?? pagePlace(), { whenLost: true });
+      // At once, so a key pressed straight after goes on from there; and again once the editor or menu has gone.
+      window.setTimeout(give);
+      window.setTimeout(() => {
+        give();
+        ask.cancel();
+      }, CLOSED_MS);
+      return true;
+    },
+    [bookmarks, remove, recording, undoKey],
+  );
+  // Brought back by an Undo, its message's or the key's, the flag takes the keyboard again if it is in sight and the narrator has not gone elsewhere.
+  useEffect(() => {
+    gone.current = gone.current.filter((deleted) => {
+      const back = bookmarks?.find((bookmark) => bookmark.id !== deleted.id && sameMark(bookmark, deleted));
+      if (!back) return true;
+      if (recording) return false;
+      // Once the flag is drawn and placed.
+      window.setTimeout(() => {
+        const at = document.activeElement;
+        if (!focusIsLost() && !at?.matches('main, [data-bm]') && !at?.closest('[data-toast-region]')) return;
+        const ask = askFocus();
+        ask.give(() => flagInSight(back.id) ?? (focusIsLost() ? pagePlace() : undefined));
+        ask.cancel();
+      });
+      return false;
+    });
+  }, [bookmarks, recording]);
+
   const menuItems = useCallback(
     (target: Element): ContextMenuItem[] => {
       const ribbon = target.closest<HTMLElement>('[data-bm]');
@@ -163,7 +216,7 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
         const stop = ribbon.dataset.bmKind === 'stop';
         return [
           { key: 'bookmark-edit', label: stop ? 'Edit stopping place' : 'Edit bookmark', onSelect: () => ribbon.click() },
-          { key: 'bookmark-delete', label: stop ? 'Clear stopping place' : 'Delete bookmark', onSelect: () => void remove(id) },
+          { key: 'bookmark-delete', label: stop ? 'Clear stopping place' : 'Delete bookmark', onSelect: () => void removeHere(id) },
         ];
       }
       const page = target.closest<HTMLElement>('[data-page-break]');
@@ -179,8 +232,8 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
           ]
         : [];
     },
-    [chapterId, paragraphs, units, mark, readToHere, remove],
+    [chapterId, paragraphs, units, mark, readToHere, removeHere],
   );
 
-  return { bookmarks, flashId, add: mark, readToHere, update, remove, menuItems };
+  return { bookmarks, flashId, add: mark, readToHere, update, remove: removeHere, menuItems };
 }
