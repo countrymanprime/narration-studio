@@ -25,7 +25,7 @@ import type { ChapterTrackCreateResult } from '../../api/contracts/chapterTrackM
 import { chapterNameLookup } from '../chapterTracks/useChapterNameOf';
 import { useVoiceLayout, useVoiceSetup } from './voiceLayout';
 import { childNames, destinationFor, tracksNotReadWhy } from './destination';
-import { CANT_TELL, CANT_TELL_WHY, linkStateLabel, liveListUnread, NOT_SAVED_YET } from '../chapterTracks/chapterLink';
+import { linkStateLabel, NOT_SAVED_YET, uncheckedList, uncheckedPhrase, type Unchecked } from '../chapterTracks/chapterLink';
 import { LiveTracksRefresh, LiveTracksStatus } from './LiveTracksStatus';
 import type { LiveTracks } from './useLiveTracks';
 import { folderChildren, folderLinkLabel, kindInWords as kindWords, wordsCount } from './voices';
@@ -163,7 +163,7 @@ export function ChapterLinksTable({ links, notify, live }: { links: ChapterLinks
                 createLocked={creatingChapterId !== '' && creatingChapterId !== row.chapter.id}
                 provisional={provisional}
                 provisionalWhy={provisionalWhy}
-                listUnread={!!live && liveListUnread(live)}
+                unchecked={live ? uncheckedList(live) : null}
                 onCreate={() => create(row.chapter)}
                 onConfirm={(trackGuid) => {
                   links.set(row.chapter.id, trackGuid);
@@ -273,7 +273,7 @@ function ChapterLinkRow({
   createLocked,
   provisional,
   provisionalWhy,
-  listUnread,
+  unchecked,
   onCreate,
   onConfirm,
   onRecheck,
@@ -292,8 +292,8 @@ function ChapterLinkRow({
   /** The tracks are an unconfirmed copy: Create waits for a read, as the Link dialog's does. */
   provisional: boolean;
   provisionalWhy: string;
-  /** `liveListUnread`: a missing link reads Can't tell. */
-  listUnread: boolean;
+  /** `uncheckedList`: a missing link reads this instead. */
+  unchecked: Unchecked | null;
   onCreate: () => void;
   onConfirm: (trackGuid: string) => void;
   /** Confirm pressed on the track the chapter is already linked to: reads again and says what it found. */
@@ -380,9 +380,9 @@ function ChapterLinkRow({
     ? [linkedTrack, ...folderChildren(tracks, linkedTrack.guid)].some((track) => track.missingSourceCount + track.unsupportedCount > 0)
     : false;
   const destination = destinationFor(folders ? 'folders' : 'flat');
-  const cantTell = row.state === 'missing' && listUnread;
-  const badge = cantTell
-    ? { ...STATE_BADGE[row.state], tone: 'warning' as const, label: CANT_TELL }
+  const untold = row.state === 'missing' ? unchecked : null;
+  const badge = untold
+    ? { ...STATE_BADGE[row.state], tone: untold.muted ? ('neutral' as const) : ('warning' as const), label: untold.label }
     : { ...STATE_BADGE[row.state], label: linkStateLabel(row.state, folders) };
   // What the check will do with the pick, said before it is pressed: the track and what it is, what it replaces, and a chapter that loses it.
   const picked = tracks.find((track) => track.guid === pick);
@@ -393,7 +393,7 @@ function ChapterLinkRow({
     row.state === 'several'
       ? `its ${row.linkCount} ${destination.noun}s`
       : row.state === 'missing'
-        ? `the ${cantTell ? 'linked' : 'missing'} ${destination.noun}`
+        ? `the ${untold ? 'linked' : 'missing'} ${destination.noun}`
         : quoted(shownName);
   const preview = picked
     ? [
@@ -489,10 +489,10 @@ function ChapterLinkRow({
         ) : (
           <span
             className="line-clamp-2 leading-[1.125rem]"
-            style={{ color: cantTell ? 'var(--warn-text)' : 'var(--danger-text)' }}
-            title={cantTell ? `${CANT_TELL}: ${CANT_TELL_WHY}` : destination.linkedMissing}
+            style={{ color: untold?.muted ? 'var(--text-muted)' : untold ? 'var(--warn-text)' : 'var(--danger-text)' }}
+            title={untold ? uncheckedPhrase(untold) : destination.linkedMissing}
           >
-            {cantTell ? `${CANT_TELL}: ${CANT_TELL_WHY}` : destination.linkedMissing}
+            {untold ? uncheckedPhrase(untold) : destination.linkedMissing}
           </span>
         )}
       </TableCell>

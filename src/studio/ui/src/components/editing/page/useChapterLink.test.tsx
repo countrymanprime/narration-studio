@@ -184,3 +184,14 @@ describe('what is said for a narrator who cannot see the header (#4326)', () => 
     expect(said()).toBe('');
   });
 });
+
+describe('a link that could not be checked (#3416)', () => {
+  it('asks nothing by itself and leaves the mark to open the dialog; a track that is then really gone asks as before', () => {
+    const unsure: ChapterAudio = { kind: 'missing', unchecked: { label: 'Can’t tell', why: 'REAPER did not answer' } };
+    const r = render({ audio: unsure, hold: false });
+    expect(isOpen(r)).toBe(false);
+    expect(r.result.current.indicator).not.toBeNull();
+    r.rerender({ audio: { kind: 'missing' }, hold: false });
+    expect(isOpen(r)).toBe(true);
+  });
+});

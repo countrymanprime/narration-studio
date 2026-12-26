@@ -9,7 +9,7 @@ import { hm } from '../../schedule/dates';
 import { WPH } from '../../schedule/estimates';
 import { chapterCheckStatusText, type ChapterCheckStatus } from '../chapterCheckStatus';
 import { plural } from '../../../plural';
-import { CANT_TELL, CANT_TELL_WHY, linkStateLabel, NOT_SAVED_YET } from '../../chapterTracks/chapterLink';
+import { linkStateLabel, NOT_SAVED_YET, uncheckedSentence, uncheckedSpoken, type Unchecked } from '../../chapterTracks/chapterLink';
 import { destinationFor } from '../../engine/destination';
 import type { VoiceTracksLayout } from '../../../api/contracts/voiceTracks';
 
@@ -75,7 +75,7 @@ export type PipelineSources = {
   /** Chapters linked to a track the DAW has and the saved file does not: their length is not measured yet, and the track is not missing (#3416). */
   notSaved?: ReadonlySet<string>;
   /** Chapters whose link would read missing while the DAW's list was not read (#3416). */
-  cantTell?: ReadonlySet<string>;
+  unchecked?: ReadonlyMap<string, Unchecked>;
   /** Notes cleared and notes in all per chapter (SN-Q2's counters). A chapter with no entry, or none in all, has no notes. */
   proof?: Readonly<Record<string, { cleared: number; total: number }>>;
   /** Prep per chapter, from the prep completeness summary. */
@@ -161,10 +161,10 @@ function recordedFigure(
   estimate: string,
   layout: VoiceTracksLayout,
   notSaved: boolean,
-  cantTell: boolean,
+  unchecked: Unchecked | undefined,
 ): RecordedFigure {
   const words = throughWords(chapter);
-  const figure = measuredFigure(name, chapter, estimate, layout, notSaved, cantTell);
+  const figure = measuredFigure(name, chapter, estimate, layout, notSaved, unchecked);
   return words ? { ...figure, label: `${figure.label}, ${words.label}`, tip: `${figure.tip} · ${words.tip}` } : figure;
 }
 
@@ -174,7 +174,7 @@ function measuredFigure(
   estimate: string,
   layout: VoiceTracksLayout,
   notSaved: boolean,
-  cantTell: boolean,
+  unchecked: Unchecked | undefined,
 ): RecordedFigure {
   if (notSaved) {
     const { noun } = destinationFor(layout);
@@ -196,14 +196,14 @@ function measuredFigure(
       tip: `${text} recorded${of} · on the linked ${destinationFor(layout).noun} in the saved project, before editing`,
     };
   }
-  const state = cantTell
-    ? { text: CANT_TELL, tip: `${CANT_TELL} whether the linked ${destinationFor(layout).noun} is still there: ${CANT_TELL_WHY}` }
+  const state = unchecked
+    ? { text: unchecked.label, tip: uncheckedSentence(unchecked, destinationFor(layout).noun) }
     : seconds === 0
       ? { text: 'None yet', tip: `Linked to its ${destinationFor(layout).noun}, with nothing recorded on it yet` }
       : chapter.recordedUnavailable
         ? unavailable(layout)[chapter.recordedUnavailable]
         : NOT_READ;
-  const label = cantTell ? `${name}: ${CANT_TELL.toLowerCase()}, ${CANT_TELL_WHY}` : `${name}: recorded ${state.text.toLowerCase()}`;
+  const label = unchecked ? `${name}: ${uncheckedSpoken(unchecked)}` : `${name}: recorded ${state.text.toLowerCase()}`;
   return { kind: 'none', text: state.text, label, tip: state.tip };
 }
 
@@ -342,7 +342,7 @@ export function buildPipelineRows(chapters: readonly ProductionChapter[], source
       id: chapter.id,
       name,
       parts: chapterParts(chapter),
-      recorded: recordedFigure(name, chapter, estimate, layout, !!sources.notSaved?.has(chapter.id), !!sources.cantTell?.has(chapter.id)),
+      recorded: recordedFigure(name, chapter, estimate, layout, !!sources.notSaved?.has(chapter.id), sources.unchecked?.get(chapter.id)),
       estimate,
       current: currentColumn(chapter.status, open),
       cells,
