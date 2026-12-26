@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { usePendingAction } from '../../../hooks/usePendingAction';
 import type { Finding, FindingReviewStatus, FindingFix, NarrationApi } from '../../../types';
@@ -31,6 +31,8 @@ const fresh = (finding: Finding, typed: string | undefined): Tracked => ({
   note: typed ?? finding.review.note ?? '',
 });
 const noteKey = (id: string) => `proof-note:${id}`;
+/** A note typed and not saved, with the saved note it was typed over: once that moves, the typed one is no longer the narrator's latest word. */
+type TypedNote = { note: string; over: string };
 
 /**
  * The finding the narrator was shown, kept beside the latest one the host gave. A decision goes out with the shown evidence version
@@ -55,8 +57,12 @@ export function useShownEvidence({
 }) {
   // A note typed and not saved is kept with the app's other kept text (#4810): it outlives the page, and a close, a reload or a project switch asks first.
   const drafts = useUnsavedDrafts();
-  const typedFor = (id: string) => drafts.kept(drafts.keyFor(noteKey(id)))?.text as string | undefined;
-  const [state, setState] = useState<Tracked>(() => fresh(finding, typedFor(finding.id)));
+  const keptFor = (id: string) => drafts.kept(drafts.keyFor(noteKey(id)))?.text as TypedNote | undefined;
+  const typedFor = ({ id, review }: Finding) => {
+    const kept = keptFor(id);
+    return kept && kept.over === (review.note ?? '') ? kept.note : undefined;
+  };
+  const [state, setState] = useState<Tracked>(() => fresh(finding, typedFor(finding)));
   const action = usePendingAction();
 
   // The finding prop moved: another note is a fresh start, a re-check of this one keeps what was shown and the typed note.
@@ -64,7 +70,7 @@ export function useShownEvidence({
   if (state.prop !== finding) {
     current =
       state.prop.id !== finding.id
-        ? fresh(finding, typedFor(finding.id))
+        ? fresh(finding, typedFor(finding))
         : {
             ...state,
             prop: finding,
@@ -76,15 +82,13 @@ export function useShownEvidence({
     setState(current);
   }
 
-  // A saved note that moved (an undo) has taken the box, so what was typed before it is no longer kept either.
+  // A saved note that moved (an undo, here or while this note was not shown) has taken the box, so what was typed over the earlier one is dropped.
   const { id: shownId } = current.latest;
   const savedNote = current.latest.review.note ?? '';
-  const wasSaved = useRef({ id: shownId, note: savedNote });
+  const over = keptFor(shownId)?.over;
   useEffect(() => {
-    const was = wasSaved.current;
-    wasSaved.current = { id: shownId, note: savedNote };
-    if (was.id === shownId && was.note !== savedNote) drafts.forget(drafts.keyFor(noteKey(shownId)));
-  }, [shownId, savedNote, drafts]);
+    if (over !== undefined && over !== savedNote) drafts.forget(drafts.keyFor(noteKey(shownId)));
+  }, [shownId, savedNote, over, drafts]);
 
   const change: EvidenceChange | null = evidenceChange(current.shown, current.latest);
   const at = order.indexOf(current.latest.id);
@@ -139,7 +143,7 @@ export function useShownEvidence({
       if (note.trim() === (review.note ?? '').trim()) drafts.forget(key);
       else {
         const open = () => void drafts.go(addressPath({ page: 'proof', chapter: manuscript?.chapter_id, finding: id }));
-        drafts.keep(key, { kind: 'note', name: '', open, text: note }, drafts.savedCount(key));
+        drafts.keep(key, { kind: 'note', name: '', open, text: { note, over: review.note ?? '' } satisfies TypedNote }, drafts.savedCount(key));
       }
       setState((s) => ({ ...s, note }));
     },

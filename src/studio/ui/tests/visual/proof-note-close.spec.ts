@@ -90,6 +90,15 @@ for (const size of [
   }
 }
 
+test('Keep editing from another chapter goes to the note typed on, not the first one', async ({ page }) => {
+  await open(page);
+  await page.getByRole('region', { name: 'Notes' }).locator('tr[data-row]').nth(1).click();
+  await holdNote(page, true);
+  await exits['a window close'](page);
+  await question(page).getByRole('button', { name: 'Keep editing' }).click();
+  await expect(box(page)).toHaveValue(TYPED);
+});
+
 test('text put back to what is saved is not asked about', async ({ page }) => {
   await open(page);
   await box(page).fill(TYPED);
