@@ -1,3 +1,4 @@
+import { askFocus } from '../../hooks/focusIsLost';
 import { retryAction } from '../primitives/Toast';
 import { tracksUnreadable } from '../chapterTracks/chapterLink';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
@@ -90,6 +91,9 @@ const noteName = (finding: Finding): string => {
 
 /** A note as the page holds it: its review copied, so Undo knows the decision before, whatever the client does with the object it returned. */
 const held = (finding: Finding): Finding => ({ ...finding, review: { ...finding.review } });
+
+/** Long enough for a closed question to have handed the keyboard back. */
+const AFTER_HAND_BACK_MS = 200;
 
 /** Whether the Note panel holds something a change of note would drop or stop: text typed and not saved, or a note being heard. */
 function notePanelHeld(): boolean {
@@ -318,6 +322,8 @@ export function ProofPage({
     };
   }, [findingsApi, hasManuscript, sort, scope, all, reload, overlay, attempt]);
 
+  const chosenScope = useRef(scope);
+  chosenScope.current = scope;
   const choose = useCallback(
     (next: string) => {
       // The narrator's own pick or step: the one place Proof makes a chapter the project's last. All chapters is a view, not a chapter, and holds until another page has a choice.
@@ -326,14 +332,17 @@ export function ProofPage({
         saveSharedChapter(projectFolder, next);
         chooseAll(projectFolder, false);
       } else chooseAll(projectFolder, true);
+      chosenScope.current = next;
       setParams(next === ALL_CHAPTERS ? {} : { chapter: next });
     },
     [setParams, projectFolder],
   );
   // From All chapters a step opens the chapter last looked at, as the mock's `stepChapter` does; then it moves along the book.
+  // Where the narrator last went, not as last drawn: a step pressed straight after Escape starts from All chapters (#4023).
   const step = useCallback(
     (direction: -1 | 1) => {
-      if (all) {
+      const scope = chosenScope.current;
+      if (scope === ALL_CHAPTERS) {
         if (fallback) choose(fallback.id);
         return;
       }
@@ -341,7 +350,7 @@ export function ProofPage({
       const next = chapters[at + direction];
       if (next) choose(next.id);
     },
-    [all, fallback, chapters, scope, choose],
+    [fallback, chapters, choose],
   );
 
   const select = useCallback(
@@ -609,7 +618,20 @@ export function ProofPage({
     shownView.current = view;
     // `''` is the chapter list still loading (a cold load of a chapter link), not a view the narrator left.
     if (before === '' || before === view) return;
-    if (document.activeElement === document.body || document.activeElement === null) document.querySelector<HTMLElement>('[data-chapter-picker]')?.focus();
+    const picker = () => document.querySelector<HTMLElement>('[data-chapter-picker]');
+    if (document.activeElement === document.body || document.activeElement === null) picker()?.focus();
+    // A question about held text closes after the view has changed and hands the keyboard to the page itself, its box being gone (#4023). A press or
+    // key of the narrator's own since then ends the wait.
+    const ask = askFocus();
+    const handedBack = window.setTimeout(() => {
+      const at = document.activeElement;
+      if (!at || at === document.body || at.tagName === 'MAIN') ask.give(picker);
+      ask.cancel();
+    }, AFTER_HAND_BACK_MS);
+    return () => {
+      window.clearTimeout(handedBack);
+      ask.cancel();
+    };
   }, [view]);
   const keyNotice = useProofKeys({ order, selectedId, select: pickNote, step: pickStep, allChapters: all, toAllChapters: () => pickChapter(ALL_CHAPTERS) });
   useProofPageCommands({

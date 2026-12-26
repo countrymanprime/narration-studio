@@ -47,7 +47,12 @@ export function createKeyboardSource(target: Pick<Document, 'addEventListener' |
           },
         });
       };
-      const onKeyDown = (event: Event) => onGesture(gestureOf(event as KeyboardEvent));
+      const onKeyDown = (event: Event) => {
+        const keyboardEvent = event as KeyboardEvent;
+        // As the capture pass: the Escape that drops an input method's candidate leaves nothing (#4023).
+        if (keyboardEvent.isComposing || keyboardEvent.keyCode === 229) return;
+        onGesture(gestureOf(keyboardEvent));
+      };
       const onKeyUp = (event: Event) => {
         const keyboardEvent = event as KeyboardEvent;
         if (!held.isHeld(keyboardEvent.code)) return;
