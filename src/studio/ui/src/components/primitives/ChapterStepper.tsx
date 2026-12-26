@@ -18,7 +18,8 @@ export const ALL_CHAPTERS = 'all';
 /** `detail` is a short note drawn after the name in the list (how far the chapter is recorded: "45%", "Complete"), never in the picker's own label. */
 export type Chapter = { id: string; name: string; detail?: string };
 
-// The chapter bar of the mocks (`ChapterBar`): previous, a fixed-width picker listing every chapter, next. Presentational: the page
+// The chapter bar of the mocks (`ChapterBar`): previous, next, then a fixed-width picker listing every chapter. The arrows come first, so
+// neither moves with the length of the chapter's name and repeated presses stay on it (#4598). Presentational: the page
 // owns the chapter and decides what a step means (leaving "all" for the chapter view comes first, as the mock's `stepChapter` does).
 export function ChapterStepper({
   chapters,
@@ -102,6 +103,7 @@ export function ChapterStepper({
   return (
     <div role="group" aria-label="Chapter" className="flex max-w-full min-w-0 items-center gap-1">
       {arrow(-1, 'Previous chapter', 'previousChapter', stepKeys?.[0], !isAll && index <= 0)}
+      {arrow(1, 'Next chapter', 'nextChapter', stepKeys?.[1], !isAll && index >= chapters.length - 1)}
       <BaseMenu.Root
         modal={false}
         disabled={disabled !== undefined}
@@ -112,7 +114,7 @@ export function ChapterStepper({
           if (open) forgetPageTookFocus(popup.current);
         }}
       >
-        {/* The hint's wrapper is the picker's flex item while a take runs: it must shrink too, or a long name pushes Next off the bar (#3175). */}
+        {/* The hint's wrapper is the picker's flex item while a take runs: it must shrink too, or a long name runs off the bar (#3175). */}
         {disabled === undefined ? (
           trigger
         ) : (
@@ -159,7 +161,6 @@ export function ChapterStepper({
           </BaseMenu.Positioner>
         </BaseMenu.Portal>
       </BaseMenu.Root>
-      {arrow(1, 'Next chapter', 'nextChapter', stepKeys?.[1], !isAll && index >= chapters.length - 1)}
     </div>
   );
 }

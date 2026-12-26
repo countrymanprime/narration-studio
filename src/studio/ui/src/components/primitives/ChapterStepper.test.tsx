@@ -74,13 +74,18 @@ describe('a stepper that is off says why on the picker too (Booth pass 3, walkth
 });
 
 describe('ChapterStepper', () => {
-  it('renders previous, picker and next as one group', () => {
+  it('renders previous, next and the picker as one group, the arrows first so neither moves with the name (#4598)', () => {
     setup();
     const group = screen.getByRole('group', { name: 'Chapter' });
     expect(within(group).getByRole('button', { name: 'Previous chapter' })).toBeTruthy();
     expect(within(group).getByRole('button', { name: 'Next chapter' })).toBeTruthy();
     const picker = within(group).getByRole('button', { name: 'Chapter: The long road north. Change chapter' });
     expect(picker.getAttribute('aria-haspopup')).toBe('menu');
+    expect(
+      within(group)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Previous chapter', 'Next chapter', 'Chapter: The long road north. Change chapter']);
   });
 
   it('lists every chapter, All chapters first when allowed, marks the current one and returns focus on choosing', async () => {
@@ -171,6 +176,8 @@ describe('ChapterStepper', () => {
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Previous chapter' }));
     await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Next chapter' }));
+    await user.tab();
     const picker = screen.getByRole('button', { name: /Change chapter/ });
     expect(document.activeElement).toBe(picker);
     await user.keyboard('{Enter}');
@@ -179,8 +186,6 @@ describe('ChapterStepper', () => {
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('menuitemradio')).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(picker));
-    await user.tab();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Next chapter' }));
   });
 
   // R3MS-19: in a narrow picker the label ran under the caret.

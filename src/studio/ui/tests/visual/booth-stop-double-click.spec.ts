@@ -162,3 +162,58 @@ test("the second click of a double click on the nav's Booth item selects no word
   expect(await start()).toBe(before);
   expect(await selected()).toBe(selectedBefore);
 });
+
+// #4598: the arrows come before the chapter's name, so neither moves as the name changes and repeated presses stay on them.
+for (const size of [
+  { width: 960, height: 640 },
+  { width: 1440, height: 900 },
+]) {
+  for (const name of ['Booth', 'Proof'] as const) {
+    test(`both chapter arrows stay put while stepping on ${name} at ${size.width}x${size.height}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await page.goto('/');
+      await settlePage(page);
+      await goToPage(page, name);
+      const arrows = [page.getByRole('button', { name: 'Previous chapter' }), page.getByRole('button', { name: 'Next chapter' })];
+      const left = async () => Promise.all(arrows.map(async (arrow) => (await arrow.boundingBox())!.x));
+      const picker = page.getByRole('button', { name: /^Chapter: / });
+      const label = () => picker.getAttribute('aria-label');
+      // Proof opens on All chapters: its first step lands on a chapter.
+      if (name === 'Proof') await arrows[1].click();
+      await expect(picker).toBeVisible();
+      const start = await left();
+      for (let step = 0; step < 4; step += 1) {
+        const before = await label();
+        const next = (await arrows[1].boundingBox())!;
+        await page.mouse.click(next.x + next.width / 2, next.y + next.height / 2);
+        await expect(picker).not.toHaveAttribute('aria-label', before!);
+        await expect(arrows[1]).toBeVisible();
+        expect(await left()).toEqual(start);
+      }
+    });
+  }
+}
+
+// #4598: below 1360 px the rail opens over the page on hover; choosing a page in it closes it, so it does not cover the arrows.
+test('a chapter arrow is reached straight after choosing its page in the side navigation at 960', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/');
+  await settlePage(page);
+  for (const [name, arrow] of [
+    ['Proof', 'Next chapter'],
+    ['Editing', 'Previous chapter'],
+  ] as const) {
+    await page.mouse.move(600, 500);
+    const item = page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name });
+    await item.hover();
+    await item.click();
+    const picker = page.getByRole('button', { name: /^Chapter: / });
+    await expect(picker).toBeVisible();
+    // Editing steps back from a later chapter.
+    if (arrow === 'Previous chapter') await page.keyboard.press('Alt+ArrowDown');
+    const before = await picker.getAttribute('aria-label');
+    const box = (await page.getByRole('button', { name: arrow }).boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(picker).not.toHaveAttribute('aria-label', before!);
+  }
+});
