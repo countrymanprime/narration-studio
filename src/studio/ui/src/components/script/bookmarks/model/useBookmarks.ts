@@ -80,7 +80,7 @@ export function useBookmarks(): BookmarksModel {
       if (added.created && added.entryId !== null && undo) {
         const { entryId } = added;
         overlay.toastUndo('Bookmark added.', () => journal.undo(entryId), { entry: entryId, topic: BOOKMARK_TOPIC });
-      } else if (added.created) overlay.toast('Bookmark added.', { topic: BOOKMARK_TOPIC });
+      } else if (added.created) overlay.toast('Bookmark added.', { topic: BOOKMARK_TOPIC, entry: added.entryId ?? undefined });
       else overlay.toast('That spot is already bookmarked.');
       return added.bookmark;
     },

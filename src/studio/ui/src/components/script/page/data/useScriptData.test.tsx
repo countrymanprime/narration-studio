@@ -164,13 +164,13 @@ describe('marks-and-threads-are-journalled', () => {
     await ready(hook);
     await act(async () => void (await hook.result.current.commands.addMark(await range(), 'stress', 'lean on this')));
     expect(hook.result.current.marks.marks[0]).toMatchObject({ type: 'stress', text: 'lean on this' });
-    expect(toast).toHaveBeenCalledWith(`Marked “${(await range()).quote}” as Word stress.`, { topic: 'mark-saved' });
+    expect(toast).toHaveBeenCalledWith(`Marked “${(await range()).quote}” as Word stress.`, { topic: 'mark-saved', entry: expect.any(Number) });
     expect((await lastEntry(hook))?.label).toBe('Added a mark');
     await undoLast(hook);
     expect(hook.result.current.marks.marks).toEqual([]);
 
     const id = await withQuery(hook);
-    expect(toast).toHaveBeenCalledWith('Note saved. Track the reply in the Notes tab.', { topic: 'mark-saved' });
+    expect(toast).toHaveBeenCalledWith('Note saved. Track the reply in the Notes tab.', { topic: 'mark-saved', entry: expect.any(Number) });
     await act(async () => void (await hook.result.current.commands.reply(id, 'author', 'This one.')));
     await act(async () => void (await hook.result.current.commands.removeMark(id)));
     expect(hook.result.current.marks.marks).toEqual([]);
