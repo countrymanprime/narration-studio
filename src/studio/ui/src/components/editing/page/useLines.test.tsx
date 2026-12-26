@@ -116,3 +116,19 @@ describe('useLines reads the Booth’s passage map', () => {
     }
   });
 });
+
+describe('useLines while the chapter is read again (#4110)', () => {
+  it('keeps the lines it has until the new read answers, so open takes and a running comparison stay', async () => {
+    const { workspaceTakes } = setup(ROLLED_BACK);
+    const api = createMockApi({ workspaceTakes, passageMapList: async () => ROLLED_BACK });
+    const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider>;
+    const hook = renderHook(({ chapter, ws }) => useLines(chapter, ws), { wrapper, initialProps: { chapter: 'c1', ws: unheard() } });
+    await waitFor(() => expect(hook.result.current.byId.size).toBe(1));
+    workspaceTakes.mockImplementation(() => new Promise(() => undefined));
+    hook.rerender({ chapter: 'c1', ws: unheard() });
+    expect(hook.result.current.byId.size).toBe(1);
+    // Another chapter shows none of this one's lines.
+    hook.rerender({ chapter: 'c2', ws: unheard() });
+    expect(hook.result.current.byId.size).toBe(0);
+  });
+});
