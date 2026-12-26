@@ -561,15 +561,14 @@ describe("the script's play stops a take (#4124)", () => {
 function heldBridge(which: readonly string[] = ['play', 'playRange', 'stop']) {
   const api = createMockApi({}, { daw: {} });
   const real = api.dawTransportSync.bind(api) as (...a: unknown[]) => Promise<never>;
-  const queue: Array<(answerOnly?: boolean) => void> = [];
+  const queue: Array<() => void> = [];
   let tail: Promise<unknown> = Promise.resolve();
   let holding = true;
   const held = new Set(which);
   api.dawTransportSync = ((action: string, ...rest: unknown[]) => {
     if (!holding || !held.has(action)) return real(action, ...rest);
     return new Promise((resolve, reject) => {
-      queue.push((answerOnly) => {
-        if (answerOnly) return resolve({ ok: true } as never);
+      queue.push(() => {
         tail = tail.then(() => real(action, ...rest)).then(resolve, reject);
       });
     });
@@ -586,14 +585,6 @@ function heldBridge(which: readonly string[] = ['play', 'playRange', 'stop']) {
   return {
     api,
     setCaps: (caps: DawCapabilities) => view.rerender(page(caps)),
-    /** Answers every held call with `ok` without running it in the DAW: a play it ran long ago whose answer is only now coming. */
-    answerOnly: async () => {
-      holding = false;
-      for (const run of queue.splice(0)) run(true);
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(10);
-      });
-    },
     /** Answers every held call, in the order asked, and the ones asked after. */
     release: async () => {
       holding = false;
@@ -1078,7 +1069,7 @@ describe('a-linked-daw-that-cannot-play-hands-the-play-to-the-app', () => {
       actions.push(action);
       if (action === 'watch') return new Promise(() => {});
       if (action === 'play') return new Promise((resolve) => (answerPlay = resolve as typeof answerPlay));
-      if (action === 'stop' && stopAnswer) return Promise.resolve(stopAnswer);
+      if (action === 'stopOwn' && stopAnswer) return Promise.resolve(stopAnswer);
       return (real as (...a: unknown[]) => unknown)(action, ...rest);
     }) as typeof api.dawTransportSync;
     daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
@@ -1093,10 +1084,10 @@ describe('a-linked-daw-that-cannot-play-hands-the-play-to-the-app', () => {
     act(() => playback.playFrom(t0('p-2:1')));
     await wait(15_000);
     expect(notices.join(' ')).toMatch(/could not follow the DAW/);
-    const stopsBefore = actions.filter((x) => x === 'stop').length;
+    const stopsBefore = actions.filter((x) => x === 'stopOwn').length;
     await act(async () => answerPlay({ ok: true, message: '' }));
     await wait(10);
-    expect(actions.filter((x) => x === 'stop').length).toBeGreaterThan(stopsBefore);
+    expect(actions.filter((x) => x === 'stopOwn').length).toBeGreaterThan(stopsBefore);
     if (sentence) expect(toast).toHaveBeenLastCalledWith(sentence, { tone: 'error' });
   });
   it('a script Stop the DAW never answers is an error toast that says where to stop it', async () => {
@@ -1147,10 +1138,10 @@ describe('a-linked-daw-that-cannot-play-hands-the-play-to-the-app', () => {
     expect(answers).toHaveLength(2);
     await act(async () => answers[0]!({ ok: true, message: '' }));
     await wait(10);
-    const stopsBefore = actions.filter((x) => x === 'stop').length;
+    const stopsBefore = actions.filter((x) => x === 'stopOwn').length;
     await act(async () => answers[1]!({ ok: false, message: 'refused' }));
     await wait(10);
-    expect(actions.filter((x) => x === 'stop').length).toBeGreaterThan(stopsBefore);
+    expect(actions.filter((x) => x === 'stopOwn').length).toBeGreaterThan(stopsBefore);
   });
   it('a stretch played before the watch lease was answered ends where the stretch does: the page does not say the DAW stopped answering', async () => {
     const api = createMockApi({}, { daw: {} });
@@ -1728,13 +1719,19 @@ describe('script-transport-races: leave, stop and give-up (#4141, #4142)', () =>
     await wait(100);
     expect(lit()).toBe('p-2:3');
     await wait(6_000);
-    expect(calls('stop')).toHaveLength(1);
+    expect(calls('stopOwn')).toHaveLength(1);
     expect(lit()).toBe('p-2:3');
   });
 });
 
 // #4655, #4654: what an old play's late answer may do.
 describe("script-transport-races: an old play's late answer (#4655, #4654)", () => {
+  const listening = async (which: readonly string[]) => {
+    const bridge = heldBridge(which);
+    await wait(10);
+    daw.streamChangesOnly(true);
+    return bridge;
+  };
   /** A play the DAW is never heard to run, given up with a lost lease, its `ok` still to come. */
   const givenUp = async () => {
     const bridge = heldBridge(['play', 'playRange']);
@@ -1748,32 +1745,39 @@ describe("script-transport-races: an old play's late answer (#4655, #4654)", () 
     return bridge;
   };
 
-  it('leaves a Play pressed in the DAW at another place running', async () => {
-    const bridge = await givenUp();
-    act(() => daw.moveInDaw({ playing: true, head: at(t0('p-1:1')) }));
+  it.each([
+    ['another place', 'p-1:1'],
+    ['the same place', 'p-2:1'],
+  ])('leaves a Play the narrator pressed in the DAW at %s after the app play, when that play answers late', async (_, word) => {
+    const bridge = await listening([]);
+    const real = bridge.api.dawTransportSync.bind(bridge.api) as (...a: unknown[]) => Promise<never>;
+    // The DAW runs the app's play at once; only its answer is late.
+    bridge.api.dawTransportSync = (async (action: string, ...rest: unknown[]) => {
+      const answer = await real(action, ...rest);
+      if (action === 'play') await new Promise((resolve) => setTimeout(resolve, 5_000));
+      return answer;
+    }) as typeof bridge.api.dawTransportSync;
+    act(() => playback.playFrom(t0('p-2:1')));
     await wait(100);
+    act(() => bridge.setCaps(DAW_SETUPS['reaper-off']));
+    await wait(10);
+    act(() => bridge.setCaps(DAW_SETUPS.reaper));
+    await wait(100);
+    // The narrator stops the app's play in the DAW and presses Play there.
+    act(() => daw.moveInDaw({ playing: false }));
+    await wait(100);
+    act(() => daw.moveInDaw({ playing: true, head: at(t0(word)) }));
+    await wait(6_000);
+    expect(calls('stopOwn')).toHaveLength(1);
     expect(state().playing).toBe(true);
-    // The old play was run before the narrator's: only its answer is left.
-    await bridge.answerOnly();
-    expect(calls('stop')).toHaveLength(0);
-    expect(state().playing).toBe(true);
-    expect(lit()).toBe('p-1:1');
+    expect(lit()).not.toBeNull();
   });
 
-  it('leaves a Play pressed in the DAW at the same place, well before the answer, running', async () => {
-    const bridge = await givenUp();
-    act(() => daw.moveInDaw({ playing: true, head: at(t0('p-2:1')) }));
-    await wait(5_000);
-    await bridge.answerOnly();
-    expect(calls('stop')).toHaveLength(0);
-    expect(state().playing).toBe(true);
-  });
-
-  it('still stops its own old play, heard starting as its answer comes', async () => {
+  it('still stops its own old play when that runs as its answer comes', async () => {
     const bridge = await givenUp();
     await bridge.release();
     await wait(100);
-    expect(calls('stop')).toHaveLength(1);
+    expect(calls('stopOwn')).toHaveLength(1);
     expect(state().playing).toBe(false);
   });
 

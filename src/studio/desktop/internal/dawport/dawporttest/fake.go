@@ -465,6 +465,12 @@ func (r transportSyncRole) Stop(context.Context) (float64, error) {
 	}
 	return 0, nil
 }
+func (r transportSyncRole) StopOwn(context.Context) (bool, error) {
+	if err := r.do("StopOwn"); err != nil {
+		return false, err
+	}
+	return true, nil
+}
 func (r transportSyncRole) Watch(_ context.Context, lease time.Duration) (time.Duration, error) {
 	if err := r.do("Watch"); err != nil {
 		return 0, err

@@ -660,7 +660,8 @@ export type DawProjectEdited = { changeCount: number; projectChanged: boolean };
 /** The actions `dawTransportSync` takes: put the DAW's cursor at `seconds`, play from `seconds`, play the stretch `seconds` to `until` and have the DAW
  * stop itself at `until` (`playRange`), stop, and take or renew the lease on the position stream (`seconds` is ignored by the last two, `until` by all
  * but `playRange`). */
-export type DawSyncAction = 'cursor' | 'play' | 'playRange' | 'stop' | 'watch';
+/** `stopOwn` stops the play this app started, only if the DAW still runs it; its result's `changed` says whether it did (#4655). */
+export type DawSyncAction = 'cursor' | 'play' | 'playRange' | 'stop' | 'stopOwn' | 'watch';
 
 /** DawTransportSync and the daw_position_changed event (src/studio/desktop/bindings_daw_transportsync.go): the Editing page and the DAW's transport follow
  * each other, behind the `transport_sync` capability (docs/design/editing-daw-transport-sync.md). A refusal (the capability's own sentence, a DAW with

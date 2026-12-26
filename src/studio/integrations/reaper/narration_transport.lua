@@ -496,10 +496,36 @@ local function play_from(session_dir, state, run_id, text, track_text, release_l
     reaper.SetEditCurPos(seconds, true, false)
     reaper.OnPlayButton()
   end
+  state.own_play = { seen = false, waited = 0 }
   event(session_dir, 'TRANSPORT_PLAYING', run_id, string.format('%.6f', seconds))
 end
 
-local function stop_play(session_dir, state, run_id, release_loop)
+-- How many ticks a play this app started is waited for to show before it is taken never to have started.
+local OWN_START_TICKS = 30
+
+-- The play this app started, kept while REAPER plays or pauses it: once REAPER stops (the narrator, the end of a stretch) or records, a play
+-- that follows is the narrator's, and `stop_play` with `own` leaves it (#4655).
+local function own_play_tick(state)
+  local own = state.own_play
+  if not own then
+    return
+  end
+  local play_state = reaper.GetPlayState()
+  if play_state >= 4 or (play_state == 0 and (own.seen or own.waited >= OWN_START_TICKS)) then
+    state.own_play = nil
+  elseif play_state == 0 then
+    own.waited = own.waited + 1
+  else
+    own.seen = true
+  end
+end
+
+local function stop_play(session_dir, state, run_id, only_own, release_loop)
+  if only_own and not state.own_play then
+    event(session_dir, 'TRANSPORT_STOPPED', run_id, string.format('%.6f', reaper.GetCursorPosition()), '0')
+    return
+  end
+  state.own_play = nil
   state.range = nil
   if recording() then
     event(session_dir, 'ERROR', run_id, RECORDING)
@@ -512,7 +538,7 @@ local function stop_play(session_dir, state, run_id, release_loop)
   if reaper.GetPlayState() > 0 then
     reaper.OnStopButton()
   end
-  event(session_dir, 'TRANSPORT_STOPPED', run_id, string.format('%.6f', reaper.GetCursorPosition()))
+  event(session_dir, 'TRANSPORT_STOPPED', run_id, string.format('%.6f', reaper.GetCursorPosition()), only_own and '1' or nil)
 end
 
 -- play_range: the longest stretch the DAW is asked to play, the room around the start in which the play head counts as having arrived (REAPER still
@@ -566,6 +592,7 @@ local function play_range(session_dir, state, run_id, start_text, end_text, trac
     reaper.OnPlayButton()
   end
   state.range = { start = start, stop = stop, arrived = false, deadline = reaper.time_precise() + (stop - start) + RANGE_DEADLINE_SLACK_SECONDS }
+  state.own_play = { seen = false, waited = 0 }
   event(session_dir, 'RANGE_PLAYING', run_id, string.format('%.6f', start), string.format('%.6f', stop))
 end
 
@@ -1046,7 +1073,7 @@ return function(registry)
     play_range(ctx.session_dir, state, args[1] or '', args[2] or '', args[3] or '', args[4] or '', registry.navigation_release_loop)
   end)
   registry.register('stop_play', function(ctx, args)
-    stop_play(ctx.session_dir, state, args[1] or '', registry.navigation_release_loop)
+    stop_play(ctx.session_dir, state, args[1] or '', args[2] == 'own', registry.navigation_release_loop)
   end)
   registry.register('watch_transport', function(ctx, args)
     watch_transport(ctx.session_dir, state, args[1] or '', args[2] or '')
@@ -1072,6 +1099,7 @@ return function(registry)
     end
     range_tick(state)
     isolation_tick(state)
+    own_play_tick(state)
     watch_tick(ctx.session_dir, state)
   end
   -- Whether a play has isolated a track, and the recovery of the isolation a closed REAPER left: narration_solo_chapter.lua waits for the first and runs
