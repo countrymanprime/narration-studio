@@ -304,7 +304,7 @@ func (r *run) applyOne(s *store.Suggestion, flag bool) (problem string, err erro
 		if err := b.Relate(e.ID, to.ID, p.Relation); err != nil {
 			return "", err
 		}
-		s.Applied = &store.Applied{EntryID: e.ID}
+		s.Applied = &store.Applied{EntryID: e.ID, ToID: to.ID}
 		r.log("relationship", e.ID, p.Relation+" "+to.Name)
 	case extraction.KindProperty, extraction.KindClaim:
 		return r.applyProperty(s, p, e)
@@ -872,7 +872,19 @@ func (r *run) settle() (Result, error) {
 			return r.res, err
 		}
 		var undecided []store.Suggestion
+		lost := false
 		for _, s := range all {
+			// A deleted entry took this relationship with it: it waits, reviewed or not, as an alias of a deleted entry does,
+			// and is added again once the entry is back (#4733).
+			if relationshipGone(s, entries) {
+				s = clone(s)
+				s.Applied = nil
+				hold(&s, fmt.Sprintf("There is no entry “%s”.", missingEnd(s.Payload, entries)))
+				if err := r.save(s); err != nil {
+					return r.res, err
+				}
+				lost = true
+			}
 			if s.Status == extraction.StatusAcceptedAuto || s.Status == extraction.StatusNeedsVerification {
 				undecided = append(undecided, s)
 			}
@@ -892,7 +904,7 @@ func (r *run) settle() (Result, error) {
 				return r.res, err
 			}
 		}
-		work, added := false, 0
+		work, added := lost, 0
 		if total > 0 && a.watch.Applied != nil {
 			a.watch.Applied(0, total)
 		}
@@ -902,15 +914,6 @@ func (r *run) settle() (Result, error) {
 			}
 			s = clone(s)
 			switch {
-			case targetGone(s, entries):
-				// The entry it pointed at took the relationship with it: it waits, as an alias of a deleted entry does, and is
-				// added again once that entry is back (#4733).
-				s.Applied = nil
-				hold(&s, fmt.Sprintf("There is no entry “%s”.", s.Payload.To))
-				if err := r.save(s); err != nil {
-					return r.res, err
-				}
-				work = true
 			case toAdd(s):
 				problem, err := r.applyOne(&s, true)
 				if err != nil {
@@ -953,17 +956,31 @@ func toAdd(s store.Suggestion) bool {
 	return s.Status == extraction.StatusAcceptedAuto && s.Applied == nil
 }
 
-// targetGone says whether an added relationship is no longer in the Story Bible because the entry it pointed at is not. A renamed
-// entry keeps the relationship, so one that still has the label is left alone.
-func targetGone(s store.Suggestion, entries []Entry) bool {
-	if s.Kind != extraction.KindRelationship || s.Applied == nil {
+// relationshipGone says whether an added relationship is no longer in the Story Bible because one of its entries is not. One
+// recorded before ToID is known by its names and label, so that a renamed entry is left alone.
+func relationshipGone(s store.Suggestion, entries []Entry) bool {
+	if s.Kind != extraction.KindRelationship || s.Applied == nil || s.Status == extraction.StatusRejected {
 		return false
+	}
+	from, ok := entryByID(entries, s.Applied.EntryID)
+	if !ok {
+		return true
+	}
+	if s.Applied.ToID != "" {
+		_, ok = entryByID(entries, s.Applied.ToID)
+		return !ok
 	}
 	if _, ok := resolve(entries, s.Payload.To); ok {
 		return false
 	}
-	from, ok := entryByID(entries, s.Applied.EntryID)
-	return ok && !slices.ContainsFunc(from.Relations, func(x Relation) bool { return fold(x.Label) == fold(s.Payload.Relation) })
+	return !slices.ContainsFunc(from.Relations, func(x Relation) bool { return fold(x.Label) == fold(s.Payload.Relation) })
+}
+
+func missingEnd(p store.Payload, entries []Entry) string {
+	if _, ok := resolve(entries, p.Entry); !ok {
+		return p.Entry
+	}
+	return p.To
 }
 
 // newNames are the names and other names the suggestions to add would give the Story Bible that no entry has yet.
