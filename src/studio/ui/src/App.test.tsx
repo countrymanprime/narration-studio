@@ -2291,15 +2291,36 @@ describe('App Back and Forward', () => {
 
     it('Keep editing puts the focus back in the box last typed in, not on what was pressed (#3495)', async () => {
       await openStoryBible();
+      // An exit that asks nothing, made from a box: it must not be what comes back later.
+      screen.getByRole('textbox', { name: 'Search entries' }).focus();
+      fireEvent.click(screen.getAllByRole('button', { name: 'Script' })[0]!);
+      await screen.findByRole('heading', { level: 1, name: 'Script' });
+      fireEvent.click(screen.getAllByRole('button', { name: 'Story Bible' })[0]!);
       await typeEntryEdit();
       const box = screen.getByRole('textbox', { name: 'Description' });
       // What a browser sends as the narrator types; `change` alone does not stand for it here.
       fireEvent.input(box, { target: { value: 'Typed and still not saved.' } });
+      // A tick or a colour chosen afterwards is not typing.
+      fireEvent.input(document.querySelector('input[type="checkbox"], input[type="radio"]')!);
       const away = screen.getByRole('button', { name: 'Find in the manuscript' });
       away.focus();
       fireEvent.click(away);
+      const scrolled = vi.fn();
+      const before = HTMLElement.prototype.scrollIntoView;
+      HTMLElement.prototype.scrollIntoView = scrolled;
+      onTestFinished(() => void (HTMLElement.prototype.scrollIntoView = before));
       fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
       await waitFor(() => expect(document.activeElement).toBe(box));
+      expect(scrolled.mock.contexts).toContain(box);
+      // A narrator who goes on at once keeps the keyboard: the late focus gives up.
+      away.focus();
+      fireEvent.click(away);
+      fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+      const name = screen.getByRole('textbox', { name: 'Name' });
+      name.focus();
+      fireEvent.keyDown(name, { key: 'a' });
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 200)));
+      expect(document.activeElement).toBe(name);
     });
 
     it('a Story Bible entry being edited asks before Find in the manuscript, another row and Add entry; Keep editing keeps the text (#3400)', async () => {
