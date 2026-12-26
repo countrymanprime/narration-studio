@@ -139,4 +139,21 @@ describe('useAppHistory', () => {
     act(() => window.history.back());
     await waitFor(() => expect(result.current.unexpectedPop).toBe(true));
   });
+
+  it('a Back that lands on the page itself, history being ahead of it, leaves the next Back an unrelated pop', async () => {
+    const { result } = renderAppHistory();
+    act(() => result.current.navigate('/manuscript'));
+    act(() => result.current.navigate('/story-bible'));
+    // The page on screen was reached by a Back, so landing on it again tells the router nothing new.
+    act(() => result.current.back());
+    await waitFor(() => expect(result.current.canGoForward).toBe(true));
+    // A page on its way, not drawn yet: history has it, the router does not.
+    window.history.pushState({ idx: 2, key: 'undrawn', usr: null }, '', '/story-bible');
+    const landed = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }));
+    act(() => result.current.back());
+    await act(async () => void (await landed));
+    expect(result.current.unexpectedPop).toBe(false);
+    act(() => window.history.back());
+    await waitFor(() => expect(result.current.unexpectedPop).toBe(true));
+  });
 });

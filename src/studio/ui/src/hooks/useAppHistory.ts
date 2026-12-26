@@ -57,6 +57,16 @@ export function useAppHistory() {
   // nothing; this does.
   const leftFirstRef = useRef(false);
 
+  // A move of our own that lands somewhere else than it was going (Back pressed as the next page was still being drawn lands on the page itself) is
+  // over: left standing, its entry would let the narrator's next Back pass for ours, with no question asked. One that does land there is used up below.
+  useEffect(() => {
+    const drop = () => {
+      if (ownPopRef.current !== currentIdx()) ownPopRef.current = undefined;
+    };
+    window.addEventListener('popstate', drop);
+    return () => window.removeEventListener('popstate', drop);
+  }, []);
+
   useEffect(() => {
     const next = currentIdx();
     setIdx(next);
