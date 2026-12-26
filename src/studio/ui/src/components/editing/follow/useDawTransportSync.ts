@@ -184,15 +184,15 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
   }, [ready, guard]);
 
   // A play the page had given up, or left, may have been followed as it started (#4142, #4654): its word goes out with it. A word the
-  // narrator stopped on before is kept.
+  // narrator stopped on before is kept. The word is the one lit when the DAW answers, not when it was asked: it is carried on meanwhile.
   useEffect(
     () =>
       dawPlayOwner.onLateStop(() => {
         const l = live.current;
-        const lit = mine.current;
-        if (lit == null || l.state.playT !== lit || l.state.held) return undefined;
+        if (mine.current != null && l.state.playT === mine.current && l.state.held) return undefined;
         return () => {
-          if (mine.current !== lit) return;
+          const lit = mine.current;
+          if (owns.current || lit == null || live.current.state.playT !== lit) return;
           mine.current = null;
           dawPlaying.current = false;
           live.current.dispatch({ type: 'play', t: null });
@@ -219,6 +219,8 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
           return result.ok ? null : result.message;
         }),
     );
+    // Readings of the play just stopped may still be on their way. With nothing stopped, the narrator's play is followed on at once.
+    if (stopped) dawPlayOwner.linger(STALE_PLAY_MS);
     return stopped;
   }, [sync]);
 
@@ -462,10 +464,7 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
       // A newer play of the page that is still being asked owns the DAW: this answer is stopped if that play fails (nothing then plays in the DAW), and dropped if
       // it settles (the DAW's one play is then the newer one).
       if (epoch.current !== mineEpoch) {
-        dawPlayOwner.stopOrOrphan(token, () => {
-          dawPlayOwner.linger(STALE_PLAY_MS);
-          dawPlayOwner.lateStop(stopOwnDaw);
-        });
+        dawPlayOwner.stopOrOrphan(token, () => dawPlayOwner.lateStop(stopOwnDaw));
         return null;
       }
       dawPlayOwner.settle(token, stopDaw);

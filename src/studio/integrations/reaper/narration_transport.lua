@@ -1063,6 +1063,9 @@ return function(registry)
   core.on_cursor_moved(function()
     state.stop_guard = nil
   end)
+  core.on_playback_taken(function()
+    state.own_play = nil
+  end)
   registry.register('set_cursor', function(ctx, args)
     set_cursor(ctx.session_dir, args[1] or '', args[2] or '')
   end)

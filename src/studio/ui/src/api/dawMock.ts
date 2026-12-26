@@ -960,7 +960,8 @@ export function createDawMock(seed: DawMockSeed = {}, script?: DawMockScript): D
         return { ...refusedMove(sentence), ...(code ? { code } : {}) };
       }
       // The bridge turns a play or a stop away while the DAW records, and answers with the recording code.
-      if (action !== 'cursor' && action !== 'watch' && (sync.recording || recordingNow()))
+      // An own stop answers that nothing of the app's was playing while the DAW records, as the script does.
+      if (action !== 'cursor' && action !== 'watch' && action !== 'stopOwn' && (sync.recording || recordingNow()))
         return { ...refusedMove(`${currentCapabilities(live).daw} is recording. Stop recording first.`), code: 'recording' };
       if (action !== 'stop' && action !== 'stopOwn' && open !== 'linked')
         return refusedMove("REAPER does not have this book's project open, so its transport was left alone. Open the project in REAPER, then try again.");

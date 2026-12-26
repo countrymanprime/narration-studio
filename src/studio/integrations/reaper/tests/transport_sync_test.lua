@@ -1012,3 +1012,26 @@ H.test('stop_play own waits for a play that REAPER is slow to show, then forgets
   H.eq(own_stop(s, 's2'), '0')
   H.eq(s.fake.play_state, 1)
 end)
+
+H.test('stop_play own leaves a finding loop that took the transport after the app play', function()
+  local s = new_session()
+  local ITEM, TAKE = '{AAAAAAAA-0000-4000-8000-000000000001}', '{AAAAAAAA-0000-4000-8000-0000000000A1}'
+  s.fake:add_item(s.fake.tracks[1], { guid = ITEM, take_guid = TAKE, position = 100, length = 30, source = 'a.wav', startoffs = 10 })
+  s:send('play_from', 'p1', '3')
+  s:tick()
+  s:send('loop_context', 'l1', ITEM, TAKE, '11', '15')
+  s:tick()
+  H.eq(s.fake.play_state, 1, 'the loop plays')
+  H.eq(own_stop(s, 's1'), '0')
+  H.eq(s.fake.play_state, 1)
+end)
+
+H.test('a stop before the app play was ever seen running ends it, so a later own stop leaves the narrator play', function()
+  local s = new_session()
+  s.fake.reaper.OnPlayButton = function() end
+  s:send('play_from', 'p1', '3')
+  s:send('stop_play', 's0')
+  s.fake.play_state = 1
+  H.eq(own_stop(s, 's1'), '0')
+  H.eq(s.fake.play_state, 1)
+end)
