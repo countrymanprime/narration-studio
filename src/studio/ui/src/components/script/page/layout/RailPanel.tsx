@@ -48,6 +48,8 @@ export function RailPanel({ body, onClose }: { body: (tab: RailTab) => ReactNode
         take = setTimeout(() => {
           // The selected tab is where a drawer puts the keyboard as it opens (`useDrawerFocus`), before a heading that comes late.
           ask.give(() => panel.querySelector<HTMLElement>('[data-rail-heading]'), {
+            // The heading is brought into view in its own panel; the text does not move.
+            scroll: true,
             also: (at) => panel.contains(at) && at.matches('[role="tab"][aria-selected="true"]'),
           });
           stop();

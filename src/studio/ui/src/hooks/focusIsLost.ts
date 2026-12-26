@@ -27,14 +27,15 @@ export type AskedFocus = {
    * Focuses `target`, looked up now, unless the narrator has moved on since the ask or it is no longer on the page. Focus on nothing, where it was at
    * the ask, or in a menu, popover or message that was open at the ask or is closing is not moved on (one opened since is); `also` adds places the
    * caller knows the same of. Answers what was focused. It may be asked again (a layer that closes late can take the keyboard back) until `cancel`,
-   * after which it gives nothing.
+   * after which it gives nothing. A wait that has ended stays ended, and a target that is switched off or hidden gets nothing.
    */
   give(
     target: () => HTMLElement | null | undefined,
     options?: {
-      preventScroll?: boolean;
+      /** Lets the page scroll the target into view; without it nothing moves. */
+      scroll?: boolean;
       also?: (at: Element) => boolean;
-      /** Gives to a keyboard left on nothing even after the narrator moved on: the control they were on has gone, so there is nothing to take. */
+      /** Gives after a key that ended the wait, when the control it was pressed on has since gone and left the keyboard on nothing. */
       whenLost?: boolean;
     },
   ): HTMLElement | null;
@@ -75,6 +76,8 @@ export function askFocus({
   const from = document.activeElement;
   let givenBack: Element | null = null;
   let moved = false;
+  // The control a key that ended the wait was pressed on.
+  let keyedOn: Element | null = null;
   let over = false;
   const openAtAsk = new Set(document.querySelectorAll(CLOSING_LAYERS));
   let afterKey: ReturnType<typeof setTimeout> | undefined;
@@ -96,6 +99,7 @@ export function askFocus({
   };
   const end = (event: Event) => {
     moved = true;
+    keyedOn = event instanceof KeyboardEvent && !onNothing() ? document.activeElement : null;
     stopListening();
     onMovedOn?.(event);
   };
@@ -114,17 +118,17 @@ export function askFocus({
   document.addEventListener(press, onInput, true);
   document.addEventListener('keydown', onInput, true);
   return {
-    give(target, { preventScroll, also, whenLost } = {}) {
+    give(target, { scroll, also, whenLost } = {}) {
       if (over) return null;
-      if (moved && !(whenLost && onNothing())) return null;
+      if (moved && !(whenLost && keyedOn && !keyedOn.isConnected && onNothing())) return null;
       const at = document.activeElement;
       const layer = at?.closest(CLOSING_LAYERS);
       const going = !!layer && (openAtAsk.has(layer) || layer.matches('[data-ending-style], [data-closed]'));
       if (!(onNothing() || at === from || at === givenBack || going || also?.(at!))) return null;
       const element = target();
-      if (!element?.isConnected) return null;
-      element.focus({ preventScroll });
-      return element;
+      if (!element?.isConnected || element.matches(':disabled') || element.closest('[hidden], [inert]')) return null;
+      element.focus({ preventScroll: !scroll });
+      return document.activeElement === element ? element : null;
     },
     cancel,
   };
