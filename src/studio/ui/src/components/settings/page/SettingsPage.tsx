@@ -177,6 +177,8 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
 
   // Another category replaces the panel that holds a draft (the credits template), so it asks first like a move to another page.
   const guarded = useGuardedAction();
+  // Each pick of a category, the one already chosen included (picked while the results show).
+  const [picks, setPicks] = useState(0);
   // A hash that named a category (the jump menu's `#category-<id>`) says nothing once the narrator picks another: it is replaced away, so a reload or a Back onto this entry
   // opens the category they picked and not the one the link asked for (#4099).
   const navigate = useNavigate();
@@ -185,6 +187,7 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
     (id: CategoryId) =>
       guarded(() => {
         setCat(id);
+        setPicks((n) => n + 1);
         saveSettingsCategory(data.projectFolder, id); // only a pick the narrator makes is kept, never a category an address asked for (#4099)
         setQuery('');
         setPending(null);
@@ -229,7 +232,10 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
   const clearFocus = useCallback(() => setFocusRow(null), []);
   useDeepLink(focusRow, settled && (!targetRow?.advanced || Boolean(advanced[targetRow.cat])) && cat === targetRow?.cat, clearFocus, setLit);
 
-  // Choosing a category moves the reader to its heading (the list stays where it is for a keyboard user to continue); a row asked for keeps its focus.
+  // Choosing a category moves the reader to its heading (the list stays where it is for a keyboard user to continue); a row asked for keeps its
+  // focus. Only a choice does: emptying the search or going back to All brings the panel back under a keyboard that stays where it is (#4766).
+  const searchingNow = useRef(searching);
+  searchingNow.current = searching;
   const rowAsked = useRef(focusRow);
   rowAsked.current = focusRow;
   useEffect(() => {
@@ -237,8 +243,8 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
       heading.current = false;
       return;
     }
-    if (!searching && !rowAsked.current) document.getElementById('settings-heading')?.focus({ preventScroll: true });
-  }, [cat, searching]);
+    if (!searchingNow.current && !rowAsked.current) document.getElementById('settings-heading')?.focus({ preventScroll: true });
+  }, [cat, picks]);
 
   // The jump menu's category item brings the heading into view even when the category was already showing.
   useEffect(() => {
