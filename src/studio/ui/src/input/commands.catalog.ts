@@ -706,7 +706,7 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     surfaces: ['jumpMenu', 'help', 'settings'],
   },
   // Undo the last change in the journal, as the mock's Ctrl+Z and its "Undo" jump row do. The router lets a modified gesture through a text
-  // field, which would take the field's own undo, so `fieldsKeep` makes it step aside there.
+  // field, which would take the field's own undo, so `fieldsKeep` makes it step aside where there is typing to take back (`fieldKeepsUndo`, #4695).
   {
     id: 'undo.last',
     label: 'Undo the last change',

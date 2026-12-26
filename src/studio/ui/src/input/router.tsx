@@ -6,7 +6,7 @@ import type { GestureEvent, InputSource } from './InputSource';
 import { createKeyboardSource } from './KeyboardSource';
 import { defaultKeymap, type Keymap } from './keymap';
 import { SCOPE_PRIORITY, type Scope } from './scopes';
-import { EDITABLE, isGuardedTarget, keyLayerOpen, OWNS_KEYS, ownsKeysByRole } from './targets';
+import { EDITABLE, fieldKeepsUndo, isGuardedTarget, keyLayerOpen, OWNS_KEYS, ownsKeysByRole, watchTyping } from './targets';
 
 const KEY_ROLE_TARGET = ownsKeysByRole;
 
@@ -173,6 +173,7 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
       return false;
     };
 
+    watchTyping();
     return activeSource.subscribe((event: GestureEvent) => {
       // The capture phase of a keyboard gesture is only for the claim pass; the same key is delivered again in the bubble phase if nothing took it.
       if (event.early) {
@@ -220,7 +221,7 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
           return;
         }
         // A text field's own gesture (its undo): the field answers it, so nothing is consumed and nothing runs.
-        if (command.fieldsKeep && event.target instanceof Element && event.target.closest(EDITABLE)) return;
+        if (command.fieldsKeep && fieldKeepsUndo(event.target)) return;
         const handler = handlers.current.get(command.id)!;
         event.preventDefault();
         if (command.noisy && isRecordingRef.current()) {

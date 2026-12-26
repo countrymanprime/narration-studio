@@ -40,6 +40,8 @@ export type ToastMessage = {
   topic?: string;
   durationMs?: number;
   /** Set on an Undo toast by the overlay service: the toast offers to take a change back, and goes when that change is no longer there to take back. */
+  /** The journal entry a message with no Undo reports: it goes when that entry is undone. */
+  about?: number;
   undo?: {
     entry?: number;
     /** How many more moves (a page or chapter change that dismisses Undo toasts) the toast outlives. */ survives?: number;

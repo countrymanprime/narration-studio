@@ -61,6 +61,8 @@ type ToastOptions = {
   /** Leads an information message with the glyph of what it is about; an error always leads with its warning glyph. */
   icon?: ToastMessage['icon'];
   topic?: string;
+  /** The journal entry the message reports, where it has no Undo of its own: the message goes when that entry is undone (#4694). */
+  entry?: number;
   /** How long the message stays when it needs a different time than its tone's (an error is never shorter than its default; no toast outlasts `TOAST_MAX_MS`). */ durationMs?: number;
 };
 
@@ -90,8 +92,14 @@ export { TOAST_MAX_MS };
 /** How many changes' undo sentences are kept (`sayUndone`). */
 const UNDONE_SENTENCES_KEPT = 200;
 
-/** The topic of an Undo's refusal: one at a time, and gone once anything is undone. */
-export const UNDO_REFUSED_TOPIC = 'undo-refused';
+/**
+ * The one place among the messages for what the undo key, the jump menu and History answer (#4694): "Undone: …", "Nothing to undo" and why one was
+ * refused. Each replaces the one before it, and a refusal (an error) is gone once anything is undone.
+ */
+export const UNDO_ANSWER_TOPIC = 'undo-answer';
+
+/** The longest name of a change said back: a long one is cut, so the message keeps its usual width. */
+const UNDONE_NAME_MAX = 80;
 
 /** What an Undo that failed outright (its promise rejected) says: the change it offered to take back is still there. */
 export const UNDO_FAILED = 'The change could not be undone. It is still there.';
@@ -154,8 +162,8 @@ export type OverlayService = {
   dismissDialogs: () => number;
   announce: (text: string) => void;
   /**
-   * Says an undo is done, read again when the same and cleared after `SAID_MS` (#4246). The sentence is the one the change's Undo toast says (`UndoToastOptions.undone`,
-   * else "Undone: <its text>") whenever the change had one, so the toast's Undo, the keys and History say the same; else "Undone: <what>", the journal's label.
+   * Shows that an undo by key, jump menu or History is done: the change's own sentence (`UndoToastOptions.undone`) where it has one, else
+   * "Undone: <what>", the journal's label. One message at a time (`UNDO_ANSWER_TOPIC`); the message reads itself out (#4246, #4694).
    */
   sayUndone: (what: string, entry?: number) => void;
   /** What `sayUndone` does for this entry instead of saying a sentence: for a change that leaves part of its toast's news standing (#4455). Set after the entry's `toastUndo`. */
@@ -179,13 +187,14 @@ export type OverlayService = {
 export function createOverlayService(): OverlayService {
   let snapshot: OverlaySnapshot = { dialogs: [], toasts: [], announcement: '' };
   // What each change's Undo toast says once it is undone, by journal entry: the keys and History say the same sentence (screen-reader walkthrough of #4253).
-  const undoneSentences = new Map<number, { sentence?: string; show: boolean; clears?: readonly string[]; topic?: string; say?: () => void }>();
+  const undoneSentences = new Map<number, { sentence?: string; own?: string; show: boolean; clears?: readonly string[]; topic?: string; say?: () => void }>();
   // An undo said in a toast is read out by the toast; else by the announcer.
-  const refused = (reason: string) => toast(reason, { tone: 'error', topic: UNDO_REFUSED_TOPIC });
+  const refused = (reason: string) => toast(reason, { tone: 'error', topic: UNDO_ANSWER_TOPIC });
+  const isRefusal = (m: ToastMessage) => m.topic === UNDO_ANSWER_TOPIC && m.tone === 'error';
   // A successful undo, by any route, ends a refusal said before it (TypeScript reviews of 63f4f82c4 and 2145a9bfe: a later undo left it up; a new change must not
   // clear it unread, as the recent-projects picker's own removal did).
   const dropRefusal = () => {
-    if (snapshot.toasts.some((m) => m.topic === UNDO_REFUSED_TOPIC)) update({ toasts: snapshot.toasts.filter((m) => m.topic !== UNDO_REFUSED_TOPIC) });
+    if (snapshot.toasts.some(isRefusal)) update({ toasts: snapshot.toasts.filter((m) => !isRefusal(m)) });
   };
   const sayDone = (sentence: string, show: boolean, topic?: string) => {
     dropRefusal();
@@ -239,6 +248,7 @@ export function createOverlayService(): OverlayService {
       topic: options.topic,
       durationMs: options.durationMs,
       undo,
+      about: options.entry,
     };
     // A message that says what one on screen already says, with the same action or none, is that message again, and one on the same topic
     // is its newer word: either replaces the old one (its timer starts again), so a repeated press, three adds in a row ("Milestone added."
@@ -296,7 +306,7 @@ export function createOverlayService(): OverlayService {
       let pressed = false;
       const sentence = options.undone ?? `Undone: ${text}`;
       if (options.entry !== undefined) {
-        undoneSentences.set(options.entry, { sentence, show: options.showUndone === true, clears: options.clears, topic: options.topic });
+        undoneSentences.set(options.entry, { sentence, own: options.undone, show: options.showUndone === true, clears: options.clears, topic: options.topic });
         // The newest changes only: a journal keeps far fewer.
         for (const old of [...undoneSentences.keys()].slice(0, Math.max(0, undoneSentences.size - UNDONE_SENTENCES_KEPT))) undoneSentences.delete(old);
       }
@@ -340,10 +350,11 @@ export function createOverlayService(): OverlayService {
       if (kept) kept.show = true;
     },
     settleUndo: (live) => {
-      const gone = (m: ToastMessage) => m.undo?.entry !== undefined && !live(m.undo.entry);
+      const of = (m: ToastMessage) => m.undo?.entry ?? m.about;
+      const gone = (m: ToastMessage) => of(m) !== undefined && !live(of(m)!);
       const going = snapshot.toasts.filter(gone);
       if (going.length === 0) return;
-      update({ toasts: snapshot.toasts.filter((m) => !gone(m) && m.topic !== UNDO_REFUSED_TOPIC) });
+      update({ toasts: snapshot.toasts.filter((m) => !gone(m) && !isRefusal(m)) });
       // Undone from the header, the keys or History: the toasts about the change go too.
       dismissTopics(going.flatMap((m) => m.undo?.clears ?? []));
     },
@@ -372,7 +383,12 @@ export function createOverlayService(): OverlayService {
       if (kept?.say) {
         dropRefusal();
         kept.say();
-      } else sayDone(kept?.sentence ?? `Undone: ${what}`, kept?.show ?? false, kept?.topic);
+        return;
+      }
+      // By key, jump menu or History the narrator looks at the page, and what was taken back is often out of view: it is always shown (#4694),
+      // under the name History uses unless the change has a sentence of its own.
+      const name = what.length > UNDONE_NAME_MAX ? `${what.slice(0, UNDONE_NAME_MAX - 1)}…` : what;
+      sayDone(kept?.own ?? `Undone: ${name}`, true, UNDO_ANSWER_TOPIC);
     },
     undoSays: (entry, say) => {
       undoneSentences.set(entry, { ...(undoneSentences.get(entry) ?? { show: true }), say });
