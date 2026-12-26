@@ -790,14 +790,15 @@ describe('the not-linked dialog', () => {
       let fail = false;
       inProject(<ConnectionResolveDialog {...link()} />, {
         chapterTrackMatch: async () => {
-          if (fail) throw new Error('REAPER did not answer');
+          // A reason that ends in its own full stop, which the line must not double.
+          if (fail) throw new Error('REAPER did not answer.');
           return match();
         },
       });
       await screen.findByRole('combobox', { name: 'Track for Chapter 3' });
       fail = true;
       await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
-      expect(await screen.findByText(/tracks could not be read again/)).toBeTruthy();
+      expect(await screen.findByText(/tracks could not be read again: REAPER did not answer\. The last ones are shown\./)).toBeTruthy();
       expect(screen.getByRole('combobox', { name: 'Track for Chapter 3' })).toBeTruthy();
       // The moment a changed button is held for ends, and Link can be pressed.
       await waitFor(() => expect(screen.getByRole('button', { name: 'Link track' }).getAttribute('aria-disabled')).not.toBe('true'), { timeout: 3000 });

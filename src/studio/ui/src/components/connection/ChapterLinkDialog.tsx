@@ -82,6 +82,9 @@ export type ChapterLinkDialogProps = {
  * host found (the matcher's best match preselected), or have the DAW add a new track named after the chapter and link that
  * (`chapterTrackCreate`). With no tracks to choose from, adding one is the primary action.
  */
+/** A failure's words to go inside a sentence of the dialog's own, which closes it: a reason's full stop would double. */
+const reason = (error: unknown): string => apiErrorMessage(error).replace(/\.+$/, '');
+
 export function ChapterLinkDialog({
   chapterId,
   chapterName: rawChapterName,
@@ -172,7 +175,7 @@ export function ChapterLinkDialog({
     // A links read that fails leaves the picker as it was, with the failure said under it. It is not waited for: the links are the shared state's, they show where they are
     // used when they answer, and a read that is held (a busy host) must not hold the picker too.
     void refreshLinks().catch((error: unknown) => {
-      if (live) setRefused(`The links could not be read again: ${apiErrorMessage(error)}. The last ones are shown.`);
+      if (live) setRefused(`The links could not be read again: ${reason(error)}. The last ones are shown.`);
     });
     withTimeout(trackMap.chapterTrackMatch(chapterId), MATCH_LIMIT_MS, `${dawName} did not answer in ${MATCH_LIMIT_MS / 1000} s`).then(
       (match) => {
@@ -188,7 +191,7 @@ export function ChapterLinkDialog({
         // on, shown with when they were read.
         const kept = asked === 0 ? shownRef.current === 'ready' : beforeCheck.current !== null;
         setRead((now) => (now.status === 'ready' && asked === 0 ? now : (beforeCheck.current ?? { status: 'failed', message: apiErrorMessage(error) })));
-        if (kept) setRefused((now) => now ?? `The ${dawName} tracks could not be read again: ${apiErrorMessage(error)}. The last ones are shown.`);
+        if (kept) setRefused((now) => now ?? `The ${dawName} tracks could not be read again: ${reason(error)}. The last ones are shown.`);
       },
     );
     return () => {
