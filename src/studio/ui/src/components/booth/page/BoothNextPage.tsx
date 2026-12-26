@@ -4,6 +4,7 @@ import { mouseDownIsClickThrough, pressIsClickThrough } from '../../primitives/e
 import { CHAPTER_PICKER_OR_ROW } from '../releaseFocusToPage';
 import { ariaKeyShortcuts, takeKeyChords } from '../../../input/hints';
 import { EditorKeysContext } from '../../../input/editorKeys';
+import { editorPlace } from '../reading/editorPlace';
 import { isolatedIfRtl } from '../../../visibleText';
 import { coldReadNoVoice, useBoothVoices, VOICE_CONTROL_ID } from '../voices/useBoothVoices';
 import { createdSentence, destinationFor } from '../../engine/destination';
@@ -752,14 +753,17 @@ function BoothSession({
       matches: (event: KeyboardEvent) => bound.has(serializeGesture(gestureFromKeyboardEvent(event))),
     };
   }, [pressGestures]);
-  // What a bookmark's editor says of its keys: the take keys that act in a box (Space types there) and the press key.
+  // A take (the Booth's, one it is starting, or the DAW's own) or a cold read: the text is being read.
+  const reading = control.recording || control.dawRecords || control.starting || page.coldRead.on;
+  // What a bookmark's editor says of its keys, the take keys that act in a box (Space types there) and the press key, and where it may stand.
   const editorKeys = useMemo(() => {
     if (!pressKey) return undefined;
     // Space types in a box, as a letter does. To the narrator the numpad's Enter is Enter: it is named only where Enter is not.
     const acts = takeKeyChords(keymap).filter((chord) => !(chord.length === 1 && (chord[0] === 'Space' || chord[0]?.length === 1)));
     const enter = acts.some((chord) => chord.join('+') === 'Enter');
-    return { take: acts.filter((chord) => !(enter && chord.join('+') === 'Num Enter')), press: pressKey };
-  }, [keymap, pressKey]);
+    const take = acts.filter((chord) => !(enter && chord.join('+') === 'Num Enter'));
+    return { take, press: pressKey, reading, place: () => editorPlace(reading) };
+  }, [keymap, pressKey, reading]);
   const marks = useBoothMarks((message) => overlay.toast(message, { tone: 'error' }));
   const decorated = useMemo(
     () => (source.kind === 'chapter' ? boothDecorations(paragraphs, entities, marks, types) : { decorations: [], notes: [] }),
