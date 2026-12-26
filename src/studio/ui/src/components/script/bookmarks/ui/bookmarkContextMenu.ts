@@ -5,7 +5,7 @@ import { useContextProvider, type ContextProvider } from '../../../../registries
 const RIBBON = '[data-bm]';
 
 /**
- * The right-click menu of a bookmark ribbon: Edit bookmark (opens the ribbon's editor by pressing the ribbon) and Delete bookmark.
+ * The right-click menu of a bookmark ribbon: Edit bookmark (opens the ribbon's editor by pressing the ribbon) and Delete bookmark (Clear stopping place on a stop's).
  * It matches a ribbon and nothing else.
  */
 function bookmarkContextProvider(onRemove: (id: string) => unknown): ContextProvider {
@@ -17,7 +17,7 @@ function bookmarkContextProvider(onRemove: (id: string) => unknown): ContextProv
       const id = el?.dataset.bm ?? '';
       return [
         { key: 'bookmark-edit', label: 'Edit bookmark', onSelect: () => el?.click() },
-        { key: 'bookmark-delete', label: 'Delete bookmark', onSelect: () => void onRemove(id) },
+        { key: 'bookmark-delete', label: el?.dataset.bmKind === 'stop' ? 'Clear stopping place' : 'Delete bookmark', onSelect: () => void onRemove(id) },
       ];
     },
   };

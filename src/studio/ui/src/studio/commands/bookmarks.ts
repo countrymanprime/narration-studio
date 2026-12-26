@@ -166,11 +166,11 @@ export async function editBookmark(env: BookmarkEnv, id: string, label: string, 
  * a new id and the entry is spent once it is undone (docs/architecture/ui-state-and-journal.md#the-journal-and-undo), so a second Undo of it is refused by the journal. A spot that has a bookmark again is refused, so
  * Undo never overwrites the text of one the narrator made since.
  */
-export async function removeBookmark(env: BookmarkEnv, id: string): Promise<Result<{ entryId: number }>> {
+export async function removeBookmark(env: BookmarkEnv, id: string): Promise<Result<{ entryId: number; kind: Bookmark['kind'] }>> {
   const old = await bookmarkFromSlot(env, id);
   if (!old) return gone();
   const result = await journalled<null>(env, {
-    label: 'Removed a bookmark',
+    label: old.kind === 'stop' ? 'Cleared the stopping place' : 'Deleted a bookmark',
     touches: [`bookmarks/${id}`],
     async run() {
       const removed = await attempt(() => env.port.bookmarksRemove(id));
@@ -182,7 +182,7 @@ export async function removeBookmark(env: BookmarkEnv, id: string): Promise<Resu
       return recreated;
     },
   });
-  return result.ok ? { ok: true, value: { entryId: result.value.id } } : result;
+  return result.ok ? { ok: true, value: { entryId: result.value.id, kind: old.kind } } : result;
 }
 
 async function recreate(env: BookmarkEnv, old: Bookmark): Promise<Result<Bookmark>> {

@@ -85,7 +85,7 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
           </span>
           <IconButton
             action="deleteBookmark"
-            label="Delete bookmark"
+            label={bookmark.kind === 'stop' ? 'Clear stopping place' : 'Delete bookmark'}
             variant="danger"
             size="sm"
             onPointerDown={() => (deleting.current = true)}
