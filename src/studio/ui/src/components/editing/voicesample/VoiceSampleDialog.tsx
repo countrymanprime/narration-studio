@@ -11,7 +11,7 @@ import { overlay } from '../../../overlay/overlayService';
 import { useExitGuard, type ExitGuard } from '../../../studio/drafts/exitGuard';
 import { TextField } from '../../primitives/TextField';
 import { useRangePlayer } from '../../engine/useRangePlayer';
-import { stopSample } from '../../voicesamples/samplePlayerStore';
+import { startingPlay } from '../../../playback/onePlay';
 import type { CharacterChoice } from './voiceSampleCharacters';
 import { DialogActions } from '../../primitives/Dialog';
 
@@ -124,15 +124,15 @@ export function VoiceSampleDialog({
         through.stop();
         return setInDaw(false);
       }
-      stopSample();
+      void startingPlay();
       through.play();
       setInDaw(true);
       dawTimer.current = window.setTimeout(() => setInDaw(false), Math.max(0, audition.end - audition.start) * 1000);
       return;
     }
     if (player.isPlaying) return player.stop();
-    // One sound at a time: a voice sample that is playing stops, as the range player stops when a sample starts.
-    stopSample();
+    // One sound at a time: whatever else plays stops (playback/onePlay.ts).
+    void startingPlay();
     player.play({ sourceFile: audition.sourceFile, rangeStart: audition.start, rangeEnd: audition.end });
   };
 

@@ -207,9 +207,7 @@ function LabelInput({ value, disabled, clearable, onCommit }: { value: string; d
       value={text}
       onChange={setText}
       onBlur={commit}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') commit();
-      }}
+      onEnter={commit}
     />
   );
 }

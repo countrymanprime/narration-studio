@@ -3,7 +3,7 @@ import { capitalised } from '../../../studio/dawNames';
 import { dawNameOf, PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
 import { overlay } from '../../../overlay/overlayService';
 import { retryAction } from '../../primitives/Toast';
-import { onSampleStart } from '../../voicesamples/samplePlayerStore';
+import { onPlayStart, startingPlay } from '../../../playback/onePlay';
 import { segmentAtElapsed, totalDuration, type PlaylistSegment } from '../../proof/playlist';
 import type { DawCapabilities } from '../../../api/contracts/daw';
 import { firstFrom, leadStart } from '../model';
@@ -167,8 +167,8 @@ export function useScriptPlayback({
     [quietApp],
   );
 
-  // A voice sample starting takes the audio: two sounds at once would be heard as one muddle (docs/prds/character-voice-samples.prd.md, Playback).
-  useEffect(() => onSampleStart(halt), [halt]);
+  // A voice sample, a take or a Compare starting takes the audio: two sounds at once would be heard as one muddle (playback/onePlay.ts).
+  useEffect(() => onPlayStart(halt), [halt]);
 
   /** The newest play asked, for the Retry of a failure that comes after `go` returned (the audio could not be played). */
   const lastAsk = useRef<{ t: number; stopsAt: number | null; asked: number; word: PlayedWord | undefined } | null>(null);
@@ -234,6 +234,8 @@ export function useScriptPlayback({
     (t: number): void => {
       const { caps: now, read: dawRead, notify: say, stopTake: quietTake } = live.current;
       quietTake?.();
+      // A sample or a Compare stops too; a Compare holds the DAW's transport, so the DAW's play waits for it to have stopped.
+      const others = startingPlay(halt);
       fading.current?.();
       fading.current = null;
       halted.current = false;
@@ -274,6 +276,8 @@ export function useScriptPlayback({
             stopReport.setPath('daw');
             audioRef.current?.pause();
             live.current.dispatch({ type: 'play', t: at });
+            if (others) await others;
+            if (!wanted()) return { played: false, why: '' };
             const why = await remoteRef.current?.start(at, stopAt.current ?? undefined);
             if (why === null) return { played: true };
             // A DAW that is recording keeps the room quiet: the app does not play over it.

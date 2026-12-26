@@ -67,6 +67,16 @@ const CLOSING = '[data-ending-style]';
 // the router reads what the key met when it began and ignores a closing popup, so a take key that counted it would toggle the take and the router would too (#3976).
 const GONE = `${HIDDEN}, ${CLOSING}`;
 
+/**
+ * Whether such a popup is in the page at all, one that is still closing included: its hand-back of the focus is still to come. For what must not
+ * open over a popup (a question that opens by itself); what a key press meets is `keyLayerOpen`.
+ */
+export function keyLayerPresent(root: ParentNode = document): boolean {
+  return Array.from(root.querySelectorAll(KEY_LAYER_CANDIDATES)).some(
+    (layer) => layer.matches(KEY_LAYER) && (!!layer.closest(CLOSING) || !layer.closest(HIDDEN)),
+  );
+}
+
 /** Whether a popup that owns the keyboard is on screen (not hidden, inert, aria-hidden or closing). */
 export function keyLayerOpen(root: ParentNode = document): boolean {
   // Every keydown asks this of the whole page, a chapter of 300,000 nodes included. A selector list is searched part by part (in jsdom each part walks the whole

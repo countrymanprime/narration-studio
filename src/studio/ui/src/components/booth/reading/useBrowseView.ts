@@ -46,6 +46,9 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
   const away = useRef(0);
   // Which `show` is the latest: the view coming back to the reading position ends the one pending, so its late placements (a transition's end, a frame, a timer) do not pull the view away again.
   const showing = useRef(0);
+  // Whether the view is away from the reading position, known the moment it is moved. `browse` says the same only once React has drawn again, and the
+  // text can change size before that (a paragraph drawn at its real height as the wheel brings it in), which then put the view back (#4700).
+  const looking = useRef(browse);
 
   // The top of a view moved away from the reading position, as a paragraph and how far into it: a change of text size keeps it there (#4676). A share of
   // the paragraph, not a sentence: one far from the view is held at an estimated height with nothing inside it laid out.
@@ -102,7 +105,7 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
       const rest = restingY();
       if (rest === null) return;
       const wasAway = away.current;
-      if (!browse) {
+      if (!looking.current) {
         showing.current += 1;
         away.current = 0;
       } else if ((reshaped || resized) && kept.current?.paragraph.isConnected) {
@@ -112,16 +115,20 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
       const at = `${cur}:${wcur}`;
       const moved = word.current !== at;
       if (reshaped) content.style.transition = 'none';
-      else if ((moved || away.current !== wasAway) && !browse) content.style.transition = '';
-      const y = browse ? clampY(rest + away.current) : rest;
+      else if ((moved || away.current !== wasAway) && !looking.current) content.style.transition = '';
+      const y = looking.current ? clampY(rest + away.current) : rest;
       content.style.transform = `translateY(${y}px)`;
       // The voice moved on while the view is away: the view goes with it, as it always has, and what is at its top is new.
-      if (browse && !reshaped && moved) keep(y);
+      if (looking.current && !reshaped && moved) keep(y);
       word.current = at;
     },
-    [box, text, restingY, clampY, keep, browse, cur, wcur],
+    [box, text, restingY, clampY, keep, cur, wcur],
   );
 
+  // The page has the last word once it has drawn: a step, a click on a word or a new take sets `browse` off, and the view comes back.
+  useLayoutEffect(() => {
+    looking.current = browse;
+  }, [browse, cur, wcur]);
   // Whenever the word, the mode or the box changes, the text is put where it belongs.
   useLayoutEffect(() => place());
   // The box or the text changed size (the window, the Text size or width, a paragraph far off drawn at its real height). Watched once: an observer
@@ -151,7 +158,8 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
       content.style.transition = eased ? '' : 'none';
       content.style.transform = `translateY(${y}px)`;
       keep(y);
-      onBrowse(Math.abs(away.current) > 1);
+      looking.current = Math.abs(away.current) > 1;
+      onBrowse(looking.current);
     },
     [text, restingY, clampY, keep, onBrowse],
   );
@@ -186,7 +194,8 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
         away.current = y - rest;
         content.style.transform = `translateY(${y}px)`;
         keep(y);
-        onBrowse(Math.abs(away.current) > 1);
+        looking.current = Math.abs(away.current) > 1;
+        onBrowse(looking.current);
       };
       put();
       // The paragraphs on the way are drawn as the text moves, so it is worked out again when the move ends (and, with no motion, a frame on).
@@ -217,6 +226,7 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
     if (!content || rest === null) return;
     showing.current += 1;
     away.current = 0;
+    looking.current = false;
     // The browser also scrolls the box itself to show something far off that took the focus.
     if (box.current) box.current.scrollTop = 0;
     content.style.transition = 'none';

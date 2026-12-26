@@ -1215,7 +1215,8 @@ function BoothSession({
                   </LoadingRegion>
                 ) : (
                   <BoothText
-                    pressKey={dawRecording || control.starting ? undefined : pressKey}
+                    pressKey={pressKey}
+                    quiet={dawRecording || control.starting}
                     paragraphs={paragraphs}
                     position={page.position}
                     ghost={page.ghost}

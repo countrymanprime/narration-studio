@@ -47,6 +47,45 @@ function sized() {
 const translate = (el: HTMLElement) => parseFloat(/-?[\d.]+(?=px)/.exec(el.style.transform)![0]);
 const wheel = (box: HTMLElement, deltaY: number, deltaMode = 0) => act(() => void fireEvent.wheel(box, { deltaY, deltaMode }));
 
+describe('a move of the view before the page has drawn it', () => {
+  beforeEach(sized);
+  afterEach(() => vi.unstubAllGlobals());
+
+  // The first turn of the wheel draws paragraphs at their real height, so the text changes size before React redraws with `browse` (#4700).
+  it('stays where the wheel put it when the text changes size before the redraw', () => {
+    const watchers: (() => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(watch: () => void) {
+          watchers.push(watch);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    // `onBrowse` is a spy, so `browse` stays false, as it is between the wheel and the redraw.
+    const { box, text, onBrowse } = setup({ position: { paragraphId: 'p1', word: 0 } });
+    const rest = translate(text);
+    wheel(box, 100);
+    const moved = translate(text);
+    expect(moved).not.toBe(rest);
+    act(() => watchers.forEach((watch) => watch()));
+    expect(translate(text)).toBe(moved);
+    expect(onBrowse).toHaveBeenLastCalledWith(true);
+  });
+
+  it('comes back when the page puts the view back on the reading', () => {
+    const { box, text, props, rerender } = setup({ position: { paragraphId: 'p1', word: 0 } });
+    const rest = translate(text);
+    wheel(box, 100);
+    rerender(<BoothText {...props} browse />);
+    expect(translate(text)).not.toBe(rest);
+    rerender(<BoothText {...props} />);
+    expect(translate(text)).toBe(rest);
+  });
+});
+
 describe('read and unread text colour', () => {
   it('draws only what has been read in the muted colour; the sentence being read and everything not yet read keep the full text colour', () => {
     setup();

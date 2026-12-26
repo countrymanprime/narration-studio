@@ -1,4 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { closableLayerOpen } from '../../../input/targets';
 import {
   boothUnits,
   readingParagraphs,
@@ -66,8 +67,10 @@ type Props = {
   viewRef?: Ref<BrowseView>;
   /** Ids of the paragraphs that open a page after the first: each gets 2em above it and its marker sits 0.8 of the text size clear of the first line, so its page-break marker (`PageBreaks`) has room. */
   pageStarts?: ReadonlySet<string>;
-  /** The key that presses a focused control, named in the hint on each label and flag; left out during a take, when no hint shows. */
+  /** The key that presses a focused control, named in the hint on each label and flag. */
   pressKey?: PressKey;
+  /** During a take no hint names it, so nothing covers what is being read; the key still works. */
+  quiet?: boolean;
   /** Drawn inside the text column, which is `relative` and moves with the text: the bookmark ribbons (`BookmarkRibbons`). */
   margin?: ReactNode;
 };
@@ -143,6 +146,36 @@ function nearestWord(root: HTMLElement, x: number, y: number): HTMLElement | nul
     }
   }
   return best?.element ?? null;
+}
+
+/** The controls set in the text whose press is their own and never chooses a word. */
+const TEXT_CONTROL = '[data-speaker-chip],[data-bm],[data-note]';
+
+/**
+ * Whether the press now being clicked closed a list or a panel. Noted when the button goes down, on the window ahead of the popup's own listeners, since
+ * it has closed by the click. The second press of a double click keeps the first's answer: a double click to dismiss chose no word. A press on the
+ * trigger of an open popup is that trigger's own.
+ */
+function useClosingPress(): { readonly current: boolean } {
+  const closing = useRef(false);
+  useEffect(() => {
+    let open = false;
+    const down = (event: PointerEvent) => {
+      // The side panel as a drawer is a layer too: it closes on this press, and the clicks that follow it in a double or triple click land on the text.
+      const drawer = event.target instanceof Element && event.target.closest('[data-booth-side-scrim]') !== null;
+      open = drawer || (closableLayerOpen() && !(event.target instanceof Element && event.target.closest('[aria-expanded="true"]')));
+    };
+    const pressed = (event: MouseEvent) => {
+      if (event.button === 0) closing.current = open || (event.detail >= 2 && closing.current);
+    };
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('mousedown', pressed, true);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('mousedown', pressed, true);
+    };
+  }, []);
+  return closing;
 }
 
 /**
@@ -260,6 +293,7 @@ export function BoothText({
   pageStarts,
   margin,
   pressKey,
+  quiet = false,
 }: Props) {
   const paragraphs = useMemo(() => readingParagraphs(given), [given]);
   const units = useMemo(() => boothUnits(paragraphs), [paragraphs]);
@@ -279,6 +313,7 @@ export function BoothText({
 
   const box = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLDivElement>(null);
+  const closing = useClosingPress();
   const { onWheel, show } = useBrowseView({
     box,
     text,
@@ -334,9 +369,18 @@ export function BoothText({
       onKeyDownCapture={(event) => {
         const control = event.target as HTMLElement;
         if (!pressKey?.matches(event.nativeEvent) || !inOwnDom(event) || !outOfTabSight(control)) return;
+        // A note with the side panel beside the text opens where it is already in sight: the text stays.
+        if (control.hasAttribute('data-note') && !document.querySelector('[data-tab-cover]')) return;
         const back = show(control);
         stopWaiting.current();
         if (back) stopWaiting.current = onceClosed(control, back);
+      }}
+      // A press that closed a list or a panel does only that (#4664): its click reaches no word, so the place a take starts at does not move.
+      onClickCapture={(event) => {
+        // Never a word chosen; a control in the text (a speaker label, a flag, a note) still does its own job, as one outside the text does.
+        if (event.detail === 0 || !closing.current || !inOwnDom(event) || (event.target as Element).closest(TEXT_CONTROL)) return;
+        event.preventDefault();
+        event.stopPropagation();
       }}
       onClick={(event) => {
         if (inOwnDom(event) && !(event.target as Element).closest('[data-unit],[data-note],button')) onBackground?.();
@@ -344,7 +388,7 @@ export function BoothText({
       data-booth-text
       className="relative h-full overflow-hidden px-[calc(var(--page-gutter)+1.75rem)] before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:z-[2] before:h-[90px] before:bg-gradient-to-b before:from-[var(--bg)] before:to-transparent before:content-[''] after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:z-[2] after:h-[90px] after:bg-gradient-to-t after:from-[var(--bg)] after:to-transparent after:content-['']"
     >
-      <PressKeyContext.Provider value={pressKey}>
+      <PressKeyContext.Provider value={quiet ? undefined : pressKey}>
         <ReaderColumn
           ref={text}
           width={width}
@@ -409,11 +453,11 @@ export function BoothText({
                   .map((note) => (
                     // The note starts its own line under the paragraph; the hint's wrapper is an inline box, so a block holds it.
                     <span key={note.id} className="block w-fit">
-                      <TooltipTarget text={withPressKey('Open note', pressKey)} keyboardOnly>
+                      <TooltipTarget text={withPressKey('Open note', quiet ? undefined : pressKey)} keyboardOnly>
                         {/* native-control-ok: a note set in the running text at its size, which Button's padded chrome would break */}
                         <button
                           type="button"
-                          aria-keyshortcuts={pressKey?.aria}
+                          aria-keyshortcuts={quiet ? undefined : pressKey?.aria}
                           data-note={note.id}
                           onClick={() => onNote?.(note.id)}
                           // The end marker follows the mark's colour (D8).

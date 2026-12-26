@@ -296,3 +296,34 @@ test('a note pressed from out of sight gives the view back when the side panel c
   await expect.poll(async () => (await topText(page))[0]).toBe(before[0]);
   expect(Math.abs(Number((await topText(page))[1]) - Number(before[1]))).toBeLessThan(5);
 });
+
+test('during a take, pressing a label the reading has left still shows it first, with no hint', async ({ page }) => {
+  await openBooth(page);
+  await readToChip(page);
+  await tabToChip(page);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /^Stop/ })).toBeVisible();
+  await page.locator('[data-booth-text]').hover();
+  await page.mouse.wheel(0, 2_000);
+  await page.mouse.move(0, 0);
+  await expect.poll(() => focusedInText(page)).toBe('hidden');
+  await page.keyboard.press('Shift+Enter');
+  await expect(page.getByRole('dialog', { name: 'Speaker' })).toBeVisible();
+  await expect.poll(() => readableChip(page), { timeout: 3_000 }).toBe(true);
+  await expect(page.getByRole('tooltip', { name: /Change speaker/ })).toHaveCount(0);
+});
+
+test('with the side panel beside the text, pressing a far note leaves the text where it is', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await boothDrivers['marked-note'](page);
+  await page.locator('[data-booth-text] [data-note]').evaluate((note: HTMLElement) => note.focus({ preventScroll: true }));
+  await page.locator('[data-booth-text]').hover();
+  await page.mouse.wheel(0, 2_000);
+  await page.mouse.move(0, 0);
+  await expect.poll(() => focusedInText(page)).toBe('hidden');
+  await page.waitForTimeout(600);
+  const before = await topText(page);
+  await page.keyboard.press('Shift+Enter');
+  await page.waitForTimeout(700);
+  expect(await topText(page)).toEqual(before);
+});

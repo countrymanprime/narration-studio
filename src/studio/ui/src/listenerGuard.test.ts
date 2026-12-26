@@ -24,8 +24,8 @@ const PERMANENT: Record<string, Reason> = {
   'src/components/booth/voices/afterPrompt.ts': {
     note: 'Escape within the moment after Link or create a folder cancels the dialog that is about to open, a key owned by that pending open and heard for 250 ms only, not a command',
   },
-  'src/components/script/page/layout/RailPanel.tsx': {
-    note: "only watches: a key with the focus on something ends the panel's wait to focus a looked-up word's heading (#4663), so a narrator who has gone on keeps the keyboard. It runs no action and prevents nothing, not a command",
+  'src/hooks/focusIsLost.ts': {
+    note: 'only watches: a key ends the wait of a focus asked for now and given later (`askFocus`, #4685), so a narrator who has gone on keeps the keyboard. It runs no action and prevents nothing, not a command',
   },
   'src/components/booth/side/BoothSidePanel.tsx': { note: 'Escape closes the side panel when it is a drawer, a widget key owned by the panel, not a command' },
   'src/components/recordingcheck/CheckRecordingsDialog.tsx': {
@@ -35,7 +35,7 @@ const PERMANENT: Record<string, Reason> = {
     note: "Escape stops the voice sample that is playing, on whatever page plays it and only while one does, a key owned by that transient playback state like the tooltip's; a catalogue row would share Escape with every page's own Escape row and be shadowed by each of them",
   },
   'src/App.tsx': {
-    note: "swallows an Enter or Space echoed onto the unsaved question's way to stay, in the capture phase, and notes the press that may have asked it (#3446): a guard on one dialog's button, not a command. Take key (#4175): the unsaved question is a question, so `takeKeyClaim` leaves its keys to it and the Booth's claim never takes them there. Also, for a tenth of a second after Keep editing, it watches for a press or key that means the narrator has gone on (#3495), preventing nothing",
+    note: "swallows an Enter or Space echoed onto the unsaved question's way to stay, in the capture phase, and notes the press that may have asked it (#3446): a guard on one dialog's button, not a command. Take key (#4175): the unsaved question is a question, so `takeKeyClaim` leaves its keys to it and the Booth's claim never takes them there",
   },
   'src/components/primitives/dialogClosed.ts': {
     note: 'stops an Escape auto-repeat so a held Escape closes one layer, not the one under it too (#3549), and the repeats of an Enter or Space that answered a dialog, so they do not press the control focus returns to (#3555): guards on the layers, not commands. Take key (#4175): a dialog that answered with Enter or Space is a question, which keeps the key; once it has closed, a held take key is consumed by the router and runs nothing, and a fresh press is claimed by the router before this listener',
@@ -188,8 +188,6 @@ describe('command listeners stay inside src/input/', () => {
   // Escape meant for the popup (at 800 px the drawer closed and the Text settings popover stayed). Each such listener says how it yields.
   test('every capture-phase Escape listener yields to an open popup above it, and a new one says how', () => {
     const YIELDS: Record<string, string> = {
-      'src/App.tsx':
-        'its capture-phase keydown after Keep editing (`afterHandBack`, #3495) only watches: it ends or hurries a pending refocus, lets Escape pass, and closes and prevents nothing, so there is nothing to yield',
       'src/components/booth/side/BoothSidePanel.tsx': 'returns while `closableLayerOpen()`: the popup over the drawer takes the Escape, the drawer the next',
       'src/components/booth/voices/afterPrompt.ts': 'returns while `closableLayerOpen()`: a popup takes the Escape, the pending open waits for the next one',
       'src/components/primitives/Toast.tsx':

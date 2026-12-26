@@ -1,4 +1,5 @@
 import type { Bookmark } from '../../../../api/contracts/bookmarks';
+import type { AskedFocus } from '../../../../hooks/focusIsLost';
 import { Icon } from '../../../primitives/Icon';
 import { TooltipTarget } from '../../../primitives/Tooltip';
 import { bookmarkSnippet, bookmarkTip, type LineText } from '../model/selectors';
@@ -15,7 +16,7 @@ export type BookmarkRibbonProps = {
   /** Pulses once: the bookmark was just gone to. */
   flash?: boolean;
   onUpdate: (id: string, label: string, note: string) => unknown;
-  onRemove: (id: string) => unknown;
+  onRemove: (id: string, ask?: AskedFocus) => unknown;
 };
 
 /**
