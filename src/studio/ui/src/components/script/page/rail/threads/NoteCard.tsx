@@ -81,9 +81,9 @@ export function NoteCard({
   const type = types.find((row) => row.key === mark.type);
   const resolved = mark.status === 'resolved';
   const messages = markMessages(mark);
-  // A message keeps its list item, and an editor open on it keeps the text typed in it, when one above it is deleted and its index moves up, or when the host rebuilds the
-  // thread (a Type change gives the note a new id and every reply a new time): it is told apart by who wrote it and what it says, and the order among those that say the same,
-  // never by where it stands or by a time the host writes again (#3400, qa-breaker on #3458, rounds 2 and 4).
+  // A message keeps its list item, and an editor open on it keeps the text typed in it, when one above it is deleted and its index moves up: it is
+  // told apart by who wrote it and what it says, and the order among those that say the same, never by where it stands (#3400, qa-breaker on
+  // #3458, rounds 2 and 4).
   const sameMessage = new Map<string, number>();
   const messageKey = new Map<number, string>();
   for (const message of messages) {
@@ -213,10 +213,6 @@ export function NoteCard({
           className="min-w-0 flex-1"
           value={mark.type}
           onChange={(value) => {
-            if (sending.current) {
-              overlay.toast('Wait until your reply is added to change the type.');
-              return;
-            }
             void actions.onType(mark.id, value);
           }}
           options={types.map((row) => ({ value: row.key, label: row.name }))}

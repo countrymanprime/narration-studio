@@ -492,6 +492,17 @@ describe('change-type-and-delete', () => {
     expect(screen.queryByRole('textbox', { name: 'Edit message' })).toBeNull();
   });
 
+  it('deleting one note leaves the edit open on another, with what is typed in it (#4696)', async () => {
+    const { note, query } = await seed();
+    const { user } = mount();
+    await screen.findByRole('article', { name: /Word stress/ });
+    await user.click(card(query.id).getAllByRole('button', { name: 'Edit this message' })[0]!);
+    await user.type(screen.getByRole('textbox', { name: 'Edit message' }), ' TYPED');
+    await user.click(card(note.id).getByRole('button', { name: 'Delete the note' }));
+    await waitFor(() => expect(document.querySelector(`[data-mark="${note.id}"]`)).toBeNull());
+    expect((screen.getByRole('textbox', { name: 'Edit message' }) as HTMLTextAreaElement).value).toContain('TYPED');
+  });
+
   it('the trash asks before it deletes a note that has a reply typed under it, and Cancel leaves both (#3400)', async () => {
     const { note } = await seed();
     const confirm = vi.spyOn(overlay, 'confirm').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
@@ -658,7 +669,7 @@ describe('the open edit follows its message, not its index (#3458, qa-breaker ro
     expect(editorOf(asked.id).value).toBe('r2');
   });
 
-  it('a reply is on its way: the Type stays and a sentence says why', async () => {
+  it('a change of type while a reply is on its way keeps the note, so the reply lands on it (#4696)', async () => {
     const { note } = await seed();
     let release: () => void = () => {};
     const real = api.marksReply.bind(api);
@@ -666,14 +677,13 @@ describe('the open edit follows its message, not its index (#3458, qa-breaker ro
       await new Promise<void>((resolve) => (release = resolve));
       return real(...args);
     });
-    const replaced = vi.spyOn(api, 'marksRemove');
     const { user } = mount();
     await user.type(await screen.findByRole('textbox', { name: 'Add to this note' }), 'sending');
     await user.click(card(note.id).getByRole('button', { name: 'Reply' }));
-    await user.selectOptions(card(note.id).getByRole('combobox', { name: 'Type' }), 'ask');
-    expect(replaced).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledWith('Wait until your reply is added to change the type.');
+    await user.selectOptions(card(note.id).getByRole('combobox', { name: 'Type' }), 'emo');
+    await waitFor(async () => expect((await marks()).find((mark) => mark.id === note.id)?.type).toBe('emo'));
     await act(async () => release());
+    await waitFor(async () => expect((await marks()).find((mark) => mark.id === note.id)?.thread.map((message) => message.text)).toEqual(['sending']));
   });
 
   it('a change of type keeps the note and the times of its replies, and the dirty editor survives (#3458 X1, #4696)', async () => {
