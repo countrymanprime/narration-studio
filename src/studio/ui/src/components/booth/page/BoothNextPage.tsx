@@ -45,6 +45,7 @@ import { BoothFooter, useRoomTone } from '../frame/BoothFooter';
 import { BoothTop } from '../frame/BoothTop';
 import { progressLine } from '../frame/progressLine';
 import { PickupSessionProvider, registerPickupSession } from '../pickups/PickupSession';
+import { pickupsLabel } from '../pickups/pickupBars';
 import { usePickupSession } from '../pickups/usePickupSession';
 import { ListeningModelPrompt } from '../listening/ListeningModelPrompt';
 import { listeningProblem } from '../listening/listeningProblem';
@@ -620,7 +621,7 @@ function BoothSession({
     initialAt: pickAt,
     whileRecording,
   });
-  // A take that read over a suspected line puts it on the shared pickup list; the pickup session's toast, when it had one, said it was saved.
+  // A take that read over a suspected line puts it on the shared pickup list; it also raises the take's message, the pickups named in it.
   const suspected = useSuspectedPickups({ chapterId: recordId, flags: source.kind === 'credits' ? NO_FLAGS : page.flags });
   const readBetween = ({ began, stopped }: { began: number; stopped: number }) =>
     new Set(units.slice(Math.min(began, stopped), Math.max(began, stopped) + 1).map((unit) => unit.paragraphId));
@@ -632,19 +633,20 @@ function BoothSession({
   parts.current.takeStopped = async (take) => {
     // Taken before any wait: this stop is the one that says them.
     const left = takeLeftLines(projectFolder);
-    const marked = await pickups.takeStopped(take);
-    // The take's Undo rides on the first toast that says it is saved: the pickup session's when it marked any, else this one.
+    const marks = await pickups.takeStopped(take);
+    // One message for the stop: it names the marked pickups and the added lines, with one Undo for all of it.
     const added = await suspected.takeStopped({
       paragraphIds: readBetween(take),
       left,
       quiet: take.quiet,
       survivesMoves: take.survivesMoves,
       later: take.later,
-      saidSaved: marked > 0,
+      before: marks,
       byDaw: take.byDaw,
-      ...(marked > 0 ? {} : { undoTake: take.undoTake, entry: take.entry }),
+      undoTake: take.undoTake,
+      entry: take.entry,
     });
-    return marked + added;
+    return (marks?.count ?? 0) + added;
   };
   // The reading starts on the session's line when it is in this chapter: opened from Pickups, or after a jump to another chapter.
   const startLine = pickups.lines.find((line) => line.id === pickups.at);
@@ -1137,7 +1139,7 @@ function BoothSession({
                 </fieldset>
               }
               progress={textReady ? progress : []}
-              pickupsOpen={pickups.active ? pickups.open : null}
+              pickups={pickups.active ? pickupsLabel(pickups.lines) : null}
               resume={
                 source.kind === 'credits' ? (
                   <CreditsWarning

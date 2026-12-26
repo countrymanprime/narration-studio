@@ -87,7 +87,7 @@ line recorded renames its marker. While the DAW is not answering, the app keeps 
 **Recorded** with **Not in the DAW yet** under it; it writes the change to the marker the next time it reads the list with the DAW
 answering.
 
-After [Stop and leave](booth.md#undoing-a-take) from a pickup session, the message here says the take is saved and what it marked. Its **Undo** opens those lines
+After [Stop and leave](booth.md#undoing-a-take) from a pickup session, the message here says the take is saved, what it marked and any suspected lines it added. Its **Undo** opens those lines
 again in the list and in the sidebar's **Pickups** count, then takes the take back.
 
 ![Pickups - a line marked recorded while the DAW has not taken the change yet](../../images/ui/pickups-recorded-waiting.webp)

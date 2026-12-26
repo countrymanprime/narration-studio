@@ -15,11 +15,17 @@ type HistoryJournal = Pick<Journal, 'entries' | 'shown' | 'forget' | 'subscribe'
 export const HISTORY_TITLE = 'Undo history';
 
 /** Opens the panel as a slide-over titled "Undo history"; returns the close function. */
-export function openHistoryPanel(overlay: OverlayService, journal: HistoryJournal, dawName: () => string): () => void {
+export function openHistoryPanel(
+  overlay: OverlayService,
+  journal: HistoryJournal,
+  dawName: () => string,
+  /** In the Booth, where the take keys win over a focused button and the drawer covers the footer that says so: the keys that press it. */
+  pressFocused?: string[],
+): () => void {
   return overlay.open({
     kind: 'slideOver',
     title: HISTORY_TITLE,
-    render: () => <HistoryPanel journal={journal} dawName={dawName()} />,
+    render: () => <HistoryPanel journal={journal} dawName={dawName()} pressFocused={pressFocused} />,
   });
 }
 
@@ -27,7 +33,7 @@ export function openHistoryPanel(overlay: OverlayService, journal: HistoryJourna
  * The undo history (mock `history.tsx`): the journal's entries newest first, each with its label, a pill naming the DAW or
  * "App", and Undo. A row the journal would refuse shows the journal's own sentence and its Undo is off.
  */
-function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: string }) {
+function HistoryPanel({ journal, dawName, pressFocused }: { journal: HistoryJournal; dawName: string; pressFocused?: string[] }) {
   const overlay = useOverlay();
   const rows = useJournalEntries(journal);
   const listId = useId();
@@ -123,7 +129,13 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
           })}
         </ul>
       ) : null}
-      <p className="flex items-center gap-1.5 text-[length:var(--font-size-sm)] text-[var(--text-muted)]">
+      <p className="flex flex-wrap items-center gap-1.5 text-[length:var(--font-size-sm)] text-[var(--text-muted)]">
+        {pressFocused ? (
+          <>
+            <KeyChord keys={pressFocused} />
+            presses the focused button ·
+          </>
+        ) : null}
         <KeyChord keys={['Ctrl', 'Z']} />
         undoes the newest change
       </p>

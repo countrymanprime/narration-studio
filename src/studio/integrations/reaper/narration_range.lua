@@ -1685,6 +1685,7 @@ end
 local function play_pass(current)
   current.waited, current.heard = 0, false
   reaper.SetEditCurPos(current.first, false, false)
+  core.playback_taken()
   reaper.OnPlayButton()
 end
 

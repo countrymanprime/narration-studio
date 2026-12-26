@@ -413,6 +413,17 @@ function M.cursor_moved()
     listener()
   end
 end
+-- Another feature of the bridge is about to start playback (a finding's loop, a Compare pass): a play the transport commands started
+-- is over, though REAPER may never read as stopped in between.
+local playback_listeners = {}
+function M.on_playback_taken(listener)
+  playback_listeners[#playback_listeners + 1] = listener
+end
+function M.playback_taken()
+  for _, listener in ipairs(playback_listeners) do
+    listener()
+  end
+end
 
 M.SEP = SEP
 M.join = join

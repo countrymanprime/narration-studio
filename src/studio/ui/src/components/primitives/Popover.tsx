@@ -1,8 +1,9 @@
 import { anotherPopoverTakesFocus, forgetPageTookFocus, handFocusToPage, pageTookFocusFrom } from './focusReturn';
 import { Popover as BasePopover } from '@base-ui/react/popover';
-import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { POPUP_MOTION_CLASSES } from './overlayMotion';
 import { clamp } from '../../clamp';
+import { tabbables } from './tabbables';
 
 // A layer above a dialog carries this attribute on its popup, so Dialog.tsx's Escape handler can tell that a key is
 // meant for the popover that is showing (device pickers, a settings panel) and not for the dialog it sits in - the
@@ -32,6 +33,22 @@ export function useWindowHeight(): number {
 }
 const COMPACT_WIDTH = 'max-w-[min(20rem,calc(100vw-2rem))]';
 
+/**
+ * Tab and Shift+Tab go round inside the popup: from its last control to its first and back (#3853). Base UI's own trap engages only around a close
+ * part, and hides the rest of the page from a screen reader, which a popover does not. A menu or popup drawn from inside it keeps its own keys.
+ */
+function keepTab(event: KeyboardEvent<HTMLElement>): void {
+  const popup = event.currentTarget;
+  if (event.key !== 'Tab' || event.defaultPrevented || !popup.contains(event.target as Node)) return;
+  const stops = tabbables(popup);
+  const edge = event.shiftKey ? stops[0] : stops[stops.length - 1];
+  // A note with no control in it (a help button's) has nothing to go round: the key goes on past it and the note closes.
+  // From the popup itself (opened with `focusPopup`), Shift+Tab goes to the last control.
+  if (!stops.length || (document.activeElement !== edge && !(event.shiftKey && document.activeElement === popup))) return;
+  event.preventDefault();
+  stops[event.shiftKey ? stops.length - 1 : 0].focus();
+}
+
 // An interactive popup over other content: a click opens it, focus moves into it, Escape closes it and returns focus to
 // the trigger, and a press outside closes it too (the read-aloud dialog's microphone device list and Settings
 // panel; docs/design/design-system.md#base-ui-wrappers wraps Base UI's Popover). Unlike the hint-style popup behind Tooltip's info icon (hover/focus,
@@ -53,6 +70,7 @@ export function Popover({
   focusPageOnClose,
   sideOffset = 12,
   compact = false,
+  tabLeaves = false,
   children,
 }: {
   // The popup's accessible name (its content is often controls, not a sentence a `aria-describedby` could read).
@@ -64,6 +82,9 @@ export function Popover({
   sideOffset?: number;
   // A note of a sentence or two (the rail's unlock note): no 21 rem floor, so the box is as wide as its words, up to 20 rem (alignment audit XSL-22).
   compact?: boolean;
+  // A popover that opens as the keyboard merely arrives at its trigger (the finished-hour target's info icon): Tab goes on past its last control
+  // and it closes behind the focus, so Tabbing through the page is not held in it. Every other popover keeps Tab inside.
+  tabLeaves?: boolean;
   // Uncontrolled by default (Base UI keeps the open state); pass both to control it (closing it once a session starts).
   open?: boolean;
   defaultOpen?: boolean;
@@ -117,7 +138,7 @@ export function Popover({
   const bars = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--toast-clear')) || 0;
   const bottomBars = popupBottomReserve(bars, windowHeight);
   return (
-    // Focus stays inside while it is open (Tab cycles, it never walks out to a page that would keep the popover up); the page behind stays clickable.
+    // Tab goes round its controls while it is open (`keepTab`; with none, or with `tabLeaves`, it passes and the popup closes); the page behind stays clickable.
     <BasePopover.Root open={open} defaultOpen={defaultOpen} onOpenChange={opening} modal="trap-focus">
       {trigger && <BasePopover.Trigger render={trigger} />}
       <BasePopover.Portal>
@@ -149,6 +170,7 @@ export function Popover({
               return toPage ? handFocusToPage() : backToOpener();
             }}
             aria-label={label}
+            onKeyDown={tabLeaves ? undefined : keepTab}
             {...{ [POPOVER_POPUP_ATTRIBUTE]: '' }}
             className={`max-h-[var(--available-height)] w-max ${compact ? COMPACT_WIDTH : WIDTH} overflow-y-auto rounded-[var(--radius-card)] border border-[var(--line-strong)] bg-[var(--surface)] p-4 shadow-[var(--shadow-lg)] outline-none ${POPUP_MOTION_CLASSES}`}
           >

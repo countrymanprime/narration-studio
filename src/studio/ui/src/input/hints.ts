@@ -98,6 +98,8 @@ export type FooterSpec = readonly {
   with?: readonly CommandId[];
   /** The label while the main button reads Cold read, when the key then does that. */
   coldLabel?: string;
+  /** The label in a pickup session, when the key then goes somewhere else. */
+  pickupLabel?: string;
   label: string;
   when?: FooterCondition;
   /** Every gesture the command has is drawn, the first as the hint's keys and the rest as `also` (the take keys: Space, Enter and a pedal's key). */
@@ -149,7 +151,7 @@ export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
     { id: 'booth.fullscreen', label: 'Full screen' },
     { id: 'booth.focused.press', label: 'Press the focused control' },
     { id: 'help.shortcuts', label: 'Shortcuts' },
-    { id: 'booth.exit', label: 'Exit to Script', pin: true },
+    { id: 'booth.exit', label: 'Exit to Script', pickupLabel: 'Exit to Pickups', pin: true },
   ],
   proof: [
     { id: 'proof.note.prev', with: ['proof.note.next'], label: 'Notes' },
@@ -200,7 +202,7 @@ export function footerHints(
   dawName = 'the DAW',
 ): KeyHintItem[] {
   const hints: KeyHintItem[] = [];
-  for (const { id, with: more = [], label, coldLabel, when, off, every, pin } of spec) {
+  for (const { id, with: more = [], label, coldLabel, pickupLabel, when, off, every, pin } of spec) {
     if (when && !active.has(when)) continue;
     const gestures = [id, ...more].map((commandId) => keymap[commandId]?.[0]);
     if (gestures.every((gesture) => gesture)) {
@@ -208,7 +210,7 @@ export function footerHints(
       hints.push({
         keys: chordKeys(gestures as Gesture[]),
         ...(every && (keymap[id]?.length ?? 0) > 1 ? { also: (keymap[id] ?? []).slice(1).map(gestureKeys) } : {}),
-        label: coldLabel && active.has('coldRead') ? coldLabel : label,
+        label: (active.has('coldRead') && coldLabel) || (active.has('pickupSession') && pickupLabel) || label,
         id: `hint-${id}`,
         ...(pin ? { pin: true } : {}),
         ...(struck ? { off: true, offReason: typeof struck.reason === 'function' ? struck.reason(dawName) : struck.reason } : {}),

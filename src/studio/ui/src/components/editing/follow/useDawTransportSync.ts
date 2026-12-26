@@ -183,12 +183,56 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
     }
   }, [ready, guard]);
 
+  // A play the page had given up, or left, may have been followed as it started (#4142, #4654): its word goes out with it. A word the
+  // narrator stopped on before is kept. The word is the one lit when the DAW answers, not when it was asked: it is carried on meanwhile.
+  useEffect(
+    () =>
+      dawPlayOwner.onLateStop(() => {
+        const l = live.current;
+        if (mine.current != null && l.state.playT === mine.current && l.state.held) return undefined;
+        return () => {
+          const lit = mine.current;
+          if (owns.current || lit == null || live.current.state.playT !== lit) return;
+          mine.current = null;
+          dawPlaying.current = false;
+          live.current.dispatch({ type: 'play', t: null });
+        };
+      }),
+    [],
+  );
+
   const stopDaw = useCallback((): void => {
     void stopAndSay(dawNameOf(live.current.caps), stopFailedToast, () =>
       // Until the DAW answers the stop, what it reports playing is the play being stopped (#4141).
       dawPlayOwner.whileStopping(() => sync.dawTransportSync('stop', 0)).then((result) => (result.ok ? null : result.message)),
     );
   }, [sync]);
+
+  /** Stops the app's own play only, answering whether it did: a play the narrator pressed in the DAW since is left (#4655). It answers when the
+   * DAW does, also after `stopAndSay` has said the DAW is slow: a stop that lands late has still stopped the play. */
+  const stopOwnDaw = useCallback(
+    (): Promise<boolean> =>
+      new Promise((answered) => {
+        void stopAndSay(dawNameOf(live.current.caps), stopFailedToast, () =>
+          dawPlayOwner
+            .whileStopping(() => sync.dawTransportSync('stopOwn', 0))
+            .then(
+              (result) => {
+                const stopped = result.ok && result.changed;
+                // Readings of the play just stopped may still be on their way. With nothing stopped, the narrator's play is followed on at once.
+                if (stopped) dawPlayOwner.linger(STALE_PLAY_MS);
+                answered(stopped);
+                return result.ok ? null : result.message;
+              },
+              (error: unknown) => {
+                answered(false);
+                throw error;
+              },
+            ),
+        );
+      }),
+    [sync],
+  );
 
   /** The DAW stopped the page's play (the stretch ended, or the narrator stopped it): a stretch the DAW stopped itself at the end of is the end of the page's play, as the page's own
    * stop at a time is; a DAW the narrator stopped short of it is the narrator's stop. */
@@ -430,17 +474,7 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
       // A newer play of the page that is still being asked owns the DAW: this answer is stopped if that play fails (nothing then plays in the DAW), and dropped if
       // it settles (the DAW's one play is then the newer one).
       if (epoch.current !== mineEpoch) {
-        dawPlayOwner.stopOrOrphan(token, () => {
-          dawPlayOwner.linger(STALE_PLAY_MS);
-          stopDaw();
-          // A play the page had given up may have been followed as it started (#4142): its word goes out with it.
-          const l = live.current;
-          if (mine.current != null && l.state.playT === mine.current && !l.state.held) {
-            mine.current = null;
-            dawPlaying.current = false;
-            l.dispatch({ type: 'play', t: null });
-          }
-        });
+        dawPlayOwner.stopOrOrphan(token, () => dawPlayOwner.lateStop(stopOwnDaw));
         return null;
       }
       dawPlayOwner.settle(token, stopDaw);

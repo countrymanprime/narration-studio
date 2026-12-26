@@ -126,6 +126,17 @@ func (a *Actions) StopPlay(ctx context.Context) (float64, error) {
 	return secondsAt(events[len(events)-1].Fields, 2, "stop_play")
 }
 
+// StopOwnPlay stops the play this app started, while it is still the one REAPER plays or has paused, and answers whether it did: a play
+// the narrator started since is left (#4655). A script older than the `own` argument stops whatever plays and says nothing of it.
+func (a *Actions) StopOwnPlay(ctx context.Context) (bool, error) {
+	events, err := a.request(ctx, "stop_play", []string{"TRANSPORT_STOPPED"}, "own")
+	if err != nil {
+		return false, err
+	}
+	fields := events[len(events)-1].Fields
+	return len(fields) < 4 || fields[3] != "0", nil
+}
+
 // WatchTransport takes (or renews) a lease on the TRANSPORT stream and returns the lease REAPER granted, which the script clamps to ten
 // seconds. The lease is sent in whole seconds, rounded up. The stream itself arrives as broadcast events, not as this answer; a caller that
 // stops renewing stops the stream within the lease.

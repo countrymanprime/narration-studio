@@ -139,6 +139,105 @@ for (const size of [
     });
   });
 
+// What the tip, a deleted bookmark and the popovers leave the keyboard on (#4640, #3853).
+test.describe('by keyboard at 960x640', () => {
+  test.use({ viewport: { width: 960, height: 640 } });
+
+  const editor = (page: Page) => page.getByRole('dialog', { name: 'Edit bookmark' });
+  const popup = (page: Page) => page.locator('[data-popover-popup]');
+  const insidePopup = (page: Page) => page.evaluate(() => document.activeElement!.closest('[data-popover-popup]') !== null);
+  /** What Tab or Shift+Tab goes through, by name, for one more press than the popup has stops. */
+  const round = async (page: Page, key: string, presses: number) => {
+    const seen: string[] = [];
+    for (let i = 0; i < presses; i++) {
+      await page.keyboard.press(key);
+      expect(await insidePopup(page)).toBe(true);
+      seen.push(await page.evaluate(() => document.activeElement!.getAttribute('aria-label') ?? document.activeElement!.getAttribute('placeholder') ?? ''));
+    }
+    return seen;
+  };
+
+  test('Got it puts the keyboard on the line in view, and the text stays', async ({ page }) => {
+    await open(page);
+    const before = await scrolled(page);
+    await page.getByRole('button', { name: 'Got it' }).press('Enter');
+    await lineFocused(page);
+    expect(await scrolled(page)).toBe(before);
+  });
+
+  test('Delete bookmark puts the keyboard on the line, and the text stays', async ({ page }) => {
+    await open(page);
+    await page.keyboard.press('b');
+    await expect(editor(page)).toBeVisible();
+    const before = await scrolled(page);
+    await page.getByRole('button', { name: 'Delete bookmark' }).press('Enter');
+    await lineFocused(page);
+    expect(await scrolled(page)).toBe(before);
+  });
+
+  test('a Tab pressed straight after Delete bookmark goes on from the line', async ({ page }) => {
+    await open(page);
+    await page.keyboard.press('b');
+    await expect(editor(page)).toBeVisible();
+    await page.getByRole('button', { name: 'Delete bookmark' }).press('Enter');
+    await expect(editor(page)).toBeHidden();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: 'Skip to content' })).not.toBeFocused();
+    await expect(page.locator('body')).not.toBeFocused();
+  });
+
+  for (const message of [true, false])
+    test(`Tab and Shift+Tab go round the bookmark editor, ${message ? 'with a message up' : 'with none'}`, async ({ page }) => {
+      await open(page);
+      await page.keyboard.press('b');
+      await expect(editor(page)).toBeVisible();
+      if (!message) {
+        // Dismissing it closes the editor too, as a press outside: the bookmark's mark opens it again.
+        await page.getByRole('button', { name: 'Dismiss message' }).click();
+        await expect(editor(page)).toBeHidden();
+        await page.getByRole('button', { name: /^Bookmark:/ }).press('Enter');
+      }
+      await expect(page.getByRole('textbox', { name: 'Note' })).toBeFocused();
+      expect(await round(page, 'Tab', 4)).toEqual(['Delete bookmark', 'Label', 'Note', 'Delete bookmark']);
+      expect(await round(page, 'Shift+Tab', 3)).toEqual(['Note', 'Label', 'Delete bookmark']);
+    });
+
+  for (const [name, start] of [
+    ['the speaker picker', (page: Page) => page.locator('[data-chip]').first().press('Enter')],
+    ['Text settings', (page: Page) => page.getByRole('button', { name: /^Text settings/ }).press('Enter')],
+  ] as const)
+    test(`Tab and Shift+Tab stay inside ${name}, and Escape closes it`, async ({ page }) => {
+      await open(page);
+      await start(page);
+      await expect(popup(page)).toBeVisible();
+      await page.waitForTimeout(300);
+      await round(page, 'Tab', 8);
+      await round(page, 'Shift+Tab', 8);
+      await page.keyboard.press('Escape');
+      await expect(popup(page)).toBeHidden();
+    });
+});
+
+test('a help note has no control, so Tab closes it and goes on, and Shift+Tab goes back past its button', async ({ page }) => {
+  await page.goto('/settings');
+  const help = page.getByRole('button', { name: /^About / }).nth(1);
+  const note = page.locator('[data-popover-popup]');
+  await help.press('Enter');
+  // The key waits for the focus to be in the note: pressed as soon as it shows, it would leave from the button.
+  await expect(note).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(note).toBeHidden();
+  await expect(help).not.toBeFocused();
+  await expect(page.locator('body')).not.toBeFocused();
+  await help.press('Enter');
+  await expect(note).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(help).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(note).toBeHidden();
+  await expect(help).not.toBeFocused();
+});
+
 test.describe('where the chapter list is a drawer', () => {
   test.use({ viewport: { width: 960, height: 640 } });
 

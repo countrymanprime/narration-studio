@@ -1039,7 +1039,10 @@ function AppRoutes() {
   // A move to another page (a "Go to" row, Ctrl+,) while the picker covers the project would land out of sight, so it closes the picker.
   useEffect(() => setProjectPickerOpen(false), [location.pathname, setProjectPickerOpen]);
   const dawName = () => (dawKind ? dawShortName(dawKind) : 'the DAW');
-  const openHistory = () => void openHistoryPanel(overlay, journal, dawName);
+  const openHistory = () => {
+    const press = location.pathname === '/booth' ? keymap['booth.focused.press']?.[0] : undefined;
+    openHistoryPanel(overlay, journal, dawName, press && gestureKeys(press));
+  };
   const undoLast = async () => {
     // Named at the press: a change made while the DAW answers must not become the one undone (#3752).
     const newest = journal.newest();

@@ -47,6 +47,7 @@ import {
   useRecordControl,
   type RecordBlock,
 } from '../record/useRecordControl';
+import { TAKE_MESSAGE_TOPIC } from '../record/takeMessage';
 import { takeEndedIn, TAKE_SAVED, TAKE_UNDONE } from '../record/takeWords';
 import { recordedTakeCommand, TAKE_KIND } from '../record/takeCommand';
 import { retryAction, TOAST_MAX_MS } from '../../primitives/Toast';
@@ -160,8 +161,8 @@ export type BoothPageOptions = {
   /**
    * A take stopped: the sentences it began and stopped on. `quiet` when it stopped because the narrator left. Answers how many
    * pickups it marked recorded and suspected lines it added to Pickups, when it says so itself (its toast then says the take is saved).
-   * `undoTake` and `entry`, when a DAW stopped it: the toast that says the take is saved offers its Undo, which takes the take back in the
-   * DAW first, and goes when the history entry does.
+   * `undoTake` and `entry`, when a DAW stopped it: the toast that says the take is saved offers its Undo, which takes back what the take marked or added to
+   * Pickups and then the take in the DAW, and goes when the history entry does.
    */
   onTakeStopped?: (take: StoppedTake) => void | Promise<number>;
   /** The page is going with the app's take still recording: the words it read up to now. */
@@ -1380,6 +1381,8 @@ export function useBoothPage(options: BoothPageOptions) {
     const said = endOfChapter.current;
     endOfChapter.current = false;
     const seconds = now.elapsed();
+    // The notes of the press that started the take are about the running take: they go with it, so none covers what the stop says (#4455).
+    if (!calledOffOut()) overlay.dismissTopic(PRESS_NOTE_TOPIC);
     void tellStopped(false).then(({ marked, take }) => {
       setTakes((all) => [...all, { seconds, entry: take.entry ?? null }]);
       // A take that marked or added pickups says so in that toast, with its Undo; else the take says so here. For a take the DAW started that toast says it ended, so the
@@ -1392,6 +1395,7 @@ export function useBoothPage(options: BoothPageOptions) {
       if (take.undoTake && take.entry !== undefined)
         overlay.toastUndo(TAKE_SAVED, take.undoTake, {
           entry: take.entry,
+          topic: TAKE_MESSAGE_TOPIC,
           clears: [CHECK_OFFER_TOPIC],
           undone: TAKE_UNDONE,
           showUndone: true,
@@ -1491,7 +1495,15 @@ export function useBoothPage(options: BoothPageOptions) {
         const { marked, take } = await tellStopped(true, 1, hold);
         if (marked === 0 && take.undoTake && take.entry !== undefined) {
           const { undoTake, entry } = take;
-          const say = () => overlay.toastUndo(TAKE_SAVED, undoTake, { entry, survivesMoves: 1, undone: TAKE_UNDONE, showUndone: true, ...undoHint.current });
+          const say = () =>
+            overlay.toastUndo(TAKE_SAVED, undoTake, {
+              entry,
+              topic: TAKE_MESSAGE_TOPIC,
+              survivesMoves: 1,
+              undone: TAKE_UNDONE,
+              showUndone: true,
+              ...undoHint.current,
+            });
           if (hold) hold(say);
           else say();
         }

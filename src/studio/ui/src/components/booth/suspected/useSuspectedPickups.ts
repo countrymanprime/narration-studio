@@ -9,14 +9,14 @@ import type { Result } from '../../../studio/journal/createJournal';
 import { keptLines, suspectedLines, toFlagSave, type SuspectedFlag } from './suspectedLinesModel';
 import { plural } from '../../../plural';
 import { LEFT_LINES_NOT_ADDED, TAKE_UNDONE, takeToastOpener } from '../record/takeWords';
-import { linkTakeEntry, undoWithTake } from '../record/undoWithTake';
+import { sayTakeMessage, type TakeChange } from '../record/takeMessage';
 import { announcePickupListChanged } from '../../pickups/pickupListChanged';
 
 /**
  * A take that stopped: the paragraphs it read. `quiet`: the narrator is leaving, no toast unless `survivesMoves` is set (Stop and leave: the sentence and its Undo are shown, and the move does not take
- * them away, #3529). `saidSaved`: another toast already said the take is
- * saved. `undoTake` and `entry`: the take's history entry when a DAW stopped it and this toast is the one that says so; its Undo takes the take
- * back in the DAW after the lines.
+ * them away, #3529). `before`: the pickups the same take marked; the take
+ * has one message, raised here. `undoTake` and `entry`: the take's history entry when a DAW stopped it; the message's Undo takes the take
+ * back in the DAW last.
  */
 export type SuspectedTake = {
   paragraphIds: ReadonlySet<string>;
@@ -26,7 +26,7 @@ export type SuspectedTake = {
   survivesMoves?: number;
   /** As on a pickup session's take: the sentence is raised when the move happens. */
   later?: (raise: () => void) => void;
-  saidSaved?: boolean;
+  before?: TakeChange;
   undoTake?: () => Promise<Result<unknown>>;
   entry?: number;
   /** The take was one the DAW started: the app did not save it, so the toast does not say "Take saved". */
@@ -39,7 +39,7 @@ const lines = (n: number) => `${plural(n, 'suspected line')} added to Pickups`;
  * Suspected lines become pickups (the research mock's `suspectedFrom` in `stopTake`, ruling BO-1 item 7). When a take stops, each line
  * the live speech check suspects in the paragraphs it read is put on the shared pickup list by accepting its finding: the host lists an
  * accepted finding as a pickup. One the narrator dismissed, or one already accepted, is left as it is, so reading a place
- * again adds it once. The toast offers Undo, which puts the findings back to unreviewed and so takes them off the list. The lines come
+ * again adds it once. The take's message offers Undo, which puts the findings back to unreviewed and so takes them off the list. The lines come
  * from the speech check only; nothing here flags a line by hand.
  */
 export function useSuspectedPickups({ chapterId, flags }: { chapterId: string; flags: readonly SuspectedFlag[] }) {
@@ -51,25 +51,25 @@ export function useSuspectedPickups({ chapterId, flags }: { chapterId: string; f
   latest.current = { chapterId, flags };
 
   const takeStopped = useCallback(
-    async ({
-      paragraphIds,
-      left = [],
-      quiet = false,
-      survivesMoves,
-      later,
-      saidSaved = false,
-      undoTake,
-      entry,
-      byDaw = false,
-    }: SuspectedTake): Promise<number> => {
+    async ({ paragraphIds, left = [], quiet = false, survivesMoves, later, before, undoTake, entry, byDaw = false }: SuspectedTake): Promise<number> => {
       const { chapterId: chapter, flags: all } = latest.current;
       // This page's own flag of a place comes first: a second listen may have cleared it since it was held.
       const read = keptLines(suspectedLines([...suspectedLines(all, paragraphIds), ...left]));
-      if (read.length === 0) return 0;
-      // The pickup marks this same take has just journalled, when it marked any.
-      const marks = saidSaved ? journal.newest()?.id : undefined;
+      const take = undoTake && entry !== undefined ? { entry, undo: undoTake } : undefined;
+      // The take's one message: the pickups it marked and the lines added here, whichever it has.
+      const sayTake = (change?: TakeChange) => {
+        const changes = [before, change].filter((each) => each !== undefined);
+        if (changes.length === 0 || (quiet && !survivesMoves)) return;
+        const say = () => sayTakeMessage(overlay, journal, { opener: takeToastOpener(byDaw), changes, take, survivesMoves });
+        if (quiet && later) later(say);
+        else say();
+      };
+      if (read.length === 0) {
+        sayTake();
+        return 0;
+      }
       let changed: LinkedChange[] = [];
-      let journalEntry = -1;
+      let journalEntry: number | undefined;
       let refused = '';
       try {
         // The host answers each line with its stored decision, so a dismissed or accepted line is known before anything changes.
@@ -124,29 +124,22 @@ export function useSuspectedPickups({ chapterId, flags }: { chapterId: string; f
       if (lost) logUi('ui.record', `The lines held from a left take were not added to Pickups: ${refused}`);
       else if (refused) overlay.toast(refused, { tone: 'error' });
       const spoken = lost ? read.length : changed.length;
-      if (spoken === 0 || (quiet && !survivesMoves)) return spoken;
-      const withTake = saidSaved ? undefined : undoTake;
-      if (lost) {
+      sayTake(changed.length > 0 && journalEntry !== undefined ? { kind: 'lines', entry: journalEntry, count: changed.length } : undefined);
+      if (lost && !(quiet && !survivesMoves)) {
+        // Beside the pickups' message, which carries the take's Undo, this one has none.
         const say = () =>
-          withTake && entry !== undefined
-            ? overlay.toastUndo(LEFT_LINES_NOT_ADDED, withTake, { tone: 'error', entry, survivesMoves, undone: TAKE_UNDONE, showUndone: true })
+          take && !before
+            ? overlay.toastUndo(LEFT_LINES_NOT_ADDED, take.undo, {
+                tone: 'error',
+                entry: take.entry,
+                survivesMoves,
+                undone: TAKE_UNDONE,
+                showUndone: true,
+              })
             : overlay.toast(LEFT_LINES_NOT_ADDED, { tone: 'error' });
         if (quiet && later) later(say);
         else say();
-        return spoken;
       }
-      const text = saidSaved ? lines(changed.length) : `${takeToastOpener(byDaw)} · ${lines(changed.length)}`;
-      const reopened = `${plural(changed.length, 'suspected line')} removed from Pickups`;
-      if (marks !== undefined) linkTakeEntry(journal, marks, { id: journalEntry, reopened });
-      const say = () =>
-        overlay.toastUndo(text, () => undoWithTake(journal, journalEntry, withTake, reopened), {
-          entry: withTake && entry !== undefined ? entry : journalEntry,
-          survivesMoves,
-          undone: withTake ? `${TAKE_UNDONE} ${reopened}.` : `${reopened}.`,
-          showUndone: true,
-        });
-      if (quiet && later) later(say);
-      else say();
       return spoken;
     },
     [teleprompter, findings, overlay, journal],

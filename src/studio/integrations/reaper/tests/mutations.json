@@ -4658,5 +4658,10 @@
     "file": "narration_transport.lua",
     "find": "      if state.forget_wait <= 0 then",
     "replace": "      if false then"
-  }
+  },
+  {"name": "own stop: a play the narrator started since is stopped", "file": "narration_transport.lua", "find": "  if only_own and not state.own_play then", "replace": "  if false then"},
+  {"name": "own stop: the app play is never forgotten when REAPER stops", "file": "narration_transport.lua", "find": "  if play_state >= 4 or (play_state == 0 and (own.seen or own.waited >= OWN_START_TICKS)) then", "replace": "  if false then"},
+  {"name": "own stop: a plain stop keeps the app play", "file": "narration_transport.lua", "find": "  state.own_play = nil\n  state.range = nil\n  if recording() then", "replace": "  state.range = nil\n  if recording() then"},
+  {"name": "own stop: a finding loop is still counted as the app play", "file": "narration_transport.lua", "find": "  core.on_playback_taken(function()\n    state.own_play = nil", "replace": "  core.on_playback_taken(function()\n    state.kept = nil"},
+  {"name": "own stop: a Compare pass is still counted as the app play", "file": "narration_range.lua", "find": "  core.playback_taken()\n  reaper.OnPlayButton()", "replace": "  reaper.OnPlayButton()"}
 ]
