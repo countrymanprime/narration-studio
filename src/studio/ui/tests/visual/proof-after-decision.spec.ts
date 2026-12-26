@@ -27,6 +27,7 @@ test('Reopen stays on the note, and only the newest decision is in the message',
   await expect(messages(page)).not.toContainText(`${first} · Defer`);
   await rows(page).filter({ hasText: first }).first().click();
   await expect(heading(page)).toHaveText(first);
+  await page.waitForTimeout(900);
   await page.getByRole('button', { name: 'Reopen' }).click();
   await expect(messages(page)).toContainText(`${first} · To review`);
   await expect(heading(page)).toHaveText(first);
