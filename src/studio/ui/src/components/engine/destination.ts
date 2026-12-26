@@ -1,4 +1,4 @@
-import { linkStateLabel, tracksUnreadable } from '../chapterTracks/chapterLink';
+import { linkStateLabel, tracksUnreadable, uncheckedLead, type Unchecked } from '../chapterTracks/chapterLink';
 import { trackName as readable } from '../tracks/trackName';
 import { nameList } from '../../plural';
 import { isolatedIfRtl } from '../../visibleText';
@@ -88,8 +88,10 @@ export function destinationFor(layout: VoiceTracksLayout) {
      * A voice key pressed where no voice is listed, and why, by what the chapter is linked to: nothing (`none`), a track that is not a folder (`track`),
      * a folder holding no voices yet (`empty`), a folder whose every track is marked as not a voice (`marked`), or a track the project does not hold (`unknown`: deleted in the DAW, or a folder just made that is not saved yet), or tracks not read yet (`unread`).
      */
-    noVoiceKeys: (link: ChapterLinkKind) => {
+    noVoiceKeys: (link: ChapterLinkKind, unchecked: Unchecked | null = null) => {
       // One sentence in either layout for a link to a track the project does not hold, as the host says it and the Engine panel's "Track missing" (#3269).
+      // Not called gone while the list it was looked for in cannot be trusted (#3416).
+      if (link === 'unknown' && unchecked) return unchecked.muted ? TRACKS_UNREAD : `${uncheckedLead(unchecked, noun)} No voice is listed meanwhile.`;
       if (link === 'unknown') return LINK_GONE;
       if (link === 'unread') return TRACKS_UNREAD;
       // Every track of the linked folder turned off as not a voice: refused in either layout, naming the switch (#3828).

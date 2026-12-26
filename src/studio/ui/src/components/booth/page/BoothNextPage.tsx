@@ -941,7 +941,7 @@ function BoothSession({
     // A cold read needs no voice: the list would only refuse every pick, so the key says so like the other voice keys.
     if (coldMode) return voiceToast(coldReadNoVoice(voices.voices.length > 0));
     // A folders project with no voice opens the control's own prompt, where the way on is (#4228); the other layouts say why with a toast.
-    if (voices.voices.length === 0 && !voices.folders) return voiceToast(dest.noVoiceKeys(voices.linkKind), 'info');
+    if (voices.voices.length === 0 && !voices.folders) return voiceToast(dest.noVoiceKeys(voices.linkKind, voices.unchecked), 'info');
     voices.reload();
     voiceListByKey.current = document.activeElement?.id !== VOICE_CONTROL_ID;
     setVoiceListOpen(true);
@@ -1429,6 +1429,7 @@ function BoothSession({
                 onUseFor={(character) => askWho({ kind: 'character', character, choice: 'existing' })}
                 folders={voices.folders}
                 linkKind={voices.linkKind}
+                unchecked={voices.unchecked}
                 creating={creating}
                 onCreateTracks={control.recording || coldMode ? undefined : () => void createTracks()}
               />
@@ -1439,7 +1440,7 @@ function BoothSession({
               chapterId={recordId}
               chapterName={recordName}
               missing={voices.linkKind === 'unknown'}
-              sentence={dest.noVoiceKeys(voices.linkKind)}
+              sentence={dest.noVoiceKeys(voices.linkKind, voices.unchecked)}
               dawName={page.dawName}
               create={capabilities.capabilities.track_create}
               onLinked={(_, created) => {
