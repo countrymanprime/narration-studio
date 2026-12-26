@@ -20,7 +20,7 @@ export const ALL_CHAPTERS = 'all';
 /** How long the chapter must hold still before it is said, so quick presses say the last one only. */
 export const CHAPTER_SAID_AFTER_MS = 500;
 
-// Editing draws a new stepper for each chapter and each load state, in the commit that removes the old one. The old one leaves here what it showed and which of its
+// The Booth draws a new stepper for each chapter, in the commit that removes the old one. The old one leaves here what it showed and which of its
 // controls had the keyboard, and the new one takes both up (#4643, #4644). Nobody takes it where the stepper leaves the page: it is dropped a moment later.
 let handedOn: { page: string; value: string; held: { control: string; ask: AskedFocus } | null } | null = null;
 let saying: ReturnType<typeof setTimeout> | undefined;

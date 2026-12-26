@@ -1812,6 +1812,18 @@ describe('EditingPage loading state', () => {
     expect(screen.getByRole('group', { name: 'Chapter' })).toBeTruthy();
   });
 
+  it('keeps the chapter bar one element from the read to the page, and on to the next chapter (#4712)', async () => {
+    mount();
+    const bar = await screen.findByRole('group', { name: 'Chapter' });
+    await script();
+    expect(screen.getByRole('group', { name: 'Chapter' })).toBe(bar);
+    const picker = screen.getByRole('button', { name: /^Chapter: / });
+    const before = picker.getAttribute('aria-label');
+    await userEvent.click(screen.getByRole('button', { name: 'Next chapter' }));
+    await waitFor(() => expect(picker.getAttribute('aria-label')).not.toBe(before));
+    expect(screen.getByRole('group', { name: 'Chapter' })).toBe(bar);
+  });
+
   it('shows the empty panel, not a skeleton, for a manuscript with no narration chapters', async () => {
     mount({ api: { manuscriptChapters: async () => chaptersOf([]) } });
     expect(await screen.findByText('This manuscript has no chapters to edit')).toBeTruthy();
