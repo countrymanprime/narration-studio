@@ -131,4 +131,12 @@ describe('useAppHistory', () => {
     expect(appHasMoved()).toBe(true);
     expect(seen?.unexpectedPop).toBe(false);
   });
+
+  it('a forward with nothing ahead leaves the next Back an unrelated pop', async () => {
+    const { result } = renderAppHistory();
+    act(() => result.current.navigate('/manuscript'));
+    act(() => result.current.forward());
+    act(() => window.history.back());
+    await waitFor(() => expect(result.current.unexpectedPop).toBe(true));
+  });
 });

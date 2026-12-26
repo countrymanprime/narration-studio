@@ -18,7 +18,6 @@ Storybook title: `Primitives/Disclosure`. Source: `src/components/primitives/Dis
 - `src/components/editing/cleanup/CleanupInspector.tsx`
 - `src/components/layout/LoadError.tsx`
 - `src/components/master/DeliveryProfilePanel.tsx`
-- `src/components/production/ChapterNames.tsx`
 - `src/components/production/ImportReview.tsx`
 - `src/components/production/RecordingCheckReport.tsx`
 - `src/components/settings/page/CategoryPane.tsx`

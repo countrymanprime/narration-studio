@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import sharp from 'sharp';
 import { settlePage } from './helpers/settle';
 import { productionDrivers } from './drivers/production';
 import { openProduction } from './drivers/shared';
@@ -197,10 +196,10 @@ for (const query of ['?mockProduction=on-pace', '?mockProduction=linked']) {
 }
 
 // #4304: Next up's Pickup session row names a few chapters; past that it is a count, "12 chapters", that opens the headings one to a line (?mockPickupChapters=many puts an open pickup in every chapter).
-// The row is one short line closed; opened, the list is bounded and scrolls inside the card, so nothing is covered (it is not a floating hint), every heading is reachable, and Review pickups still works.
+// The row is one short line closed; a press opens the list over the page, it scrolls, every heading is reachable, and Review pickups still works.
 for (const scheme of ['light', 'dark'] as const) {
   for (const width of [1440, 1100, 960]) {
-    test(`Production / Next up's Pickup session row is one line and its list covers nothing / ${width} ${scheme}`, async ({ page }) => {
+    test(`Production / Next up's Pickup session row is one line and its list scrolls over the page / ${width} ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.setViewportSize({ width, height: 700 });
       await openProduction(page, '?mockPickupChapters=many');
@@ -212,58 +211,22 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(count).toHaveAttribute('aria-expanded', 'false');
       const line = parseFloat(await count.evaluate((el) => getComputedStyle(el).lineHeight)) || 20;
       expect((await count.boundingBox())!.height, 'the closed row is one line').toBeLessThan(line * 2);
-      const next = (await card(page, 'Next up').boundingBox())!;
       expect(await row.evaluate((li) => li.scrollWidth <= li.clientWidth + 1), 'nothing runs sideways').toBe(true);
-      // Keyboard: the count is a tab stop that opens with Enter and shows the headings, one to a line, in a box that scrolls.
+      // Keyboard: the count is a tab stop that opens with Enter; the headings, one to a line, scroll in a list over the page that takes focus.
       await count.focus();
       await page.keyboard.press('Enter');
       await expect(count).toHaveAttribute('aria-expanded', 'true');
-      const list = row.getByRole('list', { name: 'Chapters with open pickups' });
+      const list = page.getByRole('list', { name: 'Chapters with open pickups' });
       await expect(list.getByRole('listitem')).toHaveCount(12);
-      const panel = list.locator('xpath=..');
-      // Keyboard focus on the scrolling list is visible while the fade is on: the fade is a mask, which would clip the global ring drawn just outside the panel's box, so the primitive lays the mask
-      // past the box (#4304). Read in the pixels: the strip just left of the box, where the ring is, is drawn in the ring's colour.
-      await panel.focus();
-      await expect(panel).toHaveAttribute('data-more-below', '');
-      const ring = await panel.evaluate((el) => {
-        const style = getComputedStyle(el);
-        return { style: style.outlineStyle, color: style.outlineColor, mask: style.maskImage };
-      });
-      expect(ring.style, 'the focused list has the global ring').not.toBe('none');
-      expect(ring.mask, 'while the fade is on').not.toBe('none');
-      const at = (await panel.boundingBox())!;
-      await page.mouse.move(width - 2, 2);
-      const strip = await page.screenshot({ clip: { x: at.x - 3, y: at.y + at.height / 2, width: 1, height: 1 } });
-      const { data } = await sharp(strip).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-      const want = ring.color.match(/\d+/g)!.slice(0, 3).map(Number);
-      expect(
-        Array.from(data).map((v, i) => Math.abs(v - want[i]!)),
-        'the ring is drawn beside the box while the fade is on',
-      ).toEqual([0, 0, 0]);
-      const box = (await panel.boundingBox())!;
-      expect(box.height, 'the list is bounded').toBeLessThanOrEqual(10 * 16 + 1);
-      expect(box.x + box.width, 'and stays inside its card').toBeLessThanOrEqual(next.x + next.width + 0.5);
-      expect(await panel.evaluate((el) => el.scrollHeight > el.clientHeight), 'it scrolls inside itself').toBe(true);
-      // Every heading is reachable: the last one scrolls into the box and into the window.
+      await expect(list).toBeFocused();
+      expect(await list.evaluate((el) => getComputedStyle(el).outlineStyle), 'the focused list has the global ring').not.toBe('none');
+      expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight), 'it scrolls inside itself').toBe(true);
       const last = list.getByRole('listitem').last();
       await last.scrollIntoViewIfNeeded();
-      const inBox = await last.evaluate((li) => {
-        const parent = li.closest('[data-panel], div')!.getBoundingClientRect();
-        const at = li.getBoundingClientRect();
-        return at.top >= parent.top - 1 && at.bottom <= parent.bottom + 1 && at.bottom <= window.innerHeight + 1;
-      });
-      expect(inBox, 'the last heading can be read').toBe(true);
-      // Nothing is covered: the middle of every button in the row and of its card's controls answers to itself.
-      for (const button of await card(page, 'Next up').getByRole('button').all()) {
-        const hit = await button.evaluate((el) => {
-          // Centred in the window, clear of the sticky header, so only something laid over the button can be on top of it.
-          el.scrollIntoView({ block: 'center' });
-          const r = el.getBoundingClientRect();
-          const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-          return top === el || el.contains(top) ? 'clear' : `covered by ${top?.tagName} ${top?.className.slice(0, 40)} over ${el.textContent}`;
-        });
-        expect(hit, 'a button in Next up has nothing over it').toBe('clear');
-      }
+      await expect(last, 'the last heading can be read').toBeInViewport();
+      await page.keyboard.press('Escape');
+      await expect(list).toHaveCount(0);
+      await expect(count).toBeFocused();
       await row.getByRole('button', { name: 'Review pickups' }).click();
       await expect(page.getByRole('heading', { level: 1, name: 'Pickups' })).toBeVisible();
     });
@@ -274,7 +237,7 @@ for (const scheme of ['light', 'dark'] as const) {
 for (const width of [320, 720, 1440]) {
   test(`Production / a very long chapter name does not grow Next up or push the pipeline / ${width}`, async ({ page }) => {
     await board(page, width, 900);
-    const heading = card(page, 'Next up').getByTitle(/^Finish recording /);
+    const heading = card(page, 'Next up').getByText(/^Finish recording /);
     const pipeline = card(page, 'Chapter pipeline');
     const top = async () => (await pipeline.boundingBox())!.y - (await card(page, 'Next up').boundingBox())!.y;
     const before = await top();
@@ -286,19 +249,46 @@ for (const width of [320, 720, 1440]) {
   });
 }
 
-// #4312: Recording check's chapter names open in the card from a button, as Next up's do, so nothing floats over a control.
-test('Production / Recording check lists its chapters in the card and covers nothing / 960', async ({ page }) => {
-  await board(page, 960, 700);
-  const check = card(page, 'Recording check');
-  for (const name of [/^Checked, as of last save \d+$/, /^Out of date \d+$/, /^Not checked yet \d+$/]) await check.getByRole('button', { name }).click();
-  for (const button of await page.getByRole('main').getByRole('button').all()) {
-    if (!(await button.isVisible())) continue;
-    const hit = await button.evaluate((el) => {
-      el.scrollIntoView({ block: 'center', inline: 'center' });
-      const r = el.getBoundingClientRect();
-      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      return top === el || el.contains(top) ? 'clear' : `covered by ${top?.tagName} ${top?.textContent?.slice(0, 40)} over ${el.textContent}`;
-    });
-    expect(hit).toBe('clear');
-  }
-});
+// #4312, #4750: a chapter list opens over the page from its row, so the pipeline and the cards beside it stay where they are, and Escape gives the focus back.
+for (const [width, height] of [
+  [960, 640],
+  [1440, 900],
+] as const) {
+  test(`Production / opening each chapter list moves nothing on the page / ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openProduction(page, '?mockPickupChapters=many');
+    // Places against the figures at the top of the page, not the window: focusing a row may scroll it into view.
+    const places = async () => {
+      const origin = (await page.getByRole('list', { name: 'Production figures' }).boundingBox())!;
+      const at = [];
+      for (const title of ['This week', 'Recording check', 'Next up', 'Chapter pipeline']) {
+        const r = await box(page, title);
+        at.push([r.x - origin.x, r.y - origin.y, r.width, r.height].map(Math.round));
+      }
+      return at;
+    };
+    const rows = [
+      card(page, 'Recording check').getByRole('button', { name: /^Checked, as of last save \d+$/ }),
+      card(page, 'Recording check').getByRole('button', { name: /^Not checked yet \d+$/ }),
+      card(page, 'Next up').getByRole('button', { name: /^\d+ chapters$/ }),
+    ];
+    const before = await places();
+    for (const row of rows) {
+      await row.focus();
+      await page.keyboard.press('Enter');
+      const list = page.getByRole('list', { name: / chapters$|^Chapters with open pickups$/ });
+      await expect(list).toBeVisible();
+      await expect(list).toBeInViewport();
+      expect(await places()).toEqual(before);
+      await page.keyboard.press('Escape');
+      await expect(list).toHaveCount(0);
+      await expect(row).toBeFocused();
+      // #4750: a double click opens it and leaves it open.
+      await row.dblclick();
+      await expect(list).toBeVisible();
+      await expect(row).toHaveAttribute('aria-expanded', 'true');
+      await page.keyboard.press('Escape');
+      await expect(list).toHaveCount(0);
+    }
+  });
+}

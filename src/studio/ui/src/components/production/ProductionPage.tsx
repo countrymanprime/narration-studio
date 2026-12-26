@@ -2,7 +2,7 @@ import { chapterName } from '../../chapterName';
 import { headingName, UNTITLED_CHAPTER } from '../../chapterHeading';
 import { hasVisibleText } from '../../visibleText';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
+import { apiErrorMessage, describeApiError, readableFailure } from '../../api/errorMessage';
 import type { ChapterStatus } from '../../api/contracts/manuscript';
 import type { ProductionOverview, ProductionPlan, ProductionTotals } from '../../api/contracts/production';
 import { useOpenPickups } from '../pickups/useOpenPickups';
@@ -185,7 +185,11 @@ export function ProductionPage({
 
   // The open lines of the Pickups page's list, so the tile, Next up and the pickup hours count what that page lists.
   // A list that cannot be read takes Next up's Pickup session row with it, so the page says so and offers to read again.
-  const openLines = useOpenPickups((error, retry) => notify(describeApiError(error), 'error', retryAction(retry)));
+  const [pickupsFailed, setPickupsFailed] = useState(false);
+  const openLines = useOpenPickups((error, retry) => {
+    setPickupsFailed(true);
+    notify(`The pickups could not be read: ${readableFailure(error, 'The host gave no reason.')}`, 'error', retryAction(retry));
+  });
   const openPickups = openLines?.length ?? 0;
   const sessionIds = useMemo(() => (openLines ?? []).filter((line) => line.included).map((line) => line.id), [openLines]);
 
@@ -205,15 +209,19 @@ export function ProductionPage({
   const narrated = useMemo(() => (overview ? overview.chapters.filter(isNarrationChapter) : []), [overview]);
   const bookOrder = useMemo(() => narrated.map((c) => c.id), [narrated]);
   // A chapter's name wherever the page lists chapters: any chapter of the book, one with a blank heading told apart by its place in it, and never a raw id.
+  const places = useMemo(() => new Map((overview?.chapters ?? []).map((chapter, at) => [chapter.id, { chapter, at }])), [overview]);
   const named = useCallback(
     (chapterId: string, name: (chapter: ProductionChapter) => string) => {
-      const chapters = overview?.chapters ?? [];
-      const at = chapters.findIndex((c) => c.id === chapterId);
-      if (at < 0) return 'Unknown chapter';
-      const text = name(chapters[at]!);
-      return hasVisibleText(text) ? text : `${UNTITLED_CHAPTER} (${at + 1} of ${chapters.length})`;
+      const place = places.get(chapterId);
+      if (!place) {
+        // Several that the book does not hold are numbered, so they read as several.
+        const unknown = [...new Set((openLines ?? []).map((line) => line.chapterId).filter((id) => !places.has(id)))];
+        return unknown.length > 1 ? `Unknown chapter (${unknown.indexOf(chapterId) + 1} of ${unknown.length})` : 'Unknown chapter';
+      }
+      const text = name(place.chapter);
+      return hasVisibleText(text) ? text : `${UNTITLED_CHAPTER} (${place.at + 1} of ${places.size})`;
     },
-    [overview],
+    [places, openLines],
   );
   const nameOf = useCallback((chapterId: string) => named(chapterId, headingName), [named]);
   // The short name ("Chapter 3", the title alone) Next up spells out.
@@ -437,7 +445,7 @@ export function ProductionPage({
             today={today}
             book={book}
             due={due}
-            openPickups={openPickups}
+            openPickups={openLines ? openPickups : pickupsFailed ? 'unread' : 'reading'}
             pickupMinutes={pickupMinutes}
             delivery={deliveryCounts([...narrationIds], pipelineSources.master)}
             onGo={(target) => onGo(target)}
@@ -485,14 +493,18 @@ export function ProductionPage({
                       ? {
                           chapterId: recordingChapter.id,
                           stage: recordingChapter.status as ChapterStatus,
-                          name: headingName(recordingChapter),
+                          name: nameOf(recordingChapter.id),
                           words: recordingChapter.wordCount,
                           share: recordedShare(recordingChapter, wph),
                           percent: recordedPercent(recordingChapter, wph),
                         }
                       : null,
                     pickups: pickupsInput,
-                    failing: pipelineSources.failing,
+                    // A blank heading has no name to tag the item with.
+                    failing: pipelineSources.failing && {
+                      ...pipelineSources.failing,
+                      tag: hasVisibleText(pipelineSources.failing.tag) ? pipelineSources.failing.tag : nameOf(pipelineSources.failing.chapterId),
+                    },
                     wph,
                   }}
                   onGo={(target, chapterId) => onGo(target, chapterId)}

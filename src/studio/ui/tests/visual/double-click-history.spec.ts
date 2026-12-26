@@ -36,3 +36,30 @@ test('a double click on a button that changes page adds one history entry', asyn
   expect(moved, 'the sweep reaches the buttons that change page').toBeGreaterThan(4);
   expect(twice).toEqual([]);
 });
+
+// #4750: a double click must leave nothing ahead. A Forward offered then moved nowhere, and the browser's next Back passed for the app's own, so a take was left with no question.
+test('after Back twice and a double click, Forward is off and a browser Back during a take still asks', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page);
+  const rail = page.getByRole('navigation').first();
+  for (const name of [/^Script/i, /^Pickups/i]) {
+    await rail.getByText(name).first().click();
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+  }
+  for (const name of [/^Script/i, /^Production/i]) {
+    await page.keyboard.press('Alt+ArrowLeft');
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+  }
+  await page.getByRole('button', { name: 'Open Booth' }).first().dblclick();
+  const record = page.getByRole('button', { name: /^Record$/ });
+  await expect(record).toBeVisible();
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('Forward');
+  await expect(page.getByRole('option', { name: /Forward/ }).first()).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Alt+ArrowRight');
+  await record.click();
+  await expect(page.getByRole('button', { name: /^Stop$/ })).toBeVisible();
+  await page.evaluate(() => window.history.back());
+  await expect(page.getByRole('alertdialog')).toBeVisible();
+});

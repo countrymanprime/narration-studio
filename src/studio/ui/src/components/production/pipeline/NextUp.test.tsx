@@ -122,7 +122,12 @@ describe('the Pickup session row', () => {
   it('says a count, not a sentence, when a name holds "and", "&", a comma or an Arabic "و"', () => {
     draw(['War and Peace', 'Pride and Prejudice']);
     expect(sub()).toBe('2 chapters');
-    for (const names of [['Salt and Pepper'], ['War & Peace', 'Chapter 2'], ['One, Two', 'Three'], ['الليل، والنهار'], ['الشمس و القمر', 'Two']]) {
+    for (const names of [
+      ['War & Peace', 'Chapter 2'],
+      ['One, Two', 'Three'],
+      ['الليل، والنهار', 'الفصل'],
+      ['الشمس و القمر', 'Two'],
+    ]) {
       cleanup();
       draw(names);
       expect(sub(), names.join('|')).toBe(`${names.length} chapter${names.length === 1 ? '' : 's'}`);
@@ -158,16 +163,32 @@ describe('the Pickup session row', () => {
     cleanup();
   });
 
-  it('shows one name too long for the line, cut to two lines and in a hint, with the whole of it behind "Full name"', () => {
-    const long = 'x'.repeat(10_000);
-    draw([long]);
-    const shown = screen.getByTitle(long);
-    expect(shown.className).toContain('line-clamp-2');
-    fireEvent.click(screen.getByRole('button', { name: 'Full name' }));
-    expect(within(screen.getByRole('list', { name: 'Chapters with open pickups' })).getByRole('listitem').textContent).toBe(long);
+  it('reads one chapter as its name, whatever joins words in it', () => {
+    draw(['War, and Peace']);
+    expect(sub()).toBe('War, and Peace');
   });
 
-  it('cuts an item heading of any length to three lines, with the whole of it in a hint', () => {
+  // jsdom lays nothing out: the cut is what the name's box measures.
+  it.each(['x'.repeat(10_000), 'The Queen, the Croquet-Ground, and the Mock Turtle'])(
+    'shows one name too long for the line (%#), cut to two lines, with "Full name" only while something is cut',
+    (long) => {
+      const height = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(60);
+      draw([long]);
+      expect(screen.getByText(long).className).toContain('line-clamp-2');
+      expect(screen.getByText(long).title).toBe('');
+      expect(screen.queryByRole('button', { name: /chapter/ })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Full name' }));
+      expect(within(screen.getByRole('list', { name: 'Chapters with open pickups' })).getByRole('listitem').textContent).toBe(long);
+      cleanup();
+      height.mockReturnValue(0);
+      draw([long]);
+      expect(screen.getByText(long)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Full name' })).toBeNull();
+      height.mockRestore();
+    },
+  );
+
+  it('cuts an item heading of any length to three lines, with no browser hint', () => {
     const long = 'x'.repeat(10_000);
     render(
       <NextUp
@@ -176,7 +197,9 @@ describe('the Pickup session row', () => {
         timer={{ running: false, onStart: () => {} }}
       />,
     );
-    expect(screen.getByTitle(`Finish recording ${long}`).className).toContain('line-clamp-3');
+    const heading = screen.getByText(`Finish recording ${long}`);
+    expect(heading.className).toContain('line-clamp-3');
+    expect(heading.title).toBe('');
   });
 
   it('has no list while every name is shown', () => {
@@ -217,7 +240,7 @@ describe('the Pickup session row', () => {
 
     it.each([
       ['the count', () => screen.getByRole('button', { name: '12 chapters' })],
-      ['the list', () => screen.getByRole('list', { name: 'Chapters with open pickups' }).parentElement!],
+      ['the list', () => screen.getByRole('list', { name: 'Chapters with open pickups' })],
     ])('keeps focus in Next up when %s goes because the chapters drop to three or fewer, or the row goes', (_, target) => {
       for (const next of [['Chapter 1', 'Chapter 2', 'Chapter 3'], ['Chapter 1', 'Chapter 2'], null]) {
         const { rerender } = render(view(names(12)));

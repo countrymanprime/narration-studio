@@ -1,6 +1,8 @@
 import { CheckRecordingsButton } from '../../recordingcheck/CheckRecordingsButton';
 import { Panel } from '../../primitives/Panel';
-import { ChapterNames } from '../ChapterNames';
+import { Icon } from '../../primitives/Icon';
+import { CHEVRON_CLASS, ChapterNames } from '../ChapterNames';
+import { useKeptFocus } from '../useKeptFocus';
 import type { CheckCounts } from './overviewFigures';
 
 type Props = {
@@ -9,24 +11,33 @@ type Props = {
   nameOf: (chapterId: string) => string;
 };
 
+/** A state's label and count, as This week's figures read. A state with chapters is the button that lists them; with none it is plain text. */
 function Row({ label, ids, nameOf, warn }: { label: string; ids: readonly string[]; nameOf: (id: string) => string; warn?: boolean }) {
+  const count = (
+    <b className="font-mono" style={ids.length && warn ? { color: 'var(--warn-text)' } : undefined}>
+      {ids.length}
+    </b>
+  );
+  if (ids.length) return <ChapterNames label={label} value={count} names={ids.map(nameOf)} listLabel={`${label} chapters`} />;
   return (
-    <ChapterNames
-      title={label}
-      summary={
-        <b className="font-mono text-[0.875rem] text-[var(--text)]" style={ids.length && warn ? { color: 'var(--warn-text)' } : undefined}>
-          {ids.length}
-        </b>
-      }
-      names={ids.map(nameOf)}
-      listLabel={`${label} chapters`}
-    />
+    <div className="flex items-baseline justify-between gap-3 text-[0.875rem]">
+      <span>{label}</span>
+      <span className="flex items-baseline gap-1.5">
+        {count}
+        {/* The chevron's room, so the counts line up down the card. */}
+        <span className={`invisible ${CHEVRON_CLASS}`}>
+          <Icon name="openMenu" />
+        </span>
+      </span>
+    </div>
   );
 }
 
 /** "Recording check": how many narration chapters are checked as of the last save, out of date, or never checked; the icon starts the check. */
 export function CheckCountsCard({ counts, nameOf }: Props) {
   const needs = [...counts.stale, ...counts.never];
+  // A check running in the background empties a state, and its button with it.
+  const keeper = useKeptFocus();
   const reason = needs.length ? undefined : 'Every chapter is checked as of the last save';
   return (
     <Panel
@@ -35,7 +46,7 @@ export function CheckCountsCard({ counts, nameOf }: Props) {
       // The one Check recordings (#2833), an icon button here for want of room: its DAW gate is shared, the card's own reason is that nothing needs checking.
       actions={<CheckRecordingsButton variant="icon" chapterIds={needs} reason={reason} />}
     >
-      <div className="flex flex-col gap-1">
+      <div {...keeper} className="flex flex-col gap-2">
         <Row label="Checked, as of last save" ids={counts.current} nameOf={nameOf} />
         <Row label="Out of date" ids={counts.stale} nameOf={nameOf} warn />
         <Row label="Not checked yet" ids={counts.never} nameOf={nameOf} />

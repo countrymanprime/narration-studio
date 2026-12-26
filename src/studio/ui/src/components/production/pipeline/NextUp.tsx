@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { ChapterStatus } from '../../../api/contracts/manuscript';
 import { statusTone, type StatusId } from '../../../kinds/statusTone';
 import { Button } from '../../primitives/Button';
@@ -9,6 +9,7 @@ import { rankNextUp, type NextItem, type NextUpInputs } from './nextUpRanking';
 import type { GoTarget } from './pipelineRows';
 import { nameList, plural } from '../../../plural';
 import { ChapterNames } from '../ChapterNames';
+import { useKeptFocus } from '../useKeptFocus';
 import { isolatedIfRtl } from '../../../visibleText';
 import { UNTITLED_CHAPTER } from '../../../chapterHeading';
 import { hasVisibleText } from '../../../visibleText';
@@ -34,21 +35,40 @@ function PickupChapters({ chapters, titles }: { chapters: readonly string[]; tit
   const spoken = (name: string) => (hasVisibleText(name) ? name.trim() : UNTITLED_CHAPTER);
   const distinct = [...new Set(chapters.map(spoken))];
   const named = nameList(distinct, 'chapter', NAMES_SHOWN);
-  // A name that holds the joiner of a list (" and ", a comma, the Arabic "و" and "،") makes "War and Peace and Pride and Prejudice" read as 2, 3 or 4 chapters: that is a count.
+  // Among two or more, a name that holds the joiner of a list (" and ", a comma, the Arabic "و" and "،") makes "War and Peace and Pride and Prejudice" read as 2, 3 or 4 chapters: that is a count.
   // The sentence names every chapter once: when two chapters would read the same ("Chapter 1" for "Chapter 1 — Part Two" and "Part Three"), it is the count.
-  const unambiguous = distinct.length === chapters.length && !distinct.some((name) => AMBIGUOUS.test(name));
+  const unambiguous = distinct.length === chapters.length && (chapters.length === 1 || !distinct.some((name) => AMBIGUOUS.test(name)));
   const short = Array.from(named.replace(/[\u2066-\u2069]/g, '')).length <= NAMES_FIT;
   if (unambiguous && short && distinct.length <= NAMES_SHOWN) return <>{named}</>;
   const full = titles && titles.length === chapters.length ? titles : chapters;
-  const alone = chapters.length === 1 && unambiguous;
+  const alone = chapters.length === 1;
+  return (
+    <span className="flex flex-col items-start gap-0.5">
+      {alone ? <LoneName name={distinct[0]!} full={full} /> : <ChapterNames value={plural(chapters.length, 'chapter')} names={full} listLabel={LIST_LABEL} />}
+    </span>
+  );
+}
+
+const LIST_LABEL = 'Chapters with open pickups';
+
+/** One chapter's long name, cut to two lines, with "Full name" only while something is cut: what fits depends on the card's width. */
+function LoneName({ name, full }: { name: string; full: readonly string[] }) {
+  const text = useRef<HTMLSpanElement>(null);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const element = text.current!;
+    const measure = () => setCut(element.scrollHeight > element.clientHeight + 1);
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
+    observer?.observe(element);
+    return () => observer?.disconnect();
+  }, [name]);
   return (
     <>
-      {alone && (
-        <span className="line-clamp-2" title={distinct[0]}>
-          {isolatedIfRtl(distinct[0]!)}
-        </span>
-      )}
-      <ChapterNames title={alone ? 'Full name' : plural(chapters.length, 'chapter')} names={full} listLabel="Chapters with open pickups" />
+      <span ref={text} className="line-clamp-2">
+        {isolatedIfRtl(name)}
+      </span>
+      {cut && <ChapterNames value="Full name" names={full} listLabel={LIST_LABEL} />}
     </>
   );
 }
@@ -56,7 +76,7 @@ function PickupChapters({ chapters, titles }: { chapters: readonly string[]; tit
 /** The status each item is, so its disc is drawn in the tone that status has everywhere: recording is in progress, a pickup session is an open pickup (D10), a failed check fails, a changed chapter is changed. */
 const DISC: Record<string, StatusId> = { rec: 'in_progress', pick: 'open_pickup', fail: 'fail' };
 
-function Item({ icon, status, title, sub, children }: { icon: string; status: keyof typeof DISC; title: string; sub: ReactNode; children: ReactNode }) {
+function Item({ icon, status, title, sub, children }: { icon: string; status: keyof typeof DISC; title: ReactNode; sub: ReactNode; children: ReactNode }) {
   const tone = statusTone(DISC[status]);
   const colors = toneColors(tone);
   return (
@@ -71,10 +91,8 @@ function Item({ icon, status, title, sub, children }: { icon: string; status: ke
       </span>
       <div className="flex min-w-0 flex-col gap-1.5">
         <div>
-          {/* A heading of any length keeps the item short; the whole of it is in the hint, and the pipeline names the chapter too. */}
-          <span className="line-clamp-3 text-[0.9375rem] leading-[1.35] font-semibold [overflow-wrap:anywhere]" title={title}>
-            {title}
-          </span>
+          {/* A heading of any length keeps the item short; the pipeline names the chapter in full. */}
+          <span className="line-clamp-3 text-[0.9375rem] leading-[1.35] font-semibold [overflow-wrap:anywhere]">{title}</span>
           <div className="text-[0.8125rem] leading-[1.4] [overflow-wrap:anywhere] text-[var(--text-muted)]">{sub}</div>
         </div>
         <div className="flex flex-wrap items-center gap-2">{children}</div>
@@ -149,25 +167,10 @@ function Rendered({ item, onGo, timer }: Omit<Props, 'inputs'> & { item: NextIte
 /** What to do next, ranked by risk to the due date (the mock's NextUp). */
 export function NextUp({ inputs, onGo, timer }: Props) {
   const items = rankNextUp(inputs);
-  // Focus inside Next up survives the data changing under it: when the part that had focus leaves (the list closes because the chapters dropped to three, the row goes
-  // because the pickups were cleared), focus moves to the row's Review pickups button (a real control with the global ring), else the first button here, else Next up itself, never to the page body.
-  const keeper = useRef<HTMLDivElement>(null);
-  const held = useRef(false);
-  useEffect(() => {
-    if (held.current && (document.activeElement === document.body || document.activeElement === null))
-      (keeper.current?.querySelector<HTMLElement>('[data-focus-fallback]') ?? keeper.current?.querySelector<HTMLElement>('button') ?? keeper.current)?.focus({
-        preventScroll: true,
-      });
-  });
+  // With Next up empty, focus kept here lands on the wrapper, which shows the global ring (#4309).
+  const keeper = useKeptFocus();
   return (
-    <div
-      ref={keeper}
-      tabIndex={-1}
-      onFocus={() => (held.current = true)}
-      onBlur={(event) => {
-        if (event.relatedTarget) held.current = false;
-      }}
-    >
+    <div {...keeper}>
       {items.length === 0 ? (
         <p className="py-5 text-center text-[0.875rem] text-[var(--text-muted)]">Nothing needs you right now.</p>
       ) : (
