@@ -228,16 +228,17 @@ export function ProofPage({
     if (shows && scope === ALL_CHAPTERS && !params.has('finding')) recordShownAll(projectFolder, locationKey);
   }, [shows, scope, params, projectFolder, locationKey]);
   // The host sorts by a chapter-relative time, so All chapters is put in book order here; the table groups by chapter and J/K must follow it.
-  const findings = useMemo(
-    () =>
-      all
-        ? inBookOrder(
-            listed,
-            chapters.map((c) => c.id),
-          )
-        : listed,
-    [all, listed, chapters],
-  );
+  // A chapter opened from All chapters is read again, and until that answer the list in hand is the book's: its notes of this chapter are the list, so a
+  // decision made meanwhile steps within the chapter (#4814). A list with none of them is left as it is.
+  const findings = useMemo(() => {
+    if (all)
+      return inBookOrder(
+        listed,
+        chapters.map((c) => c.id),
+      );
+    const own = listed.filter((finding) => chapterOf(finding) === scope);
+    return own.length > 0 ? own : listed;
+  }, [all, listed, chapters, scope]);
   const chapter = all ? undefined : chapters.find((c) => c.id === scope);
   // A link made from the check card changes what a chapter has recorded: the list this page read once is read again (#2828).
   const readAfterLink = useCallback(() => {
