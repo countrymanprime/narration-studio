@@ -165,7 +165,8 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
           ? content && Array.from(content.querySelectorAll<HTMLElement>('[data-paragraph]')).find((item) => item.dataset.paragraph === place)
           : place;
       if (!area || !content || !target || rest === null) return;
-      content.style.transition = '';
+      // A control jumps into place: what its press opens is placed beside it at once, and a text still sliding would leave that behind, off screen.
+      content.style.transition = typeof place === 'string' ? '' : 'none';
       showing.current += 1;
       const mine = showing.current;
       // A paragraph far from the view is held at an estimated height until it is drawn, so the first place is only near; once the paragraphs
