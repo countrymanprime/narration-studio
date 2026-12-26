@@ -277,7 +277,8 @@ const PROOF_UNASKED: Record<string, string> = {
   'select(findings[0].id)': 'the first note chosen while none is: the Inspector is empty, so no note box exists to lose',
   'select(back.from)':
     'a cleared filter going back: only with nothing typed in the Note panel, and without the question, which would take the Find box the keyboard (#4672)',
-  'select(to)': 'a filter hid the selected note: only with nothing typed in the Note panel, and a filter must never ask (#4672)',
+  'select(to)':
+    'a filter hid the selected note, or the waveform was moved off it: only with nothing typed in the Note panel, and neither must ever ask (#4672, #4761)',
   'select(request.id)': "in Undo's `move`, which asks unless the narrator is already on that note and chapter (the Replacer above pins it)",
   'choose(home)': "in Undo's `move`, together with select(request.id) (the Replacer above pins it)",
   'select(id)': 'in the guarded closure of a clicked row, which the Replacer below pins',

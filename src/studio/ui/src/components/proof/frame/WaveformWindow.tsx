@@ -53,7 +53,10 @@ export type WaveformWindowProps = {
   /** The playhead, in seconds, or null. */
   playhead?: number | null;
   selectedId: string | null;
+  /** A press on a pin: the narrator's own choice of a note. */
   onPin: (id: string) => void;
+  /** A note the waveform chooses itself, once the window has been moved off the selected one. Left out: as a press on its pin. */
+  onFollow?: (id: string) => void;
   /** The notes in this chapter, for the waveform's name. */
   noteCount: number;
 };
@@ -74,6 +77,7 @@ export function WaveformWindow({
   playhead = null,
   selectedId,
   onPin,
+  onFollow = onPin,
   noteCount,
 }: WaveformWindowProps) {
   const [waveRef, width] = useWidth();
@@ -100,7 +104,7 @@ export function WaveformWindow({
   const settle = (next: TimeWindow): void => {
     if (selected && (selected.sec < next.start || selected.sec > next.start + next.len)) {
       const first = earliestInView(pins, next.start, next.len);
-      if (first) onPin(first.id);
+      if (first) onFollow(first.id);
     }
   };
   const change = (next: TimeWindow, settled: boolean): void => {

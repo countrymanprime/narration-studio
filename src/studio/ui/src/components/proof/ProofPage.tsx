@@ -398,6 +398,14 @@ export function ProofPage({
     },
     [guarded, select],
   );
+  // The waveform moved off the selected note chooses one itself, so it never asks: with something typed in the Note panel, or a note being heard, the
+  // selection stays (#4761).
+  const followWaveform = useCallback(
+    (to: string) => {
+      if (!notePanelHeld()) select(to);
+    },
+    [select],
+  );
   const pickChapter = useCallback(
     (next: string) => {
       if (next !== (scopeRef.current.all ? ALL_CHAPTERS : scopeRef.current.scope)) guarded(() => choose(next));
@@ -650,7 +658,8 @@ export function ProofPage({
                       pins={pins}
                       bands={bands}
                       selectedId={selectedId}
-                      onPin={select}
+                      onPin={pickNote}
+                      onFollow={followWaveform}
                       noteCount={chapterNotes.length}
                     />
                     <TakeLanes spot={spot} winStart={win.start + shift} winLen={Math.min(win.len, total)} />
