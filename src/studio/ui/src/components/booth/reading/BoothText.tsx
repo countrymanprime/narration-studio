@@ -1,5 +1,6 @@
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { closableLayerOpen } from '../../../input/targets';
+import { askFocus } from '../../../hooks/focusIsLost';
 import {
   boothUnits,
   readingParagraphs,
@@ -363,7 +364,11 @@ export function BoothText({
         if (!outOfTabSight(target)) return;
         // Moved on once this focus has been heard: inside it, the next control's events arrive out of order and its hint never closes.
         const next = tabStopPast(target, tabGoesBack());
-        queueMicrotask(() => next?.focus({ preventScroll: true }));
+        const ask = askFocus();
+        queueMicrotask(() => {
+          ask.give(() => next);
+          ask.cancel();
+        });
       }}
       // The reading can move on from under a focused label or flag. Pressing it then (the narrator's key, as the hint names it) shows it first, so what it opens is beside it.
       onKeyDownCapture={(event) => {
