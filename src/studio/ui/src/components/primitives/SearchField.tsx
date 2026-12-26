@@ -44,6 +44,7 @@ export function SearchField({
         autoFocus={autoFocus}
         onKeyDown={onKeyDown}
         {...combobox}
+        data-search-field
         style={{ ...(value ? { paddingRight: '2.25rem' } : {}), ...(leadingIcon ? { paddingLeft: '2.25rem' } : {}) }}
       />
       {leadingIcon && (

@@ -1,4 +1,4 @@
-import { EDITABLE } from './input/targets';
+import { EDITABLE, takesTypedText } from './input/targets';
 import { logUi } from './api/uiLog';
 import { appExtension } from './appExtension';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, useContext } from 'react';
@@ -181,6 +181,8 @@ const popGuard = {
  * caret never sends the blur (#3400). An exit therefore takes the focus off a text field first, which commits it the way Tab would.
  */
 const settleFocusedField = (forClose = false): boolean => {
+  // What an earlier exit that asked nothing took the focus from is not this exit's.
+  settledField = undefined;
   const field = document.activeElement;
   // A box inside a dialog (the jump menu the exit was typed in) holds no page text, and blurring it would lose the focus the dialog gives back. A window close
   // takes the page away whatever has the focus, so it settles every editable field, a panel's too (a dialog-role slide-over holds text boxes of its own).
@@ -192,10 +194,43 @@ const settleFocusedField = (forClose = false): boolean => {
 };
 /** The field the last exit took the focus from, so Cancel can give it back with the caret. */
 let settledField: HTMLElement | undefined;
+/** The text field last typed in, so Keep editing can put the narrator back in it, cursor and all (#3495). */
+let typedField: HTMLElement | undefined;
+/** Not a search or jump-menu box, and nothing in the question itself. */
+const noteTyping = ({ target }: Event) => {
+  if (target instanceof HTMLElement && takesTypedText(target) && !target.closest('[role="combobox"], [data-search-field], [role="alertdialog"]'))
+    typedField = target;
+};
 /** How long a blur's commit takes to reach the shell's dirty flags (a state update, then the effects that report it) before the exit is decided. */
 const SETTLE_MS = 40;
 /** Long enough for the closed question to have handed focus back. */
 const FOCUS_FAULT_MS = 100;
+const typesText = (event: KeyboardEvent) => event.key.length === 1 && !event.metaKey && (!event.ctrlKey || event.getModifierState('AltGraph'));
+/**
+ * Moves the focus once the closed question has handed it back, unless the narrator has gone on: a press or a key. A character typed with the focus in no text box
+ * makes the move at once, so that it lands in the box. A held key, a modifier, a second Escape and the second click of a double click are the answer to the
+ * question still arriving, not a move on.
+ */
+const afterHandBack = (move: () => void) => {
+  const goneOn = (event: Event) => {
+    if (event instanceof KeyboardEvent ? event.repeat || ['Shift', 'Control', 'Alt', 'Meta', 'Escape'].includes(event.key) : (event as MouseEvent).detail > 1)
+      return;
+    stop();
+    // The narrator is already typing what they meant for the box: move during the keydown, and the browser puts the character there.
+    if (event instanceof KeyboardEvent && typesText(event) && !takesTypedText(document.activeElement)) move();
+  };
+  const stop = () => {
+    clearTimeout(wait);
+    window.removeEventListener('mousedown', goneOn, true);
+    window.removeEventListener('keydown', goneOn, true);
+  };
+  const wait = setTimeout(() => {
+    stop();
+    move();
+  }, FOCUS_FAULT_MS);
+  window.addEventListener('mousedown', goneOn, true);
+  window.addEventListener('keydown', goneOn, true);
+};
 /** A key press on the way to stay inside this window of the question opening is the echo of the press that asked, not an answer. */
 const ECHO_MS = 300;
 /** The topic of the "saving is taking too long" message, taken away when the text it speaks of is discarded. */
@@ -1202,6 +1237,10 @@ function AppRoutes() {
   }, []);
   popGuard.isOwnPop = history.isOwnPop;
   useEffect(() => {
+    document.addEventListener('input', noteTyping, true);
+    return () => document.removeEventListener('input', noteTyping, true);
+  }, []);
+  useEffect(() => {
     popGuard.ask = (direction) => openMove({ kind: 'delta', direction });
     popGuard.leaveHeld = () => journal.checkLeave('') !== 'allow';
     popGuard.askLeave = (direction, settled) => attemptDeltaRef.current(direction, true, settled);
@@ -1611,14 +1650,15 @@ function AppRoutes() {
             const verdict = saveVerdict(outcome);
             if (!verdict.proceed) {
               if (verdict.message) overlay.toast(keptNote(verdict.message), { tone: 'error' });
+              cancelPendingMove();
               // The field at fault is brought into view, marked as its own Save marked it (#4634).
               // It takes the focus too; with no field at fault, the entry's own Save does. After the closing question has handed focus back.
-              setTimeout(() => {
+              afterHandBack(() => {
                 const at = document.querySelector<HTMLElement>('[aria-invalid="true"]') ?? document.querySelector<HTMLElement>('[data-entry-save]');
                 at?.focus({ preventScroll: true });
                 at?.scrollIntoView?.({ block: 'center' });
-              }, FOCUS_FAULT_MS);
-              return cancelPendingMove();
+              });
+              return;
             }
             setSettingsDirty(false);
             resolvePendingMove(pendingMove);
@@ -2003,10 +2043,20 @@ function AppRoutes() {
     moveToken.current += 1;
     setResolving(false);
     setPendingMove(undefined);
-    // The caret goes back to the box the exit took it from: its text is still there.
-    const field = settledField;
+    // The caret goes back to the box the exit took it from, or the one last typed in: its text is still there.
+    const field = settledField ?? typedField;
+    // A box the exit did not take the focus from waits for the closed question to hand focus to what was pressed first.
+    const taken = settledField !== undefined;
     settledField = undefined;
-    if (field?.isConnected) setTimeout(() => field.focus(), 0);
+    if (!field?.isConnected) return;
+    if (taken) setTimeout(() => field.focus(), 0);
+    else
+      afterHandBack(() => {
+        if (document.activeElement !== field && takesTypedText(document.activeElement)) return;
+        field.focus();
+        // A jump to another part of the page may have scrolled it away while it kept, or got back, the focus.
+        field.scrollIntoView?.({ block: 'nearest' });
+      });
   }
 
   function resolvePendingMove(move: PendingMove) {
