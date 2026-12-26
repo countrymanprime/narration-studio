@@ -6,6 +6,8 @@ import { createMockApi } from '../../api/mockApi';
 import { createOverlayService } from '../../overlay/overlayService';
 import { TRACKS_READ_TOPIC, LIVE_TRACKS_ABANDON_MS, LIVE_TRACKS_POLL_MS } from '../engine/useLiveTracks';
 import { useVoiceSetup } from '../engine/voiceLayout';
+import { cachedMatch, rememberMatch } from '../connection/chapterMatchCache';
+import type { ChapterTrackMatch } from '../../api/contracts/chapterTrackMap';
 import { ChapterTrackStateProvider, ProjectTrackProviders, useChapterTrackState, type ChapterTrackState } from './ChapterTrackState';
 
 afterEach(cleanup);
@@ -1013,5 +1015,25 @@ describe('the chapter link detail on the shared state', () => {
       seen.current!.refresh();
     });
     await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
+  });
+});
+
+// #3732: what was read ahead for the link question is of one manuscript.
+describe('the tracks read ahead for a chapter', () => {
+  it('are dropped when the manuscript changes, and kept while it does not', () => {
+    const api = createMockApi();
+    const tree = (documentId: string) => (
+      <ApiProvider api={api}>
+        <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}} documentId={documentId}>
+          {null}
+        </ChapterTrackStateProvider>
+      </ApiProvider>
+    );
+    const view = render(tree('one'));
+    rememberMatch('C:/Projects/Alice', 'c1', { chapterId: 'c1', tracks: [] } as unknown as ChapterTrackMatch);
+    view.rerender(tree('one'));
+    expect(cachedMatch('C:/Projects/Alice', 'c1')).toBeDefined();
+    view.rerender(tree('two'));
+    expect(cachedMatch('C:/Projects/Alice', 'c1')).toBeUndefined();
   });
 });
