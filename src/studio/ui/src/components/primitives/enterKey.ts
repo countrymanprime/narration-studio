@@ -7,5 +7,6 @@ import type { KeyboardEvent } from 'react';
 export const enterKey = (onEnter: () => void) => (event: KeyboardEvent) => {
   if (event.key !== 'Enter' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   event.preventDefault();
-  if (!event.repeat && !event.nativeEvent.isComposing) onEnter();
+  // 229: what some input methods send for their own Enter without saying it is composing (`KeyboardSource` checks the same).
+  if (!event.repeat && !event.nativeEvent.isComposing && event.keyCode !== 229) onEnter();
 };

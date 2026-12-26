@@ -89,7 +89,7 @@ export function useSettledDraft(value: string, settle: (draft: string) => void |
     boxProps: {
       onBlur: () => settleChanged(draft),
       onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
-        if (event.key === 'Enter') settleChanged(draft);
+        if (event.key === 'Enter' && !event.repeat && !event.nativeEvent?.isComposing) settleChanged(draft);
         if (event.key === 'Escape') reset();
       },
     },

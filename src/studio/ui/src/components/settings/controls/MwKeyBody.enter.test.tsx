@@ -25,8 +25,28 @@ describe('the Merriam-Webster key box', () => {
     const box = await screen.findByLabelText('Merriam-Webster key');
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(set).not.toHaveBeenCalled();
+    expect(host.notify).toHaveBeenLastCalledWith('Type or paste your key first.');
     fireEvent.change(box, { target: { value: 'a-key' } });
     fireEvent.keyDown(box, { key: 'Enter' });
     await waitFor(() => expect(set).toHaveBeenCalledWith('a-key'));
+  });
+
+  it('keeps the focus in the box while the key is being saved', async () => {
+    const api = createMockApi();
+    vi.spyOn(api, 'pronunciationOnlineKeySet').mockReturnValue(new Promise(() => {}));
+    render(
+      <ApiProvider api={api}>
+        <SettingsHostProvider value={host}>
+          <MwKeyBody />
+        </SettingsHostProvider>
+      </ApiProvider>,
+    );
+    const box = (await screen.findByLabelText('Merriam-Webster key')) as HTMLInputElement;
+    box.focus();
+    fireEvent.change(box, { target: { value: 'a-key' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(box.readOnly).toBe(true));
+    expect(box.disabled).toBe(false);
+    expect(document.activeElement).toBe(box);
   });
 });

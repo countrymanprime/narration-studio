@@ -80,7 +80,7 @@ export function CreditsSetupDialog({
     () => kept?.values ?? Object.fromEntries(state.fields.map((field) => [field.field, field.candidate?.value ?? ''])),
   );
   // Offered only while the global default is empty (the only reason Narrator is ever among `fields`),
-  // checked by default so a first answer becomes every project's default.
+  // not ticked beforehand, so a first answer is this project's only (council on #4529).
   const [useForAllProjects, setUseForAllProjects] = useState(kept?.useForAll ?? false);
   const [busy, setBusy] = useState(false);
   // A Save is out: the dialog may be left, and "Don't ask" waits for it.
@@ -241,7 +241,7 @@ export function CreditsSetupDialog({
             <Field
               label={field.token}
               value={values[field.field] ?? ''}
-              disabled={busy}
+              readOnly={busy}
               onEnter={() => {
                 if (!busy) void save();
               }}

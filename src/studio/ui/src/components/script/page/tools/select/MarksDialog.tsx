@@ -95,7 +95,16 @@ export function MarksDialog({ saveMarkTypes, onClose }: { saveMarkTypes: SaveMar
       turns.current.kept = turn;
       saved.current = answer;
     }
-    if (turn === turns.current.sent) setTypes(saved.current);
+    if (turn !== turns.current.sent) return;
+    const stored = saved.current;
+    // A name typed on since this save was sent (Enter leaves the narrator in the box) is kept, to be saved in its turn (#3495).
+    setRows((rows) => {
+      if (rows.types.length !== next.length || stored.length !== next.length) return rowsFor(rows, stored);
+      return rowsFor(
+        rows,
+        stored.map((row, index) => (rows.types[index]!.name === next[index]!.name ? row : { ...row, name: rows.types[index]!.name })),
+      );
+    });
   };
   const edit = (index: number, change: Partial<MarkType>): Promise<void> => commit(types.map((row, i) => (i === index ? { ...row, ...change } : row)));
   const rename = (index: number, name: string): void =>

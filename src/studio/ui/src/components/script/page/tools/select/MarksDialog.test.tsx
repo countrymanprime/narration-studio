@@ -102,6 +102,23 @@ describe('define-marks-edits-the-types', () => {
     await waitFor(() => expect(lastSaved()[0]).toMatchObject({ key: 'stress', name: 'Stress' }));
   });
 
+  it('keeps what is typed after Enter while its save is out (#3495)', async () => {
+    const dialog = await openDialog();
+    const name = within(dialog).getAllByLabelText('Mark name')[0]! as HTMLInputElement;
+    const real = save.getMockImplementation()!;
+    let release!: () => void;
+    save.mockImplementationOnce(async (...args: Parameters<typeof real>) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return real(...args);
+    });
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Stress{Enter}');
+    await userEvent.type(name, ' point');
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(name.value).toBe('Stress point');
+  });
+
   it('Escape with a renamed mark type keeps the name or asks before closing (#3458)', async () => {
     const dialog = await openDialog();
     const name = within(dialog).getAllByLabelText('Mark name')[0]!;

@@ -984,7 +984,7 @@ export function GuideDetail({
               aria-invalid={nameError ? true : undefined}
               value={draft.name}
               // A new entry has no Save: choosing its category creates it.
-              onEnter={isNewDraft ? undefined : saveOnEnter}
+              onEnter={isNewDraft ? () => notify('Choose a category to create the entry.') : saveOnEnter}
               onChange={(name) => {
                 setQuietName(false);
                 setNameError(undefined);

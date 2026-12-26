@@ -20,6 +20,7 @@ export function Field({
   onBlur,
   onEnter,
   disabled,
+  readOnly,
   textarea = false,
   placeholder,
   autoFocus,
@@ -38,6 +39,8 @@ export function Field({
   // What Enter does in a single-line box: the same as its Save (`enterKey`). Never with `textarea`.
   onEnter?: () => void;
   disabled?: boolean;
+  // Held still while its save runs: unlike `disabled`, the box keeps the focus, so a refused save leaves the narrator in it.
+  readOnly?: boolean;
   textarea?: boolean;
   placeholder?: string;
   // Focus the control when it mounts: a dialog whose one job is this field opens with it ready (see Dialog's initial focus).
@@ -89,6 +92,7 @@ export function Field({
           )
         }
         disabled={disabled}
+        readOnly={readOnly}
         {...(describedBy ? { 'aria-describedby': describedBy } : {})}
         placeholder={placeholder}
         autoFocus={autoFocus}
