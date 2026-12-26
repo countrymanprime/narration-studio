@@ -237,13 +237,18 @@ test.describe('at 320 x 300', () => {
   });
 });
 
-// A Tab pressed at once after Look up, while the focus is nowhere (the tool that asked has gone), must not leave the keyboard there (#4663).
-test('a quick Tab after Look up still ends on the heading of the word', async ({ page }) => {
+// A Tab pressed at once after Look up is the narrator moving on from the line of text the closing toolbar gave the keyboard back to (#4640): it goes to the next
+// control, and the word's heading does not take it back (#4663). The keyboard is never left nowhere.
+test('a quick Tab after Look up keeps the keyboard where the Tab put it', async ({ page }) => {
   await page.goto('/');
   await settlePage(page);
   await goToPage(page, 'Script');
   await selectReaderWord(page, 'tired');
   await page.getByRole('toolbar', { name: 'Selection tools' }).getByRole('button', { name: 'Look up in the dictionary or the Story Bible' }).click();
   await page.keyboard.press('Tab');
-  await expect(page.locator(`section[aria-label="${RAIL}"] [data-rail-heading]`).first()).toBeFocused();
+  const put = await page.evaluateHandle(() => document.activeElement);
+  await expect(page.locator(`section[aria-label="${RAIL}"] [data-rail-heading]`).first()).toBeVisible();
+  // Past the panel's wait for the heading (220 ms after it is there), so a heading that was going to take the keyboard has had its turn.
+  await page.waitForTimeout(800);
+  expect(await put.evaluate((element) => element === document.activeElement && element !== document.body)).toBe(true);
 });
