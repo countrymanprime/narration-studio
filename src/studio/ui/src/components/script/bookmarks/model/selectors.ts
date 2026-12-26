@@ -97,9 +97,15 @@ export function stepBookmarksWrapped(
  */
 export function nowhereToGo(list: readonly Bookmark[]): { sentence: string; goTo?: Bookmark } {
   if (list.length === 0) return { sentence: 'No bookmarks yet.' };
-  const only = list.find(hasPlace);
-  if (only) return { sentence: 'You are at your only bookmark.', goTo: only };
-  return { sentence: 'Your bookmarks are on lines that have changed, so there is no place to go to.' };
+  const here = list.filter(hasPlace);
+  // A stopping place is named only where no bookmark shares its spot.
+  const only = here.find((bookmark) => bookmark.kind !== 'stop') ?? here[0];
+  if (!only) return { sentence: 'Your bookmarks are on lines that have changed, so there is no place to go to.' };
+  const stop = only.kind === 'stop';
+  const changed = list.length - here.length;
+  if (changed === 0) return { sentence: stop ? 'You are at your stopping place. There are no other bookmarks.' : 'You are at your only bookmark.', goTo: only };
+  const rest = changed === 1 ? 'The other is on a line that has changed.' : 'The others are on lines that have changed.';
+  return { sentence: `This is the only ${stop ? 'place' : 'bookmark'} you can go to. ${rest}`, goTo: only };
 }
 
 /** `stepBookmarksWrapped` without the wrap: the bookmark after or before `from`, or null. */

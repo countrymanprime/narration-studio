@@ -140,3 +140,23 @@ describe('a step with nowhere to go says why (#4788)', () => {
     }
   }
 });
+
+describe('a step with one place to go says what else there is (#4788)', () => {
+  const only = make('a', 'c1', 0, 4);
+  const stop = make('s', 'c1', 0, 4, { kind: 'stop' });
+  const changed = (id: string) => make(id, 'c2', 1, 0, { stale: true });
+  for (const [name, list, sentence, goTo] of [
+    ['a lone stopping place', [stop], 'You are at your stopping place. There are no other bookmarks.', stop],
+    ['a stopping place sharing its spot with a bookmark', [stop, only], 'You are at your only bookmark.', only],
+    ['one changed line beside it', [only, changed('b')], 'This is the only bookmark you can go to. The other is on a line that has changed.', only],
+    [
+      'two changed lines beside it',
+      [only, changed('b'), changed('c')],
+      'This is the only bookmark you can go to. The others are on lines that have changed.',
+      only,
+    ],
+    ['a stopping place and a changed line', [stop, changed('b')], 'This is the only place you can go to. The other is on a line that has changed.', stop],
+  ] as const) {
+    it(name, () => expect(nowhereToGo(list)).toEqual({ sentence, goTo }));
+  }
+});
