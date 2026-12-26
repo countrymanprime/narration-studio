@@ -1,4 +1,5 @@
 import { EDITABLE, takesTypedText } from './input/targets';
+import { OWN_STEP } from './components/editing/ownStep';
 import { logUi } from './api/uiLog';
 import { appExtension } from './appExtension';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, useContext } from 'react';
@@ -2105,7 +2106,7 @@ function EditingRoute({ hasManuscript, projectFolder, onImport }: { hasManuscrip
       passageId={params.get('passage') ?? undefined}
       drawer={DRAWER_TABS.includes(drawer as DrawerTab) ? (drawer as DrawerTab) : undefined}
       t={seconds !== undefined && Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined}
-      onChapter={(id) => navigate(`/editing/${encodeURIComponent(id)}`, { replace: true })}
+      onChapter={(id) => navigate(`/editing/${encodeURIComponent(id)}`, { replace: true, state: OWN_STEP })}
       onImport={onImport}
       onOpenStoryBible={(entityId) => navigate(addressPath({ page: 'story-bible', entity: entityId }))}
     />

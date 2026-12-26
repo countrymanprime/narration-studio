@@ -181,6 +181,75 @@ test('Master & QC says the chapter for an arrow, not for a row of the table', as
   await expect(announcer).toHaveText(/^Chapter/);
 });
 
+// The chapter keys step wherever the keyboard is, and three quick presses move three chapters (#4703, #4704).
+test('Master & QC: Alt+Down from a chapter arrow or the list button steps and never scrolls', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Master & QC');
+  await page.locator('tr[data-row]').first().click();
+  const next = page.getByRole('button', { name: 'Next chapter' });
+  await next.click();
+  const top = async () => Math.round((await next.boundingBox())!.y);
+  const at = await top();
+  const label = () => picker(page).getAttribute('aria-label');
+  for (const [key, on] of [
+    ['Alt+ArrowDown', next],
+    ['Alt+ArrowDown', next],
+    ['Alt+ArrowUp', next],
+    ['Alt+ArrowDown', picker(page)],
+  ] as const) {
+    await on.focus();
+    const before = await label();
+    await page.keyboard.press(key);
+    await expect(picker(page)).not.toHaveAttribute('aria-label', before!);
+    await expect(on).toBeFocused();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    expect(await top()).toBe(at);
+  }
+});
+
+test('Editing: three quick presses of Alt+Down move three chapters', async ({ page }) => {
+  await openEditing(page);
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('Alt+ArrowDown');
+  await expect(picker(page)).toHaveAttribute('aria-label', /Chapter 4:/);
+});
+
+// A page that does not step with Alt and an arrow keeps the chord as a way into the list, and it never scrolls (#4703).
+for (const name of ['Proof', 'Booth'] as const) {
+  test(`${name}: Alt+Down on the list button opens the list and does not scroll`, async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 640 });
+    await page.goto('/');
+    await settlePage(page);
+    await goToPage(page, name);
+    // Proof opens on All chapters: the bar is the same either way.
+    await picker(page).focus();
+    const top = async () => Math.round((await picker(page).boundingBox())!.y);
+    const at = await top();
+    await page.keyboard.press('Alt+ArrowDown');
+    await expect(page.getByRole('menu')).toBeVisible();
+    expect(await top()).toBe(at);
+  });
+}
+
+test('Master & QC: on the retail sample row Alt+Down does not scroll, and Alt+Up goes back to the last chapter', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Master & QC');
+  const row = page.locator('tr[data-row]').last();
+  await row.click();
+  await row.focus();
+  const top = async () => Math.round((await row.boundingBox())!.y);
+  const at = await top();
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(row).toHaveAttribute('aria-selected', 'true');
+  expect(await top()).toBe(at);
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect(picker(page)).toBeVisible();
+  await expect(row).toHaveAttribute('aria-selected', 'false');
+});
+
 // A note pressed in All chapters is shown once: stepping away from its chapter and back keeps the page still (#4673 with #4631).
 test('after pressing a note, stepping away and back keeps the arrows where they are', async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 640 });
