@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactElement } from 'react';
+import { askFocus, type AskedFocus } from '../../../../hooks/focusIsLost';
 import { BOOKMARK_LABEL_MAX, BOOKMARK_NOTE_MAX, type Bookmark } from '../../../../api/contracts/bookmarks';
 import { IconButton } from '../../../primitives/IconButton';
 import { Popover } from '../../../primitives/Popover';
@@ -12,7 +13,8 @@ export type BookmarkEditorProps = {
   trigger: ReactElement;
   /** Saves label and note as one change. Called once per edit, and never when nothing changed. */
   onUpdate: (id: string, label: string, note: string) => unknown;
-  onRemove: (id: string) => unknown;
+  /** `ask` is the focus asked at the Delete press, for a delete that waits for a save first. */
+  onRemove: (id: string, ask?: AskedFocus) => unknown;
 };
 
 /** A counter shows from here to the limit, so the narrator sees the end coming. */
@@ -63,12 +65,14 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
 
   // What is typed is kept first, so the delete's Undo brings it back: a press on the icon takes the field's blur before it saves (#4677).
   const remove = async (): Promise<void> => {
+    // Asked at the press: the save before the delete can be slow, and a narrator who goes on keeps the keyboard.
+    const ask = askFocus();
     deleting.current = false;
     const kept = save();
     deleting.current = true;
     setOpen(false);
     await kept;
-    await onRemove(bookmark.id);
+    await onRemove(bookmark.id, ask);
   };
 
   return (

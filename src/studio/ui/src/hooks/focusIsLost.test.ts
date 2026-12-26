@@ -93,7 +93,8 @@ describe('a focus asked for now and given later (#4685)', () => {
     at('asker').blur();
     const stays = askFocus();
     press(document, 'a');
-    vi.runOnlyPendingTimers();
+    // Not every pending timer: the ask's own end is one of them.
+    vi.advanceTimersByTime(1);
     expect(stays.give(target)).toBe(at('target'));
     stays.cancel();
     at('target').blur();
@@ -134,5 +135,37 @@ describe('a focus asked for now and given later (#4685)', () => {
     ask.give(target, { preventScroll: true });
     expect(focus).toHaveBeenCalledWith({ preventScroll: true });
     ask.cancel();
+  });
+
+  it('a popover opened since the ask is moved on, even by a key from nowhere; a closing one is not', () => {
+    const { at, target } = mount();
+    at('asker').blur();
+    const ask = askFocus();
+    const popover = document.createElement('div');
+    popover.setAttribute('data-popover-popup', '');
+    popover.innerHTML = '<button>in it</button>';
+    document.body.append(popover);
+    popover.querySelector('button')!.focus();
+    expect(ask.give(target)).toBeNull();
+    popover.setAttribute('data-closed', '');
+    expect(ask.give(target)).toBe(at('target'));
+    ask.cancel();
+  });
+
+  it('gives a keyboard left on nothing when the caller says so, whatever was pressed meanwhile', () => {
+    const { at, target } = mount();
+    const ask = askFocus();
+    press(at('asker'), 'ArrowDown');
+    at('asker').remove();
+    expect(ask.give(target)).toBeNull();
+    expect(ask.give(target, { whenLost: true })).toBe(at('target'));
+    ask.cancel();
+  });
+
+  it('gives nothing once cancelled', () => {
+    const { target } = mount();
+    const ask = askFocus();
+    ask.cancel();
+    expect(ask.give(target)).toBeNull();
   });
 });

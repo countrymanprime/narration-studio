@@ -97,10 +97,17 @@ export function useBookmarks(): BookmarksModel {
         async () => {
           // Asked at the press: a narrator who goes on while the host answers keeps the keyboard.
           const ask = restored && askFocus();
-          const undone = await journal.undo(entryId);
-          if (undone.ok && ask) restored(ask);
-          else ask?.cancel();
-          return undone;
+          let handed = false;
+          try {
+            const undone = await journal.undo(entryId);
+            if (undone.ok && ask) {
+              handed = true;
+              restored(ask);
+            }
+            return undone;
+          } finally {
+            if (!handed) ask?.cancel();
+          }
         },
         { entry: entryId, topic: kind === 'stop' ? STOP_TOPIC : BOOKMARK_TOPIC },
       );

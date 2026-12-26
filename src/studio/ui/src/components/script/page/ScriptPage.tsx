@@ -433,11 +433,11 @@ function ScriptWorkspace({
   const bookmarksNow = useRef({ list, remove: bookmarks.remove });
   bookmarksNow.current = { list, remove: bookmarks.remove };
   const removeBookmark = useCallback(
-    async (id: string) => {
+    async (id: string, ask: AskedFocus = askFocus()) => {
       const line = bookmarksNow.current.list.find((bookmark) => bookmark.id === id);
       // Only from nowhere, or from what is closing: a narrator who has gone on to something else (the jump menu, while the host answers) keeps it.
-      const ask = askFocus();
-      const keep = (asked: AskedFocus) => asked.give(() => lineTarget(line ?? null), { preventScroll: true });
+      // A keyboard left on nothing (the ribbon it was on has gone) is given the line whatever was pressed meanwhile.
+      const keep = (asked: AskedFocus) => asked.give(() => lineTarget(line ?? null), { preventScroll: true, whenLost: true });
       // Its message's Undo leaves the keyboard on the line too, once the toast has gone.
       await bookmarksNow.current.remove(id, (undo) =>
         window.setTimeout(() => {

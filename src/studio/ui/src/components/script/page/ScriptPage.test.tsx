@@ -749,6 +749,29 @@ describe('bookmarks-from-the-jump-menu', () => {
     return (await api.bookmarksList())[0]!;
   }
 
+  it('a slow save before a delete leaves the keyboard where the narrator has gone meanwhile (#4685)', async () => {
+    const { api } = mount();
+    await bookmarked(api);
+    let answer = () => {};
+    const update = api.bookmarksUpdate.bind(api);
+    vi.spyOn(api, 'bookmarksUpdate').mockImplementation(async (...args) => {
+      await new Promise<void>((resolve) => (answer = resolve));
+      return update(...args);
+    });
+    fireEvent.click(document.querySelector('[data-bm]')!);
+    fireEvent.change(await screen.findByRole('textbox', { name: /label/i }), { target: { value: 'Roses' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Delete bookmark' }));
+    await waitFor(() => expect(api.bookmarksUpdate).toHaveBeenCalled());
+    const elsewhere = document.body.appendChild(document.createElement('input'));
+    fireEvent.pointerDown(elsewhere);
+    elsewhere.focus();
+    await act(async () => answer());
+    await waitFor(() => expect(document.querySelector('[data-bm]')).toBeNull());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+
   it('a slow Undo of a delete leaves the keyboard where the narrator has gone meanwhile (#4677)', async () => {
     const { api } = mount();
     await bookmarked(api);
