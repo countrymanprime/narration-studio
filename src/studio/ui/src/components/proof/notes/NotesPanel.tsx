@@ -109,9 +109,14 @@ export function NotesPanel({
     [base, chip, inView, narrow, win, query, selectedId],
   );
 
-  // The page's own keys (J/K, the arrows, the step after a decision) walk the rows shown here, not every note the chapter holds.
+  // A note with no time has no place in the waveform window, so from it "In view" cannot say which notes are its neighbours: the steps go along the
+  // list without it. The rows drawn stay as they are, so nothing moves under the pointer (#4799).
+  const adrift = base.find((r) => r.id === selectedId)?.seconds === null;
+  const walk = useMemo(() => (adrift ? base.filter((r) => matchesChip(r, chip) && matchesFind(r, query)) : rows), [adrift, base, chip, query, rows]);
+
+  // The page's own keys (J/K, the arrows, the step after a decision) walk these rows, not every note the chapter holds.
   // `rows` is rebuilt whenever the waveform window object is, so the ids are compared by value before the page is told.
-  const shownIds = useMemo(() => rows.map((r) => r.id), [rows]);
+  const shownIds = useMemo(() => walk.map((r) => r.id), [walk]);
   const shownKey = shownIds.join('\u0000');
   const reported = useRef<string | null>(null);
   useEffect(() => {
@@ -175,9 +180,9 @@ export function NotesPanel({
   useSearchSource(useMemo(() => notesSource(() => latest.current.base, findFromMenu), [findFromMenu]));
 
   const move = (step: 1 | -1) => {
-    if (rows.length === 0) return;
-    const at = rows.findIndex((r) => r.id === selectedId);
-    const next = rows[clamp(at < 0 ? (step > 0 ? 0 : rows.length - 1) : at + step, 0, rows.length - 1)];
+    if (walk.length === 0) return;
+    const at = walk.findIndex((r) => r.id === selectedId);
+    const next = walk[clamp(at < 0 ? (step > 0 ? 0 : walk.length - 1) : at + step, 0, walk.length - 1)];
     focusOnSelect.current = true;
     onSelect(next.id);
   };
