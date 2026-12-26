@@ -26,7 +26,7 @@ async function relabel(page: Page): Promise<void> {
   await ribbons(page).first().click();
   const editor = page.getByRole('dialog', { name: 'Edit bookmark' });
   await editor.getByRole('textbox', { name: 'Label' }).fill('Roses');
-  await editor.getByRole('textbox', { name: 'Label' }).press('Enter');
+  await page.keyboard.press('Escape'); // closing keeps what was typed
   await expect(editor).toBeHidden();
 }
 
@@ -87,4 +87,17 @@ test('"Stopping place marked." and "moved." name the key too', async ({ page }) 
     await expect(message(page, said).getByRole('button', { name: 'Undo' })).toHaveAttribute('aria-keyshortcuts', /Control\+Z/);
     for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
   }
+});
+
+test("a take's own Undo under a newer change says which to undo first, as a DAW change is undone in order", async ({ page }) => {
+  await bookmarked(page);
+  await page.getByRole('button', { name: /^Record$/ }).click();
+  await expect(page.getByRole('button', { name: /^Stop$/ })).toBeVisible();
+  await pastStartGuard(page);
+  await page.getByRole('button', { name: /^Stop$/ }).click();
+  const undo = message(page, /^Take saved/).getByRole('button', { name: 'Undo' });
+  await expect(undo).toBeVisible();
+  await relabel(page);
+  await undo.click();
+  await expect(page.locator('[data-toast-region] [data-toast-text]')).toHaveText([/^Undo 'Edited the bookmark .*' first\./]);
 });
