@@ -85,3 +85,44 @@ test('with the side panel a drawer, the press that closes it chooses no word', a
   await expect(page.locator('#booth-side')).toBeHidden();
   expect(await here(page)).toBe(before);
 });
+
+// The press that closes a list never chooses a word, but a control set in the text still does its own job.
+test('with Text settings open, a speaker label and a flag still open theirs in one click, and the place stays', async ({ page }) => {
+  await booth(page);
+  await LAYERS["a flag's dialog"]!(page);
+  await page.keyboard.press('Escape');
+  await expect(layer(page)).toHaveCount(0);
+  const before = await here(page);
+  for (const [control, label] of [
+    [page.getByRole('button', { name: /^Read to here/ }), 'Edit stopping place'],
+    [page.locator('[data-speaker-chip]').first(), 'Speaker'],
+  ] as const) {
+    // The label is far up the chapter: opening its list from the keyboard brings it into view.
+    if (label === 'Speaker') {
+      await LAYERS['the speaker list']!(page);
+      await expect(layer(page)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(layer(page)).toHaveCount(0);
+      await expect(control).toBeInViewport();
+    }
+    await LAYERS['Text settings']!(page);
+    await expect(layer(page)).toBeVisible();
+    await control.click();
+    await expect(page.getByRole('dialog', { name: label })).toBeVisible();
+    expect(await here(page)).toBe(before);
+    await page.keyboard.press('Escape');
+    await expect(layer(page)).toHaveCount(0);
+  }
+});
+
+test('a triple click that closes the drawer chooses no word', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await booth(page);
+  await page.getByRole('button', { name: 'Side panel' }).click();
+  await expect(page.locator('#booth-side')).toBeVisible();
+  const before = await here(page);
+  const at = { x: 300, y: 450 };
+  await page.mouse.click(at.x, at.y, { clickCount: 3, delay: 50 });
+  await expect(page.locator('#booth-side')).toBeHidden();
+  expect(await here(page)).toBe(before);
+});
