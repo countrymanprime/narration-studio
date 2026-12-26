@@ -59,6 +59,7 @@ export function Popover({
   trigger,
   anchor,
   label,
+  describedBy,
   side = 'bottom',
   // The mocks right-align a popover to its trigger (read-aloud-control-bar/03 and 04).
   align = 'end',
@@ -75,6 +76,8 @@ export function Popover({
 }: {
   // The popup's accessible name (its content is often controls, not a sentence a `aria-describedby` could read).
   label: string;
+  /** The id of text in the popup that describes it: a screen reader says it once as the popup opens. */
+  describedBy?: string;
   side?: 'top' | 'bottom' | 'left' | 'right';
   align?: 'start' | 'center' | 'end';
   // The gap to the trigger, 12 px (mock-measured). A trigger in a page header passes the distance to the header's rule, so the popup starts
@@ -170,6 +173,7 @@ export function Popover({
               return toPage ? handFocusToPage() : backToOpener();
             }}
             aria-label={label}
+            aria-describedby={describedBy}
             onKeyDown={tabLeaves ? undefined : keepTab}
             {...{ [POPOVER_POPUP_ATTRIBUTE]: '' }}
             className={`max-h-[var(--available-height)] w-max ${compact ? COMPACT_WIDTH : WIDTH} overflow-y-auto rounded-[var(--radius-card)] border border-[var(--line-strong)] bg-[var(--surface)] p-4 shadow-[var(--shadow-lg)] outline-none ${POPUP_MOTION_CLASSES}`}
