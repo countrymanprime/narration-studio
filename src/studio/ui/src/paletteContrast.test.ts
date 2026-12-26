@@ -174,6 +174,8 @@ const PAIRS: PairSpec[] = [
   // The rebuilt token batch (SN-F2): the pairs the new tokens create. The soft status fills are measured above
   // (`<tone>-soft`); these are the two border weights and the focus ring, which are marks, not text.
   mark('line-strong', 'the control, segmented-group, chip and kbd border on the card', 'var(--line-strong)', ['surface']),
+  mark('radio-rim', 'the rim of a radio button that is not chosen, on the card (#4390)', 'var(--line-strong)', ['surface']),
+  mark('switch-off-rim', 'the track rim of a switch that is off, on the card (#4390)', 'var(--line-strong)', ['surface']),
   mark('btn-line', 'the default button outline on the card', 'var(--btn-line)', ['surface']),
   mark('focus', 'the keyboard focus ring (:focus-visible) on the page, the card and a raised surface', 'var(--focus)', PAGE_SURFACES),
   text('booth-script', "the booth's script and its muted past paragraphs on the reading surface", 'var(--text-muted)', ['reading-bg']),
