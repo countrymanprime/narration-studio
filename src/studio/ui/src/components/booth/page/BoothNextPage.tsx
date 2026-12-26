@@ -692,7 +692,7 @@ function BoothSession({
     const own = document.activeElement?.closest<HTMLElement>('[data-bm]');
     const target = own ?? page.root.current?.querySelector<HTMLElement>('[data-booth-text] [data-current]');
     if (!target) return;
-    // "Here" is never a word nobody can see: a view that has left the word (scrolled, or gone to a focused speaker label) goes back to it first.
+    // "Here" is never a word nobody can see: a view that has left the word (scrolled) goes back to it first.
     const area = page.root.current?.querySelector('[data-booth-text]')?.getBoundingClientRect();
     const at = target.getBoundingClientRect();
     if (!own && area && (at.top < area.top || at.bottom > area.bottom)) page.view.current?.back();
@@ -725,6 +725,11 @@ function BoothSession({
   const recordedLabel = recordedThroughLabel(chapter ? data.recordedAt[chapter.id] : undefined, paragraphs);
 
   const side = useBoothSideOpen();
+  const pressGesture = keymap['booth.focused.press']?.[0];
+  const pressKey = useMemo(
+    () => (pressGesture ? { label: gestureKeys(pressGesture).join('+'), aria: gestureAriaShortcut(pressGesture) } : undefined),
+    [pressGesture],
+  );
   const marks = useBoothMarks((message) => overlay.toast(message, { tone: 'error' }));
   const decorated = useMemo(
     () => (source.kind === 'chapter' ? boothDecorations(paragraphs, entities, marks, types) : { decorations: [], notes: [] }),
@@ -1203,6 +1208,7 @@ function BoothSession({
                   </LoadingRegion>
                 ) : (
                   <BoothText
+                    pressKey={dawRecording || control.starting ? undefined : pressKey}
                     paragraphs={paragraphs}
                     position={page.position}
                     ghost={page.ghost}

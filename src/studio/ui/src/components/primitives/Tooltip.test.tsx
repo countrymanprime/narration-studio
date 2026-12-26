@@ -750,3 +750,35 @@ describe('TooltipTarget mounts the library lazily', () => {
     expect(after.tagName).toBe(before.tagName);
   });
 });
+
+describe('a keyboard-only hint (TooltipTarget keyboardOnly)', () => {
+  const draw = () =>
+    render(
+      <TooltipTarget text={TEXT} keyboardOnly>
+        <button type="button">Speaker</button>
+      </TooltipTarget>,
+    );
+
+  it('opens when keyboard focus reaches the control', async () => {
+    draw();
+    await userEvent.tab();
+    expect(await screen.findByRole('tooltip')).toBeTruthy();
+  });
+
+  it('never opens under the pointer, before keyboard focus or after', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    draw();
+    const button = screen.getByRole('button', { name: 'Speaker' });
+    await user.hover(button);
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    await user.unhover(button);
+    await user.tab();
+    await user.tab();
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+    await user.hover(button);
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+});

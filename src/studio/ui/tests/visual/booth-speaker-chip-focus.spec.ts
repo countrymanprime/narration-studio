@@ -1,5 +1,5 @@
-// Tab can reach a speaker chip far above or below the lines in view. The Booth's text moves by a transform, so the browser cannot scroll to it: the
-// view shows the chip's paragraph itself, and the list the chip opens is on screen (#3970).
+// Speaker labels by keyboard. Tab visits only what can be read where the text stands and never moves it (#4665), and a focused label names the key that
+// presses it (#4666). A label the reading has since left is shown before its list opens (#3970).
 import { expect, test, type Page } from '@playwright/test';
 import { goToPage } from './drivers/shared';
 import { settlePage } from './helpers/settle';
@@ -19,63 +19,118 @@ const wordInBox = (page: Page) =>
     return !!box && !!word && word.top >= box.top && word.bottom <= box.bottom;
   });
 
-for (const size of [
-  { width: 1440, height: 900 },
-  { width: 960, height: 600 },
-]) {
-  test(`a chip reached by Tab is on screen, and the list it opens is, at ${size.width}x${size.height}`, async ({ page }) => {
-    await page.setViewportSize(size);
-    await page.goto('/');
-    await settlePage(page);
-    await goToPage(page, 'Booth');
-    await boothChapterReady(page);
-    for (let presses = 0; presses < 30; presses += 1) {
-      await page.keyboard.press('Tab');
-      if (await page.evaluate(() => document.activeElement?.hasAttribute('data-speaker-chip'))) break;
-    }
-    await expect(page.locator('[data-speaker-chip]:focus')).toHaveCount(1);
-    // The view moves with a short transition and settles a moment later.
-    await expect.poll(() => onScreen(page, '[data-speaker-chip]:focus'), { timeout: 3_000 }).toBe(true);
-    await page.keyboard.press('Shift+Enter');
-    const list = page.getByRole('dialog', { name: 'Speaker' });
-    await expect(list).toBeVisible();
-    await expect.poll(() => onScreen(page, '[data-popover-popup]'), { timeout: 3_000 }).toBe(true);
-    await page.keyboard.press('Escape');
-    await expect(list).toBeHidden();
-    // Focus is back on the chip, which is in view: a take that starts now follows the word being read, not the chip's paragraph.
-    await expect(page.locator('[data-speaker-chip]:focus')).toHaveCount(1);
-    await page.getByRole('button', { name: /^Record$/ }).click();
-    await page.waitForTimeout(1_500);
-    // The sentence being read can be taller than the box: its first line being in the window is what matters.
-    const where = await page.evaluate(() => {
-      const top = document.querySelector('[data-current]')?.getBoundingClientRect().top ?? null;
-      return { top, height: window.innerHeight, recording: document.body.innerText.includes('REC') };
-    });
-    expect(where.top, JSON.stringify(where)).not.toBeNull();
-    expect(where.top! >= 0 && where.top! < where.height, JSON.stringify(where)).toBe(true);
+const chips = '[data-speaker-chip]';
+const tops = (page: Page) => page.evaluate(() => Math.round(document.querySelector('[data-current]')!.getBoundingClientRect().top));
+const focusedInText = (page: Page) =>
+  page.evaluate(() => {
+    const focused = document.activeElement as HTMLElement;
+    const area = document.querySelector('[data-booth-text]')!.getBoundingClientRect();
+    const at = focused.getBoundingClientRect();
+    if (!focused.closest('[data-booth-text]')) return 'outside';
+    return at.top >= area.top + 90 && at.bottom <= area.bottom - 90 ? 'readable' : 'hidden';
   });
-}
 
-test('a focus that only passes through an off-screen chip does not move the view', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
+async function openBooth(page: Page, size = { width: 960, height: 640 }) {
+  await page.setViewportSize(size);
   await page.goto('/');
   await settlePage(page);
   await goToPage(page, 'Booth');
   await boothChapterReady(page);
-  await page.keyboard.press('Shift');
-  const moved = async () =>
-    page.evaluate(() => {
-      const chip = document.querySelector('[data-speaker-chip]') as HTMLElement | null;
-      return chip ? Math.round(chip.getBoundingClientRect().top) : null;
-    });
-  const before = await moved();
-  await page.evaluate(() => {
-    const chip = document.querySelector('[data-speaker-chip]') as HTMLElement | null;
-    chip?.focus({ preventScroll: true });
-    chip?.blur();
+  await expect.poll(() => wordInBox(page)).toBe(true);
+}
+
+// Where the reading stands at the end of the chapter, every label above is out of sight: Tab goes past the text and leaves it where it is (#4665).
+for (const key of ['Tab', 'Shift+Tab'] as const) {
+  test(`${key} through the page stops only on labels in sight and never moves the text`, async ({ page }) => {
+    await openBooth(page);
+    await page.keyboard.press('Control+End');
+    await page.waitForTimeout(800);
+    const before = await tops(page);
+    let chipsSeen = 0;
+    for (let presses = 0; presses < 40; presses += 1) {
+      await page.keyboard.press(key);
+      expect(await focusedInText(page), `press ${presses + 1}`).not.toBe('hidden');
+      if (await page.evaluate(() => document.activeElement?.hasAttribute('data-speaker-chip'))) chipsSeen += 1;
+    }
+    await page.waitForTimeout(500);
+    expect(await tops(page), `${chipsSeen} labels stopped on`).toBe(before);
   });
+}
+
+/** Looks back to the first label with the wheel, which leaves the reading place where it is. */
+async function readToChip(page: Page) {
+  const place = () =>
+    page.evaluate((css) => {
+      const area = document.querySelector('[data-booth-text]')!.getBoundingClientRect();
+      const at = document.querySelector(css)!.getBoundingClientRect();
+      return at.bottom < area.top + 90 ? 'above' : at.top > area.bottom - 90 ? 'below' : 'in';
+    }, chips);
+  await page.locator('[data-booth-text]').hover();
+  for (let turns = 0; turns < 200; turns += 1) {
+    const where = await place();
+    if (where === 'in') break;
+    await page.mouse.wheel(0, where === 'above' ? -200 : 200);
+    await page.waitForTimeout(30);
+  }
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(600);
+  expect(await place()).toBe('in');
+}
+
+async function tabToChip(page: Page) {
+  for (let presses = 0; presses < 40; presses += 1) {
+    await page.keyboard.press('Tab');
+    if (await page.evaluate(() => document.activeElement?.hasAttribute('data-speaker-chip'))) return;
+  }
+  throw new Error('no label in sight was reached');
+}
+
+test('a label in sight takes Tab, says its key in a hint, and Enter stays the take key', async ({ page }) => {
+  await openBooth(page, { width: 1440, height: 900 });
+  await readToChip(page);
+  const before = await tops(page);
+  await tabToChip(page);
+  const chip = page.locator(`${chips}:focus`);
+  await expect(chip).toHaveAttribute('aria-keyshortcuts', 'Shift+Enter');
+  const hint = page.getByRole('tooltip', { name: 'Change speaker (Shift+Enter)' });
+  await expect(hint).toBeVisible();
+  const [hintBox, chipBox] = [await hint.boundingBox(), await chip.boundingBox()];
+  expect(hintBox!.y + hintBox!.height).toBeLessThanOrEqual(chipBox!.y);
+  expect(await tops(page)).toBe(before);
+  await page.keyboard.press('Shift+Enter');
+  const list = page.getByRole('dialog', { name: 'Speaker' });
+  await expect(list).toBeVisible();
+  await expect(hint).toBeHidden();
+  await expect.poll(() => onScreen(page, '[data-popover-popup]'), { timeout: 3_000 }).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
+  await expect(page.locator(`${chips}:focus`)).toHaveCount(1);
+  expect(await tops(page)).toBe(before);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /^Stop/ })).toBeVisible();
+  await expect(page.getByRole('tooltip', { name: /Change speaker/ })).toBeHidden();
+});
+
+test('the mouse resting on a label shows no hint', async ({ page }) => {
+  await openBooth(page, { width: 1440, height: 900 });
+  await readToChip(page);
+  await page.locator(chips).first().hover();
   await page.waitForTimeout(1_500);
-  expect(await moved()).toBe(before);
+  await expect(page.getByRole('tooltip', { name: /Change speaker/ })).toHaveCount(0);
+});
+
+test('pressing a focused label the reading has left shows it, then opens its list', async ({ page }) => {
+  await openBooth(page);
+  await readToChip(page);
+  await tabToChip(page);
+  // The view goes back to the reading place (the page's own key), from under the focused label.
+  await page.locator('[data-booth-text]').hover();
+  await page.mouse.wheel(0, 20_000);
+  await expect.poll(() => focusedInText(page)).toBe('hidden');
+  await page.keyboard.press('Shift+Enter');
+  await expect(page.getByRole('dialog', { name: 'Speaker' })).toBeVisible();
+  await expect.poll(() => onScreen(page, `${chips}[aria-expanded="true"]`), { timeout: 3_000 }).toBe(true);
+  await expect.poll(() => onScreen(page, '[data-popover-popup]'), { timeout: 3_000 }).toBe(true);
 });
 
 // A take brings the word being read back into the text box, however the view was moved away from it (#4264).
@@ -85,18 +140,6 @@ for (const [how, away] of [
     async (page: Page) => {
       await page.locator('[data-booth-text]').hover();
       await page.mouse.wheel(0, 2_000);
-    },
-  ],
-  [
-    'a chip reached by Tab',
-    async (page: Page) => {
-      for (let presses = 0; presses < 40; presses += 1) {
-        await page.keyboard.press('Tab');
-        if (await page.evaluate(() => document.activeElement?.hasAttribute('data-speaker-chip') && !document.querySelector('[data-current]:focus'))) {
-          await page.waitForTimeout(1_000);
-          if (!(await wordInBox(page))) return;
-        }
-      }
     },
   ],
 ] as const) {
@@ -116,3 +159,19 @@ for (const [how, away] of [
     expect(await wordInBox(page)).toBe(true);
   });
 }
+
+test('a bookmark flag reached by Tab names the key that opens it', async ({ page }) => {
+  await openBooth(page, { width: 1440, height: 900 });
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Bookmark here' }).click();
+  const flag = page.locator('[data-booth-text] [data-bm]').first();
+  await expect(flag).toBeVisible();
+  for (let presses = 0; presses < 60; presses += 1) {
+    await page.keyboard.press('Tab');
+    if (await page.evaluate(() => document.activeElement?.hasAttribute('data-bm'))) break;
+  }
+  await expect(page.locator('[data-bm]:focus')).toHaveAttribute('aria-keyshortcuts', 'Shift+Enter');
+  await expect(page.getByRole('tooltip', { name: /\(Shift\+Enter\)$/ })).toBeVisible();
+  await page.keyboard.press('Shift+Enter');
+  await expect(page.getByRole('dialog', { name: /bookmark/i })).toBeVisible();
+});

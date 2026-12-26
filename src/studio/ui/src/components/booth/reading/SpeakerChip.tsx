@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import type { EntityColour } from '../../../kinds/entityColour';
 import { kindChipColors, kindDef, type KindId } from '../../../kinds/kindMap';
 import { Popover } from '../../primitives/Popover';
+import { TooltipTarget } from '../../primitives/Tooltip';
+import { PressKeyContext, withPressKey } from './pressKey';
 import { badgeStyle } from '../../primitives/StatusBadge';
 import { useBoothSamplesContext } from '../samples/BoothSamplesContext';
 import { UNKNOWN_SPEAKER } from './boothUnits';
@@ -27,6 +29,7 @@ const listId = (phraseKey: string) => `speakers-${phraseKey.replace(/[^\w-]/g, '
 export function SpeakerChip({ phraseKey, speaker, confirmed, colour, speakers, onSetSpeaker }: Props) {
   const [open, setOpen] = useState(false);
   const samples = useBoothSamplesContext();
+  const pressKey = useContext(PressKeyContext);
   const unknown = speaker === UNKNOWN_SPEAKER;
   const id = listId(phraseKey);
   // The chip is the registry's: the speaker in its entry's colour, a suggestion dashed, an unknown speaker neutral and dashed (D6).
@@ -40,6 +43,7 @@ export function SpeakerChip({ phraseKey, speaker, confirmed, colour, speakers, o
       data-speaker-chip
       data-suggested={confirmed ? undefined : ''}
       aria-label={`Speaker ${speaker}. Change speaker`}
+      aria-keyshortcuts={pressKey?.aria}
       style={style}
       onClick={(event) => event.stopPropagation()}
       className="mr-[0.7em] inline cursor-pointer rounded-[5px] border border-solid px-[0.6em] py-[0.2em] align-[0.55em] font-['Barlow_Condensed',sans-serif] text-[0.34em] leading-normal font-bold tracking-[0.12em] whitespace-nowrap uppercase"
@@ -49,20 +53,22 @@ export function SpeakerChip({ phraseKey, speaker, confirmed, colour, speakers, o
   );
 
   return (
-    <Popover trigger={trigger} label="Speaker" align="start" fitToWindow open={open} onOpenChange={setOpen}>
-      <SpeakerPickList
-        id={id}
-        speakers={speakers}
-        speaker={speaker}
-        confirmed={confirmed}
-        unknown={unknown}
-        inChapter={samples?.inChapter}
-        aliases={samples?.aliases}
-        onPick={(name) => {
-          onSetSpeaker(phraseKey, name);
-          setOpen(false);
-        }}
-      />
-    </Popover>
+    <TooltipTarget text={open ? '' : withPressKey('Change speaker', pressKey)} keyboardOnly inline>
+      <Popover trigger={trigger} label="Speaker" align="start" fitToWindow open={open} onOpenChange={setOpen}>
+        <SpeakerPickList
+          id={id}
+          speakers={speakers}
+          speaker={speaker}
+          confirmed={confirmed}
+          unknown={unknown}
+          inChapter={samples?.inChapter}
+          aliases={samples?.aliases}
+          onPick={(name) => {
+            onSetSpeaker(phraseKey, name);
+            setOpen(false);
+          }}
+        />
+      </Popover>
+    </TooltipTarget>
   );
 }

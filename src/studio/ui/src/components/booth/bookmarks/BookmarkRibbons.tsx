@@ -1,10 +1,11 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Bookmark } from '../../../api/contracts/bookmarks';
 import { bookmarkTip, type LineText } from '../../script/bookmarks/model/selectors';
 import { BookmarkEditor } from '../../script/bookmarks/ui/BookmarkEditor';
 import { BookmarkRibbon } from '../../script/bookmarks/ui/BookmarkRibbon';
 import { RIBBON_HEIGHT } from '../../script/bookmarks/ui/ribbonTops';
 import { TooltipTarget } from '../../primitives/Tooltip';
+import { PressKeyContext, withPressKey } from '../reading/pressKey';
 import type { BoothUnit, ReadingParagraph } from '../reading/boothUnits';
 import { unitAtPosition } from '../reading/readingPosition';
 import { wordElements } from '../reading/wordElements';
@@ -49,8 +50,9 @@ function StaleMark({
   onUpdate: BookmarkRibbonsProps['onUpdate'];
   onRemove: BookmarkRibbonsProps['onRemove'];
 }) {
+  const pressKey = useContext(PressKeyContext);
   return (
-    <TooltipTarget text={tip} className="absolute left-0" style={{ top }}>
+    <TooltipTarget text={withPressKey(tip, pressKey) || tip} className="absolute left-0" style={{ top }}>
       <BookmarkEditor
         bookmark={bookmark}
         snippet=""
@@ -65,6 +67,7 @@ function StaleMark({
             data-bm-kind={bookmark.kind}
             aria-label={bookmark.kind === 'stop' ? tip : `Bookmark: ${tip}`}
             aria-haspopup="dialog"
+            aria-keyshortcuts={pressKey?.aria}
             className="flex h-[26px] w-4 cursor-pointer items-start justify-center rounded-sm border-0 bg-transparent p-0 pt-0.5 focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
           >
             <span

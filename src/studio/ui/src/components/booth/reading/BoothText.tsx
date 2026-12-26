@@ -17,6 +17,10 @@ import { ReaderColumn } from '../../primitives/ReaderColumn';
 import { DEFAULT_TEXT_PREFS, readerColumn } from '../../script/page/tools/text/readerText';
 import { SpeakerChip } from './SpeakerChip';
 import { useBrowseView, type BrowseView } from './useBrowseView';
+import { TooltipTarget } from '../../primitives/Tooltip';
+import { tabGoesBack, tabIsMovingFocus } from '../../primitives/echoGuard';
+import { outOfTabSight, tabStopPast } from '../../primitives/tabbables';
+import { PressKeyContext, withPressKey, type PressKey } from './pressKey';
 import { clamp } from '../../../clamp';
 
 /** The Booth text sizes: 24 to 72 px in steps of 4. */
@@ -62,6 +66,8 @@ type Props = {
   viewRef?: Ref<BrowseView>;
   /** Ids of the paragraphs that open a page after the first: each gets 2em above it and its marker sits 0.8 of the text size clear of the first line, so its page-break marker (`PageBreaks`) has room. */
   pageStarts?: ReadonlySet<string>;
+  /** The key that presses a focused control, named in the hint on each label and flag; left out during a take, when no hint shows. */
+  pressKey?: PressKey;
   /** Drawn inside the text column, which is `relative` and moves with the text: the bookmark ribbons (`BookmarkRibbons`). */
   margin?: ReactNode;
 };
@@ -208,25 +214,17 @@ function estimatedEm(text: string): number {
   return Math.max(1, Math.ceil(text.length / 45)) * 1.5;
 }
 
-/** Whether `element` lies wholly inside `area` on screen. */
-function inView(element: HTMLElement, area: HTMLElement | null): boolean {
-  if (!area) return false;
-  const inner = element.getBoundingClientRect();
-  const outer = area.getBoundingClientRect();
-  return inner.top >= outer.top && inner.bottom <= outer.bottom;
-}
+/** The height of the fade over the text's top and bottom edges, the `h-[90px]` of the box's `before` and `after`. */
+const FADE_PX = 90;
 
-/** Whether the focus came from the keyboard (a click focuses where the pointer already is). */
-function focusedByKeyboard(element: HTMLElement): boolean {
-  try {
-    return element.matches(':focus-visible');
-  } catch {
-    return false;
-  }
+/** The paragraph a control in the text belongs to: the one around it, or for a bookmark's flag in the margin the last one starting at or above it. */
+function paragraphOf(control: HTMLElement, root: HTMLElement): string | undefined {
+  const own = control.closest<HTMLElement>('[data-paragraph]');
+  if (own) return own.dataset.paragraph;
+  const top = control.getBoundingClientRect().top;
+  const all = Array.from(root.querySelectorAll<HTMLElement>('[data-paragraph]'));
+  return (all.reverse().find((paragraph) => paragraph.getBoundingClientRect().top <= top) ?? all[0])?.dataset.paragraph;
 }
-
-/** How long a chip must keep the focus before the view goes to it: a focus that only passes through is not the narrator arriving. */
-const CHIP_SETTLE_MS = 120;
 
 export function BoothText({
   paragraphs: given,
@@ -249,6 +247,7 @@ export function BoothText({
   viewRef,
   pageStarts,
   margin,
+  pressKey,
 }: Props) {
   const paragraphs = useMemo(() => readingParagraphs(given), [given]);
   const units = useMemo(() => boothUnits(paragraphs), [paragraphs]);
@@ -303,18 +302,22 @@ export function BoothText({
     <div
       ref={box}
       onWheel={onWheel}
-      // Tab can land on a speaker chip far from the lines in view: the view shows its paragraph first, so the list opens where the narrator looks. The
-      // reading position stays where it was.
+      // Tab never moves the reading: it stops only on the labels and flags that can be read where the text stands, as in the Script (#4665). The browser
+      // moves focus by document order, so one that lands out of sight goes on to the next in sight.
+      data-tab-in-view={FADE_PX}
       onFocus={(event) => {
-        const target = event.target;
-        if (!(target instanceof HTMLElement) || !target.hasAttribute('data-speaker-chip') || !focusedByKeyboard(target)) return;
-        const id = target.closest<HTMLElement>('[data-paragraph]')?.dataset.paragraph;
-        if (!id) return;
-        // Focus that passes through a chip on its way somewhere else (a dialog closing, a list returning it) is not the narrator arriving: only a chip that
-        // still has the focus a moment later brings its paragraph into view. A chip already in view stays where it is.
-        window.setTimeout(() => {
-          if (document.activeElement === target && !inView(target, box.current)) show(id);
-        }, CHIP_SETTLE_MS);
+        const { currentTarget: root, target, relatedTarget } = event;
+        if (!inOwnDom(event) || !tabIsMovingFocus(relatedTarget === null)) return;
+        // The browser scrolls even a hidden-overflow box to what it focuses; the text moves only by its own transform.
+        root.scrollTop = 0;
+        if (outOfTabSight(target)) tabStopPast(target, tabGoesBack())?.focus({ preventScroll: true });
+      }}
+      // The reading can move on from under a focused label or flag. Pressing it then (Shift+Enter, Shift+Space) shows it first, so what it opens is beside it.
+      onKeyDownCapture={(event) => {
+        const { currentTarget: root, target } = event;
+        if (!event.shiftKey || (event.key !== 'Enter' && event.key !== ' ') || !inOwnDom(event) || !outOfTabSight(target as HTMLElement)) return;
+        const id = paragraphOf(target as HTMLElement, root);
+        if (id) show(id);
       }}
       onClick={(event) => {
         if (inOwnDom(event) && !(event.target as Element).closest('[data-unit],[data-note],button')) onBackground?.();
@@ -322,86 +325,90 @@ export function BoothText({
       data-booth-text
       className="relative h-full overflow-hidden px-[calc(var(--page-gutter)+1.75rem)] before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:z-[2] before:h-[90px] before:bg-gradient-to-b before:from-[var(--bg)] before:to-transparent before:content-[''] after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:z-[2] after:h-[90px] after:bg-gradient-to-t after:from-[var(--bg)] after:to-transparent after:content-['']"
     >
-      <ReaderColumn
-        ref={text}
-        width={width}
-        style={
-          {
-            fontSize: `${textSizePx(size)}px`,
-            fontFamily: font,
-            '--tsize': `${textSizePx(size)}px`,
-          } as CSSProperties
-        }
-        // The Script's reading column, centred in the text area. Its lines are start-aligned (for a right-to-left paragraph too), never
-        // justified, balanced or hyphenated: the lines break where they did.
-        className="relative py-[30vh] text-start leading-[1.5] [overflow-wrap:anywhere] motion-ok:transition-transform motion-ok:duration-(--motion-slow)"
-      >
-        {paragraphs.map((paragraph, paragraphIndex) => {
-          const pickup = pickupLines.find((line) => line.paragraphId === paragraph.id);
-          // A paragraph starts at the column's edge with no first-line indent, half an em below the one before (#2251 item 8 asked for
-          // less than the old 0.9em; the indent #2256 added in its place was never asked for).
-          return (
-            <p
-              key={paragraph.id}
-              dir="auto"
-              data-paragraph={paragraph.id}
-              // The browser skips painting and hit-testing a paragraph that is far from the view until it comes near (`content-visibility`), holding its place at
-              // an estimated height: a 100,000-word chapter is 300,000 nodes, and a step used to repaint them all. The paragraph being read is drawn in
-              // full, since its caret and glow reach past the paragraph's box, which a skipped paragraph would clip.
-              style={{ '--est': `${estimatedEm(paragraph.text)}em` } as CSSProperties}
-              data-pickup={pickup ? (pickup.done ? 'done' : 'open') : undefined}
-              data-heading={paragraph.heading}
-              // A click in the space between two sentences, past a line's end or below the last line goes to the word nearest to it.
-              onClick={(event) => {
-                if (event.detail === 2 || !inOwnDom(event) || (event.target as Element).closest('[data-word],[data-note],button')) return;
-                const word = nearestWord(event.currentTarget, event.clientX, event.clientY);
-                const unit = word && latest.current.units[Number(word.closest<HTMLElement>('[data-unit]')?.dataset.unit)];
-                if (word && unit) seek(paragraph.id, seekWord(unit, Number(word.dataset.word)));
-              }}
-              className={`${pageStarts?.has(paragraph.id) ? 'mt-[2em]' : ''} ${paragraph.heading && !paragraphs[paragraphIndex + 1]?.heading ? 'mb-[1em]' : 'mb-[0.5em]'} text-start ${HEADING_LOOK[paragraph.heading ?? 'none']} [contain-intrinsic-size:auto_var(--est)] ${paragraphIndex === readingParagraph || paragraphIndex === ghostParagraph ? '[content-visibility:visible]' : '[content-visibility:auto]'} ${pickup ? `border-l-4 pl-3 ${pickup.done ? 'border-[var(--ok)]' : 'border-[var(--accent)]'}` : ''}`}
-            >
-              {unitsOf[paragraphIndex].map((unit) => {
-                index++;
-                const own = index;
-                return (
-                  <UnitView
-                    key={unit.key}
-                    unit={unit}
-                    index={own}
-                    mode={own === at.cur ? 'cur' : own < at.cur ? 'done' : 'next'}
-                    wcur={own === at.cur ? at.wcur : -1}
-                    ghost={ghostAt && own === ghostAt.cur ? ghostAt.wcur : -1}
-                    words={words[own]}
-                    paragraph={paragraph}
-                    speakers={speakerList}
-                    colour={speakerColour?.(unit.speaker)}
-                    onSeek={seek}
-                    onSetSpeaker={setSpeaker}
-                    seekWord={seekWord}
-                  />
-                );
-              })}
-              {notes
-                .filter((note) => note.paragraphId === paragraph.id)
-                .map((note) => (
-                  // native-control-ok: a note set in the running text at its size, which Button's padded chrome would break
-                  <button
-                    type="button"
-                    key={note.id}
-                    data-note={note.id}
-                    onClick={() => onNote?.(note.id)}
-                    // The end marker follows the mark's colour (D8).
-                    style={note.colour ? { boxShadow: `inset 0.25em 0 0 var(${markToken(note.colour)})`, paddingLeft: '1.1em' } : undefined}
-                    className="mt-2 block w-fit cursor-pointer rounded-md bg-[var(--accent-soft)] px-[0.8em] py-[0.4em] text-left text-[0.42em] font-medium text-[var(--accent-strong)]"
-                  >
-                    {note.name}: {note.text}
-                  </button>
-                ))}
-            </p>
-          );
-        })}
-        {margin}
-      </ReaderColumn>
+      <PressKeyContext.Provider value={pressKey}>
+        <ReaderColumn
+          ref={text}
+          width={width}
+          style={
+            {
+              fontSize: `${textSizePx(size)}px`,
+              fontFamily: font,
+              '--tsize': `${textSizePx(size)}px`,
+            } as CSSProperties
+          }
+          // The Script's reading column, centred in the text area. Its lines are start-aligned (for a right-to-left paragraph too), never
+          // justified, balanced or hyphenated: the lines break where they did.
+          className="relative py-[30vh] text-start leading-[1.5] [overflow-wrap:anywhere] motion-ok:transition-transform motion-ok:duration-(--motion-slow)"
+        >
+          {paragraphs.map((paragraph, paragraphIndex) => {
+            const pickup = pickupLines.find((line) => line.paragraphId === paragraph.id);
+            // A paragraph starts at the column's edge with no first-line indent, half an em below the one before (#2251 item 8 asked for
+            // less than the old 0.9em; the indent #2256 added in its place was never asked for).
+            return (
+              <p
+                key={paragraph.id}
+                dir="auto"
+                data-paragraph={paragraph.id}
+                // The browser skips painting and hit-testing a paragraph that is far from the view until it comes near (`content-visibility`), holding its place at
+                // an estimated height: a 100,000-word chapter is 300,000 nodes, and a step used to repaint them all. The paragraph being read is drawn in
+                // full, since its caret and glow reach past the paragraph's box, which a skipped paragraph would clip.
+                style={{ '--est': `${estimatedEm(paragraph.text)}em` } as CSSProperties}
+                data-pickup={pickup ? (pickup.done ? 'done' : 'open') : undefined}
+                data-heading={paragraph.heading}
+                // A click in the space between two sentences, past a line's end or below the last line goes to the word nearest to it.
+                onClick={(event) => {
+                  if (event.detail === 2 || !inOwnDom(event) || (event.target as Element).closest('[data-word],[data-note],button')) return;
+                  const word = nearestWord(event.currentTarget, event.clientX, event.clientY);
+                  const unit = word && latest.current.units[Number(word.closest<HTMLElement>('[data-unit]')?.dataset.unit)];
+                  if (word && unit) seek(paragraph.id, seekWord(unit, Number(word.dataset.word)));
+                }}
+                className={`${pageStarts?.has(paragraph.id) ? 'mt-[2em]' : ''} ${paragraph.heading && !paragraphs[paragraphIndex + 1]?.heading ? 'mb-[1em]' : 'mb-[0.5em]'} text-start ${HEADING_LOOK[paragraph.heading ?? 'none']} [contain-intrinsic-size:auto_var(--est)] ${paragraphIndex === readingParagraph || paragraphIndex === ghostParagraph ? '[content-visibility:visible]' : '[content-visibility:auto]'} ${pickup ? `border-l-4 pl-3 ${pickup.done ? 'border-[var(--ok)]' : 'border-[var(--accent)]'}` : ''}`}
+              >
+                {unitsOf[paragraphIndex].map((unit) => {
+                  index++;
+                  const own = index;
+                  return (
+                    <UnitView
+                      key={unit.key}
+                      unit={unit}
+                      index={own}
+                      mode={own === at.cur ? 'cur' : own < at.cur ? 'done' : 'next'}
+                      wcur={own === at.cur ? at.wcur : -1}
+                      ghost={ghostAt && own === ghostAt.cur ? ghostAt.wcur : -1}
+                      words={words[own]}
+                      paragraph={paragraph}
+                      speakers={speakerList}
+                      colour={speakerColour?.(unit.speaker)}
+                      onSeek={seek}
+                      onSetSpeaker={setSpeaker}
+                      seekWord={seekWord}
+                    />
+                  );
+                })}
+                {notes
+                  .filter((note) => note.paragraphId === paragraph.id)
+                  .map((note) => (
+                    // native-control-ok: a note set in the running text at its size, which Button's padded chrome would break
+                    <TooltipTarget key={note.id} text={withPressKey('Open note', pressKey)} keyboardOnly className="block w-fit">
+                      <button
+                        type="button"
+                        aria-keyshortcuts={pressKey?.aria}
+                        data-note={note.id}
+                        onClick={() => onNote?.(note.id)}
+                        // The end marker follows the mark's colour (D8).
+                        style={note.colour ? { boxShadow: `inset 0.25em 0 0 var(${markToken(note.colour)})`, paddingLeft: '1.1em' } : undefined}
+                        className="mt-2 block w-fit cursor-pointer rounded-md bg-[var(--accent-soft)] px-[0.8em] py-[0.4em] text-left text-[0.42em] font-medium text-[var(--accent-strong)]"
+                      >
+                        {note.name}: {note.text}
+                      </button>
+                    </TooltipTarget>
+                  ))}
+              </p>
+            );
+          })}
+          {margin}
+        </ReaderColumn>
+      </PressKeyContext.Provider>
     </div>
   );
 }

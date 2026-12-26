@@ -120,6 +120,7 @@ export function TooltipTarget({
   inline = false,
   hoverDelayMs = HOVER_DELAY_MS,
   showOnArrival = false,
+  keyboardOnly = false,
 }: {
   text: string;
   children: ReactNode;
@@ -133,6 +134,8 @@ export function TooltipTarget({
    * focus arrived: for a hint that is the reason a box was just marked invalid. Off by default, since a hint that opens takes the next Escape.
    */
   showOnArrival?: boolean;
+  /** Opens on keyboard focus only, never under the pointer: for a hint that names a key, on a control set in text being read. */
+  keyboardOnly?: boolean;
 }) {
   const disabledChild = isValidElement(children) && Boolean((children.props as { disabled?: boolean }).disabled);
   const host = useRef<HTMLSpanElement>(null);
@@ -215,10 +218,10 @@ export function TooltipTarget({
           // A finger does not hover (the library ignores it for the delay), and the mouse events a touch emulates after it must
           // not start one either. A pen counts as a mouse there: some Linux Chromium builds report a mouse as a pen.
           touched.current = event.pointerType === 'touch';
-          if (!touched.current) arm({ kind: 'hover', enter: event });
+          if (!touched.current && !keyboardOnly) arm({ kind: 'hover', enter: event });
         },
         onMouseEnter: (event: ReactMouseEvent<HTMLElement>) => {
-          if (!touched.current) arm({ kind: 'hover', enter: event });
+          if (!touched.current && !keyboardOnly) arm({ kind: 'hover', enter: event });
         },
         onFocus: (event: ReactFocusEvent<HTMLElement>) => arm({ kind: 'focus', focus: event }),
       };
@@ -239,7 +242,13 @@ export function TooltipTarget({
         {children}
       </span>
       {armed && (
-        <BaseTooltip.Root disabled={text === ''} open={open} onOpenChange={setOpen}>
+        <BaseTooltip.Root
+          disabled={text === ''}
+          open={open}
+          onOpenChange={(next, details) => {
+            if (!keyboardOnly || !next || details.reason === 'trigger-focus') setOpen(next);
+          }}
+        >
           <BaseTooltip.Trigger
             delay={hoverDelayMs}
             render={(props) => <TriggerBridge props={props as TriggerProps} host={host} latest={latest} onProps={onProps} />}
