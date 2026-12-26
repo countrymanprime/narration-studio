@@ -919,3 +919,119 @@ H.test('an isolation file that cannot be removed lists nothing, and is removed o
   H.eq(held, '', 'emptied, so a REAPER closed now leaves nothing to put back')
   H.eq(H.read_file(path), nil, 'removed once it could be')
 end)
+
+-- stop_play own (#4655): a late answer of an app play stops that play only, never one the narrator started since.
+local function own_stop(s, run_id)
+  s:send('stop_play', run_id, 'own')
+  for _, event in ipairs(s:events()) do
+    if event[1] == 'TRANSPORT_STOPPED' and event[2] == run_id then
+      return event[4]
+    end
+  end
+end
+
+H.test('stop_play own stops the play this app started and says so', function()
+  local s = new_session()
+  s:send('play_from', 'p1', '3')
+  s:tick()
+  H.eq(own_stop(s, 's1'), '1')
+  H.eq(s.fake.play_state, 0)
+end)
+
+H.test('stop_play own stops the app play while the narrator has it paused', function()
+  local s = new_session()
+  s:send('play_from', 'p1', '3')
+  s:tick()
+  s.fake.play_state = 2
+  s:tick()
+  H.eq(own_stop(s, 's1'), '1')
+  H.eq(s.fake.play_state, 0)
+end)
+
+H.test('stop_play own leaves a play the narrator started after the app play stopped', function()
+  local s = new_session()
+  s:send('play_from', 'p1', '3')
+  s:tick()
+  s.fake.play_state = 0
+  s:tick()
+  s.fake.play_state = 1
+  s:tick()
+  local pressed = #calls_named(s, 'OnStopButton')
+  H.eq(own_stop(s, 's1'), '0')
+  H.eq(s.fake.play_state, 1)
+  H.eq(#calls_named(s, 'OnStopButton'), pressed)
+end)
+
+H.test('stop_play own with no app play started leaves the transport alone', function()
+  local s = new_session()
+  s.fake.play_state = 1
+  H.eq(own_stop(s, 's1'), '0')
+  H.eq(s.fake.play_state, 1)
+end)
+
+H.test('stop_play own after the narrator records leaves the take', function()
+  local s = new_session()
+  s:send('play_from', 'p1', '3')
+  s:tick()
+  s.fake.play_state = 5
+  s:tick()
+  s.fake.play_state = 1
+  H.eq(own_stop(s, 's1'), '0')
+end)
+
+H.test('a stop_play of any kind ends the app play, so a later own stop leaves the next one', function()
+  local s = new_session()
+  s:send('play_from', 'p1', '3')
+  s:send('stop_play', 's0')
+  s.fake.play_state = 1
+  H.eq(own_stop(s, 's1'), '0')
+  H.eq(s.fake.play_state, 1)
+end)
+
+H.test('stop_play own stops a stretch this app started', function()
+  local s = new_session()
+  s:send('play_range', 'p1', '3', '8')
+  s:tick()
+  H.eq(own_stop(s, 's1'), '1')
+  H.eq(s.fake.play_state, 0)
+end)
+
+H.test('stop_play own waits for a play that REAPER is slow to show, then forgets one that never shows', function()
+  local s = new_session()
+  s.fake.reaper.OnPlayButton = function() end
+  s:send('play_from', 'p1', '3')
+  for _ = 1, 3 do
+    s:tick()
+  end
+  H.eq(own_stop(s, 's1'), '1')
+  s:send('play_from', 'p2', '3')
+  for _ = 1, 40 do
+    s:tick()
+  end
+  s.fake.play_state = 1
+  H.eq(own_stop(s, 's2'), '0')
+  H.eq(s.fake.play_state, 1)
+end)
+
+H.test('stop_play own leaves a finding loop that took the transport after the app play', function()
+  local s = new_session()
+  local ITEM, TAKE = '{AAAAAAAA-0000-4000-8000-000000000001}', '{AAAAAAAA-0000-4000-8000-0000000000A1}'
+  s.fake:add_item(s.fake.tracks[1], { guid = ITEM, take_guid = TAKE, position = 100, length = 30, source = 'a.wav', startoffs = 10 })
+  s:send('play_from', 'p1', '3')
+  s:tick()
+  s:send('loop_context', 'l1', ITEM, TAKE, '11', '15')
+  s:tick()
+  H.eq(s.fake.play_state, 1, 'the loop plays')
+  H.eq(own_stop(s, 's1'), '0')
+  H.eq(s.fake.play_state, 1)
+end)
+
+H.test('a stop before the app play was ever seen running ends it, so a later own stop leaves the narrator play', function()
+  local s = new_session()
+  s.fake.reaper.OnPlayButton = function() end
+  s:send('play_from', 'p1', '3')
+  s:send('stop_play', 's0')
+  s.fake.play_state = 1
+  H.eq(own_stop(s, 's1'), '0')
+  H.eq(s.fake.play_state, 1)
+end)

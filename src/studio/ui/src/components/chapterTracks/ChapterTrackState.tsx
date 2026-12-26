@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { forgetMatches } from '../connection/chapterMatchCache';
 import { cutHostWords, LINKS_UNREADABLE } from './chapterLink';
 import type { TrackMapping } from '../../types';
 import type { TracksProject, TracksSource } from '../../api/contracts/tracks';
@@ -436,6 +437,16 @@ export function ChapterTrackStateProvider({
   }, [readLinks, refreshLive]);
   const readingRef = useRef(false);
   readingRef.current = reading;
+  // What was read ahead for the link question is of one manuscript and one track list: a change of either drops it. The first of each is no change.
+  const trackList = live.project?.tracks.map((track) => `${track.guid} ${track.name}`).join('\n');
+  const matchedFor = useRef<{ documentId?: string; trackList?: string }>({});
+  useEffect(() => {
+    const held = matchedFor.current;
+    const otherText = !!held.documentId && !!documentId && held.documentId !== documentId;
+    const otherTracks = held.trackList !== undefined && trackList !== undefined && held.trackList !== trackList;
+    if (otherText || otherTracks) forgetMatches();
+    matchedFor.current = { documentId: documentId || held.documentId, trackList: trackList ?? held.trackList };
+  }, [documentId, trackList]);
   // The manuscript was imported or replaced while the screens stay mounted: what was held (the old document's id, links and detail) is not this document's, and a read
   // that started before is not either. Nothing of it is shown or written under the new one; the links are read now.
   useEffect(() => {

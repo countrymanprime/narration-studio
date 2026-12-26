@@ -1,9 +1,10 @@
 // The one voice-sample player every page shares (docs/prds/character-voice-samples.prd.md, Playback): one `Audio`, one sample at a time. It
 // lives outside React so the Booth's picker, its side panel and a Story Bible row, each calling `useSamplePlayer`, cannot start two samples.
-// The pages' own audio (Editing's playback, a take audition) registers with `onSampleStart` and stops when a sample starts.
+// It is one of the players of `playback/onePlay.ts`: a sample stops the others and each of them stops the sample.
 
 import { setOutput } from './audioOutputs';
 import { refusedForRecording, registerAppAudio } from '../../playback/appAudio';
+import { onPlayStart, startingPlay } from '../../playback/onePlay';
 
 export const NOT_WHILE_RECORDING = 'Not while recording. Stop the take first.';
 export const SAMPLE_FAILED = "That voice sample couldn't be played. Its audio file may be missing or changed.";
@@ -36,7 +37,6 @@ let announceName: string | undefined;
 let report: SampleReport | undefined;
 let owner: symbol | undefined;
 const listeners = new Set<() => void>();
-const interrupts = new Set<() => void>();
 
 function set(next: SamplePlayerState): void {
   state = next;
@@ -49,12 +49,6 @@ export const subscribeSamplePlayer = (listener: () => void): (() => void) => {
 };
 
 export const samplePlayerState = (): SamplePlayerState => state;
-
-/** Registers audio that must stop when a sample starts (Editing's playback, a take audition); returns the way to unregister. */
-export function onSampleStart(stop: () => void): () => void {
-  interrupts.add(stop);
-  return () => void interrupts.delete(stop);
-}
 
 /** When Escape last stopped a sample, so a page whose own Escape leaves it (the Booth) can tell that this press was the sample's. */
 let escapeStoppedAt = -Infinity;
@@ -132,13 +126,7 @@ export type StartOptions = {
  */
 export function playSample(id: string, options: StartOptions): void {
   if (refusedForRecording()) return;
-  for (const stop of interrupts) {
-    try {
-      stop();
-    } catch {
-      // Another page's stop failing must not keep a sample from playing.
-    }
-  }
+  void startingPlay(stopSample);
   const el = element();
   generation += 1;
   const mine = generation;
@@ -220,9 +208,14 @@ export function releasePrefetched(keep: ReadonlySet<string> = new Set()): void {
   for (const url of [...warmed.keys()]) if (!keep.has(url)) releaseWarmed(url);
 }
 
+onPlayStart(stopSample);
+
 // A recording DAW takes the sample with it.
-registerAppAudio(() => {
-  const sounding = state.status !== 'idle';
-  stopSample();
-  return sounding;
-});
+registerAppAudio(
+  () => {
+    const sounding = state.status !== 'idle';
+    stopSample();
+    return sounding;
+  },
+  () => state.status !== 'idle',
+);

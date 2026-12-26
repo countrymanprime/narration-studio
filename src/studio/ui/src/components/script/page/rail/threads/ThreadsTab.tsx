@@ -51,6 +51,9 @@ export function ThreadsTab({ chapterId, lineOf, onShowInText }: ThreadsTabProps)
     overlay.toast('The notes stay on the chapter you are typing in until you add or discard it.');
   }, [shownChapter, chapterId]);
 
+  const openEdit = useRef(editing);
+  openEdit.current = editing;
+
   const actions = useMemo<NoteActions>(
     () => ({
       onType: (id, type) => commands.setMarkType(id, type),
@@ -61,6 +64,9 @@ export function ThreadsTab({ chapterId, lineOf, onShowInText }: ThreadsTabProps)
       onCopy: (mark) => copyQuery(lineOf(mark), mark),
       async onDelete(id) {
         if (!(await commands.removeMark(id))) return;
+        // An edit open on it goes with it: an undo brings the note back under the same id, and must not open the editor again (#4696).
+        // Only its own: another note's open edit, and what is typed in it, stay.
+        if (openEdit.current?.startsWith(`${id}:`)) update({ aedit: null });
         // The data layer's removeMark does not offer Undo itself; the entry it just journalled is the newest.
         const entry = journal.newest();
         if (!entry) return;

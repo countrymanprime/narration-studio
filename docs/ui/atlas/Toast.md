@@ -46,6 +46,7 @@ Storybook title: `Primitives/Toast`. Source: `src/components/primitives/Toast.ts
 - `src/components/connection/useDawToast.ts`
 - `src/components/credits/CreditsSetupBanner.tsx`
 - `src/components/credits/CreditsSetupDialog.tsx`
+- `src/components/credits/CreditsSetupSaves.tsx`
 - `src/components/editing/CleanupAction.tsx`
 - `src/components/editing/EditingCheckPanel.tsx`
 - `src/components/editing/backups/useBackups.ts`
@@ -84,6 +85,7 @@ Storybook title: `Primitives/Toast`. Source: `src/components/primitives/Toast.ts
 - `src/components/proof/inspector/HearIt.tsx`
 - `src/components/proof/inspector/equivalence.ts`
 - `src/components/proof/useProofingRender.ts`
+- `src/components/script/bookmarks/model/useBookmarkCommands.ts`
 - `src/components/script/page/ScriptPage.tsx`
 - `src/components/script/page/rail/words/WordCard.tsx`
 - `src/components/script/scriptPageHost.ts`
@@ -114,6 +116,7 @@ Storybook title: `Primitives/Toast`. Source: `src/components/primitives/Toast.ts
 - `src/components/storybible/voicesamples/VoiceSamplesBody.tsx`
 - `src/components/storybible/voicesamples/useVoiceSampleActions.tsx`
 - `src/hooks/useErrorToast.ts`
+- `src/hooks/useStaleRecordedNotice.ts`
 - `src/hooks/useToasts.ts`
 - `src/jobEnded.ts`
 - `src/main.tsx`

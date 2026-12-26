@@ -49,3 +49,65 @@ for (const { size, key, presses } of [
     expect(measured.below, JSON.stringify(measured)).toBeGreaterThanOrEqual(size * 0.6);
   });
 }
+
+// #4797: the menu is on screen a moment before it takes the focus. The flag's hint closes as the menu opens, so the Escape in that moment is the menu's.
+test('Escape closes a flag’s menu opened by key, even before the menu has taken the focus', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menuitem', { name: /^Read to page \d+$/ }).press('Enter');
+  await page.getByRole('button', { name: /^Read to here/ }).focus();
+  await expect(page.getByRole('tooltip')).toBeVisible();
+  // Hold the menu's focus back, so the flag still has it.
+  await page.evaluate(() => {
+    const focus = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function (this: HTMLElement, options?: FocusOptions) {
+      if (this.getAttribute('role') !== 'menu') focus.call(this, options);
+    };
+  });
+  await page.keyboard.press('Shift+F10');
+  await expect(page.getByRole('menuitem', { name: 'Clear stopping place' })).toBeVisible();
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+});
+
+// #3299: what a right click offers on a word and on a page's label has a keyboard route, with no new tab stop.
+test('Shift+F10 opens the menu of the word you are on, with Read to here and Read to the next page', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  await page.keyboard.press('ArrowRight');
+  // With focus on a speaker's label, which has no menu of its own, it is still the word's menu.
+  await page.locator('[data-speaker-chip]').first().focus();
+  await page.keyboard.press('Shift+F10');
+  await expect(page.getByRole('menuitem').nth(0)).toHaveText('Bookmark here');
+  await expect(page.getByRole('menuitem').nth(1)).toHaveText('Read to here');
+  await page.getByRole('menuitem', { name: /^Read to page \d+$/ }).press('Enter');
+  await expect(page.getByRole('button', { name: /^Read to here/ })).toBeAttached();
+  await expect(page.locator('[data-page-break][tabindex]')).toHaveCount(0);
+  // A flag with the focus keeps its own menu.
+  await page.getByRole('button', { name: /^Read to here/ }).focus();
+  await page.keyboard.press('Shift+F10');
+  await expect(page.getByRole('menuitem', { name: 'Clear stopping place' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  // With the view scrolled away from the word, the text goes back to it before the menu opens.
+  await page.mouse.move(400, 300);
+  await page.mouse.wheel(0, -3000);
+  await expect(page.locator('[data-booth-text] [data-current]')).not.toBeInViewport();
+  await page.keyboard.press('Shift+F10');
+  await expect(page.getByRole('menuitem', { name: 'Read to here' })).toBeVisible();
+  await expect(page.locator('[data-booth-text] [data-current]')).toBeInViewport();
+  await page.keyboard.press('Escape');
+  // The mouse menu on a word stays as it was.
+  await page.locator('[data-booth-text] [data-current]').click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Read to here' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: /^Read to page/ })).toHaveCount(0);
+});

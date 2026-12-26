@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
+import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
+import { OWN_STEP } from './ownStep';
 import userEvent from '@testing-library/user-event';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,6 +24,7 @@ import { useFlagActions } from './flags/flagActions';
 import { EditingPage, type EditingPageProps } from './EditingPage';
 import { PageFooterProvider } from '../primitives/KeyHints';
 import { useTakeControls } from './takes/takeControls';
+import { saveEditingCursor } from './script/editingPlace';
 import { CHAPTERS_WITH_CREDITS, dawFor, EditingHost, FINDING, newJournal, noAudioApi, pageApi } from './page/testPage';
 import { buildDoc } from './model';
 import { finding } from './cleanup/cleanupFixtures';
@@ -120,6 +123,28 @@ function AppTellsStore({ folder }: { folder: string }) {
 }
 
 describe('EditingPage', () => {
+  it('shows in the chapter menu how far a chapter is now recorded, without being opened again', async () => {
+    let percent = 20;
+    mount({
+      api: {
+        manuscriptChapters: async () =>
+          chaptersOf(
+            CHAPTERS_WITH_CREDITS.map((c) => ({
+              ...c,
+              recordedSeconds: 60,
+              recordedThrough: { paragraphId: 'p1', word: 0, percent, complete: false, confident: true, source: 'daw' as const },
+            })),
+          ),
+      },
+    });
+    await script();
+    fireEvent.click(screen.getByRole('button', { name: /Change chapter/ }));
+    expect((await screen.findByRole('menu')).textContent).toContain('20%');
+    percent = 45;
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(screen.getByRole('menu').textContent).toContain('45%'));
+  });
+
   it('the-page-is-the-script', async () => {
     mount();
     await script();
@@ -144,6 +169,42 @@ describe('EditingPage', () => {
     expect(within(menu).getByText('Structure')).toBeTruthy();
     expect(within(menu).getByRole('menuitem', { name: /Create chapter regions/ })).toBeTruthy();
     expect(within(menu).getByRole('menuitem', { name: /Prepare chapter render/ })).toBeTruthy();
+  });
+
+  it('opens a chapter where the cursor was left, after leaving the page and after stepping away and back (#4090)', async () => {
+    const user = userEvent.setup();
+    mount({ projectFolder: '/place' });
+    await script();
+    await user.click(word('p1:3'));
+    await waitFor(() => expect(cursorKey()).toBeTruthy());
+    const left = cursorKey();
+    cleanup();
+    mount({ projectFolder: '/place' });
+    await script();
+    expect(cursorKey()).toBe(left);
+    // A step to the next chapter and back.
+    press('ArrowDown', { altKey: true });
+    await screen.findByText('This chapter has no text yet.');
+    press('ArrowUp', { altKey: true });
+    await script();
+    expect(cursorKey()).toBe(left);
+    // A link that names a place this chapter does not have still wins: nothing is restored under it.
+    cleanup();
+    mount({ projectFolder: '/place', chapterId: 'c1', passageId: 'nowhere' });
+    await script();
+    expect(cursorKey()).toBeNull();
+    // Another project's chapter with the same id opens at its top.
+    cleanup();
+    mount({ projectFolder: '/other' });
+    await script();
+    expect(cursorKey()).toBeNull();
+  });
+
+  it('opens at the top when the word that was kept is no longer in the text (#4090)', async () => {
+    saveEditingCursor('/gone', 'c1', 'p9:99');
+    mount({ projectFolder: '/gone' });
+    await script();
+    expect(cursorKey()).toBeNull();
   });
 
   // #2251 item 35: the key hints are the shell's page footer, full width under the page, not a row inside the page's card.
@@ -562,6 +623,37 @@ describe('EditingPage', () => {
         return note!;
       });
 
+    // As the app drives the page: a step changes the address, which drops a link's parameters, and the host answers late.
+    it('a step from a link opens no dialog, and another address after it asks again (#4643)', async () => {
+      const links = async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return unlinked.chapterTrackMapList!();
+      };
+      const api = pageApi({ ...unlinked, chapterTrackMapList: links });
+      const daw = dawFor('reaper');
+      const journal = newJournal();
+      let go: (address: { chapterId: string; findingId?: string }) => void = () => {};
+      function App() {
+        const [address, setAddress] = useState<{ chapterId: string; findingId?: string }>({ chapterId: 'c1', findingId: FINDING.id });
+        go = setAddress;
+        return (
+          <EditingHost api={api} daw={daw} journal={journal}>
+            <EditingPage hasManuscript dawConnectGraceMs={NEVER} {...address} onChapter={(chapterId) => setAddress({ chapterId })} />
+          </EditingHost>
+        );
+      }
+      render(<App />);
+      await closeDialog();
+      press('ArrowDown', { altKey: true });
+      await screen.findByRole('button', { name: /Chapter: Chapter Two/ });
+      await shown();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      press('ArrowUp', { altKey: true });
+      await screen.findByRole('button', { name: /Chapter: Chapter One/ });
+      act(() => go({ chapterId: 'c2' }));
+      await dialog();
+    });
+
     it('Check recordings in the header is off, with its reason, while the chapter has no audio (#4042)', async () => {
       mount({ api: unlinked });
       await shown();
@@ -593,6 +685,17 @@ describe('EditingPage', () => {
       ...over,
     });
     const best = { trackGuid: '{T-B}', trackName: 'Chapter One', trackIndex: 1, score: 1, source: 'track-name' as const, region: null };
+
+    // #3732: the question's tracks are read while the page is still reading, as on the Booth, not only once the question is up.
+    it('reads the tracks ahead for a chapter with no track, before the question opens', async () => {
+      const chapterTrackMatch = vi.fn(async () => match({ track: best, candidates: [best] }));
+      // A popup held open keeps the question from opening, so the only read there can be is the page's own.
+      const popup = document.body.appendChild(Object.assign(document.createElement('div'), { role: 'menu' }));
+      mount({ projectFolder: 'C:/ahead', api: { ...unlinked, chapterTrackMatch } });
+      await waitFor(() => expect(chapterTrackMatch).toHaveBeenCalled());
+      expect(screen.queryByText('Chapter One is not linked to a track')).toBeNull();
+      popup.remove();
+    });
 
     it('no track linked: the script is plain, nothing is boxed "not read", and a dialog opens by itself to link the chapter', async () => {
       mount({ api: { ...unlinked, chapterTrackMatch: async () => match({ track: best, candidates: [best] }) } });
@@ -738,7 +841,10 @@ describe('EditingPage', () => {
       expect(within(open).queryByRole('combobox')).toBeNull();
       tracks = false;
       fireEvent.click(within(open).getByRole('button', { name: 'Check again' }));
-      expect((await within(open).findByRole('alert')).textContent).toContain('The project file could not be read.');
+      // A re-read that fails is said in a message, on the dialog's own topic (#3732).
+      await waitFor(() =>
+        expect(overlay.getSnapshot().toasts.find((toast) => toast.topic === 'chapter-link-reread')?.text).toContain('The project file could not be read.'),
+      );
     });
 
     it('reads the chapter again when the window is focused while it has no audio, so a link made in REAPER or the engine panel opens it', async () => {
@@ -823,6 +929,28 @@ describe('EditingPage', () => {
       fireEvent.click(within(bar).getByRole('button', { name: 'Play the selection' }));
       await waitFor(() => expect(toast.mock.calls.some(([text]) => String(text).includes('Played in the app instead.'))).toBe(true));
       expect(audios.some((a) => a.play.mock.calls.length > 0)).toBe(true);
+    });
+
+    // No modal the narrator did not ask for while a play runs (#4056): it would take Space from them.
+    it('does not open over a running play and does not take the keyboard from Space; the message still offers it', async () => {
+      mount({ setup: 'reaper-off', dawConnectGraceMs: 2000 });
+      await script();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Play from here' }).getAttribute('aria-disabled')).not.toBe('true'));
+      press(' ', { code: 'Space' });
+      await waitFor(() => expect(audios.some((a) => a.play.mock.calls.length > 0)).toBe(true));
+      // The app's own time to connect is over: this is when the dialog would open.
+      await waitFor(() => expect(dawToast()?.text ?? 'Connecting').not.toContain('Connecting'), { timeout: 4000 });
+      expect(dawToast()?.action?.label).toBe('Show details');
+      await act(async () => {});
+      expect(screen.queryByRole('dialog')).toBeNull();
+      const pauses = audios.reduce((count, a) => count + a.pause.mock.calls.length, 0);
+      press(' ', { code: 'Space' });
+      expect(audios.reduce((count, a) => count + a.pause.mock.calls.length, 0)).toBeGreaterThan(pauses);
+      // Nor at the pause: that would take the next Space.
+      await act(async () => {});
+      expect(screen.queryByRole('dialog')).toBeNull();
+      act(() => dawToast()!.action!.onAction());
+      expect(await dawDialog()).toBeTruthy();
     });
 
     it('draws no red banner and no mark in the page: a toast says it and its Show details reopens the dialog', async () => {
@@ -1306,6 +1434,79 @@ describe('EditingPage', () => {
       expect(document.querySelector('[data-flagcard="dup"]')).toBeNull();
     });
     // SN-E9: the editing check's "Clean up in Editing" opens the page with the drawer on Clean up.
+    it.each([
+      ['is still being read', () => new Promise<never>(() => {})],
+      ['could not be read', () => Promise.reject(new Error('gone'))],
+    ])('Alt+Down and Alt+Up step while the chapter %s (#4704)', async (_how, workspaceAlignment) => {
+      const onChapter = vi.fn();
+      mount({ onChapter, api: { workspaceAlignment } });
+      await screen.findByRole('button', { name: /Chapter: Chapter One/ });
+      press('ArrowDown', { altKey: true });
+      expect(await screen.findByRole('button', { name: /Chapter: Chapter Two/ })).toBeTruthy();
+      press('ArrowUp', { altKey: true });
+      expect(await screen.findByRole('button', { name: /Chapter: Chapter One/ })).toBeTruthy();
+      expect(onChapter.mock.calls).toEqual([['c2'], ['c1']]);
+    });
+
+    // The router can bring the address after the next key press, or only the last of several. `ownStep` is how App's own navigation arrives.
+    function driven() {
+      const api = pageApi();
+      const daw = dawFor('reaper');
+      const journal = newJournal();
+      let go: NavigateFunction = () => {};
+      function App() {
+        go = useNavigate();
+        const chapterId = useLocation().pathname.split('/')[2];
+        return <EditingPage hasManuscript dawConnectGraceMs={NEVER} chapterId={chapterId} onChapter={vi.fn()} />;
+      }
+      render(
+        <EditingHost api={api} daw={daw} journal={journal}>
+          <App />
+        </EditingHost>,
+      );
+      const arrive = (id: string, own: boolean) => act(async () => void go(`/editing/${id}`, own ? { replace: true, state: OWN_STEP } : undefined));
+      const shows = (name: string) => screen.findByRole('button', { name: new RegExp(`Chapter: Chapter ${name}`) });
+      const steps = (...keys: string[]) => keys.forEach((key) => press(key, { altKey: true }));
+      return { arrive, shows, steps };
+    }
+
+    it('keeps the newest step while the addresses of earlier ones arrive one by one (#4704)', async () => {
+      const { arrive, shows, steps } = driven();
+      await shows('One');
+      steps('ArrowDown', 'ArrowUp', 'ArrowDown');
+      for (const id of ['c2', 'c1']) {
+        await arrive(id, true);
+        expect(await shows('Two')).toBeTruthy();
+      }
+      await arrive('c2', true);
+      expect(await shows('Two')).toBeTruthy();
+    });
+
+    it('follows a later link after steps whose earlier addresses never arrived (#4704)', async () => {
+      const { arrive, shows, steps } = driven();
+      await shows('One');
+      steps('ArrowDown', 'ArrowUp', 'ArrowDown');
+      await arrive('c2', true);
+      await arrive('c1', false);
+      expect(await shows('One')).toBeTruthy();
+    });
+
+    it('opens the drawer for a link followed while the page is up', async () => {
+      const api = pageApi();
+      const daw = dawFor('reaper');
+      const journal = newJournal();
+      const tree = (tab?: 'cleanup') => (
+        <EditingHost api={api} daw={daw} journal={journal}>
+          <EditingPage hasManuscript dawConnectGraceMs={NEVER} drawer={tab} />
+        </EditingHost>
+      );
+      const view = render(tree());
+      await script();
+      expect(drawerButton().getAttribute('aria-pressed')).toBe('false');
+      view.rerender(tree('cleanup'));
+      expect(drawerButton().getAttribute('aria-pressed')).toBe('true');
+    });
+
     it('opens with the drawer on the tab it is given', async () => {
       mount({ drawer: 'cleanup' });
       await script();
@@ -1683,6 +1884,18 @@ describe('EditingPage loading state', () => {
     mount({ api: { manuscriptParagraphs: never } });
     expect(await screen.findByRole('group', { name: 'Loading the chapter' })).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Chapter' })).toBeTruthy();
+  });
+
+  it('keeps the chapter bar one element from the read to the page, and on to the next chapter (#4712)', async () => {
+    mount();
+    const bar = await screen.findByRole('group', { name: 'Chapter' });
+    await script();
+    expect(screen.getByRole('group', { name: 'Chapter' })).toBe(bar);
+    const picker = screen.getByRole('button', { name: /^Chapter: / });
+    const before = picker.getAttribute('aria-label');
+    await userEvent.click(screen.getByRole('button', { name: 'Next chapter' }));
+    await waitFor(() => expect(picker.getAttribute('aria-label')).not.toBe(before));
+    expect(screen.getByRole('group', { name: 'Chapter' })).toBe(bar);
   });
 
   it('shows the empty panel, not a skeleton, for a manuscript with no narration chapters', async () => {

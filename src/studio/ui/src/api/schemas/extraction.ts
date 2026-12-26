@@ -55,6 +55,14 @@ const suggestionAppliedSchema = z
     aliases: z.array(z.string()).optional(),
     relId: z.number().int().optional(),
     phraseKey: z.string().optional(),
+    prior: z
+      .object({ speakerId: z.string().optional(), source: z.string(), corrected: z.boolean().optional(), reason: z.string().optional() })
+      .strict()
+      .optional(),
+    made: z.string().optional(),
+    description: z.string().optional(),
+    toId: z.string().optional(),
+    lost: z.boolean().optional(),
   })
   .strict() satisfies z.ZodType<SuggestionApplied>;
 
@@ -63,7 +71,10 @@ export const extractionSuggestionSchema = z
     id: text,
     kind: z.enum(SUGGESTION_KINDS),
     payload: suggestionPayloadSchema,
+    suggested: suggestionPayloadSchema.optional(),
     entryId: z.string().min(1).nullable(),
+    fromId: z.string().optional(),
+    toId: z.string().optional(),
     evidence: listFromNull(suggestionEvidenceSchema),
     confidence: z.number().min(0).max(1).nullable(),
     source: z.enum(SUGGESTION_SOURCES),
@@ -78,7 +89,11 @@ export const extractionSuggestionSchema = z
     createdAt: z.string(),
   })
   .strict()
-  .refine((suggestion) => suggestion.payload.kind === suggestion.kind, 'a suggestion and its payload have one kind') satisfies z.ZodType<ExtractionSuggestion>;
+  .refine((suggestion) => suggestion.payload.kind === suggestion.kind, 'a suggestion and its payload have one kind')
+  .refine(
+    (suggestion) => !suggestion.suggested || suggestion.suggested.kind === suggestion.kind,
+    "a suggested text has the suggestion's kind",
+  ) satisfies z.ZodType<ExtractionSuggestion>;
 
 export const extractionSuggestionsSchema = z.array(extractionSuggestionSchema) satisfies z.ZodType<ExtractionSuggestion[]>;
 

@@ -67,6 +67,7 @@ type (
 	FilePreview        = bridge.FilePreview
 	FilePreviewStarted = bridge.FilePreviewStarted
 	FilePreviewStopped = bridge.FilePreviewStopped
+	PreviewPosition    = daw.Preview
 	FileRevealed       = bridge.FileRevealed
 
 	Project = tracks.Project
@@ -397,6 +398,8 @@ type TransportSyncer interface {
 	// that has no audio at the start, is a refusal with nothing changed.
 	PlayRange(ctx context.Context, from, to float64, trackGUID string) (float64, float64, error)
 	Stop(ctx context.Context) (float64, error)
+	// StopOwn stops the play this app started, only while it is still the one the engine plays, and answers whether it stopped it.
+	StopOwn(ctx context.Context) (bool, error)
 	Watch(ctx context.Context, lease time.Duration) (time.Duration, error)
 }
 
@@ -406,6 +409,9 @@ type TransportSyncer interface {
 type FilePreviewer interface {
 	PreviewFileRange(ctx context.Context, preview FilePreview) (FilePreviewStarted, error)
 	StopFilePreview(ctx context.Context) (FilePreviewStopped, error)
+	// OnPreview sets the function told each position of a playing preview the engine streams, and its end (nil stops telling). It runs on the
+	// host's bridge loop, so it must not block and must not make a request.
+	OnPreview(handler func(PreviewPosition))
 }
 
 // FileRevealer shows a file on disk in the engine's own file browser without importing or playing it. The project is unchanged.

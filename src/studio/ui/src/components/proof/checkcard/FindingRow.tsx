@@ -7,7 +7,6 @@ import { statusTone } from '../../../kinds/statusTone';
 import { KindChip } from '../../primitives/KindChip';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { clock } from '../../../clock';
-import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
 
 /**
  * One finding of the check: its kind, where, what, the decision it would start with, and Accept / Ignore (or the decision made). A line said
@@ -60,7 +59,6 @@ export function FindingRow({
             variant="secondary"
             size="sm"
             data-row-remove="accept"
-            onKeyDown={ignoreKeyRepeat}
             pending={busy && pressed === 'accept'}
             disabled={busy && pressed !== 'accept'}
             aria-label={`Accept ${what}`}
@@ -75,7 +73,6 @@ export function FindingRow({
             variant="secondary"
             size="sm"
             data-row-remove="ignore"
-            onKeyDown={ignoreKeyRepeat}
             pending={busy && pressed === 'ignore'}
             disabled={busy && pressed !== 'ignore'}
             aria-label={`Ignore ${what}`}

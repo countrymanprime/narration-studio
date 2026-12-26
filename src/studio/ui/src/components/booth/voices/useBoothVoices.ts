@@ -7,6 +7,7 @@ import { COLD_READ_NO_VOICE_REASON, NARRATOR_OFF_REASON } from '../../../input/h
 import { claimFocusForPage, releaseFocusToPage } from '../releaseFocusToPage';
 import { retryAction, type ToastAction } from '../../primitives/Toast';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useOrderedDawRead } from '../useOrderedDawRead';
 import type { GuideEntity } from '../../../api/contracts/storyBible';
 import type { ChapterTrackSummary } from '../../../api/contracts/chapterTrackMap';
 import { describeApiError } from '../../../api/errorMessage';
@@ -255,6 +256,18 @@ export function useBoothVoices({
 
   // REAPER's arms, read on the voice the host records on (ReadAloudReaperState reads the chosen voice of a folder): again after a choice,
   // and when a take starts or stops, which arms and puts back. A failed read is unknown, never the last answer given as fact.
+  // What an earlier read says nothing of: another voice, a take starting or ending, a choice or the question. A re-read of the voices or
+  // tracks asks again and keeps the reads out, or a slow link would never set the dot (#4365).
+  const askArms = useOrderedDawRead<Awaited<ReturnType<typeof teleprompter.readAloudReaperState>>>([
+    teleprompter,
+    chapterId,
+    hostVoice.guid,
+    recording,
+    asking,
+    coldRead,
+    choosing,
+    epoch,
+  ]);
   useEffect(() => {
     if (!chapterId) return;
     // A cold read arms nothing, so the DAW's arm state is not asked about (and the control draws none).
@@ -267,28 +280,23 @@ export function useBoothVoices({
     // ends, which drops such a read from the arm-by-hand follow; the arm dot would still have shown it. The read after the answer is the one that
     // counts (#3647); the dot keeps its last state until then (the host bounds a choice at its lane command timeout).
     if (choosing) return;
-    let live = true;
     // What the Booth had when this read began: a read taken during a take, or before the voice changed, is not the DAW's word on the Booth's voice now.
     const stamp = { voice: hostVoice.guid, recording, asking, epoch };
-    teleprompter
-      .readAloudReaperState(chapterId)
-      .then(
-        (state) =>
-          live &&
-          setReaper({
+    return askArms(
+      () => teleprompter.readAloudReaperState(chapterId),
+      (state) =>
+        setReaper(
+          state && {
             chapterId,
             status: state.status,
             trackGuid: state.trackGuid ?? '',
             armedCount: state.armedCount,
             armedTrackGuids: state.armedTrackGuids,
             stamp,
-          }),
-      )
-      .catch(() => live && setReaper(null));
-    return () => {
-      live = false;
-    };
-  }, [chapterId, teleprompter, hostVoice.guid, recording, asking, coldRead, choosing, epoch, revision, trackState.readAt]);
+          },
+        ),
+    );
+  }, [chapterId, teleprompter, hostVoice.guid, recording, asking, coldRead, choosing, epoch, revision, trackState.readAt, askArms]);
 
   const askingBefore = useRef(asking);
   useEffect(() => {
@@ -733,13 +741,15 @@ export function useBoothVoices({
   // swap between them, and a refusal is not repeated on every read.
   const armedByHand = useMemo(() => {
     if (!read || read.stamp.recording || read.stamp.asking !== asking || read.stamp.voice !== hostVoice.guid || read.stamp.epoch !== epoch) return null;
-    if (read.status !== 'other_armed' && read.status !== 'several_armed') return { lane: '', key: '' };
+    // A DAW given up on says nothing of what is armed: it does not end the wait for an unconfirmed choice's report (#4365).
+    if (read.status === 'unavailable') return { quiet: true, lane: '', key: '' };
+    if (read.status !== 'other_armed' && read.status !== 'several_armed') return { quiet: false, lane: '', key: '' };
     const armedNow = (read.armedTrackGuids ?? []).map((guid) => guid.toLowerCase());
     // Voices of this chapter other than the Booth's own: the folder track or another chapter's track armed beside them is not a lane change.
     const others = armedNow.filter((guid) => guid !== current?.guid.toLowerCase() && voices.some((voice) => voice.guid.toLowerCase() === guid));
-    return { lane: others.length === 1 ? others[0] : '', key: [...armedNow].sort().join(' ') };
+    return { quiet: false, lane: others.length === 1 ? others[0] : '', key: [...armedNow].sort().join(' ') };
   }, [read, hostVoice.guid, asking, epoch, current, voices]);
-  // A chapter change, or a read that failed (the DAW went quiet), forgets what was acted on: the next report is a fresh one.
+  // A chapter change, or a read that failed or was given up on (the DAW went quiet), forgets what was acted on: the next report is a fresh one.
   useEffect(() => {
     followed.current = '';
   }, [chapterId]);
@@ -750,7 +760,7 @@ export function useBoothVoices({
     if (armedByHand === null) return;
     if (armedByHand.lane === '') {
       followed.current = '';
-      armUnconfirmed.current = false;
+      if (!armedByHand.quiet) armUnconfirmed.current = false;
       return;
     }
     if (recording || choosing || asking || followed.current === armedByHand.key) return;

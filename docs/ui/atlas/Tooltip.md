@@ -27,6 +27,8 @@ Storybook title: `Primitives/Tooltip`. Source: `src/components/primitives/Toolti
 - `src/components/booth/ReaderText.tsx`
 - `src/components/booth/bookmarks/BookmarkRibbons.tsx`
 - `src/components/booth/page/CreditsWarning.tsx`
+- `src/components/booth/reading/BoothText.tsx`
+- `src/components/booth/reading/SpeakerChip.tsx`
 - `src/components/booth/resume/RecordedThroughChip.tsx`
 - `src/components/booth/voices/VoiceControl.tsx`
 - `src/components/chapterTracks/SavedProjectChip.tsx`
@@ -45,6 +47,7 @@ Storybook title: `Primitives/Tooltip`. Source: `src/components/primitives/Toolti
 - `src/components/engine/LiveTracksStatus.tsx`
 - `src/components/engine/VoicesCard.tsx`
 - `src/components/layout/AppShell.tsx`
+- `src/components/layout/RunningMark.tsx`
 - `src/components/master/DiagnosticsSection.tsx`
 - `src/components/master/MasteringApprovalDialog.tsx`
 - `src/components/master/MasteringChain.tsx`
@@ -69,7 +72,6 @@ Storybook title: `Primitives/Tooltip`. Source: `src/components/primitives/Toolti
 - `src/components/primitives/TreeSelect.tsx`
 - `src/components/production/ImportReview.tsx`
 - `src/components/production/ManuscriptImport.tsx`
-- `src/components/production/overview/CheckCountsCard.tsx`
 - `src/components/production/overview/KpiRow.tsx`
 - `src/components/production/pipeline/PageHeader.tsx`
 - `src/components/production/pipeline/PipelineTable.tsx`

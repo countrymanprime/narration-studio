@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { DAW_SETUPS } from '../../fixtures/daw';
 import { createMockApi } from '../../api/mockApi';
-import { WIRE_CHAPTERS, WIRE_TRANSCRIPT } from '../../api/mockFixtures';
+import { WIRE_CHAPTERS, WIRE_TRACKS_PROJECT, WIRE_TRANSCRIPT } from '../../api/mockFixtures';
 import { CommandRouter } from '../../input/router';
 import { createJournal } from '../../studio/journal/createJournal';
 import { StudioProvider } from '../../studio/StudioProvider';
@@ -766,7 +766,7 @@ describe('proof-decisions-and-undo', () => {
     await waitFor(() => expect(review).toHaveBeenCalledTimes(1));
     await waitFor(async () => expect(await journal.entries()).toHaveLength(1));
     const [entry] = await journal.entries();
-    expect(entry.label).toMatch(/^Decision “Fine as read” at \d/);
+    expect(entry.label).toMatch(/^Decision “Fine as read” at \d\S* in .+/);
     expect(entry.undoable).toBe(true);
     const undone = await journal.undoLast();
     expect(undone.ok).toBe(true);
@@ -1211,5 +1211,87 @@ describe('a-change-of-fix-alone-is-journalled', () => {
     await waitFor(async () => expect(await journal.entries()).toHaveLength(2));
     expect((await journal.undoLast()).ok).toBe(true);
     await waitFor(async () => expect((await noteRows())[0]!.textContent).toContain('Needs pickup'));
+  });
+});
+
+// #2828: a chapter is linked from the check card, and the card says what is true afterwards.
+describe('linking a track from the check card', () => {
+  /** The mock book with no chapter linked. */
+  const unlinked = () => createMockApi({}, { chapterTrackMappings: [] });
+  const card = () => screen.getByRole('region', { name: 'Recording check' });
+  const drawnCard = () => screen.findByRole('region', { name: 'Recording check' }, { timeout: 5000 });
+  const openDialog = async () => {
+    await userEvent.click(await within(await drawnCard()).findByRole('button', { name: 'Link track' }, { timeout: 5000 }));
+    return screen.findByRole('dialog', { name: /is not linked to a track$/ });
+  };
+
+  it.each([['Link track'], ['Create a new track']])('after %s the card reads the chapter again and the keyboard is not left on nothing', async (action) => {
+    const api = unlinked();
+    const chapters = vi.spyOn(api, 'manuscriptChapters');
+    renderPage({ api, at: '/proof?chapter=chapter-4', trackState: true });
+    const dialog = await openDialog();
+    // The app's page, which takes the keyboard when the button that opened the dialog has gone.
+    const main = document.body.appendChild(Object.assign(document.createElement('main'), { tabIndex: -1 }));
+    const picker = await within(dialog).findByRole('combobox');
+    if (action === 'Link track') await userEvent.selectOptions(picker, (within(picker).getAllByRole('option') as HTMLOptionElement[]).at(-1)!);
+    const press = await within(dialog).findByRole('button', { name: action });
+    await waitFor(() => expect(press.getAttribute('aria-disabled')).not.toBe('true'), { timeout: 3000 });
+    const before = chapters.mock.calls.length;
+    await userEvent.click(press);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(chapters.mock.calls.length).toBeGreaterThan(before));
+    await waitFor(() => expect(within(card()).queryByText(/No track is linked to it/)).toBeNull(), { timeout: 3000 });
+    await waitFor(() => expect(document.activeElement).toBe(main), { timeout: 3000 });
+    main.remove();
+  });
+
+  it('says a track REAPER has and the saved project does not is to be saved, with no Link track', async () => {
+    const { chapters } = await createMockApi().manuscriptChapters();
+    // Linked to a track REAPER has (read live), while the saved project, which the chapter list is read from, does not have it yet.
+    const mapping = {
+      trackGuid: WIRE_TRACKS_PROJECT.tracks[0]!.guid,
+      chapterId: chapters[0]!.id,
+      chapterTitle: chapters[0]!.title,
+      confirmedAt: '2026-01-01T00:00:00Z',
+    };
+    const api = createMockApi({}, { chapterTrackMappings: [mapping] });
+    vi.spyOn(api, 'manuscriptChapters').mockResolvedValue(
+      chaptersOf(chapters.map((c) => (c.id === mapping.chapterId ? { ...c, recordedSeconds: undefined, recordedUnavailable: 'track_missing' as const } : c))),
+    );
+    renderPage({ api, at: `/proof?chapter=${mapping.chapterId}`, trackState: true });
+    expect(await screen.findByText('Its track is not in the saved project yet. Save the project in REAPER.', {}, { timeout: 5000 })).toBeTruthy();
+    expect(within(card()).queryByRole('button', { name: 'Link track' })).toBeNull();
+  });
+
+  it.each([
+    ['multiple_tracks', 'Linking one track replaces the others.'],
+    ['track_missing', 'Linking a track replaces the old link.'],
+  ] as const)('the dialog for %s says what linking replaces', async (recordedUnavailable, sentence) => {
+    const api = unlinked();
+    const { chapters } = await api.manuscriptChapters();
+    vi.spyOn(api, 'manuscriptChapters').mockResolvedValue(
+      chaptersOf(chapters.map((c) => (c.id === 'chapter-4' ? { ...c, recordedSeconds: undefined, recordedUnavailable } : c))),
+    );
+    renderPage({ api, at: '/proof?chapter=chapter-4', trackState: true });
+    await userEvent.click(
+      await within(await screen.findByRole('region', { name: 'Recording check' })).findByRole('button', { name: 'Link track' }, { timeout: 5000 }),
+    );
+    expect(within(await screen.findByRole('dialog')).getByText(sentence)).toBeTruthy();
+  });
+});
+
+// #4720: the card follows the shared chapter list, so a save made in the DAW shows without leaving the page.
+describe('a chapter list that changes under Proof', () => {
+  it('is what the check card shows, after the window gains the focus', async () => {
+    const api = createMockApi();
+    const { chapters } = await api.manuscriptChapters();
+    const unsaved = chapters.map((c) => (c.id === 'chapter-4' ? { ...c, recordedSeconds: undefined, recordedUnavailable: 'unlinked' as const } : c));
+    const list = vi.spyOn(api, 'manuscriptChapters').mockResolvedValue(chaptersOf(unsaved));
+    renderPage({ api, at: '/proof?chapter=chapter-4', trackState: true });
+    expect(await screen.findByText('No track is linked to it.', {}, { timeout: 5000 })).toBeTruthy();
+    list.mockResolvedValue(chaptersOf(unsaved.map((c) => (c.id === 'chapter-4' ? { ...c, recordedSeconds: 61, recordedUnavailable: undefined } : c))));
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(screen.queryByText('No track is linked to it.')).toBeNull(), { timeout: 5000 });
+    expect(screen.getByRole('region', { name: 'Recording check' })).toBeTruthy();
   });
 });

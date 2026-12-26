@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The bookmarks model over the mock host, the journal and the command router: the journalled commands, the jump menu, the search source and the keys.
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react';
 import { type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../../api/ApiContext';
@@ -56,7 +56,7 @@ function setup(extra: Extra = {}) {
     () => {
       const model = useBookmarks();
       const chapters = [{ id: chapter.id, name: 'Down the Rabbit-Hole' }];
-      useBookmarkCommands({ bookmarks: model.bookmarks ?? [], chapters, lineText: (b) => lines.get(b.paragraphId), onGoTo, ...extra });
+      useBookmarkCommands({ bookmarks: model.bookmarks ?? [], failure: model.failure, chapters, lineText: (b) => lines.get(b.paragraphId), onGoTo, ...extra });
       return { model, journal: useJournal(), store: useStoreHandle() };
     },
     { wrapper },
@@ -88,7 +88,10 @@ describe('add-edit-remove-are-journal-entries', () => {
     expect(added).toMatchObject({ offset: 4 });
     await act(async () => void (await result.current.model.update(added!.id, 'Roses', 'Painting scene')));
     expect(result.current.model.bookmarks).toMatchObject([{ label: 'Roses', note: 'Painting scene' }]);
-    expect((await result.current.journal.entries()).map((e) => e.label)).toEqual(['Edited a bookmark', 'Added a bookmark']);
+    expect((await result.current.journal.entries()).map((e) => e.label)).toEqual([
+      expect.stringMatching(/^Edited the bookmark “/),
+      expect.stringMatching(/^Added the bookmark “/),
+    ]);
 
     // Undo the edit, then remove and undo the remove: label and note come back on the replacement.
     await act(async () => void (await result.current.journal.undoLast()));
@@ -145,7 +148,7 @@ describe('same-spot-twice-is-one', () => {
     const { result } = setup();
     await waitFor(() => expect(result.current.model.bookmarks).toEqual([]));
     await act(async () => void (await result.current.model.add(spot(0, 4))));
-    expect(toastUndo).toHaveBeenCalledWith('Bookmark added.', expect.any(Function), { entry: expect.any(Number) });
+    expect(toastUndo).toHaveBeenCalledWith('Bookmark added.', expect.any(Function), { entry: expect.any(Number), topic: 'bookmark' });
     toast.mockClear();
     await act(async () => void (await result.current.model.add(spot(0, 4))));
     expect(toast).toHaveBeenCalledWith('That spot is already bookmarked.');
@@ -162,9 +165,43 @@ describe('add-without-undo-when-an-editor-follows', () => {
     const { result } = setup();
     await waitFor(() => expect(result.current.model.bookmarks).toEqual([]));
     await act(async () => void (await result.current.model.add(spot(0, 4), { undo: false })));
-    expect(toast).toHaveBeenCalledWith('Bookmark added.');
+    expect(toast).toHaveBeenCalledWith('Bookmark added.', { topic: 'bookmark', entry: expect.any(Number) });
     expect(toastUndo).not.toHaveBeenCalled();
     expect(await result.current.journal.entries()).toHaveLength(1);
+  });
+});
+
+describe('a delete says so, with an Undo (#4677)', () => {
+  it('takes the place of "Bookmark added.", and its Undo brings back label and note and tells the caller', async () => {
+    const { result } = setup();
+    await waitFor(() => expect(result.current.model.bookmarks).toEqual([]));
+    let added: Bookmark | null = null;
+    await act(async () => void (added = await result.current.model.add(spot(0, 4))));
+    await act(async () => void (await result.current.model.update(added!.id, 'Roses', 'Painting scene')));
+    const restored = vi.fn();
+    await act(async () => void (await result.current.model.remove(added!.id, restored)));
+    const toasts = () => overlay.getSnapshot().toasts.map((t) => t.text);
+    expect(toasts()).toContain('Bookmark deleted.');
+    expect(toasts()).not.toContain('Bookmark added.');
+    expect((await result.current.journal.entries())[0]!.label).toBe('Deleted the bookmark “Roses”');
+    await act(async () =>
+      overlay
+        .getSnapshot()
+        .toasts.find((t) => t.text === 'Bookmark deleted.')!
+        .action!.onAction(),
+    );
+    await waitFor(() => expect(result.current.model.bookmarks).toMatchObject([{ label: 'Roses', note: 'Painting scene', offset: 4 }]));
+    await waitFor(() => expect(restored).toHaveBeenCalledOnce());
+  });
+
+  it('calls a stopping place cleared, not deleted', async () => {
+    const toastUndo = vi.spyOn(overlay, 'toastUndo');
+    const stop = (await api.bookmarksSetStop(chapter.id, [...lines.keys()][0]!, 4)).find((b) => b.kind === 'stop')!;
+    const { result } = setup();
+    await waitFor(() => expect(result.current.model.bookmarks).toHaveLength(1));
+    await act(async () => void (await result.current.model.remove(stop.id)));
+    expect(toastUndo).toHaveBeenCalledWith('Stopping place cleared.', expect.any(Function), { entry: expect.any(Number), topic: 'stopping-place' });
+    expect((await result.current.journal.entries())[0]!.label).toMatch(/^Cleared the stopping place in Chapter 1: /);
   });
 });
 
@@ -239,5 +276,91 @@ describe('keys-are-catalogue-rows', () => {
     act(() => keys.press('KeyB'));
     act(() => keys.press('BracketRight', ['Alt']));
     expect(onGoTo).not.toHaveBeenCalled();
+  });
+});
+
+describe('the store emptied while the bookmarks are shown (#4194)', () => {
+  it('holds the list for the project again when a read answered between the attach and the bootstrap', async () => {
+    const { result } = setup();
+    await waitFor(() => expect(result.current.model.bookmarks).toEqual([]));
+    act(() => result.current.store.reset());
+    // The window's focus reads the list before the bootstrap answers: it is held as doubtful and `setProject` empties it.
+    await act(() => result.current.store.load('bookmarks'));
+    act(() => result.current.store.setProject('/project-a'));
+    await waitFor(() => expect(result.current.model.bookmarks).toEqual([]));
+  });
+
+  it('asks once per attach when the host never answers', async () => {
+    const { result } = setup();
+    await waitFor(() => expect(result.current.model.bookmarks).toEqual([]));
+    const read = vi.spyOn(api, 'bookmarksList').mockReturnValue(new Promise(() => undefined));
+    for (let attach = 0; attach < 10; attach += 1) await act(async () => result.current.store.reset());
+    expect(read.mock.calls.length).toBeGreaterThan(0);
+    expect(read.mock.calls.length).toBeLessThanOrEqual(10);
+  });
+
+  it('leaves a failed read recorded, without an unhandled rejection or a loop', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const read = vi.spyOn(api, 'bookmarksList').mockRejectedValue(new Error('the project is locked'));
+    const { result } = setup();
+    await waitFor(() => expect(result.current.store.getState().errors.bookmarks?.message).toBe('the project is locked'));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(read.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+
+  it('a mount reads again, so a bookmark the host gained meanwhile shows', async () => {
+    const List = () => <output>{useBookmarks().bookmarks?.length ?? 'none'}</output>;
+    const page = (shown: boolean) => (
+      <ApiProvider api={api}>
+        <StudioProvider>{shown && <List />}</StudioProvider>
+      </ApiProvider>
+    );
+    const view = render(page(true));
+    await waitFor(() => expect(view.container.textContent).toBe('0'));
+    view.rerender(page(false));
+    await api.bookmarksAdd(chapter.id, [...lines.keys()][0]!, 4);
+    view.rerender(page(true));
+    await waitFor(() => expect(view.container.textContent).toBe('1'));
+  });
+});
+
+describe('a bookmarks list that could not be read (#4608)', () => {
+  it('is said by B, the step keys and the jump menu, with Retry, and never as no bookmarks', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const toast = vi.spyOn(overlay, 'toast');
+    const read = vi.spyOn(api, 'bookmarksList').mockRejectedValue(new Error('the project is locked'));
+    const onNone = vi.fn();
+    const onHere = vi.fn();
+    const { result } = setup({ onNone, onHere, stepFrom: () => null });
+    await waitFor(() => expect(result.current.model.failure).toBeDefined());
+    // The keys and the menu learn of it in an effect after that draw.
+    await waitFor(() => expect(providedCommands().some((command) => command.id === 'bookmark.menu.retry')).toBe(true));
+    const sentence = 'The bookmarks could not be read: the project is locked';
+    for (const [key, modifiers] of [
+      ['KeyB', []],
+      ['BracketRight', ['Alt']],
+      ['BracketLeft', ['Alt']],
+    ] as const) {
+      toast.mockClear();
+      act(() => keys.press(key, [...modifiers]));
+      expect(toast).toHaveBeenCalledWith(sentence, expect.objectContaining({ tone: 'error', topic: 'bookmarks-read' }));
+    }
+    expect(onNone).not.toHaveBeenCalled();
+    expect(onHere).not.toHaveBeenCalled();
+    const row = () => providedCommands().find((command) => command.id === 'bookmark.menu.retry');
+    expect(row()).toMatchObject({ label: 'The bookmarks could not be read', sub: 'Retry', staysOpen: 'Reading…' });
+    // Retry that fails again: the message is still said, so its going only ever means the list was read.
+    toast.mockClear();
+    act(() => keys.press('KeyB'));
+    const { action } = toast.mock.calls[0]![1] as { action: { onAction: () => void } };
+    toast.mockClear();
+    await act(async () => action.onAction());
+    expect(toast).toHaveBeenCalledWith(sentence, expect.objectContaining({ topic: 'bookmarks-read' }));
+    read.mockRestore();
+    const dismiss = vi.spyOn(overlay, 'dismissTopic');
+    await act(async () => void (await row()!.run()));
+    await waitFor(() => expect(result.current.model.failure).toBeUndefined());
+    expect(row()).toBeUndefined();
+    expect(dismiss).toHaveBeenCalledWith('bookmarks-read');
   });
 });

@@ -4,27 +4,42 @@
 // the inverse needs from the page's read cache first. A refusal is the host's own sentence and journals nothing. After each
 // command and each undo the list it changed is read again.
 //
-// The host has no call that changes a mark's type or its opening text, so those two are a replacement: the mark is added
-// again with the new value and its replies, resolved again if it was, and the old one removed. The replacement has a new id
-// and the replies carry the time they were added again.
+// A change of type or of the opening text is made in place, and a deleted mark is put back whole, so a mark keeps its id and its replies their
+// times (#4696).
 
 import type { Mark, MarksApi, MarkThreadAuthor, ThreadMessage } from '../../../../api/contracts/marks';
 import type { PronounceApi } from '../../../../studio/commands/pronounce';
 import type { PrepState, ScriptPrepApi } from '../../../../api/contracts/scriptPrep';
 import type { SpeakerAttribution, StoryBibleApi } from '../../../../api/contracts/storyBible';
 import { apiErrorMessage } from '../../../../api/errorMessage';
+import { headingName } from '../../../../chapterHeading';
 import { chapterName, type ChapterNameInput } from '../../../../chapterName';
 import type { Command, Journal, Result } from '../../../../studio/journal/createJournal';
 import { attributeCueCommand } from '../../../../studio/commands/attributeCue';
+import { named, type Named } from '../../../../studio/commands/named';
+import { goneForGood } from '../../../../studio/commands/renames';
 import type { ScriptData, ScriptList } from './scriptData';
 import { clamp } from '../../../../clamp';
 import { isolatedIfRtl } from '../../../../visibleText';
 
 export type ScriptCommandEnv = {
   journal: Pick<Journal, 'act'>;
-  marks: Pick<MarksApi, 'marksAdd' | 'marksRemove' | 'marksReply' | 'marksEditMessage' | 'marksDeleteMessage' | 'marksRestoreMessage' | 'marksSetStatus'>;
+  marks: Pick<
+    MarksApi,
+    | 'marksList'
+    | 'marksAdd'
+    | 'marksRemove'
+    | 'marksChange'
+    | 'marksRestore'
+    | 'marksReply'
+    | 'marksEditMessage'
+    | 'marksDeleteMessage'
+    | 'marksRestoreMessage'
+    | 'marksSetStatus'
+  >;
   scriptPrep: Pick<ScriptPrepApi, 'scriptPrepSetChapter'>;
-  storyBible: Pick<StoryBibleApi, 'guideAttributeSpeakers' | 'guideCorrectCue' | 'guideCreate' | 'guideDelete' | 'guideRestoreSpeakers'> & PronounceApi;
+  storyBible: Pick<StoryBibleApi, 'guideAttributeSpeakers' | 'guideCorrectCue' | 'guideRestoreCue' | 'guideCreate' | 'guideDelete' | 'guideRestoreSpeakers'> &
+    PronounceApi;
   data: Pick<ScriptData, 'getState' | 'load' | 'loadCues'>;
   /** Says a change aloud (the overlay service's live region). */
   announce: (text: string) => void;
@@ -60,16 +75,15 @@ const reload = (env: ScriptCommandEnv, ...lists: Touched[]): Promise<void> =>
 /** Runs the command through the journal, then reads the lists again; the inverse reads them again after an undo. */
 async function journalled<R>(env: ScriptCommandEnv, lists: Touched[], command: Command<R>): Promise<Result<Done<R>>> {
   const undo = command.undo;
-  const result = await env.journal.act<R>({
-    ...command,
-    undo: undo
-      ? async (value: R) => {
-          const undone = await undo(value);
-          await reload(env, ...lists);
-          return undone;
-        }
-      : undefined,
-  });
+  // The command itself goes to the journal, not a copy: a run may name the change once the host has answered (#4777).
+  command.undo = undo
+    ? async (value: R) => {
+        const undone = await undo(value);
+        await reload(env, ...lists);
+        return undone;
+      }
+    : undefined;
+  const result = await env.journal.act<R>(command);
   await reload(env, ...lists);
   return result.ok ? { ok: true, value: { value: result.value.value, entryId: result.value.id } } : result;
 }
@@ -80,79 +94,125 @@ async function cached<L extends 'marks' | 'prep' | 'entries'>(env: ScriptCommand
   return env.data.getState()[list]?.value as NonNullable<ReturnType<ScriptData['getState']>[L]>['value'];
 }
 
-const markGone = (): Result<never> => refuse('mark-gone', 'That mark is no longer there.');
+const MARK_GONE = 'That mark is no longer there.';
+const markGone = (): Result<never> => refuse('mark-gone', MARK_GONE);
 
 async function markById(env: ScriptCommandEnv, id: string): Promise<Mark | undefined> {
   return (await cached(env, 'marks'))?.marks.find((mark) => mark.id === id);
 }
 
+/** The mark an earlier step named; the step is let go, with a sentence, once it is not there any more. */
+async function stillThere(env: ScriptCommandEnv, id: string): Promise<Result<Mark>> {
+  let mark = await markById(env, id);
+  // The list on screen may be from before the change (its read is still out, or failed): the host says whether the mark is there, and a list
+  // that cannot be read keeps the step.
+  if (!mark) {
+    const listed = await attempt(() => env.marks.marksList());
+    if (!listed.ok) return listed;
+    mark = listed.value.marks.find((row) => row.id === id);
+  }
+  return mark ? { ok: true, value: mark } : goneForGood(MARK_GONE);
+}
+
+/** What the narrator calls a kind of mark, as the list holds it now: read before the step, for the sentence said once the kind has gone. */
+async function kindName(env: ScriptCommandEnv, key: string): Promise<string> {
+  return isolatedIfRtl((await cached(env, 'marks'))?.types.find((type) => type.key === key)?.name ?? key);
+}
+
+/**
+ * A step that needs a kind of mark the narrator has deleted can never run, nor one that would give a mark with no text back to a kind that now
+ * asks a question: it is let go, with a sentence that names the kind (#4697). The host's list decides.
+ */
+async function kindThere(env: ScriptCommandEnv, key: string, sentences: { gone: string; asks?: string }): Promise<Result<null>> {
+  const listed = await attempt(() => env.marks.marksList());
+  if (!listed.ok) return listed;
+  const kind = listed.value.types.find((type) => type.key === key);
+  if (!kind) return goneForGood(sentences.gone);
+  return sentences.asks && kind.asks ? goneForGood(sentences.asks) : { ok: true, value: null };
+}
+
+/** Runs an inverse on a mark that is still there. */
+async function onMark<T>(env: ScriptCommandEnv, id: string, call: () => Promise<T>): Promise<Result<T>> {
+  const there = await stillThere(env, id);
+  return there.ok ? attempt(call) : there;
+}
+
 /* ---------- Marks ---------- */
+
+/** The mark a change is about, by the words it covers; a note brought across with none is named by its chapter. */
+function markName(env: ScriptCommandEnv, mark: Pick<Mark, 'quote' | 'chapterId'>, say: (theMark: string) => string): Named {
+  // The list in hand only: a change never waits for a read to be named.
+  const chapter = env.data.getState().chapters?.value?.find((row) => row.id === mark.chapterId);
+  return named(mark.quote, (quoted) => say(`the mark on ${quoted}`), say(chapter ? `a mark in ${isolatedIfRtl(headingName(chapter))}` : 'a mark'));
+}
 
 /** Marks a range with a type, with a note or the question a query needs. Undo removes it. */
 export async function addMark(env: ScriptCommandEnv, range: LineRange, type: string, text: string): Promise<Result<Done<Mark>>> {
   const kind = (await cached(env, 'marks'))?.types.find((row) => row.key === type);
   if (kind?.asks && !text.trim()) return refuse('query-text', 'Write the query first.');
   const touches = ['marks'];
-  return journalled<Mark>(env, ['marks'], {
-    label: kind?.asks ? 'Added a query' : 'Added a mark',
+  const typeName = isolatedIfRtl(kind?.name ?? type);
+  const without = kind?.asks ? 'Added a query' : 'Added a mark';
+  const command: Command<Mark> = {
+    label: without,
     touches,
     async run() {
       const added = await attempt(() => env.marks.marksAdd(range.chapterId, range.paragraphId, range.start, range.end, type, text.trim()));
-      if (added.ok) touches[0] = `marks/${added.value.id}`;
+      if (added.ok) {
+        touches[0] = `marks/${added.value.id}`;
+        // The journal reads the name once the run has answered: the host's mark holds the words.
+        Object.assign(
+          command,
+          named(added.value.quote, (quoted) => `Marked ${quoted} as ${typeName}`, without),
+        );
+      }
       return added;
     },
-    undo: (mark) => attempt(() => env.marks.marksRemove(mark.id)),
-  });
+    undo: (mark) => onMark(env, mark.id, () => env.marks.marksRemove(mark.id)),
+  };
+  return journalled<Mark>(env, ['marks'], command);
 }
 
-/** Adds a mark again with its replies (and resolved again if it was); a reply the host refuses removes the new mark again. */
 type MarkChange = { type?: string; text?: string; status?: Mark['status'] };
 
-async function rebuild(env: ScriptCommandEnv, old: Mark, change: MarkChange): Promise<Result<Mark>> {
-  const added = await attempt(() => env.marks.marksAdd(old.chapterId, old.paragraphId, old.start, old.end, change.type ?? old.type, change.text ?? old.text));
-  if (!added.ok) return added;
-  let mark = added.value;
-  for (const message of old.thread) {
-    const replied = await attempt(() => env.marks.marksReply(mark.id, message.who, message.text));
-    if (!replied.ok) {
-      await attempt(() => env.marks.marksRemove(mark.id));
-      return replied;
-    }
-    mark = replied.value;
-  }
-  const status = 'status' in change ? change.status : old.status;
-  if (status === 'resolved' && mark.status === 'open') return attempt(() => env.marks.marksSetStatus(mark.id, 'resolved'));
-  return { ok: true, value: mark };
+/** Changes a mark's type or opening text in place, and resolves it again where it was resolved and the change left it open. */
+async function change(env: ScriptCommandEnv, old: Mark, to: MarkChange): Promise<Result<Mark>> {
+  const changed = await attempt(() => env.marks.marksChange(old.id, to.type ?? old.type, to.text ?? old.text));
+  if (!changed.ok) return changed;
+  const status = 'status' in to ? to.status : old.status;
+  return status === 'resolved' && changed.value.status === 'open' ? attempt(() => env.marks.marksSetStatus(old.id, 'resolved')) : changed;
 }
 
-/** Replaces a mark by a rebuilt one, then removes the old one. */
-async function replace(env: ScriptCommandEnv, old: Mark, change: MarkChange): Promise<Result<Mark>> {
-  const rebuilt = await rebuild(env, old, change);
-  if (!rebuilt.ok) return rebuilt;
-  const removed = await attempt(() => env.marks.marksRemove(old.id));
-  return removed.ok ? rebuilt : removed;
-}
-
-/** Deletes a mark. Undo adds it back with its replies under a new id, so the entry is spent once undone. */
+/** Deletes a mark. Undo puts it back as it was, replies and times included. */
 export async function removeMark(env: ScriptCommandEnv, id: string): Promise<Result<Done<null>>> {
   const old = await markById(env, id);
   if (!old) return markGone();
+  const name = await kindName(env, old.type);
   return journalled<null>(env, ['marks'], {
-    label: 'Removed a mark',
+    ...markName(env, old, (mark) => `Removed ${mark}`),
     touches: [`marks/${id}`],
     async run() {
       const removed = await attempt(() => env.marks.marksRemove(id));
       return removed.ok ? { ok: true, value: null } : removed;
     },
-    undo: () => rebuild(env, old, {}),
+    async undo() {
+      const kind = await kindThere(env, old.type, { gone: `The kind “${name}” was deleted, so the mark cannot come back.` });
+      return kind.ok ? attempt(() => env.marks.marksRestore(old)) : kind;
+    },
   });
 }
 
-/** The undo of a replacement: the mark as it now is, put back to the old values. */
-function replaceBack(env: ScriptCommandEnv, old: Mark) {
-  return async (current: Mark): Promise<Result<Mark>> => {
-    const now = await markById(env, current.id);
-    return now ? replace(env, now, { type: old.type, text: old.text, status: old.status }) : markGone();
+/** The undo of a change in place: the mark as it now is, given the old type, text and status back. */
+function changeBack(env: ScriptCommandEnv, old: Mark, name: string) {
+  return async (): Promise<Result<Mark>> => {
+    const now = await stillThere(env, old.id);
+    if (!now.ok) return now;
+    const kind = await kindThere(env, old.type, {
+      gone: `The kind “${name}” was deleted, so the mark keeps its type.`,
+      // Only a mark with no text has no question to ask.
+      asks: old.text === '' ? `“${name}” now asks a question, so the change cannot be undone.` : undefined,
+    });
+    return kind.ok ? change(env, now.value, { type: old.type, text: old.text, status: old.status }) : kind;
   };
 }
 
@@ -160,67 +220,79 @@ function replaceBack(env: ScriptCommandEnv, old: Mark) {
 export async function setMarkType(env: ScriptCommandEnv, id: string, type: string): Promise<Result<Done<Mark>>> {
   const old = await markById(env, id);
   if (!old) return markGone();
+  const to = await kindName(env, type);
   return journalled<Mark>(env, ['marks'], {
-    label: 'Changed the type of a mark',
+    ...markName(env, old, (mark) => `Changed ${mark} to ${to}`),
     touches: ['marks'],
-    run: () => replace(env, old, { type }),
-    undo: replaceBack(env, old),
+    run: () => change(env, old, { type }),
+    undo: changeBack(env, old, await kindName(env, old.type)),
   });
 }
 
 /** Adds a reply to the end of a mark's thread. Undo deletes it. */
 export async function replyToMark(env: ScriptCommandEnv, id: string, who: MarkThreadAuthor, text: string): Promise<Result<Done<Mark>>> {
+  const on = await markById(env, id);
   return journalled<Mark>(env, ['marks'], {
-    label: 'Replied in a thread',
+    ...(on ? markName(env, on, (mark) => `Replied to ${mark}`) : { label: 'Replied in a thread' }),
     touches: [`marks/${id}`],
     run: () => attempt(() => env.marks.marksReply(id, who, text)),
-    undo: (mark) => attempt(() => env.marks.marksDeleteMessage(id, mark.thread.length - 1)),
+    undo: (mark) => onMark(env, id, () => env.marks.marksDeleteMessage(id, mark.thread.length - 1)),
   });
 }
 
 /** Changes the text of a message: a reply in place, the opening message (index -1) by a replacement. Undo puts the old text back. */
-export async function editMessage(env: ScriptCommandEnv, id: string, index: number, text: string): Promise<Result<Done<Mark>>> {
+export async function editMessage(
+  env: ScriptCommandEnv,
+  id: string,
+  index: number,
+  text: string,
+  verb: 'Edited' | 'Deleted' = 'Edited',
+): Promise<Result<Done<Mark>>> {
   const old = await markById(env, id);
   if (!old) return markGone();
+  const name = markName(env, old, (mark) => `${verb} a message on ${mark}`);
   if (index < 0) {
     return journalled<Mark>(env, ['marks'], {
-      label: 'Edited a message',
+      ...name,
       touches: ['marks'],
-      run: () => replace(env, old, { text }),
-      undo: replaceBack(env, old),
+      run: () => change(env, old, { text }),
+      undo: changeBack(env, old, await kindName(env, old.type)),
     });
   }
   const before = old.thread[index];
   if (!before) return refuse('message-gone', 'That message is no longer there.');
   return journalled<Mark>(env, ['marks'], {
-    label: 'Edited a message',
+    ...name,
     touches: [`marks/${id}`],
     run: () => attempt(() => env.marks.marksEditMessage(id, index, text)),
-    undo: () => attempt(() => env.marks.marksEditMessage(id, index, before.text)),
+    undo: () => onMark(env, id, () => env.marks.marksEditMessage(id, index, before.text)),
   });
 }
 
 /** Deletes a message: a reply (Undo restores it at its place), or the opening message's text (Undo puts it back). */
 export async function deleteMessage(env: ScriptCommandEnv, id: string, index: number): Promise<Result<Done<unknown>>> {
-  if (index < 0) return editMessage(env, id, -1, '');
+  if (index < 0) return editMessage(env, id, -1, '', 'Deleted');
+  const on = await markById(env, id);
   return journalled<ThreadMessage>(env, ['marks'], {
-    label: 'Deleted a message',
+    ...(on ? markName(env, on, (mark) => `Deleted a message on ${mark}`) : { label: 'Deleted a message' }),
     touches: [`marks/${id}`],
     async run() {
       const deleted = await attempt(() => env.marks.marksDeleteMessage(id, index));
       return deleted.ok ? { ok: true, value: deleted.value.message } : deleted;
     },
-    undo: (message) => attempt(() => env.marks.marksRestoreMessage(id, index, message)),
+    undo: (message) => onMark(env, id, () => env.marks.marksRestoreMessage(id, index, message)),
   });
 }
 
 /** Resolves or reopens a query; each is the other's undo. */
 export async function setMarkStatus(env: ScriptCommandEnv, id: string, status: 'open' | 'resolved'): Promise<Result<Done<Mark>>> {
+  const verb = status === 'resolved' ? 'Resolved' : 'Reopened';
+  const on = await markById(env, id);
   return journalled<Mark>(env, ['marks'], {
-    label: status === 'resolved' ? 'Resolved a query' : 'Reopened a query',
+    ...(on ? named(on.quote, (quoted) => `${verb} the query on ${quoted}`, `${verb} a query`) : { label: `${verb} a query` }),
     touches: [`marks/${id}`],
     run: () => attempt(() => env.marks.marksSetStatus(id, status)),
-    undo: () => attempt(() => env.marks.marksSetStatus(id, status === 'resolved' ? 'open' : 'resolved')),
+    undo: () => onMark(env, id, () => env.marks.marksSetStatus(id, status === 'resolved' ? 'open' : 'resolved')),
   });
 }
 
@@ -252,7 +324,7 @@ export async function stepPrep(env: ScriptCommandEnv, chapter: ChapterNameInput 
 
 /* ---------- Speakers and Story Bible entries ---------- */
 
-/** Confirms who speaks a quoted phrase. Undo gives the phrase its earlier speaker (or none) back, as the narrator's correction. */
+/** Confirms who speaks a quoted phrase. Undo puts the phrase back as it was, a suggestion as a suggestion (#4765). */
 export async function confirmSpeaker(env: ScriptCommandEnv, cueId: string, entryId: string): Promise<Result<Done<null>>> {
   const cue = Object.values(env.data.getState().cues)
     .flatMap((held) => held.value ?? [])

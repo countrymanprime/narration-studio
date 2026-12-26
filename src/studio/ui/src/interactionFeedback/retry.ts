@@ -36,10 +36,26 @@ const SE = 'Runs inside a dialog that has already closed and moved on to the sca
 
 /** Judged error toasts. `yes` must carry a Retry (or an equal action) in the call; `no` and `n/a` say why in a sentence. */
 export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
+  'src/components/script/bookmarks/model/useBookmarkCommands.ts#1': yes('The bookmarks could not be read: B, [ and ] say so, and Retry reads the list again.'),
+  'src/components/credits/CreditsSetupDialog.tsx#3': no(
+    'A Save refused after the limit, said beside the open dialog that still holds what was typed: its Save is the retry.',
+  ),
+  'src/components/credits/CreditsSetupSaves.tsx#1': no(
+    'Reading what is still missing failed after Open credits setup: the typed text is kept, and the credits banner on Production or Script opens the dialog with it.',
+  ),
+  'src/components/credits/CreditsSetupSaves.tsx#2': no(
+    'Says why the earlier setup save failed, beside the dialog that has just opened with the typed text: its Save is the retry.',
+  ),
+  'src/components/credits/setupSaves.ts#1': no(
+    'A setup save that failed (#4497): its button is Open credits setup, which gives back the typed text and the Save that tries again, on the book it belongs to.',
+  ),
   'src/components/layout/RunningMark.tsx#1': no(
-    "The header mark's Stop of a take was refused or not answered (#4533): the mark stays with its Stop, which is the retry, and the sentence says to stop in the DAW.",
+    "The header mark's Stop found a recording this app did not start (#4636): the app stops nothing of the narrator's own, so a press again is refused the same way.",
   ),
   'src/components/layout/RunningMark.tsx#2': no(
+    "The header mark's Stop of a take was refused or not answered (#4533): the mark stays with its Stop, which is the retry, and the sentence says to stop in the DAW.",
+  ),
+  'src/components/layout/RunningMark.tsx#3': no(
     "The header mark's Stop of a listening session was refused or not answered (#4533): the mark stays with its Stop, which is the retry, and the sentence says to quit and reopen the app.",
   ),
   'src/main.tsx#1': yes("The mock build's test hook (`window.__raiseToast`) raises a Retry toast for the toast guard; the shipped build drops it."),
@@ -87,11 +103,14 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
     'The chapter links read changes nothing; Retry reads the tracks and the links again (one toast for a run of failed reads).',
   ),
   'src/components/connection/ChapterLinkDialog.tsx#1': no(
+    'Check again, in the dialog the message is about, reads them again; a second button for it would do the same thing.',
+  ),
+  'src/components/connection/ChapterLinkDialog.tsx#2': no(
     'The list is read again by Check again and on every window focus, and Create works without it (with the last choice the host remembers), so a button here would have nothing more to retry.',
   ),
-  'src/components/connection/ChapterLinkDialog.tsx#2': no(ED),
-  'src/components/connection/ChapterLinkDialog.tsx#3': no(RF),
-  'src/components/connection/ChapterLinkDialog.tsx#4': no(ED),
+  'src/components/connection/ChapterLinkDialog.tsx#3': no(ED),
+  'src/components/connection/ChapterLinkDialog.tsx#4': no(RF),
+  'src/components/connection/ChapterLinkDialog.tsx#5': no(ED),
   'src/components/mapping/ChapterTrackLinkFix.tsx#1': no(ED),
   'src/components/chapterTracks/ChapterTrackState.tsx#2': yes(
     'The links read of the check on a link the chapter already has changes nothing; Retry reads the tracks and the links again.',
@@ -181,6 +200,9 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   ),
   'src/components/booth/suspected/SuspectedLines.tsx#2': no(RF),
   'src/components/booth/suspected/useSuspectedPickups.ts#1': no(RF),
+  'src/components/booth/suspected/useSuspectedPickups.ts#2': no(
+    'Says the take is saved and that its lines are on Proof, where they are reviewed; the step runs once, from lines the app has let go of.',
+  ),
   'src/components/booth/voices/useBoothVoices.ts#1': yes(
     "The host's voice read changes nothing; Retry reads it again with the shared tracks (one toast for a run of failed reads).",
   ),
@@ -341,7 +363,8 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/production/ManuscriptImport.tsx#6': no(DS),
   'src/components/production/ManuscriptImport.tsx#7': no(DS),
   'src/components/production/ManuscriptImport.tsx#8': no(DS),
-  'src/components/production/ProductionPage.tsx#1': yes('Setting the same credits status again writes the same value; Retry sets it again.'),
+  'src/components/production/ProductionPage.tsx#1': yes('A read of the pickup list; Retry reads it again.'),
+  'src/components/production/ProductionPage.tsx#2': yes('Setting the same credits status again writes the same value; Retry sets it again.'),
   'src/components/production/useChapterSyncToast.ts#1': na(NA),
   'src/components/production/useChapterTools.tsx#1': no(ED),
   'src/components/production/useChapterTools.tsx#2': yes(
@@ -365,9 +388,10 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/proof/CompareRun.tsx#8': no(ED),
   'src/components/proof/PreviewPanel.tsx#1': no(ED),
   'src/components/proof/PreviewPanel.tsx#2': no(ED),
-  'src/components/proof/ProofPage.tsx#1': yes('The chapters list read changes nothing; Retry reads it again.'),
-  'src/components/proof/ProofPage.tsx#2': yes('The notes and counts read changes nothing; Retry reads them again.'),
-  'src/components/proof/ProofPage.tsx#3': no(ED),
+  'src/components/proof/ProofPage.tsx#1': yes('The chapters read after a link changes nothing; Retry reads them again.'),
+  'src/components/proof/ProofPage.tsx#2': yes('The chapters list read changes nothing; Retry reads it again.'),
+  'src/components/proof/ProofPage.tsx#3': yes('The notes and counts read changes nothing; Retry reads them again.'),
+  'src/components/proof/ProofPage.tsx#4': no(ED),
   'src/components/proof/ProoferSheet.tsx#1': no(JM),
   'src/components/proof/ProoferSheet.tsx#2': no(DS),
   'src/components/proof/ProoferSheet.tsx#3': no(BT),
@@ -384,6 +408,12 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/recordingcheck/background/BackgroundChecks.tsx#2': no(BT),
   'src/components/recordingcheck/background/BackgroundChecks.tsx#3': no(BT),
   'src/components/recordingcheck/background/BackgroundChecks.tsx#4': no(DS),
+  'src/components/recordingcheck/background/BackgroundChecks.tsx#5': no(DS),
+  'src/components/recordingcheck/runStore.ts#1': no(RC),
+  'src/components/recordingcheck/runStore.ts#2': no(RF),
+  'src/components/recordingcheck/runStore.ts#3': no(
+    'The results of a finished run could not be read to total them: they are stored, and opening Check recordings reads them again.',
+  ),
   'src/components/schedule/SchedulePage.tsx#1': no(RF),
   'src/components/schedule/SchedulePage.tsx#2': no(RF),
   'src/components/schedule/SchedulePage.tsx#3': no(RF),

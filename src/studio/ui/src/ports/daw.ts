@@ -9,6 +9,7 @@ import type {
   DawFxRangeSettings,
   DawGainStretch,
   DawLastAction,
+  DawPreviewPosition,
   DawProjectState,
   DawResult,
   DawTransport,
@@ -176,7 +177,8 @@ export interface DawClient {
    * number of seconds is refused before anything changes. A start answers `position`, where the take began, when the DAW says. */
   recordStart(chapterId: string, at?: number): Promise<DawRecordStart>;
   /** Stop a recording this app started. */
-  recordStop(): Promise<DawResult>;
+  /** `notOurs`: the DAW records something this app did not start, so nothing was stopped. */
+  recordStop(): Promise<DawResult & { notOurs?: true }>;
   /** Make `candidateId` the active take of the passage between the two tokens. */
   useTake(chapterId: string, firstToken: number, lastToken: number, candidateId: string): Promise<DawResult>;
   /** Mute the other takes of the passage between the two tokens, keeping `keepCandidateId`, in one undo step. Nothing is deleted. */
@@ -186,6 +188,8 @@ export interface DawClient {
   previewTake(chapterId: string, firstToken: number, lastToken: number, candidateId: string): Promise<DawResult>;
   /** Stop a preview this app started (`previewTake`, `playQuietest`); with none playing it changes nothing. */
   stopPreview(): Promise<DawResult>;
+  /** Where the preview of a take is as the DAW plays it, and its end by itself. Absent on a client with no live source. Returns the unsubscribe. */
+  subscribePreview?(onUpdate: (position: DawPreviewPosition) => void): () => void;
   /** Roll again while recording: stop the recording this app started on the chapter's track and record again from `at` (project
    * seconds), keeping the earlier audio as a take. Where `punch` is destructive it is refused until `confirmed`. */
   roll(chapterId: string, at: number, opts?: { confirmed?: boolean }): Promise<DawResult>;
@@ -314,6 +318,7 @@ export type DawHostApi = Pick<
   | 'subscribePickups'
   | 'subscribeDawCapabilities'
   | 'subscribeDawTransport'
+  | 'subscribeDawPreview'
   | 'subscribeDawRecordEnded'
   | 'masterPlayQuietest'
   | 'masterOpenInDaw'
@@ -466,7 +471,9 @@ export function createHostDawClient(api: DawHostApi): DawClient {
     async recordStop() {
       const result = await api.readAloudRecordStop();
       // The points the take left in the DAW's undo history, which the Booth's Undo takes back; an older host or script reports none.
-      return result.outcome === 'refused' ? refused(result.message, 'recordStop') : done(true, result.undoPoints ?? 0, result.message);
+      if (result.outcome !== 'refused') return done(true, result.undoPoints ?? 0, result.message);
+      const answer = refused(result.message, 'recordStop');
+      return result.reason === 'not_our_recording' ? { ...answer, notOurs: true } : answer;
     },
     async useTake(chapterId, firstToken, lastToken, candidateId) {
       const result = await api.workspaceUseTake(chapterId, firstToken, lastToken, candidateId);
@@ -478,6 +485,7 @@ export function createHostDawClient(api: DawHostApi): DawClient {
     /** The bindings answer a DawResult already: the host resolves the take, and code `stale` marks one it no longer offers. */
     previewTake: (chapterId, firstToken, lastToken, candidateId) => api.workspacePreviewTake(chapterId, firstToken, lastToken, candidateId),
     stopPreview: () => api.dawStopFilePreview(),
+    subscribePreview: (onUpdate) => api.subscribeDawPreview(onUpdate),
     /** The binding answers a DawResult already: it looks up the track, checks `at` and holds the confirmation rule itself. */
     roll: (chapterId, at, opts) => api.dawRoll(chapterId, at, opts?.confirmed ?? false),
     /** The binding answers a DawResult already: it resolves the range to an item and its times on the host. */

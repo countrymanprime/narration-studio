@@ -15,6 +15,8 @@ import { useUnsavedDraft } from './studio/drafts/unsavedDrafts';
 const probe = vi.hoisted(() => ({
   saves: vi.fn(),
   hang: false,
+  landCleans: false,
+  setDirty: (_dirty: boolean) => {},
   blurSave: false,
   refocus: false,
   inDialog: false,
@@ -24,13 +26,17 @@ vi.mock('./components/script/page/ScriptPage', () => ({
   ScriptPage: function ProbePage() {
     // A blur-saving field holds nothing until the focus leaves it (`blurSave`), the way a Settings row or a due date does.
     const [dirty, setDirty] = useState(!probe.blurSave);
+    probe.setDirty = setDirty;
     useUnsavedDraft('probe-draft', {
       dirty,
       label: 'a probe note',
       save: async () => {
         if (probe.hang)
           return new Promise<boolean>((resolve) => {
-            probe.land = resolve;
+            probe.land = (saved: boolean) => {
+              if (saved && probe.landCleans) setDirty(false);
+              resolve(saved);
+            };
           });
         probe.saves();
         setDirty(false);
@@ -69,6 +75,7 @@ configure({ asyncUtilTimeout: 12_000 });
 beforeEach(() => {
   probe.saves.mockClear();
   probe.hang = false;
+  probe.landCleans = false;
   probe.blurSave = false;
   probe.refocus = false;
   probe.inDialog = false;
@@ -126,10 +133,10 @@ const exits: Record<string, { go: () => unknown; left: () => void }> = {
 
 describe('every exit of a page that holds a draft asks (#3400)', () => {
   for (const [name, exit] of Object.entries(exits)) {
-    it(`${name}: Cancel keeps the page and the draft, and Save & continue saves it, then leaves`, async () => {
+    it(`${name}: Keep editing keeps the page and the draft, and Save & continue saves it, then leaves`, async () => {
       await mount();
       await exit.go();
-      fireEvent.click(within(await question()).getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       await waitFor(() => expect(window.location.pathname).toBe('/script'));
       expect(screen.getByRole('heading', { name: 'Probe page' })).toBeTruthy();
@@ -159,7 +166,7 @@ describe('an exit with a field that takes the focus back on blur still ends in a
       await mount();
       act(() => screen.getByLabelText('Blur-save field').focus());
       await exit.go();
-      fireEvent.click(within(await question()).getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       expect(window.location.pathname).toBe('/script');
       expect(probe.saves).not.toHaveBeenCalled();
@@ -192,7 +199,7 @@ describe('closing the window with a registered draft held asks, and the host is 
     const host = await mountWithHost();
     host.request();
     expect(host.windowCloseAsked).toHaveBeenCalledTimes(1);
-    fireEvent.click(within(await question()).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
     await waitFor(() => expect(host.windowCloseAnswer).toHaveBeenCalledWith(false));
     expect(host.windowCloseAnswer).not.toHaveBeenCalledWith(true);
     expect(probe.saves).not.toHaveBeenCalled();
@@ -225,7 +232,7 @@ describe('closing the window with a registered draft held asks, and the host is 
   });
 
   for (const inDialog of [false, true]) {
-    it(`a blur-saving field with the caret in it asks on a close and Cancel keeps it${inDialog ? ' (in a dialog-role panel)' : ''} (#3536)`, async () => {
+    it(`a blur-saving field with the caret in it asks on a close and Keep editing keeps it${inDialog ? ' (in a dialog-role panel)' : ''} (#3536)`, async () => {
       probe.blurSave = true;
       probe.inDialog = inDialog;
       const host = await mountWithHost();
@@ -234,7 +241,7 @@ describe('closing the window with a registered draft held asks, and the host is 
       await waitFor(() => expect(host.windowCloseGuard).toHaveBeenLastCalledWith(true));
       host.request();
       // The blur is what reports the edit as held; the close must wait for it, then ask.
-      fireEvent.click(within(await question()).getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
       await waitFor(() => expect(host.windowCloseAnswer).toHaveBeenCalledWith(false));
       expect(host.windowCloseAnswer).not.toHaveBeenCalledWith(true);
       expect(probe.saves).not.toHaveBeenCalled();
@@ -248,7 +255,7 @@ describe('closing the window with a registered draft held asks, and the host is 
     act(() => screen.getByLabelText('Blur-save field').focus());
     await waitFor(() => expect(host.windowCloseGuard).toHaveBeenLastCalledWith(true));
     host.request();
-    fireEvent.click(within(await question()).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
     await waitFor(() => expect(host.windowCloseAnswer).toHaveBeenCalledWith(false));
   });
 
@@ -269,7 +276,7 @@ describe('a stop after an entry the router never numbered restores to where the 
     });
     await waitFor(() => expect(window.location.hash).toBe('#a'));
     act(() => window.history.go(-2));
-    fireEvent.click(within(await question()).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     await waitFor(() => expect(window.location.pathname).toBe('/script'));
     expect(screen.getByRole('heading', { name: 'Probe page' })).toBeTruthy();
@@ -395,5 +402,49 @@ describe('a save that lands after the limit takes its slow-save message away (#3
     await waitFor(() => expect(slow()).toBe(true));
     await act(async () => probe.land?.(true));
     await waitFor(() => expect(slow()).toBe(false));
+  });
+});
+
+describe('a save that lands after the limit does not take the exit by itself (#3479)', () => {
+  it('closes the question and leaves the narrator on the page', async () => {
+    probe.hang = true;
+    probe.landCleans = true;
+    await mount();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Production' })[0]!);
+    const asked = await question();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      fireEvent.click(within(asked).getByRole('button', { name: 'Save & continue' }));
+      await act(async () => void vi.advanceTimersByTime(15_001));
+    } finally {
+      vi.useRealTimers();
+    }
+    await act(async () => probe.land?.(true));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(window.location.pathname).toBe('/script');
+  });
+
+  it('does not hold back a later exit, once that question was answered again', async () => {
+    probe.hang = true;
+    probe.landCleans = true;
+    await mount();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Production' })[0]!);
+    const asked = await question();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      fireEvent.click(within(asked).getByRole('button', { name: 'Save & continue' }));
+      await act(async () => void vi.advanceTimersByTime(15_001));
+    } finally {
+      vi.useRealTimers();
+    }
+    fireEvent.click(within(asked).getByRole('button', { name: 'Discard & continue' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    // A later question whose draft goes away by itself still carries out its move.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Script' })[0]!);
+    await screen.findByRole('heading', { name: 'Probe page' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Production' })[0]!);
+    await question();
+    await act(async () => probe.setDirty(false));
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
   });
 });

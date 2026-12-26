@@ -26,16 +26,21 @@ export type Entry = {
   keys?: string[];
   icon?: IconName;
   snippet?: SearchHit['snippet'];
+  pageOnly?: SearchHit['pageOnly'];
   source: Source;
   /** The page or command group the row belongs to, for the group views. */
   groupName: string;
   /** A group row or the back row: choosing it changes the list and leaves the menu open. */
   opens?: GroupRef | 'back';
+  /** Set on the row that opens a page: the page's name, and its place in the side navigation. */
+  page?: { name: string; order: number };
   /** Why the command cannot run now: it stays listed, off, with this reason. */
   disabledReason?: string;
+  /** Running it keeps the menu open and asks the providers again when it settles (`ProvidedCommand.staysOpen`). */
+  staysOpen?: string;
   /** A search source's row while its answer is awaited: listed, off, and not counted as a result. */
   waiting?: true;
-  run: () => void;
+  run: () => void | Promise<unknown>;
 };
 
 /** The title of a search source's row while its answer is awaited. */
@@ -112,14 +117,23 @@ export function hitEntries(slots: readonly SearchSlot[]): Entry[] {
           sub: hit.sub,
           snippet: hit.snippet,
           source: 'hit',
+          pageOnly: hit.pageOnly,
           run: hit.run,
         })),
   );
 }
 
+/** A page asked for by name: a word of its name starts with what was typed, from three letters on, or is what was typed. */
+const named = (entry: Entry, term: string) => {
+  const name = entry.page?.name.toLowerCase();
+  if (!name) return false;
+  return term.length >= 3 ? ` ${name}`.includes(` ${term}`) : name.split(' ').includes(term);
+};
+
 /**
- * The rows for a typed term, ranked: the page's matching items, then the page's search hits, then the global commands that match.
- * `commandsOnly` leaves the hits out; `pageOnly` leaves the commands out.
+ * The rows for a typed term, ranked (council on #4642): the pages asked for by name, in the side navigation's order, then a command whose whole name was typed,
+ * then the page's matching items, the page's search hits and the other commands. A row is listed once. `commandsOnly` leaves the hits out; `pageOnly` (Ctrl+F,
+ * which searches this page) leaves the commands out.
  */
 export function rankEntries({
   page,
@@ -143,12 +157,14 @@ export function rankEntries({
     page.filter((entry) => matches(entry, tokens)),
     plain,
   );
-  const found = commandsOnly ? [] : hits;
+  const found = commandsOnly ? [] : hits.filter((entry) => pageOnly || !entry.pageOnly);
   const global = pageOnly
     ? []
     : startsFirst(
         commands.filter((entry) => matches(entry, tokens)),
         plain,
       );
-  return [...own, ...found, ...global];
+  const pages = pageOnly ? [] : commands.filter((entry) => named(entry, plain)).sort((a, b) => a.page!.order - b.page!.order);
+  const exact = global.filter((entry) => !pages.includes(entry) && stripBidi(entry.title).toLowerCase() === plain);
+  return [...pages, ...exact, ...own, ...found, ...global.filter((entry) => !pages.includes(entry) && !exact.includes(entry))];
 }

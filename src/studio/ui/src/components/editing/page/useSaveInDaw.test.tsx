@@ -42,7 +42,7 @@ describe('useSaveInDaw', () => {
     expect(hook.current.saving).toBe(true);
     await waitFor(() => expect(onReread).toHaveBeenCalledTimes(1));
     expect(hook.current.saving).toBe(false);
-    expect(toast).toHaveBeenCalledWith(DAW_ANSWERS.projectSaved);
+    expect(toast).toHaveBeenCalledWith(DAW_ANSWERS.projectSaved, { topic: 'save' });
     toast.mockRestore();
   });
 
@@ -52,7 +52,7 @@ describe('useSaveInDaw', () => {
     const onReread = vi.fn();
     const { result: hook } = renderHook(() => useSaveInDaw(onReread), { wrapper: wrap(clientSaving(save)) });
     act(() => hook.current.onSave());
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(DAW_ANSWERS.projectNeverSaved, { tone: 'error' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(DAW_ANSWERS.projectNeverSaved, { tone: 'error', topic: 'save' }));
     expect(onReread).not.toHaveBeenCalled();
     expect(hook.current.saving).toBe(false);
     act(() => hook.current.onSave());
@@ -64,7 +64,7 @@ describe('useSaveInDaw', () => {
     const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => {});
     const { result: hook } = renderHook(() => useSaveInDaw(vi.fn()), { wrapper: wrap(clientSaving(() => Promise.reject(new Error('no bridge')))) });
     act(() => hook.current.onSave());
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/did not answer the save/), { tone: 'error' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/did not answer the save/), { tone: 'error', topic: 'save' }));
     expect(hook.current.saving).toBe(false);
     toast.mockRestore();
   });
@@ -93,7 +93,7 @@ describe('useSaveInDaw, leaving and empty answers', () => {
     act(() => hook.current.onSave());
     unmount();
     await act(async () => finish(refusal('')));
-    expect(toast).toHaveBeenCalledWith('The project was not saved.', { tone: 'error' });
+    expect(toast).toHaveBeenCalledWith('The project was not saved.', { tone: 'error', topic: 'save' });
     toast.mockRestore();
   });
 
@@ -115,7 +115,7 @@ describe('useSaveInDaw, blank answers, huge answers, silence and remounting', ()
     const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => {});
     const { result: hook } = renderHook(() => useSaveInDaw(vi.fn()), { wrapper: wrap(clientSaving(async () => refusal(blank))) });
     act(() => hook.current.onSave());
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('The project was not saved.', { tone: 'error' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('The project was not saved.', { tone: 'error', topic: 'save' }));
     toast.mockRestore();
   });
 
@@ -137,7 +137,7 @@ describe('useSaveInDaw, blank answers, huge answers, silence and remounting', ()
     await act(async () => {
       await vi.advanceTimersByTimeAsync(SAVE_GIVES_UP_MS + 10);
     });
-    expect(toast).toHaveBeenCalledWith(expect.stringMatching(/did not answer the save/), { tone: 'error' });
+    expect(toast).toHaveBeenCalledWith(expect.stringMatching(/did not answer the save/), { tone: 'error', topic: 'save' });
     expect(hook.current.saving).toBe(false);
     toast.mockRestore();
     vi.useRealTimers();
@@ -234,7 +234,7 @@ describe('useSaveShortcut', () => {
     const event = press({ key: 's', code: 'KeyS', ctrlKey: true });
     press({ key: 's', code: 'KeyS', ctrlKey: true });
     expect(event.defaultPrevented).toBe(true);
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(DAW_ANSWERS.projectSaved));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(DAW_ANSWERS.projectSaved, { topic: 'save' }));
     expect(save).toHaveBeenCalledTimes(1);
     toast.mockRestore();
   });
@@ -244,7 +244,7 @@ describe('useSaveShortcut', () => {
     const save = vi.fn(async () => refusal('REAPER is recording. Stop recording first.'));
     renderHook(() => useSaveShortcut(), { wrapper: keyboardWrap(clientSaving(save)) });
     press({ key: 's', code: 'KeyS', ctrlKey: true });
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('REAPER is recording. Stop recording first.', { tone: 'error' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('REAPER is recording. Stop recording first.', { tone: 'error', topic: 'save' }));
     toast.mockRestore();
   });
 
@@ -273,7 +273,7 @@ describe('useSaveShortcut', () => {
       .mockResolvedValueOnce(result({}));
     renderHook(() => useSaveShortcut(), { wrapper: keyboardWrap(clientSaving(save)) });
     press({ key: 's', code: 'KeyS', ctrlKey: true });
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining('did not answer'), { tone: 'error' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining('did not answer'), { tone: 'error', topic: 'save' }));
     press({ key: 's', code: 'KeyS', ctrlKey: true });
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
     toast.mockRestore();
@@ -283,7 +283,7 @@ describe('useSaveShortcut', () => {
     const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => {});
     renderHook(() => useSaveShortcut(), { wrapper: keyboardWrap(clientSaving((async () => undefined) as unknown as () => Promise<DawResult>)) });
     press({ key: 's', code: 'KeyS', ctrlKey: true });
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining('did not answer'), { tone: 'error' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining('did not answer'), { tone: 'error', topic: 'save' }));
     toast.mockRestore();
   });
 

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { usePort } from '../ports/usePort';
 import { overlay, TOAST_MAX_MS } from '../overlay/overlayService';
 import type { DawKind } from '../api/contracts/daw';
@@ -163,4 +163,15 @@ export function useStoreHandle(): StudioStore<StudioRegistry> {
   const store = useContext(StoreContext);
   if (!store) throw new Error('useStoreHandle needs a <StudioProvider> above it.');
   return store;
+}
+
+const noSubscribe = () => () => undefined;
+
+/** The store's generation (`StudioStore.generation`), which changes each time the store is emptied: a hook lists it to ask again for what it lost. 0 where there is no store. */
+export function useStoreGeneration(store: StudioStore<StudioRegistry> | null): number {
+  return useSyncExternalStore(
+    store ? store.subscribe : noSubscribe,
+    () => store?.generation() ?? 0,
+    () => 0,
+  );
 }

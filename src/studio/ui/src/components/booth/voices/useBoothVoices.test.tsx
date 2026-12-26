@@ -2027,3 +2027,139 @@ describe('a new lane that the DAW would not arm (#3670)', () => {
     await waitFor(() => expect(hook.current.current?.name).toBe('Queen of Hearts'));
   });
 });
+
+// #4365: a read on a slow link answers after the voices have been read again, which asks the DAW again.
+describe('the arm read on a slow DAW link', () => {
+  type Answer = Awaited<ReturnType<ReturnType<typeof createMockApi>['readAloudReaperState']>>;
+  const ARMED: Answer = { status: 'ready', message: 'Ready.', playing: false, recording: false };
+
+  async function slow() {
+    const api = createMockApi({}, { voiceFolders: true });
+    const held: Array<(answer: Answer) => void> = [];
+    api.readAloudReaperState = () => new Promise<Answer>((resolve) => held.push(resolve));
+    const booth = await mount({ voiceFolders: true }, false, api);
+    await waitFor(() => expect(held.length).toBeGreaterThan(0));
+    const asked = () => held.length;
+    // Answered as of the voice the Booth has, so that a ready lane reads as armed.
+    const answer = (index: number, value: Answer) => act(async () => held[index]?.({ ...value, trackGuid: booth.hook.current.current?.guid }));
+    return { ...booth, asked, answer };
+  }
+
+  it('shows an answer although a newer read is already out', async () => {
+    const { hook, rerender, asked, answer } = await slow();
+    const first = asked() - 1;
+    const before = hook.current.arm.state;
+    // A read of the tracks again asks the DAW again.
+    await act(async () => hook.current.reload());
+    await waitFor(() => expect(asked()).toBeGreaterThan(first + 1));
+    await rerender({});
+    expect(before).toBe('unknown');
+    await answer(first, ARMED);
+    expect(hook.current.arm.state).toBe('armed');
+  });
+
+  it('never lets an older answer replace a newer one', async () => {
+    const { hook, asked, answer } = await slow();
+    const first = asked() - 1;
+    await act(async () => hook.current.reload());
+    await waitFor(() => expect(asked()).toBeGreaterThan(first + 1));
+    await answer(asked() - 1, ARMED);
+    await answer(first, { ...ARMED, status: 'several_armed', armedCount: 2 });
+    expect(hook.current.arm.state).toBe('armed');
+  });
+});
+
+describe('the arm read on a slow DAW link: what a late read must not do (#4365)', () => {
+  type Answer = Awaited<ReturnType<ReturnType<typeof createMockApi>['readAloudReaperState']>>;
+  const RABBIT = '{V01CE-RABB1T}';
+  const answerOf = (over: Partial<Answer>): Answer => ({ status: 'ready', message: '', playing: false, recording: false, ...over });
+  const settle = () => act(async () => new Promise((r) => setTimeout(r, 15)));
+
+  async function slow() {
+    const api = createMockApi({}, { voiceFolders: true });
+    const held: Array<(answer: Answer) => void> = [];
+    api.readAloudReaperState = () => new Promise<Answer>((resolve) => held.push(resolve));
+    const booth = await mount({ voiceFolders: true }, false, api);
+    await waitFor(() => expect(held.length).toBeGreaterThan(0));
+    await settle();
+    const answer = async (index: number, value: Answer) => {
+      await act(async () => held[index]?.(value));
+      await settle();
+    };
+    return { ...booth, api, held, answer, voice: () => booth.hook.current.current?.name };
+  }
+
+  it('an older give-up does not undo a choice the DAW has not confirmed', async () => {
+    const { api, hook, held, answer, voice } = await slow();
+    const narrator = hook.current.current?.guid ?? '';
+    // The host takes the choice and cannot say the lane is armed.
+    const taken = api.boothVoiceSet.bind(api);
+    const set = vi.fn(async (...args: Parameters<typeof taken>) => ({ ...(await taken(...args)), armed: false, reason: 'timeout' as const }));
+    api.boothVoiceSet = set;
+    await act(async () => hook.current.byKey(1));
+    await settle();
+    const older = held.length - 1;
+    await act(async () => hook.current.reload());
+    await settle();
+    await answer(older, answerOf({ status: 'unavailable' }));
+    await answer(held.length - 1, answerOf({ status: 'other_armed', trackGuid: RABBIT, armedCount: 1, armedTrackGuids: [narrator] }));
+    expect(set).toHaveBeenCalledTimes(1);
+    expect(voice()).toBe('White Rabbit');
+  });
+
+  it('tries a hand arm again after the DAW went quiet, as after a failed read', async () => {
+    const { api, hook, held, answer } = await slow();
+    const narrator = hook.current.current?.guid ?? '';
+    const set = vi.fn(async () => ({ outcome: 'refused' as const, reason: 'not_a_voice' as const, message: 'No.' }));
+    api.boothVoiceSet = set;
+    const handArm = answerOf({ status: 'other_armed', trackGuid: narrator, armedCount: 1, armedTrackGuids: [RABBIT] });
+    const readAgain = async (value: Answer) => {
+      await act(async () => hook.current.reload());
+      await settle();
+      await answer(held.length - 1, value);
+    };
+    await answer(held.length - 1, handArm);
+    expect(set).toHaveBeenCalledTimes(1);
+    await readAgain(answerOf({ status: 'unavailable' }));
+    await readAgain(handArm);
+    expect(set).toHaveBeenCalledTimes(2);
+  });
+
+  const several = answerOf({ status: 'several_armed', armedCount: 3 });
+  it.each([
+    [
+      'a take that started and ended',
+      async (booth: Awaited<ReturnType<typeof slow>>) => {
+        await booth.rerender({ recording: true } as never);
+        await booth.rerender({ recording: false } as never);
+      },
+    ],
+    [
+      'the question opened and closed',
+      async (booth: Awaited<ReturnType<typeof slow>>) => {
+        await booth.rerender({ asking: true });
+        await booth.rerender({ asking: false });
+      },
+    ],
+    [
+      'a cold read and back',
+      async (booth: Awaited<ReturnType<typeof slow>>) => {
+        await booth.rerender({ coldRead: true });
+        await booth.rerender({ coldRead: false });
+      },
+    ],
+    [
+      'a choice',
+      async (booth: Awaited<ReturnType<typeof slow>>) => {
+        await act(async () => booth.hook.current.byKey(0));
+      },
+    ],
+  ])('a read asked before %s is not shown after it', async (_, change) => {
+    const booth = await slow();
+    const before = booth.held.length - 1;
+    await change(booth);
+    await settle();
+    await booth.answer(before, several);
+    expect(booth.hook.current.arm.state).not.toBe('several');
+  });
+});

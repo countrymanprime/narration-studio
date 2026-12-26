@@ -40,8 +40,11 @@ Storybook title: `Primitives/Icon`. Source: `src/components/primitives/Icon.tsx`
 - `src/components/primitives/StatTile.tsx`
 - `src/components/primitives/TreeCaret.tsx`
 - `src/components/primitives/TreeSelect.tsx`
+- `src/components/production/ChapterNames.tsx`
+- `src/components/production/overview/CheckCountsCard.tsx`
 - `src/components/production/pipeline/PageHeader.tsx`
 - `src/components/proof/checkcard/CheckCard.tsx`
+- `src/components/proof/frame/WaveformWindow.tsx`
 - `src/components/schedule/MilestoneTable.tsx`
 - `src/components/script/bookmarks/ui/BookmarkRibbon.tsx`
 - `src/components/script/page/rail/words/DefinitionSourceMenu.tsx`

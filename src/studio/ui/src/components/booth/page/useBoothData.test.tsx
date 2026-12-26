@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { StudioProvider, useStoreHandle } from '../../../studio/StudioProvider';
 import { createMockApi } from '../../../api/mockApi';
+import { createJournal } from '../../../studio/journal/createJournal';
 import type { RecordedThrough } from '../../../api/contracts/manuscript';
 import type { NarrationApi } from '../../../types';
 import { CHAPTERS } from './testPage';
@@ -137,5 +138,48 @@ describe('useBoothData reads the chapter list from the store (#3658)', () => {
     expect(latest?.chapters).toBeUndefined();
     release();
     await waitFor(() => expect(latest?.chapters?.map((c) => c.id)).toEqual(['c2']));
+  });
+});
+
+describe('useBoothData after an Undo (#4765)', () => {
+  it('reads the cues again, so a later change starts from the restored line', async () => {
+    const api = createMockApi();
+    const journal = createJournal({ dawName: () => 'the DAW', dawLastAction: async () => 'unknown' });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <ApiProvider api={api}>
+        <StudioProvider journal={journal}>{children}</StudioProvider>
+      </ApiProvider>
+    );
+    const { result } = renderHook(() => useBoothData(null), { wrapper });
+    await waitFor(() => expect(result.current.cues.length).toBeGreaterThan(0));
+    const before = result.current.cues[0]!;
+    await act(async () => result.current.correctCue(before.id, 'unknown'));
+    expect(result.current.cues[0]!.corrected).toBe(true);
+    await act(async () => void (await journal.undoLast()));
+    await waitFor(() => expect(result.current.cues[0]!.corrected).toBe(before.corrected));
+    expect(result.current.cues[0]!.speaker_entity_id).toBe(before.speaker_entity_id);
+  });
+
+  it('drops an older read that answers after a newer one', async () => {
+    const api = createMockApi();
+    const journal = createJournal({ dawName: () => 'the DAW', dawLastAction: async () => 'unknown' });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <ApiProvider api={api}>
+        <StudioProvider journal={journal}>{children}</StudioProvider>
+      </ApiProvider>
+    );
+    const { result } = renderHook(() => useBoothData(null), { wrapper });
+    await waitFor(() => expect(result.current.cues.length).toBeGreaterThan(0));
+    const now = result.current.cues;
+    const stale = now.map((cue) => ({ ...cue, speaker_entity_id: null, corrected: true }));
+    let answerFirst = () => {};
+    vi.spyOn(api, 'guideDialogueCues')
+      .mockImplementationOnce(() => new Promise((resolve) => (answerFirst = () => resolve(stale))))
+      .mockResolvedValue(now);
+    const command = { label: 'x', touches: [], run: async () => ({ ok: true as const, value: null }), undo: async () => ({ ok: true as const, value: null }) };
+    await act(async () => void (await journal.act(command)));
+    await act(async () => void (await journal.undoLast()));
+    await act(async () => answerFirst());
+    expect(result.current.cues).toEqual(now);
   });
 });

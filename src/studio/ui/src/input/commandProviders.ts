@@ -11,9 +11,18 @@ export type ProvidedCommand = {
   group: string;
   label: string;
   hint?: string;
+  /** Set on a command that opens a page: the page's name. The jump menu lists such a row first when the name is typed. */
+  pageName?: string;
   /** Why the command cannot run now. The jump menu lists it off with this reason and running it does nothing. */
   disabledReason?: string;
-  run: () => void;
+  /** A word at the end of the row ("Retry"). */
+  sub?: string;
+  /**
+   * Choosing it keeps the jump menu open: the providers are asked again once what `run` returns has settled, so the row shows what came of it. Until
+   * then this word ("Reading…") stands in place of `sub`, and choosing it again does nothing.
+   */
+  staysOpen?: string;
+  run: () => void | Promise<unknown>;
   defaults?: never;
 };
 

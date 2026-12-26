@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { Button } from '../../primitives/Button';
 import { statusTone } from '../../../kinds/statusTone';
 import { KindChip } from '../../primitives/KindChip';
@@ -81,6 +81,38 @@ const NARROW_SENTENCE = '@max-[40rem]:row-2 @max-[40rem]:col-[1/-1] @max-[40rem]
 const NARROW_FROM = '@max-[40rem]:row-3 @max-[40rem]:col-[1/-1] @max-[40rem]:pt-0.5! @max-[24rem]:row-4';
 const NARROW_GROUP = '@max-[40rem]:col-span-full @max-[40rem]:block @max-[40rem]:[&>td]:block @max-[40rem]:[&>td]:border-b @max-[40rem]:[&>td]:px-4!';
 
+/** How long a note asked for is kept in view while the page around it is still being drawn. */
+const SETTLING_MS = 3000;
+
+/** Reveals now and again whenever the page's height changes (the waveform and takes above load late and push the row down, #4673), until the narrator acts. */
+function revealUntilTouched(list: HTMLElement | null, reveal: () => void): (() => void) | undefined {
+  reveal();
+  if (!list || typeof ResizeObserver === 'undefined') return undefined;
+  const observer = new ResizeObserver(reveal);
+  // The cards above push the list down as they grow: each box around it up to the page is watched.
+  for (let box = list.parentElement; box && box.tagName !== 'MAIN'; box = box.parentElement) observer.observe(box);
+  const acts = ['wheel', 'pointerdown', 'keydown'] as const;
+  const stop = () => {
+    clearTimeout(timer);
+    observer.disconnect();
+    for (const act of acts) window.removeEventListener(act, stop, true);
+  };
+  const timer = setTimeout(stop, SETTLING_MS);
+  for (const act of acts) window.addEventListener(act, stop, true);
+  return stop;
+}
+
+/** Brings `row` into view by scrolling the notes list alone, under its headings: the page stays where it is, so a waveform pin stays under the pointer (#4763). */
+function revealInList(row: HTMLElement): void {
+  const list = row.closest<HTMLElement>('[data-notes-scroll]');
+  if (!list) return;
+  const view = list.getBoundingClientRect();
+  const at = row.getBoundingClientRect();
+  const top = view.top + (list.querySelector('thead')?.getBoundingClientRect().height ?? 0);
+  if (at.top < top) list.scrollTop -= top - at.top;
+  else if (at.bottom > view.bottom) list.scrollTop += at.bottom - view.bottom;
+}
+
 /**
  * The Proof notes table (research mock `NotesTable`): Time, Type, Script vs heard, From, Resolution. In all chapters it is
  * grouped by chapter with "<n> open". Type and resolution chips are as wide as their longest word so a decision never moves a cell.
@@ -94,6 +126,9 @@ export function NotesTable({
   onSelect,
   onClearFilters,
   badge,
+  linked,
+  view,
+  pinned,
 }: {
   rows: readonly NoteRow[];
   /** Notes before any filter: tells "No notes match" from "No notes for this chapter". */
@@ -104,6 +139,12 @@ export function NotesTable({
   onClearFilters: () => void;
   /** Drawn after the headline (the takes badge). */
   badge?: (row: NoteRow) => ReactNode;
+  /** The note a link or the jump menu asked for. */
+  linked?: string | null;
+  /** The chapter whose notes are listed, or All chapters. */
+  view: string;
+  /** The note whose waveform pin was just pressed, until the selection has moved to it. */
+  pinned?: RefObject<string | null>;
 }) {
   const body = useRef<HTMLDivElement>(null);
   const anchor = rows.some((r) => r.id === selectedId) ? selectedId : (rows[0]?.id ?? null);
@@ -116,11 +157,29 @@ export function NotesTable({
   });
 
   // The selected row scrolls into view when the selection (or whether its row is listed) changes, not on every render: a re-render
-  // while a menu is open (the chapter stepper's) must not drag the page back to the row.
+  // while a menu is open (the chapter stepper's) must not drag the page back to the row. Opening a chapter never moves the page, whatever
+  // note is then selected: its arrows stay under the pointer (#4631). Only a move from one listed note to another, or a note asked for, does.
   const selectedListed = rows.some((r) => r.id === selectedId);
+  const before = useRef<{ view: string; id: string | null }>({ view, id: null });
   useLayoutEffect(() => {
-    body.current?.querySelector('tr[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
-  }, [selectedId, selectedListed]);
+    // Another chapter, or All chapters: nothing selected there before, a chapter with no notes on the way included.
+    if (before.current.view !== view) before.current = { view, id: null };
+    // Forgotten once the selection has moved, a note a filter leaves out of the list included.
+    const byPin = pinned?.current === selectedId;
+    if (pinned) pinned.current = null;
+    if (!selectedListed) return;
+    const moved = rows.some((r) => r.id === before.current.id);
+    before.current.id = selectedId;
+    if (byPin) {
+      const row = body.current?.querySelector<HTMLElement>('tr[aria-selected="true"]');
+      if (row) revealInList(row);
+      return;
+    }
+    const reveal = () => body.current?.querySelector('tr[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+    if (selectedId === linked && !moved) return revealUntilTouched(body.current, reveal);
+    if (moved || selectedId === linked) reveal();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs for a change of selection or of chapter, not of the list around it
+  }, [view, selectedId, selectedListed]);
 
   // Clear filters goes with the empty state it is on: focus moves to the list's row, which holds the single keys until it is left (#4513).
   const cleared = useRef(false);

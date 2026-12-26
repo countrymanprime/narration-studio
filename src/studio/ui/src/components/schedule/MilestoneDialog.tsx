@@ -12,6 +12,7 @@ import { clamp } from '../../clamp';
 import { useExitGuard, type ExitGuard } from '../../studio/drafts/exitGuard';
 import { chaptersOf, measOf, measureOptions, minutesOf } from './measures';
 import type { PlatformCapability } from './profiles';
+import { savesOnCtrlEnter } from '../../input/savesOnCtrlEnter';
 
 export type MilestoneDialogProps = {
   /** The milestone being edited; none adds a new one. */
@@ -183,12 +184,7 @@ export function MilestoneDialog({ existing, profileId, reportedCapabilities, bou
         void save();
       }}
       // Ctrl+Enter (Cmd+Enter on a Mac) saves from anywhere in the form, the note box included, where a plain Enter is a new line.
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-          event.preventDefault();
-          void save();
-        }
-      }}
+      onKeyDown={(event) => savesOnCtrlEnter(event, () => void save())}
     >
       <div className="scroll-y-edges flex min-h-0 flex-1 [scrollbar-gutter:auto] flex-col gap-3.5 overflow-y-auto">
         <Field label="Name" value={draft.name} onChange={(name) => set({ name })} autoFocus={!focusNote} {...about('name')} />

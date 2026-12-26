@@ -23,12 +23,12 @@ async function typePronunciation(page: Page, word: string, say: string): Promise
   return rail;
 }
 
-test('Alt+Left over a typed pronunciation asks Unsaved changes, and Cancel keeps it', async ({ page }) => {
+test('Alt+Left over a typed pronunciation asks Unsaved changes, and Keep editing keeps it', async ({ page }) => {
   const rail = await typePronunciation(page, 'tired', 'TY-erd');
   await page.keyboard.press('Alt+ArrowLeft');
   const question = unsaved(page, 'Unsaved changes');
   await expect(question).toContainText('Save or discard your “tired” pronunciation before leaving?');
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(rail.getByLabel('Pronunciation of tired for my dictionary')).toHaveValue('TY-erd');
 });
 
@@ -36,8 +36,8 @@ test('switching the Script rail tab over a typed pronunciation asks Unsaved chan
   const rail = await typePronunciation(page, 'tired', 'TY-erd');
   await rail.getByRole('tab', { name: 'Notes', exact: true }).click();
   const question = unsaved(page, 'Unsaved changes');
-  await expect(question).toContainText('Save or discard your “tired” pronunciation before leaving?');
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(question).toContainText('Save or discard your “tired” pronunciation before you continue?');
+  await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(rail.getByLabel('Pronunciation of tired for my dictionary')).toHaveValue('TY-erd');
   await rail.getByRole('tab', { name: 'Notes', exact: true }).click();
   await unsaved(page, 'Unsaved changes').getByRole('button', { name: 'Discard & continue' }).click();
@@ -60,7 +60,7 @@ test('the arrow keys move along the rail tabs without selecting, and Enter selec
   await page.keyboard.press('Enter');
   const question = unsaved(page, 'Unsaved changes');
   await expect(question).toBeVisible();
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(question).toHaveCount(0);
   await expect(rail.getByLabel('Pronunciation of tired for my dictionary')).toHaveValue('TY-erd');
 });
@@ -70,8 +70,8 @@ test('looking up another word in the Script text over a typed pronunciation asks
   await selectReaderWord(page, 'sister');
   await page.getByRole('toolbar', { name: 'Selection tools' }).getByRole('button', { name: 'Look up in the dictionary or the Story Bible' }).click();
   const question = unsaved(page, 'Unsaved changes');
-  await expect(question).toContainText('before leaving?');
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(question).toContainText('before you continue?');
+  await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(rail.getByLabel('Pronunciation of tired for my dictionary')).toHaveValue('TY-erd');
 });
 
@@ -95,7 +95,7 @@ test('a reply typed under a note asks before the nav leaves, and Discard & conti
   await page.keyboard.press('Alt+ArrowLeft');
   const question = unsaved(page, 'Unsaved changes');
   await expect(question).toContainText('before leaving?');
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(card.getByRole('textbox', { name: /^(Add to this note|Reply or note)$/ })).toHaveValue('Typed reply keep me');
   await page.keyboard.press('Alt+ArrowLeft');
   await unsaved(page, 'Unsaved changes').getByRole('button', { name: 'Discard & continue' }).click();
@@ -203,7 +203,7 @@ test('Discard & continue on a message delete shows the edited message again with
   await expect(card.getByRole('button', { name: 'Edit this message' })).toHaveCount(2);
 });
 
-// The three-button question (Cancel, Discard & continue, Save & continue) at the smallest window keeps its whole sentence with room to spare, every label on one line, and the two
+// The three-button question (Keep editing, Discard & continue, Save & continue) at the smallest window keeps its whole sentence with room to spare, every label on one line, and the two
 // widest labels' row with room for a font a hair wider (the same guard as the Story Bible's, #3521).
 test.describe('at 320 x 300', () => {
   const SMALL = { width: 320, height: 300 };
@@ -235,4 +235,42 @@ test.describe('at 320 x 300', () => {
     await expect(question).toContainText('Save or discard your reply');
     await expectFits(page, question, 8);
   });
+});
+
+// What a quick Tab after Look up does depends on where the focus is (#4663). Got it on the first-use tip (pressed on arrival) leaves the keyboard on the line of text
+// (#4640), and pressing the selection toolbar does not take it, so the Tab goes on from that line and the word's heading does not take it back. With nothing
+// focused, the Tab moves nothing and the heading still takes the keyboard, which is never left nowhere.
+// The page's clock is stopped from the look-up on, so the panel's 220 ms wait cannot end before the test has looked and pressed; `run` then lets it end.
+async function lookUp(page: Page): Promise<{ heading: Locator; run: () => Promise<void> }> {
+  await page.clock.install();
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Script');
+  await selectReaderWord(page, 'tired');
+  const button = page.getByRole('toolbar', { name: 'Selection tools' }).getByRole('button', { name: 'Look up in the dictionary or the Story Bible' });
+  await expect(button).toBeVisible();
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await button.click();
+  return { heading: page.locator(`section[aria-label="${RAIL}"] [data-rail-heading]`).first(), run: () => page.clock.runFor(2000) };
+}
+
+test('a quick Tab from the line after Look up goes on from the line and stays there', async ({ page }) => {
+  const { heading, run } = await lookUp(page);
+  const line = page.locator('[data-para]:focus');
+  await expect(line).toHaveCount(1);
+  await page.keyboard.press('Tab');
+  await expect(line).toHaveCount(0);
+  const put = await page.evaluateHandle(() => document.activeElement);
+  // Past the panel's wait, so a heading that was going to take the keyboard has had its turn.
+  await run();
+  await expect(heading).toBeVisible();
+  expect(await put.evaluate((element) => element === document.activeElement && element !== document.body)).toBe(true);
+});
+
+test('a quick Tab with nothing focused after Look up still ends on the heading of the word', async ({ page }) => {
+  const { heading, run } = await lookUp(page);
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await page.keyboard.press('Tab');
+  await run();
+  await expect(heading).toBeFocused();
 });

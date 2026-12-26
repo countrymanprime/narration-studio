@@ -4,6 +4,7 @@
 // view state, so a lookup elsewhere on the page can switch it. Where the panel is a drawer its header shows, with a close button.
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { askFocus } from '../../../../hooks/focusIsLost';
 import { useGuardedAction } from '../../../../studio/drafts/unsavedDrafts';
 import { PANEL_FRAME_CLASS } from '../../../primitives/panelStyles';
 import { IconButton } from '../../../primitives/IconButton';
@@ -30,36 +31,38 @@ export function RailPanel({ body, onClose }: { body: (tab: RailTab) => ReactNode
   const [asked] = useScriptView((state) => state.headingAsked);
   // A look-up made before this panel was drawn (an earlier visit) asks nothing now.
   const [before] = useState(asked);
-  /** Ends a wait for a heading that has not come: the narrator has gone on. */
+  /** Ends a wait for the heading: the narrator has gone on. */
   const giveUp = useRef<() => void>(() => undefined);
   useEffect(() => giveUp.current(), [tab]);
   useEffect(() => {
     const panel = section.current;
     if (!panel || asked === before) return;
     // The card can arrive after the ask (the entry is still being read), and a menu that asked gives focus back as it closes: both are waited for.
+    // The heading takes the keyboard only if the narrator has not moved it since (#4663). A focus moved without a press or a key (assistive
+    // technology) is left where it is.
+    const ask = askFocus({ handBack: { ms: DRAWER_FOCUS_DELAY_MS, outside: panel } });
     let take: ReturnType<typeof setTimeout> | undefined;
-    let left: Element | null = null;
-    const settle = setTimeout(() => (left = document.activeElement), DRAWER_FOCUS_DELAY_MS);
     const find = (): boolean => {
-      const heading = panel.querySelector<HTMLElement>('[data-rail-heading]');
-      if (heading)
+      const found = panel.querySelector('[data-rail-heading]') !== null;
+      if (found)
         take = setTimeout(() => {
-          const at = document.activeElement;
-          // Still where the look-up left it: nowhere, in the panel, or where the closing menu put it.
-          if (!at || at === document.body || panel.contains(at) || at === left) heading.focus();
+          // The selected tab is where a drawer puts the keyboard as it opens (`useDrawerFocus`), before a heading that comes late.
+          ask.give(() => panel.querySelector<HTMLElement>('[data-rail-heading]'), {
+            // The heading is brought into view in its own panel; the text does not move.
+            scroll: true,
+            also: (at) => panel.contains(at) && at.matches('[role="tab"][aria-selected="true"]'),
+          });
           stop();
         }, DRAWER_FOCUS_DELAY_MS);
-      return heading !== null;
+      return found;
     };
     const watch = new MutationObserver(() => find() && watch.disconnect());
     const stop = () => {
       watch.disconnect();
-      clearTimeout(settle);
       clearTimeout(take);
-      document.removeEventListener('pointerdown', stop, true);
+      ask.cancel();
     };
     giveUp.current = stop;
-    document.addEventListener('pointerdown', stop, true);
     if (!find()) watch.observe(panel, { childList: true, subtree: true });
     return stop;
   }, [asked, before]);

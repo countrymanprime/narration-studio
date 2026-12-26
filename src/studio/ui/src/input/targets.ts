@@ -67,6 +67,16 @@ const CLOSING = '[data-ending-style]';
 // the router reads what the key met when it began and ignores a closing popup, so a take key that counted it would toggle the take and the router would too (#3976).
 const GONE = `${HIDDEN}, ${CLOSING}`;
 
+/**
+ * Whether such a popup is in the page at all, one that is still closing included: its hand-back of the focus is still to come. For what must not
+ * open over a popup (a question that opens by itself); what a key press meets is `keyLayerOpen`.
+ */
+export function keyLayerPresent(root: ParentNode = document): boolean {
+  return Array.from(root.querySelectorAll(KEY_LAYER_CANDIDATES)).some(
+    (layer) => layer.matches(KEY_LAYER) && (!!layer.closest(CLOSING) || !layer.closest(HIDDEN)),
+  );
+}
+
 /** Whether a popup that owns the keyboard is on screen (not hidden, inert, aria-hidden or closing). */
 export function keyLayerOpen(root: ParentNode = document): boolean {
   // Every keydown asks this of the whole page, a chapter of 300,000 nodes included. A selector list is searched part by part (in jsdom each part walks the whole
@@ -130,6 +140,14 @@ export function closableLayerOpen(root: ParentNode = document): boolean {
   return Array.from(root.querySelectorAll(CLOSABLE_LAYER)).some((layer) => !layer.closest(GONE));
 }
 
+/** Whether a menu or a popover (a picker's list included) is on screen and not closing. */
+export function softLayerOpen(root: ParentNode = document): boolean {
+  return Array.from(root.querySelectorAll(SOFT_LAYER)).some((layer) => !layer.closest(GONE));
+}
+
+/** Whether a menu or a popover is still on the page, one that is leaving included. */
+export const softLayerShown = (root: ParentNode = document): boolean => root.querySelector(SOFT_LAYER) !== null;
+
 /** Whether a question the narrator has to answer (an alert dialog, a dialog that is not a popover or the slide-over) is on screen and not closing; a dialog marked `data-take-key` is not one, since the take key answers or closes it. */
 export function questionLayerOpen(root: ParentNode = document): boolean {
   return Array.from(root.querySelectorAll(QUESTION_LAYER)).some((layer) => !layer.closest(GONE));
@@ -164,4 +182,41 @@ export function takesTypedText(target: EventTarget | null): boolean {
   if (target instanceof HTMLTextAreaElement) return true;
   if (target instanceof HTMLInputElement) return TEXT_INPUT_TYPES.has(target.type);
   return target.isContentEditable || target.closest('[contenteditable]:not([contenteditable="false"])') !== null;
+}
+
+/** Fields that hold no typing, so they have no undo of their own: the undo key takes back the last change from them (#4695). */
+const NO_TYPING = 'select, input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"], input[type="button"]';
+
+/** What each box held after the narrator's own last typing in it. */
+const typedValues = new WeakMap<EventTarget, string>();
+let watchingTyping = false;
+
+/** Counts what a box holds now as the narrator's own: for emptying it by a clear button or Escape, which sends no input event (#4766). */
+export function noteTyped(box: HTMLInputElement | HTMLTextAreaElement): void {
+  typedValues.set(box, box.value);
+}
+
+/** Notes what the narrator types, on the window after the field's own handlers have had the value. Once; a no-op without a window. */
+export function watchTyping(): void {
+  if (watchingTyping || typeof window === 'undefined') return;
+  watchingTyping = true;
+  window.addEventListener('input', (event) => {
+    const box = event.target;
+    if (box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement) typedValues.set(box, box.value);
+  });
+}
+
+/**
+ * Whether a field keeps the undo key for its own undo (#4695). A box does while it holds what the narrator typed, typing taken back to the start
+ * included; one never typed in, or since changed by the app (a reply box emptied by Add), does not, and neither does a field with no typing at all.
+ * A field in a question or a dialog keeps it whatever it holds, so the key never changes what is behind them.
+ */
+export function fieldKeepsUndo(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  const field = target.closest(EDITABLE);
+  if (!field) return false;
+  if (insideQuestionLayer(field)) return true;
+  if (field.matches(NO_TYPING)) return false;
+  if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) return typedValues.get(field) === field.value;
+  return true;
 }

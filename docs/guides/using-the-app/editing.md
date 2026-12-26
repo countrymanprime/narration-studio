@@ -42,6 +42,12 @@ chapter with text when none is remembered (with or without a DAW connected, and 
 
 The chapter stepper's list shows how far each chapter is recorded after its name (**45%**, **~30%** for an estimate from the
 track's length, **Complete**), the same figure as the [Booth](booth.md#where-you-stopped) (a chapter with a recorded second on its track never reads 0%).
+After a step or a choice from the list, the keyboard stays on the arrow or the list button you used, and a screen reader hears the new
+chapter's name once (only the last one when you step quickly). While you go through chapters this way, the dialog for a chapter that is
+not linked to a track does not open by itself: use the **Not linked to a track** mark in the header.
+A chapter list you open while a chapter is being read stays open on the same line when the page arrives. The dialog for
+a chapter that is not linked never opens over the list. After you close the list, the mark in the header opens it; if you
+closed the list with a press on empty space, the dialog can also open by itself.
 
 The script is one centred column, 64 characters of text a line (the Script and Booth's default measure) with the times at its left, so on a wide
 window the text stays one comfortable line length and does not run across the whole card; in a narrow window it takes the card's width.
@@ -103,10 +109,11 @@ Editing reads where each word sits in the DAW again after each edit there, and w
 A chapter has to be linked to a track (see [Linking chapters to tracks](navigation.md#linking-chapters-to-tracks)) for
 its words to carry the times they were heard at. A chapter with no audio to edit shows the script plain, with no word marked
 "not read". When the cause is a link (no track linked, or the linked track is not in the saved project), a dialog opens by
-itself, once for the chapter: it names the chapter, offers the REAPER tracks the app found in a dropdown, with the best match chosen, and
+itself, once for the chapter. It never opens over another dialog, menu or popover: it waits for that to close, and if the
+keyboard is then on a button, the mark in the header is left to open it. The dialog names the chapter, offers the REAPER tracks the app found in a dropdown, with the best match chosen, and
 **Link track** links the one you pick, after which the page reads the chapter at once. **Create a new track** has REAPER add a
 track named after the chapter and links it instead (the main button when the project has no tracks); REAPER arms the new track at once and disarms every other track, so it is the one armed track and Record has exactly one to record on. In a Voice folders project the dialog lists, above **Create a new folder**, the voices and Extras the folder is made with after its Narrator (the [Booth](booth.md) guide has the list). Save the REAPER project
-so the page can read the new track. When the Booth has already read this chapter's tracks, or the app has the tracks it read on its last run, the dialog lists them at once (nothing chosen until its own check answers), reads them again behind the list and says when it last checked; a read the host is slow to answer does not hold the list back. Otherwise **Link track** says on its tooltip that it is still reading them. If you close it with the X, the
+so the page can read the new track. When the Booth has already read this chapter's tracks, or the app has the tracks it read on its last run, the dialog lists them at once (nothing chosen until its own check answers), reads them again behind the list and says when it last checked; (if that read, or **Check again**, fails, a message says why and the last tracks stay) a read the host is slow to answer does not hold the list back. Otherwise **Link track** says on its tooltip that it is still reading them. If you close it with the X, the
 **Not linked to a track** mark in the header opens it again (**Not linked to a folder** and **Link folder** in a Voice folders project, where the note over the script says the chapter is not linked to a folder); for a chapter whose track is no longer in the project the mark reads **Track missing** (**Folder missing** in a Voice folders project), as in the audio engine panel, and the dialog's footer says it is waiting for the chapter to be linked to a track that is in the project). When the tracks could not be read at all, the note over the script says **The tracks could not be read** and why, with **Read again**, and the script shows without what was heard (a chapter whose alignment already names audio in the project keeps playing it). A **Saved project** mark beside it says the tracks are the project file's as last saved, not REAPER's now (hold the pointer on it for why). The page also reads the chapter again whenever you come back
 to its window, so a link made in REAPER or the audio engine panel shows without a reload. The editing check's own panel, opened from the audio engine panel for a chapter with no link, offers the same kind of track picker and refuses a track another chapter holds, naming that chapter. When the track is empty, or with the
 built-in recorder (which has no track to link), a note over the script says to record the chapter, with **Read again**.
@@ -117,11 +124,12 @@ check every page opens, with this chapter ticked: run it again after a new take 
 what the check found shows without a reload. Opening Editing never starts a check.
 
 A chapter you recorded since its last check may be checked in the background, whatever page is open
-([Checking what you recorded](booth.md#checking-what-you-recorded)). While one runs, the bottom left of the page names the
-chapter, how far it has got, the models and how many chapters wait, with **Pause** and **Cancel**. When it finishes, the
+([Checking what you recorded](booth.md#checking-what-you-recorded)). While one runs, a **Checking** chip in the
+header shows how far it has got; press it for the chapter, the models and how many chapters wait, with **Pause** and
+**Cancel**. When it finishes, the
 words it heard show the next time you open the chapter.
 
-![Editing - a background check in progress at the bottom left, with Pause and Cancel](../../images/ui/background-check-running.webp)
+![Editing - a background check in progress: its header chip opened, with Pause and Cancel](../../images/ui/background-check-running.webp)
 
 ## The DAW follows the chapter
 
@@ -152,12 +160,20 @@ mute, delete or replace the words, remove an effect); **Mark** (**Mark as**, add
 voice sample…**); **Takes** (show or keep the line's takes, hide the others, and **Split into takes** on a line whose one
 take reads it twice); then copy. A row's key, such as **T** or **H**, is drawn at its right end.
 
+When a key takes the cursor, or the end of a selection, out of sight, the script scrolls just far enough to show it with about a line of room; this goes for the arrows and the keys that step between flagged words. For those two keys the flag's card is shown whole too, and the word with it where both fit; if they do not, the card. Nothing scrolls while the word is in sight, and a click never scrolls. After scrolling away by hand, your next cursor key brings you back. While something plays and the script is following it, the cursor and flag keys leave the script with the voice.
+
+Each chapter keeps the word your cursor was on: coming back from another page, or from the next chapter, opens it there. A link that asks for a place of its own goes to that place, and moving the cursor in a linked DAW still takes the page with it. The DAW is not moved to the kept word until you click it or move the cursor.
+
 With a screen reader, the script is one read-only text box. Each time the cursor stops, the screen reader says the word it is on
 (with ", not in the script" for a word that was only said), or "3 words selected, 00:00:23.100 to 00:00:24.050" for a selection, and "Selection cleared"
 when Esc lets the selection go. It waits for a quarter of a second without a key before it speaks, so holding ← or → says where the
 cursor stopped, not every word it passed. A flagged word says what its card says instead. When a dialog opened from the text closes
 (**Add note…**, **Mark as voice sample…**, and the delete, mute and effects dialogs), by Esc, **Cancel** or **Save** (**Cancel** and Esc ask first when a note or label is typed: **Keep editing** or **Discard**), focus is back on the text
 and the selection is as you left it. Playback says "Playing" when it starts and "Stopped" when it ends.
+
+The screen reader also says **Not linked to a track** (or what else is wrong with the link) when that mark appears without its
+dialog, and **Finished reading the tracks** when the page has read them. After a step to another chapter it is said with the chapter, the
+name first: "Chapter 4: …. Not linked to a track."
 
 The key hints at the foot of the page name what **Enter** does where the cursor is: **Open flag card** on a flagged word, **Keep take (T picks which)** on any other word, and **Keep take** once T has opened the line's takes. Enter on a word that is not flagged keeps the take the keys are on, or the line's active take if T has not been pressed.
 
@@ -241,7 +257,7 @@ end of any heard word). A tap without a drag puts the cursor on the word under i
 
 With a handle focused, **←** and **→** move that edge by a hundredth of what is showing (at least 10 ms), **Shift** by ten times
 that, and **Alt** to the next word boundary. The handles are sliders named "Start of range" and "End of range"; each announces its time, the range, its length
-and its words, and the range is announced when it is set.
+and its words. Letting go of a drag announces the range with its length, then how many words are selected, with their own times where those differ; keys on a handle leave it to the slider to say its value.
 
 **Zoom in** and **Zoom out** step the view from the whole chapter down to one second; **Ctrl+wheel** (or a trackpad pinch) zooms about the
 pointer. The view follows the playhead; scrolling it by hand while the chapter plays stops that until playback stops. One second is the
@@ -410,7 +426,7 @@ Click a line's takes chip or its badge (T steps to the next take) to open its ta
 why it is suggested and the steps that would make the comparison surer: **Trim white space**, **Trim breaths** and
 **Normalise**, each asking before it changes anything in the DAW. Then each take, with its waveform, what share of the
 script it read as written, and its pause, level, noise, clarity and breaths. A take's second line says where it begins, how long it lasts and what the DAW calls it
-(a REAPER take, an Audacity clip or a recorder take). A take reads **Kept**, **Active**, **Muted** or, once you hide the others and look at them again, **Hidden**; the first read of a stacked line wears **First read**. Play a take to hear it: with REAPER linked it plays through REAPER, outside the project and without changing it, so you hear its output and level; if REAPER cannot preview it now, the app plays it and a message says why. With the built-in recorder or Audacity the app plays it. Nothing plays while REAPER is recording. A take longer than a minute plays its first minute. **Keep take**
+(a REAPER take, an Audacity clip or a recorder take). A take reads **Kept**, **Active**, **Muted** or, once you hide the others and look at them again, **Hidden**; the first read of a stacked line wears **First read**. Play a take to hear it: with REAPER linked it plays through REAPER, outside the project and without changing it, so you hear its output and level; if REAPER cannot preview it now, the app plays it and a message says why. With the built-in recorder or Audacity the app plays it. Nothing plays while REAPER is recording. A take longer than a minute plays its first minute. While a take plays, its bar fills and its line says where it is, such as **at 0:06 of 0:24**, or **at 0:16 of the first 1:00** when only the first part of a long take plays. A line with more than one take has **Play every take** above them, which plays them in order, and two pickers with **A then B**, which plays the two you pick. While takes play this way, the button you pressed reads **Stop comparing** and ends it, and so do a take's own Stop, playing another take, playing the script or a voice sample, and Escape on these controls. One thing plays at a time on this page: starting the script, a take, a voice sample or an effect's **Compare** stops whichever of the others is playing. A **Compare** also stops when you close its effect: another effect, another tab or a closed drawer. If a take cannot play, a message says why and offers **Retry**. **Keep take**
 (Enter) makes it the one that plays, and **Hide others** (H) hides the other takes from the lanes. **Show in REAPER** (it names your DAW)
 moves the DAW to the line, on a DAW that can move to a place in the project.
 
@@ -492,7 +508,7 @@ The project file is linked by one action wherever it is offered (the connection 
 A dialog says the DAW is not connected, in the app's own words: the DAW's reason ("REAPER is not running."), what the host
 knows (the project is linked but REAPER has not connected; it connected before and stopped answering; no project file is
 linked, so it cannot be started from here), what still works, and when the app last checked. **Start REAPER** runs the
-launcher, and **Check again** asks the DAW now. It opens by itself once per lost connection, only after the app has had its time to start REAPER (a second after it stops answering the toast reads "Connecting to REAPER…" for the first ten seconds and "Starting REAPER…" while the app opens it, for up to 90 seconds), so a DAW that connects on its own never shows it; the X closes it, and the toast's **Show details**
+launcher, and **Check again** asks the DAW now. It opens by itself once per lost connection, only after the app has had its time to start REAPER (a second after it stops answering the toast reads "Connecting to REAPER…" for the first ten seconds and "Starting REAPER…" while the app opens it, for up to 90 seconds), so a DAW that connects on its own never shows it; nor does it open while the app is playing, then or when you pause, so **Space** stays the play key; the X closes it, and the toast's **Show details**
 opens it again for as long as the toast stays (it is said again when you close the dialog); after that the engine chip in the header is what stays, and it opens the audio engine panel, not this dialog. Every control that waits on the DAW (Delete, Mute, Add FX, Keep take, Clean up, Backups and the rest) follows the DAW's report as it changes: start the DAW with the page open and they turn on with the header, with no reload. A setting that keeps Delete, Mute and Add FX off is the line above the bar, never this dialog. You can still
 read, select and play; the actions that change the DAW (delete, mute, effects, keeping a take) wait until it is back.
 

@@ -1,13 +1,13 @@
 import { shortName } from '../../studio/drafts/draftSentence';
 import { confirmDiscard } from '../../studio/drafts/confirmDiscard';
-import { useGuardedNavigate, useSharedSave, useUnsavedDraft, useUnsavedDrafts } from '../../studio/drafts/unsavedDrafts';
+import { useGuardedNavigate, useSharedSave, type StayingSave, useUnsavedDraft, useUnsavedDrafts } from '../../studio/drafts/unsavedDrafts';
 import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
 import { statusLabel, statusTone } from '../../kinds/statusTone';
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useInRouterContext } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronDown, faCodeMerge, faFloppyDisk, faLock, faLockOpen, faPen, faRotate, faTrash, faXmark } from '@fortawesome/free-solid-svg-icons';
-import type { GuideEntity, GuidePreview, GuideType, TtsInstallJob } from '../../types';
+import type { GuideEntity, GuideType } from '../../types';
 import { canSpeak, isCharacter } from '../../storyBibleTypes.selectors';
 import { entryRowElement } from './entryRowElement';
 import { categoryLabel, CREATABLE_CATEGORIES } from '../../state';
@@ -15,13 +15,11 @@ import { entryColour } from '../../kinds/entityColour';
 import { kindChipColors } from '../../kinds/kindMap';
 import { useApi } from '../../api/ApiContext';
 import { usePort } from '../../ports/usePort';
-import { useAssetInstall } from '../../hooks/useAssetInstall';
 import { overlay } from '../../overlay/overlayService';
 import { useJournalOrOwn } from '../../studio/StudioProvider';
 import { usePendingAction } from '../../hooks/usePendingAction';
-import { AssetFacts } from '../assets/AssetFacts';
-import { AssetInstallPrompt } from '../assets/AssetInstallPrompt';
 import { Icon } from '../primitives/Icon';
+import { PreviewVoicePrompt, type PreviewAssetRequired } from './PreviewVoicePrompt';
 import { hearNameAction } from '../../icons.catalog';
 import { Dot, StatusBadge, badgeClass, badgeStyle } from '../primitives/StatusBadge';
 import { Button } from '../primitives/Button';
@@ -50,6 +48,7 @@ import {
   NO_TALK,
   propertiesFrom,
   propertyProblem,
+  findPropertyProblem,
   sameProperties,
   splitTalk,
   TALK_FIELDS,
@@ -59,7 +58,7 @@ import {
 } from './propertyDraft';
 import { HIT_AREA } from '../primitives/hitArea';
 import { IconButton } from '../primitives/IconButton';
-import { holdFocusOnSecondClick, isSecondClick } from '../primitives/echoGuard';
+import { handFocusAfterPress, holdFocusOnSecondClick, isSecondClick } from '../primitives/echoGuard';
 import { TextField } from '../primitives/TextField';
 import {
   PANEL_BODY_CLASS,
@@ -87,6 +86,15 @@ const draftOf = (entity: GuideEntity, speaks: boolean): Draft => ({
   context: entity.context || '',
   properties: draftFrom(propertiesOf(entity, speaks).rest),
   talk: propertiesOf(entity, speaks).talk,
+});
+
+/** What a draft would send: a space at the end of the name or an untouched empty property row is not an edit. */
+const valuesOf = (draft: Draft, speaks: boolean) => ({
+  canonical_name: draft.name.trim(),
+  description: draft.description,
+  personality: draft.personality,
+  context: draft.context,
+  properties: speaks ? withTalk(propertiesFrom(draft.properties), draft.talk) : propertiesFrom(draft.properties),
 });
 
 const NO_TYPES: GuideType[] = [];
@@ -217,14 +225,18 @@ function FindInManuscript({ name }: { name: string }) {
  */
 const firstClickOnly = (act: () => void) => (event: React.MouseEvent) => {
   if (isSecondClick(event)) return;
+  // Nor the second press of a double Enter or Space, where the button stays and changes its meaning (Lock becomes Unlock).
+  if (event.detail === 0) handFocusAfterPress(event.currentTarget as HTMLElement);
   act();
 };
+
+const DISCARD_WAITS = 'Saving. Wait for it to finish.';
 
 /** An Enter this soon after an add is the same keypress arriving twice. */
 const SAME_PRESS_MS = 600;
 
-/** What the entry list asks the open entry to do (its right-click menu, or a Hear whose voice must be installed first). `nonce` makes the same command twice two commands. */
-export type EntryCommand = { id: string; kind: 'review' | 'delete' | 'hear'; nonce: number };
+/** What the entry list asks the open entry to do (its right-click menu). `nonce` makes the same command twice two commands. */
+export type EntryCommand = { id: string; kind: 'review' | 'delete'; nonce: number };
 
 const NO_CHAPTERS: readonly ChapterRef[] = [];
 /** The rule over a titled section of the entry, as Properties, Relationships and Appears in draw it; an empty section draws none. */
@@ -295,26 +307,14 @@ export function GuideDetail({
   const justAdded = useRef(0);
   const [nameNote, setNameNote] = useState<{ text: string; ownerId?: string; blank?: boolean }>();
   const [nameError, setNameError] = useState<string>();
-  useErrorToast(nameError);
+  // What Ctrl+S refused is marked on its field and said once, in the shortcut's message.
+  // One flag per field: typing in the name must not let a property's old error pop up.
+  const [quietName, setQuietName] = useState(false);
+  const [quietProperty, setQuietProperty] = useState(false);
+  useErrorToast(quietName ? undefined : nameError);
   const [confirmation, setConfirmation] = useState<'delete'>();
   const nameField = useRef<HTMLInputElement>(null);
-  const [ttsPrompt, setTtsPrompt] = useState<{ preview: Extract<GuidePreview, { status: 'asset_required' }>; aliasIndex?: number }>();
-  // The voice download: one install-poll hook for every asset. Success carries on with the preview the narrator asked for.
-  const voiceInstall = useAssetInstall<TtsInstallJob>({
-    start: () => {
-      if (!ttsPrompt) return Promise.reject(new Error('Choose a name to preview first.'));
-      return api.ttsInstall(ttsPrompt.preview.voice.id);
-    },
-    state: (jobId) => api.ttsInstallState(jobId),
-    cancel: (jobId) => api.ttsInstallCancel(jobId),
-    onSuccess: async () => {
-      const aliasIndex = ttsPrompt?.aliasIndex;
-      setTtsPrompt(undefined);
-      notify('Preview voice installed.');
-      await playPreview(aliasIndex);
-    },
-  });
-  const resetVoiceInstall = voiceInstall.reset;
+  const [ttsPrompt, setTtsPrompt] = useState<{ preview: PreviewAssetRequired; aliasIndex?: number }>();
   // Every action that changes the Story Bible goes through this: one at a time, the control that started it says so, and the others
   // wait. Each is a Python process that rewrites the same file, so two at once could lose an update.
   const mutation = usePendingAction();
@@ -337,7 +337,6 @@ export function GuideDetail({
       return api.guidePreview(entity.id, aliasIndex);
     },
     onAssetRequired: (preview, aliasIndex) => {
-      resetVoiceInstall();
       setTtsPrompt({ preview, aliasIndex });
     },
     notify,
@@ -355,13 +354,27 @@ export function GuideDetail({
   // The pressed button goes with the mode it changes, so focus is given where the narrator carries on (#4467): the name field on Edit, Edit
   // on Save and Discard. Only when the press left focus nowhere.
   const editButton = useRef<HTMLButtonElement>(null);
-  const focusAfter = useRef<'field' | 'edit'>(undefined);
+  const focusAfter = useRef<'field' | 'edit' | 'reviewed'>(undefined);
+  // Focus waiting on Edit for another panel's lock: when the lock lands Edit goes, and Unlock is what stands in its place (#4523).
+  const lockButton = useRef<HTMLButtonElement>(null);
+  const onHeldEdit = useRef(false);
   useEffect(() => {
     const target = focusAfter.current === 'field' && editing ? nameField.current : focusAfter.current === 'edit' && !editing ? editButton.current : null;
     if (!target) return;
     focusAfter.current = undefined;
-    if (!document.activeElement || document.activeElement === document.body) target.focus();
+    // Held: the second Enter of a double press on Save or Discard must not open the editor again.
+    if (!document.activeElement || document.activeElement === document.body) handFocusAfterPress(target);
   }, [editing]);
+  useEffect(() => {
+    if (focusAfter.current !== 'reviewed') return;
+    focusAfter.current = undefined;
+    if (editButton.current && (!document.activeElement || document.activeElement === document.body)) handFocusAfterPress(editButton.current);
+  }, [entity]);
+  useEffect(() => {
+    if (!onHeldEdit.current || !entity?.locked) return;
+    onHeldEdit.current = false;
+    if (!document.activeElement || document.activeElement === document.body) lockButton.current?.focus();
+  }, [entity?.locked]);
   // What was half done for one entry (an offer to merge, a relationship being written) is not carried to the next.
   useEffect(() => {
     setNameNote(undefined);
@@ -379,13 +392,15 @@ export function GuideDetail({
     selectName.current = false;
     nameField.current.select();
   }, [isNewDraft, entity, draft.name]);
+  // By id: a reload of the same entry (Ctrl+S keeps it open) must not wipe a name typed and not added.
   useEffect(() => {
     setAliasQuery('');
+  }, [entity?.id]);
+  useEffect(() => {
     setNameError(undefined);
     setTtsPrompt(undefined);
-    resetVoiceInstall();
     setPropertyError(undefined);
-  }, [entity, resetVoiceInstall]);
+  }, [entity]);
   // The draft is the entry's, its talk rows split out once the types say it speaks. A change of the types alone (they arrive
   // after the entry) leaves a draft being edited as typed; a new or reloaded entry always replaces it.
   const draftEntity = useRef<GuideEntity>(undefined);
@@ -440,13 +455,53 @@ export function GuideDetail({
   draftNow.current = draft;
   // An entry being edited holds typed text until Save; leaving the page asks first (#3400). An edit put back as it was holds nothing.
   const saveEntryRef = useRef<() => Promise<boolean>>(undefined);
+  const saveEntryStayingRef = useRef<() => Promise<StayingSave>>(undefined);
+  /** The entry's save now out, from either way of saving: the values it sent, and why it did not save ('' once saved). */
+  const sending = useRef<{ sent: string; result: Promise<string> }>(undefined);
+  /** The values last saved, so a message said late does not call text unsaved that a later Save stored. */
+  const lastSaved = useRef<string>(undefined);
+  /** Why the entry's save last failed, for the leave question's message. */
+  const whyNot = useRef<string>(undefined);
+  /** The save now starting was asked by the leave question. */
+  const askedByQuestion = useRef(false);
+  // What waited for a save goes on only once its reload is drawn and merged: sooner, it would read the entry from before it.
+  const redrawn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+  const track = (sent: string, result: Promise<string>) => {
+    const running = {
+      sent,
+      result: result
+        .then((problem) => {
+          if (problem === '') lastSaved.current = sent;
+          return problem;
+        })
+        .finally(() => sending.current === running && (sending.current = undefined)),
+    };
+    sending.current = running;
+  };
   // The entry's own Save and the question's Save & continue share one request (#3404).
   const saveEntryShared = useSharedSave(() => saveEntryRef.current?.() ?? Promise.resolve(true));
   useUnsavedDraft('story-bible-entry', {
-    dirty: Boolean(entity && editing && !entity.locked && !isNewDraft && JSON.stringify(draft) !== JSON.stringify(draftOf(entity, speaks))),
+    dirty: Boolean(
+      entity &&
+      editing &&
+      !entity.locked &&
+      !isNewDraft &&
+      JSON.stringify(valuesOf(draft, speaks)) !== JSON.stringify(valuesOf(draftOf(entity, speaks), speaks)),
+    ),
     label: `your changes to ${isolatedIfRtl(shortName(entity?.canonical_name ?? 'this entry', 16))}`,
     brief: 'your entry edit',
-    save: saveEntryShared,
+    // The leave question says why itself (#4634), so this save marks its field and says nothing of its own.
+    save: async () => {
+      askedByQuestion.current = true;
+      // Cleared however it ends: a question that joins a save already running never reaches `saveEntry`.
+      try {
+        return await saveEntryShared();
+      } finally {
+        askedByQuestion.current = false;
+      }
+    },
+    whyNot: () => whyNot.current,
+    saveStaying: () => saveEntryStayingRef.current!(),
     discard: () => setEditing(false),
   });
 
@@ -480,9 +535,36 @@ export function GuideDetail({
     setNameNote(undefined);
   };
   // The properties go with a Save only when they changed, so a Save of a name alone does not rewrite them.
+  /** What the entry's Save would send, or why it cannot be saved, with the field at fault marked. */
+  const entryToSend = (): { values: Record<string, string> } | { why: string } => {
+    const problem = propertyProblem(draft.properties, speaks);
+    if (problem) {
+      setPropertyError(problem);
+      return { why: problem };
+    }
+    const nameIssue = nameProblem(draft.name);
+    if (nameIssue) {
+      setNameError(nameIssue);
+      return { why: hasVisibleText(draft.name) ? nameIssue : 'it needs a name.' };
+    }
+    const saved = propertiesOf(entity, speaks);
+    const { properties, ...text } = valuesOf(draft, speaks);
+    const values: Record<string, string> = { ...text };
+    if (!sameProperties(properties, speaks ? withTalk(saved.rest, saved.talk) : entity.properties)) values.properties = JSON.stringify(properties);
+    return { values };
+  };
   const saveEntry = async (): Promise<boolean> => {
+    // A save Ctrl+S has out is waited for, not reported as a failure.
+    if (sending.current) {
+      await sending.current.result;
+      await redrawn();
+      return saveEntryRef.current!();
+    }
+    const asked = askedByQuestion.current;
+    setQuietName(asked);
+    setQuietProperty(asked);
     // Saving leaves edit mode and takes along a draft beside this one that cannot be saved (a half-filled relationship row, an approval note): the entry's own Save
-    // refuses as the question does (#3400 D1), and says which part cannot be saved.
+    // refuses as the question does (#3400 D1), and says which part cannot be saved. Ctrl+S, which leaves the editor open, takes nothing along.
     const loose = drafts.heldNow().filter((held) => !held.saveable);
     if (loose.length > 0) {
       // One short sentence per case, from what the held thing says it still needs (an entry chosen under To, Add name, Approve); neutral in tone (#3457, ux-reviewer).
@@ -494,28 +576,16 @@ export function GuideDetail({
       );
       return false;
     }
-    const problem = propertyProblem(draft.properties, speaks);
-    if (problem) {
-      setPropertyError(problem);
-      return false;
-    }
-    const nameIssue = nameProblem(draft.name);
-    if (nameIssue) {
-      setNameError(nameIssue);
-      return false;
-    }
-    const saved = propertiesOf(entity, speaks);
-    const properties = speaks ? withTalk(propertiesFrom(draft.properties), draft.talk) : propertiesFrom(draft.properties);
-    const before = speaks ? withTalk(saved.rest, saved.talk) : entity.properties;
-    const values: Record<string, string> = {
-      canonical_name: draft.name.trim(),
-      description: draft.description,
-      personality: draft.personality,
-      context: draft.context,
-    };
-    if (!sameProperties(properties, before)) values.properties = JSON.stringify(properties);
+    const toSend = entryToSend();
+    whyNot.current = 'why' in toSend ? toSend.why : undefined;
+    if (!('values' in toSend)) return false;
     const sent = JSON.stringify(draft);
-    const done = await save('save', values, 'Entry saved.');
+    const run = save('save', toSend.values, 'Entry saved.', draft, asked);
+    track(
+      JSON.stringify(valuesOf(draft, speaks)),
+      run.then((ok) => (ok ? '' : 'it could not be saved.')),
+    );
+    const done = await run;
     // Text typed while the request was in flight was not in it: the editor stays open with it, as an edit still to save, rather than closing over it (#3457).
     if (done && JSON.stringify(draftNow.current) === sent) {
       focusAfter.current = 'edit';
@@ -524,6 +594,47 @@ export function GuideDetail({
     }
     return done;
   };
+  // Ctrl+S (#4617): the same checks and the same values, but the editor stays open and the one message is the shortcut's.
+  const saveEntryStaying = async (): Promise<StayingSave> => {
+    const name = `“${isolatedIfRtl(shortName(entity.canonical_name, 32))}”`;
+    // Said by the name it has now: a rename is the one thing the old name would hide.
+    const answered = (problem: string): StayingSave =>
+      problem === ''
+        ? {
+            name: `“${isolatedIfRtl(shortName(draftNow.current.name.trim(), 32))}”`,
+            since: () => JSON.stringify(valuesOf(draftNow.current, speaks)) !== lastSaved.current,
+          }
+        : { name, problem };
+    const out = sending.current;
+    if (out) {
+      const problem = await out.result;
+      await redrawn();
+      // The same text is not sent twice: this press gets that save's own answer. Newer text is sent after it.
+      return JSON.stringify(valuesOf(draftNow.current, speaks)) === out.sent ? answered(problem) : saveEntryStayingRef.current!();
+    }
+    setQuietName(true);
+    setQuietProperty(true);
+    const toSend = entryToSend();
+    if (!('values' in toSend)) return { name, problem: toSend.why };
+    const sent = JSON.stringify(valuesOf(draft, speaks));
+    const run = mutation
+      .run('save', async () => {
+        try {
+          await api.guideEdit(entity.id, toSend.values);
+          draftBase.current = draft;
+          await reload();
+          return '';
+        } catch (error) {
+          return apiErrorMessage(error);
+        }
+      })
+      .then((problem) => problem ?? 'another change to this entry is still being saved.');
+    track(sent, run);
+    const problem = await run;
+    await redrawn();
+    return answered(problem);
+  };
+  saveEntryStayingRef.current = saveEntryStaying;
   saveEntryRef.current = saveEntry;
   // An entry cannot be saved with no name or with one another entry has (the mock's renameEntry).
   const nameProblem = (name: string) => {
@@ -542,15 +653,18 @@ export function GuideDetail({
       });
   };
 
-  const save = async (key: string, values: Record<string, string>, message: string): Promise<boolean> =>
+  // `sent`: the draft these values came from. Once saved it is what the reload is merged against, so a field changed since, even back to its old text, is kept.
+  const save = async (key: string, values: Record<string, string>, message: string, sent?: Draft, quietFailure = false): Promise<boolean> =>
     (await mutation.run(key, async () => {
       try {
         await api.guideEdit(entity.id, values);
+        if (sent) draftBase.current = sent;
         notify(open.current ? message : `Saved “${isolatedIfRtl(entity.canonical_name)}”.`);
         await reload();
         return true;
       } catch (error) {
-        sayFailed('saved', error);
+        whyNot.current = apiErrorMessage(error);
+        if (!quietFailure) sayFailed('saved', error);
         return false;
       }
     })) ?? false;
@@ -586,10 +700,7 @@ export function GuideDetail({
     justAdded.current = Date.now();
     void setAliasTexts([...entity.aliases.map((alias) => alias.text), value]);
   };
-  const closeVoicePrompt = () => {
-    setTtsPrompt(undefined);
-    resetVoiceInstall();
-  };
+  const closeVoicePrompt = () => setTtsPrompt(undefined);
   const createNewEntity = (category: string) => {
     const issue = nameProblem(draft.name);
     if (issue) {
@@ -599,7 +710,8 @@ export function GuideDetail({
     return mutation.run('create', async () => {
       try {
         const id = await api.guideCreate(draft.name.trim(), category, []);
-        notify('Entity created.');
+        // Left behind, it is named: the narrator is looking at something else (#4522).
+        notify(open.current ? 'Entity created.' : `Created “${isolatedIfRtl(draft.name.trim())}”.`);
         // A draft the narrator has left is not opened over what they are on now.
         if (open.current) onCreatedNewDraft?.(id);
         else await reload();
@@ -685,6 +797,8 @@ export function GuideDetail({
         notify(done.refusal.reason, 'error');
         return;
       }
+      // Mark reviewed, the entry's or a name's, goes with its flag: focus goes on to Edit, if the press left it nowhere (#4523).
+      focusAfter.current = 'reviewed';
       const entry = done.value.id;
       overlay.toastUndo(
         `“${isolatedIfRtl(named ?? entity.canonical_name)}” reviewed.`,
@@ -844,8 +958,13 @@ export function GuideDetail({
   commandRun.current = (kind) => {
     if (kind === 'delete' && !locked) setConfirmation('delete');
     if (kind === 'review' && entryFlagged(entity) && toVerify === 0) void markReviewed();
-    // The list's Hear found the voice missing: the entry's own play asks again, and shows the install prompt.
-    if (kind === 'hear') void playPreview();
+  };
+
+  // Enter in a single-line box of the entry is its Save button: off, it says why.
+  const saveOnEnter = () => {
+    const blocked = busyReason('save');
+    if (blocked) notify(blocked);
+    else void saveEntryShared();
   };
 
   const kindEditable = !locked && (editing || isNewDraft);
@@ -864,11 +983,14 @@ export function GuideDetail({
               label="Name"
               aria-invalid={nameError ? true : undefined}
               value={draft.name}
+              // A new entry has no Save: choosing its category creates it.
+              onEnter={isNewDraft ? () => notify('Choose a category to create the entry.') : saveOnEnter}
               onChange={(name) => {
+                setQuietName(false);
                 setNameError(undefined);
                 setDraft({ ...draft, name });
               }}
-              className="[field-sizing:content] size-auto! max-w-[24rem] min-w-[8rem] border-[var(--border)]! bg-transparent! px-1! font-['Barlow_Condensed',sans-serif] text-[1.625rem]! leading-[1.2]! font-semibold hover:border-[var(--line-strong)]! focus-visible:border-[var(--accent)]!"
+              className="[field-sizing:content] size-auto! max-w-[24rem] min-w-[8rem] border-[var(--border)]! bg-transparent! px-1! font-['Barlow_Condensed',sans-serif] text-[1.625rem]! leading-[1.2]! font-semibold hover:border-[var(--line-strong)]! focus-visible:border-[var(--accent)]! aria-invalid:border-[var(--danger)]!"
             />
           </div>
         ) : undefined
@@ -934,6 +1056,7 @@ export function GuideDetail({
           {!isNewDraft && !editing && (
             <TooltipTarget text={busyReason('lock') || (locked ? 'Unlock entry' : 'Lock entry')}>
               <IconButton
+                ref={lockButton}
                 label={locked ? 'Unlock entry' : 'Lock entry'}
                 pending={mutation.isPending('lock') || locking.pending}
                 disabledReason={busyReason('lock')}
@@ -947,6 +1070,10 @@ export function GuideDetail({
             <TooltipTarget text={mutation.isBusy || locking.pending ? BUSY_REASON : 'Edit this entry'}>
               <IconButton
                 ref={editButton}
+                onFocus={() => (onHeldEdit.current = locking.pending)}
+                onBlur={(event) => {
+                  if (event.relatedTarget) onHeldEdit.current = false;
+                }}
                 label="Edit this entry"
                 disabledReason={mutation.isBusy || locking.pending ? BUSY_REASON : ''}
                 onClick={firstClickOnly(startEditing)}
@@ -967,14 +1094,20 @@ export function GuideDetail({
                   label="Save changes to this entry"
                   pending={mutation.isPending('save')}
                   disabledReason={busyReason('save')}
+                  data-entry-save
                   onClick={firstClickOnly(() => void saveEntryShared())}
                   variant="primary"
                 >
                   <FontAwesomeIcon icon={faFloppyDisk} />
                 </IconButton>
               </TooltipTarget>
-              <TooltipTarget text="Discard changes and stop editing">
-                <IconButton label="Discard changes" onClick={firstClickOnly(stopEditing)}>
+              <TooltipTarget text={mutation.isPending('save') ? DISCARD_WAITS : 'Discard changes and stop editing'}>
+                <IconButton
+                  label="Discard changes"
+                  // The save has already gone: Discard cannot call it back, so it waits (#4523).
+                  disabledReason={mutation.isPending('save') ? DISCARD_WAITS : ''}
+                  onClick={firstClickOnly(stopEditing)}
+                >
                   <FontAwesomeIcon icon={faXmark} />
                 </IconButton>
               </TooltipTarget>
@@ -1191,6 +1324,9 @@ export function GuideDetail({
           rows={draft.properties}
           editing={editing && canEdit}
           error={propertyError}
+          quiet={quietProperty}
+          invalidRow={propertyError ? findPropertyProblem(draft.properties, speaks)?.row : undefined}
+          onEnter={saveOnEnter}
           onChange={(properties) => {
             setPropertyError(undefined);
             setDraft({ ...draft, properties });
@@ -1289,30 +1425,17 @@ export function GuideDetail({
           }
         />
         {ttsPrompt && (
-          <AssetInstallPrompt
-            ask={{
-              title: 'Download local preview voice?',
-              body: `This local voice is needed to play “${ttsPrompt.aliasIndex === undefined ? entity.canonical_name : (entity.aliases[ttsPrompt.aliasIndex]?.text ?? 'this alias')}”. It is not bundled with the app and will be stored in your per-user asset cache.`,
-              confirmLabel: 'Download voice',
+          <PreviewVoicePrompt
+            preview={ttsPrompt.preview}
+            name={ttsPrompt.aliasIndex === undefined ? entity.canonical_name : (entity.aliases[ttsPrompt.aliasIndex]?.text ?? 'this alias')}
+            onInstalled={async () => {
+              const aliasIndex = ttsPrompt.aliasIndex;
+              setTtsPrompt(undefined);
+              notify('Preview voice installed.');
+              await playPreview(aliasIndex);
             }}
-            workTitle="Downloading preview voice"
-            install={voiceInstall}
             dismiss={closeVoicePrompt}
-          >
-            <AssetFacts
-              label="Voice"
-              name={`${ttsPrompt.preview.voice.displayName} · ${ttsPrompt.preview.voice.locale}`}
-              version={ttsPrompt.preview.voice.version}
-              publisher={ttsPrompt.preview.voice.publisher}
-              license={ttsPrompt.preview.voice.license}
-              licenseUrl={ttsPrompt.preview.voice.licenseUrl}
-              modelCardUrl={ttsPrompt.preview.voice.modelCardUrl}
-              provenanceUrl={ttsPrompt.preview.voice.provenanceUrl}
-              downloadSize={ttsPrompt.preview.downloadSize}
-              diskSize={ttsPrompt.preview.diskSize}
-              installPath={ttsPrompt.preview.installPath}
-            />
-          </AssetInstallPrompt>
+          />
         )}
         {confirmation === 'delete' && (
           <ConfirmDialog

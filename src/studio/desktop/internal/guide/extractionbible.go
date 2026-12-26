@@ -2,6 +2,7 @@ package guide
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -102,7 +103,11 @@ func (b *extractionBible) Entries() ([]apply.Entry, error) {
 	}
 	out := make([]apply.Entry, 0, len(entities))
 	for _, m := range entities {
-		e := apply.Entry{ID: text(m, "id"), Name: text(m, "canonical_name"), Category: text(m, "category")}
+		whole, err := json.Marshal(m)
+		if err != nil {
+			return nil, err
+		}
+		e := apply.Entry{ID: text(m, "id"), Name: text(m, "canonical_name"), Category: text(m, "category"), Rest: fmt.Sprintf("%x", sha256.Sum256(whole))}
 		e.Locked, _ = m["locked"].(bool)
 		if d, ok := m["description"].(map[string]any); ok {
 			e.Description = text(d, "text")
@@ -147,7 +152,7 @@ func (b *extractionBible) Cues() ([]apply.Cue, error) {
 	}
 	out := make([]apply.Cue, 0, len(cues))
 	for _, c := range cues {
-		cue := apply.Cue{ID: c.ID, ParagraphID: c.ParagraphID, Start: c.QuoteStart, End: c.QuoteEnd, Corrected: c.Corrected}
+		cue := apply.Cue{ID: c.ID, ParagraphID: c.ParagraphID, Start: c.QuoteStart, End: c.QuoteEnd, Corrected: c.Corrected, Source: c.SpeakerSource, Reason: string(c.Evidence.Reason)}
 		if c.SpeakerEntityID != nil && *c.SpeakerEntityID != "unknown" {
 			cue.SpeakerID = *c.SpeakerEntityID
 		}
@@ -193,6 +198,17 @@ func (b *extractionBible) Delete(id string) error { return b.s.Delete(id) }
 
 func (b *extractionBible) CorrectCue(cueID, speakerID string) error {
 	return b.s.CorrectCue(cueID, speakerID)
+}
+
+func (b *extractionBible) RestoreCue(cue apply.Cue) error {
+	state := CueState{SpeakerSource: cue.Source, Corrected: cue.Corrected, Reason: cue.Reason}
+	if cue.SpeakerID != "" {
+		state.SpeakerEntityID = &cue.SpeakerID
+	}
+	if state.SpeakerSource == "" {
+		state.SpeakerSource = "unknown"
+	}
+	return b.s.RestoreCue(cue.ID, state)
 }
 
 // entry finds one entry and the position of a name in it (nil for the entry itself).

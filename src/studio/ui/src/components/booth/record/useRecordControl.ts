@@ -1,6 +1,7 @@
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { logUi } from '../../../api/uiLog';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useOrderedDawRead } from '../useOrderedDawRead';
 import { createQuietWindow } from '../../../quietWindow';
 import { forgetEchoClicks, pressAgeMs, pressIsClickThrough } from '../../primitives/echoGuard';
 import type { DawCapabilities, DawKind, DawProjectState, DawResult } from '../../../api/contracts/daw';
@@ -182,6 +183,15 @@ let appTakeRunWritten = false;
 // entry belongs to the project it was made in (#4533).
 let bookFolder: string | undefined;
 let appTakeProject: string | undefined;
+// A take this app started that the DAW still records though the Booth no longer follows it (another track, another project): not this chapter's take, and
+// still the app's to stop (#4636). Only the DAW answering that it does not record, or a stop, ends it.
+let recordingElsewhere: { chapterId: string | undefined } | null = null;
+// The chapter of the newest take this app started, kept after its claim goes: the DAW's word that the take ended can follow its word that it stopped (#4637).
+let startedChapter: string | undefined;
+/** The chapter the newest take this app started began in, and the project it was made in. */
+export const startedTake = (): { chapterId: string | undefined; project: string | undefined } => ({ chapterId: startedChapter, project: appTakeProject });
+/** The chapter of the take no page owns; undefined when there is none. */
+export const leftTakeChapter = (): string | undefined => (appTakeRunning ? appTakeChapterId : recordingElsewhere?.chapterId);
 /** True when the take this app started and has not seen end already has its run written, by the page that was left. */
 export const appTakeRunIsWritten = (): boolean => appTakeRunWritten;
 /** The page that began the take was left mid-take and wrote its run. */
@@ -200,6 +210,18 @@ const dropClaim = (): void => {
   appTakeRunWritten = false;
   claimChanged();
 };
+/** Only a DAW that answers it does not record, or a stop, ends a recording elsewhere: never an answer about the track, a failed read or a quiet DAW. */
+const endElsewhere = (): void => {
+  recordingElsewhere = null;
+  claimChanged();
+};
+/** The DAW records elsewhere: the take stops being this chapter's, and is still the app's to stop until the DAW stops recording. */
+const releaseToElsewhere = (): void => {
+  const was = appTakeRunning ? { chapterId: appTakeChapterId } : recordingElsewhere;
+  dropClaim();
+  recordingElsewhere = was;
+  claimChanged();
+};
 const claimListeners = new Set<() => void>();
 const claimChanged = (): void => claimListeners.forEach((listener) => listener());
 const subscribeClaim = (listener: () => void): (() => void) => {
@@ -207,19 +229,24 @@ const subscribeClaim = (listener: () => void): (() => void) => {
   return () => void claimListeners.delete(listener);
 };
 /** A take this app started, not known to be over, with no Booth open: it may still be recording and no page says so (#4533). */
-const takeLeft = (): boolean => appTakeRunning && mountedBooths === 0;
+const takeLeft = (): boolean => (appTakeRunning || recordingElsewhere !== null) && mountedBooths === 0;
 export const useLeftTake = (): boolean => useSyncExternalStore(subscribeClaim, takeLeft);
+/** True while a take this app started is not known to be over, wherever the narrator is. */
+export const appTakeClaimed = (): boolean => appTakeRunning;
+export const useAppTakeClaimed = (): boolean => useSyncExternalStore(subscribeClaim, appTakeClaimed);
 // The header's stop of a take no page owns, from its call until the DAW's own word of it has had time to arrive: a Booth opened meanwhile hears the take
 // end and must not say the DAW stopped it, since the header already says it was saved.
 let leftStop: Promise<boolean> | null = null;
 /** What a taken stop of a left take answered, and the project the take was started in. */
 export type LeftTakeStopped = { result: DawResult; project: string | undefined };
+/** The DAW records something this app did not start, so it stopped nothing: it is the narrator's own recording, which gets no mark (#4533). */
+export const NOT_OURS = 'not_ours';
 /**
  * Stops the take no page owns (the header's Stop); null when the DAW refused or left the call unanswered past its limit, and `late` then hears a stop it takes after all.
  * A stop the DAW takes ends the claim and lets go of what was held for the take.
  */
-export const stopLeftTake = async (daw: DawClient, late: (stopped: LeftTakeStopped) => void): Promise<LeftTakeStopped | null> => {
-  const chapterId = appTakeChapterId;
+export const stopLeftTake = async (daw: DawClient, late: (stopped: LeftTakeStopped) => void): Promise<LeftTakeStopped | typeof NOT_OURS | null> => {
+  const chapterId = leftTakeChapter();
   const project = appTakeProject;
   let settle: (ok: boolean) => void = () => {};
   const mine = new Promise<boolean>((resolve) => (settle = resolve));
@@ -227,14 +254,17 @@ export const stopLeftTake = async (daw: DawClient, late: (stopped: LeftTakeStopp
   const forget = () => {
     if (leftStop === mine) leftStop = null;
   };
-  const taken = (result: DawResult): LeftTakeStopped => {
+  const over = () => {
     // A Booth opened while the stop was out follows the take itself.
-    if (mountedBooths === 0 && appTakeChapterId === chapterId) {
-      dropClaim();
-      const letGo = letGoLeftTake;
-      letGoLeftTake = null;
-      letGo?.();
-    }
+    if (mountedBooths !== 0 || leftTakeChapter() !== chapterId) return;
+    dropClaim();
+    endElsewhere();
+    const letGo = letGoLeftTake;
+    letGoLeftTake = null;
+    letGo?.();
+  };
+  const taken = (result: DawResult): LeftTakeStopped => {
+    over();
     return { result, project };
   };
   const asked = await limited(
@@ -255,8 +285,12 @@ export const stopLeftTake = async (daw: DawClient, late: (stopped: LeftTakeStopp
     ),
     (result) => result.ok && late(taken(result)),
   ).catch(() => null);
-  if (!asked || asked.timedOut || !asked.value.ok) return null;
-  return taken(asked.value);
+  if (!asked || asked.timedOut) return null;
+  if (asked.value.notOurs) {
+    over();
+    return NOT_OURS;
+  }
+  return asked.value.ok ? taken(asked.value) : null;
 };
 // What a Booth left with a take still out held for it (its listening session, #3452): let go once the take is known over with no Booth open, unless a Booth has followed it since.
 let letGoLeftTake: (() => void) | null = null;
@@ -270,7 +304,7 @@ export const holdLeftTake = (letGo: () => void): void => {
 let mountedBooths = 0;
 let claimWatch: { daw: DawClient; off: () => void } | null = null;
 /** True only when the DAW answers that it is reachable and not recording: a read that fails or a quiet DAW says nothing. */
-const dawIdle = (daw: DawClient): Promise<boolean> =>
+export const dawIdle = (daw: DawClient): Promise<boolean> =>
   Promise.all([daw.capabilities(), daw.projectState()]).then(
     ([picture, state]) => picture.reachable && state.playState !== 'recording',
     () => false,
@@ -278,7 +312,15 @@ const dawIdle = (daw: DawClient): Promise<boolean> =>
 /** Drops the claim when the DAW answers idle and no Booth is mounted (a Booth that is has its own reads) and no start was sent while it was asked. */
 const dropClaimIfIdle = async (daw: DawClient): Promise<void> => {
   const asked = startsSent;
-  if ((await dawIdle(daw)) && mountedBooths === 0 && startsSent === asked) dropClaim();
+  if ((await dawIdle(daw)) && mountedBooths === 0 && startsSent === asked) {
+    dropClaim();
+    endElsewhere();
+  }
+};
+/** As `dropClaimIfIdle`, for a recording elsewhere, which a Booth that is open does not follow either. */
+const endElsewhereIfIdle = async (daw: DawClient): Promise<void> => {
+  const asked = startsSent;
+  if ((await dawIdle(daw)) && startsSent === asked) endElsewhere();
 };
 // The end of a take can be learned with no event at all (lost, or pushed while the DAW was quiet), so a left take is also asked for on a timer (#3770).
 let leftPoll: number | undefined;
@@ -286,7 +328,7 @@ let leftPoll: number | undefined;
 const pollLeftTake = (): void => {
   window.clearInterval(leftPoll);
   const daw = claimWatch?.daw;
-  const wanted = () => mountedBooths === 0 && (appTakeRunning || letGoLeftTake !== null);
+  const wanted = () => mountedBooths === 0 && (appTakeRunning || recordingElsewhere !== null || letGoLeftTake !== null);
   if (!daw || !wanted()) return;
   let idle = 0;
   leftPoll = window.setInterval(() => {
@@ -296,6 +338,7 @@ const pollLeftTake = (): void => {
       idle = answered ? idle + 1 : 0;
       if (idle < 2 || mountedBooths > 0 || startsSent !== asked) return;
       dropClaim();
+      endElsewhere();
       const letGo = letGoLeftTake;
       letGoLeftTake = null;
       letGo?.();
@@ -306,6 +349,7 @@ const watchClaim = (daw: DawClient): void => {
   if (claimWatch?.daw === daw) return;
   claimWatch?.off();
   const ask = () => {
+    if (recordingElsewhere !== null) void endElsewhereIfIdle(daw);
     if (appTakeRunning && mountedBooths === 0) void dropClaimIfIdle(daw);
   };
   const offTransport = daw.subscribeTransport?.((transport) => {
@@ -367,6 +411,25 @@ let lastStopAt = 0;
 // older start finds a newer one running and stops nothing (the DAW would have refused the older one), so it never ends the take that Booth began (#3320).
 let startsSent = 0;
 let runningStart = 0;
+// The host's word of its take is taken once a page: at load, or by the Booth for a start that was still out then. After that a chapter the host
+// still names can be a take that ended unheard (the DAW crashed), and a take read now would be the narrator's.
+let hostTakeSeen = false;
+/** The page's load saw the host name a take, whether or not it is claimed. */
+export const noteHostTake = (): void => {
+  hostTakeSeen = true;
+};
+/** The host says it is recording `chapterId` with a take this app started: a page that was reloaded takes the claim back, so the take is stopped here (#4769).
+ * `daw` is watched for the take's end, for a page that opens no Booth (the Companion): without it the claim would outlive a take stopped in the DAW. */
+export const claimHostTake = (chapterId: string, project: string | undefined, daw: DawClient): void => {
+  hostTakeSeen = true;
+  appTakeRunning = true;
+  appTakeChapterId = chapterId;
+  startedChapter = chapterId;
+  appTakeProject = project;
+  claimChanged();
+  watchClaim(daw);
+  pollLeftTake();
+};
 /** Forgets a take the app started; for tests that share the module. */
 export const forgetAppTake = (): void => {
   window.clearInterval(leftPoll);
@@ -379,6 +442,9 @@ export const forgetAppTake = (): void => {
   appTakeRunning = false;
   appTakeChapterId = undefined;
   appTakeRunWritten = false;
+  recordingElsewhere = null;
+  startedChapter = undefined;
+  hostTakeSeen = false;
   justStarted.reset();
   lastStopAt = 0;
   setResting(false);
@@ -584,6 +650,12 @@ export function useRecordControl({
       .then((data) => {
         if (!live) return;
         bookFolder = data.projectFolder;
+        // A take read as the DAW's own that the host then says is this app's (a page reloaded while its start was still out).
+        // Never for a page that has started a take of its own, or has heard the host's word already (`noteHostTake`).
+        if (data.takeChapterId === chapterId && startedInDawRef.current && !hostTakeSeen && startedChapter === undefined) {
+          claimHostTake(chapterId, data.projectFolder, daw);
+          setStartedInDaw(false);
+        }
         setLinkSeq(mine);
         const facts = { dawFileLinked: data.dawFileLinked, launcherPath: data.runtime.Reaper?.launcherPath ?? '' };
         // The host reports "does not match" as false while nothing is linked or the DAW is silent: only a linked, heard DAW that disagrees is a refusal.
@@ -599,7 +671,7 @@ export function useRecordControl({
     return () => {
       live = false;
     };
-  }, [system, reads, reachable]);
+  }, [system, daw, reads, reachable, chapterId]);
   // Record is refused for the chapter's own track, or by a take running in the DAW that this app did not start: a notice is up for something the
   // narrator fixes in the DAW, so it is read again on the timer as well.
   // The app's own take, still running in the DAW after the Booth was left and opened again, is taken back; any other take is "elsewhere".
@@ -620,6 +692,9 @@ export function useRecordControl({
       recordedHere.current = true;
       // This page follows the take now, and ends what goes with it itself.
       letGoLeftTake = null;
+      // Told as soon as the take is on screen: the host's close guard is armed from the claim, not from whatever renders the app next (#4769).
+      // Not from the press itself, whose sync render would run before `recording` is set.
+      claimChanged();
     }
     wasRecording.current = recording;
   }, [recording, chapterId]);
@@ -685,7 +760,7 @@ export function useRecordControl({
   const saysElsewhere =
     heldInDaw && read && !link.failed && ((match?.chapterId === chapterId && match.status === 'recording_elsewhere') || link.open === 'different');
   useEffect(() => {
-    if (saysElsewhere && appTakeChapterId === chapterId) dropClaim();
+    if (saysElsewhere && appTakeChapterId === chapterId) releaseToElsewhere();
   }, [saysElsewhere, chapterId]);
   const adoptedSeq = useRef(0);
   const projectRef = useRef(project);
@@ -968,19 +1043,9 @@ export function useRecordControl({
     };
   }, [daw, recording, reads, projectAsk]);
 
-  // An answer is shown unless a newer read's already was: on a slow DAW link the timer asks again before the read out has answered, and dropping it
-  // then would leave the control with no answer for as long as the link stays slow (#3647). Another chapter or setup, or a take starting or ending, drops
-  // the reads out: what was asked before says nothing of now (#4365).
-  const shownRead = useRef(0);
-  const readScope = useRef(0);
-  // How many reads the DAW has answered, to tell a slow read the DAW has answered others since from a DAW that has gone quiet.
-  const heardReads = useRef(0);
-  useEffect(
-    () => () => {
-      readScope.current += 1;
-    },
-    [teleprompter, chapterId, readsTracks, recording],
-  );
+  // The chapter's lane, read through useOrderedDawRead: a slow answer is shown (#3647); another chapter or setup, or a take starting or
+  // ending, drops the reads out, as what was asked before says nothing of now (#4365).
+  const askLane = useOrderedDawRead<Awaited<ReturnType<typeof teleprompter.readAloudReaperState>>>([teleprompter, chapterId, readsTracks, recording]);
   useEffect(() => {
     if (!readsTracks) {
       // What the DAW last said about this chapter is not kept once the setup stops reading tracks (the DAW stopped answering, or this setup
@@ -988,36 +1053,18 @@ export function useRecordControl({
       setMatch(null);
       return;
     }
-    let newest = true;
-    const scope = readScope.current;
     const mine = ++readSeq.current;
-    const heard = heardReads.current;
-    const wanted = () => scope === readScope.current && mine > shownRead.current;
-    // A read given up on (or failed) with a newer one out says nothing if the DAW has answered since it was asked. If it has not, the DAW is
-    // quiet and it is said: with the timer shorter than the host's wait, no give-up is ever the newest read.
-    const stale = () => !newest && heardReads.current !== heard;
-    teleprompter
-      .readAloudReaperState(chapterId)
-      .then(({ status, reason, message, armedCount }) => {
-        // The host answers a DAW it gave up on as `unavailable`, not as a failed call.
-        const quiet = status === 'unavailable';
-        if (!quiet) heardReads.current += 1;
-        if (!wanted() || (quiet && stale())) return;
-        shownRead.current = mine;
+    return askLane(
+      () => teleprompter.readAloudReaperState(chapterId),
+      (state) => {
         setMatchSeq(mine);
+        // A failed read leaves the tracks unknown, as before the first read: Record then says what the host says at the press.
+        if (!state) return setMatch(null);
+        const { status, reason, message, armedCount } = state;
         setMatch({ chapterId, message, tracks: tracksOf(status, reason), status, ...(armedCount === undefined ? {} : { armedCount }) });
-      })
-      // A failed read leaves the tracks unknown, as before the first read: Record then says what the host says at the press.
-      .catch(() => {
-        if (!wanted() || stale()) return;
-        shownRead.current = mine;
-        setMatchSeq(mine);
-        setMatch(null);
-      });
-    return () => {
-      newest = false;
-    };
-  }, [teleprompter, chapterId, readsTracks, reads, recording]);
+      },
+    );
+  }, [teleprompter, chapterId, readsTracks, reads, recording, askLane]);
 
   // The DAW reports a take this app did not start (the narrator pressed Record there): a second start would fight it, so Record says so first.
   const base: ChapterRecordState = match?.chapterId === chapterId ? match : { tracks: 'unread', message: '' };
@@ -1059,6 +1106,8 @@ export function useRecordControl({
         appTakeRunning = true;
         appTakeProject = bookFolder;
         appTakeChapterId = chapterId;
+        startedChapter = chapterId;
+        recordingElsewhere = null;
         claimChanged();
         pollLeftTake();
       };
@@ -1097,6 +1146,8 @@ export function useRecordControl({
           appTakeRunning = true;
           appTakeProject = bookFolder;
           appTakeChapterId = chapterId;
+          startedChapter = chapterId;
+          recordingElsewhere = null;
           runningStart = Math.max(runningStart, seq);
           setStartedInDaw(false);
         }
@@ -1335,6 +1386,8 @@ export function useRecordControl({
             justStarted.start();
             // A take this page starts is this chapter's, whatever claim a take it never saw end left behind (the Booth was left while it ran, and it ended with no page to see it).
             appTakeChapterId = chapterId;
+            startedChapter = chapterId;
+            recordingElsewhere = null;
             // Only a press's own answer claims a take for the app, and a take it started is never one the DAW did.
             appTakeRunning = true;
             appTakeProject = bookFolder;

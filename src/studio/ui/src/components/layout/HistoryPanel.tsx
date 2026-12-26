@@ -1,12 +1,11 @@
 import { useEffect, useId, useRef } from 'react';
 import { JOURNAL_LIMIT, type Journal } from '../../studio/journal/createJournal';
 import { useOverlay } from '../../overlay/OverlayProvider';
-import { UNDO_REFUSED_TOPIC, type OverlayService } from '../../overlay/overlayService';
+import { UNDO_ANSWER_TOPIC, type OverlayService } from '../../overlay/overlayService';
 import { Button } from '../primitives/Button';
 import { IconButton } from '../primitives/IconButton';
 import { ECHO_WINDOW_MS, pressAgeMs } from '../primitives/echoGuard';
 import { KeyChord } from '../primitives/KeyCap';
-import { ignoreKeyRepeat } from '../primitives/keyRepeat';
 import { StatusBadge } from '../primitives/StatusBadge';
 import { useRowRemoval } from '../../hooks/useRowRemoval';
 import { useJournalEntries, type JournalRow } from './useJournalEntries';
@@ -16,11 +15,17 @@ type HistoryJournal = Pick<Journal, 'entries' | 'shown' | 'forget' | 'subscribe'
 export const HISTORY_TITLE = 'Undo history';
 
 /** Opens the panel as a slide-over titled "Undo history"; returns the close function. */
-export function openHistoryPanel(overlay: OverlayService, journal: HistoryJournal, dawName: () => string): () => void {
+export function openHistoryPanel(
+  overlay: OverlayService,
+  journal: HistoryJournal,
+  dawName: () => string,
+  /** In the Booth, where the take keys win over a focused button and the drawer covers the footer that says so: the keys that press it. */
+  pressFocused?: string[],
+): () => void {
   return overlay.open({
     kind: 'slideOver',
     title: HISTORY_TITLE,
-    render: () => <HistoryPanel journal={journal} dawName={dawName()} />,
+    render: () => <HistoryPanel journal={journal} dawName={dawName()} pressFocused={pressFocused} />,
   });
 }
 
@@ -28,7 +33,7 @@ export function openHistoryPanel(overlay: OverlayService, journal: HistoryJourna
  * The undo history (mock `history.tsx`): the journal's entries newest first, each with its label, a pill naming the DAW or
  * "App", and Undo. A row the journal would refuse shows the journal's own sentence and its Undo is off.
  */
-function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: string }) {
+function HistoryPanel({ journal, dawName, pressFocused }: { journal: HistoryJournal; dawName: string; pressFocused?: string[] }) {
   const overlay = useOverlay();
   const rows = useJournalEntries(journal);
   const listId = useId();
@@ -67,7 +72,7 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
     removedAt.current = rows?.findIndex((r) => r.id === row.id) ?? null;
     journal.forget(row.id);
     // Its "did not confirm" message is about a row that is gone.
-    overlay.dismissTopic(UNDO_REFUSED_TOPIC);
+    overlay.dismissTopic(UNDO_ANSWER_TOPIC);
     overlay.toast(`Removed from the history. Nothing changed in ${dawName}.`);
   };
 
@@ -84,7 +89,7 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
             return (
               <li key={row.id}>
                 {/* The label has the panel's width, and the Undo sits on its own line, so its busy state moves nothing. */}
-                <p>{row.label}</p>
+                <p className="break-words">{row.detail ?? row.label}</p>
                 <div className="mt-1 flex items-center gap-2">
                   <time dateTime={new Date(row.at).toISOString()} className="text-[length:var(--font-size-sm)] text-[var(--text-muted)]">
                     {new Date(row.at).toLocaleTimeString()}
@@ -108,7 +113,6 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
                         pending={row.running}
                         aria-describedby={row.refusal !== null ? sentenceId : undefined}
                         onClick={() => void undo(row)}
-                        onKeyDown={ignoreKeyRepeat}
                       >
                         Undo
                       </Button>
@@ -125,7 +129,13 @@ function HistoryPanel({ journal, dawName }: { journal: HistoryJournal; dawName: 
           })}
         </ul>
       ) : null}
-      <p className="flex items-center gap-1.5 text-[length:var(--font-size-sm)] text-[var(--text-muted)]">
+      <p className="flex flex-wrap items-center gap-1.5 text-[length:var(--font-size-sm)] text-[var(--text-muted)]">
+        {pressFocused ? (
+          <>
+            <KeyChord keys={pressFocused} />
+            presses the focused button ·
+          </>
+        ) : null}
         <KeyChord keys={['Ctrl', 'Z']} />
         undoes the newest change
       </p>

@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { DawKind } from '../../api/contracts/daw';
+import type { DawClient } from '../../ports/daw';
+import { LEAVE_WAIT_MS } from '../booth/leave/useBoothLeaveGuard';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { logUi } from '../../api/uiLog';
 import { useIsRecording } from '../../daw/useIsRecording';
@@ -10,9 +12,12 @@ import { recorderName, recorderNameCapital } from '../../studio/dawNames';
 import { useJournal } from '../../studio/StudioProvider';
 import type { TeleprompterState } from '../../types';
 import { within } from '../../within';
-import { appTakeChapter, stopLeftTake, useLeftTake, type LeftTakeStopped } from '../booth/record/useRecordControl';
+import { leftTakeChapter, NOT_OURS, startedTake, stopLeftTake, useLeftTake, type LeftTakeStopped } from '../booth/record/useRecordControl';
 import { recordedTakeCommand } from '../booth/record/takeCommand';
-import { TAKE_SAVED, TAKE_UNDONE } from '../booth/record/takeWords';
+import { takeLeftLines, useLeftLinesAfterTake } from '../booth/suspected/leftTakeLines';
+import type { SuspectedFlag } from '../booth/suspected/suspectedLinesModel';
+import { useSuspectedPickups, type SuspectedTake } from '../booth/suspected/useSuspectedPickups';
+import { NOT_OUR_RECORDING, TAKE_SAVED, takeUndone } from '../booth/record/takeWords';
 import { LISTENING_STILL_OPEN } from '../booth/toastSentences';
 import { ACTIVE_PHASES, listeningStopOut, subscribeListeningStops } from '../booth/useTeleprompterSession';
 import { HeaderChip } from '../primitives/HeaderChip';
@@ -26,6 +31,7 @@ const MIC_STOP_MS = 12_000;
 const STOP_FAILED_TOPIC = 'running-mark-stop-failed';
 
 type Running = 'recording' | 'listening';
+const NO_FLAGS: readonly SuspectedFlag[] = [];
 // The mark's own stop, held outside the component: the header unmounts for the Booth and the project picker while a stop is still out, and a
 // stop must not be forgotten or sent twice for it (#4533). `micStuck`: the mark's stop of the listening failed, so the session is shown whatever phase it is in.
 type Stop = { busy?: Running; micStuck: boolean };
@@ -40,6 +46,17 @@ const subscribeStop = (listener: () => void): (() => void) => {
   return () => void stopListeners.delete(listener);
 };
 const readStop = (): Stop => stopState;
+// How the header saves a take it stopped; a window close stops one through it too, so it is saved with its Undo.
+let saveStopped: ((stopped: LeftTakeStopped, chapterId: string | undefined) => Promise<unknown>) | undefined;
+/** Stops the take for a window close as the header's Stop does; answers the DAW's word, undefined when it gave none in time. */
+export async function stopLeftTakeAndSave(daw: DawClient): Promise<Awaited<ReturnType<DawClient['recordStop']>> | undefined> {
+  const chapterId = leftTakeChapter();
+  let answer: Awaited<ReturnType<DawClient['recordStop']>> | undefined;
+  const heard = { ...daw, recordStop: () => daw.recordStop().then((result) => (answer = result)) };
+  const stopped = await stopLeftTake(heard, (late) => void saveStopped?.(late, chapterId));
+  if (stopped && stopped !== NOT_OURS && saveStopped) await within(saveStopped(stopped, chapterId), LEAVE_WAIT_MS);
+  return answer;
+}
 // The project now open, outside the component too: a stop may answer after the header that sent it has gone to the picker and come back in another one.
 let openFolder = '';
 /** For tests that share the module. */
@@ -89,6 +106,7 @@ export function RunningMark({
 }) {
   const api = usePort('teleprompter');
   const port = usePort('daw');
+  const system = usePort('system');
   const journal = useJournal();
   const overlay = useOverlay();
   const leftTake = useLeftTake();
@@ -108,20 +126,57 @@ export function RunningMark({
   // The message is about what ran when the stop failed: it goes when that changes.
   useEffect(() => (running ? () => overlay.dismissTopic(STOP_FAILED_TOPIC) : undefined), [overlay, running]);
 
+  // The lines flagged before the Booth was left go on Pickups as after a plain Stop (#4560): the chapter and flags of this hook are unused for held lines.
+  const suspected = useSuspectedPickups({ chapterId: '', flags: NO_FLAGS });
+  const addLeft = (left: readonly SuspectedFlag[], take: Partial<SuspectedTake> = {}) =>
+    suspected.takeStopped({ paragraphIds: new Set(), left, survivesMoves: 1, ...take });
+  useLeftLinesAfterTake(projectFolder, busy === 'recording' || isActivePath(pathname, '/booth'), (left) => void addLeft(left));
+
   const saved = async ({ result, project }: LeftTakeStopped, chapterId: string | undefined) => {
+    // Taken before any wait: this stop is the one that says them.
+    const left = takeLeftLines(openFolder);
     overlay.dismissTopic(STOP_FAILED_TOPIC);
     // A take of another project has no place in this one's history: it is kept, with no Undo here.
     const here = project === undefined || isSameProject(project, openFolder);
     const done = here && result.undoSteps > 0 ? await journal.act(recordedTakeCommand({ daw: port, result, title: chapterTitle(chapterId) })) : undefined;
     const entry = done?.ok ? done.value.id : undefined;
+    const undo = entry === undefined ? {} : { entry, undoTake: () => journal.undo(entry), title: chapterTitle(chapterId) };
+    // One message for the take and its lines; with none to add, the take's own.
+    if (left.length > 0 && (await addLeft(left, undo)) > 0) return;
     if (entry === undefined) overlay.toast(TAKE_SAVED);
-    else overlay.toastUndo(TAKE_SAVED, () => journal.undo(entry), { entry, survivesMoves: 1, undone: TAKE_UNDONE, showUndone: true });
+    else overlay.toastUndo(TAKE_SAVED, () => journal.undo(entry), { entry, survivesMoves: 1, undone: takeUndone(chapterTitle(chapterId)), showUndone: true });
   };
+  useEffect(() => {
+    saveStopped = saved;
+  });
   const stopRecording = async (chapterId: string | undefined): Promise<void> => {
+    endedMeanwhile.current = null;
     const stopped = await stopLeftTake(port, (late) => void saved(late, chapterId));
-    if (stopped) await saved(stopped, chapterId);
-    else overlay.toast(`${recorderNameCapital(daw)} did not stop. Stop it in ${recorderName(daw)}.`, { tone: 'error', topic: STOP_FAILED_TOPIC });
+    // The DAW's own Stop got there first: the take ended, so it is saved, whatever this Stop was answered.
+    const byDaw = endedMeanwhile.current;
+    if (byDaw !== null && (stopped === null || stopped === NOT_OURS))
+      return saved({ result: { ok: true, changed: true, message: '', undoSteps: byDaw }, project: startedTake().project }, chapterId);
+    // No topic: the mark goes with this answer, and the message stays.
+    if (stopped === NOT_OURS) return overlay.toast(NOT_OUR_RECORDING(recorderNameCapital(daw), recorderName(daw)), { tone: 'error' });
+    if (stopped) return saved(stopped, chapterId);
+    const otherProject = await system.bootstrap().then(
+      (boot) => boot.dawFileLinked === true && boot.dawReachable === true && boot.dawProjectMatches === false,
+      () => false,
+    );
+    const why = otherProject ? ': it has another project open' : '';
+    overlay.toast(`${recorderNameCapital(daw)} did not stop${why}. Stop it in ${recorderName(daw)}.`, { tone: 'error', topic: STOP_FAILED_TOPIC });
   };
+  // The DAW's own Stop ended a take no Booth is on screen to hear (#4637): the entry and the message the mark's own Stop makes. The Booth hears its own.
+  const endedMeanwhile = useRef<number | null>(null);
+  const ended = useRef<(undoSteps: number) => void>(() => undefined);
+  ended.current = (undoSteps) => {
+    if (isActivePath(pathname, '/booth')) return;
+    // While the mark's own Stop is out its answer says what happened; this is kept for a Stop that answers it stopped nothing.
+    if (stopState.busy === 'recording') return void (endedMeanwhile.current = undoSteps);
+    const take = startedTake();
+    void saved({ result: { ok: true, changed: true, message: '', undoSteps }, project: take.project }, take.chapterId);
+  };
+  useEffect(() => port.subscribeRecordEnded?.((undoSteps) => ended.current(undoSteps)), [port]);
   const stopListening = async (): Promise<void> => {
     let off = () => {};
     const ended = new Promise<void>((resolve) => {
@@ -149,7 +204,7 @@ export function RunningMark({
     setStop({ busy: shown });
     overlay.dismissTopic(STOP_FAILED_TOPIC);
     try {
-      await (shown === 'recording' ? stopRecording(appTakeChapter()) : stopListening());
+      await (shown === 'recording' ? stopRecording(leftTakeChapter()) : stopListening());
     } finally {
       setStop({ busy: undefined });
     }

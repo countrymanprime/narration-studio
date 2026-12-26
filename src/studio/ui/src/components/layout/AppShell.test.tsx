@@ -216,7 +216,8 @@ describe('AppShell grouped navigation', () => {
     for (const label of ['Prep', 'Record', 'Edit', 'Review', 'Finish']) {
       const heading = container.querySelector(`#nav-group-${label.toLowerCase()}`);
       expect(heading?.textContent).toBe(label);
-      expect(heading?.className).not.toMatch(/\bsr-only\b/);
+      // Drawn at every ordinary height: it is screen-reader only under 640 px alone (#4391).
+      expect(heading?.classList.contains('sr-only')).toBe(false);
       expect(heading?.className).toMatch(/\bsection-label\b/);
     }
     expect(container.querySelector('#nav-group-production')).toBeNull();

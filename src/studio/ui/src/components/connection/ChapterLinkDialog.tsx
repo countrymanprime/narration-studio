@@ -77,11 +77,17 @@ export type ChapterLinkDialogProps = {
   onClose: () => void;
 };
 
+/** A failure's words to go inside a sentence of the dialog's own, which closes it: a reason's full stop would double. */
+const reason = (error: unknown): string => apiErrorMessage(error).replace(/\.+$/, '');
+
 /**
  * Variant 2 of the resolve dialog: the chapter is not linked to a track. It names the chapter and offers both fixes: link one of the tracks the
  * host found (the matcher's best match preselected), or have the DAW add a new track named after the chapter and link that
  * (`chapterTrackCreate`). With no tracks to choose from, adding one is the primary action.
  */
+/** The one message for a re-read that failed: a second failure replaces the first. */
+const REREAD_TOPIC = 'chapter-link-reread';
+
 export function ChapterLinkDialog({
   chapterId,
   chapterName: rawChapterName,
@@ -112,6 +118,8 @@ export function ChapterLinkDialog({
     return outline ? { status: 'ready', match: matchFromOutline(chapterId, rawChapterName, outline), at: 0, provisional: true } : { status: 'loading' };
   });
   const [asked, setAsked] = useState(0);
+  // The tracks that were on screen when Check again was pressed: a check that fails puts them back, with when they were read (#3732).
+  const beforeCheck = useRef<Read | null>(null);
   // The tracks shown ahead of this dialog's own read are the copy of an earlier run: they can be looked at and chosen from, but nothing is linked or created against them
   // until the read of the project has answered (a failed one says so, and Check again tries again).
   const provisional = read.status === 'ready' && !!read.provisional;
@@ -136,7 +144,21 @@ export function ChapterLinkDialog({
   nameOfRef.current = nameOf;
   const [chosen, setChosen] = useState<string | null>(null);
   const [linking, setLinking] = useState(false);
-  const [refused, setRefused] = useState<string | null>(null);
+  // Whether the last read behind the tracks on screen failed. It is said in a message, never in the dialog, whose buttons would move under it (#3732).
+  const [refused, setRefused] = useState(false);
+  const couldNotReread = useCallback(
+    (what: string, error: unknown) => {
+      setRefused(true);
+      overlay.toast(`${what} could not be read again: ${reason(error)}. The last ones are shown.`, { tone: 'error', topic: REREAD_TOPIC });
+    },
+    [overlay],
+  );
+  const forgetRefusal = useCallback(() => {
+    setRefused(false);
+    overlay.dismissTopic(REREAD_TOPIC);
+  }, [overlay]);
+  // However the dialog closes, the message goes with it: it speaks of tracks that are no longer shown.
+  useEffect(() => () => overlay.dismissTopic(REREAD_TOPIC), [overlay]);
   const [creating, setCreating] = useState(() => pendingCreates.has(chapterId));
   // In a Voice folders project the host makes a folder with a Narrator track for the chapter (ChapterTrackCreate), so the words say folder.
   const dest = destinationFor(useVoiceLayout());
@@ -170,7 +192,7 @@ export function ChapterLinkDialog({
     // A links read that fails leaves the picker as it was, with the failure said under it. It is not waited for: the links are the shared state's, they show where they are
     // used when they answer, and a read that is held (a busy host) must not hold the picker too.
     void refreshLinks().catch((error: unknown) => {
-      if (live) setRefused(`The links could not be read again: ${apiErrorMessage(error)}. The last ones are shown.`);
+      if (live) couldNotReread('The links', error);
     });
     withTimeout(trackMap.chapterTrackMatch(chapterId), MATCH_LIMIT_MS, `${dawName} did not answer in ${MATCH_LIMIT_MS / 1000} s`).then(
       (match) => {
@@ -180,27 +202,24 @@ export function ChapterLinkDialog({
         // Keeps the narrator's own pick across a check; otherwise the best match is worked out when drawn, from the links as they are then (not the copy's).
         setChosen((current) => (current && match.tracks.some((t) => t.guid === current) ? current : null));
       },
-      // A failed read behind tracks already on screen keeps them: they are what the narrator can act on, and Check again tries again.
       (error: unknown) => {
         if (!live) return;
-        // A failed read behind tracks already on screen keeps them, and says so: they are the last ones heard, shown with when they were read.
-        setRead((now) => (now.status === 'ready' && asked === 0 ? now : { status: 'failed', message: apiErrorMessage(error) }));
-        setRefused(
-          (now) =>
-            now ??
-            (shownRef.current === 'ready' && asked === 0
-              ? `The ${dawName} tracks could not be read again: ${apiErrorMessage(error)}. The last ones are shown.`
-              : now),
-        );
+        // A failed read keeps the tracks already heard, behind the dialog's first read or a Check again, and says so: they are what the narrator can act
+        // on, shown with when they were read.
+        const kept = asked === 0 ? shownRef.current === 'ready' : beforeCheck.current !== null;
+        setRead((now) => (now.status === 'ready' && asked === 0 ? now : (beforeCheck.current ?? { status: 'failed', message: apiErrorMessage(error) })));
+        if (kept) couldNotReread(`The ${dawName} tracks`, error);
       },
     );
     return () => {
       live = false;
     };
-  }, [trackMap, chapterId, asked, refreshLinks, dawName, projectNow]);
+  }, [trackMap, chapterId, asked, refreshLinks, dawName, projectNow, couldNotReread]);
 
   const readingRef = useRef(true);
   readingRef.current = read.status === 'loading';
+  const readNow = useRef(read);
+  readNow.current = read;
   // Another project opened under this dialog (or the project closed): its chapter is not in what is read now, and a link would be written to the
   // wrong project, so the dialog goes away rather than offering it (#3416).
   const openedFor = useRef(projectNow);
@@ -213,12 +232,13 @@ export function ChapterLinkDialog({
     // Presses while a check is out are ignored: five presses would start five reads and five page re-reads.
     if (readingRef.current) return;
     readingRef.current = true;
-    setRefused(null);
+    beforeCheck.current = readNow.current.status === 'ready' ? readNow.current : null;
+    forgetRefusal();
     setRead({ status: 'loading' });
     setAsked((n) => n + 1);
     reloadList();
     onCheckedAgain?.();
-  }, [onCheckedAgain, reloadList]);
+  }, [onCheckedAgain, reloadList, forgetRefusal]);
   const readSeconds = useSecondsSince(read.status === 'ready' && !read.provisional ? read.at : null);
 
   const choices = useMemo(() => (read.status === 'ready' ? trackChoices(read.match, links, chapterId, nameOf) : []), [read, links, chapterId, nameOf]);
@@ -229,7 +249,7 @@ export function ChapterLinkDialog({
   const link = () => {
     if (!picked || linking || provisional) return;
     setLinking(true);
-    setRefused(null);
+    forgetRefusal();
     actions.set(chapterId, picked, nameOf).then(
       ({ result, displacedNotice, linkedNotice }) => {
         setLinking(false);
@@ -249,7 +269,7 @@ export function ChapterLinkDialog({
   const createTrack = () => {
     if (creating || linking || create?.available === false || waitingForList || provisional) return;
     setCreating(true);
-    setRefused(null);
+    forgetRefusal();
     const request = actions.create(chapterId, newTracks.choice);
     pendingCreates.set(chapterId, request);
     const settled = () => {
@@ -287,7 +307,15 @@ export function ChapterLinkDialog({
   const intent = read.status === 'ready' ? `${kind}:${picked ?? ''}` : read.status === 'failed' ? 'create' : 'reading';
   const shownIntent = useRef<string | null>(null);
   const shownRead = useRef(read);
-  const [settling, setSettling] = useState(false);
+  // A count, so each change that lands restarts the moment. The timer is its own effect: a later change that asks for no moment must not cancel this one's
+  // end, which left the button busy for good after a quick Check again.
+  const [settles, setSettles] = useState(0);
+  const settling = settles > 0;
+  useEffect(() => {
+    if (!settles) return;
+    const timer = setTimeout(() => setSettles(0), 700);
+    return () => clearTimeout(timer);
+  }, [settles]);
   useEffect(() => {
     const before = shownIntent.current;
     shownIntent.current = intent;
@@ -297,10 +325,7 @@ export function ChapterLinkDialog({
     if (before === null || before === intent || !byRead) return;
     // "link:" with no track is Link before anything is chosen: nothing to aim at yet.
     const aimed = (before.includes(':') && before !== 'link:') || (before === 'reading' && intent === 'create');
-    if (!aimed) return;
-    setSettling(true);
-    const timer = setTimeout(() => setSettling(false), 700);
-    return () => clearTimeout(timer);
+    if (aimed) setSettles((n) => n + 1);
   }, [intent, read]);
   const provisionalWhy = refused ? `The ${dawName} tracks have not been read yet. Check again.` : READING_TRACKS;
   const createAction = {
@@ -386,11 +411,6 @@ export function ChapterLinkDialog({
             </Button>
           </div>
         </>
-      )}
-      {refused && (
-        <p role="alert" className="text-[var(--danger-text)]">
-          {refused}
-        </p>
       )}
       {/* Only the sentence is announced; the seconds tick every second. */}
       <p className="text-[var(--text-muted)]">

@@ -19,6 +19,8 @@ export type Result<R> = { ok: true; value: R } | { ok: false; refusal: Refusal }
 export type Command<R> = {
   /** The sentence the history list and the refusals show ("Added a bookmark"). */
   label: string;
+  /** The fuller sentence, when `label` had to leave some of it out: the history row shows it in place of `label`. */
+  detail?: string;
   /** Read-model keys the change touches, as `domain/id` or a whole `domain` (docs/architecture/ui-state-and-journal.md#the-journal-and-undo). */
   touches: string[];
   /** The change is made in the DAW too (rule 4). */
@@ -71,6 +73,7 @@ export type JournalOptions = {
 type HistoryRow = {
   id: number;
   label: string;
+  detail?: string;
   /** When the change was made, in milliseconds since the epoch. */
   at: number;
   daw: boolean;
@@ -118,6 +121,7 @@ export const DAW_NOTICE_MS = 400;
 type Entry = {
   id: number;
   label: string;
+  detail?: string;
   at: number;
   daw: boolean;
   touches: readonly string[];
@@ -144,6 +148,9 @@ export const PROJECT_CHANGED: Result<never> = refusal('project-changed', 'Anothe
 
 /** What the narrator is told when a DAW edit outlived its project; said by `act`, and by a command run outside it. */
 export const projectChangedInDaw = (name: string): string => `Another project opened before ${name} finished your edit. Check the earlier project in ${name}.`;
+
+/** The code of an inverse whose thing is not there any more: it can never run, so the entry is dropped once the reason has been said (#4684). */
+export const GONE_FOR_GOOD = 'gone-for-good';
 
 /** How an inverse passes on the DAW's refusal of `undoLast`. */
 export const dawUndoRefusal = (answer: { refused?: string; message: string; code?: string }): Result<never> =>
@@ -274,7 +281,13 @@ export function createJournal(options: JournalOptions): Journal {
     const { undo } = command;
     const entry: Entry = {
       id: ++nextId,
-      label: command.label,
+      // Read from the command each time: a name still being read when the change is recorded takes its place once it lands (#4777).
+      get label() {
+        return command.label;
+      },
+      get detail() {
+        return command.detail;
+      },
       at: Date.now(),
       daw: command.daw === true,
       touches: [...command.touches],
@@ -324,7 +337,7 @@ export function createJournal(options: JournalOptions): Journal {
         entry.unconfirmed = true;
         emit();
       }
-      if (answer.ok) {
+      if (answer.ok || answer.refusal.code === GONE_FOR_GOOD) {
         entries = entries.filter((e) => e.id !== entry.id);
         emit();
       }
@@ -338,6 +351,7 @@ export function createJournal(options: JournalOptions): Journal {
   const rowOf = (entry: Entry, blocked: Refusal | null): HistoryRow => ({
     id: entry.id,
     label: entry.label,
+    detail: entry.detail,
     at: entry.at,
     daw: entry.daw,
     touches: entry.touches,

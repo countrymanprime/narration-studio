@@ -74,7 +74,7 @@
     "state": "rail-pronunciation-leave-confirm",
     "viewport": "desktop",
     "docName": "script-rail-leave-confirm",
-    "caption": "Script - leaving with a pronunciation typed and not saved asks Unsaved changes, names it, and offers Save & continue, Discard & continue and Cancel"
+    "caption": "Script - leaving with a pronunciation typed and not saved asks Unsaved changes, names it, and offers Save & continue, Discard & continue and Keep editing"
   },
   {
     "page": "script",
@@ -508,7 +508,7 @@
     "state": "credits-navigate-away-confirm",
     "viewport": "desktop",
     "docName": "settings-credits-leave-confirm",
-    "caption": "Settings - leaving with a credits template edited and not saved asks Unsaved changes, names the credit template edit, and offers Save & continue, Discard & continue and Cancel"
+    "caption": "Settings - leaving with a credits template edited and not saved asks Unsaved changes, names the credit template edit, and offers Save & continue, Discard & continue and Keep editing"
   },
   {
     "page": "settings",
@@ -522,7 +522,7 @@
     "state": "key-navigate-away-confirm",
     "viewport": "desktop",
     "docName": "settings-key-leave-confirm",
-    "caption": "Settings - leaving with a Merriam-Webster key pasted and not saved asks Unsaved changes, names the key, and offers Save & continue, Discard & continue and Cancel"
+    "caption": "Settings - leaving with a Merriam-Webster key pasted and not saved asks Unsaved changes, names the key, and offers Save & continue, Discard & continue and Keep editing"
   },
   {
     "page": "settings",
@@ -963,7 +963,7 @@
     "state": "entry-leave-confirm",
     "viewport": "desktop",
     "docName": "storybible-entry-leave-confirm",
-    "caption": "Story Bible - leaving an entry with an edit not saved asks Unsaved changes, with Save & continue, Discard & continue and Cancel"
+    "caption": "Story Bible - leaving an entry with an edit not saved asks Unsaved changes, with Save & continue, Discard & continue and Keep editing"
   },
   {
     "page": "storybible",
@@ -1922,7 +1922,7 @@
     "state": "note-leave-confirm",
     "viewport": "desktop",
     "docName": "proof-note-leave-confirm",
-    "caption": "Proof - leaving with a note typed and not added asks Unsaved changes, names the note, and offers Save & continue, Discard & continue and Cancel"
+    "caption": "Proof - leaving with a note typed and not added asks Unsaved changes, names the note, and offers Save & continue, Discard & continue and Keep editing"
   },
   {
     "page": "proof",
@@ -1943,7 +1943,7 @@
     "state": "background-check-running",
     "viewport": "desktop",
     "docName": "background-check-running",
-    "caption": "Editing - a background check in progress at the bottom left, with Pause and Cancel"
+    "caption": "Editing - a background check in progress: its header chip opened, with Pause and Cancel"
   },
   {
     "page": "editing",

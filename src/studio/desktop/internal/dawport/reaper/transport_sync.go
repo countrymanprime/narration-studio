@@ -63,6 +63,14 @@ func (s transportSyncer) Stop(ctx context.Context) (float64, error) {
 	return s.actions.StopPlay(ctx)
 }
 
+// StopOwn stops the app's own play if REAPER still runs it, and answers whether it did.
+func (s transportSyncer) StopOwn(ctx context.Context) (bool, error) {
+	if err := s.check(); err != nil {
+		return false, err
+	}
+	return s.actions.StopOwnPlay(ctx)
+}
+
 // Watch takes or renews the lease on the position stream and returns the lease granted.
 func (s transportSyncer) Watch(ctx context.Context, lease time.Duration) (time.Duration, error) {
 	if err := s.check(); err != nil {

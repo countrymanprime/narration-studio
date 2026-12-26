@@ -16,6 +16,7 @@ export const systemGoldens: Record<string, z.ZodType> = {
   'bootstrap-manuscript.json': bootstrapSchema,
   'bootstrap-candidate.json': bootstrapSchema,
   'bootstrap-standalone.json': bootstrapSchema,
+  'bootstrap-take.json': bootstrapSchema,
   'system-lookup-found.json': dictionaryLookupResultSchema,
   'system-lookup-asset-required.json': dictionaryLookupResultSchema,
   'system-save-diagnostics.json': saveDiagnosticsResultSchema,

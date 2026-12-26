@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { openContextMenu } from '../../primitives/openContextMenu';
 import { mouseDownIsClickThrough, pressIsClickThrough } from '../../primitives/echoGuard';
 import { CHAPTER_PICKER_OR_ROW } from '../releaseFocusToPage';
 import { ariaKeyShortcuts, takeKeyChords } from '../../../input/hints';
+import { EditorKeysContext } from '../../../input/editorKeys';
+import { editorPlace } from '../reading/editorPlace';
 import { isolatedIfRtl } from '../../../visibleText';
 import { coldReadNoVoice, useBoothVoices, VOICE_CONTROL_ID } from '../voices/useBoothVoices';
 import { createdSentence, destinationFor } from '../../engine/destination';
@@ -18,6 +21,7 @@ import { headingName } from '../../../chapterHeading';
 import { chapterName } from '../../../chapterName';
 import { useUserKeymap } from '../../../input/useUserKeymap';
 import { gestureAriaShortcut, gestureKeys } from '../../../input/hints';
+import { gestureFromKeyboardEvent, serializeGesture } from '../../../input/gestures';
 import { CommandScope } from '../../../input/router';
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { useCommand } from '../../../input/useCommand';
@@ -44,6 +48,7 @@ import { BoothFooter, useRoomTone } from '../frame/BoothFooter';
 import { BoothTop } from '../frame/BoothTop';
 import { progressLine } from '../frame/progressLine';
 import { PickupSessionProvider, registerPickupSession } from '../pickups/PickupSession';
+import { pickupsLabel } from '../pickups/pickupBars';
 import { usePickupSession } from '../pickups/usePickupSession';
 import { ListeningModelPrompt } from '../listening/ListeningModelPrompt';
 import { listeningProblem } from '../listening/listeningProblem';
@@ -57,8 +62,7 @@ import { RecordControl } from '../record/RecordControl';
 import { RecordSetup } from '../record/RecordSetup';
 import { ChapterLinkNotice, type Created } from '../record/ChapterLinkNotice';
 import { ChapterLinkDialog } from '../../connection/ChapterLinkDialog';
-import { prefetchMatch } from '../../connection/chapterMatchCache';
-import { useChapterTrackProject } from '../../chapterTracks/ChapterTrackState';
+import { usePrefetchMatch } from '../../connection/usePrefetchMatch';
 import { recordSetupFor } from '../record/recordSetupModel';
 import { HELD_TOPIC, notWhileRecording, type RecordBlock } from '../record/useRecordControl';
 import { COLD_READ_CHAPTER_CHANGED, heldInDawSentence, startWaitingSentence, TEXT_NOT_READ, WAITING_FOR_TEXT } from '../toastSentences';
@@ -68,7 +72,8 @@ import { SetupChip, type SetupProblem } from '../record/SetupChip';
 import { useProjectDawChoiceState } from '../../settings/data/useProjectDaw';
 import { useCurrentProjectTool } from '../../engine/useProjectTool';
 import { useSuspectedPickups } from '../suspected/useSuspectedPickups';
-import type { SuspectedFlag } from '../suspected/suspectedLinesModel';
+import { holdLeftLines, takeLeftLines, useLeftLinesAfterTake } from '../suspected/leftTakeLines';
+import { keptLines, suspectedLines, type SuspectedFlag } from '../suspected/suspectedLinesModel';
 import { BoothSidePanel, useBoothSideOpen } from '../side/BoothSidePanel';
 import { boothDecorations, markAtWord } from '../side/decorations';
 import { comingUpWords } from '../side/nearby';
@@ -137,6 +142,8 @@ type Props = {
   projectFolder?: string;
   /** The book's name, shown in the top bar so the narrator knows which one is open (#4099). */
   projectName?: string;
+  /** The top bar's place for a recording check's chip (BoothTop). */
+  checkSlot?: (element: HTMLElement | null) => void;
 };
 
 /**
@@ -153,7 +160,7 @@ const BOOTH_ONE_TOAST_BELOW_PX = 700;
 /** How long the voice prompt takes to leave (its exit waits a frame, then returns focus to its button): the link dialog opens after that. */
 const LINK_AFTER_POPUP_MS = 250;
 
-export function BoothNextPage({ hasManuscript, navigate, onImport, exitTo = BOOTH_LINKS.script, projectFolder = '', projectName }: Props) {
+export function BoothNextPage({ hasManuscript, navigate, onImport, exitTo = BOOTH_LINKS.script, projectFolder = '', projectName, checkSlot }: Props) {
   // One toast at a time in a window under 700 px tall: three stood over the line being read and its marker (small-window walkthrough of #4253).
   useOneToast(BOOTH_ONE_TOAST_BELOW_PX);
   // The page title is visually hidden: the reading surface is the page (as the old Booth's).
@@ -173,7 +180,7 @@ export function BoothNextPage({ hasManuscript, navigate, onImport, exitTo = BOOT
         }}
       >
         {hasManuscript ? (
-          <BoothLoaded navigate={navigate} exitTo={exitTo} projectFolder={projectFolder} projectName={projectName} />
+          <BoothLoaded navigate={navigate} exitTo={exitTo} projectFolder={projectFolder} projectName={projectName} checkSlot={checkSlot} />
         ) : (
           <NeedManuscript title="Booth" onImport={onImport} />
         )}
@@ -207,11 +214,13 @@ function BoothLoaded({
   exitTo,
   projectFolder,
   projectName,
+  checkSlot,
 }: {
   navigate: (next: string) => void;
   exitTo: string;
   projectFolder: string;
   projectName?: string;
+  checkSlot?: Props['checkSlot'];
 }) {
   // Leaving the Booth puts back the input monitoring it turned on; stepping through chapters inside it does not.
   const overlay = useOverlay();
@@ -390,6 +399,7 @@ function BoothLoaded({
         readDawFirst={readDawFirst}
         projectFolder={projectFolder}
         projectName={projectName}
+        checkSlot={checkSlot}
         returnTo={goingBackTo ?? undefined}
         onReturned={() => {
           setReturning(null);
@@ -429,6 +439,7 @@ type SessionProps = {
   /** The project the place is kept under, and the place to go back to (the Booth opened on the chapter the narrator left). */
   projectFolder: string;
   projectName?: string;
+  checkSlot?: (element: HTMLElement | null) => void;
   returnTo?: LastPlace;
   /** The place is back (or there was none): the page stops offering it, so a later visit to this chapter in the same Booth opens where it is. */
   onReturned: () => void;
@@ -455,6 +466,7 @@ function BoothSession({
   readDawFirst,
   projectFolder,
   projectName,
+  checkSlot,
   returnTo,
   onReturned,
   adopt,
@@ -532,6 +544,7 @@ function BoothSession({
   // The pickup session and the bookmarks need the page's reading position, and the page tells them of takes and right-clicks.
   const parts = useRef<{
     takeStopped?: (take: StoppedTake) => Promise<number>;
+    takeLeft?: (take: { began: number; stopped: number }) => void;
     menuItems?: (target: Element) => ContextMenuItem[];
     escapeStoppedSample?: () => boolean;
     recordBlocked?: (block: RecordBlock, byEnter: boolean) => void;
@@ -587,6 +600,7 @@ function BoothSession({
     navigate,
     exitTo,
     onTakeStopped: (take) => parts.current.takeStopped?.(take),
+    onTakeLeft: (take) => parts.current.takeLeft?.(take),
     menuItems: (target) => parts.current.menuItems?.(target) ?? [],
     escapeStoppedSample: () => parts.current.escapeStoppedSample?.() ?? false,
     onRecordBlocked: (block, byEnter) => parts.current.recordBlocked?.(block, byEnter),
@@ -616,22 +630,33 @@ function BoothSession({
     initialAt: pickAt,
     whileRecording,
   });
-  // A take that read over a suspected line puts it on the shared pickup list; the pickup session's toast, when it had one, said it was saved.
+  // A take that read over a suspected line puts it on the shared pickup list; it also raises the take's message, the pickups named in it.
   const suspected = useSuspectedPickups({ chapterId: recordId, flags: source.kind === 'credits' ? NO_FLAGS : page.flags });
+  const readBetween = ({ began, stopped }: { began: number; stopped: number }) =>
+    new Set(units.slice(Math.min(began, stopped), Math.max(began, stopped) + 1).map((unit) => unit.paragraphId));
+  // Left with the app's take still recording: what it has flagged so far is held for whatever ends the take (#4560).
+  parts.current.takeLeft = (take) =>
+    holdLeftLines(projectFolder, source.kind === 'credits' ? NO_FLAGS : keptLines(suspectedLines(page.flags, readBetween(take))));
+  // The take that was left ended with this page not following it.
+  useLeftLinesAfterTake(projectFolder, control.recording, (left) => void suspected.takeStopped({ paragraphIds: new Set(), left, survivesMoves: 1 }));
   parts.current.takeStopped = async (take) => {
-    const marked = await pickups.takeStopped(take);
-    const read = units.slice(Math.min(take.began, take.stopped), Math.max(take.began, take.stopped) + 1);
-    // The take's Undo rides on the first toast that says it is saved: the pickup session's when it marked any, else this one.
+    // Taken before any wait: this stop is the one that says them.
+    const left = takeLeftLines(projectFolder);
+    const marks = await pickups.takeStopped(take);
+    // One message for the stop: it names the marked pickups and the added lines, with one Undo for all of it.
     const added = await suspected.takeStopped({
-      paragraphIds: new Set(read.map((unit) => unit.paragraphId)),
+      paragraphIds: readBetween(take),
+      left,
       quiet: take.quiet,
       survivesMoves: take.survivesMoves,
       later: take.later,
-      saidSaved: marked > 0,
+      before: marks,
       byDaw: take.byDaw,
-      ...(marked > 0 ? {} : { undoTake: take.undoTake, entry: take.entry }),
+      undoTake: take.undoTake,
+      entry: take.entry,
+      title: take.title,
     });
-    return marked + added;
+    return (marks?.count ?? 0) + added;
   };
   // The reading starts on the session's line when it is in this chapter: opened from Pickups, or after a jump to another chapter.
   const startLine = pickups.lines.find((line) => line.id === pickups.at);
@@ -642,7 +667,12 @@ function BoothSession({
     if (startLine.chapterId === chapter?.id && startLine.paragraphId) pick(startLine.paragraphId, 0);
   }, [startLine, units.length, chapter?.id, pick]);
 
+  const bookmarkUndoKey = useMemo(
+    () => (undoGesture ? { keys: gestureKeys(undoGesture), shortcut: gestureAriaShortcut(undoGesture) } : undefined),
+    [undoGesture],
+  );
   const bookmarks = useBoothBookmarks({
+    undoKey: bookmarkUndoKey,
     chapterId: chapter?.id ?? '',
     chapters: chapterLabels,
     paragraphs,
@@ -656,11 +686,35 @@ function BoothSession({
     blocked: page.moveBlocked,
     goToChapter: (chapterId, at) => choose({ chapter: chapterId, from: at }),
   });
-  parts.current.menuItems = chapter ? bookmarks.menuItems : undefined;
   // A page break after the paragraph that brings a page to Booth.words_per_page words; the credits chapters have no paragraphs and so none.
   const wordsPerPage = useWordsPerPage();
   const breaks = useMemo(() => (chapter ? pageBreaks(paragraphs, units, wordsPerPage) : []), [chapter, paragraphs, units, wordsPerPage]);
   const pageStarts = useMemo(() => new Set(breaks.map((pageBreak) => pageBreak.paragraphId)), [breaks]);
+  // Shift+F10 and the Menu key open the right-click menu of the word you are on (on a bookmark's flag, the flag's own; no other control has one). Only there does the menu
+  // also offer "Read to page N", the next page's label's own item: the labels are no tab stops, so it is their keyboard route (#3299).
+  const menuByKey = useRef(false);
+  parts.current.menuItems = chapter
+    ? (target) => {
+        const items = bookmarks.menuItems(target);
+        const at = paragraphs.findIndex((paragraph) => paragraph.id === page.position?.paragraphId);
+        const next = menuByKey.current ? breaks.find((pageBreak) => paragraphs.findIndex((p) => p.id === pageBreak.paragraphId) > at) : undefined;
+        if (!next) return items;
+        const spot = { chapterId: chapter.id, paragraphId: next.paragraphId, offset: next.offset };
+        return [...items, { key: 'read-to-page', label: `Read to page ${next.page.toLocaleString()}`, onSelect: () => void bookmarks.readToHere(spot) }];
+      }
+    : undefined;
+  useCommand('booth.menu', () => {
+    const own = document.activeElement?.closest<HTMLElement>('[data-bm]');
+    const target = own ?? page.root.current?.querySelector<HTMLElement>('[data-booth-text] [data-current]');
+    if (!target) return;
+    // "Here" is never a word nobody can see: a view that has left the word (scrolled) goes back to it first.
+    const area = page.root.current?.querySelector('[data-booth-text]')?.getBoundingClientRect();
+    const at = target.getBoundingClientRect();
+    if (!own && area && (at.top < area.top || at.bottom > area.bottom)) page.view.current?.back();
+    menuByKey.current = !own;
+    openContextMenu(target, target.getBoundingClientRect());
+    menuByKey.current = false;
+  });
 
   // Ctrl+F opens the jump menu; its search finds the text in this chapter and brings the match into view (during a take, without moving the reading).
   const find = useBoothFind({ chapterId: recordId, paragraphs, recording: control.recording, held: page.readingHeld, seek, view: page.view });
@@ -678,6 +732,8 @@ function BoothSession({
     position: page.position,
     listening: session.active,
     refreshRecorded: data.refreshRecorded,
+    recordedStale: data.recordedStale,
+    forgetRecordedStale: data.forgetRecordedStale,
     seek: page.seek,
     place: page.place,
     setOpened: page.setOpened,
@@ -686,6 +742,28 @@ function BoothSession({
   const recordedLabel = recordedThroughLabel(chapter ? data.recordedAt[chapter.id] : undefined, paragraphs);
 
   const side = useBoothSideOpen();
+  const pressGestures = keymap['booth.focused.press'];
+  const pressKey = useMemo(() => {
+    const [first] = pressGestures ?? [];
+    if (!first) return undefined;
+    const bound = new Set(pressGestures?.map(serializeGesture));
+    return {
+      label: gestureKeys(first).join('+'),
+      aria: gestureAriaShortcut(first),
+      matches: (event: KeyboardEvent) => bound.has(serializeGesture(gestureFromKeyboardEvent(event))),
+    };
+  }, [pressGestures]);
+  // A take (the Booth's, one it is starting, or the DAW's own) or a cold read: the text is being read.
+  const reading = control.recording || control.dawRecords || control.starting || page.coldRead.on;
+  // What a bookmark's editor says of its keys, the take keys that act in a box (Space types there) and the press key, and where it may stand.
+  const editorKeys = useMemo(() => {
+    if (!pressKey) return undefined;
+    // Space types in a box, as a letter does. To the narrator the numpad's Enter is Enter: it is named only where Enter is not.
+    const acts = takeKeyChords(keymap).filter((chord) => !(chord.length === 1 && (chord[0] === 'Space' || chord[0]?.length === 1)));
+    const enter = acts.some((chord) => chord.join('+') === 'Enter');
+    const take = acts.filter((chord) => !(enter && chord.join('+') === 'Num Enter'));
+    return { take, press: pressKey, reading, place: () => editorPlace(reading) };
+  }, [keymap, pressKey, reading]);
   const marks = useBoothMarks((message) => overlay.toast(message, { tone: 'error' }));
   const decorated = useMemo(
     () => (source.kind === 'chapter' ? boothDecorations(paragraphs, entities, marks, types) : { decorations: [], notes: [] }),
@@ -924,13 +1002,7 @@ function BoothSession({
   const capabilities = control.capabilities;
   // The tracks the dialog for an unlinked chapter offers are read here, in the background, as soon as the chapter is known: the
   // dialog then opens with them (#3669). A read that fails leaves the dialog to read for itself.
-  const trackMap = usePort('chapterTrackMap');
-  const linkProject = useChapterTrackProject();
-  // Again when the DAW comes back (it may have restarted with other tracks); a read newer than 30 s is not repeated.
-  const dawReachable = capabilities?.reachable === true;
-  useEffect(() => {
-    if (recordId) prefetchMatch(linkProject, recordId, () => trackMap.chapterTrackMatch(recordId), dawReachable);
-  }, [trackMap, linkProject, recordId, dawReachable]);
+  usePrefetchMatch(recordId || null, capabilities?.reachable === true);
   // The held choice, with its tool and state. After a re-read that failed it may be a step behind, so when the capability report is about that same tool the chip
   // takes the state from the report; for another tool the report says nothing (it is REAPER's until Audacity answers), so the held state stands.
   const { choice: heldChoice, error: choiceError } = useProjectDawChoiceState();
@@ -1085,6 +1157,7 @@ function BoothSession({
           {/* The top bar keeps the drawer open: its toggle opens and closes it, and nothing else on it is the text. */}
           <div data-booth-side-keep="">
             <BoothTop
+              checkSlot={checkSlot}
               project={projectName}
               chapter={
                 // The chapter cannot change during a take: the stepper is off while one runs and its tips say so. The Booth binds no key to it.
@@ -1100,7 +1173,7 @@ function BoothSession({
                 </fieldset>
               }
               progress={textReady ? progress : []}
-              pickupsOpen={pickups.active ? pickups.open : null}
+              pickups={pickups.active ? pickupsLabel(pickups.lines) : null}
               resume={
                 source.kind === 'credits' ? (
                   <CreditsWarning
@@ -1164,6 +1237,8 @@ function BoothSession({
                   </LoadingRegion>
                 ) : (
                   <BoothText
+                    pressKey={pressKey}
+                    quiet={dawRecording || control.starting}
                     paragraphs={paragraphs}
                     position={page.position}
                     ghost={page.ghost}
@@ -1196,15 +1271,17 @@ function BoothSession({
                         <>
                           <PageBreaks breaks={breaks} />
                           {bookmarks.bookmarks ? (
-                            <BookmarkRibbons
-                              chapterId={chapter.id}
-                              bookmarks={bookmarks.bookmarks}
-                              paragraphs={paragraphs}
-                              units={units}
-                              flashId={bookmarks.flashId}
-                              onUpdate={bookmarks.update}
-                              onRemove={bookmarks.remove}
-                            />
+                            <EditorKeysContext.Provider value={editorKeys}>
+                              <BookmarkRibbons
+                                chapterId={chapter.id}
+                                bookmarks={bookmarks.bookmarks}
+                                paragraphs={paragraphs}
+                                units={units}
+                                flashId={bookmarks.flashId}
+                                onUpdate={bookmarks.update}
+                                onRemove={bookmarks.remove}
+                              />
+                            </EditorKeysContext.Provider>
                           ) : null}
                         </>
                       ) : undefined
@@ -1267,7 +1344,7 @@ function BoothSession({
             record={
               <RecordControl
                 control={{ ...control, reason: footerWhy, toggle: page.pressMain, pending: page.startPending || voices.takeQueued }}
-                cold={{ mode: page.coldRead.mode, on: page.coldRead.on }}
+                cold={{ mode: page.coldRead.mode, on: page.coldRead.on, starting: page.coldRead.out }}
                 keyShortcuts={ariaKeyShortcuts(keymap['reading.toggle'] ?? [])}
                 takeKeys={takeKeyChords(keymap)}
               />

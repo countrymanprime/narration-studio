@@ -111,7 +111,7 @@ export function usePlayOriginal(onRefused: (sentence: string, retry?: () => void
     clearTimer();
     // A failed stop leaves the DAW playing; say so, as the Editing page does.
     void stopAndSay(dawNameOf(dawCaps.current.caps), stopFailedToast, () =>
-      sync.dawTransportSync('stop', 0).then((result) => (result.ok ? null : result.message)),
+      dawPlayOwner.whileStopping(() => sync.dawTransportSync('stop', 0)).then((result) => (result.ok ? null : result.message)),
     );
   }, [sync]);
 

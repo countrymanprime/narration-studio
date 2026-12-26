@@ -33,6 +33,7 @@ export const appFeedback: Record<string, FeedbackRow> = {
   'src/App.tsx::subscribeLiveUpdateHealth#1': subscription('Degraded live updates become one toast.'),
   'src/App.tsx::subscribeAudacityLink#1': subscription('An Audacity project\'s three facts (linked, reachable, open project matches) are the Audacity link\'s, so a change in the link re-reads the DAW facts bootstrap holds and the navigation chip, Settings and the Booth tell one story.'),
   'src/App.tsx::subscribeProjectAttach#1': subscription('A project attach refreshes the bootstrap or shows why it was refused.'),
+  'src/studio/commands/bookmarks.ts::manuscriptParagraphs#1': row('click', 'file-io', 'na', 'na', 'ui', 'silent', 'na', 'exempt', 'The words a bookmark with no label sits on, read after a change to add them to its name in the history. No change waits for it; a failed read leaves the name without the words.'),
   'src/studio/slots.ts::manuscriptChapters#1': row('effect', 'file-io', 'na', 'na', 'ui', 'silent', 'na', 'exempt', 'The jump menu\'s "Go to <chapter>" list, the store\'s chapters slot, loaded from App when a manuscript arrives: a failed read leaves the chapter rows out while every page still shows, and the pages that need the chapters report the real error.'),
   'src/studio/slots.ts::subscribeJobEnded#1': subscription('A job that ends marks the store\'s chapters slot stale, so the jump menu\'s chapter list reloads after an import or a re-split.'),
   'src/studio/useChapters.ts::manuscriptChapters#1': row('mount', 'file-io', 'na', 'na', 'ui', 'silent', 'na', 'exempt', 'The chapter list for a component rendered without the store (a unit render); with the store it reads the slot (see slots.ts). A failed read leaves no list, and the callers fall back to the titles the host kept (SILENT_CATCHES).'),
@@ -52,6 +53,7 @@ export const appFeedback: Record<string, FeedbackRow> = {
   // components/layout/useNavCounts.ts
   // The header's mark for what still runs that no page owns (components/layout/RunningMark.tsx, #4533).
   'src/components/layout/RunningMark.tsx::subscribeTeleprompterState#1': subscription('Whether a listening session is open, for the header mark.'),
+  'src/components/layout/RunningMark.tsx::bootstrap#1': row('click', 'file-io', 'na', 'na', 'ui', 'silent', 'na', 'exempt', 'Read after a refused Stop of the mark, only to say when another project is open; a failed read leaves the plain "did not stop" toast.'),
   'src/components/layout/RunningMark.tsx::teleprompterState#1': row('mount', 'instant', 'na', 'na', 'ui', 'silent', 'na', 'exempt', 'The session state read as the mark mounts; a failed read draws no mark and the next state event sets it.'),
   'src/components/layout/RunningMark.tsx::subscribeTeleprompterState#2': subscription('Waits for the session to end while the mark\'s Stop is out.'),
   'src/components/layout/RunningMark.tsx::teleprompterStop#1': row('click', 'job', 'pending', 'pending', 'ui', 'toast', 'no', 'ok', 'The mark\'s Stop: the button is busy until the host says the session ended (12 s) and ignores a second press; a refusal or no answer is an error toast and the mark stays with its Stop.'),

@@ -20,6 +20,7 @@ describe('codeLabel', () => {
   it('names the zoom keys a narrator reads on the cap', () => {
     expect(codeLabel('Equal')).toBe('=');
     expect(codeLabel('NumpadAdd')).toBe('Num +');
+    expect(codeLabel('ContextMenu')).toBe('Menu');
     expect(codeLabel('Numpad0')).toBe('Num 0');
   });
 
@@ -131,6 +132,11 @@ describe('footerHints', () => {
     const withPickups = footerHints('booth', keymap, undefined, undefined, new Set(['pickupSession' as const]));
     expect(withPickups.map((hint) => hint.label)).toContain('Next pickup');
     expect(withPickups.find((hint) => hint.label === 'Next pickup')?.keys).toEqual(['N']);
+  });
+
+  it('the-exit-hint-names-Pickups-in-a-pickup-session: Esc goes back there, not to the Script (#4455)', () => {
+    const exit = footerHints('booth', keymap, undefined, undefined, new Set(['pickupSession' as const])).find((hint) => hint.id === 'hint-booth.exit');
+    expect(exit?.label).toBe('Exit to Pickups');
   });
 
   it('non-key-hints-are-extra: an extra hint follows the hint it names and carries no command id', () => {

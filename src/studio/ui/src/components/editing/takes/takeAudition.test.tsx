@@ -15,7 +15,12 @@ import { previewPlayOwner } from '../../../playback/dawPlayOwner';
 import { READ_FAILED, type DawRead } from '../../../playback/providers';
 import { PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
 import type { LinePassage, LineTake } from './types';
-import { useTakeAudition } from './useTakeAudition';
+import { appAudioPlaying } from '../../../playback/appAudio';
+import { playSample, samplePlayerState, stopSample } from '../../voicesamples/samplePlayerStore';
+import { useTakeCompare } from './useTakeCompare';
+import { onPlayStart, startingPlay } from '../../../playback/onePlay';
+import type { DawPreviewPosition } from '../../../api/contracts/daw';
+import { takeUnplayable, useTakeAudition } from './useTakeAudition';
 
 const FELL_BACK = 'Played in the app instead.';
 
@@ -164,6 +169,16 @@ describe('a-linked-daw-plays-the-take', () => {
     expect(notices.join(' ')).toContain(DAW_SETUPS['reaper-off'].capabilities.file_preview.message!);
     expect(notices.join(' ')).toContain(FELL_BACK);
   });
+  it('is not sounding once a take played in the app has ended, so no dialog is kept shut after it (#4056)', async () => {
+    const { result } = mount(DAW_SETUPS['reaper-off'], { previewTake: vi.fn() });
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    expect(appAudioPlaying()).toBe(true);
+    act(() => void audio.dispatchEvent(new Event('ended')));
+    await flush();
+    expect(appAudioPlaying()).toBe(false);
+  });
+
   it('a take whose line is gone asks the DAW nothing and plays in the app', async () => {
     const previewTake = vi.fn();
     const { result } = mount(DAW_SETUPS.reaper, { previewTake });
@@ -592,5 +607,202 @@ describe('a-recording-stops-the-take-and-the-comparison-run', () => {
     expect(audio.pause).toHaveBeenCalled();
     expect(result.current.playingId).toBeNull();
     expect(result.current.stops).toBe(stops + 1);
+  });
+});
+
+describe('a-take-s-own-stop-and-a-file-that-will-not-play', () => {
+  it('counts a press of the playing take as a stop, so a comparison does not start the next one (#4148)', async () => {
+    const { result } = mount(DAW_SETUPS.builtin);
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    const stops = result.current.stops;
+    act(() => result.current.play(LINE.takes[0]));
+    expect(result.current.playingId).toBeNull();
+    expect(result.current.stops).toBe(stops + 1);
+  });
+
+  it("says why when the app cannot play the take's file, offers Retry, and holds a comparison on it (#4079)", async () => {
+    const { result } = mount(DAW_SETUPS.builtin);
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    notices.length = 0;
+    retries.length = 0;
+    act(() => void audio.dispatchEvent(new Event('error')));
+    expect(result.current.playingId).toBeNull();
+    expect(result.current.waitingId).toBe('take-1');
+    expect(notices).toEqual([takeUnplayable('take-1')]);
+    audio.play.mockClear();
+    act(() => retries[0]!());
+    await flush();
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    expect(result.current.playingId).toBe('take-1');
+  });
+});
+
+describe('leaving-the-page-withdraws-what-was-said-about-a-play', () => {
+  it('takes down the "played in the app instead" notice with the page, so it does not follow to another one (#4082)', async () => {
+    const dismissed = vi.spyOn(overlay, 'dismissTopic');
+    const previewTake = vi.fn(async (): Promise<DawResult> => ({ ok: false, changed: false, message: 'REAPER is busy.', undoSteps: 0 }));
+    const { result, unmount } = mount(DAW_SETUPS.reaper, { previewTake }, undefined, true);
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    expect(toast).toHaveBeenLastCalledWith(expect.stringContaining(FELL_BACK), { topic: 'editing-take-retry' });
+    dismissed.mockClear();
+    unmount();
+    expect(dismissed).toHaveBeenCalledWith('editing-take-retry');
+    dismissed.mockRestore();
+  });
+});
+
+describe('a-voice-sample-takes-the-audio-from-a-take', () => {
+  afterEach(() => act(() => stopSample()));
+
+  for (const [where, caps] of [
+    ['in the app', DAW_SETUPS.builtin],
+    ['in the DAW', DAW_SETUPS.reaper],
+  ] as const) {
+    it(`stops the take ${where} and counts it, so a comparison does not play over the sample`, async () => {
+      const stopPreview = vi.fn(async (): Promise<DawResult> => ({ ok: true, changed: false, message: 'Stopped.', undoSteps: 0 }));
+      const previewTake = vi.fn(async (): Promise<DawResult> => ({ ok: true, changed: false, message: 'Playing.', undoSteps: 0 }));
+      const { result } = mount(caps, { previewTake, stopPreview });
+      act(() => result.current.play(LINE.takes[0]));
+      await flush();
+      const stops = result.current.stops;
+      act(() => playSample('s1', { by: Symbol(), url: '/s.wav', report: () => undefined }));
+      await flush();
+      expect(result.current.playingId).toBeNull();
+      expect(result.current.stops).toBe(stops + 1);
+      expect(stopPreview).toHaveBeenCalledTimes(where === 'in the DAW' ? 1 : 0);
+    });
+  }
+});
+
+describe('the-audition-and-the-comparison-together', () => {
+  function run() {
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <ApiProvider api={createMockApi()}>
+        <PortOverrides clients={{ daw: createMockDawClient(DAW_SETUPS.builtin) }}>{children}</PortOverrides>
+      </ApiProvider>
+    );
+    return renderHook(
+      () => {
+        const audition = useTakeAudition({ caps: DAW_SETUPS.builtin, mediaUrl: (f) => f, passageOf: () => LINE, stopChapter });
+        const compare = useTakeCompare({
+          passage: LINE,
+          keptId: null,
+          playingId: audition.playingId,
+          waitingId: audition.waitingId,
+          stops: audition.stops,
+          onPlay: audition.play,
+        });
+        return { audition, compare };
+      },
+      { wrapper },
+    );
+  }
+
+  it("the playing take's own Stop ends the run, and the next take does not start (#4148)", async () => {
+    const { result } = run();
+    act(() => result.current.compare.playEvery());
+    await flush();
+    expect(result.current.audition.playingId).toBe('take-1');
+    act(() => result.current.audition.play(LINE.takes[0]));
+    await flush();
+    expect(result.current.compare.running).toBeNull();
+    expect(result.current.audition.playingId).toBeNull();
+    expect(audio.play).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a-take-starting-takes-the-audio', () => {
+  it('stops a voice sample and every other player, and is stopped by one that starts (#4139)', async () => {
+    const other = vi.fn();
+    const leave = onPlayStart(other);
+    const { result } = mount(DAW_SETUPS.builtin);
+    act(() => playSample('s1', { by: Symbol(), url: '/s.wav', report: () => undefined }));
+    other.mockClear();
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    expect(samplePlayerState().status).toBe('idle');
+    expect(other).toHaveBeenCalledTimes(1);
+    act(() => void startingPlay());
+    expect(result.current.playingId).toBeNull();
+    leave();
+  });
+
+  it('says "could not be played" last when the file fails as soon as it is asked, so the fallback notice does not stand over it', async () => {
+    const previewTake = vi.fn(async (): Promise<DawResult> => ({ ok: false, changed: false, message: 'REAPER is busy.', undoSteps: 0 }));
+    const { result } = mount(DAW_SETUPS.reaper, { previewTake });
+    audio.play.mockImplementation(async () => void audio.dispatchEvent(new Event('error')));
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    expect(notices.at(-1)).toBe(takeUnplayable('take-1'));
+  });
+});
+
+describe('where-the-take-is-while-it-plays', () => {
+  /** A DAW client that lets the test stream the preview's position. */
+  function streamed() {
+    let tell: (position: DawPreviewPosition) => void = () => undefined;
+    const previewTake = vi.fn(async (): Promise<DawResult> => ({ ok: true, changed: false, message: 'Playing.', undoSteps: 0 }));
+    const subscribePreview = (on: (position: DawPreviewPosition) => void) => {
+      tell = on;
+      return () => undefined;
+    };
+    const view = mount(DAW_SETUPS.reaper, { previewTake, subscribePreview });
+    const at = (takeId: string, elapsed: number, over = false) => act(() => tell({ takeId, elapsed, length: 4, over }));
+    return { ...view, at };
+  }
+
+  it("follows the DAW's position for the take that plays, and ends the take when the DAW says it is over (#4083)", async () => {
+    const { result, at } = streamed();
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    expect(result.current.played).toBeNull();
+    at('take-1', 1.5);
+    expect(result.current.played).toEqual({ seconds: 1.5, of: 4 });
+    at('take-2', 3);
+    at('take-2', 4, true);
+    expect(result.current.playingId).toBe('take-1');
+    expect(result.current.played).toEqual({ seconds: 1.5, of: 4 });
+    const stops = result.current.stops;
+    at('take-1', 4, true);
+    expect(result.current.playingId).toBeNull();
+    expect(result.current.played).toBeNull();
+    // Ending by itself is not a stop: a comparison goes on to its next take.
+    expect(result.current.stops).toBe(stops);
+  });
+
+  it('does not end a take on an "over" that comes before any position of this press: it is an earlier preview’s', async () => {
+    const { result, at } = streamed();
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    at('take-1', 4, true);
+    expect(result.current.playingId).toBe('take-1');
+    at('take-1', 1);
+    at('take-1', 4, true);
+    expect(result.current.playingId).toBeNull();
+  });
+
+  it('starts the next play with no position, and ignores a position after a stop', async () => {
+    const { result, at } = streamed();
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    at('take-1', 2);
+    act(() => result.current.stop());
+    at('take-1', 3);
+    expect(result.current.played).toBeNull();
+    act(() => result.current.play(LINE.takes[1]));
+    await flush();
+    expect(result.current.played).toBeNull();
+  });
+
+  it("shows the app's own position for a take the app plays, from the take's start", async () => {
+    const { result } = mount(DAW_SETUPS.builtin);
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    audio.currentTime = 3.25;
+    act(() => void audio.dispatchEvent(new Event('timeupdate')));
+    expect(result.current.played).toEqual({ seconds: 1.25, of: 4 });
   });
 });

@@ -25,6 +25,7 @@ export function useMasterSelection({
   const opening = openingId(rows);
   const current = selected ?? opening;
   const container = useRef<HTMLElement | null>(null);
+  const drawn = useRef(current);
 
   useEffect(() => {
     if (selected === undefined && opening !== undefined) (onOpening ?? onSelect)(opening);
@@ -36,6 +37,10 @@ export function useMasterSelection({
     const all = [...(container.current?.querySelectorAll<HTMLElement>('tr[data-row]') ?? [])];
     const stop = all.find((tr) => tr.getAttribute('aria-selected') === 'true') ?? all[0];
     for (const tr of all) tr.tabIndex = tr === stop ? 0 : -1;
+    // A step from the keyboard moves the selection under a focused row: the keyboard goes with it.
+    const moved = drawn.current !== current;
+    drawn.current = current;
+    if (moved && stop && all.includes(document.activeElement as HTMLElement)) stop.focus();
   });
 
   const bind = useCallback((node: HTMLElement | null) => {
@@ -43,6 +48,8 @@ export function useMasterSelection({
   }, []);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    // Alt with an arrow is the page's (Alt+Up and Alt+Down step the chapter, #4703).
+    if (event.altKey) return;
     const index = rows.findIndex((row) => row.id === current);
     const last = rows.length - 1;
     const next =

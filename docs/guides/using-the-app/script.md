@@ -25,20 +25,20 @@ three parts side by side:
   bookmark keeps one tint while it is lit.
 - **The rail** on the right, with three tabs: **Words**, **Story Bible** and **Notes**. Bookmarks are not a tab: go to one from the [jump menu](navigation.md#jump-to-or-run) (`Ctrl+K`, then type *bookmark*), and add, edit or delete one from the right-click menu (see [Bookmarks](#bookmarks)).
 
-While the manuscript is being read, the page shows the same three columns as grey blocks; if it cannot be read, the page says so with **Retry**. If the text is read but something drawn over it is not (who speaks each line, your marks, the Story Bible's names, the prep states), the text is shown without it and a message says why, with **Retry**, which reads again what could not be read. The message leaves after a short while and comes back when the page reads again, such as when you return to it.
+While the manuscript is being read, the page shows the same three columns as grey blocks; if it cannot be read, the page says so with **Retry**. If the text is read but something drawn over it is not (who speaks each line, your marks, the Story Bible's names, the prep states), the text is shown without it and a message says why, with **Retry**, which reads again what could not be read. The message leaves after a short while and comes back when the page reads again, such as when you return to it. A chapter whose own text cannot be read says so where the text would be, with the reason and **Retry**, and keeps saying it until the text is there. The other chapters are not affected.
 
 ![Script - the dialogue cues could not be read: the text without speaker chips, and a message that says why, with Retry](../../images/ui/script-cue-read-failed.webp)
 
-The first time you open the page, a small tip over the reader says to select text to mark it, add a note, or look it up. **Got it** hides it for good, and so does selecting text; it is not shown again (see [First-use tips](#first-use-tips)).
+The first time you open the page, a small tip over the reader says to select text to mark it, add a note, or look it up. **Got it** hides it for good (the keyboard goes to the line in view), and so does selecting text; it is not shown again (see [First-use tips](#first-use-tips)).
 
 A bar under the reader lists its keys: **↑** **↓** scroll;
-**←** **→** change the prep state of the chapter in view; **Alt+↑** **Alt+↓** go to the previous or next chapter (the
+**←** **→** change the prep state of the chapter in view; **Shift+←** **Shift+→** select words (see [Select text](#select-text)); **Alt+↑** **Alt+↓** go to the previous or next chapter (the
 credits included) and say where you land, such as "Chapter 2, The Pool of Tears, ¶ 1 of 26"; **B**
-bookmarks the line, says "Bookmark added." and opens the bookmark's label and note (the selection toolbar's **Bookmark here** adds it with Undo instead), or says the spot already has one; **Alt+[** **Alt+]** go to
-the previous or next bookmark; **Ctrl+F** searches the script; **F3** **Shift+F3** step the matches. A key you rebind
-under **Keyboard & pedals** in [Settings](settings.md) shows its new key here.
+bookmarks the line, says "Bookmark added." and opens the bookmark's label and note (the selection toolbar's **Bookmark here** adds it with Undo instead), or says the spot already has one (the credits cannot be bookmarked, and it says so); **Ctrl+F** searches the script; **F3** **Shift+F3** step the matches. A key you rebind
+under **Keyboard & pedals** in [Settings](settings.md) shows its new key here. **Alt+[** **Alt+]** go to the previous or
+next bookmark and are listed with the other shortcuts, not on the bar. While words are selected the bar shows what the keys do then.
 
-When you go to a chapter from the [jump menu](navigation.md#jump-to-or-run) or with **Alt+↑** **Alt+↓**, focus moves to that chapter's heading in the reader and the place is announced, so the next **Tab** and a screen reader start there. The heading shows a focus ring while you are using the keyboard. A chapter chosen in the chapter list leaves focus in the list, so **↓** steps to the next chapter.
+When you go to a chapter from the [jump menu](navigation.md#jump-to-or-run) or with **Alt+↑** **Alt+↓**, focus moves to that chapter's heading in the reader and the place is announced, so the next **Tab** and a screen reader start there. The heading shows a focus ring while you are using the keyboard. A chapter chosen in the chapter list beside the text leaves focus in the list, so **↓** steps to the next chapter; where the list is a drawer, choosing one closes it and puts focus on that chapter's heading. Closing the Booth, the side panel or the credits dialog gives the keyboard back to the text too: the line in view, or the **Fill in** button that is left.
 
 Each chapter card has its own prep buttons and **Record in Booth**, so a keyboard user would pass four stops per chapter on the
 way to the rail. The first Tab stop after the reader's header is **Skip to the side panel**, which is seen only while it has focus:
@@ -75,6 +75,7 @@ What to expect:
 `Ctrl+F` opens the [jump menu](navigation.md#jump-to-or-run) searching only this page. Type at least two letters and the menu lists, in this order:
 what the page offers that matches (**On this page**: chapters, Story Bible entries and the mark types), then **In the script** and **My marks**.
 **In the script** searches the whole book, including chapters you have not scrolled to yet, but not front matter or chapters taken out of recording.
+Typing *bookmark* lists your bookmarks, under **Bookmarks**.
 Until the answer comes, **Searching…** holds its place. Each match is its own row, with the words around it, the matched part marked, and its chapter and
 paragraph (**Chapter 3 · ¶ 12**). The first 50 are listed, and a last row gives the exact number of the rest. Case does not matter, and accented
 letters, right-to-left text, emoji and characters such as `(` `*` `.` are matched as typed. A term longer than 500 characters is refused with a message.
@@ -92,27 +93,41 @@ A word found more than 1,000 times lights and steps through the first 1,000, and
 
 At 1280 px and narrower the rail opens as a drawer over the text from the header's side panel button, and below 1180 px the
 chapter list does the same from its **Chapters** button. A drawer opens inside the page, under the navigation, so the
-navigation stays usable; a press anywhere outside the drawer, or on the navigation, closes it.
+navigation stays usable; a press anywhere outside the drawer, or on the navigation, closes it. A double click in a drawer acts once: its second click does not reach the text behind the drawer as it slides away.
 
 An old link to the Manuscript page (`/manuscript`, with a line or chapter after `#`) still works: it opens the Script
 page at the same place, as do the links from Proof and the Story Bible. A link or bookmark into a chapter far from where you are reading reads that chapter, then goes to the line; if you scroll or choose another place while it reads, the reader stays where you went.
 
 However you get to a line (a link, a bookmark, a search match or **Show in text** on a note), the reader brings it into view and marks it for a moment (a still tint with reduced motion). The keyboard is then on that line, so `Tab` goes on from there and a screen reader reads it, and the header names it until you scroll.
 
-**By keyboard.** `Tab` never moves your place: in the text it stops only on what is on screen, then goes on to the side panel; scroll first to reach a control further down. **Look up** opens the side panel on what it found and puts the keyboard on its heading; `Esc` or **Close** takes you back to the same words, still selected. Where the panel or the chapter list is a drawer over the text, `Tab` goes round inside it until you close it.
+**By keyboard.** `Tab` never moves your place: in the text it stops only on what is on screen, then goes on to the side panel; scroll first to reach a control further down. **Look up** opens the side panel on what it found and puts the keyboard on its heading (if you have already pressed a key or clicked, the keyboard stays where you are); `Esc` or **Close** takes you back to the same words, still selected. Where the panel or the chapter list is a drawer over the text, `Tab` goes round inside it until you close it.
 
 ![Script - the reader on Chapter 1, the chapter list beside it and the rail on its Words tab](../../images/ui/script-reader.webp)
 
 ![Script - the chapter list, for jumping between chapters](../../images/ui/script-chapter-list.webp)
 
+Changing the text's font, size, line spacing or column width keeps your place: the line you were reading, or the words you have selected, stay where they are on screen.
+
 ![Script - the text settings: font, size, line spacing and column width](../../images/ui/script-reader-large.webp)
 
 ## Select text
 
-Select words in the reader and a dark toolbar appears over them:
+Select words in the reader and a dark toolbar appears over them; a triple click selects the whole line.
+
+To select by keyboard, press **Shift+→**. It takes the first word on screen of the line the keyboard is on (the line **B** would
+bookmark), or the search match itself when you are on one, and each further press takes one more word; **Shift+←** gives one back.
+While words are selected, **←** **→** move to the word before or after (into the next line at a line's end) and leave the prep
+state alone, however you selected them. A selection made with Shift stays in one paragraph, because a mark does. In right-to-left
+text the arrow that points along the reading goes forward. **Enter** or **Tab** goes to the toolbar, where **←** **→** move along
+its buttons and **Escape** goes back to the words; a second **Escape** drops the selection, and the next **Shift+→** starts again
+on the words you left. **Shift+F10** or the menu key opens the right-click menu at the words. After a mark is saved or cancelled,
+a bookmark is added from the toolbar or **Look up** is closed, the keyboard is back on the words. **Ctrl+Enter** saves a note,
+in the **Mark** dialog and in the **Notes** tab. A screen reader hears the words after each step, and *Selection cleared*.
+
+The toolbar holds:
 
 - **Mark** puts one of your marks on them, with a note (a question for the author is a note you can reply to), adds a word for its
-  pronunciation (**Pronunciation (a word)**, below), or opens **Define marks…**, where you name your marks and choose each
+  pronunciation (**Pronunciation (a word)**, below), or opens **Define marks…**, where you name your marks (a name is saved at **Enter** or when you leave its box) and choose each
   one's colour, its line and whether it **Asks** (tracks a reply), and **Add a mark** adds one. A mark's **Colour** box shows
   its swatch and the colour's name; press it and press a swatch to choose (Copper, Blue, Green, Amber, Red, Violet). The
   box shows your choice and the swatches stay open; press outside them or press Escape to close them, which leaves the
@@ -161,15 +176,15 @@ record it in the Booth or set its prep state (**My prep** opens the states besid
   **Look up** on selected words with no entry shows them as a card instead, with their definition from where **Definitions from** says, **Create an entry**
   (the kinds are the Story Bible's own types) and the **Definition**, **Forvo** and **YouGlish** pages.
 - **Notes** lists the chapter's marks, each a thread you can reply to, resolve or reopen, with the note and the replies; one goes to its
-  place in the text. A question for the author is a note like the others. A reply or an edit not yet saved, and a pronunciation typed under **Save to my dictionary** and not yet saved, are asked about when you leave the Script, open another chapter in its list, switch the side panel's tab (the arrow keys move along the tabs, and Enter or Space opens one), pick another word, or look something else up in the text, which would replace the card they are typed in (**Unsaved changes**, with **Save & continue**, **Discard & continue** and **Cancel**).
+  place in the text. A question for the author is a note like the others. A reply or an edit not yet saved, and a pronunciation typed under **Save to my dictionary** and not yet saved, are asked about when you leave the Script, open another chapter in its list, switch the side panel's tab (the arrow keys move along the tabs, and Enter or Space opens one), pick another word, or look something else up in the text, which would replace the card they are typed in (**Unsaved changes**, with **Save & continue**, **Discard & continue** and **Keep editing**).
 
-While a reply or an edit is typed, the list stays on the chapter it was typed in even when the text scrolls into the next one, and says so in a line above the cards (*Showing the chapter you are typing in.*, in a line that is always there so the list does not move) until it is added, saved or discarded. The open edit stays on its own message when an earlier message is deleted or its deletion is undone, and the **Type** of a note cannot be changed while a reply under it is being added. One jump does not ask: a note in another chapter chosen in the jump menu (`Ctrl+K`) while a reply is held opens that note in the reader, the list stays on the held chapter, and the note shows once the reply is added or discarded.
+While a reply or an edit is typed, the list stays on the chapter it was typed in even when the text scrolls into the next one, and says so in a line above the cards (*Showing the chapter you are typing in.*, in a line that is always there so the list does not move) until it is added, saved or discarded. The open edit stays on its own message when an earlier message is deleted or its deletion is undone. One jump does not ask: a note in another chapter chosen in the jump menu (`Ctrl+K`) while a reply is held opens that note in the reader, the list stays on the held chapter, and the note shows once the reply is added or discarded.
 
-**Delete the note** (the bin) with a reply, or an edit of one of its messages, typed and not saved yet asks **Delete the note?** first (**Cancel** or **Delete the note**, drawn in red with the focus on Cancel), because Undo brings the note back but not the text; with nothing typed it deletes at once, as before. Deleting a message above the one you are editing asks too (**Unsaved changes**: save or discard it before the message is deleted), and the open edit stays with its own message. After you delete the last note of a chapter, the keyboard focus is on the **Notes** tab. Any other jump of the reader to another place (a chapter in the list or the jump menu, a link, **Show in text** on a note of another chapter) asks the same way while something is typed, and the note you are typing under stays in the list while you scroll the reader into the next chapter. In the **Mark** dialog, Escape and the close button ask **Discard your note?** when a note is typed (**Keep editing** or **Discard**); the footer button reads **Close** while nothing is typed and **Discard note** once something is, and that button is you discarding it; **Discard edit** (the cross beside the message's Save tick) does the same for an edit being typed.
+A mark keeps its replies and their times through a change of type and through an Undo that brings it back. **Delete the note** (the bin) with a reply, or an edit of one of its messages, typed and not saved yet asks **Delete the note?** first (**Cancel** or **Delete the note**, drawn in red with the focus on Cancel), because Undo brings the note back but not the text; with nothing typed it deletes at once, as before. Deleting a message above the one you are editing asks too (**Unsaved changes**: save or discard it before the message is deleted), and the open edit stays with its own message. After you delete the last note of a chapter, the keyboard focus is on the **Notes** tab. Any other jump of the reader to another place (a chapter in the list or the jump menu, a link, **Show in text** on a note of another chapter) asks the same way while something is typed, and the note you are typing under stays in the list while you scroll the reader into the next chapter. In the **Mark** dialog, Escape and the close button ask **Discard your note?** when a note is typed (**Keep editing** or **Discard**); the footer button reads **Close** while nothing is typed and **Discard note** once something is, and that button is you discarding it; **Discard edit** (the cross beside the message's Save tick) does the same for an edit being typed.
 
 ![Script - Delete the note with a reply typed under it asks first: the reply is not added yet and goes with the note](../../images/ui/script-note-delete-confirm.webp)
 
-![Script - leaving with a pronunciation typed and not saved asks Unsaved changes, names it, and offers Save & continue, Discard & continue and Cancel](../../images/ui/script-rail-leave-confirm.webp)
+![Script - leaving with a pronunciation typed and not saved asks Unsaved changes, names it, and offers Save & continue, Discard & continue and Keep editing](../../images/ui/script-rail-leave-confirm.webp)
 
 ![Script - the rail's Story Bible tab: the entries met in this chapter](../../images/ui/script-rail-story-bible.webp)
 
@@ -181,11 +196,13 @@ While a reply or an edit is typed, the list stays on the chapter it was typed in
 
 ## Bookmarks
 
-Press **B** to bookmark the line you are on (or use **Bookmark here** on the selection toolbar or the right-click menu). A ribbon in the reader's margin marks it; press the ribbon to edit its label and note, or right-click it for **Edit bookmark** and **Delete bookmark**. **Alt+[** and **Alt+]** go to the previous and next bookmark, counted from the line the header names. The [jump menu](navigation.md#jump-to-or-run) lists every bookmark under **Bookmarks**, with **Bookmark here**, **Next bookmark** and **Previous bookmark**, so a bookmark is one search away. Until its chapter's words are read, a bookmark with no label is listed as **Bookmark in** and the chapter's name. Choosing a bookmark whose text is no longer in the script says "The text this bookmark marked is no longer in the script."; the bookmark is kept until you delete it.
+Press **B** to bookmark the line you are on (or use **Bookmark here** on the selection toolbar or the right-click menu). A ribbon in the reader's margin marks it; press the ribbon to edit its label and note (**Tab** goes round them and the delete button; **Escape** closes), or right-click it for **Edit bookmark** and **Delete bookmark**. A delete says "Bookmark deleted." with **Undo**, which brings back its label and note, and the keyboard stays on the bookmark's line. It goes there too when **Ctrl+Z** takes away the bookmark whose ribbon or editor has it. In a very small or strongly zoomed window where that line is out of view, the first line you can see takes the keyboard. **Alt+[** and **Alt+]** go to the previous and next bookmark, counted from the line the header names. The [jump menu](navigation.md#jump-to-or-run) lists every bookmark under **Bookmarks**, with **Bookmark here**, **Next bookmark** and **Previous bookmark**, so a bookmark is one search away. Until its chapter's words are read, a bookmark with no label is listed as **Bookmark in** and the chapter's name. Choosing a bookmark whose text is no longer in the script says "The text this bookmark marked is no longer in the script."; the bookmark is kept until you delete it.
 
-A stopping place you set in the [Booth](booth.md#pages-and-your-stopping-place) with **Read to here** shows here too, as a chequered-flag ribbon, and in the jump menu as **Read to here: …**. Press it to give it a label and note, like any bookmark.
+A stopping place you set in the [Booth](booth.md#pages-and-your-stopping-place) with **Read to here** shows here too, as a chequered-flag ribbon, and in the jump menu as **Read to here: …**. Press it to give it a label and note, like any bookmark; its right-click menu and editor offer **Clear stopping place**, with **Undo** on the message.
 
 ![Script - B pressed in the reader: the bookmark's ribbon in the margin and the Bookmark added message](../../images/ui/script-bookmark.webp)
+
+If your bookmarks cannot be read, **B**, **Alt+[** and **Alt+]** say why, with **Retry**, and the [jump menu](navigation.md#jump-to-or-run) shows "The bookmarks could not be read" with **Retry**, which reads them again with the menu still open. It is never reported as having no bookmarks.
 
 ## First-use tips
 
@@ -221,7 +238,7 @@ closing template. The reader draws them as it draws a chapter: a dashed line end
 chapter's), then the credits text with the project's values filled in. A token with no value yet stays in
 brackets, in the amber of an entry still to review, and the card lists the unresolved tokens with a **Fill in** that opens the same "Set up
 the credits" dialog Production offers — see [Production](production.md#importing-the-manuscript) for what it asks
-and when. A banner above Opening credits does the same while any token stays unresolved and setup has not been
+and when. If you close the dialog while its save is still running, the banner and the cards catch up when the save finishes. A banner above Opening credits does the same while any token stays unresolved and setup has not been
 dismissed for the project; while it shows, the Opening credits card leaves its own list out, so the values are asked for once. The credits are read-only and are not chapters: the search does not look in them. Record the
 credits as their own files, as ACX expects, not inside a chapter file: a chapter's Proof view compares a
 chapter's recording with that chapter's text only, so credits recorded inside it are reported as extra

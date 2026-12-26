@@ -39,6 +39,7 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/booth/voices/WhoIsInDialog.tsx`
 - `src/components/connection/ChapterLinkDialog.tsx`
 - `src/components/connection/ResolveShell.tsx`
+- `src/components/connection/useLinkTrack.tsx`
 - `src/components/credits/CreditsSetupBanner.tsx`
 - `src/components/credits/CreditsSetupDialog.tsx`
 - `src/components/delivery/page/OutputPanel.tsx`
@@ -126,6 +127,7 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/proof/RenderAssociationSection.tsx`
 - `src/components/proof/checkcard/CheckCard.tsx`
 - `src/components/proof/checkcard/FindingRow.tsx`
+- `src/components/proof/frame/WaveformWindow.tsx`
 - `src/components/proof/inspector/DecisionButtons.tsx`
 - `src/components/proof/inspector/EvidenceChangedBanner.tsx`
 - `src/components/proof/inspector/FindingThread.tsx`

@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { closableLayerOpen } from '../../../input/targets';
+import { focusPageMain } from '../../primitives/focusReturn';
+import { focusIsLost } from '../../../hooks/focusIsLost';
 import { useLayoutClass } from '../../../hooks/useLayoutClass';
 import { IconButton } from '../../primitives/IconButton';
 import './builtinSections';
@@ -51,6 +53,15 @@ export function BoothSidePanel({
     if (shown && !open) onOpenChange(true);
   }
 
+  // Closed with the keyboard in it (Escape, a press on nothing, the window made narrow), the panel hands focus to the page, not to nothing (#4709). The
+  // browser drops the focus as the panel hides, before any effect runs, so where it was is noted as it moves; going to something else clears the note.
+  const holdsFocus = useRef(false);
+  const wasOpen = useRef(open);
+  useLayoutEffect(() => {
+    if (wasOpen.current && !open && holdsFocus.current && (focusIsLost() || ref.current?.contains(document.activeElement))) focusPageMain();
+    wasOpen.current = open;
+  }, [open]);
+
   useEffect(() => {
     if (!drawer || !open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -84,6 +95,12 @@ export function BoothSidePanel({
       <aside
         ref={ref}
         id="booth-side"
+        onFocus={() => (holdsFocus.current = true)}
+        onBlur={(event) => {
+          if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) holdsFocus.current = false;
+        }}
+        // As a drawer it lies over the text, and Tab there passes by what is behind it.
+        data-tab-cover={drawer ? '' : undefined}
         aria-label="Side panel"
         // A tab stop of its own, so the panel scrolls from the keyboard when it is taller than the window and holds nothing focusable.
         tabIndex={0}

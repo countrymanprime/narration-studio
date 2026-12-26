@@ -89,4 +89,14 @@ describe('Switch', () => {
     );
     expect(screen.getByRole('switch').className).toContain('after:min-h-6');
   });
+
+  // The token paletteContrast.test.ts holds at 3:1, so off does not look unavailable (#4390).
+  it('draws the off track with a --line-strong rim', () => {
+    render(
+      <Switch checked={false} onChange={() => {}}>
+        Sync
+      </Switch>,
+    );
+    expect(screen.getByRole('switch', { name: 'Sync' }).className.split(' ')).toContain('border-[var(--line-strong)]');
+  });
 });

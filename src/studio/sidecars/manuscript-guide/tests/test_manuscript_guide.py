@@ -393,6 +393,36 @@ class EntitiesCommandTests(unittest.TestCase):
             lines,
         )
 
+    def test_a_words_file_still_held_by_the_host_is_read_again(self):
+        self.assertEqual(['{"ipa": "ada"}'], self._pronounce_with_refusals(refusals=2, busy_timeout=5.0))
+
+    def test_a_words_file_that_stays_held_ends_with_the_refusal(self):
+        with self.assertRaises(PermissionError):
+            self._pronounce_with_refusals(refusals=1_000_000, busy_timeout=0.05)
+
+    def _pronounce_with_refusals(self, refusals, busy_timeout):
+        with tempfile.TemporaryDirectory() as temporary:
+            words = Path(temporary) / "words.json"
+            words.write_text(json.dumps(["Ada"]), encoding="utf-8")
+            read_text, left = Path.read_text, [refusals]
+
+            def held(path, *args, **kwargs):
+                if path == words and left[0]:
+                    left[0] -= 1
+                    raise PermissionError(13, "The process cannot access the file because it is being used by another process")
+                return read_text(path, *args, **kwargs)
+
+            out = io.StringIO()
+            args = SimpleNamespace(word=None, words_file=str(words), espeak_library="", default_source="cmu")
+            with (
+                patch.object(Path, "read_text", held),
+                patch.object(guide, "WORDS_FILE_BUSY_TIMEOUT", busy_timeout),
+                patch.object(guide, "pronunciation", side_effect=lambda name, espeak, source: {"ipa": name.lower()}),
+                contextlib.redirect_stdout(out),
+            ):
+                guide.lookup_pronunciations(args)
+        return out.getvalue().splitlines()
+
     def test_a_words_file_that_never_comes_ends_the_wait(self):
         with tempfile.TemporaryDirectory() as temporary:
             manuscript = _write_manuscript(Path(temporary), "Chapter 1", ["Ada."])

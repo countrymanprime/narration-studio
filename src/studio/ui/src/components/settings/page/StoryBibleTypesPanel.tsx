@@ -90,9 +90,7 @@ function TypeRow({
           disabled={busy}
           onChange={setValue}
           onBlur={commit}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') commit();
-          }}
+          onEnter={commit}
         />
       </span>
       <span className="flex w-full items-center gap-2 pl-6 @max-sm:pl-0 @[28.5rem]:w-auto @[28.5rem]:gap-2 @[28.5rem]:pl-0">
@@ -177,27 +175,28 @@ export function StoryBibleTypesList({ types, counts, busy = false, error, onRena
   const [name, setName] = useState('');
   // A name whose add is on its way is not an unsaved draft, and is added once: a Save & continue over it would send a second add that the host refuses as a duplicate (#3457 B12).
   const [adding, setAdding] = useState(false);
+  // The name the host last refused to add: its box is marked while it still holds that name.
+  const [refused, setRefused] = useState<string>();
+  const send = async () => {
+    const added = await onAdd(name);
+    if (added) setName('');
+    setRefused(added ? undefined : name);
+    return added;
+  };
   const add = () => {
-    if (!hasVisibleText(name)) return onRefuse(NEW_NAME);
     if (adding) return;
+    if (!hasVisibleText(name)) return onRefuse(NEW_NAME);
     setAdding(true);
-    void onAdd(name)
-      .then((added) => {
-        if (added) setName('');
-      })
-      .finally(() => setAdding(false));
+    void send().finally(() => setAdding(false));
   };
   // A name typed in New type is added by Enter or the Add type button, not by leaving the box: blurring commits nothing, so leaving the page asks, and Save & continue adds it (#3457).
   useUnsavedDraft('story-bible-new-type', {
     dirty: hasVisibleText(name) && !adding,
     label: `the new type “${isolatedIfRtl(shortName(name, 18))}”`,
     brief: 'a new type',
-    save: async () => {
-      const added = await onAdd(name);
-      if (added) setName('');
-      return added;
-    },
+    save: send,
     discard: () => setName(''),
+    whyNot: () => (hasVisibleText(name) ? error : undefined),
   });
   return (
     <>
@@ -227,14 +226,14 @@ export function StoryBibleTypesList({ types, counts, busy = false, error, onRena
           <div className="flex items-center gap-3 pl-6">
             <TextField
               label="New type"
+              // Marked so a failed Save & continue can bring it into view (#4634).
+              aria-invalid={error && name === refused ? true : undefined}
               placeholder="New type"
               value={name}
               className="min-w-[8rem] flex-1 @[28.5rem]:max-w-[16rem] @[28.5rem]:min-w-[6.75rem]"
               disabled={busy}
               onChange={setName}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') add();
-              }}
+              onEnter={add}
             />
             <IconButton data-row-add action="add" label="Add type" pending={busy} onClick={add} />
           </div>

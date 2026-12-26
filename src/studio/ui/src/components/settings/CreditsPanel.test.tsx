@@ -1515,3 +1515,18 @@ describe('CreditsPanel: Retry on a failed template save after moving on (#4502)'
     expect((screen.getByLabelText('Body') as HTMLTextAreaElement).value).toBe('B half');
   });
 });
+
+describe('Enter in a template name (#3495)', () => {
+  it('saves as Save template does, and says why when it is off', async () => {
+    const { api, notify } = renderPanel();
+    const name = (await screen.findByLabelText('Name')) as HTMLInputElement;
+    await waitFor(() => expect(name.value).not.toBe(''));
+    fireEvent.keyDown(name, { key: 'Enter' });
+    expect(notify).toHaveBeenLastCalledWith('No changes to save.');
+    const sent = vi.spyOn(api, 'saveCreditsTemplate');
+    fireEvent.change(name, { target: { value: 'Renamed by Enter' } });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    await waitFor(() => expect(sent).toHaveBeenCalled());
+    expect(JSON.stringify(sent.mock.calls[0])).toContain('Renamed by Enter');
+  });
+});

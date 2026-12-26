@@ -45,6 +45,8 @@ export function HeaderChip({
   'aria-label': ariaLabel,
   title,
   'aria-busy': ariaBusy,
+  'aria-haspopup': ariaHasPopup,
+  'aria-expanded': ariaExpanded,
   focusable = false,
   className = '',
 }: {
@@ -60,6 +62,9 @@ export function HeaderChip({
   /** The native hint on a chip that is a button (what pressing it does). */
   title?: string;
   'aria-busy'?: boolean;
+  /** For a chip that opens something: what it opens, and whether that is open. */
+  'aria-haspopup'?: 'dialog';
+  'aria-expanded'?: boolean;
   /** A chip that is not a button but has a hint the keyboard must reach (a `TooltipTarget` shows it on focus): it takes one Tab stop. */
   focusable?: boolean;
   /** Placement only (`flex-none`, or `min-w-0` for a chip that truncates): the look is the chip's. */
@@ -82,6 +87,8 @@ export function HeaderChip({
         title={title}
         aria-label={ariaLabel}
         aria-busy={ariaBusy || undefined}
+        aria-haspopup={ariaHasPopup}
+        aria-expanded={ariaExpanded}
         className={`${classes} ${HIT_AREA_32} cursor-pointer hover:shadow-[inset_0_0_0_1px_var(--accent)] disabled:pointer-events-none disabled:opacity-60`}
         style={TONE[tone]}
       >

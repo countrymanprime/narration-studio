@@ -24,10 +24,13 @@ const PERMANENT: Record<string, Reason> = {
   'src/components/booth/voices/afterPrompt.ts': {
     note: 'Escape within the moment after Link or create a folder cancels the dialog that is about to open, a key owned by that pending open and heard for 250 ms only, not a command',
   },
-  'src/components/booth/side/BoothSidePanel.tsx': { note: 'Escape closes the side panel when it is a drawer, a widget key owned by the panel, not a command' },
-  'src/components/recordingcheck/CheckRecordingsDialog.tsx': {
-    note: 'Escape while a check runs asks to stop it, a widget key owned by the dialog, not a command',
+  'src/hooks/useKeepFocusInside.ts': {
+    note: 'only watches: a key ends the following of a control it moved focus to (#4446), so the narrator’s own scroll is left alone. It runs no action and prevents nothing, not a command',
   },
+  'src/hooks/focusIsLost.ts': {
+    note: 'only watches: a key ends the wait of a focus asked for now and given later (`askFocus`, #4685), so a narrator who has gone on keeps the keyboard. It runs no action and prevents nothing, not a command',
+  },
+  'src/components/booth/side/BoothSidePanel.tsx': { note: 'Escape closes the side panel when it is a drawer, a widget key owned by the panel, not a command' },
   'src/components/voicesamples/samplePlayerStore.ts': {
     note: "Escape stops the voice sample that is playing, on whatever page plays it and only while one does, a key owned by that transient playback state like the tooltip's; a catalogue row would share Escape with every page's own Escape row and be shadowed by each of them",
   },
@@ -190,7 +193,6 @@ describe('command listeners stay inside src/input/', () => {
       'src/components/primitives/Toast.tsx':
         "its capture-phase keydown (F6's menu return) only cancels a pending refocus on any key and handles no Escape, closes nothing and prevents nothing: there is nothing to yield; the Escape that closes a toast is the toast's own React handler",
       'src/components/primitives/Tooltip.tsx': 'closes its own note, the topmost thing it owns, and prevents nothing else',
-      'src/components/recordingcheck/CheckRecordingsDialog.tsx': 'a modal dialog: nothing is open above it that the take key could be closing',
       'src/input/useGestureCapture.ts': 'the key-learning capture owns every key while it listens, a dialog of its own',
     };
     const found = sourceFiles(srcRoot)

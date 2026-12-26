@@ -12,6 +12,8 @@ export type ChapterTrackRow = {
   chapter: ManuscriptChapter;
   mapping?: TrackMapping;
   trackName?: string;
+  /** Linked to a track the DAW has and the saved project file does not yet (#3416). */
+  notSaved?: boolean;
   state: ChapterLinkState;
   /** How many confirmed links the chapter holds: more than one is `several`, and a new pick replaces all of them. */
   linkCount: number;
@@ -28,6 +30,13 @@ export function chapterTrackRows(chapters: ManuscriptChapter[], tracks: readonly
     if (!mapping) return { chapter, state: 'unlinked' as const, linkCount: 0 };
     const track = trackByGuid.get(mapping.trackGuid);
     const state = linkStateOf(link, Boolean(track));
-    return { chapter, mapping, trackName: track?.name, state, linkCount: link.mappings.length };
+    return {
+      chapter,
+      mapping,
+      trackName: track?.name,
+      state,
+      linkCount: link.mappings.length,
+      ...(state === 'linked' && track?.notSaved ? { notSaved: true } : {}),
+    };
   });
 }

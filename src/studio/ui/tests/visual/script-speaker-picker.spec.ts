@@ -126,3 +126,16 @@ for (const [width, height] of [
     await expect(speakerChip(page)).toHaveAttribute('data-state', before ?? '');
   });
 }
+
+// Undo puts a suggested speaker back as a suggestion, not as one the narrator confirmed (#4765).
+test('Undo of a speaker change shows the line as it looked at first', async ({ page }) => {
+  await openScript(page, 1440, 900);
+  const chip = speakerChip(page);
+  const seen = () => chip.evaluate((el) => [el.textContent, el.getAttribute('aria-label'), el.className]);
+  const first = await seen();
+  await chip.click();
+  await page.getByRole('option').filter({ hasNotText: first[0]! }).last().click();
+  await expect.poll(seen).not.toEqual(first);
+  await page.keyboard.press('Control+z');
+  await expect.poll(seen).toEqual(first);
+});

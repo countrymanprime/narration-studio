@@ -14,7 +14,6 @@ import { StudioProvider } from '../../../studio/StudioProvider';
 import { SuspectedLines } from './SuspectedLines';
 import type { SuspectedFlag } from './suspectedLinesModel';
 import { useSuspectedPickups } from './useSuspectedPickups';
-import { undoWithTake } from '../record/undoWithTake';
 
 afterEach(() => {
   cleanup();
@@ -136,7 +135,7 @@ describe('SuspectedLines', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Dismiss: down the hole' }));
     await waitFor(() => expect(screen.getByText('Dismissed')).toBeTruthy());
     const [row] = await journal.entries();
-    expect(row).toMatchObject({ label: 'Dismissed a suspected line', undoable: true });
+    expect(row).toMatchObject({ label: 'Dismissed the suspected line “down the hole”', undoable: true });
     expect((await journal.undoLast()).ok).toBe(true);
     expect(review).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'unreviewed' }));
     await waitFor(() => expect(screen.getByText('Suspected · 2')).toBeTruthy());
@@ -271,7 +270,11 @@ describe('suspected lines feed Pickups', () => {
     await act(async () => {
       await result.current.takeStopped({ ...read('p9'), undoTake: refusedTake, entry: 3 });
     });
-    expect(toastUndo).toHaveBeenCalledWith('Take saved · 1 suspected line added to Pickups', expect.any(Function), expect.objectContaining({ entry: 3 }));
+    expect(toastUndo).toHaveBeenCalledWith(
+      'Take saved · 1 suspected line added to Pickups',
+      expect.any(Function),
+      expect.objectContaining({ entry: expect.any(Number) }),
+    );
     expect(await toastUndo.mock.calls[0][1]()).toEqual({
       ok: false,
       refusal: { code: 'daw-last-action', reason: 'not the last action 1 suspected line removed from Pickups.' },
@@ -280,51 +283,43 @@ describe('suspected lines feed Pickups', () => {
     expect(review).toHaveBeenCalledTimes(2);
   });
 
-  it('with a DAW take but another toast already saying it is saved, this Undo leaves the take alone', async () => {
-    const { wrapper } = host();
-    const toastUndo = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
-    const { result } = renderHook(() => useSuspectedPickups({ chapterId: 'c8', flags: [skipped, again] }), { wrapper });
-    const undoTake = vi.fn(async () => ({ ok: true as const, value: null }));
-    await act(async () => {
-      await result.current.takeStopped({ ...read('p9'), saidSaved: true, undoTake, entry: 3 });
-    });
-    expect(toastUndo).toHaveBeenCalledWith('1 suspected line added to Pickups', expect.any(Function), expect.objectContaining({ entry: expect.any(Number) }));
-    expect((await toastUndo.mock.calls[0][1]()).ok).toBe(true);
-    expect(undoTake).not.toHaveBeenCalled();
-  });
-
-  // #3545: the lines are journalled after the take and after any pickup marks, so the one Undo takes all three back, newest first.
-  it('the pickup toast Undo also takes back the suspected lines the same take added, then the take', async () => {
+  // #4455: one stop has one message and one Undo, naming the pickups the take marked and the lines it added.
+  it('a take that also marked pickups has one message for both, whose Undo takes back the lines, the marks and then the take', async () => {
     const { wrapper, accepted } = host();
     const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'unknown' });
     const inJournal = ({ children }: { children: ReactNode }) => wrapper({ children: <StudioProvider journal={journal}>{children}</StudioProvider> });
     const toastUndo = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
     const { result } = renderHook(() => useSuspectedPickups({ chapterId: 'c8', flags: [skipped, again] }), { wrapper: inJournal });
     const order: string[] = [];
-    const entry = async (label: string, touches: string[]) => {
-      const done = await journal.act({
-        label,
-        touches,
-        run: async () => ({ ok: true as const, value: null }),
-        undo: async () => {
-          order.push(label);
-          return { ok: true as const, value: null };
-        },
-      });
-      return done.ok ? done.value.id : -1;
-    };
-    const take = await entry('take', ['takes']);
-    const marks = await entry('marks', ['pickups']);
-    await act(async () => {
-      await result.current.takeStopped({ ...read('p9'), saidSaved: true });
+    const done = await journal.act({
+      label: 'marks',
+      touches: ['pickups'],
+      run: async () => ({ ok: true as const, value: null }),
+      undo: async () => {
+        order.push('marks', `lines left ${accepted.size}`);
+        return { ok: true as const, value: null };
+      },
     });
-    const removeTake = () => journal.undo(take);
-    const done = await undoWithTake(journal, marks, removeTake, '1 pickup is open again');
-    expect(done.ok).toBe(true);
-    expect([...accepted]).toEqual([]);
-    expect(order).toEqual(['marks', 'take']);
+    const undoTake = vi.fn(async () => {
+      order.push('take');
+      return { ok: true as const, value: null };
+    });
+    await act(async () => {
+      await result.current.takeStopped({
+        ...read('p9'),
+        before: { kind: 'pickups', entry: done.ok ? done.value.id : -1, count: 1 },
+        undoTake,
+        entry: 3,
+      });
+    });
+    expect(toastUndo).toHaveBeenCalledExactlyOnceWith(
+      'Take saved · 1 pickup marked recorded · 1 suspected line added to Pickups',
+      expect.any(Function),
+      expect.objectContaining({ undone: 'Removed the take. 1 pickup is open again and 1 suspected line was removed from Pickups.' }),
+    );
+    expect((await toastUndo.mock.calls[0][1]()).ok).toBe(true);
+    expect(order).toEqual(['marks', 'lines left 0', 'take']);
     expect(await journal.entries()).toEqual([]);
-    expect(toastUndo).toHaveBeenCalledTimes(1);
   });
 
   it('a line the second listen cleared never becomes a pickup', async () => {
@@ -409,16 +404,6 @@ describe('suspected lines feed Pickups', () => {
     });
     expect(review).not.toHaveBeenCalled();
     expect(toast).toHaveBeenCalledWith('no project is open', { tone: 'error' });
-  });
-
-  it('after pickups were marked recorded, its toast does not say the take was saved again', async () => {
-    const { wrapper } = host();
-    const toastUndo = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
-    const { result } = renderHook(() => useSuspectedPickups({ chapterId: 'c8', flags: [skipped] }), { wrapper });
-    await act(async () => {
-      await result.current.takeStopped({ ...read('p9'), saidSaved: true });
-    });
-    expect(toastUndo).toHaveBeenCalledWith('1 suspected line added to Pickups', expect.any(Function), expect.objectContaining({ entry: expect.any(Number) }));
   });
 });
 

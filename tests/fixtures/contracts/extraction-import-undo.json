@@ -25,6 +25,7 @@
         }
       ],
       "fp": "claim|the cheshire cat|talk|speaks in riddles",
+      "fromId": "e2",
       "id": "s16",
       "kind": "claim",
       "payload": {

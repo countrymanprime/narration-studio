@@ -275,6 +275,9 @@ func (r filePreviewRole) StopFilePreview(context.Context) (dawport.FilePreviewSt
 	return dawport.FilePreviewStopped{}, r.do("StopFilePreview")
 }
 
+// OnPreview streams nothing: the fake plays no audio.
+func (r filePreviewRole) OnPreview(func(dawport.PreviewPosition)) {}
+
 type fileRevealRole struct{ role }
 
 func (r fileRevealRole) RevealFile(context.Context, string) (dawport.FileRevealed, error) {
@@ -464,6 +467,12 @@ func (r transportSyncRole) Stop(context.Context) (float64, error) {
 		return 0, err
 	}
 	return 0, nil
+}
+func (r transportSyncRole) StopOwn(context.Context) (bool, error) {
+	if err := r.do("StopOwn"); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 func (r transportSyncRole) Watch(_ context.Context, lease time.Duration) (time.Duration, error) {
 	if err := r.do("Watch"); err != nil {

@@ -1,5 +1,7 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
-import { useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { askFocus, type AskedFocus } from '../../hooks/focusIsLost';
+import { overlay } from '../../overlay/overlayService';
 import { UNTITLED_CHAPTER } from '../../chapterHeading';
 import { hasVisibleText } from '../../visibleText';
 import { Button } from './Button';
@@ -15,10 +17,47 @@ import { useLeaving } from './useLeaving';
 // The value that stands for "All chapters" in `value` and in `onChange`, where the page allows it.
 export const ALL_CHAPTERS = 'all';
 
+/** How long the chapter must hold still before it is said, so quick presses say the last one only. */
+export const CHAPTER_SAID_AFTER_MS = 500;
+
+// The Booth draws a new stepper for each chapter, in the commit that removes the old one. The old one leaves here what it showed and which of its
+// controls had the keyboard, and the new one takes both up (#4643, #4644). Nobody takes it where the stepper leaves the page: it is dropped a moment later.
+let handedOn: { page: string; value: string; held: { control: string; ask: AskedFocus } | null } | null = null;
+let saying: ReturnType<typeof setTimeout> | undefined;
+// What the page adds to the chapter about to be said, and the chapter last said, for what is learned about it just after (`sayAfterChapter`).
+let waiting: { label: string; after: string } | null = null;
+let lastSaid: { label: string; at: number } | null = null;
+/** How soon after a chapter was said something about it still names it, so the announcer's next sentence cannot cut the name off. */
+const CHAPTER_STILL_SPEAKING_MS = 1500;
+
+function cancelSaying(): void {
+  clearTimeout(saying);
+  waiting = null;
+  lastSaid = null;
+}
+
+/**
+ * Says something about the chapter on screen, after its name (#4326): a step announces the chapter a moment later, and the announcer holds one
+ * sentence, so what is known by then is said with it as one, "Chapter 4: … . Not linked to a track.". Learned just after, it repeats the name; with no
+ * step, it is said alone.
+ */
+export function sayAfterChapter(sentence: string): void {
+  const rest = sentence.replace(/\.+$/, '');
+  if (waiting) {
+    waiting.after = rest;
+    return;
+  }
+  const just = lastSaid && Date.now() - lastSaid.at < CHAPTER_STILL_SPEAKING_MS ? lastSaid.label : null;
+  overlay.announce(just ? `${just}. ${rest}.` : sentence);
+}
+/** The page in the address, under either router: another page's stepper takes nothing up. */
+const pageNow = () => (window.location.hash.startsWith('#/') ? window.location.hash.slice(1) : window.location.pathname).split(/[/?#]/)[1] ?? '';
+
 /** `detail` is a short note drawn after the name in the list (how far the chapter is recorded: "45%", "Complete"), never in the picker's own label. */
 export type Chapter = { id: string; name: string; detail?: string };
 
-// The chapter bar of the mocks (`ChapterBar`): previous, a fixed-width picker listing every chapter, next. Presentational: the page
+// The chapter bar of the mocks (`ChapterBar`): previous, next, then a fixed-width picker listing every chapter. The arrows come first, so
+// neither moves with the length of the chapter's name and repeated presses stay on it (#4598). Presentational: the page
 // owns the chapter and decides what a step means (leaving "all" for the chapter view comes first, as the mock's `stepChapter` does).
 export function ChapterStepper({
   chapters,
@@ -26,6 +65,7 @@ export function ChapterStepper({
   allowAll = false,
   stepKeys,
   disabled,
+  quiet = false,
   onChange,
   onStep,
 }: {
@@ -39,6 +79,8 @@ export function ChapterStepper({
   stepKeys?: readonly [string, string];
   // Why the whole control is off right now (a take is running): the arrows and the picker are disabled and the tip says why instead of the key.
   disabled?: string;
+  /** The page says this change itself (a table row that was chosen), so the chapter is not announced again. */
+  quiet?: boolean;
   onChange: (id: string) => void;
   onStep: (direction: -1 | 1) => void;
 }) {
@@ -51,6 +93,54 @@ export function ChapterStepper({
   const named = chapters.map((chapter) => (hasVisibleText(chapter.name) ? chapter : { ...chapter, name: UNTITLED_CHAPTER }));
   const label = isAll ? 'All chapters' : (named[index]?.name ?? '');
   const items: Chapter[] = [...(allowAll ? [{ id: ALL_CHAPTERS, name: 'All chapters' }] : []), ...named];
+
+  const group = useRef<HTMLDivElement>(null);
+  // The value as last drawn; undefined on a page that is only opening, which says nothing.
+  const shown = useRef<string | undefined>(undefined);
+  const latest = useRef(value);
+  latest.current = value;
+  useLayoutEffect(() => {
+    const box = group.current;
+    const before = handedOn;
+    handedOn = null;
+    const page = pageNow();
+    if (before && before.page !== page) cancelSaying();
+    else if (before) {
+      shown.current = before.value;
+      // Only if the narrator has not moved on (`askFocus`).
+      const held = before.held;
+      held?.ask.give(() => box?.querySelector<HTMLElement>(held.control));
+    }
+    before?.held?.ask.cancel();
+    return () => {
+      const on = document.activeElement;
+      let control: string | null = null;
+      if (on?.closest('[data-chapter-picker], [data-chapter-list]')) control = '[data-chapter-picker]';
+      else if (on && box?.contains(on)) control = `[aria-label="${on.getAttribute('aria-label')}"]`;
+      handedOn = { page, value: latest.current, held: control ? { control, ask: askFocus() } : null };
+      queueMicrotask(() => {
+        if (!handedOn) return;
+        handedOn.held?.ask.cancel();
+        handedOn = null;
+        cancelSaying();
+      });
+    };
+  }, []);
+  // The new chapter is said once, politely, however it was reached: an arrow, the list, a key the page binds (#4644). Never while the control is off (a take) or the page says it (`quiet`).
+  useEffect(() => {
+    const before = shown.current;
+    shown.current = value;
+    if (disabled !== undefined || quiet) return cancelSaying();
+    if (before === undefined || before === value || !label) return;
+    cancelSaying();
+    waiting = { label, after: '' };
+    saying = setTimeout(() => {
+      const after = waiting?.after;
+      waiting = null;
+      lastSaid = { label, at: Date.now() };
+      overlay.announce(after ? `${label}. ${after}.` : label);
+    }, CHAPTER_SAID_AFTER_MS);
+  }, [value, label, disabled, quiet]);
 
   const arrow = (direction: -1 | 1, name: string, icon: 'previousChapter' | 'nextChapter', key: string | undefined, atEnd: boolean) => {
     // The tip says why the arrow is off, or the key that does the same; with neither it is just the name.
@@ -78,11 +168,18 @@ export function ChapterStepper({
           aria-label={`Chapter: ${label}. Change chapter`}
           // What a question about leaving the chapter hands focus back to when the narrator stays (`stopRecordingSpec`).
           data-chapter-picker=""
+          // Where the page steps with Alt and an arrow (`stepKeys` names it), the chord is its own and not a way into the list (#4703).
+          onKeyDown={(event) =>
+            stepKeys?.[0].startsWith('Alt+') === true &&
+            event.altKey &&
+            event.key.startsWith('Arrow') &&
+            (event as typeof event & { preventBaseUIHandler(): void }).preventBaseUIHandler()
+          }
           // The label ends in an ellipsis in a narrow picker; the title is how to read the rest (#3274).
           title={label}
-          // The mock's fixed 340 px once there is room for it, whatever the chapters are called and while they load, so the arrows
-          // and the tools beside it never move (alignment audit cause M); below 860 px the picker takes what is left.
-          className="max-w-full min-w-0 justify-between gap-2 min-[860px]:w-[21.25rem]"
+          // The mock's fixed 340 px, whatever the chapters are called and while they load, so the arrows and the tools beside it never move (alignment
+          // audit cause M). Where that does not fit, the bar wraps to a line of its own from the start and the name is cut, never the arrows (#4645).
+          className="w-[21.25rem] max-w-full min-w-0 justify-between gap-2"
         />
       }
     >
@@ -100,8 +197,9 @@ export function ChapterStepper({
   );
 
   return (
-    <div role="group" aria-label="Chapter" className="flex max-w-full min-w-0 items-center gap-1">
+    <div ref={group} role="group" aria-label="Chapter" className="flex max-w-full min-w-0 items-center gap-1">
       {arrow(-1, 'Previous chapter', 'previousChapter', stepKeys?.[0], !isAll && index <= 0)}
+      {arrow(1, 'Next chapter', 'nextChapter', stepKeys?.[1], !isAll && index >= chapters.length - 1)}
       <BaseMenu.Root
         modal={false}
         disabled={disabled !== undefined}
@@ -112,7 +210,7 @@ export function ChapterStepper({
           if (open) forgetPageTookFocus(popup.current);
         }}
       >
-        {/* The hint's wrapper is the picker's flex item while a take runs: it must shrink too, or a long name pushes Next off the bar (#3175). */}
+        {/* The hint's wrapper is the picker's flex item while a take runs: it must shrink too, or a long name runs off the bar (#3175). */}
         {disabled === undefined ? (
           trigger
         ) : (
@@ -124,6 +222,7 @@ export function ChapterStepper({
           <BaseMenu.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={8} className="z-[var(--z-popover)]">
             <BaseMenu.Popup
               ref={popup}
+              data-chapter-list=""
               // The list opens on the chapter the narrator is on, not the first row: an arrow moves from where they are.
               // MenuPopup takes `initialFocus` at run time (MenuPopup.js) but its typings leave it out, so it goes in as a spread.
               {...{ initialFocus: () => popup.current?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]') ?? true }}
@@ -159,7 +258,6 @@ export function ChapterStepper({
           </BaseMenu.Positioner>
         </BaseMenu.Portal>
       </BaseMenu.Root>
-      {arrow(1, 'Next chapter', 'nextChapter', stepKeys?.[1], !isAll && index >= chapters.length - 1)}
     </div>
   );
 }

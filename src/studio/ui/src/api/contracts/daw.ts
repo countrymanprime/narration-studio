@@ -660,7 +660,8 @@ export type DawProjectEdited = { changeCount: number; projectChanged: boolean };
 /** The actions `dawTransportSync` takes: put the DAW's cursor at `seconds`, play from `seconds`, play the stretch `seconds` to `until` and have the DAW
  * stop itself at `until` (`playRange`), stop, and take or renew the lease on the position stream (`seconds` is ignored by the last two, `until` by all
  * but `playRange`). */
-export type DawSyncAction = 'cursor' | 'play' | 'playRange' | 'stop' | 'watch';
+/** `stopOwn` stops the play this app started, only if the DAW still runs it; its result's `changed` says whether it did (#4655). */
+export type DawSyncAction = 'cursor' | 'play' | 'playRange' | 'stop' | 'stopOwn' | 'watch';
 
 /** DawTransportSync and the daw_position_changed event (src/studio/desktop/bindings_daw_transportsync.go): the Editing page and the DAW's transport follow
  * each other, behind the `transport_sync` capability (docs/design/editing-daw-transport-sync.md). A refusal (the capability's own sentence, a DAW with
@@ -693,6 +694,17 @@ export interface DawBackupsApi {
  * whether anything was playing; a capability refusal carries the capability's sentence. */
 export interface DawFilesApi {
   dawStopFilePreview(): Promise<DawResult>;
+  /** Where the DAW's preview of a take is, as it plays, and its end (daw_preview_position). Returns the unsubscribe. */
+  subscribeDawPreview(onUpdate: (position: DawPreviewPosition) => void): () => void;
+}
+
+/** What `daw_preview_position` carries (src/studio/desktop/bindings_daw_preview.go): the take whose preview plays in the DAW, how far into it
+ * the playback is and how long the preview is, in seconds, and whether it is over (it ended by itself; a stop sends nothing). */
+export interface DawPreviewPosition {
+  takeId: string;
+  elapsed: number;
+  length: number;
+  over: boolean;
 }
 
 /** MasterPlayQuietest and MasterOpenInDaw (SN-M97; src/studio/desktop/bindings_master_files.go): Master & QC's Play the quietest 5 s and Open

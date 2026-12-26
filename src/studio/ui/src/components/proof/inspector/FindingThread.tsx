@@ -1,3 +1,4 @@
+import { named } from '../../../studio/commands/named';
 import { plural } from '../../../plural';
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useSharedSave, useUnsavedDraft } from '../../../studio/drafts/unsavedDrafts';
@@ -153,6 +154,7 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
   };
   // A note typed and not yet added is held text: leaving the page asks first (#3400).
   useUnsavedDraft('finding-note-reply', {
+    notYet: 'Your reply is not sent yet.',
     dirty: reply.trim() !== '',
     label: 'the note you are writing',
     brief: 'your new note',
@@ -165,7 +167,7 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
     action.run(`delete-${message.id}`, async () => {
       // A deleted note is one journal entry, so Ctrl+Z and History bring it back as the toast's Undo does. `send` has already said why when it fails.
       const done = await journal.act<null>({
-        label: 'Deleted a note',
+        ...named(message.text, (quoted) => `Deleted the note ${quoted}`, 'Deleted a note'),
         touches: [`proof/finding/${finding.id}`],
         run: async () =>
           (await send({ op: 'delete', messageId: message.id }))

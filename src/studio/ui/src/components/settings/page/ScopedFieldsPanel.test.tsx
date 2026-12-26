@@ -90,7 +90,7 @@ it('a refused colour draft counts as unsaved: the page is told, and a scope swit
   expect(onDirtyChange).toHaveBeenLastCalledWith(true);
   expect((await misread()).getAttribute('aria-invalid')).toBe('true');
   fireEvent.click(screen.getByRole('button', { name: 'This project' }));
-  expect(await screen.findByText('Save or discard changes before leaving?')).toBeTruthy();
+  expect(await screen.findByText('Save or discard changes before you continue?')).toBeTruthy();
 });
 
 it('Discard & continue drops the refused draft: the other scope shows its own colour, unmarked', async () => {

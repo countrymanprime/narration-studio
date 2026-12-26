@@ -80,7 +80,7 @@ export const PickupChaptersMany: Story = {
     const button = canvas.getByRole('button', { name: '40 chapters' });
     await expect(button.getAttribute('aria-expanded')).toBe('false');
     button.click();
-    await expect(await canvas.findByRole('list', { name: 'Chapters with open pickups' })).toBeTruthy();
+    await expect(await within(canvasElement.ownerDocument.body).findByRole('list', { name: 'Chapters with open pickups' })).toBeTruthy();
   },
 };
 

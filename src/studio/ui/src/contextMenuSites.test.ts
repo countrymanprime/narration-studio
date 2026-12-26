@@ -20,7 +20,8 @@ const HANDLER_CEILING: Record<string, number> = {};
 const uiRoot = join(__dirname, '..');
 const srcRoot = join(uiRoot, 'src');
 const EXEMPT_MENU = ['src/components/primitives/', 'src/components/layout/ContextMenuHost.tsx'];
-const EXEMPT_HANDLER = ['src/components/primitives/ContextMenu.tsx', 'src/components/layout/ContextMenuHost.tsx'];
+// Tooltip.tsx shows no menu and prevents nothing: its handler only closes the control's hint as the menu opens, so Escape is the menu's (#4797).
+const EXEMPT_HANDLER = ['src/components/primitives/ContextMenu.tsx', 'src/components/primitives/Tooltip.tsx', 'src/components/layout/ContextMenuHost.tsx'];
 const SOURCE = /\.tsx?$/;
 const NOT_UNDER_TEST = /\.(test|stories)\.tsx?$/;
 

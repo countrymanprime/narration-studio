@@ -1,8 +1,9 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useCommandProvider } from '../../input/commandProviders';
 import { useCommand } from '../../input/useCommand';
 import { HEAR_LABEL, STOP_HEARING_LABEL } from './inspector/HearIt';
 import { clamp } from '../../clamp';
+import { onScreen } from '../../hooks/onScreen';
 
 /** The Inspector's decision buttons by name: a key presses the button, so the stale-evidence guard and the toast are the button's own. */
 export const DECISIONS = { pickup: 'Needs pickup', edit: 'Fix in edit', waive: 'Fine as read', defer: 'Defer' } as const;
@@ -22,6 +23,9 @@ export function press(...names: string[]): void {
   );
   if (button && !button.disabled) button.click();
 }
+
+const BROUGHT_INTO_VIEW = 'Note brought into view. Press the key again to mark it.';
+const SELECTED_FIRST = 'Note selected. Press the key again to mark it.';
 
 /** The notes panel steps its own rows while focus is in it; the page's keys step only from elsewhere, so a key never moves twice. */
 const inNotes = (target: EventTarget | null) => target instanceof Element && target.closest('section[aria-label="Notes"]') !== null;
@@ -45,7 +49,32 @@ export function useProofKeys({
   step: (direction: -1 | 1) => void;
   allChapters: boolean;
   toAllChapters: () => void;
-}): void {
+}): string {
+  // Said to a screen reader when a decision key only showed the note, for the note it showed.
+  const [shownFirst, setShownFirst] = useState<string | null>(null);
+  const [selectedFirst, setSelectedFirst] = useState<string | null>(null);
+  // Opening a chapter leaves the page at the top (#4631), so the selected note can be below the window. A decision key never acts on a note
+  // nobody can see: with neither its row nor the Note panel on screen, the first press only brings the row into view.
+  // Nor on a note the list does not show (#4672): the first press selects the first listed one (asking first about unsaved text, as J and K do).
+  const decide = (name: string) => {
+    if (selectedId !== null && !order.includes(selectedId)) {
+      const first = order[0];
+      if (first === undefined) return;
+      select(first);
+      setSelectedFirst(first);
+      requestAnimationFrame(() => document.querySelector('section[aria-label="Notes"] tr[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' }));
+      return;
+    }
+    setSelectedFirst(null);
+    const row = document.querySelector('section[aria-label="Notes"] tr[aria-selected="true"]');
+    if (row && !onScreen(row) && !onScreen(document.querySelector('aside[aria-label="Note"]'))) {
+      row.scrollIntoView?.({ block: 'center' });
+      setShownFirst(selectedId);
+      return;
+    }
+    setShownFirst(null);
+    press(name);
+  };
   const move = (delta: -1 | 1, target: EventTarget | null) => {
     if (inNotes(target) || order.length === 0) return;
     const at = selectedId === null ? -1 : order.indexOf(selectedId);
@@ -57,10 +86,10 @@ export function useProofKeys({
   useCommand('proof.chapter.next', () => step(1));
   useCommand('proof.chapter.prev', () => step(-1));
   useCommand('proof.note.hear', () => press(HEAR_LABEL, STOP_HEARING_LABEL), selectedId !== null);
-  useCommand('proof.decide.pickup', () => press(DECISIONS.pickup), selectedId !== null);
-  useCommand('proof.decide.edit', () => press(DECISIONS.edit), selectedId !== null);
-  useCommand('proof.decide.waive', () => press(DECISIONS.waive), selectedId !== null);
-  useCommand('proof.decide.defer', () => press(DECISIONS.defer), selectedId !== null);
+  useCommand('proof.decide.pickup', () => decide(DECISIONS.pickup), selectedId !== null);
+  useCommand('proof.decide.edit', () => decide(DECISIONS.edit), selectedId !== null);
+  useCommand('proof.decide.waive', () => decide(DECISIONS.waive), selectedId !== null);
+  useCommand('proof.decide.defer', () => decide(DECISIONS.defer), selectedId !== null);
   useCommand(
     'proof.escape',
     () => {
@@ -78,4 +107,6 @@ export function useProofKeys({
       [step],
     ),
   );
+  if (selectedFirst !== null && selectedFirst === selectedId) return SELECTED_FIRST;
+  return shownFirst !== null && shownFirst === selectedId ? BROUGHT_INTO_VIEW : '';
 }

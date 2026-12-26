@@ -67,6 +67,16 @@ for (const rows of AREAS) {
  * The list may only shrink: a new one needs a reason a reviewer accepts, and a narrator's action never belongs here.
  */
 export const SILENT_CATCHES: Record<string, string> = {
+  'src/components/booth/leave/askTakeBeforeClose.ts#1':
+    'Closing the window: a DAW read that fails says nothing about the take, so it is asked about as one that may still be recording.',
+  'src/components/booth/leave/askTakeBeforeClose.ts#2':
+    'Closing the window: a stop that fails is the same as one never answered, and the next question says so with Close anyway.',
+  'src/components/script/bookmarks/model/useBookmarks.ts#1':
+    "The bookmarks read on mount: a failure is recorded in the store's `errors`; the B, [ and ] keys and the jump menu say it, with Retry, while no list is held.",
+  'src/components/script/bookmarks/model/useBookmarks.ts#2':
+    "The bookmarks Retry: a failure is recorded in the store's `errors` again, so the keys and the jump menu go on saying it.",
+  'src/components/script/bookmarks/model/useBookmarks.ts#3':
+    "The bookmarks asked again after the store was emptied: the same record and the same later reads as the mount's; it is not asked again while the failure stands.",
   'src/components/layout/RunningMark.tsx#1': 'The session state read as the header mark mounts: a failed read draws no mark and the next state event sets it.',
   'src/components/layout/RunningMark.tsx#2':
     'A refused stop from the header mark: its reason is logged here and the narrator is told by the error toast that follows.',
@@ -110,10 +120,12 @@ export const SILENT_CATCHES: Record<string, string> = {
     'Putting the sample player back on the system default failed after the chosen output could not be used: the element stays where it was, the caller already says the sample is not on the chosen output, and the sample still plays.',
   'src/components/editing/voicesample/sampleMarksContext.tsx#1':
     'The names of the characters the voice-sample dots are read for: a failed read leaves the names as they were, and a dot with no names is called "this character" and still plays. The dots are an extra on the page, and the Story Bible says what failed.',
-  'src/components/voicesamples/samplePlayerStore.ts#1':
-    "Another page's stop (Editing's playback, a take audition) threw while a sample was starting: the sample still starts, and that page's own audio is the thing that failed, not an action the narrator took.",
+  'src/playback/onePlay.ts#1':
+    "Another player's stop (Editing's script playback, a take, a range audition) threw while something else was starting to play: the new play still starts, and that player's own audio is the thing that failed, not an action the narrator took.",
   'src/components/settings/controls/AppearanceBodies.tsx#1':
     'The zoom read: a failure leaves the select at its last level, and the header zoom chip is the display of record.',
+  'src/components/credits/CreditsSetupDialog.tsx#1':
+    'Stops the page opening the setup dialog again after it was left with a Save out; the dialog is already gone, and a failure only means it may be offered again.',
   'src/components/settings/controls/CreditsBody.tsx#1':
     'A template that cannot be previewed is shown as unknown in the credits summary; Edit credits opens the editor, which shows the real error.',
   'src/motion.ts#1':
@@ -260,7 +272,7 @@ export const SILENT_CATCHES: Record<string, string> = {
   // The new Booth page (SN-O102): secondary reads that only add to a chapter that already reads.
   'src/components/booth/page/useBoothData.ts#1': 'The credits templates only decide whether the picker offers the credits; with none, it offers the chapters.',
   'src/components/booth/page/useBoothData.ts#2':
-    'Reading again how far each chapter is recorded after a take only moves where a chapter the narrator comes back to opens; without it the value read when the Booth opened stands.',
+    'Taking the new recorded figures from a list that changed under the page only moves a note and where a chapter the narrator comes back to opens; without them the last figures stand, and the store says the failed read.',
   'src/components/booth/page/useBoothData.ts#3': 'The Story Bible entries only tint names and fill the side panel; without them the chapter reads unmarked.',
   'src/components/booth/page/useBoothData.ts#4':
     'The Story Bible types only colour the names and speakers; without them every entry keeps the fallback colour and the page still opens.',

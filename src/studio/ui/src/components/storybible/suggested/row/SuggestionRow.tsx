@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ExtractionDecision, ExtractionSuggestion } from '../../../../api/contracts/extraction';
 import { Icon } from '../../../primitives/Icon';
 import { IconButton } from '../../../primitives/IconButton';
+import { handFocusAfterPress } from '../../../primitives/echoGuard';
 import { InsetCard } from '../../../primitives/InsetCard';
 import { SectionLabel } from '../../../primitives/SectionLabel';
 import { StatusBadge } from '../../../primitives/StatusBadge';
@@ -12,7 +13,7 @@ import { TextField } from '../../../primitives/TextField';
 import { ConfidenceChip } from './ConfidenceChip';
 import { Quotes, type EvidenceLinks } from './Quotes';
 import { extractionSourceIcon } from './sourceIcons';
-import { editableText, kindLabel, summaryOf, type ConfidenceContext } from './selectors';
+import { editableText, kindLabel, summaryOf, withText, type ConfidenceContext } from './selectors';
 import { useSuggestionDecisions } from './useSuggestionDecisions';
 
 /** A source the host lists: its id and the label to show. */
@@ -36,10 +37,24 @@ export type SuggestionRowProps = EvidenceLinks & {
   context?: ConfidenceContext;
   /** Hears every decision and every undo of one. */
   onChanged?: (decision: ExtractionDecision) => void;
+  /** The list's one rule for a button whose row leaves as it is pressed (`useRowRemoval`, #4523); without a list, the press is made. */
+  onAccept?: (event: { detail: number; currentTarget: Element }, act: () => void) => void;
+  onReject?: (event: { detail: number; currentTarget: Element }, act: () => void) => void;
 };
 
+const pressNow = (_event: unknown, act: () => void) => act();
+
 /** One suggestion that has to be verified or was accepted automatically: what it says, how sure the source was, the quote it rests on, and Accept / Edit / Reject. */
-export function SuggestionRow({ suggestion, sources, context, onGoToEvidence, lineLabel, onChanged }: SuggestionRowProps) {
+export function SuggestionRow({
+  suggestion,
+  sources,
+  context,
+  onGoToEvidence,
+  lineLabel,
+  onChanged,
+  onAccept = pressNow,
+  onReject = pressNow,
+}: SuggestionRowProps) {
   const decisions = useSuggestionDecisions(onChanged);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
@@ -49,7 +64,8 @@ export function SuggestionRow({ suggestion, sources, context, onGoToEvidence, li
   const kind = kindLabel(suggestion.payload);
 
   useEffect(() => {
-    if (editing) input.current?.focus();
+    // A second Enter of the press that opened the box must not save it unread (#4523).
+    if (editing && input.current) handFocusAfterPress(input.current);
   }, [editing]);
 
   // One decision at a time: the pressed button is busy and the others ignore a press until the host answers.
@@ -69,9 +85,12 @@ export function SuggestionRow({ suggestion, sources, context, onGoToEvidence, li
   useEffect(() => {
     if (editing || !refocusEdit.current) return;
     refocusEdit.current = false;
-    editButton.current?.focus();
+    if (editButton.current) handFocusAfterPress(editButton.current);
   }, [editing]);
-  const saveEdit = (): Promise<boolean> => (text.trim() ? decide(() => decisions.accept(suggestion.id, text)) : Promise.resolve(false));
+  // What the decision is called in the history and its messages (#4726).
+  const named = (payload = suggestion.payload) => ({ what: summaryOf(payload), entry: suggestion.entryId ? context?.entryName : undefined });
+  const saveEdit = (): Promise<boolean> =>
+    text.trim() ? decide(() => decisions.accept(suggestion.id, named(withText(suggestion.payload, text)), text)) : Promise.resolve(false);
   const save = (): void => void saveEdit();
   // An edit not yet accepted is held text: leaving the page asks first (#3400). An edit put back as it was holds nothing.
   useUnsavedDraft(`suggestion-edit-${suggestion.id}`, {
@@ -98,13 +117,19 @@ export function SuggestionRow({ suggestion, sources, context, onGoToEvidence, li
                 value={text}
                 onChange={setText}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter') save();
+                  // Pressed as the button, so focus goes on as it does from a click.
+                  if (event.key === 'Enter' && !event.defaultPrevented)
+                    event.currentTarget.closest('[data-sug]')?.querySelector<HTMLElement>('[data-sug-save]')?.click();
                   if (event.key === 'Escape') {
                     event.stopPropagation();
+                    // The box goes with the edit: focus goes back to Edit, as after Discard edit (#4620).
+                    const leave = () => {
+                      refocusEdit.current = true;
+                      setEditing(false);
+                    };
                     // Escape is a way out: with the text changed it asks. The cancel button is the narrator discarding (#3457).
-                    if (text.trim() !== '' && text !== editableText(suggestion.payload))
-                      void confirmDiscard('your edit').then((discard) => discard && setEditing(false));
-                    else setEditing(false);
+                    if (text.trim() !== '' && text !== editableText(suggestion.payload)) void confirmDiscard('your edit').then((discard) => discard && leave());
+                    else leave();
                   }
                 }}
               />
@@ -118,7 +143,7 @@ export function SuggestionRow({ suggestion, sources, context, onGoToEvidence, li
             <span className="inline-flex gap-1.5">
               {editing ? (
                 <>
-                  <IconButton action="saveAndAccept" pending={busy} data-sug-save onClick={save} />
+                  <IconButton action="saveAndAccept" pending={busy} data-sug-save data-row-remove="accept" onClick={(event) => onAccept(event, save)} />
                   <IconButton
                     action="cancelEdit"
                     label="Discard edit"
@@ -132,7 +157,13 @@ export function SuggestionRow({ suggestion, sources, context, onGoToEvidence, li
               ) : (
                 <>
                   {verify ? (
-                    <IconButton action="accept" pending={busy} data-sug-accept onClick={() => void decide(() => decisions.accept(suggestion.id))} />
+                    <IconButton
+                      action="accept"
+                      pending={busy}
+                      data-sug-accept
+                      data-row-remove="accept"
+                      onClick={(event) => onAccept(event, () => void decide(() => decisions.accept(suggestion.id, named())))}
+                    />
                   ) : (
                     <IconButton
                       action="markReviewed"
@@ -140,7 +171,8 @@ export function SuggestionRow({ suggestion, sources, context, onGoToEvidence, li
 
                       pending={busy}
                       data-sug-reviewed
-                      onClick={() => void decide(() => decisions.review(suggestion.id))}
+                      data-row-remove="accept"
+                      onClick={(event) => onAccept(event, () => void decide(() => decisions.review(suggestion.id, named())))}
                     />
                   )}
                   <IconButton
@@ -159,7 +191,8 @@ export function SuggestionRow({ suggestion, sources, context, onGoToEvidence, li
 
                     pending={busy}
                     data-sug-reject
-                    onClick={() => void decide(() => decisions.reject(suggestion.id))}
+                    data-row-remove="reject"
+                    onClick={(event) => onReject(event, () => void decide(() => decisions.reject(suggestion.id, named())))}
                   />
                 </>
               )}

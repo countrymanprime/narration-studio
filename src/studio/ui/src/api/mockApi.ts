@@ -76,6 +76,7 @@ import type {
   DawResult,
   DawRollApi,
   DawFilesApi,
+  DawPreviewPosition,
   DawStackTakesApi,
   MasterFilesApi,
   DawSplitTakeApi,
@@ -442,7 +443,7 @@ export function createMockApi(
     reaper: initial.reaper,
   });
   const measurePicked = new Set<string>();
-  const filePreview: FilePreviewState = { playing: false };
+  const filePreview: FilePreviewState = { playing: false, listeners: new Set() };
   const { recordMeasurement: recordRenderMeasurement, ...proofingRender } = createProofingRenderMock({
     ready: manuscriptReady,
     chapters: () => s.chapters,
@@ -703,7 +704,23 @@ export function createMockApi(
         : boot;
     },
   };
-  const undone: NarrationApi = { ...withAudacityFacts, ...recordingUndo(withAudacityFacts, undoHistory) };
+  // The take the mock's host holds, as its Bootstrap says it (#4769).
+  let takeChapterId: string | undefined;
+  const withTake: NarrationApi = {
+    ...withAudacityFacts,
+    // As the host, which lets the chapter go when the take ends in the DAW: only while the DAW's take is still this app's.
+    bootstrap: async () => ({ ...(await withAudacityFacts.bootstrap()), ...(takeChapterId && dawControl.ownTake() ? { takeChapterId } : {}) }),
+    readAloudRecordStart: async (chapterId) => {
+      const answer = await withAudacityFacts.readAloudRecordStart(chapterId);
+      if (answer.outcome === 'started') takeChapterId = chapterId;
+      return answer;
+    },
+    readAloudRecordStop: async () => {
+      takeChapterId = undefined;
+      return withAudacityFacts.readAloudRecordStop();
+    },
+  };
+  const undone: NarrationApi = { ...withTake, ...recordingUndo(withTake, undoHistory) };
   // The Booth's voice choice over the mock's own voice setup, links and tracks; a record start in a voice folder answers its voice.
   late.boothVoices = createBoothVoiceMock(undone);
   const recorded: NarrationApi = withNoProjectAnswers({ ...undone, ...late.boothVoices }, project.projectFolder);
@@ -820,7 +837,35 @@ function createRollMock(daw: DawCapabilitiesApi, hasChapter: (chapterId: string)
 const MAX_PREVIEW_SECONDS = 60;
 
 /** Whether a file preview the mock started (Play the quietest 5 s, a take's audition) is still playing, for DawStopFilePreview's answer. */
-type FilePreviewState = { playing: boolean };
+type FilePreviewState = {
+  playing: boolean;
+  /** Who hears where a take's preview is (subscribeDawPreview). */
+  listeners: Set<(position: DawPreviewPosition) => void>;
+  timer?: ReturnType<typeof setInterval>;
+};
+
+/** How often the mock's take preview says where it is, as the script does (narration_media_file.lua, at most five times a second). */
+const PREVIEW_HEAD_MS = 250;
+
+function endPreview(preview: FilePreviewState): void {
+  if (preview.timer !== undefined) clearInterval(preview.timer);
+  preview.timer = undefined;
+}
+
+/** A take's preview as the script streams it: where it is while it plays, then once that it is over. */
+function streamPreview(preview: FilePreviewState, takeId: string, length: number): void {
+  endPreview(preview);
+  const started = Date.now();
+  preview.timer = setInterval(() => {
+    const elapsed = Math.min((Date.now() - started) / 1000, length);
+    const over = elapsed >= length;
+    if (over) {
+      endPreview(preview);
+      preview.playing = false;
+    }
+    for (const listener of preview.listeners) listener({ takeId, elapsed, length, over });
+  }, PREVIEW_HEAD_MS);
+}
 
 /** DawStopFilePreview as bindings_daw_files.go answers it: the capability's sentence first, then whether a preview was playing. */
 function createFilesMock(daw: DawCapabilitiesApi, preview: FilePreviewState): DawFilesApi {
@@ -831,7 +876,12 @@ function createFilesMock(daw: DawCapabilitiesApi, preview: FilePreviewState): Da
       if (!support?.available) return refusedResult(support?.message ?? '');
       const was = preview.playing;
       preview.playing = false;
+      endPreview(preview);
       return ok(was ? DAW_ANSWERS.fileStopped : DAW_ANSWERS.fileNothingPlaying);
+    },
+    subscribeDawPreview: (onUpdate) => {
+      preview.listeners.add(onUpdate);
+      return () => void preview.listeners.delete(onUpdate);
     },
   };
 }
@@ -856,6 +906,7 @@ function previewTakeMock(
     if (recording()) return { ...refusedResult(`${setup.daw} is recording. Stop recording first.`), code: 'recording' };
     const message = filePreviewAnswer(take.sourceFile, take.sourceStart, Math.min(take.sourceLength, MAX_PREVIEW_SECONDS));
     playing.playing = true;
+    streamPreview(playing, candidateId, Math.min(take.sourceLength, MAX_PREVIEW_SECONDS));
     return { ok: true, changed: false, message, undoSteps: 0 };
   };
 }

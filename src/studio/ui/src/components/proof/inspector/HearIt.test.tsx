@@ -120,6 +120,33 @@ describe('hear-it-plays-the-note-with-3-s-either-side', () => {
     expect(overlay.toast).toHaveBeenCalledWith('REAPER did not answer in time. Stop it in REAPER.', { tone: 'error' });
   });
 
+  // #4147: one behaviour for a pending stop on every surface: the button answers the press at once.
+  it('answers a Stop at once while the DAW has not, and marks the stop for the pages that follow the DAW', async () => {
+    const t = setup(placed(), looping);
+    await userEvent.click(hear());
+    const stopButton = await screen.findByRole('button', { name: /^Stop hearing it/ });
+    let stopped: () => void = () => undefined;
+    t.api.findingsStopLoop = vi.fn(() => new Promise<FindingNavigation>((resolve) => (stopped = () => resolve({ outcome: 'stopped', restored: 3, kept: 0 }))));
+    await userEvent.click(stopButton);
+    expect(hear().getAttribute('aria-busy')).not.toBe('true');
+    expect(dawPlayOwner.stale(10_000)).toBe(true);
+    await act(async () => stopped());
+  });
+
+  it('says nothing of an old Stop that failed once a newer press is looping in the DAW', async () => {
+    const t = setup(placed(), looping);
+    await userEvent.click(hear());
+    const stopButton = await screen.findByRole('button', { name: /^Stop hearing it/ });
+    let refuse: () => void = () => undefined;
+    t.api.findingsStopLoop = vi.fn(() => new Promise<FindingNavigation>((resolve) => (refuse = () => resolve(refusedAs('failed', 'No.')))));
+    await userEvent.click(stopButton);
+    await userEvent.click(hear());
+    await screen.findByRole('button', { name: /^Stop hearing it/ });
+    toast.mockClear();
+    await act(async () => refuse());
+    expect(toast).not.toHaveBeenCalled();
+  });
+
   it('stops the loop it started when the Inspector moves to another note', async () => {
     const t = setup(placed(), looping);
     await userEvent.click(hear());

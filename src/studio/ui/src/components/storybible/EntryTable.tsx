@@ -170,7 +170,12 @@ export function EntryTable({
         if (first) return first.focus();
         if (rows[0]) focusEntry(rows[0].id);
       },
-      focusRow: focusEntry,
+      // An entry, or a loose suggestion by its own id.
+      focusRow: (id) => {
+        const loose = [...(scroller.current?.querySelectorAll<HTMLElement>('tbody [data-loose]') ?? [])].find((row) => row.dataset.loose === id);
+        if (loose) return loose.focus();
+        focusEntry(id);
+      },
     }),
     [rows, focusEntry],
   );

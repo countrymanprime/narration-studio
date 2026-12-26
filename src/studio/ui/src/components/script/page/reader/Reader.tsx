@@ -14,6 +14,8 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react';
+import { LoadErrorPanel } from '../../../layout/LoadError';
+import type { ChapterFailure } from '../layout/useLoadedParagraphs';
 import type { ManuscriptChapter, ManuscriptParagraph } from '../../../../api/contracts/manuscript';
 import { chapterHeading, headingName } from '../../../../chapterHeading';
 import { EDITABLE } from '../../../../input/targets';
@@ -23,7 +25,8 @@ import { useJustChanged } from '../../../primitives/changeHighlight';
 import { POPOVER_POPUP_SELECTOR } from '../../../primitives/Popover';
 import { tabIsMovingFocus } from '../../../primitives/echoGuard';
 import { ReaderColumn } from '../../../primitives/ReaderColumn';
-import { tabbables } from '../../../primitives/tabbables';
+import { outOfTabSight, tabbables } from '../../../primitives/tabbables';
+import { openSelectionMenu, selectionToolbarButton } from '../tools/select/wordSelect';
 import { READER_COLUMN_VAR } from '../tools/text/readerText';
 import { buildLayerIndex, paragraphLayers, type Layer, type LayerSources } from './layers';
 import { Para, type FindRange } from './Para';
@@ -42,6 +45,8 @@ export type ReaderProps = {
   chapters: readonly ManuscriptChapter[];
   /** A chapter's paragraphs, or undefined while they are not read yet. Keep the arrays the same until the text changes. */
   paragraphsOf: (chapterId: string) => readonly ManuscriptParagraph[] | undefined;
+  /** Why a chapter's text is missing, when its read failed: the block drawn where the text would be, until it is there. */
+  failureOf?: (chapterId: string) => ChapterFailure | undefined;
   /** Called when a chapter's paragraphs are wanted (its body is about to be drawn), so the owner can read them. */
   onNeedParagraphs?: (chapterId: string) => void;
   sources: LayerSources;
@@ -58,6 +63,8 @@ export type ReaderProps = {
   onHandled?: (request: HandledRequest) => void;
   /** The line the header names changed. */
   onLineInView?: (line: { chapterId: string; paragraphId: string }) => void;
+  /** The chapter list stands beside the text rather than in a drawer over it. */
+  chapterListBeside?: boolean;
   /** The page zoom, so a measured line is in the paragraph's own pixels. */
   zoom?: number;
   /** The matches, the current one, and `request`, which changes each time the narrator chooses a match, so choosing the current one again scrolls back to it. */
@@ -164,6 +171,7 @@ function StickyHeader({
 type SectionProps = {
   chapter: ManuscriptChapter;
   paragraphs: readonly ManuscriptParagraph[] | undefined;
+  failure?: ChapterFailure;
   drawn: boolean;
   layersFor: (paragraph: ManuscriptParagraph) => readonly Layer[];
   findBy: ReadonlyMap<string, readonly FindRange[]>;
@@ -184,7 +192,8 @@ type SectionProps = {
  * on a long book (#3766).
  */
 const Section = memo(function Section(props: SectionProps) {
-  const { chapter, paragraphs, drawn } = props;
+  const { chapter, paragraphs, drawn, failure } = props;
+  const estimated = Math.max(120, Math.round(chapter.wordCount * EST_PX_PER_WORD));
   const rows = paragraphs ?? NO_PARAS;
   return (
     <Fragment>
@@ -218,13 +227,72 @@ const Section = memo(function Section(props: SectionProps) {
             onPickSpeaker={props.onPickSpeaker}
           />
         ))
+      ) : drawn && failure ? (
+        // The estimated height stays, so the chapters after it are not drawn and read for nothing.
+        // In the app's own type, not the reader's: it is a message about the page, not a line of the book.
+        <div className="font-['IBM_Plex_Sans',ui-sans-serif,sans-serif]" style={{ minHeight: estimated }}>
+          <LoadErrorPanel
+            title="This chapter could not be read"
+            message={failure.message}
+            retry={() => {
+              // The panel goes with the read: the keyboard stays at this chapter's heading.
+              document.querySelector<HTMLElement>(`[data-bound][data-ch="${chapter.id}"] h2`)?.focus({ preventScroll: true });
+              failure.retry();
+            }}
+          />
+        </div>
       ) : (
-        <div data-pending-chapter={chapter.id} aria-hidden="true" style={{ height: Math.max(120, Math.round(chapter.wordCount * EST_PX_PER_WORD)) }} />
+        <div data-pending-chapter={chapter.id} aria-hidden="true" style={{ height: estimated }} />
       )}
       {drawn && paragraphs && !rows.length ? <div className="text-[var(--text-muted)]">Chapter text appears here.</div> : null}
     </Fragment>
   );
 });
+
+/** A line held where it is on screen while the text around it is laid out again: the words, and how far below the reader's top they were. */
+type LineHold = { line: Range; top: number };
+
+/** How far below the reader's top the words start, in screen pixels. */
+const topIn = (root: HTMLElement, line: Range): number =>
+  (line.getClientRects?.()[0]?.top ?? (line.startContainer as Element).getBoundingClientRect?.().top ?? 0) - root.getBoundingClientRect().top;
+
+/** Scrolls so the held words are at the height they were. */
+function keepAt(root: HTMLElement, hold: LineHold): void {
+  if (!hold.line.startContainer.isConnected) return;
+  // Screen pixels to the reader's own, for a zoomed app.
+  const zoom = root.offsetHeight ? root.getBoundingClientRect().height / root.offsetHeight : 1;
+  const move = (topIn(root, hold.line) - hold.top) / zoom;
+  if (Math.abs(move) > 0.5) root.scrollTop += move;
+}
+
+/**
+ * The words to hold through a change of text size: what is selected, else the line being read, which is the paragraph the header names or,
+ * when that paragraph starts above the reader, the words at the reader's top.
+ */
+function lineToKeep(root: HTMLElement, paragraphId: string | undefined): Range | undefined {
+  const view = root.getBoundingClientRect();
+  const selection = window.getSelection();
+  // Words selected and then scrolled away from are not the narrator's place.
+  if (selection && !selection.isCollapsed && selection.rangeCount && root.contains(selection.anchorNode)) {
+    const words = selection.getRangeAt(0);
+    const at = words.getClientRects?.()[0];
+    if (!at || !view.height || (at.bottom > view.top && at.top < view.bottom)) return words.cloneRange();
+  }
+  const row = Array.from(root.querySelectorAll<HTMLElement>('[data-para]')).find((item) => item.dataset.para === paragraphId);
+  if (!row) return undefined;
+  const text = row.querySelector<HTMLElement>('p[data-pid]') ?? row;
+  if (row.getBoundingClientRect().top < view.top) {
+    // The first whole line under the top edge: a caret there, widened to one letter so it has a box.
+    const at = document.caretRangeFromPoint?.(text.getBoundingClientRect().left + 2, view.top + 8);
+    if (at && text.contains(at.startContainer) && at.startContainer.nodeType === Node.TEXT_NODE) {
+      at.setEnd(at.startContainer, Math.min(at.startOffset + 1, at.startContainer.textContent!.length));
+      return at;
+    }
+  }
+  const whole = document.createRange();
+  whole.selectNode(text);
+  return whole;
+}
 
 /**
  * The continuous reader: every chapter in one scroll under a sticky header that names the chapter in view and the paragraph
@@ -236,6 +304,7 @@ export function Reader(props: ReaderProps) {
   const {
     chapters,
     paragraphsOf,
+    failureOf,
     onNeedParagraphs,
     sources,
     vars,
@@ -246,6 +315,7 @@ export function Reader(props: ReaderProps) {
     pendingBm = null,
     onHandled,
     onLineInView,
+    chapterListBeside = true,
     zoom = 1,
     find = null,
     activeMarkId = null,
@@ -416,8 +486,8 @@ export function Reader(props: ReaderProps) {
     scrollToChapter(chapterId);
     held.current = { chapterId, offset: -8 };
   };
-  /** Where the first draw, a jump or End put the reader, held until the narrator scrolls or a request scrolls it. */
-  const held = useRef<{ chapterId: string; offset: number } | 'end' | null>(null);
+  /** Where the first draw, a jump, End or a change of text size put the reader, held until the narrator scrolls or a request scrolls it. */
+  const held = useRef<{ chapterId: string; offset: number } | LineHold | 'end' | null>(null);
   /**
    * True from the first draw until the narrator's first input (`release`: wheel, pointer, touch, key, a jump or a request). Until then the reader moved itself, and so did the
    * browser (it clamps a place past the end, and again when the header wraps and the content shrinks), so no scroll event writes a place: only the narrator moving it does (#4091).
@@ -429,6 +499,7 @@ export function Reader(props: ReaderProps) {
     const root = scroller.current;
     const place = held.current;
     if (!root || !place) return;
+    if (typeof place === 'object' && 'line' in place) return keepAt(root, place);
     const bound = place === 'end' ? null : root.querySelector<HTMLElement>(`[data-bound][data-ch="${place.chapterId}"]`);
     if (place !== 'end' && !bound) return;
     const top = Math.max(0, place === 'end' ? root.scrollHeight - root.clientHeight : bound!.offsetTop + place.offset);
@@ -512,6 +583,32 @@ export function Reader(props: ReaderProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /* A change of the text's size, font, spacing or width keeps the line that was being read where it was (#4676). The new choice is applied a
+     step after it arrives, so the line's place is read while the text is still drawn the old way. */
+  const [applied, setApplied] = useState(vars);
+  const wanted = JSON.stringify(vars);
+  useLayoutEffect(() => {
+    if (wanted === JSON.stringify(applied)) return;
+    const root = scroller.current;
+    const place = held.current;
+    // Several changes with nothing from the narrator between them (a slider being dragged) hold the one line.
+    const holding = typeof place === 'object' && place !== null && 'line' in place && place.line.startContainer.isConnected;
+    if (root && !holding) {
+      const line = lineToKeep(root, measure().line?.paragraphId);
+      if (line) {
+        held.current = { line, top: topIn(root, line) };
+        restoring.current = false;
+      }
+    }
+    setApplied(vars);
+  }, [wanted, applied, vars, measure]);
+
+  /* What is drawn on the text (a mark, a name, a cue) redraws its words, and a held line would follow them: the hold ends there. */
+  useLayoutEffect(() => {
+    const place = held.current;
+    if (place && typeof place === 'object' && 'line' in place) held.current = null;
+  }, [sources.marks, sources.markTypes, sources.entries, sources.cues, sources.types]);
+
   /* A section drawn above that place after the first draw (the credits, read after the chapters) does not push it down: the reader
      stays there until the narrator moves it or a request scrolls it. */
   useLayoutEffect(hold);
@@ -547,8 +644,9 @@ export function Reader(props: ReaderProps) {
       if (at === undefined || reach(at)) {
         jumpTo(pendingJump);
         // The heading takes focus, so the next Tab and a screen reader start at the chapter the narrator chose (#2902), unless the
-        // narrator chose it in the chapter list: focus stays there so Down steps to the next chapter.
-        if (!document.activeElement?.closest('ul[aria-label="Chapters"]')) {
+        // narrator chose it in the chapter list beside the text: focus stays there so Down steps to the next chapter. A list that is a drawer closes, so
+        // the heading takes it from there too (#4625).
+        if (!(chapterListBeside && document.activeElement?.closest('ul[aria-label="Chapters"]'))) {
           // The reader's own focus on the jumped-to heading is not the narrator moving focus in (`onFocus` below).
           ownFocus.current = true;
           root.querySelector<HTMLElement>(`[data-bound][data-ch="${pendingJump}"] h2`)?.focus({ preventScroll: true });
@@ -672,15 +770,7 @@ export function Reader(props: ReaderProps) {
 
   /* Tab never moves the reading place: it stops only on the text's controls that are on screen, and from the last of them goes on past the reader. A control
      further down is reached by scrolling to it with the reading keys first. */
-  const onScreen = (): HTMLElement[] => {
-    const root = scroller.current as HTMLDivElement;
-    const view = root.getBoundingClientRect();
-    return tabbables(root).filter((el) => {
-      const box = el.getBoundingClientRect();
-      // A box of no size is one not measured.
-      return !box.height || (box.bottom > view.top && box.top < view.bottom);
-    });
-  };
+  const onScreen = (): HTMLElement[] => tabbables(scroller.current as HTMLDivElement).filter((el) => !outOfTabSight(el));
   const tabTo = (event: KeyboardEvent, el: HTMLElement | undefined): void => {
     if (!el) return;
     event.preventDefault();
@@ -691,6 +781,9 @@ export function Reader(props: ReaderProps) {
     const root = event.currentTarget;
     const from = event.target as Element;
     const side = event.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+    // With words selected, Tab goes to their tools first.
+    const tools = event.shiftKey ? null : selectionToolbarButton();
+    if (tools) return tabTo(event, tools);
     // Shift+Tab on the reader itself already leaves backwards.
     if (event.shiftKey && from === root) return;
     const all = onScreen();
@@ -739,8 +832,9 @@ export function Reader(props: ReaderProps) {
         ref={scroller}
         role="region"
         tabIndex={0}
-        aria-label="Script reader. Up and down arrows scroll. Left and right arrows change the prep state of the chapter in view."
+        aria-label="Script reader. Up and down arrows scroll. Left and right arrows change the prep state of the chapter in view. Shift and the arrows select words; Enter or Tab then reaches the selection tools."
         className="relative min-h-0 flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
+        data-tab-in-view=""
         onScroll={onScroll}
         onWheel={takeOver}
         onPointerDown={takeOver}
@@ -749,11 +843,19 @@ export function Reader(props: ReaderProps) {
         // Focus moving into the reader (Tab, a screen reader's browse mode) scrolls the focused control into view with no key, wheel or pointer at the reader:
         // the narrator is moving it, so the held place is let go and what follows is saved.
         onFocus={(event) => {
+          // A bookmark's editor is drawn from inside the reader, though not in it: what happens there is its own (#4640).
+          if (!event.currentTarget.contains(event.target)) return;
           if (!ownFocus.current) release();
           onTabbedIn(event);
         }}
         onKeyDown={(event) => {
+          if (!event.currentTarget.contains(event.target as Node)) return;
           if (event.key === 'Tab') return onTab(event);
+          if ((event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) && openSelectionMenu()) return event.preventDefault();
+          if (event.key === 'Enter' && !(event.target as Element).closest('a, button, input, select, textarea')) {
+            const tools = selectionToolbarButton();
+            if (tools) return tabTo(event, tools);
+          }
           // With Shift the key extends a selection of the text, and with Alt or the Meta key it is the browser's or the system's: those are left alone.
           if ((event.key === 'Home' || event.key === 'End') && !event.shiftKey && !event.altKey && !event.metaKey) return onHomeEnd(event);
           if (event.target !== event.currentTarget || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')) return;
@@ -773,7 +875,7 @@ export function Reader(props: ReaderProps) {
             fontFamily: 'var(--rf, Georgia, serif)',
             fontSize: 'calc(var(--rs, 18) * 1px)',
             lineHeight: 'var(--rl, 1.7)',
-            ...vars,
+            ...applied,
           }}
           onClick={onClick}
         >
@@ -783,6 +885,7 @@ export function Reader(props: ReaderProps) {
               key={chapter.id}
               chapter={chapter}
               paragraphs={paragraphsOf(chapter.id)}
+              failure={failureOf?.(chapter.id)}
               drawn={drawn.has(i)}
               layersFor={layersFor}
               findBy={findState.by}

@@ -132,7 +132,7 @@ export const proofDrivers: Record<string, Driver> = {
       .getByRole('region', { name: 'Notes on this finding' })
       .getByRole('textbox', { name: 'Add a note' })
       .fill('Is this the room or a misread?');
-    // Leaving by the keyboard (Alt+Left, Back), so the question is photographed with the focus ring on Cancel, which is where the focus is.
+    // Leaving by the keyboard (Alt+Left, Back), so the question is photographed with the focus ring on Keep editing, which is where the focus is.
     await page.keyboard.press('Alt+ArrowLeft');
     await confirmDialog(page, 'Unsaved changes').waitFor();
   },

@@ -354,11 +354,6 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     class: 'state',
   },
   {
-    file: 'components/proof/ProofChapterPage.tsx',
-    text: 'This chapter isn’t linked to a REAPER … yet. Link one from the Chapter links table in the audio engine panel.',
-    class: 'empty',
-  },
-  {
     file: 'components/proof/inspector/EvidenceChangedBanner.tsx',
     text: 'The check heard the same words again; their timing or confidence changed.',
     class: 'state',
@@ -373,6 +368,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     text: 'Saved at once for this project. Settings sets the same values for every project.',
     class: 'overlay',
   },
+  { file: 'components/recordingcheck/RunningView.tsx', text: ': not part of this check.', class: 'overlay' },
   {
     file: 'components/recordingcheck/background/BackgroundChecksNotice.tsx',
     text: '… changed since … last check. The app can listen back to what you recorded while you work and mark skipped or misread words, so they are ready on Editing and Pickups.',

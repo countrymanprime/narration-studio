@@ -1,0 +1,88 @@
+// What the undo key, the jump menu and History answer on screen (#4694).
+import { describe, expect, it } from 'vitest';
+import { createOverlayService } from './overlayService';
+
+const setup = () => {
+  const overlay = createOverlayService();
+  const texts = () => overlay.getSnapshot().toasts.map((toast) => toast.text);
+  return { overlay, texts };
+};
+const done = () => Promise.resolve({ ok: true as const, value: null });
+
+describe('the answer to an undo by key', () => {
+  it('shows a change that had no message of its own, one at a time', () => {
+    const { overlay, texts } = setup();
+    overlay.sayUndone('Replied in a thread', 1);
+    overlay.sayUndone('Changed the type of a mark', 2);
+    overlay.sayUndone('Added a mark', 3);
+    expect(texts()).toEqual(['Undone: Added a mark']);
+    expect(overlay.getSnapshot().announcement).toBe('');
+  });
+
+  it("keeps a change's own sentence, and uses History's name where its message only had its own words", () => {
+    const { overlay, texts } = setup();
+    overlay.toastUndo('Take saved', done, { entry: 1, undone: 'Removed the take.' });
+    overlay.toastUndo('Bookmark deleted.', done, { entry: 2 });
+    overlay.settleUndo(() => false);
+    overlay.sayUndone('Deleted a bookmark', 2);
+    expect(texts()).toEqual(['Undone: Deleted a bookmark']);
+    overlay.sayUndone('Saved a take', 1);
+    expect(texts()).toEqual(['Removed the take.']);
+  });
+
+  it('is marked as the answer by key, by refusal, from a message button and when it failed, so it is drawn in front (#4781)', async () => {
+    const { overlay } = setup();
+    const answers = () =>
+      overlay
+        .getSnapshot()
+        .toasts.filter((toast) => toast.answer)
+        .map((toast) => toast.text);
+    overlay.toast('Bookmark added.');
+    overlay.sayUndone('Added a mark', 1);
+    expect(answers()).toEqual(['Undone: Added a mark']);
+    overlay.sayUndoRefused('The DAW did not answer.');
+    expect(answers()).toEqual(['The DAW did not answer.']);
+    overlay.toastUndo('Take saved', () => Promise.reject(new Error('down')), { entry: 2 });
+    overlay
+      .getSnapshot()
+      .toasts.find((toast) => toast.text === 'Take saved')!
+      .action!.onAction();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(answers()).toContain('The change could not be undone. It is still there.');
+  });
+
+  it('keeps one answer: a later one replaces an earlier one about something else (#4781)', async () => {
+    const { overlay, texts } = setup();
+    overlay.toastUndo('Take saved', () => Promise.reject(new Error('down')), { entry: 2, topic: 'take' });
+    overlay.getSnapshot().toasts[0]!.action!.onAction();
+    await Promise.resolve();
+    await Promise.resolve();
+    overlay.sayUndone('Added a mark', 3);
+    expect(texts().filter((text) => text !== 'Take saved')).toEqual(['Undone: Added a mark']);
+  });
+
+  it("takes away the undone step's own message and leaves the others", () => {
+    const { overlay, texts } = setup();
+    overlay.toast('Bookmark added.', { entry: 1 });
+    overlay.toast('Marked “tea” as Word stress.', { entry: 2 });
+    overlay.settleUndo((entry) => entry !== 2);
+    expect(texts()).toEqual(['Bookmark added.']);
+  });
+
+  it('keeps a right-to-left name held apart when the cut falls inside it', () => {
+    const { overlay, texts } = setup();
+    overlay.sayUndone(`Removed \u2068${'ص'.repeat(100)}\u2069.`);
+    expect(texts()[0]!.endsWith('…\u2069')).toBe(true);
+  });
+
+  it('cuts a very long name, and a refusal takes the same place', () => {
+    const { overlay, texts } = setup();
+    overlay.sayUndone(`Added “${'long '.repeat(40)}” to the Story Bible`);
+    expect(texts()[0]!.length).toBeLessThanOrEqual('Undone: '.length + 80);
+    overlay.sayUndoRefused('Nothing to undo');
+    expect(texts()).toEqual(['Nothing to undo']);
+    overlay.sayUndone('Added a mark');
+    expect(texts()).toEqual(['Undone: Added a mark']);
+  });
+});

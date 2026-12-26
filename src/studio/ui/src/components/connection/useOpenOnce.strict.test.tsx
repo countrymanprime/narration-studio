@@ -76,3 +76,46 @@ describe('useOpenOnce under StrictMode', () => {
     expect(screen.getByText('open')).toBeTruthy();
   });
 });
+
+// A question never opens by itself over another popup (#4325, #3732): it waits for that one to close.
+describe('useOpenOnce while a popup is open', () => {
+  it.each(['dialog', 'alertdialog', 'menu', 'listbox'])('waits for an open %s to close', async (role) => {
+    const popup = document.body.appendChild(document.createElement('div'));
+    popup.setAttribute('role', role);
+    render(<Probe hold={false} />);
+    expect(screen.getByText('shut')).toBeTruthy();
+    popup.remove();
+    expect(await screen.findByText('open')).toBeTruthy();
+  });
+
+  it('opens once a popup that stays in the page is hidden', async () => {
+    const popup = document.body.appendChild(document.createElement('div'));
+    popup.setAttribute('role', 'dialog');
+    render(<Probe hold={false} />);
+    expect(screen.getByText('shut')).toBeTruthy();
+    popup.setAttribute('hidden', '');
+    expect(await screen.findByText('open')).toBeTruthy();
+    popup.remove();
+  });
+
+  it('keeps waiting while a popup is still closing, its hand-back of the focus to come', async () => {
+    const popup = document.body.appendChild(document.createElement('div'));
+    popup.setAttribute('role', 'dialog');
+    render(<Probe hold={false} />);
+    popup.setAttribute('data-ending-style', '');
+    popup.setAttribute('inert', '');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(screen.getByText('shut')).toBeTruthy();
+    popup.remove();
+    expect(await screen.findByText('open')).toBeTruthy();
+  });
+
+  it("opens on the narrator's own press over a popup", async () => {
+    const popup = document.body.appendChild(document.createElement('div'));
+    popup.setAttribute('role', 'menu');
+    const { rerender } = render(<Probe hold={false} />);
+    rerender(<Probe hold={false} press={1} />);
+    expect(await screen.findByText('open')).toBeTruthy();
+    popup.remove();
+  });
+});

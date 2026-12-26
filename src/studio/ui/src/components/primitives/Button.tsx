@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react';
 import { HIT_AREA } from './hitArea';
 import { TooltipTarget } from './Tooltip';
 import { useEchoGuard } from './echoGuard';
+import { ignoreKeyRepeat } from './keyRepeat';
 
 // `secondary` is the mocks' outlined button, filled `--surface` so it reads the same on the page background and in a card.
 // `ghost` is the same button with no fill, for the rare one on a tinted surface. `link` is the underlined text action that sits
@@ -59,6 +60,8 @@ type Props = ComponentProps<'button'> & {
   // The button cannot act now, and this says why. It is `aria-disabled` rather than `disabled`, so it keeps its place in the tab order and
   // its reason is a tooltip a keyboard reaches; a press does nothing. A button that is sometimes off passes `''` while it is on, so the tooltip wrapper stays and focus is not lost when the reason comes and goes. A button that is off with no reason is a button that "does nothing" (#3276).
   disabledReason?: string;
+  /** Where the reason's tooltip opens (`TooltipTarget`'s `side`). */
+  disabledReasonSide?: 'top' | 'bottom';
   // This button takes the place of the one just pressed: it ignores a press that comes right after a click on a control that has since left the page (`useEchoGuard`), the second click of a double click. A caller that swaps one button for another at the same spot gives each a distinct `key`.
   replacesPressed?: boolean;
 };
@@ -72,9 +75,11 @@ export function Button({
   type = 'button',
   pending = false,
   disabledReason,
+  disabledReasonSide,
   disabled,
   replacesPressed,
   onClick,
+  onKeyDown,
   children,
   ...rest
 }: Props) {
@@ -91,6 +96,11 @@ export function Button({
       onClick={gated ? (event) => event.preventDefault() : (event) => !echo(event) && onClick?.(event)}
       // Inside its tooltip's wrapper the button grows to the wrapper, so a button the layout stretches (a grid cell, a column) still fills its cell.
       className={`${buttonClasses(variant, size)} ${disabledReason === undefined ? '' : 'grow'} ${className}`}
+      // A held Enter or Space is one press (#4619): each repeat would run the action again as soon as it is free. A button that steps while held is an `IconButton` with `repeats`.
+      onKeyDown={(event) => {
+        ignoreKeyRepeat(event);
+        onKeyDown?.(event);
+      }}
       {...rest}
       // Never natively disabled while pending: that lets the pointer through, and takes focus with it (#3925). `aria-disabled` and the click above hold it.
       disabled={disabled && !pending}
@@ -99,5 +109,11 @@ export function Button({
       {children}
     </button>
   );
-  return disabledReason === undefined ? button : <TooltipTarget text={disabledReason}>{button}</TooltipTarget>;
+  return disabledReason === undefined ? (
+    button
+  ) : (
+    <TooltipTarget text={disabledReason} side={disabledReasonSide}>
+      {button}
+    </TooltipTarget>
+  );
 }

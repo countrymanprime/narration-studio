@@ -686,7 +686,7 @@ describe('key-hints-under-the-reader', () => {
     // The mock Legend's hints, drawn from the key catalogue; the caps are the default keymap's.
     // The selection tools are a first-use tip now, not a line that stays on the page.
     expect(hints.textContent).not.toContain('Select text to mark it');
-    for (const label of ['scroll', 'prep state', 'chapter', 'bookmark', 'bookmarks', 'search']) expect(within(hints).getByText(label)).toBeTruthy();
+    for (const label of ['scroll', 'prep state', 'select words', 'chapter', 'bookmark', 'search']) expect(within(hints).getByText(label)).toBeTruthy();
     // Under the reader's text, not above it.
     expect(reader.lastElementChild).toBe(hints);
   });
@@ -748,6 +748,57 @@ describe('bookmarks-from-the-jump-menu', () => {
     window.getSelection()!.removeAllRanges();
     return (await api.bookmarksList())[0]!;
   }
+
+  it('a slow save before a delete leaves the keyboard where the narrator has gone meanwhile (#4685)', async () => {
+    const { api } = mount();
+    await bookmarked(api);
+    let answer = () => {};
+    const update = api.bookmarksUpdate.bind(api);
+    vi.spyOn(api, 'bookmarksUpdate').mockImplementation(async (...args) => {
+      await new Promise<void>((resolve) => (answer = resolve));
+      return update(...args);
+    });
+    fireEvent.click(document.querySelector('[data-bm]')!);
+    fireEvent.change(await screen.findByRole('textbox', { name: /label/i }), { target: { value: 'Roses' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Delete bookmark' }));
+    await waitFor(() => expect(api.bookmarksUpdate).toHaveBeenCalled());
+    const elsewhere = document.body.appendChild(document.createElement('input'));
+    fireEvent.pointerDown(elsewhere);
+    elsewhere.focus();
+    await act(async () => answer());
+    await waitFor(() => expect(document.querySelector('[data-bm]')).toBeNull());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+
+  it('a slow Undo of a delete leaves the keyboard where the narrator has gone meanwhile (#4677)', async () => {
+    const { api } = mount();
+    await bookmarked(api);
+    fireEvent.click(document.querySelector('[data-bm]')!);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete bookmark' }));
+    await waitFor(() => expect(document.querySelector('[data-bm]')).toBeNull());
+    let answer = () => {};
+    const add = api.bookmarksAdd.bind(api);
+    vi.spyOn(api, 'bookmarksAdd').mockImplementation(async (...args) => {
+      await new Promise<void>((resolve) => (answer = resolve));
+      return add(...args);
+    });
+    act(() =>
+      overlay
+        .getSnapshot()
+        .toasts.find((toast) => toast.text === 'Bookmark deleted.')!
+        .action!.onAction(),
+    );
+    const elsewhere = document.body.appendChild(document.createElement('input'));
+    await waitFor(() => expect(api.bookmarksAdd).toHaveBeenCalled());
+    elsewhere.focus();
+    await act(async () => answer());
+    await waitFor(() => expect(document.querySelector('[data-bm]')).not.toBeNull());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
 
   it('choosing Bookmark: label in the jump menu scrolls the reader to it', async () => {
     const { api } = mount();

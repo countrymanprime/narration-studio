@@ -53,7 +53,7 @@ If the check runs again while you look and the evidence changes, the decision is
 
 ## All chapters or one chapter
 
-The chapter stepper beside the title shows **All chapters** or one chapter. On **All chapters** the notes run in book order, chapter by chapter, and **J**/**K** follow that order. A double click on one of its arrows moves one chapter. Choose a chapter from it, or step with its
+The chapter stepper beside the title shows **All chapters** or one chapter. On **All chapters** the notes run in book order, chapter by chapter, and **J**/**K** follow that order. Opening a chapter leaves the page where it is, so the arrows stay under the pointer; moving between notes brings the selected one into view. If neither the selected note nor its panel is on screen, the first press of **P**, **E**, **W** or **D** only brings the note into view; the next press marks it. If a chip or **Find in notes** hides the selected note, the first listed one is selected (none when nothing is listed), and clearing them goes back to it unless you chose or decided a note meanwhile. The selection stays when the note panel holds typed text, the note is being heard, **Undo** has just returned to it, or only **In view** hides it; a decision key on a note that is not listed then selects the first listed one and marks it on the next press. A double click on one of its arrows moves one chapter. A screen reader hears the new chapter's name, or **All chapters**, once after a step. In a very narrow window the bar has a line of its own and a long name is cut, so the arrows do not move. Choose a chapter from it, or step with its
 arrows or the Left and Right keys. From All chapters, a step opens the project's last chapter (the first chapter with text until you have chosen one). The list shows how far each chapter is recorded after its name (**45%**, **~30%**
 for an estimate from the track's length, **Complete**), the same figure as the [Booth](booth.md#where-you-stopped) (a chapter with a recorded second on its track never reads 0%). The chapter is in the page's address (`/proof?chapter=<id>`), and Esc goes
 back to All chapters. Each change of chapter is a step in the browser's history, so Back returns to the chapter or to All chapters you came from.
@@ -88,7 +88,9 @@ A chapter shows its **Recording check** card and its recording:
   recordings** runs it (with **Stop checking** while it runs). Under **Last check** it says what the last check found and when. It is off, with the reason, when the chapter has no recording or
   no text, or the DAW is not reachable. A chapter with no measured recording shows no check result, only why (no track
   linked, more than one, the linked track not in the saved project, or no saved project; a Voice folders project says folder
-  for track), with the audio engine panel where it can be fixed. **Show the findings** lists what the check found, each with the suggested
+  for track), with **Link track** (**Link folder**) where a link fixes it: it opens the same
+  [question](editing.md) Editing and the Booth use, to link a track or have the DAW add one, without leaving Proof. A track REAPER has that
+  the saved project does not yet (one just created) is not missing: the card says to save the project in REAPER, and offers no link. **Show the findings** lists what the check found, each with the suggested
   decision: **Accept** turns one into a note with that decision, and **Ignore** keeps it out of your notes and is
   remembered. Words that say the script beside them again (a retake or a restart) are listed as **Said twice**, with the
   words said again and **Fix in edit**, not as extra words: they are a second take. **Open in Editing** opens the line on
@@ -102,8 +104,9 @@ A chapter shows its **Recording check** card and its recording:
   the recording is in doubt (breath, click, noise, plosive) and blue for a pronunciation. The word on the chip says which.
   A decision keeps its own tone: **Needs pickup** copper, **Fix in edit** blue, **Fine as read** green, **Defer** grey.
 - The waveform window draws the chapter's recording with a pin at each note that has a time. Press a pin to select its
-  note. It opens on a minute of the chapter; zoom in and out, or drag the window's edges, to see more or less of it. The
-  window follows the selected note.
+  note. It opens on a minute of the chapter; zoom in and out, or drag the window's edges, to see more or less of it. Zooming, with the buttons or by dragging an edge, never selects another note; the buttons also keep a selected note in view. Moving the whole window off the selected note selects the earliest note there. A press on a pin asks first when you have text that is not sent, and moving the window then leaves your note selected. The
+  window follows the selected note. While the window is moved off that note, a button after the times shows its time and an
+  arrow for which way it lies; press it to bring the window back. A press on a pin scrolls the list to the note, never the page.
 - When the selected note's spot has more than one take, the take that plays is a see-through band on the waveform, named
   with whether it is kept, and the others sit in lanes under it, each named.
 
@@ -212,9 +215,9 @@ The Inspector shows:
 - **Notes on this finding**, the conversation about the spot (see [Notes on a finding](#notes-on-a-finding)).
 
 A decision is saved at once and the next note is selected. If focus was on a note, it moves to that next note too, so the focused row, the panel and a screen reader agree; a decision made with focus elsewhere leaves focus where it is. A message says what was saved, with **Undo** to put the
-note back as it was. The message floats over the page and moves clear of the decision buttons and every other button, beside the notes or above the buttons when the panel sits under the notes on a narrower window. `F6` moves focus to the message, so its **Undo** is one key away. The four decision buttons stay at the bottom of the panel while you scroll the evidence and the takes above them, so a decision is always one click or key away. The decision is also in the app's undo history, so Ctrl+Z, **Undo the last change** in the jump menu and the
+note back as it was; a note with no time is named by the words it marks, or its type ("White Rabbit · Defer"), and there is one such message at a time, so its **Undo** is for the newest decision. The message floats over the page and moves clear of the decision buttons and every other button, beside the notes or above the buttons when the panel sits under the notes on a narrower window. `F6` moves focus to the message, so its **Undo** is one key away, and after it focus is back on the button you came from. The four decision buttons stay at the bottom of the panel while you scroll the evidence and the takes above them, so a decision is always one click or key away. The decision is also in the app's undo history, so Ctrl+Z, **Undo the last change** in the jump menu and the
 [undo history](navigation.md) take it back too, as "Decision “Fine as read” at 00:00:12.400"; from another chapter, the undo opens the note's own chapter and selects the note. **Fine as read** says you heard it and the line stays as it was read: the note is cleared, and it is no longer a pickup. **Reopen** puts a decided note back
-to review.
+to review, and you stay on that note while the list still shows it (with the **Decided** chip on, it leaves the list and another note is selected).
 
 Leaving Proof for Booth, Script or Editing and coming Back opens the note you had selected, with the note you had typed for
 it and not yet saved.
@@ -250,9 +253,9 @@ proofer's replies. Choose **Proofer replied** to paste in what the proofer wrote
 and press **Add note**, which sits beside the box. Each note has a line with who wrote it, when (the date and time as
 the rest of the app writes them) and the pencil and bin, and the note under it at the full width; edit it with the pencil, or delete it, with **Undo** to
 bring it back where it was. The notes are kept with the project beside your decisions, are not a decision themselves,
-and stay with the note when a check runs again. A note typed and not yet added, or an edit of one not yet saved, is asked about when you leave Proof, and also when you pick another note or chapter, or step to the next note after a decision, which would replace the note box (**Unsaved changes**, with **Save & continue**, **Discard & continue** and **Cancel**). **Undo** of a decision asks too when it would return to another note or chapter than the one you are on. The X beside an edit being typed is **Discard edit**: it drops the edit at once, without asking. An edit of a note that you cleared to nothing cannot be saved, so its question reads "Your note edit can't be saved yet. Discard it before leaving?" and offers only **Keep editing** and **Discard & continue**.
+and stay with the note when a check runs again. A note typed and not yet added, or an edit of one not yet saved, is asked about when you leave Proof, and also when you pick another note or chapter, or step to the next note after a decision, which would replace the note box (**Unsaved changes**, with **Save & continue**, **Discard & continue** and **Keep editing**). **Undo** of a decision asks too when it would return to another note or chapter than the one you are on. The X beside an edit being typed is **Discard edit**: it drops the edit at once, without asking. An edit of a note that you cleared to nothing cannot be saved, so its question reads "Your note edit can't be saved yet. Discard it before leaving?" and offers only **Keep editing** and **Discard & continue**.
 
-![Proof - leaving with a note typed and not added asks Unsaved changes, names the note, and offers Save & continue, Discard & continue and Cancel](../../images/ui/proof-note-leave-confirm.webp)
+![Proof - leaving with a note typed and not added asks Unsaved changes, names the note, and offers Save & continue, Discard & continue and Keep editing](../../images/ui/proof-note-leave-confirm.webp)
 
 ![Proof - Notes on this finding: a note of your own and a proofer's reply, with Proofer replied chosen for the next](../../images/ui/proof-note-thread.webp)
 
@@ -342,7 +345,7 @@ While the chapter is being read, the view shows the breadcrumb, the page title a
 
 If the chapter hasn't been checked yet, the title row says **Not checked yet**. **Check recordings** beside it opens
 [Check recordings](production.md#checking-a-chapters-recording), the same dialog every page opens, with this chapter ticked. When REAPER's tracks could not be read at all, the line under the check card says **The tracks could not be read** and why, the same sentence Editing and Pickups give, instead of leaving the waveform's place empty. When the tracks are the saved project's, not REAPER's now, a **Saved project** mark in the title row says so (hold the pointer on it for why). A chapter with no linked REAPER track says so in a line
-under the title, with the way to the audio engine panel.
+under the title, with **Link track** (**Link folder**), which links one or has the DAW add one there and then.
 
 ![Proof chapter view - a linked chapter that hasn't been checked yet](../../images/ui/proof-chapter-never.webp)
 

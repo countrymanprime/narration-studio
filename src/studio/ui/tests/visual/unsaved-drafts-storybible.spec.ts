@@ -27,13 +27,13 @@ async function startRelationship(page: Page): Promise<void> {
   await row.blur();
 }
 
-test('a Story Bible entry being edited asks Unsaved changes before the nav leaves; Cancel keeps the text', async ({ page }) => {
+test('a Story Bible entry being edited asks Unsaved changes before the nav leaves; Keep editing keeps the text', async ({ page }) => {
   await startEntryEdit(page);
   await clickNav(page, 'Production');
   const question = unsaved(page, 'Unsaved changes');
   await expect(question).toBeVisible();
   await expect(question).toContainText('Save or discard your changes to');
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(page.getByRole('textbox', { name: 'Description' })).toHaveValue('Typed but not saved.');
 });
 
@@ -51,7 +51,7 @@ test('Add entry over an edited entry asks Unsaved changes', async ({ page }) => 
   await page.getByRole('button', { name: 'Add entry' }).click();
   const question = unsaved(page, 'Unsaved changes');
   await expect(question).toContainText('Save or discard your changes to');
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(page.getByRole('textbox', { name: 'Description' })).toHaveValue('Typed but not saved.');
 });
 
@@ -241,13 +241,11 @@ test('a typed description survives a relationship being completed and a name bei
     .click();
   await page.getByRole('option').first().click();
   await expect(page.getByRole('textbox', { name: 'Description' })).toHaveValue('Typed but not saved.');
-  const names = page.getByRole('textbox', { name: /Add a name|name/i }).last();
-  if (await names.isVisible()) {
-    await names.fill('Allie');
-    // key: the entry name field, not the question
-    await names.press('Enter');
-    await expect(page.getByRole('textbox', { name: 'Description' })).toHaveValue('Typed but not saved.');
-  }
+  const names = page.getByRole('textbox', { name: 'Add a name' });
+  await names.fill('Allie');
+  // key: the Names box, not the question
+  await names.press('Enter');
+  await expect(page.getByRole('textbox', { name: 'Description' })).toHaveValue('Typed but not saved.');
 });
 
 // The entry's own Save refuses while a draft that cannot be saved is held beside it, as the question does: saving would close the editor and take it along.

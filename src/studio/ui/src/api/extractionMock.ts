@@ -467,6 +467,8 @@ export function createExtractionMock(publish: (event: JobEnded) => void = () => 
     return applied.entryId;
   }
 
+  const left = (id: string) => JSON.stringify(entries.find((e) => e.id === id));
+
   /** Runs a decision on a copy, so a refusal leaves everything as it was. */
   function decide(id: string, change: (s: ExtractionSuggestion) => string | undefined): Promise<ExtractionDecision> {
     const savedSuggestions = wireClone(suggestions);
@@ -738,11 +740,15 @@ export function createExtractionMock(publish: (event: JobEnded) => void = () => 
           if (!text.trim()) throw new Error('The text is empty.');
           if (lockedOf(s)) throw new Error('The entry is locked.');
           takeBack(s);
+          const first = s.payload;
           s.payload = withText(s.payload, text);
+          if (JSON.stringify(first) !== JSON.stringify(s.payload)) s.suggested ??= first;
         }
         if (!s.applied) touched = applyOne(s, false);
         const entry = entries.find((e) => e.id === s.applied?.entryId);
         if (entry) entry.flagged = false;
+        // What an edited acceptance left in the entry it made: its undo deletes only an entry that still matches.
+        if (s.suggested && s.applied?.created) s.applied.made = left(s.applied.entryId ?? '');
         s.entryId = s.applied?.entryId ?? s.entryId;
         s.status = 'accepted';
         delete s.reason;
@@ -769,6 +775,19 @@ export function createExtractionMock(publish: (event: JobEnded) => void = () => 
       decide(id, (s) => {
         if (s.status !== 'accepted' && s.status !== 'rejected') throw new Error('That suggestion is not decided yet.');
         if (lockedOf(s)) throw new Error('The entry is locked.');
+        // A decision on an edited text is undone to the suggested one, and what the edit made goes with it (#4725).
+        if (s.status === 'accepted' && s.suggested) {
+          if (s.kind === 'entry' && s.applied?.created) {
+            const id = s.applied.entryId;
+            const entry = entries.find((e) => e.id === id);
+            if (entry && s.applied.made !== left(entry.id))
+              throw new Error(`“${entry.name}” has been changed or used since you accepted it, so the acceptance was not undone.`);
+            entries = entries.filter((e) => e !== entry);
+          }
+          takeBack(s);
+          s.payload = s.suggested;
+          delete s.suggested;
+        }
         const ruled = seeds.ruled.get(s.id) ?? { status: 'needs-verification', reason: 'Confidence is under the threshold.' };
         let touched: string | undefined;
         if (ruled.status === 'accepted-auto') {

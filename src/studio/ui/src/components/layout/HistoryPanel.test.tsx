@@ -53,6 +53,19 @@ describe('HistoryPanel', () => {
     expect(within(dialog).getByText('undoes the newest change')).toBeTruthy();
   });
 
+  // #4455: in the Booth the take keys win over the focused button and the drawer covers the footer that says how to press it.
+  it('names the keys that press the focused button when the Booth gives them', async () => {
+    act(() => void openHistoryPanel(service, journal, () => 'REAPER', ['Shift', 'Enter']));
+    render(<OverlayProvider service={service}>{null}</OverlayProvider>);
+    const dialog = await screen.findByRole('dialog', { name: 'Undo history' });
+    expect(dialog.textContent).toMatch(/Shift Enter.*presses the focused button ·.*Ctrl Z.*undoes the newest change/);
+  });
+
+  it('says nothing of the focused button on other pages', async () => {
+    const { dialog } = await mount();
+    expect(within(dialog).queryByText(/presses the focused button/)).toBeNull();
+  });
+
   it('refusal-sentence-shows-and-undo-is-off', async () => {
     await add('Marked in REAPER', true, ['a']);
     await add('Later', false, ['b']);
@@ -71,7 +84,7 @@ describe('HistoryPanel', () => {
     const { dialog } = await mount();
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(within(dialog).queryAllByRole('listitem')).toHaveLength(0));
-    expect(service.getSnapshot().announcement).toBe('Undone: Added a bookmark');
+    expect(service.getSnapshot().toasts.map((toast) => toast.text)).toEqual(['Undone: Added a bookmark']);
     expect(within(dialog).getByText('Nothing to undo yet.')).toBeTruthy();
   });
 

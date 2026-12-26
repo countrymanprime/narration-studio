@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import type { FindingsSummary } from '../../api/contracts/findings';
 import type { ManuscriptChapter, MeasureFileResult, MeasureJob } from '../../types';
 import { usePort } from '../../ports/usePort';
-import { useOptionalStoreHandle } from '../../studio/StudioProvider';
+import { useOptionalStoreHandle, useStoreGeneration } from '../../studio/StudioProvider';
 import { useReadChapters } from '../../studio/useChapters';
 import { chapterIdOfPrepId } from '../credits/creditsEntries';
 import { fileOf } from '../master/chapterFile';
@@ -58,11 +58,7 @@ export function usePipelineSources(
   const readChapters = useReadChapters(undefined, false);
   const store = useOptionalStoreHandle();
   // Each reset of the store is a project switch: what was read before it is the old project's, whatever the refresh key says.
-  const generation = useSyncExternalStore(
-    store ? store.subscribe : noSubscribe,
-    () => store?.generation() ?? 0,
-    () => 0,
-  );
+  const generation = useStoreGeneration(store);
   const held = useSyncExternalStore(
     store ? store.subscribe : noSubscribe,
     () => store?.getState().slots.chapters,

@@ -6,8 +6,7 @@ import { useOverlay } from '../../../overlay/OverlayProvider';
 import { retryAction } from '../../primitives/Toast';
 import { NOT_WHILE_RECORDING } from '../../voicesamples/samplePlayerStore';
 import { HELD_TOPIC } from '../record/useRecordControl';
-import { TAKE_UNDONE, takeToastOpener } from '../record/takeWords';
-import { undoWithTake } from '../record/undoWithTake';
+import type { TakeChange } from '../record/takeMessage';
 import { announcePickupListChanged, onPickupListChanged } from '../../pickups/pickupListChanged';
 import { usePort } from '../../../ports/usePort';
 import { useJournalOrOwn } from '../../../studio/StudioProvider';
@@ -47,6 +46,8 @@ export type StoppedTake = {
   later?: (raise: () => void) => void;
   undoTake?: () => Promise<Result<unknown>>;
   entry?: number;
+  /** The chapter's heading, so the message that takes the take back names it (#4777). */
+  title?: string;
   /** The take was one the DAW started: the app did not save it, so the toast does not say "Take saved". */
   byDaw?: boolean;
 };
@@ -64,7 +65,8 @@ export type PickupSessionModel = {
   /** Takes an automatic line (from the speech check) off the list; the host keeps it off. */
   dismiss: (id: string) => Promise<void>;
   /** Marks the lines the take read over as recorded, and says so with an Undo unless `quiet`. Answers how many. */
-  takeStopped: (take: StoppedTake) => Promise<number>;
+  /** Marks the lines the take ran over; answers the change it journalled, which the take's one message names (`sayTakeMessage`). */
+  takeStopped: (take: StoppedTake) => Promise<TakeChange | undefined>;
 };
 
 /**
@@ -146,10 +148,10 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
   );
 
   const takeStopped = useCallback(
-    async ({ began, stopped, quiet = false, survivesMoves, later, undoTake, entry, byDaw = false }: StoppedTake): Promise<number> => {
+    async ({ began, stopped, quiet = false }: StoppedTake): Promise<TakeChange | undefined> => {
       const now = latest.current;
       const targets = ranOver(now.lines, now.chapterId, now.units, began, stopped);
-      if (targets.length === 0) return 0;
+      if (targets.length === 0) return undefined;
       // The marks are one journal entry, so Ctrl+Z and History take them back as the toast's Undo does.
       const marked = await journal.act<null>({
         label: `${plural(targets.length, 'pickup')} marked recorded`,
@@ -165,23 +167,9 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
       });
       if (!marked.ok) {
         if (!quiet) overlay.toast(marked.refusal.reason, { tone: 'error' });
-        return 0;
+        return undefined;
       }
-      if (!quiet || survivesMoves) {
-        const text = `${takeToastOpener(byDaw)} · ${plural(targets.length, 'pickup')} marked recorded`;
-        const reopened = `${plural(targets.length, 'pickup')} ${targets.length === 1 ? 'is' : 'are'} open again`;
-        const marks = marked.value.id;
-        const say = () =>
-          overlay.toastUndo(text, () => undoWithTake(journal, marks, undoTake, reopened), {
-            entry: entry ?? marks,
-            survivesMoves,
-            undone: undoTake ? `${TAKE_UNDONE} ${reopened}.` : `${reopened}.`,
-            showUndone: true,
-          });
-        if (quiet && later) later(say);
-        else say();
-      }
-      return targets.length;
+      return { kind: 'pickups', entry: marked.value.id, count: targets.length };
     },
     [overlay, setDone, journal],
   );

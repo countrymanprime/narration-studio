@@ -12,6 +12,7 @@ import { RangeOverlay } from './RangeOverlay';
 import { type Span } from './rangeMath';
 import { ScrollEnd, ZoomRow } from './RibbonControls';
 import { useRangeInteraction } from './useRangeInteraction';
+import type { RangeWords } from './rangeMath';
 import { useRibbonView } from './useRibbonView';
 import { useScrollGestures } from './useScrollGestures';
 import { useWaveSwell } from './useWaveSwell';
@@ -36,7 +37,8 @@ const GESTURES = 'Drag: select. Right-drag, wheel or two fingers: scroll. Right-
 interface RibbonRange {
   words: readonly DocItem[];
   range: Span | null;
-  onRange: (span: Span, phase: 'drag' | 'commit') => void;
+  onRange: (span: Span, phase: 'drag' | 'commit', by?: 'keys') => void;
+  barOf?: (keys: string[]) => RangeWords;
   /** A tap on the waveform (no drag) at a time on the document's clock. */
   onTap: (t: number) => void;
 }
@@ -128,6 +130,7 @@ export function RibbonView({
     words: choose?.words ?? [],
     range: choose?.range ?? null,
     onRange: choose?.onRange ?? (() => {}),
+    barOf: choose?.barOf,
     onTap: choose?.onTap ?? (() => {}),
   });
   const touches = useRef(new Map<number, number>()).current;
@@ -167,7 +170,10 @@ export function RibbonView({
     // One column for each bar, so the window is reduced once per span and width, not once per frame.
     return peaksWindowAll(peaks, shownLayout.t0, shownLayout.t1, barLayout(measured).count);
   }, [peaks, loading, scale, shownLayout.t0, shownLayout.t1, measured]);
-  const empty = placeholder ? false : peaks ? columns === null && measured > 0 : true;
+  // Told from the audio, not from the width: the note takes the canvas's place, so a width that is only known while the canvas is there
+  // would swap the two for ever (a view past the audio, on the first draw, #4090).
+  const silent = useMemo(() => !!peaks && peaksWindowAll(peaks, shownLayout.t0, shownLayout.t1, 1) === null, [peaks, shownLayout.t0, shownLayout.t1]);
+  const empty = placeholder ? false : peaks ? silent : true;
   // The host's resolution, for the note on what a bar is at this zoom.
 
   // What the frame loop reads, so it keeps running while the host's playhead and the layout change under it.

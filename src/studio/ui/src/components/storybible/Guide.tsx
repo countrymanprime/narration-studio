@@ -4,12 +4,13 @@ import { LoadError } from '../layout/LoadError';
 import { describeApiError } from '../../api/errorMessage';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
-import { useGuardedAction, useGuardedNavigate } from '../../studio/drafts/unsavedDrafts';
+import { useGuardedAction, useGuardedNavigate, useUnsavedDrafts } from '../../studio/drafts/unsavedDrafts';
 import type { ChapterWithLines } from '../../api/contracts/manuscript';
 import type { GuideEntity, GuideType } from '../../types';
 import { CommandScope } from '../../input/router';
 import { usePageCommands } from '../../input/pageCommands';
 import { useApi } from '../../api/ApiContext';
+import { holdFocusOnSecondButtonClick, pressIsClickThrough } from '../primitives/echoGuard';
 import { Button } from '../primitives/Button';
 import { Heading } from '../primitives/Heading';
 import { Panel } from '../primitives/Panel';
@@ -33,11 +34,14 @@ import {
 } from './entryTableModel';
 import { evidenceLinks } from './evidenceLinks';
 import { useHearEntry } from './useHearEntry';
+import { PreviewVoicePrompt, type PreviewAssetRequired } from './PreviewVoicePrompt';
 import { ActionsMenu } from './ActionsMenu';
 import { EntryTable, type EntryTableHandle } from './EntryTable';
 import { useBulkDelete } from './useBulkDelete';
 import { useEntrySelection } from './useEntrySelection';
 import { SortMenu } from './SortMenu';
+import { useQueueFocus } from './useQueueFocus';
+import { useRowRemoval } from '../../hooks/useRowRemoval';
 import { FilterChips, FilterMenu, NO_FILTER, type FilterChoice, type FilterCounts } from './FilterMenu';
 import { ScanStatus } from './suggested/panel/ScanStatus';
 import { useSuggestions } from './suggested/panel/useSuggestions';
@@ -103,6 +107,7 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   const location = useLocation();
   const routerNavigate = useGuardedNavigate();
   const guarded = useGuardedAction();
+  const unsaved = useUnsavedDrafts();
   // The entry a hand-off asked for (`#<entity id>`), read by the typed address module. A malformed address is the route gate's to show;
   // here it asks for nothing.
   const asked = useMemo(() => readAddress('story-bible', { search: location.search, hash: location.hash }), [location.search, location.hash]);
@@ -249,6 +254,8 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   const sorted = sortRows(filtered, sort, { kinds: tableKinds, suggestions, chapterOrder });
   const counts = kindCounts(visible);
   const selected = rows.find((row) => row.id === selectedId);
+  // The entry the pane is about: none while a new one is being added, or its suggestions would be decided from the draft (#4616).
+  const shown = pendingNewEntity ? undefined : selected;
   const toVerifyAll = verifyCount(suggestions);
   const loose = verifyOnly ? unattached(suggestions) : [];
   const looseChosen = loose.find((suggestion) => suggestion.id === looseId);
@@ -257,6 +264,26 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   const bulk = useBulkDelete({ entries: sorted, selection: ticks, openId: selected?.id, reload: () => load(), notify, guarded });
   const openHidden = selected !== undefined && !pendingNewEntity && !looseChosen && !sorted.some((row) => row.id === selected.id);
   const filtering = query.trim() !== '' || filterCount(filters) > 0;
+  const verifying = chosen.show === 'verify';
+  const queue = useQueueFocus({
+    queue: verifying ? [...loose.map(({ id }) => ({ id, loose: true })), ...sorted.map(({ id }) => ({ id, loose: false }))] : null,
+    current: looseChosen ? { id: looseChosen.id, loose: true } : shown ? { id: shown.id, loose: false } : undefined,
+    version: suggestions,
+    open: (row) => {
+      // The row takes the keyboard once it is the one open, after the question about held text when there is one (#4727).
+      if (!row.loose) return selectRow(row.id, () => setRowToFocus(row.id));
+      guarded(() => {
+        setPendingNewEntity(undefined);
+        setLooseId(row.id);
+        setRowToFocus(row.id);
+      });
+    },
+    detail: detailRef,
+    held: () => unsaved.heldNow().length > 0,
+  });
+  // A chip removed hands the keyboard to the next one, else the one before, else Filter (#4727).
+  const filterBar = useRef<HTMLDivElement>(null);
+  const removingFilter = useRowRemoval(filterBar, 'filter-chip', undefined, (bar) => bar.querySelector<HTMLElement>('button[aria-label^="Filter"]'));
   const clearFilters = () => {
     setQuery('');
     setFilter(NO_FILTER);
@@ -286,6 +313,8 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
       let next = 2;
       while (taken(`${base} ${next}`)) next += 1;
       const name = taken(base) ? `${base} ${next}` : base;
+      // A loose suggestion on screen gives way, or the new entry would open hidden behind it (#4616).
+      setLooseId(null);
       setPendingNewEntity({ name, n: (drafts.current += 1) });
     });
   // Another row replaces the entry being edited (or the new one being named), so it asks first when that holds text.
@@ -316,24 +345,24 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   }, []);
   const [rowToFocus, setRowToFocus] = useState(() => (location.state as { focusRow?: string } | null)?.focusRow);
   useEffect(() => {
-    if (!rowToFocus || !rows.some((row) => row.id === rowToFocus)) return;
+    if (!rowToFocus || !(rows.some((row) => row.id === rowToFocus) || suggestions.some((suggestion) => suggestion.id === rowToFocus))) return;
     // After the message has gone and handed focus back.
     const timer = window.setTimeout(() => {
       tableRef.current?.focusRow(rowToFocus);
       setRowToFocus(undefined);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [rowToFocus, rows]);
+  }, [rowToFocus, rows, suggestions]);
   const openFromMessage = (id: string) => {
     if (pageOpen.current) selectRowNow.current(id, () => setRowToFocus(id));
     else routerNavigate(addressPath({ page: 'story-bible', entity: id }), { state: { focusRow: id } });
   };
   // The list's Hear: the host's preview of an entry's name, as the entry's own play button plays it. One plays at a time; a voice that
-  // is not installed opens the entry, whose own play asks again and shows the install prompt.
+  // is not installed is asked about over the list, and the open entry stays as it is (#3495).
+  const [voiceAsk, setVoiceAsk] = useState<{ id: string; preview: PreviewAssetRequired }>();
   const listHear = useHearEntry({
     requestPreview: (id) => api.guidePreview(id),
-    // The entry already open takes its own Hear with no move to ask about; another one is opened first (`ask` below), and the command follows the answer.
-    onAssetRequired: (id) => live.current.ask(id, 'hear'),
+    onAssetRequired: (id, preview) => setVoiceAsk({ id, preview }),
     notify,
   });
   const { hear } = listHear;
@@ -417,7 +446,7 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
       <>
         <span>No entries match.</span>{' '}
         {filtering && (
-          <Button variant="link" onClick={clearFilters}>
+          <Button variant="link" data-queue-clear onClick={(event) => removingFilter.remove(event, clearFilters)}>
             Clear filters
           </Button>
         )}
@@ -441,30 +470,32 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
         <div className="grid min-h-0 flex-1 gap-4 max-lg:h-auto lg:grid-cols-[minmax(16rem,30%)_minmax(0,1fr)] [&>*]:max-lg:min-h-96">
           <section aria-label="Entries" className={`${PANEL_FRAME_CLASS} @container flex min-h-0 flex-col overflow-hidden max-lg:max-h-[20rem]`}>
             <div className="flex flex-col gap-2 border-b border-[var(--border)] p-4">
-              <div className="flex items-center gap-2">
-                <SearchField
-                  label="Search entries"
-                  value={query}
-                  onChange={setQuery}
-                  placeholder={`Search ${plural(visible.length, 'entry', 'entries')}`}
-                  onKeyDown={(event) => {
-                    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-                    if (event.key === 'ArrowDown') {
-                      event.preventDefault();
-                      tableRef.current?.focusFirst();
-                    } else if (event.key === 'Escape') {
-                      // The first Esc clears the box, the next leaves it; neither reaches the page's own Esc.
-                      event.preventDefault();
-                      event.stopPropagation();
-                      if (query) setQuery('');
-                      else event.currentTarget.blur();
-                    }
-                  }}
-                />
-                <FilterMenu types={types} counts={filterCounts} value={chosen} onChange={setFilter} />
-                <SortMenu sort={sort} onPick={(column) => keepSort(pickSort(sort, column))} />
+              <div ref={filterBar} className="contents">
+                <div className="flex items-center gap-2">
+                  <SearchField
+                    label="Search entries"
+                    value={query}
+                    onChange={setQuery}
+                    placeholder={`Search ${plural(visible.length, 'entry', 'entries')}`}
+                    onKeyDown={(event) => {
+                      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                      if (event.key === 'ArrowDown') {
+                        event.preventDefault();
+                        tableRef.current?.focusFirst();
+                      } else if (event.key === 'Escape') {
+                        // The first Esc clears the box, the next leaves it; neither reaches the page's own Esc.
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (query) setQuery('');
+                        else event.currentTarget.blur();
+                      }
+                    }}
+                  />
+                  <FilterMenu types={types} counts={filterCounts} value={chosen} onChange={setFilter} />
+                  <SortMenu sort={sort} onPick={(column) => keepSort(pickSort(sort, column))} />
+                </div>
+                <FilterChips value={chosen} onChange={setFilter} onRemove={removingFilter.remove} />
               </div>
-              <FilterChips value={chosen} onChange={setFilter} />
               {/* The open entry is not among the rows the search and filters leave: say so, so the entry beside the list does not look
                   like one of them (R3SB1-2, R3SB2-12). */}
               {openHidden && (
@@ -538,7 +569,19 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
             )}
           </section>
           {bulk.dialog}
-          <div ref={detailRef} className="flex min-h-0 min-w-0">
+          {/* A suggestion decided here gives way to an entry: the second click of that double click presses nothing on it (#4523). */}
+          <div
+            ref={detailRef}
+            className="flex min-h-0 min-w-0"
+            onInputCapture={queue.typed}
+            onClickCapture={(event) => {
+              if (!pressIsClickThrough()) return queue.pressed(event);
+              event.preventDefault();
+              event.stopPropagation();
+            }}
+            // Nor moves focus there. Buttons only: a double click on text still selects the word.
+            onMouseDown={holdFocusOnSecondButtonClick}
+          >
             {!entriesRead ? (
               <GuideDetailSkeleton />
             ) : looseChosen ? (
@@ -566,18 +609,18 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
                 notify={notify}
                 goToManuscript={goToManuscript}
                 samplePlayer={samplePlayer}
-                toVerify={selected ? verifyOf(suggestions, selected.id) : 0}
+                toVerify={shown ? verifyOf(suggestions, shown.id) : 0}
                 chapters={chapters}
                 suggested={
-                  selected && (
+                  shown && (
                     <>
-                      <AcceptedClaims entryId={selected.id} suggestions={suggestions} {...links} />
+                      <AcceptedClaims entryId={shown.id} suggestions={suggestions} {...links} />
                       <SuggestionList
                         title="Suggested"
-                        suggestions={reviewable(suggestions, selected.id)}
+                        suggestions={reviewable(suggestions, shown.id)}
                         sources={found.sources}
                         onChanged={decided}
-                        contextOf={() => ({ entryName: selected.canonical_name, chapters: chapterCount(selected) })}
+                        contextOf={() => ({ entryName: shown.canonical_name, chapters: chapterCount(shown) })}
                         {...links}
                       />
                     </>
@@ -588,6 +631,18 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
           </div>
         </div>
         {scanStart.dialogs}
+        {voiceAsk && (
+          <PreviewVoicePrompt
+            preview={voiceAsk.preview}
+            name={rows.find((row) => row.id === voiceAsk.id)?.canonical_name ?? 'this name'}
+            onInstalled={() => {
+              setVoiceAsk(undefined);
+              notify('Preview voice installed.');
+              hear(voiceAsk.id);
+            }}
+            dismiss={() => setVoiceAsk(undefined)}
+          />
+        )}
         <VoiceDataPanel
           open={voiceDataOpen}
           onClose={() => setVoiceDataOpen(false)}

@@ -65,4 +65,16 @@ export const unclaimListening = (claim: ListeningClaim | null): void => {
 /** For tests that share the module. */
 export const forgetListeningClaims = (): void => {
   live = [];
+  abandoned = null;
+};
+
+// A start whose press was stopped before the host answered (#4589). The next press waits for it before asking for its own: two starts out at once
+// leave the second refused under a running take, or a session nobody stops. Module-wide as the claims are.
+let abandoned: Promise<unknown> | null = null;
+export const abandonedStart = (): Promise<unknown> | null => abandoned;
+export const abandonStart = (start: Promise<unknown>): void => {
+  abandoned = start;
+  void start.finally(() => {
+    if (abandoned === start) abandoned = null;
+  });
 };

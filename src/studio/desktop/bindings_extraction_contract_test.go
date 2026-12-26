@@ -33,4 +33,20 @@ func TestExtractionContractGoldens(t *testing.T) {
 	if len(statuses) != 4 || len(kinds) != 6 {
 		t.Fatalf("the golden list lacks a kind or a status: %v %v", statuses, kinds)
 	}
+
+	// An edited acceptance that made an entry carries the suggested text and the entry's fingerprint.
+	edited, _ := extractionHost(t)
+	payload, err = edited.ExtractionAccept(suggestionAbout(t, edited, "The Dodo").ID, ptr("Mr Dodo"))
+	checkBindingContract(t, "extraction-accept-edited", payload)
+	if decision := decodeDecision(t)(payload, err); decision.Suggestion.Suggested == nil || decision.Suggestion.Applied.Made == "" {
+		t.Fatalf("edited accept = %s", payload)
+	}
+
+	// An acceptance into an entry that was there records the description it wrote.
+	existing, _ := extractionHost(t)
+	payload, err = existing.ExtractionAccept(suggestionAbout(t, existing, "The Dodo").ID, ptr("White Rabbit"))
+	checkBindingContract(t, "extraction-accept-described", payload)
+	if decision := decodeDecision(t)(payload, err); decision.Suggestion.Applied.Description == "" {
+		t.Fatalf("accept into an entry = %s", payload)
+	}
 }

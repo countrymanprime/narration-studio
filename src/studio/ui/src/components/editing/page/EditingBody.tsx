@@ -6,7 +6,6 @@ import type { DawCapabilities } from '../../../api/contracts/daw';
 import type { FindingsApi } from '../../../api/contracts/findings';
 import { gestureAriaShortcut, gestureKeys } from '../../../input/hints';
 import type { Keymap } from '../../../input/keymap';
-import { useCommand } from '../../../input/useCommand';
 import { overlay } from '../../../overlay/overlayService';
 import { retryAction } from '../../primitives/Toast';
 import { useJournal } from '../../../studio/StudioProvider';
@@ -90,6 +89,9 @@ import { canSaveFromApp, useSaveInDaw } from './useSaveInDaw';
 import { checkRecordingsReason, noAudioText } from './noAudioText';
 import { READING_TRACKS } from '../../engine/destination';
 import { useChapterLink } from './useChapterLink';
+import { usePrefetchMatch } from '../../connection/usePrefetchMatch';
+import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
+import { chapterLink as trackLinkOf } from '../../chapterTracks/chapterLink';
 import { useEditingActionCommands } from './useEditingPageCommands';
 import { useCheckRecordingsGate } from '../../recordingcheck/CheckRecordingsButton';
 import { useRecordingCheck } from './useRecordingCheck';
@@ -148,6 +150,8 @@ export interface EditingBodyProps {
   panels: PanelsState;
   chapterStep: (d: 1 | -1) => void;
   link: DeepLink;
+  /** The narrator stepped or chose a chapter on this page. */
+  stepped?: boolean;
   /** The chapter step control, drawn in the header. */
   stepper: ReactNode;
   /** The DAW dialog is up: the chapter dialog waits for it. */
@@ -517,11 +521,6 @@ export function EditingBody(props: EditingBodyProps) {
     keymap,
   });
 
-  // The keys hook binds nothing for a chapter with no text, so the page keeps the chapter step working there.
-  const empty = doc.items.length === 0;
-  useCommand('editing.chapter.next', () => chapterStep(1), empty);
-  useCommand('editing.chapter.prev', () => chapterStep(-1), empty);
-
   useOpenAt(link, doc, lines, dispatch, setLineOpen, findings);
 
   const stripProps: TimelineStripProps = {
@@ -572,12 +571,17 @@ export function EditingBody(props: EditingBodyProps) {
     />
   );
 
+  // Read ahead for a chapter with no usable link, while the page is still reading, so the question opens with tracks to choose from (#3732).
+  const links = useChapterTrackState({ enabled: true, tracks: false });
+  const unlinked = !links.linksPending && (read.audio.kind === 'missing' || !trackLinkOf(links.mappings, chapterId).trackGuid);
+  usePrefetchMatch(unlinked ? chapterId : null, caps?.reachable === true);
   const chapterLink = useChapterLink({
     audio: read.audio,
     chapterId,
     chapterName,
     daw: caps && caps.daw !== 'none' && caps.daw !== 'Built-in' ? caps.daw : null,
     hold: props.dawDialogOpen,
+    stepped: props.stepped,
     onReread: props.onReread,
   });
 
@@ -724,6 +728,7 @@ export function EditingBody(props: EditingBodyProps) {
                 onTake={pid === current ? lineTakes.onTake : null}
                 keptId={keep.kept[pid] ?? null}
                 playingId={audition.playingId}
+                played={audition.played}
                 waitingId={audition.waitingId}
                 stops={audition.stops}
                 hiddenIds={hide.hiddenIds(pid)}

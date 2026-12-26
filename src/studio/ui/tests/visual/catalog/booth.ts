@@ -475,7 +475,7 @@ export const boothStates: StateEntry[] = [
     page: 'booth',
     state: 'pickup-session',
     description:
-      'Booth opened from Pickups\' "Open in Booth at this line" (/booth?chapter=<id>&pickups=<id>): the top bar\'s "Pickups · n open" chip, the pickup\'s paragraph marked with a bar in the text and the reading position on it, the side panel\'s Pickups section listing the line first, and N "Next pickup" in the footer hints',
+      'Booth opened from Pickups\' "Open in Booth at this line" (/booth?chapter=<id>&pickups=<id>): the top bar\'s "Pickups · n of m left" chip, the pickup\'s paragraph marked with a bar in the text and the reading position on it, the side panel\'s Pickups section listing the line first, and N "Next pickup" in the footer hints',
     ...REFLOW,
   },
   {

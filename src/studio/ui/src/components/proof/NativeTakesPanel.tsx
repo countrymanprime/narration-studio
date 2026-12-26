@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { refusedForRecording, registerAppAudio } from '../../playback/appAudio';
-import { ignoreKeyRepeat } from '../primitives/keyRepeat';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPlay, faStop } from '@fortawesome/free-solid-svg-icons';
 import { useApi } from '../../api/ApiContext';
@@ -27,15 +26,21 @@ function useTakePlayer() {
   const api = useApi();
   const audio = useRef<HTMLAudioElement | undefined>(undefined);
   const [playing, setPlaying] = useState<string>();
+  // Not `audio.paused`: a file that could not be played is left unpaused by the browser.
+  const sounding = useRef(false);
+  sounding.current = playing !== undefined;
   useEffect(() => () => audio.current?.pause(), []);
   useEffect(
     () =>
-      registerAppAudio(() => {
-        if (!audio.current || audio.current.paused) return false;
-        audio.current.pause();
-        setPlaying(undefined);
-        return true;
-      }),
+      registerAppAudio(
+        () => {
+          if (!audio.current || audio.current.paused) return false;
+          audio.current.pause();
+          setPlaying(undefined);
+          return true;
+        },
+        () => sounding.current,
+      ),
     [],
   );
   const element = () => {
@@ -163,7 +168,6 @@ export function NativeTakesPanel({ chapter, whenEmpty }: { chapter: ChapterWithL
                     aria-label={`${playing ? 'Stop' : 'Play'} ${take.name}`}
                     aria-pressed={playing}
                     onClick={() => player.toggle(take)}
-                    onKeyDown={ignoreKeyRepeat}
                   >
                     <FontAwesomeIcon icon={playing ? faStop : faPlay} />
                   </Button>
@@ -196,7 +200,6 @@ export function NativeTakesPanel({ chapter, whenEmpty }: { chapter: ChapterWithL
                     aria-label={`${playing ? 'Stop' : 'Play'} ${take.name}`}
                     aria-pressed={playing}
                     onClick={() => player.toggle(take)}
-                    onKeyDown={ignoreKeyRepeat}
                   >
                     <FontAwesomeIcon icon={playing ? faStop : faPlay} />
                   </Button>

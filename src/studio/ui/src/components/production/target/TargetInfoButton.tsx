@@ -106,6 +106,7 @@ export function TargetInfoButton() {
   return (
     <Popover
       label="Finished-hour target"
+      tabLeaves
       open={open}
       onOpenChange={(next) => {
         // A click on the icon while a hover opened the popover keeps it open instead of toggling it shut.

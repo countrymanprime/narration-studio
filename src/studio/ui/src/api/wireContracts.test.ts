@@ -241,6 +241,7 @@ import {
   dawPunchPrerollSchema,
   dawPlaceSchema,
   dawPositionSchema,
+  dawPreviewSchema,
   dawProjectEditedSchema,
   wordTimesSchema,
   dawProjectStateSchema,
@@ -258,6 +259,7 @@ import { unknownKeys } from './schemas/strictness';
 import { GOLDEN } from './contractGoldens';
 import { parseWire, parseWireJson, type WireContext } from './wire/parseWire';
 import { WireError } from './wire/WireError';
+import type { DawPreviewPosition } from './contracts/daw';
 import { creditsRows } from '../components/booth/readerModel';
 
 // docs/architecture/wire-contracts.md: the fixtures are the contract. Every payload the Go host and the Python sidecars write to
@@ -3480,6 +3482,22 @@ describe('answers of the mock client for the settings, voice, model, transcript 
     const previewGone = await api.workspacePreviewTake(measured.id, 0, 1, 'take:{NOT-OFFERED}:{TAKE}');
     expectMatches(dawResultSchema, previewGone, 'mock preview take, not offered');
     expect(previewGone).toMatchObject({ ok: false, code: 'stale' });
+    // daw_preview_position: a take preview the mock starts says where it is and, once, that it is over, as the script's stream does.
+    const streaming = createMockApi({}, { ...linked, daw: {} });
+    const [heardTake] = (await streaming.workspaceTakes(measured.id, 0, 1)).candidates;
+    const heard: DawPreviewPosition[] = [];
+    const stop = streaming.subscribeDawPreview((position) => heard.push(position));
+    vi.useFakeTimers();
+    try {
+      expect((await streaming.workspacePreviewTake(measured.id, 0, 1, heardTake!.id)).ok).toBe(true);
+      await vi.advanceTimersByTimeAsync(61_000);
+    } finally {
+      vi.useRealTimers();
+      stop();
+    }
+    for (const position of heard) expectMatches(dawPreviewSchema, position, 'mock daw_preview_position');
+    expect(heard.at(-1)).toMatchObject({ takeId: heardTake!.id, over: true });
+    expect(heard.filter((position) => position.over)).toHaveLength(1);
     // The bridge refuses a preview while the DAW records, so the mock does (a take shown as playing during a recording hid the Retry path).
     const recordingApi = createMockApi({}, { ...linked, daw: { transport: { playing: false, recording: true } } });
     const whileRecording = await recordingApi.workspacePreviewTake(measured.id, 0, 1, first.id);
@@ -4100,6 +4118,14 @@ describe('answers of the mock client for the settings, voice, model, transcript 
     const refused = await off.dawSoloChapter('c-0001');
     expect(refused.ok).toBe(false);
     expect(refused.refused).toBe((await off.dawCapabilities()).capabilities.follow_position.message);
+  });
+
+  it('daw_preview_position: the host goldens parse and every key is required (the mock’s stream is checked with its takes, below)', () => {
+    for (const name of ['daw-preview-position-playing.json', 'daw-preview-position-over.json']) expectMatches(dawPreviewSchema, readGolden(name), name);
+    const whole = readGolden('daw-preview-position-playing.json') as Record<string, unknown>;
+    for (const key of Object.keys(whole))
+      expect(dawPreviewSchema.safeParse(Object.fromEntries(Object.entries(whole).filter(([k]) => k !== key))).success, key).toBe(false);
+    expect(dawPreviewSchema.safeParse({ ...whole, elapsed: -1 }).success).toBe(false);
   });
 
   it('dawTransportSync and daw_position_changed: the host goldens parse, every key is required, and the mock answers and streams as the host does', async () => {
@@ -4866,6 +4892,8 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'marksEditMessage',
       'marksDeleteMessage',
       'marksRestoreMessage',
+      'marksChange',
+      'marksRestore',
       'marksSetStatus',
       'scriptPrepList',
       'scriptPrepSetChapter',
@@ -5155,6 +5183,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'guideRelate',
       'guideUnrelate',
       'guideCorrectCue',
+      'guideRestoreCue',
       'guideMarkReviewed',
       'guideFlagReview',
       'guideSetSpeakerColor',
@@ -5222,6 +5251,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'subscribeDawCapabilities',
       'subscribeDawTransport',
       'subscribeDawPosition',
+      'subscribeDawPreview',
       'subscribeAudacityLink',
       'subscribeRecorderState',
       'subscribeRecorderLevel',
@@ -6153,6 +6183,22 @@ describe('the marks bindings', () => {
     expect((await api.marksSetStatus(question.id, 'open')).status).toBe('open');
   });
 
+  it('the mock changes a mark in place and puts a deleted one back whole, through the schema', async () => {
+    const { api, chapterId, line } = await firstLine();
+    const mark = await api.marksAdd(chapterId, line.id, 0, 4, 'stress', '');
+    const replied = await api.marksReply(mark.id, 'you', 'Hard.');
+    const asked = await api.marksChange(mark.id, 'ask', 'Is this right?');
+    expectMatches(markSchema, asked, 'mock marks change');
+    expect([asked.id, asked.status, asked.thread]).toEqual([mark.id, 'open', replied.thread]);
+    await expect(api.marksChange(mark.id, 'ask', ' ')).rejects.toThrow('write the question first');
+    await expect(api.marksChange(mark.id, 'nope', '')).rejects.toThrow('that kind of mark');
+    await api.marksRemove(mark.id);
+    const back = await api.marksRestore(asked);
+    expectMatches(markSchema, back, 'mock marks restore');
+    expect(back).toEqual(asked);
+    await expect(api.marksRestore(asked)).rejects.toThrow('already there');
+  });
+
   it('the mock refuses in a thread what the host refuses and changes nothing', async () => {
     const { api, chapterId, line } = await firstLine();
     const question = await api.marksAdd(chapterId, line.id, 0, 4, 'ask', 'Is this right?');
@@ -6345,6 +6391,10 @@ describe('the extraction bindings', () => {
     const accepted = parseWire(extractionDecisionSchema, readGolden('extraction-accept.json'), ctx('extraction accept'));
     expect(accepted.suggestion.status).toBe('accepted');
     expect(accepted.entryIds).toEqual(['white-rabbit']);
+    const edited = parseWire(extractionDecisionSchema, readGolden('extraction-accept-edited.json'), ctx('extraction accept edited'));
+    expect(edited.suggestion.suggested).toBeDefined();
+    const described = parseWire(extractionDecisionSchema, readGolden('extraction-accept-described.json'), ctx('extraction accept described'));
+    expect(described.suggestion.applied?.description).toBeTruthy();
   });
 
   it('the schema refuses an unknown kind, status or source, a confidence outside 0..1, a mismatched payload and an unknown key', () => {

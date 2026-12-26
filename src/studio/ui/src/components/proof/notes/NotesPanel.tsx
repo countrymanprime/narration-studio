@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { focusIsLost } from '../../../hooks/focusIsLost';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import type { Finding } from '../../../api/contracts/findings';
 import { useSearchSource } from '../../../registries/search';
 import { IconButton } from '../../primitives/IconButton';
@@ -36,6 +37,9 @@ function SourcesLine({ rows }: { rows: readonly NoteRow[] }) {
 const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && (target.matches('input, textarea, select') || target.isContentEditable);
 
+/** How long typing in Find in notes must pause before the selection follows the list. */
+const FIND_PAUSE_MS = 300;
+
 /**
  * The queue panel of the rebuilt Proof page: "Notes · N of M", the chips with their counts, "In view" while the waveform window
  * is narrower than the chapter, the sort, find in notes, the Sources line and the table. It takes the host's page of findings,
@@ -50,10 +54,14 @@ export function NotesPanel({
   selectedId,
   onSelect,
   onShownChange,
+  onFiltered,
   window: win,
   badge,
+  linked,
+  view = '',
   lead,
   actions,
+  pinned,
 }: {
   findings: readonly Finding[];
   allChapters: boolean;
@@ -63,13 +71,21 @@ export function NotesPanel({
   onSelect: (id: string) => void;
   /** The ids the list shows right now, in order, so the page's own keys step through the same rows. */
   onShownChange?: (ids: readonly string[]) => void;
+  /** The ids the chips and Find in notes leave listed ("In view" apart), or null when neither filters. Told once typing pauses. */
+  onFiltered?: (ids: readonly string[] | null) => void;
   /** The waveform window (SN-Q42 owns it): the "In view" chip appears only when it is narrower than the chapter. */
   window?: NoteWindow;
   badge?: (row: NoteRow) => ReactNode;
+  /** The note a link or the jump menu asked for: it is shown even if the page has to move. */
+  linked?: string | null;
+  /** The chapter whose notes are listed, or All chapters: a change of it never moves the page. */
+  view?: string;
   /** The page's icon between the sort and find in notes (mock: Check recordings). */
   lead?: ReactNode;
   /** The page's icons after find in notes (mock: Import proofer sheet, Export for proofer). */
   actions?: ReactNode;
+  /** The note whose waveform pin was just pressed (`NotesTable`). */
+  pinned?: RefObject<string | null>;
 }) {
   const [chip, setChip] = useState<NoteChip>('all');
   // On from the start, as in the mock (`winFilter: true`): the list follows the stretch the waveform shows once it is narrower than the chapter.
@@ -86,9 +102,11 @@ export function NotesPanel({
   const counts = useMemo(() => chipCounts(base), [base]);
   const digits = countDigits(counts);
   const narrow = windowIsNarrow(win);
+  // "In view" keeps the selected note listed when a zoom takes the window past it (#4683): the Note panel still shows it, and a decision key must mark
+  // the note the narrator sees there.
   const rows = useMemo(
-    () => base.filter((r) => matchesChip(r, chip) && (!inView || !narrow || inWindow(r, win)) && matchesFind(r, query)),
-    [base, chip, inView, narrow, win, query],
+    () => base.filter((r) => matchesChip(r, chip) && (!inView || !narrow || r.id === selectedId || inWindow(r, win)) && matchesFind(r, query)),
+    [base, chip, inView, narrow, win, query, selectedId],
   );
 
   // The page's own keys (J/K, the arrows, the step after a decision) walk the rows shown here, not every note the chapter holds.
@@ -101,6 +119,25 @@ export function NotesPanel({
     reported.current = shownKey;
     onShownChange?.(shownIds);
   }, [shownKey, shownIds, onShownChange]);
+
+  // What the chips and the find box list, for the selection to follow (#4672). "In view" is left out: it moves with the waveform, which moves with
+  // the selection.
+  const filtering = chip !== 'all' || query.trim() !== '';
+  const listedKey = filtering
+    ? base
+        .filter((r) => matchesChip(r, chip) && matchesFind(r, query))
+        .map((r) => r.id)
+        .join('\u0000')
+    : null;
+  const tellFiltered = useRef(onFiltered);
+  tellFiltered.current = onFiltered;
+  useEffect(() => {
+    const tell = () => tellFiltered.current?.(listedKey === null ? null : listedKey === '' ? [] : listedKey.split('\u0000'));
+    // A find waits for the typing to pause, so the Note panel does not jump at every letter.
+    if (query === '') return tell();
+    const wait = setTimeout(tell, FIND_PAUSE_MS);
+    return () => clearTimeout(wait);
+  }, [listedKey, query]);
 
   // What had focus when find opened, so Escape hands it back; the Find button when that is gone or was the field itself.
   const findOpener = useRef<HTMLElement | null>(null);
@@ -157,7 +194,10 @@ export function NotesPanel({
   useEffect(() => {
     const keyMove = focusOnSelect.current;
     focusOnSelect.current = false;
-    if (!keyMove && !rowFocused.current) return;
+    // The row is followed from a message too (its Undo selects the note again), never from anywhere else the narrator has gone meanwhile.
+    const at = document.activeElement;
+    const followed = rowFocused.current && (focusIsLost() || at?.closest('[data-toast-region]') || root.current?.contains(at));
+    if (!keyMove && !followed) return;
     root.current?.querySelector<HTMLElement>('tr[aria-selected="true"]')?.focus();
   }, [selectedId]);
 
@@ -168,8 +208,10 @@ export function NotesPanel({
       onKeyDown={onKeyDown}
       onFocus={(event) => (rowFocused.current = event.target instanceof HTMLTableRowElement)}
       onBlur={(event) => {
-        // Focus going to another row keeps it; going anywhere else (or out of the window) lets it go.
-        if (!(event.relatedTarget instanceof HTMLTableRowElement && root.current?.contains(event.relatedTarget))) rowFocused.current = false;
+        // Focus going to another row keeps it, and so does a visit to a message, which gives it back; going anywhere else (or out of the window) lets it go.
+        const to = event.relatedTarget;
+        const keeps = to instanceof Element && (to.closest('[data-toast-region]') || (to instanceof HTMLTableRowElement && root.current?.contains(to)));
+        if (!keeps) rowFocused.current = false;
       }}
       // Clipped to its rounded corners, so the selected and last rows' fills and rules end on the card's curve (XPF-25).
       className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)]"
@@ -232,6 +274,7 @@ export function NotesPanel({
         tabIndex={0}
         role="group"
         aria-label="Notes scroll area"
+        data-notes-scroll=""
       >
         <NotesTable
           rows={rows}
@@ -241,6 +284,9 @@ export function NotesPanel({
           onSelect={onSelect}
           onClearFilters={clearFilters}
           badge={badge}
+          linked={linked}
+          view={view}
+          pinned={pinned}
         />
       </div>
     </section>
