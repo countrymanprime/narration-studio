@@ -61,8 +61,7 @@ import { RecordControl } from '../record/RecordControl';
 import { RecordSetup } from '../record/RecordSetup';
 import { ChapterLinkNotice, type Created } from '../record/ChapterLinkNotice';
 import { ChapterLinkDialog } from '../../connection/ChapterLinkDialog';
-import { prefetchMatch } from '../../connection/chapterMatchCache';
-import { useChapterTrackProject } from '../../chapterTracks/ChapterTrackState';
+import { usePrefetchMatch } from '../../connection/usePrefetchMatch';
 import { recordSetupFor } from '../record/recordSetupModel';
 import { HELD_TOPIC, notWhileRecording, type RecordBlock } from '../record/useRecordControl';
 import { COLD_READ_CHAPTER_CHANGED, heldInDawSentence, startWaitingSentence, TEXT_NOT_READ, WAITING_FOR_TEXT } from '../toastSentences';
@@ -989,13 +988,7 @@ function BoothSession({
   const capabilities = control.capabilities;
   // The tracks the dialog for an unlinked chapter offers are read here, in the background, as soon as the chapter is known: the
   // dialog then opens with them (#3669). A read that fails leaves the dialog to read for itself.
-  const trackMap = usePort('chapterTrackMap');
-  const linkProject = useChapterTrackProject();
-  // Again when the DAW comes back (it may have restarted with other tracks); a read newer than 30 s is not repeated.
-  const dawReachable = capabilities?.reachable === true;
-  useEffect(() => {
-    if (recordId) prefetchMatch(linkProject, recordId, () => trackMap.chapterTrackMatch(recordId), dawReachable);
-  }, [trackMap, linkProject, recordId, dawReachable]);
+  usePrefetchMatch(recordId || null, capabilities?.reachable === true);
   // The held choice, with its tool and state. After a re-read that failed it may be a step behind, so when the capability report is about that same tool the chip
   // takes the state from the report; for another tool the report says nothing (it is REAPER's until Audacity answers), so the held state stands.
   const { choice: heldChoice, error: choiceError } = useProjectDawChoiceState();

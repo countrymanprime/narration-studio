@@ -89,6 +89,9 @@ import { canSaveFromApp, useSaveInDaw } from './useSaveInDaw';
 import { checkRecordingsReason, noAudioText } from './noAudioText';
 import { READING_TRACKS } from '../../engine/destination';
 import { useChapterLink } from './useChapterLink';
+import { usePrefetchMatch } from '../../connection/usePrefetchMatch';
+import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
+import { chapterLink as trackLinkOf } from '../../chapterTracks/chapterLink';
 import { useEditingActionCommands } from './useEditingPageCommands';
 import { useCheckRecordingsGate } from '../../recordingcheck/CheckRecordingsButton';
 import { useRecordingCheck } from './useRecordingCheck';
@@ -568,6 +571,10 @@ export function EditingBody(props: EditingBodyProps) {
     />
   );
 
+  // Read ahead for a chapter with no usable link, while the page is still reading, so the question opens with tracks to choose from (#3732).
+  const links = useChapterTrackState({ enabled: true, tracks: false });
+  const unlinked = !links.linksPending && (read.audio.kind === 'missing' || !trackLinkOf(links.mappings, chapterId).trackGuid);
+  usePrefetchMatch(unlinked ? chapterId : null, caps?.reachable === true);
   const chapterLink = useChapterLink({
     audio: read.audio,
     chapterId,
