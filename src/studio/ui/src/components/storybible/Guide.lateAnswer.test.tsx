@@ -156,7 +156,16 @@ describe('a late answer for another entry', () => {
     press('Save changes to this entry');
     await typeElsewhere();
     await answer(new Error('The file is in use.'));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/^“Alice” was not saved: /), 'error', expect.anything()));
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        expect.stringMatching(/^“Alice” was not saved: /),
+        'error',
+        expect.anything(),
+        undefined,
+        undefined,
+        expect.stringContaining('kept-text:'),
+      ),
+    );
   });
 
   it('a new entry still being made leaves a second new entry and its typed name alone', async () => {

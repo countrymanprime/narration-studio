@@ -33,6 +33,7 @@ import { useJournalEntries } from './components/layout/useJournalEntries';
 import { OverlayProvider, useOverlay } from './overlay/OverlayProvider';
 import { dawShortName, StudioProvider, useJournal, useStoreHandle, useStudio } from './studio/StudioProvider';
 import { isolatedIfRtl } from './visibleText';
+import { plural } from './plural';
 import { UnsavedDraftsProvider, useUnsavedDrafts, withinSaveLimit, SaveTimeout, type AskOptions } from './studio/drafts/unsavedDrafts';
 import { discardVerdict, draftQuestion, saveVerdict, SETTINGS_HELD } from './studio/drafts/draftSentence';
 import { useUndoToastLifetime } from './studio/useUndoToastLifetime';
@@ -536,7 +537,7 @@ function AppRoutes() {
     if (held.length === 0) return run();
     if (askingKept.current) return;
     askingKept.current = true;
-    const what = held.length > 2 ? `${held.length} entries` : held.map((entry) => isolatedIfRtl(entry.name)).join(' and ');
+    const what = held.length > 2 ? plural(held.length, 'entry', 'entries') : held.map((entry) => isolatedIfRtl(entry.name)).join(' and ');
     void overlay
       .confirm({
         title: 'Unsaved changes',
@@ -549,8 +550,9 @@ function AppRoutes() {
       .then((discard) => {
         askingKept.current = false;
         if (discard) {
-          drafts.dropKept();
-          run();
+          drafts.dropKept(held);
+          // Text kept while the question was open was not named in it, so it is asked about on its own.
+          askKept(run, onCancel);
         } else {
           onCancel?.();
           held[0]!.open();

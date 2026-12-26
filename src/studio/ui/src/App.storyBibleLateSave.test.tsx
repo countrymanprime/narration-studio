@@ -94,6 +94,7 @@ describe('a Save that fails late gives the typed text back (#4540)', () => {
     await fail();
     await openFromMessage();
     await expectTextBack();
+    await waitFor(() => expect(screen.queryByText(/“Alice” was not saved/)).toBeNull());
   });
 
   it('text discarded after it came back stays discarded', async () => {
@@ -193,5 +194,40 @@ describe('a Save that fails late gives the typed text back (#4540)', () => {
     await openFromMessage();
     await answerQuestion('Keep editing');
     expect(description().value).toBe('Sits on a mushroom.');
+  });
+
+  it('the message goes when the row, not Open, brings the text back, and when a question drops it', async () => {
+    const first = await leaveASaveOut(() => row('Caterpillar'));
+    await first.fail();
+    await screen.findByText(/“Alice” was not saved/);
+    row('Alice');
+    await expectTextBack();
+    await waitFor(() => expect(screen.queryByText(/“Alice” was not saved/)).toBeNull());
+  });
+
+  it('Discard & continue drops only what the question named, then asks about what was kept since', async () => {
+    const { fail, edit } = await leaveASaveOut(() => row('Caterpillar'));
+    let failSecond: () => void = () => undefined;
+    edit.mockImplementationOnce(() => new Promise<never>((_, reject) => (failSecond = () => reject(new Error('The file is in use.')))));
+    await waitFor(() => expect(heading('Caterpillar')).not.toBeNull());
+    press('Edit this entry');
+    fireEvent.change(description(), { target: { value: 'Sits on a mushroom.' } });
+    press('Save changes to this entry');
+    nav('Production');
+    await answerQuestion('Discard & continue');
+    await fail();
+    await screen.findByText(/“Alice” was not saved/);
+    fireEvent.click(within(screen.getAllByRole('banner')[0]!).getByRole('button', { name: /, switch project$/ }));
+    const question = await screen.findByRole('alertdialog', { name: 'Unsaved changes' });
+    expect(question.textContent).toContain('Your changes to Alice were not saved.');
+    await act(async () => failSecond());
+    await screen.findByText(/“Caterpillar” was not saved/);
+    expect(question.textContent).not.toContain('Caterpillar');
+    fireEvent.click(within(question).getByRole('button', { name: 'Discard & continue' }));
+    await waitFor(() => expect(screen.getByRole('alertdialog').textContent).toContain('Your changes to Caterpillar were not saved.'));
+    expect(screen.queryByText(/“Alice” was not saved/)).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Choose your project' })).toBeNull();
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Discard & continue' }));
+    await screen.findByRole('heading', { name: 'Choose your project' });
   });
 });

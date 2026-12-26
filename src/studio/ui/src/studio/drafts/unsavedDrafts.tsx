@@ -1,5 +1,6 @@
 import { createContext, type AnchorHTMLAttributes, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useHref, useNavigate, type NavigateOptions } from 'react-router-dom';
+import { overlay } from '../../overlay/overlayService';
 import type { DraftLabel, HeldDraft } from './draftSentence';
 
 // The registry of drafts: text a page holds that is not saved yet and that leaving the page, or switching what the editor shows, would drop (#3400). A
@@ -88,6 +89,9 @@ export type StayingSaves = { saves: readonly Promise<StayingSave>[]; notYet: rea
 /** Text kept for something not on screen: what it is called, the way back to it, and the editor's own record of it. */
 export type KeptText = { name: string; open: () => void; text: unknown };
 
+/** The topic of the message that says a save failed and offers the text back: it goes when the kept text is put back, saved or dropped. */
+export const keptTopic = (key: string) => `kept-text:${key}`;
+
 /** Where text whose save failed after its editor had gone is held (#4540), outside every page, until an editor takes it back. */
 type Kept = {
   /** The key of `id` in the project open now; taken when the save is sent, so a late answer lands in the project it was typed in. */
@@ -99,8 +103,8 @@ type Kept = {
   /** Everything kept in the project open now, in the order it was, for the question before it would be lost. */
   keptAll: () => readonly KeptText[];
   keptKeys: () => readonly string[];
-  /** The narrator chose to lose it. */
-  dropKept: () => void;
+  /** The narrator chose to lose these, the ones a question named; anything kept since stays. */
+  dropKept: (named: readonly KeptText[]) => void;
   /** The editor has taken the text back. */
   forget: (key: string) => void;
   /** A save of this key landed: what was kept for it is older than what is saved. */
@@ -193,15 +197,21 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
       kept: (key) => texts.current.get(key),
       keptAll: () => keptHere().map(([, entry]) => entry),
       keptKeys: () => keptHere().map(([key]) => key),
-      dropKept: () => {
-        for (const [key] of keptHere()) texts.current.delete(key);
+      dropKept: (named) => {
+        for (const [key, entry] of texts.current) {
+          if (!named.includes(entry)) continue;
+          texts.current.delete(key);
+          overlay.dismissTopic(keptTopic(key));
+        }
         setVersion((current) => current + 1);
       },
       forget: (key) => {
+        overlay.dismissTopic(keptTopic(key));
         if (texts.current.delete(key)) setVersion((current) => current + 1);
       },
       saved: (key) => {
         savedCounts.current.set(key, (savedCounts.current.get(key) ?? 0) + 1);
+        overlay.dismissTopic(keptTopic(key));
         if (texts.current.delete(key)) setVersion((current) => current + 1);
       },
       setProject: (folder) => {

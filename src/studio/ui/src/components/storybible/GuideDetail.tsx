@@ -1,6 +1,6 @@
 import { shortName } from '../../studio/drafts/draftSentence';
 import { confirmDiscard } from '../../studio/drafts/confirmDiscard';
-import { useGuardedNavigate, useSharedSave, type StayingSave, useUnsavedDraft, useUnsavedDrafts } from '../../studio/drafts/unsavedDrafts';
+import { keptTopic, useGuardedNavigate, useSharedSave, type StayingSave, useUnsavedDraft, useUnsavedDrafts } from '../../studio/drafts/unsavedDrafts';
 import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
 import { statusLabel, statusTone } from '../../kinds/statusTone';
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -550,7 +550,11 @@ export function GuideDetail({
     },
     whyNot: () => whyNot.current,
     saveStaying: () => saveEntryStayingRef.current!(),
-    discard: () => setEditing(false),
+    discard: () => {
+      // The panel reopened before a slow failure was said has the message left up: it goes with the text.
+      overlay.dismissTopic(keptTopic(drafts.keyFor(`story-bible-entry:${entity?.id}`)));
+      setEditing(false);
+    },
   });
 
   // A new entry has no record until a category is chosen, so its typed name has nothing to save: the question offers to keep editing or discard it.
@@ -577,6 +581,7 @@ export function GuideDetail({
     setEditing(true);
   };
   const stopEditing = () => {
+    overlay.dismissTopic(keptTopic(drafts.keyFor(`story-bible-entry:${entity.id}`)));
     focusAfter.current = 'edit';
     setEditing(false);
     setPropertyError(undefined);
@@ -704,9 +709,14 @@ export function GuideDetail({
 
   // A failure the narrator has walked away from names the entry and offers the way back, through the usual unsaved-changes question (#4522).
   const called = `“${isolatedIfRtl(entity.canonical_name)}”`;
-  const sayFailed = (what: string, error: unknown, { reason = describeApiError(error), openId = entity.id } = {}) => {
+  const sayFailed = (what: string, error: unknown, { reason = describeApiError(error), openId = entity.id, topic = undefined as string | undefined } = {}) => {
     if (open.current) return notify(reason, 'error');
-    const say = (there: boolean) => notify(`${what}: ${reason}`, 'error', there ? { label: 'Open', onAction: () => onOpenEntry?.(openId) } : undefined);
+    const say = (there: boolean) => {
+      const open = there ? { label: 'Open', onAction: () => onOpenEntry?.(openId) } : undefined;
+      // Passed only when there is a topic, so a message with none is the call it always was.
+      const about: Parameters<Notify> extends [string, unknown?, unknown?, ...infer Rest] ? Rest : never = topic ? [undefined, undefined, topic] : [];
+      notify(`${what}: ${reason}`, 'error', open, ...about);
+    };
     // No Open on an entry that has gone, which a failed delete or merge may be saying. A list that cannot be read still offers it.
     void api.guideEntities().then(
       (list) => say(list.some((row) => row.id === openId)),
@@ -720,6 +730,7 @@ export function GuideDetail({
   // `sent`: the draft these values came from. Once saved it is what the reload is merged against, so a field changed since, even back to its old text, is kept.
   const save = async (key: string, values: Record<string, string>, message: string, sent?: Draft, quietFailure = false): Promise<boolean> =>
     (await mutation.run(key, async () => {
+      const keptEntryKey = drafts.keyFor(`story-bible-entry:${entity.id}`);
       try {
         await api.guideEdit(entity.id, values);
         if (sent) draftBase.current = sent;
@@ -728,7 +739,8 @@ export function GuideDetail({
         return true;
       } catch (error) {
         whyNot.current = apiErrorMessage(error);
-        if (!quietFailure) sayFailed(`${called} was not saved`, error);
+        // A typed Save's message goes with the text kept for it.
+        if (!quietFailure) sayFailed(`${called} was not saved`, error, { topic: sent && keptTopic(keptEntryKey) });
         return false;
       }
     })) ?? false;
@@ -788,7 +800,7 @@ export function GuideDetail({
         if (open.current) return notify(reason, 'error');
         const back = () => onOpenNewEntry?.(key);
         drafts.keep(key, { name, open: back, text: name }, since);
-        notify(`“${isolatedIfRtl(name)}” was not created: ${reason}`, 'error', { label: 'Open', onAction: back });
+        notify(`“${isolatedIfRtl(name)}” was not created: ${reason}`, 'error', { label: 'Open', onAction: back }, undefined, undefined, keptTopic(key));
       }
     });
   };
