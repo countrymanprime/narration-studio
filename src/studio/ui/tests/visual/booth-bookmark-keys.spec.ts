@@ -73,7 +73,6 @@ test('the editor says what the take key and Shift+Enter do, and Delete names its
   // Two lines of one form: the words start at the same place, each beside its keys.
   const words = await Promise.all(['Save, and start or stop the take', 'New line'].map((line) => dialog(page).getByText(line, { exact: true }).boundingBox()));
   expect(Math.abs(words[0]!.x - words[1]!.x)).toBeLessThan(1);
-  await dialog(page).screenshot({ path: '/tmp/claude-0/s/785006838959/scratchpad/shots/editor.png' });
   const box = (await dialog(page).boundingBox())!;
   const record = (await page.getByRole('button', { name: /^Record$/ }).boundingBox())!;
   expect(box.y + box.height <= record.y || box.x >= record.x + record.width || box.x + box.width <= record.x).toBe(true);
@@ -85,10 +84,14 @@ test('the editor says what the take key and Shift+Enter do, and Delete names its
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Shift+Tab');
   await expect(dialog(page).getByRole('button', { name: 'Delete bookmark' })).toHaveAttribute('aria-keyshortcuts', 'Shift+Enter');
-  // The first keyboard visit to a hinted button in this popup draws no hint, as on `main` (the hint's lazy first focus): checked on the next visit.
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Shift+Tab');
-  await expect(page.getByRole('tooltip', { name: 'Delete bookmark (Shift+Enter)' })).toBeVisible();
+  // Every keyboard visit draws the hint, the first one too.
+  const hint = page.getByRole('tooltip', { name: 'Delete bookmark (Shift+Enter)' });
+  for (let visit = 1; visit <= 4; visit += 1) {
+    await expect(hint, `visit ${visit}`).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(hint).toBeHidden();
+    await page.keyboard.press('Shift+Tab');
+  }
 });
 
 test('Enter in the note saves it and starts the take', async ({ page }) => {

@@ -175,9 +175,10 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
       const next = flagAfter(id);
       const deleted = bookmarks?.find((bookmark) => bookmark.id === id);
       if (deleted) gone.current.push(deleted);
-      if (!(await remove(id, undefined, undoKey)) || recording) {
+      const removed = await remove(id, undefined, undoKey);
+      if (!removed || recording) {
         ask.cancel();
-        return false;
+        return removed;
       }
       const give = () => ask.give(() => next() ?? pagePlace(), { whenLost: true });
       // At once, so a key pressed straight after goes on from there; and again once the editor or menu has gone.

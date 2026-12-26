@@ -250,6 +250,9 @@ export function TooltipTarget({
           disabled={text === ''}
           open={open}
           onOpenChange={(next, details) => {
+            // The library closes a hint it opened before its trigger was taken in (reason "none"), which in a popup blanked every other keyboard
+            // visit: while the control still has the focus, a hint that names a key stays.
+            if (!next && keyboardText && details.reason === 'none' && host.current?.contains(document.activeElement)) return;
             if (next) setByFocus(details.reason === 'trigger-focus');
             if (!keyboardOnly || !next || details.reason === 'trigger-focus') setOpen(next);
           }}
