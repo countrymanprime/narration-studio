@@ -20,9 +20,9 @@ async function openBooth(page: Page): Promise<void> {
 }
 
 /** A bookmark on the word being read, its flag focused by keyboard. */
-async function focusFlag(page: Page): Promise<void> {
+async function focusFlag(page: Page, count = 1): Promise<void> {
   await page.keyboard.press('b');
-  await expect(page.locator('[data-booth-text] [data-bm]')).toHaveCount(1);
+  await expect(page.locator('[data-booth-text] [data-bm]')).toHaveCount(count);
   for (let presses = 0; presses < 40; presses += 1) {
     await page.keyboard.press('Tab');
     if ((await focused(page)) === 'flag') return;
@@ -172,8 +172,13 @@ test('deleted during a take, the keyboard is on the page: Space stops the take a
 });
 
 test('a double press of Delete opens no other bookmark, and a new mark on the same word is not taken for an Undo', async ({ page }) => {
+  // Tall enough that both flags stand clear of the fades.
+  await page.setViewportSize({ width: 1440, height: 900 });
   await openBooth(page);
-  await focusFlag(page);
+  // Two flags, so there is a next one for the keyboard to land on.
+  await page.keyboard.press('b');
+  await page.keyboard.press('ArrowDown');
+  await focusFlag(page, 2);
   await page.keyboard.press('Shift+Enter');
   await dialog(page).getByRole('button', { name: 'Delete bookmark' }).focus();
   await page.keyboard.press('Shift+Enter');
@@ -181,9 +186,14 @@ test('a double press of Delete opens no other bookmark, and a new mark on the sa
   await page.keyboard.press('Shift+Enter');
   await page.waitForTimeout(600);
   await expect(dialog(page)).toHaveCount(0);
-  await expect.poll(() => focused(page)).toBe('MAIN');
-  await page.keyboard.press('b');
   await expect(page.locator('[data-booth-text] [data-bm]')).toHaveCount(1);
+  expect(await focused(page)).toBe('flag');
+  // A mark made again on the deleted one's word is new, not its Undo: the keyboard stays where it is.
+  await page.locator('[data-booth-text] [data-bm]').evaluate((flag: HTMLElement) => flag.blur());
+  const elsewhere = await focused(page);
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('b');
   await page.waitForTimeout(500);
-  expect(await focused(page)).toBe('MAIN');
+  expect(await focused(page)).toBe(elsewhere);
 });
