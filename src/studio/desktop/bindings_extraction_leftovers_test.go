@@ -19,11 +19,14 @@ func relatedTo(t *testing.T, bible *apply.FakeBible, from, to string) bool {
 // Rejecting an entry takes the relationships to and from it; undoing that brings them back, reviewed ones included, and
 // another relationship with the same label does not hide the loss (#4733).
 func TestExtractionUndoOfARejectedEntryBringsItsRelationshipsBack(t *testing.T) {
-	for name, reviewed := range map[string]bool{"added by the scan": false, "reviewed": true} {
+	for name, how := range map[string]struct {
+		confidence       float64
+		reviewed, byHand bool
+	}{"added by the scan": {confidence: 0.95}, "reviewed": {confidence: 0.95, reviewed: true}, "accepted below the threshold": {confidence: 0.5, byHand: true}} {
 		t.Run(name, func(t *testing.T) {
 			host, bible := extractionHost(t)
 			meet := func(from, to string) store.Raw {
-				return store.Raw{Payload: store.Payload{Kind: extraction.KindRelationship, Entry: from, To: to, Relation: "meets"}, Confidence: extractionConfidence(0.95)}
+				return store.Raw{Payload: store.Payload{Kind: extraction.KindRelationship, Entry: from, To: to, Relation: "meets"}, Confidence: extractionConfidence(how.confidence)}
 			}
 			offers := []store.Raw{meet("Alice", "The Dodo"), meet("Alice", "White Rabbit"), meet("The Dodo", "Alice")}
 			if _, err := host.extractionStore().Ingest(store.SourceImported, offers, store.Context{}); err != nil {
@@ -32,22 +35,38 @@ func TestExtractionUndoOfARejectedEntryBringsItsRelationshipsBack(t *testing.T) 
 			if _, err := apply.New(host.extractionStore(), bible).Settle(); err != nil {
 				t.Fatal(err)
 			}
-			if !relatedTo(t, bible, "Alice", "The Dodo") || !relatedTo(t, bible, "The Dodo", "Alice") {
-				t.Fatal("the scan did not add the relationships")
-			}
-			if reviewed {
-				all, _ := host.extractionStore().List()
-				for _, s := range all {
-					if s.Payload.Relation == "meets" {
-						decodeDecision(t)(host.ExtractionReview(s.ID))
-					}
+			all, _ := host.extractionStore().List()
+			for _, s := range all {
+				switch {
+				case s.Payload.Relation != "meets":
+				case how.reviewed:
+					decodeDecision(t)(host.ExtractionReview(s.ID))
+				case how.byHand:
+					decodeDecision(t)(host.ExtractionAccept(s.ID, nil))
 				}
 			}
+			if !relatedTo(t, bible, "Alice", "The Dodo") || !relatedTo(t, bible, "The Dodo", "Alice") {
+				t.Fatal("the relationships were not added")
+			}
+			statuses := func() []extraction.Status {
+				all, _ := host.extractionStore().List()
+				var out []extraction.Status
+				for _, s := range all {
+					if s.Payload.Relation == "meets" {
+						out = append(out, s.Status)
+					}
+				}
+				return out
+			}
+			before := statuses()
 			dodo := suggestionAbout(t, host, "The Dodo")
 			decodeDecision(t)(host.ExtractionReject(dodo.ID))
 			decodeDecision(t)(host.ExtractionReopen(dodo.ID))
 			if !relatedTo(t, bible, "Alice", "The Dodo") || !relatedTo(t, bible, "The Dodo", "Alice") {
 				t.Fatalf("a relationship did not come back: %+v", bible.Entities)
+			}
+			if after := statuses(); !slices.Equal(after, before) {
+				t.Fatalf("statuses = %v, were %v", after, before)
 			}
 		})
 	}
@@ -71,5 +90,37 @@ func TestExtractionTakesBackTheDescriptionItWrote(t *testing.T) {
 				t.Fatalf("the description is still there: %+v", e)
 			}
 		})
+	}
+}
+
+// Merging the entry a relationship points at moves the relationship; the suggestion follows it and stays as it was.
+func TestExtractionMergeKeepsARelationshipSuggestionApplied(t *testing.T) {
+	host, bible := extractionHost(t)
+	offer := store.Raw{Payload: store.Payload{Kind: extraction.KindRelationship, Entry: "Alice", To: "The Dodo", Relation: "meets"}, Confidence: extractionConfidence(0.95)}
+	if _, err := host.extractionStore().Ingest(store.SourceImported, []store.Raw{offer}, store.Context{}); err != nil {
+		t.Fatal(err)
+	}
+	applier := apply.New(host.extractionStore(), bible)
+	if _, err := applier.Settle(); err != nil {
+		t.Fatal(err)
+	}
+	// As a merge of The Dodo into the White Rabbit leaves the Story Bible.
+	dodo, _ := entryOf(t, bible, "The Dodo")
+	for i := range bible.Entities {
+		switch e := &bible.Entities[i]; e.Name {
+		case "Alice":
+			e.Relations = []apply.Relation{{To: "white-rabbit", Label: "meets"}}
+		case "White Rabbit":
+			e.Aliases = append(e.Aliases, "The Dodo")
+		}
+	}
+	bible.Entities = slices.DeleteFunc(bible.Entities, func(e apply.Entry) bool { return e.ID == dodo.ID })
+	if _, err := applier.Settle(); err != nil {
+		t.Fatal(err)
+	}
+	all, _ := host.extractionStore().List()
+	i := slices.IndexFunc(all, func(s store.Suggestion) bool { return s.Payload.Relation == "meets" })
+	if got := all[i]; got.Status != extraction.StatusAcceptedAuto || got.Applied == nil || got.Applied.ToID != "white-rabbit" {
+		t.Fatalf("after the merge = %+v %+v", got, got.Applied)
 	}
 }

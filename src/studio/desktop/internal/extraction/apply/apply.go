@@ -872,19 +872,7 @@ func (r *run) settle() (Result, error) {
 			return r.res, err
 		}
 		var undecided []store.Suggestion
-		lost := false
 		for _, s := range all {
-			// A deleted entry took this relationship with it: it waits, reviewed or not, as an alias of a deleted entry does,
-			// and is added again once the entry is back (#4733).
-			if relationshipGone(s, entries) {
-				s = clone(s)
-				s.Applied = nil
-				hold(&s, fmt.Sprintf("There is no entry “%s”.", missingEnd(s.Payload, entries)))
-				if err := r.save(s); err != nil {
-					return r.res, err
-				}
-				lost = true
-			}
 			if s.Status == extraction.StatusAcceptedAuto || s.Status == extraction.StatusNeedsVerification {
 				undecided = append(undecided, s)
 			}
@@ -904,7 +892,7 @@ func (r *run) settle() (Result, error) {
 				return r.res, err
 			}
 		}
-		work, added := lost, 0
+		work, added := false, 0
 		if total > 0 && a.watch.Applied != nil {
 			a.watch.Applied(0, total)
 		}
@@ -948,6 +936,9 @@ func (r *run) settle() (Result, error) {
 			break
 		}
 	}
+	if err := r.relink(); err != nil {
+		return r.res, err
+	}
 	return r.finish()
 }
 
@@ -956,31 +947,52 @@ func toAdd(s store.Suggestion) bool {
 	return s.Status == extraction.StatusAcceptedAuto && s.Applied == nil
 }
 
-// relationshipGone says whether an added relationship is no longer in the Story Bible because one of its entries is not. One
-// recorded before ToID is known by its names and label, so that a renamed entry is left alone.
-func relationshipGone(s store.Suggestion, entries []Entry) bool {
-	if s.Kind != extraction.KindRelationship || s.Applied == nil || s.Status == extraction.StatusRejected {
-		return false
+// relink puts back an added relationship whose entry was deleted, once an entry answers to each of its names again (#4733). The
+// suggestion keeps its status while it waits: what the narrator accepted stays accepted. A relationship the narrator removed
+// while both entries are there is left removed.
+func (r *run) relink() error {
+	a := r.a
+	all, err := a.store.List()
+	if err != nil {
+		return err
 	}
-	from, ok := entryByID(entries, s.Applied.EntryID)
-	if !ok {
-		return true
+	for _, s := range all {
+		if s.Kind != extraction.KindRelationship || s.Applied == nil || (s.Status != extraction.StatusAccepted && s.Status != extraction.StatusAcceptedAuto) {
+			continue
+		}
+		entries, err := a.bible.Entries()
+		if err != nil {
+			return err
+		}
+		if _, ok := entryByID(entries, s.Applied.EntryID); ok {
+			// A file from before ToID cannot tell a lost target from a relationship removed by hand, so it is left alone.
+			if _, ok := entryByID(entries, s.Applied.ToID); ok || s.Applied.ToID == "" {
+				continue
+			}
+		}
+		from, fromOK := resolve(entries, s.Payload.Entry)
+		to, toOK := resolve(entries, s.Payload.To)
+		if !fromOK || !toOK || from.ID == to.ID {
+			continue
+		}
+		s = clone(s)
+		// A merge has already moved the relationship to the entry that took the name.
+		if !slices.ContainsFunc(from.Relations, func(x Relation) bool { return x.To == to.ID && fold(x.Label) == fold(s.Payload.Relation) }) {
+			if from.Locked || to.Locked {
+				continue
+			}
+			if err := a.bible.Relate(from.ID, to.ID, s.Payload.Relation); err != nil {
+				return err
+			}
+			r.log("relationship", from.ID, s.Payload.Relation+" "+to.Name)
+		}
+		s.Applied.EntryID, s.Applied.ToID = from.ID, to.ID
+		setEntryID(&s, from.ID)
+		if err := r.save(s); err != nil {
+			return err
+		}
 	}
-	if s.Applied.ToID != "" {
-		_, ok = entryByID(entries, s.Applied.ToID)
-		return !ok
-	}
-	if _, ok := resolve(entries, s.Payload.To); ok {
-		return false
-	}
-	return !slices.ContainsFunc(from.Relations, func(x Relation) bool { return fold(x.Label) == fold(s.Payload.Relation) })
-}
-
-func missingEnd(p store.Payload, entries []Entry) string {
-	if _, ok := resolve(entries, p.Entry); !ok {
-		return p.Entry
-	}
-	return p.To
+	return nil
 }
 
 // newNames are the names and other names the suggestions to add would give the Story Bible that no entry has yet.
