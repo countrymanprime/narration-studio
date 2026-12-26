@@ -1,4 +1,5 @@
-import { NOTES_UNREAD, READING_NOTES } from './readingWords';
+import { READING_NOTES } from './readingWords';
+import { LoadErrorPanel } from '../../layout/LoadError';
 import { focusIsLost } from '../../../hooks/focusIsLost';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject, useLayoutEffect } from 'react';
 import type { Finding } from '../../../api/contracts/findings';
@@ -67,6 +68,8 @@ export function NotesPanel({
   actions,
   pinned,
   reading,
+  onRetry,
+  failure,
 }: {
   findings: readonly Finding[];
   allChapters: boolean;
@@ -93,6 +96,10 @@ export function NotesPanel({
   pinned?: RefObject<string | null>;
   /** The notes of what is on screen are not in: being read, or the read failed. The list keeps its frame and names no note. */
   reading?: 'reading' | 'failed';
+  /** Reads the notes again after a failed read. */
+  onRetry?: () => void;
+  /** Why the read failed, in the host's words. */
+  failure?: string;
 }) {
   const [chip, setChip] = useState<NoteChip>('all');
   // On from the start, as in the mock (`winFilter: true`): the list follows the stretch the waveform shows once it is narrower than the chapter.
@@ -100,6 +107,7 @@ export function NotesPanel({
   const [findOpen, setFindOpen] = useState(false);
   const [query, setQuery] = useState('');
   const root = useRef<HTMLElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
   const focusOnSelect = useRef(false);
   // Whether a note row last held focus: a selection the page moves (the step after a decision) then brings focus along, and one made while
   // focus is on the Inspector, the sort box or the find field leaves it there.
@@ -109,6 +117,31 @@ export function NotesPanel({
   const counts = useMemo(() => chipCounts(base), [base]);
   const digits = countDigits(counts);
   const narrow = windowIsNarrow(win);
+  // The keyboard stays with the notes while others are read (#4822): from a row (or Retry) it waits on the list's frame and comes back to the
+  // selected row, unless the narrator has moved it meanwhile. Looked at while rendering, before the rows leave the page and drop it.
+  const held = useRef(false);
+  const wasReading = useRef(reading);
+  if (reading && !wasReading.current) {
+    const at = typeof document === 'undefined' ? null : document.activeElement;
+    held.current = !!at && at !== frame.current && !!frame.current?.contains(at);
+  }
+  wasReading.current = reading;
+  useLayoutEffect(() => {
+    if (!held.current) return;
+    const at = document.activeElement;
+    if (!focusIsLost() && at !== frame.current && !frame.current?.contains(at)) {
+      held.current = false;
+      return;
+    }
+    if (reading) {
+      if (!frame.current?.contains(at)) frame.current?.focus({ preventScroll: true });
+      return;
+    }
+    const row = frame.current?.querySelector<HTMLElement>('tr[aria-selected="true"]');
+    if (!row) return;
+    held.current = false;
+    row.focus({ preventScroll: true });
+  });
   // The card keeps the height it had while the next notes are read, so nothing below it moves (#4822).
   const height = useRef(0);
   useLayoutEffect(() => {
@@ -297,6 +330,7 @@ export function NotesPanel({
           edges, XPF-22), and the box shows when there is more to the side (XPF-12). It keeps no gutter for a bar it does not have: the
           side shadow would be drawn in it. */}
       <div
+        ref={frame}
         className="scroll-x-edges min-h-0 flex-1 [scrollbar-gutter:auto] overflow-auto"
         style={{ '--panel-pad': '0px' } as CSSProperties}
         tabIndex={0}
@@ -304,10 +338,21 @@ export function NotesPanel({
         aria-label="Notes scroll area"
         data-notes-scroll=""
       >
-        {reading ? (
-          reading === 'failed' || late ? (
+        {reading === 'failed' ? (
+          <LoadErrorPanel
+            title="The notes could not be read"
+            message={failure ?? ''}
+            retry={() => {
+              // The panel hands the keyboard to the page as it goes; here it stays with the notes, and ends on the selected row.
+              held.current = true;
+              frame.current?.focus({ preventScroll: true });
+              onRetry?.();
+            }}
+          />
+        ) : reading ? (
+          late ? (
             <p className="p-8 text-center text-sm text-[var(--text-muted)]" role="status">
-              {reading === 'failed' ? NOTES_UNREAD : READING_NOTES}
+              {READING_NOTES}
             </p>
           ) : null
         ) : (

@@ -151,6 +151,7 @@ export function ProofPage({
   // The notes in hand, with the chapter (or All chapters) they were read for: another chapter's are never listed, selected or decided (#4821, #4822).
   const [inHand, setInHand] = useState<{ scope: string; findings: Finding[] }>({ scope: '', findings: [] });
   const [failedScope, setFailedScope] = useState<string>();
+  const [failure, setFailure] = useState<string>();
   const [summary, setSummary] = useState<FindingsSummary>();
   const [sort, setSort] = useState<NoteSort>('time');
   const [reload, setReload] = useState(0);
@@ -312,6 +313,7 @@ export function ProofPage({
   useEffect(() => {
     if (!hasManuscript) return;
     let live = true;
+    setFailedScope(undefined);
     Promise.all([findingsApi.findingsList(queryFor(sort, all ? undefined : scope)), findingsApi.findingsSummary()])
       .then(([page, counts]) => {
         if (!live) return;
@@ -325,6 +327,7 @@ export function ProofPage({
       .catch((error: unknown) => {
         if (!live) return;
         setFailedScope(all ? ALL_CHAPTERS : scope);
+        setFailure(describeApiError(error));
         if (read.current.notes) overlay.toast(describeApiError(error), { tone: 'error', action: retryAction(() => setAttempt((n) => n + 1)) });
         else setNotesProblem(describeApiError(error));
       });
@@ -784,6 +787,8 @@ export function ProofPage({
               pinned={pinned}
               findings={findings}
               reading={reading ? (failedScope === scope ? 'failed' : 'reading') : undefined}
+              onRetry={() => setAttempt((n) => n + 1)}
+              failure={failure}
               allChapters={all}
               sort={sort}
               onSortChange={setSort}

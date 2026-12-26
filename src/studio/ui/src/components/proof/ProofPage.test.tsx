@@ -1340,7 +1340,9 @@ describe('the notes of the chapter just left', () => {
     const off = within(screen.getByRole('group', { name: 'Resolution' })).getByRole('button', { name: /^Fine as read/ });
     expect(off.getAttribute('aria-disabled')).toBe('true');
     await act(async () => fail());
-    expect(await within(screen.getByRole('region', { name: 'Notes' })).findByText('The notes could not be read.')).toBeTruthy();
+    const notes = screen.getByRole('region', { name: 'Notes' });
+    expect(await within(notes).findByText('The notes could not be read')).toBeTruthy();
+    expect(within(notes).getByRole('button', { name: 'Retry' })).toBeTruthy();
     expect(listed()).toHaveLength(0);
   });
 

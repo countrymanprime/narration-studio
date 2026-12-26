@@ -62,3 +62,58 @@ for (const [width, height] of [
     expect(await place(page)).toBe(reading);
   });
 }
+
+/** Proof on chapter 1 with the keyboard on its first note's row, and a read of chapter 2's notes that takes `wait` ms, or fails while `__fail`. */
+async function onARow(page: Page, wait: number): Promise<void> {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript((wait) => {
+    const host = window as unknown as Host & { __fail?: boolean };
+    host.__NARRATION_MOCK_OVERRIDES__ = {
+      findingsList: async (query?: { chapterId?: string }) => {
+        if (query?.chapterId === 'chapter-2') {
+          await new Promise((resolve) => setTimeout(resolve, wait));
+          if (host.__fail) throw new Error('The notes file is busy.');
+        }
+        return host.__NARRATION_MOCK_BASE__.findingsList(query);
+      },
+    };
+  }, wait);
+  await page.goto('/proof?chapter=chapter-1');
+  await settlePage(page);
+  await page.mouse.move(1430, 450);
+  await rows(page).first().click();
+  await expect(rows(page).first()).toBeFocused();
+}
+
+for (const wait of [60, 1500]) {
+  test(`from a row, the step and the next arrow stay with the notes when the read takes ${wait} ms`, async ({ page }) => {
+    await onARow(page, wait);
+    await page.keyboard.press('ArrowRight');
+    await expect(page).toHaveURL(/chapter=chapter-2/);
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page).first()).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(rows(page).first()).toBeFocused();
+    // Back to the chapter with several notes: the arrow moves the selection there.
+    await page.keyboard.press('ArrowLeft');
+    await expect(page).toHaveURL(/chapter=chapter-1/);
+    await expect(rows(page).first()).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(rows(page).nth(1)).toBeFocused();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  });
+}
+
+test('after a failed read, Retry in the list reads the notes', async ({ page }) => {
+  await onARow(page, 60);
+  await page.evaluate(() => ((window as unknown as { __fail: boolean }).__fail = true));
+  await page.keyboard.press('ArrowRight');
+  await expect(list(page).getByRole('heading', { name: 'The notes could not be read' })).toBeVisible();
+  // The frame says it and offers Retry itself, so no message is left to go away.
+  await expect(page.getByRole('region', { name: 'Messages' }).getByText('The notes file is busy.')).toHaveCount(0);
+  await page.evaluate(() => ((window as unknown as { __fail: boolean }).__fail = false));
+  await list(page).getByRole('button', { name: 'Retry' }).press('Enter');
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).first()).toBeFocused();
+});
