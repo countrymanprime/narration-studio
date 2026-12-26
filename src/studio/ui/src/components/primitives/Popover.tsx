@@ -69,6 +69,7 @@ export function Popover({
   focusPageOnClose,
   sideOffset = 12,
   compact = false,
+  tabLeaves = false,
   children,
 }: {
   // The popup's accessible name (its content is often controls, not a sentence a `aria-describedby` could read).
@@ -80,6 +81,9 @@ export function Popover({
   sideOffset?: number;
   // A note of a sentence or two (the rail's unlock note): no 21 rem floor, so the box is as wide as its words, up to 20 rem (alignment audit XSL-22).
   compact?: boolean;
+  // A popover that opens as the keyboard merely arrives at its trigger (the finished-hour target's info icon): Tab goes on past its last control
+  // and it closes behind the focus, so Tabbing through the page is not held in it. Every other popover keeps Tab inside.
+  tabLeaves?: boolean;
   // Uncontrolled by default (Base UI keeps the open state); pass both to control it (closing it once a session starts).
   open?: boolean;
   defaultOpen?: boolean;
@@ -133,7 +137,7 @@ export function Popover({
   const bars = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--toast-clear')) || 0;
   const bottomBars = popupBottomReserve(bars, windowHeight);
   return (
-    // Focus stays inside while it is open (Tab cycles, it never walks out to a page that would keep the popover up); the page behind stays clickable.
+    // Tab goes round inside it while it is open (`keepTab`; `tabLeaves` lets it pass, and the popup closes); the page behind stays clickable.
     <BasePopover.Root open={open} defaultOpen={defaultOpen} onOpenChange={opening} modal="trap-focus">
       {trigger && <BasePopover.Trigger render={trigger} />}
       <BasePopover.Portal>
@@ -165,7 +169,7 @@ export function Popover({
               return toPage ? handFocusToPage() : backToOpener();
             }}
             aria-label={label}
-            onKeyDown={keepTab}
+            onKeyDown={tabLeaves ? undefined : keepTab}
             {...{ [POPOVER_POPUP_ATTRIBUTE]: '' }}
             className={`max-h-[var(--available-height)] w-max ${compact ? COMPACT_WIDTH : WIDTH} overflow-y-auto rounded-[var(--radius-card)] border border-[var(--line-strong)] bg-[var(--surface)] p-4 shadow-[var(--shadow-lg)] outline-none ${POPUP_MOTION_CLASSES}`}
           >
