@@ -779,7 +779,37 @@ describe('the not-linked dialog', () => {
       expect(await screen.findByText(/tracks could not be read again: REAPER did not answer\. The last ones are shown\./)).toBeTruthy();
       expect(screen.getByRole('combobox', { name: 'Track for Chapter 3' })).toBeTruthy();
       await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
-      expect(await screen.findByText(/The REAPER tracks could not be read: REAPER did not answer/)).toBeTruthy();
+      // A check that fails too keeps them as well, and never says they were not checked (#3732).
+      expect(await screen.findByRole('combobox', { name: 'Track for Chapter 3' })).toBeTruthy();
+      expect(await screen.findByText(/tracks could not be read again: REAPER did not answer\. The last ones are shown\./)).toBeTruthy();
+      expect(document.body.textContent).toContain('Last checked');
+      expect(document.body.textContent).not.toContain('Not checked yet.');
+    });
+
+    it('puts the tracks of an answered read back when a later Check again fails', async () => {
+      let fail = false;
+      inProject(<ConnectionResolveDialog {...link()} />, {
+        chapterTrackMatch: async () => {
+          // A reason that ends in its own full stop, which the line must not double.
+          if (fail) throw new Error('REAPER did not answer.');
+          return match();
+        },
+      });
+      await screen.findByRole('combobox', { name: 'Track for Chapter 3' });
+      fail = true;
+      await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
+      expect(await screen.findByText(/tracks could not be read again: REAPER did not answer\. The last ones are shown\./)).toBeTruthy();
+      expect(screen.getByRole('combobox', { name: 'Track for Chapter 3' })).toBeTruthy();
+      // The moment a changed button is held for ends, and Link can be pressed.
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Link track' }).getAttribute('aria-disabled')).not.toBe('true'), { timeout: 3000 });
+    });
+
+    it('can press Link again after a Check again that answers at once', async () => {
+      inProject(<ConnectionResolveDialog {...link()} />, { chapterTrackMatch: async () => match() });
+      await screen.findByRole('combobox', { name: 'Track for Chapter 3' });
+      await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
+      await screen.findByRole('combobox', { name: 'Track for Chapter 3' });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Link track' }).getAttribute('aria-disabled')).not.toBe('true'), { timeout: 3000 });
     });
   });
 
