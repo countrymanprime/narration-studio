@@ -483,7 +483,7 @@ func (r *run) reverseOne(s *store.Suggestion) (string, error) {
 			return "", err
 		}
 	case present && p.Kind == extraction.KindRelationship:
-		if to, ok := resolve(entries, p.To); ok {
+		if to, ok := otherEnd(entries, *s); ok {
 			if to.Locked {
 				return fmt.Sprintf("“%s” is locked.", to.Name), nil
 			}
@@ -827,6 +827,17 @@ func (a *Applier) Withdraw(ids []string) (Result, error) {
 	return r.settle()
 }
 
+// otherEnd is the entry an added relationship points at: the one it was added to, whatever it is called now. By name for a
+// file written before ToID, and for an entry that has gone, whose name another may answer to after a merge (#4738).
+func otherEnd(entries []Entry, s store.Suggestion) (Entry, bool) {
+	if s.Applied != nil && s.Applied.ToID != "" {
+		if to, ok := entryByID(entries, s.Applied.ToID); ok {
+			return to, true
+		}
+	}
+	return resolve(entries, s.Payload.To)
+}
+
 // lockedFor is the sentence that refuses taking back what s applied, or "" when nothing it touched is locked.
 func lockedFor(entries []Entry, s store.Suggestion) string {
 	if s.Applied == nil {
@@ -836,7 +847,7 @@ func lockedFor(entries []Entry, s store.Suggestion) string {
 		return SentenceLocked
 	}
 	if s.Payload.Kind == extraction.KindRelationship {
-		if to, ok := resolve(entries, s.Payload.To); ok && to.Locked {
+		if to, ok := otherEnd(entries, s); ok && to.Locked {
 			return fmt.Sprintf("“%s” is locked.", to.Name)
 		}
 	}
