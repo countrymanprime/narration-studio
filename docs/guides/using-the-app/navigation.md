@@ -11,6 +11,8 @@ the notes still open (the figure the Proof page draws as Open; pickups have thei
 
 ![Primary navigation sidebar at desktop width](../../images/ui/nav-sidebar-desktop.webp)
 
+Settings and the theme item stay on screen however short the window is: only the list of pages above them scrolls. Below 800 px high the list draws tighter first (smaller gaps, then shorter rows), so it fits without scrolling in the smallest window. Shorter still (zoomed in), the group names give way to a small gap. Where it still does not fit (you have zoomed in, say), it fades at its bottom edge while more pages lie below, and the page you are on is scrolled into view.
+
 A screen reader lists one navigation landmark, **Primary navigation**, at every window width (the sidebar, the icon layout and the drawer); the theme item and **Settings** sit just below it in the same panel, outside that list.
 
 The page you are on is marked with an accent-coloured bar down the left edge of its item, on a slightly darker background; in the icon layout the bar still shows beside the icon.

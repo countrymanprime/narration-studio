@@ -28,7 +28,17 @@ export type SuggestionPayload =
   | { kind: 'speaker'; quote: string; speaker: string };
 
 /** What applying a suggestion changed in the Story Bible, so rejecting it can take that back. */
-export type SuggestionApplied = { entryId?: string; created?: boolean; aliases?: string[]; relId?: number; phraseKey?: string; made?: string };
+export type SuggestionApplied = {
+  entryId?: string;
+  created?: boolean;
+  aliases?: string[];
+  relId?: number;
+  phraseKey?: string;
+  made?: string;
+  description?: string;
+  toId?: string;
+  lost?: boolean;
+};
 
 export type ExtractionSuggestion = {
   id: string;
