@@ -104,7 +104,7 @@ A chapter shows its **Recording check** card and its recording:
   the recording is in doubt (breath, click, noise, plosive) and blue for a pronunciation. The word on the chip says which.
   A decision keeps its own tone: **Needs pickup** copper, **Fix in edit** blue, **Fine as read** green, **Defer** grey.
 - The waveform window draws the chapter's recording with a pin at each note that has a time. Press a pin to select its
-  note. It opens on a minute of the chapter; zoom in and out, or drag the window's edges, to see more or less of it. The
+  note. It opens on a minute of the chapter; zoom in and out, or drag the window's edges, to see more or less of it. Zooming keeps the note you have selected: it stays in view, and no other note is selected. The
   window follows the selected note.
 - When the selected note's spot has more than one take, the take that plays is a see-through band on the waveform, named
   with whether it is kept, and the others sit in lanes under it, each named.
