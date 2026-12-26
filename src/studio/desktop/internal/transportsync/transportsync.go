@@ -29,7 +29,9 @@ const (
 	// ActionPlayRange plays the stretch from seconds to until and has the DAW stop itself at until.
 	ActionPlayRange = "playRange"
 	ActionStop      = "stop"
-	ActionWatch     = "watch"
+	// ActionStopOwn stops the play this app started, only if it is still the one the DAW plays (a play answered too late).
+	ActionStopOwn = "stopOwn"
+	ActionWatch   = "watch"
 )
 
 const (
@@ -55,7 +57,7 @@ func Do(ctx context.Context, name string, support dawport.Support, syncer dawpor
 		return dawport.Refused(support.Message)
 	}
 	switch action {
-	case ActionCursor, ActionPlay, ActionPlayRange, ActionStop, ActionWatch:
+	case ActionCursor, ActionPlay, ActionPlayRange, ActionStop, ActionStopOwn, ActionWatch:
 	default:
 		return dawport.Refused(unknown)
 	}
@@ -68,7 +70,7 @@ func Do(ctx context.Context, name string, support dawport.Support, syncer dawpor
 	if syncer == nil {
 		return dawport.Refused(fmt.Sprintf(notConnected, name, name))
 	}
-	if action != ActionStop && !sameProject() {
+	if action != ActionStop && action != ActionStopOwn && !sameProject() {
 		return dawport.Refused(fmt.Sprintf(otherProject, name, name))
 	}
 	var err error
@@ -79,6 +81,11 @@ func Do(ctx context.Context, name string, support dawport.Support, syncer dawpor
 		_, err = syncer.PlayFrom(ctx, seconds, trackGUID)
 	case ActionPlayRange:
 		_, _, err = syncer.PlayRange(ctx, seconds, until, trackGUID)
+	case ActionStopOwn:
+		var stopped bool
+		if stopped, err = syncer.StopOwn(ctx); err == nil {
+			return dawport.OK("", stopped).WithUndoSteps(0)
+		}
 	case ActionStop:
 		_, err = syncer.Stop(ctx)
 	case ActionWatch:

@@ -26,6 +26,8 @@ export function createPlayOwner() {
   let stops = 0;
   let stoppedAt = 0;
   let staleUntil = 0;
+  // The pages to tell when an old play of the app's is stopped, each answering how to put out what it has lit now.
+  const lateStops = new Set<() => (() => void) | undefined>();
 
   const self = {
     /** A play was asked of the DAW; call what this answers when the answer comes. */
@@ -63,6 +65,19 @@ export function createPlayOwner() {
     /** Whether a "playing" reading is of a play the app has let go of. An unanswered stop, or an abandoned ask, counts for `unansweredFor` ms. */
     stale: (unansweredFor: number): boolean =>
       Date.now() < staleUntil || (stops > 0 && Date.now() - stoppedAt < unansweredFor) || (asks > 0 && Date.now() - abandonedAt < unansweredFor),
+    /** `listener` is asked before an old play's late answer stops it, and answers how to put out what its page has lit for it, run only if
+     * the DAW did stop that play (#4654). */
+    onLateStop: (listener: () => (() => void) | undefined): (() => void) => {
+      lateStops.add(listener);
+      return () => void lateStops.delete(listener);
+    },
+    /** `stop` stops the app's own play and answers whether it did. */
+    lateStop: (stop: () => Promise<boolean>): void => {
+      const putOut = [...lateStops].map((listener) => listener());
+      void stop().then((stopped) => {
+        if (stopped) for (const run of putOut) run?.();
+      });
+    },
     /** A new press's token. */
     begin: (): number => ++begun,
     /** The press sent the DAW a play: the DAW's play is its now. */
