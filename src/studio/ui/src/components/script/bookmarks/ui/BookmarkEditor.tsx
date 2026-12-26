@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 import { BOOKMARK_LABEL_MAX, BOOKMARK_NOTE_MAX, type Bookmark } from '../../../../api/contracts/bookmarks';
 import { IconButton } from '../../../primitives/IconButton';
 import { Popover } from '../../../primitives/Popover';
@@ -21,20 +21,6 @@ const NEAR = 0.8;
 function Count({ length, max }: { length: number; max: number }) {
   if (length < max * NEAR) return null;
   return <span className="block text-right text-xs text-[var(--text-muted)]">{`${length}/${max}`}</span>;
-}
-
-const FOCUSABLE = 'button, input, textarea, [href], [tabindex]:not([tabindex="-1"])';
-
-/** Keeps Tab inside the popover: from the last control it wraps to the first, and Shift+Tab the other way. */
-function trapTab(event: KeyboardEvent<HTMLElement>): void {
-  if (event.key !== 'Tab') return;
-  const items = [...event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.hasAttribute('disabled'));
-  if (items.length === 0) return;
-  const edge = event.shiftKey ? items[0] : items[items.length - 1];
-  if (document.activeElement === edge) {
-    event.preventDefault();
-    (event.shiftKey ? items[items.length - 1] : items[0]).focus();
-  }
 }
 
 /**
@@ -85,7 +71,6 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
     <Popover trigger={trigger} label="Edit bookmark" side="bottom" align="start" open={open} onOpenChange={change}>
       <div
         className="flex w-[min(20rem,calc(100vw-3rem))] flex-col gap-2"
-        onKeyDown={trapTab}
         onKeyDownCapture={(event) => {
           if (!event.repeat) pressed.current = true;
           else if (!pressed.current) event.preventDefault();

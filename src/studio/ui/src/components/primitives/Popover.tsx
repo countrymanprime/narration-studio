@@ -1,8 +1,9 @@
 import { anotherPopoverTakesFocus, forgetPageTookFocus, handFocusToPage, pageTookFocusFrom } from './focusReturn';
 import { Popover as BasePopover } from '@base-ui/react/popover';
-import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { POPUP_MOTION_CLASSES } from './overlayMotion';
 import { clamp } from '../../clamp';
+import { tabbables } from './tabbables';
 
 // A layer above a dialog carries this attribute on its popup, so Dialog.tsx's Escape handler can tell that a key is
 // meant for the popover that is showing (device pickers, a settings panel) and not for the dialog it sits in - the
@@ -31,6 +32,21 @@ export function useWindowHeight(): number {
   return height;
 }
 const COMPACT_WIDTH = 'max-w-[min(20rem,calc(100vw-2rem))]';
+
+/**
+ * Tab and Shift+Tab go round inside the popup: from its last control to its first and back (#3853). Base UI's own trap engages only around a close
+ * part, and hides the rest of the page from a screen reader, which a popover does not. A menu or popup drawn from inside it keeps its own keys.
+ */
+function keepTab(event: KeyboardEvent<HTMLElement>): void {
+  const popup = event.currentTarget;
+  if (event.key !== 'Tab' || event.defaultPrevented || !popup.contains(event.target as Node)) return;
+  const stops = tabbables(popup);
+  const edge = event.shiftKey ? stops[0] : stops[stops.length - 1];
+  // From the popup itself (opened with `focusPopup`), Shift+Tab goes to the last control; with no control at all, the key does nothing.
+  if (stops.length && document.activeElement !== edge && !(event.shiftKey && document.activeElement === popup)) return;
+  event.preventDefault();
+  (event.shiftKey ? stops[stops.length - 1] : stops[0])?.focus();
+}
 
 // An interactive popup over other content: a click opens it, focus moves into it, Escape closes it and returns focus to
 // the trigger, and a press outside closes it too (the read-aloud dialog's microphone device list and Settings
@@ -149,15 +165,11 @@ export function Popover({
               return toPage ? handFocusToPage() : backToOpener();
             }}
             aria-label={label}
+            onKeyDown={keepTab}
             {...{ [POPOVER_POPUP_ATTRIBUTE]: '' }}
             className={`max-h-[var(--available-height)] w-max ${compact ? COMPACT_WIDTH : WIDTH} overflow-y-auto rounded-[var(--radius-card)] border border-[var(--line-strong)] bg-[var(--surface)] p-4 shadow-[var(--shadow-lg)] outline-none ${POPUP_MOTION_CLASSES}`}
           >
             {children}
-            {/* Base UI traps Tab only in a popup that holds a close part (#3853). Out of the Tab order: Escape and a press outside close it, and this
-                is for a screen reader, which cannot press either. */}
-            <BasePopover.Close className="sr-only" tabIndex={-1}>
-              Close
-            </BasePopover.Close>
           </BasePopover.Popup>
         </BasePopover.Positioner>
       </BasePopover.Portal>
