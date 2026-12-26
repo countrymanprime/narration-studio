@@ -5,13 +5,14 @@ import { usePort } from '../../../../ports/usePort';
 import { askUndoFocus } from './undoFocus';
 import { useJournal } from '../../../../studio/StudioProvider';
 import type { Result } from '../../../../studio/journal/createJournal';
+import type { Named } from './decisionName';
 import { acceptSuggestion, rejectSuggestion, reviewSuggestion, type DecisionEnv } from './commands';
 
 export type SuggestionDecisions = {
   /** Each answers whether the host made the change. A refusal is the host's own sentence in a toast and nothing changed. */
-  accept: (id: string, text?: string) => Promise<boolean>;
-  reject: (id: string, what?: string) => Promise<boolean>;
-  review: (id: string) => Promise<boolean>;
+  accept: (id: string, named: Named, text?: string) => Promise<boolean>;
+  reject: (id: string, named: Named) => Promise<boolean>;
+  review: (id: string, named: Named) => Promise<boolean>;
 };
 
 /** A refusal is the host's own sentence in a toast; nothing was journalled. */
@@ -35,12 +36,13 @@ export function useSuggestionDecisions(onChanged?: (decision: ExtractionDecision
       port,
       changed: (decision) => heard.current?.(decision),
       undoing: askUndoFocus,
-      said: (text, undo, entry) => overlay.toastUndo(text, undo, { entry }),
+      // Shown once undone: the suggestion may be on an entry that is not on screen (#4726).
+      said: (text, undo, entry) => overlay.toastUndo(text, undo, { entry, showUndone: true }),
     }),
     [journal, port],
   );
-  const accept = useCallback(async (id: string, text?: string) => said(await acceptSuggestion(env, id, text)), [env]);
-  const reject = useCallback(async (id: string, what?: string) => said(await rejectSuggestion(env, id, what)), [env]);
-  const review = useCallback(async (id: string) => said(await reviewSuggestion(env, id)), [env]);
+  const accept = useCallback(async (id: string, named: Named, text?: string) => said(await acceptSuggestion(env, id, named, text)), [env]);
+  const reject = useCallback(async (id: string, named: Named) => said(await rejectSuggestion(env, id, named)), [env]);
+  const review = useCallback(async (id: string, named: Named) => said(await reviewSuggestion(env, id, named)), [env]);
   return useMemo(() => ({ accept, reject, review }), [accept, reject, review]);
 }

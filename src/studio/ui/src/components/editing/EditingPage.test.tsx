@@ -122,6 +122,28 @@ function AppTellsStore({ folder }: { folder: string }) {
 }
 
 describe('EditingPage', () => {
+  it('shows in the chapter menu how far a chapter is now recorded, without being opened again', async () => {
+    let percent = 20;
+    mount({
+      api: {
+        manuscriptChapters: async () =>
+          chaptersOf(
+            CHAPTERS_WITH_CREDITS.map((c) => ({
+              ...c,
+              recordedSeconds: 60,
+              recordedThrough: { paragraphId: 'p1', word: 0, percent, complete: false, confident: true, source: 'daw' as const },
+            })),
+          ),
+      },
+    });
+    await script();
+    fireEvent.click(screen.getByRole('button', { name: /Change chapter/ }));
+    expect((await screen.findByRole('menu')).textContent).toContain('20%');
+    percent = 45;
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(screen.getByRole('menu').textContent).toContain('45%'));
+  });
+
   it('the-page-is-the-script', async () => {
     mount();
     await script();
@@ -782,7 +804,10 @@ describe('EditingPage', () => {
       expect(within(open).queryByRole('combobox')).toBeNull();
       tracks = false;
       fireEvent.click(within(open).getByRole('button', { name: 'Check again' }));
-      expect((await within(open).findByRole('alert')).textContent).toContain('The project file could not be read.');
+      // A re-read that fails is said in a message, on the dialog's own topic (#3732).
+      await waitFor(() =>
+        expect(overlay.getSnapshot().toasts.find((toast) => toast.topic === 'chapter-link-reread')?.text).toContain('The project file could not be read.'),
+      );
     });
 
     it('reads the chapter again when the window is focused while it has no audio, so a link made in REAPER or the engine panel opens it', async () => {
