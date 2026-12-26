@@ -19,6 +19,7 @@ import { headingName } from '../../../chapterHeading';
 import { chapterName } from '../../../chapterName';
 import { useUserKeymap } from '../../../input/useUserKeymap';
 import { gestureAriaShortcut, gestureKeys } from '../../../input/hints';
+import { gestureFromKeyboardEvent, serializeGesture } from '../../../input/gestures';
 import { CommandScope } from '../../../input/router';
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { useCommand } from '../../../input/useCommand';
@@ -692,7 +693,7 @@ function BoothSession({
     const own = document.activeElement?.closest<HTMLElement>('[data-bm]');
     const target = own ?? page.root.current?.querySelector<HTMLElement>('[data-booth-text] [data-current]');
     if (!target) return;
-    // "Here" is never a word nobody can see: a view that has left the word (scrolled, or gone to a focused speaker label) goes back to it first.
+    // "Here" is never a word nobody can see: a view that has left the word (scrolled) goes back to it first.
     const area = page.root.current?.querySelector('[data-booth-text]')?.getBoundingClientRect();
     const at = target.getBoundingClientRect();
     if (!own && area && (at.top < area.top || at.bottom > area.bottom)) page.view.current?.back();
@@ -725,6 +726,17 @@ function BoothSession({
   const recordedLabel = recordedThroughLabel(chapter ? data.recordedAt[chapter.id] : undefined, paragraphs);
 
   const side = useBoothSideOpen();
+  const pressGestures = keymap['booth.focused.press'];
+  const pressKey = useMemo(() => {
+    const [first] = pressGestures ?? [];
+    if (!first) return undefined;
+    const bound = new Set(pressGestures?.map(serializeGesture));
+    return {
+      label: gestureKeys(first).join('+'),
+      aria: gestureAriaShortcut(first),
+      matches: (event: KeyboardEvent) => bound.has(serializeGesture(gestureFromKeyboardEvent(event))),
+    };
+  }, [pressGestures]);
   const marks = useBoothMarks((message) => overlay.toast(message, { tone: 'error' }));
   const decorated = useMemo(
     () => (source.kind === 'chapter' ? boothDecorations(paragraphs, entities, marks, types) : { decorations: [], notes: [] }),
@@ -1203,6 +1215,8 @@ function BoothSession({
                   </LoadingRegion>
                 ) : (
                   <BoothText
+                    pressKey={pressKey}
+                    quiet={dawRecording || control.starting}
                     paragraphs={paragraphs}
                     position={page.position}
                     ghost={page.ghost}

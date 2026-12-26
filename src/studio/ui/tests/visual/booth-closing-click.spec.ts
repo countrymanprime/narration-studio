@@ -12,7 +12,7 @@ const here = (page: Page) => page.locator('[data-booth-text] [data-state="cur"]'
 const farWord = (page: Page) =>
   page.evaluate(() => {
     const covered = (x: number, y: number) => !document.elementFromPoint(x, y)?.closest('[data-booth-text] [data-word]');
-    for (const word of [...document.querySelectorAll('[data-booth-text] [data-state="next"] [data-word]')].reverse()) {
+    for (const word of [...document.querySelectorAll('[data-booth-text] :is([data-state="next"],[data-state="done"]) [data-word]')].reverse()) {
       const box = word.getBoundingClientRect();
       const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
       if (point.y > 150 && point.y < window.innerHeight - 150 && !covered(point.x, point.y)) return point;
@@ -97,12 +97,16 @@ test('with Text settings open, a speaker label and a flag still open theirs in o
     [page.getByRole('button', { name: /^Read to here/ }), 'Edit stopping place'],
     [page.locator('[data-speaker-chip]').first(), 'Speaker'],
   ] as const) {
-    // The label is far up the chapter: opening its list from the keyboard brings it into view.
+    // The label is far up the chapter, and closing a list opened on it from there puts the text back (#4665): read up to it by hand first.
     if (label === 'Speaker') {
-      await LAYERS['the speaker list']!(page);
-      await expect(layer(page)).toBeVisible();
-      await page.keyboard.press('Escape');
-      await expect(layer(page)).toHaveCount(0);
+      await page.locator('[data-booth-text]').hover();
+      for (let turns = 0; turns < 200; turns += 1) {
+        const top = await control.evaluate((chip) => chip.getBoundingClientRect().top);
+        if (top > 200 && top < 600) break;
+        await page.mouse.wheel(0, top < 200 ? -200 : 200);
+        await page.waitForTimeout(30);
+      }
+      await page.waitForTimeout(600);
       await expect(control).toBeInViewport();
     }
     await LAYERS['Text settings']!(page);
