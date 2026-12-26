@@ -2,7 +2,8 @@ import { aboutHours } from '../productionFormat';
 import { audibleSeconds, hasAudio, recordedAtOf, recordedPercent, throughPercent } from '../../../recordedThrough';
 import type { ChapterStatus, RecordedThrough, RecordedUnavailable } from '../../../api/contracts/manuscript';
 import type { ProductionChapter } from '../composeOverview';
-import { chapterName, chapterParts } from '../../../chapterName';
+import { chapterParts } from '../../../chapterName';
+import { headingName } from '../../../chapterHeading';
 import { stageDone } from '../../../chapterStatus';
 import { spokenMarked } from '../../../clock';
 import { hm } from '../../schedule/dates';
@@ -208,7 +209,7 @@ function measuredFigure(
 }
 
 function recordCell(chapter: ProductionChapter, check: ChapterCheckStatus | undefined, wph: number, layout: VoiceTracksLayout): PipelineCell {
-  const status = check ? chapterCheckStatusText(chapterName(chapter), check, undefined, layout) : undefined;
+  const status = check ? chapterCheckStatusText(headingName(chapter), check, undefined, layout) : undefined;
   const checkLine = status ? `Recording check: ${status.label}${status.detail ? ` · ${status.detail}` : ''}` : '';
   const withCheck = (tip: string): string => (checkLine ? `${tip} · ${checkLine}` : tip);
   const seconds = audibleSeconds(chapter.recordedSeconds);
@@ -336,7 +337,7 @@ export function buildPipelineRows(chapters: readonly ProductionChapter[], source
       master: masterCell(review),
       qc: qcCell(review),
     };
-    const name = chapterName(chapter);
+    const name = headingName(chapter);
     const estimate = chapter.wordCount > 0 ? hm(chapter.wordCount / wph) : DASH;
     return {
       id: chapter.id,

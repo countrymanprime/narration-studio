@@ -1,7 +1,7 @@
 // The rows of Master & QC's per-file checks, drawn from what the host measured and judged: a cell is a
 // measured value or a dash, and a check row exists only for a rule the host answered `met` or `not_met`. A rule it did not
 // measure (`not_measurable`, `not_checked`, `off`) has no row here, and no value is made up for it.
-import { chapterName } from '../../../chapterName';
+import { headingName } from '../../../chapterHeading';
 import type { DeliveryProfile, DeliveryRule, DeliveryRuleResult, ManuscriptChapter, MeasureFileResult, MeasureReport } from '../../../types';
 import { chapterForFile, fileOf } from '../../master/chapterFile';
 import { formatLevel } from '../../master/deliveryFormat';
@@ -62,14 +62,14 @@ const DASH = '—';
 const isSampleFile = (file: MeasureFileResult): boolean => /sample/i.test(file.name);
 
 /**
- * The files named the way the manuscript names them: a chapter's file by its chapter's name (`chapterName`), the retail sample
+ * The files named the way the manuscript names them: a chapter's file by its chapter's name (`headingName`), the retail sample
  * "Retail sample", and a file that matches no chapter by its own file name. Only `name` changes; a file stays keyed by its path.
  */
 export function labelFiles(files: readonly MeasureFileResult[], chapters: readonly ManuscriptChapter[]): MeasureFileResult[] {
   return files.map((file) => {
     if (isSampleFile(file)) return { ...file, name: 'Retail sample' };
     const chapter = chapterForFile(file, chapters);
-    return chapter ? { ...file, name: chapterName(chapter) } : file;
+    return chapter ? { ...file, name: headingName(chapter) } : file;
   });
 }
 
@@ -194,7 +194,7 @@ export function buildChapterRows(
   const unsampled = files.filter((candidate) => !isSampleFile(candidate));
   const rows = slots.map((slot) => {
     const file = fileOf(slot, unsampled, slots);
-    const name = chapterName(slot);
+    const name = headingName(slot);
     if (!file) return waitingRow(slot.id, name, openPickups?.[slot.id]);
     claimed.add(file.path);
     return rowOf(file, profile, name, texts, slot.id);

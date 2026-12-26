@@ -60,7 +60,7 @@ export const ChapterLabels: Story = {
   args: { files: [...TWO_FAIL, passing('Retail Sample.wav')], chapters: CHAPTERS },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole('row', { name: /Chapter 4 — The Rabbit Sends in a Little Bill/ })).toBeTruthy();
+    await expect(canvas.getByRole('row', { name: /Chapter 4: The Rabbit Sends in a Little Bill/ })).toBeTruthy();
     await expect(canvas.getByRole('row', { name: /Retail sample/ })).toBeTruthy();
   },
 };

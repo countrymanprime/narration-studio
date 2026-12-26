@@ -2,7 +2,7 @@
 // recomputed against retyped numbers). A chapter's file is the measured file whose name carries its title or its number ("Chapter 04.wav");
 // a chapter with no file, or a file the host did not judge, is "Not mastered". A row names its chapter with `chapterName`, so it
 // reads in the manuscript's own heading style ("CHAPTER IV. — The Rabbit Sends in a Little Bill"), as Script's list does.
-import { chapterName } from '../../../chapterName';
+import { headingName } from '../../../chapterHeading';
 import type { DeliveryProfile, ManuscriptChapter, MeasureFileResult } from '../../../types';
 import { fileOf } from '../../master/chapterFile';
 import { fileVerdict, missesWithLimit } from '../../master/fileVerdict';
@@ -17,7 +17,7 @@ type Listed = Pick<ManuscriptChapter, 'id' | 'title' | 'subtitle' | 'index'>;
  * has any. Without it (the list is not read) every such chapter reads "Not mastered".
  */
 export function chapterStates(chapters: readonly Listed[], files: readonly MeasureFileResult[], pickups?: Readonly<Record<string, number>>): ChapterState[] {
-  return chapters.map((chapter) => stateOf({ id: chapter.id, name: chapterName(chapter) }, fileOf(chapter, files, chapters), pickups?.[chapter.id]));
+  return chapters.map((chapter) => stateOf({ id: chapter.id, name: headingName(chapter) }, fileOf(chapter, files, chapters), pickups?.[chapter.id]));
 }
 
 /**
@@ -30,7 +30,7 @@ export function firstFailure(chapters: readonly Listed[], files: readonly Measur
     if (!file || fileVerdict(file) !== 'fail') continue;
     const [first, ...rest] = missesWithLimit(file, profile);
     if (first === undefined) continue;
-    return `${chapterName(chapter)}: ${first}${rest.length > 0 ? `, and ${formatCount(rest.length)} more ${pluralWord(rest.length, 'rule')}` : ''}.`;
+    return `${headingName(chapter)}: ${first}${rest.length > 0 ? `, and ${formatCount(rest.length)} more ${pluralWord(rest.length, 'rule')}` : ''}.`;
   }
   return undefined;
 }
@@ -49,7 +49,7 @@ export function firstNotReady(chapters: readonly Listed[], files: readonly Measu
   for (const chapter of chapters) {
     const file = fileOf(chapter, files, chapters);
     if (file && fileVerdict(file) !== 'none') continue;
-    return `${chapterName(chapter)}: ${notReadyWhy(file)}.`;
+    return `${headingName(chapter)}: ${notReadyWhy(file)}.`;
   }
   return undefined;
 }

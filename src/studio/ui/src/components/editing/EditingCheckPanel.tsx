@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GuardedLink } from '../../studio/drafts/unsavedDrafts';
 import { EnginePanelLink } from '../engine/EnginePanelContext';
-import { chapterName, context } from '../../chapterName';
+import { headingName } from '../../chapterHeading';
 import { useApi } from '../../api/ApiContext';
 import { describeApiError } from '../../api/errorMessage';
 import { usePendingAction } from '../../hooks/usePendingAction';
@@ -309,7 +309,7 @@ export function EditingCheckPanel({
   const stopped = job?.phase === 'cancelled' && job.chapterId === chapter.id;
 
   return (
-    <SlideOver open title={chapterName(chapter, context('Editing check'))} size={size} onClose={close} returnFocus={returnFocus}>
+    <SlideOver open title="Editing check" subtitle={headingName(chapter)} size={size} onClose={close} returnFocus={returnFocus}>
       <div className="space-y-4 text-sm">
         {onBack && (
           <Button variant="secondary" size="sm" onClick={onBack}>

@@ -97,3 +97,38 @@ describe('the allow-list still holds', () => {
     expect(() => readFileSync(join(uiRoot, file), 'utf8')).not.toThrow();
   });
 });
+
+// #4361: a page shows a chapter's name as `headingName` does (colon, a numbered heading's own separator). The dash form `chapterName` joins is what
+// `chapterHeading` reads the parts from and what the sidecars share, so no component asks for it: only the short and plain forms.
+export function countDashNames(source: string, fileName = 'probe.tsx'): number {
+  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let imported = false;
+  let count = 0;
+  const visit = (node: ts.Node): void => {
+    // A component's own helper of the same name (a chapter's name from its id) is not this formatter.
+    if (ts.isImportDeclaration(node) && /\/chapterName$/.test((node.moduleSpecifier as ts.StringLiteral).text)) imported = true;
+    if (imported && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'chapterName') {
+      const form = node.arguments[1];
+      if (!form || !ts.isStringLiteral(form) || form.text === 'full') count += 1;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return count;
+}
+
+describe('no page shows the dash-joined chapter name', () => {
+  test('no component asks chapterName() for a form that joins with a dash', () => {
+    const dashed = sourceFiles(componentsRoot)
+      .filter((file) => countDashNames(readFileSync(file, 'utf8'), file) > 0)
+      .map((file) => relative(uiRoot, file));
+    expect(dashed, 'show the name through headingName() (chapterHeading.ts)').toEqual([]);
+  });
+
+  test('the guard sees the default, the full and the context forms, and passes the short and plain ones', () => {
+    const from = "import { chapterName, context } from '../chapterName';\n";
+    expect(countDashNames(`${from}chapterName(c); chapterName(c, 'full'); chapterName(c, context('A'));`)).toBe(3);
+    expect(countDashNames(`${from}chapterName(c, 'short'); chapterName(c, 'plain');`)).toBe(0);
+    expect(countDashNames('const chapterName = (id: string) => id; chapterName(x);')).toBe(0);
+  });
+});

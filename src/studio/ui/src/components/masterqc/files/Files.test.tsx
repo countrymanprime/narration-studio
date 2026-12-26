@@ -25,19 +25,19 @@ describe('Master & QC files', () => {
     mount({ files, chapters: CHAPTERS, chapterRows: true, texts });
     expect(screen.getByRole('columnheader', { name: 'Text' })).toBeTruthy();
     const textOf = (name: string) => within(row(name)).getAllByRole('cell')[6]!;
-    expect(textOf('Chapter 1 — Down the Rabbit-Hole').textContent).toContain('97%');
+    expect(textOf('Chapter 1: Down the Rabbit-Hole').textContent).toContain('97%');
     expect(textOf('Chapter 3').textContent).toContain('71%');
     expect(textOf('Chapter 3').textContent).toContain('(not met)');
-    expect(textOf('Chapter 4 — The Rabbit Sends in a Little Bill').textContent).toContain('Not checked');
-    expect(textOf('Chapter 4 — The Rabbit Sends in a Little Bill').textContent).not.toContain('(not met)');
+    expect(textOf('Chapter 4: The Rabbit Sends in a Little Bill').textContent).toContain('Not checked');
+    expect(textOf('Chapter 4: The Rabbit Sends in a Little Bill').textContent).not.toContain('(not met)');
   });
 
   it('labels each file with the chapter heading in the manuscript style, and the retail sample row', () => {
     const files = [...TWO_FAIL, passing('Retail Sample.wav'), passing('Interlude.wav')];
     mount({ files, chapters: CHAPTERS });
-    expect(row('Chapter 1 — Down the Rabbit-Hole')).toBeTruthy();
+    expect(row('Chapter 1: Down the Rabbit-Hole')).toBeTruthy();
     expect(row('Chapter 3')).toBeTruthy();
-    expect(row('Chapter 4 — The Rabbit Sends in a Little Bill')).toBeTruthy();
+    expect(row('Chapter 4: The Rabbit Sends in a Little Bill')).toBeTruthy();
     expect(row('Retail sample')).toBeTruthy();
     // A file that matches no chapter keeps its file name.
     expect(row('Interlude.wav')).toBeTruthy();

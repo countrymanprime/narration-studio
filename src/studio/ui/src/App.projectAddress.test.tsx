@@ -589,7 +589,7 @@ describe('the chapter in the address is not carried into another project (#4059)
       'Master & QC’s table',
       '/master',
       async () => {
-        fireEvent.click(await screen.findByRole('row', { name: /Chapter 2 /, selected: true }));
+        fireEvent.click(await screen.findByRole('row', { name: /Chapter 2: /, selected: true }));
       },
     ],
   ];

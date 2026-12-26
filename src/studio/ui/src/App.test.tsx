@@ -5,7 +5,7 @@ import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } f
 import { createRoot } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { App } from './App';
-import { chapterName } from './chapterName';
+import { headingName } from './chapterHeading';
 import { ApiProvider } from './api/ApiContext';
 import { createMockApi } from './api/mockApi';
 import { PRODUCTION_SCENARIOS } from './api/productionMock';
@@ -1057,7 +1057,7 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
     const job = { phase: 'success', files, profile: acxProfile, bookRules: [] } as unknown as MeasureJob;
     window.history.replaceState(null, '', '/delivery');
     renderApp({ measureState: async () => job });
-    const rowName = `${chapterName(chapter)}: `;
+    const rowName = `${headingName(chapter)}: `;
     fireEvent.click(await screen.findByRole('button', { name: (name) => name.startsWith(rowName) && name.endsWith('Open in Master & QC') }));
     await waitFor(() => expect(window.location.pathname).toBe('/master'));
     expect(window.location.hash).toBe(`#file=${chapter.id}`);

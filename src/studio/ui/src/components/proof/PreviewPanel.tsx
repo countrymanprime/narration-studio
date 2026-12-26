@@ -5,6 +5,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheck, faCopy, faFileLines, faMinus, faPlus, faThumbtack, faTriangleExclamation, faXmark } from '@fortawesome/free-solid-svg-icons';
 import type { PinnedPreview, PreviewCandidate, PreviewResult } from '../../types';
 import { chapterName } from '../../chapterName';
+import { headingName } from '../../chapterHeading';
 import { describeApiError } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
 import { describeParagraphs, paragraphRefs } from '../production/recordingCheckText';
@@ -127,7 +128,10 @@ export function PreviewPanel({ notify, goToManuscript }: { notify: Notify; goToM
   const chapterOf = (candidate: PreviewCandidate): ChapterWithLines | undefined => chapters.find((item) => item.id === candidate.chapterId);
   // The candidate's own chapterTitle (a plain string on the wire) is the fallback when the chapter list hasn't
   // loaded yet or no longer has the chapter; chapterName still squashes it the same way.
-  const nameOf = (candidate: PreviewCandidate, form: 'full' | 'short' = 'full') => chapterName(chapterOf(candidate) ?? { title: candidate.chapterTitle }, form);
+  const nameOf = (candidate: PreviewCandidate, form: 'full' | 'short' = 'full') => {
+    const chapter = chapterOf(candidate) ?? { title: candidate.chapterTitle };
+    return form === 'short' ? chapterName(chapter, 'short') : headingName(chapter);
+  };
 
   const paragraphNumbers = (candidate: PreviewCandidate): number[] => {
     const chapter = chapterOf(candidate);

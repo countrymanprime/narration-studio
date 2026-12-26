@@ -7,7 +7,7 @@ import { findToast, toastTexts } from '../../../fixtures/toasts';
 import { createMockApi } from '../../../api/mockApi';
 import { USER_MESSAGE, WireError } from '../../../api/wire/WireError';
 import type { ExportJob, ManuscriptChapter, MeasureFileResult, MeasureJob, MultiPackageJob, NarrationApi, PackageJob } from '../../../types';
-import { chapterName } from '../../../chapterName';
+import { headingName } from '../../../chapterHeading';
 import { failingTwo, passing, profile, waiting } from '../../masterqc/files/testFiles';
 import { styledChapters, type HeadingStyle } from '../../script/page/chapters/chapterFixtures';
 import { StudioProvider } from '../../../studio/StudioProvider';
@@ -210,7 +210,7 @@ describe('DeliveryPage', () => {
       const rows = screen.getAllByRole('button', { name: /Open in Master & QC/ });
       expect(rows, style).toHaveLength(40);
       chapters.forEach((chapter, i) => {
-        const name = chapterName(chapter);
+        const name = headingName(chapter);
         expect(rows[i]!.textContent, `${style} ${i + 1}`).toContain(name);
         expect(rows[i]!.getAttribute('aria-label'), `${style} ${i + 1}`).toBe(`${name}: Not mastered. Open in Master & QC`);
       });

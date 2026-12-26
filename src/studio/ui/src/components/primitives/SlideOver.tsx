@@ -1,4 +1,5 @@
 import { aDialogIsOpen, justClosedDialog, rememberClosedTarget } from './dialogClosed';
+import { TitleSubtitle } from './TitleSubtitle';
 import { Drawer } from '@base-ui/react/drawer';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faXmark } from '@fortawesome/free-solid-svg-icons';
@@ -28,6 +29,7 @@ const WIDTH = { default: 'w-[min(20rem,100vw)]', wide: 'w-[min(44rem,100vw)]' } 
 export function SlideOver({
   open,
   title,
+  subtitle,
   closeLabel = 'Close',
   size = 'default',
   headingLevel = 3,
@@ -38,6 +40,8 @@ export function SlideOver({
 }: {
   open: boolean;
   title: ReactNode;
+  /** What the panel is about, dimmed under its title (a chapter's name). It wraps; the panel's accessible name is "title: subtitle". */
+  subtitle?: string;
   closeLabel?: string;
   size?: keyof typeof WIDTH;
   headingLevel?: 2 | 3;
@@ -122,13 +126,15 @@ export function SlideOver({
               {/* 52 px with its divider, the app's top bar (AppShell's h-13), so the panel's rule meets the bar's where they touch (alignment audit
                   XSL-13, R4SM-19), at that height whatever the title: a long title ("Editing check: Chapter 1 — Down the Rabbit-Hole") keeps to
                   one line with an ellipsis and names itself in full on hover, rather than growing the header (ENX-11). */}
-              <div className="flex h-13 flex-none items-center justify-between gap-3 border-b border-[var(--border)] px-[1.1rem]">
+              <div
+                className={`flex ${subtitle ? 'min-h-13 py-1' : 'h-13'} flex-none items-center justify-between gap-3 border-b border-[var(--border)] px-[1.1rem]`}
+              >
                 <Drawer.Title
                   render={headingLevel === 2 ? <h2 /> : <h3 />}
-                  title={typeof title === 'string' ? title : undefined}
-                  className={`flex-1 truncate ${OVERLAY_TITLE_CLASS}`}
+                  title={!subtitle && typeof title === 'string' ? title : undefined}
+                  className={`min-w-0 flex-1 ${subtitle ? '' : 'truncate'} ${OVERLAY_TITLE_CLASS}`}
                 >
-                  {title}
+                  {subtitle ? <TitleSubtitle layout="stacked" title={title} subtitle={subtitle} /> : title}
                 </Drawer.Title>
                 <IconButton label={closeLabel} onClick={onClose}>
                   <FontAwesomeIcon icon={faXmark} />
