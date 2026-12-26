@@ -190,7 +190,7 @@ describe('notes-on-this-finding', () => {
     fireEvent.click(within(document.querySelector<HTMLElement>('[data-message="m1"]')!).getByRole('button', { name: 'Delete note' }));
     await waitFor(() => expect(messages()).toHaveLength(0));
     const [row] = await journal.entries();
-    expect(row).toMatchObject({ label: 'Deleted a note', touches: [`proof/finding/${id}`], undoable: true });
+    expect(row).toMatchObject({ label: 'Deleted the note “one”', touches: [`proof/finding/${id}`], undoable: true });
     await act(async () => void (await journal.undoLast()));
     await waitFor(() => expect(messages()).toHaveLength(1));
     expect((await api.findingsGet(id)).review.thread?.map((m) => m.text)).toEqual(['one']);
