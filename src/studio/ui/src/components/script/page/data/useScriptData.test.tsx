@@ -165,7 +165,7 @@ describe('marks-and-threads-are-journalled', () => {
     await act(async () => void (await hook.result.current.commands.addMark(await range(), 'stress', 'lean on this')));
     expect(hook.result.current.marks.marks[0]).toMatchObject({ type: 'stress', text: 'lean on this' });
     expect(toast).toHaveBeenCalledWith(`Marked “${(await range()).quote}” as Word stress.`, { topic: 'mark-saved', entry: expect.any(Number) });
-    expect((await lastEntry(hook))?.label).toBe('Added a mark');
+    expect((await lastEntry(hook))?.label).toMatch(/^Marked “.+” as /);
     await undoLast(hook);
     expect(hook.result.current.marks.marks).toEqual([]);
 
@@ -228,12 +228,37 @@ describe('marks-and-threads-are-journalled', () => {
     await run(() => hook.result.current.commands.resolve(id, 'you', ''));
     expect(markOf(hook, id)?.status).toBe('resolved');
     expect(toast).toHaveBeenCalledWith('Note resolved.');
-    expect((await lastEntry(hook))?.label).toBe('Resolved a query');
+    expect((await lastEntry(hook))?.label).toMatch(/^Resolved the query on “.+”$/);
     await undoLast(hook);
     expect(markOf(hook, id)?.status).toBe('open');
     await run(() => hook.result.current.commands.setStatus(id, 'resolved'));
     await run(() => hook.result.current.commands.setStatus(id, 'open'));
-    expect((await lastEntry(hook))?.label).toBe('Reopened a query');
+    expect((await lastEntry(hook))?.label).toMatch(/^Reopened the query on “.+”$/);
+  });
+
+  it('every mark change names the words it is about, in the history and so in the message (#4777)', async () => {
+    const hook = setup();
+    await ready(hook);
+    const { quote } = await range();
+    const on = `the mark on “${quote}”`;
+    const run = (fn: () => Promise<unknown>) => act(async () => void (await fn()));
+    const said = async () => (await lastEntry(hook))!.label;
+    const c = () => hook.result.current.commands;
+    let id = '';
+    await run(async () => (id = (await c().addMark(await range(), 'ask', 'Which spelling?'))!.id));
+    expect(await said()).toBe(`Marked “${quote}” as Query for author`);
+    await run(() => c().reply(id, 'author', 'This one.'));
+    expect(await said()).toBe(`Replied to ${on}`);
+    await run(() => c().editMessage(id, 0, 'That one.'));
+    expect(await said()).toBe(`Edited a message on ${on}`);
+    await run(() => c().deleteMessage(id, 0));
+    expect(await said()).toBe(`Deleted a message on ${on}`);
+    await run(() => c().setStatus(id, 'resolved'));
+    expect(await said()).toBe(`Resolved the query on “${quote}”`);
+    await run(() => c().setMarkType(id, 'stress'));
+    expect(await said()).toBe(`Changed ${on} to Word stress`);
+    await run(() => c().removeMark(id));
+    expect(await said()).toBe(`Removed ${on}`);
   });
 
   it('the opening message is edited by a replacement that undo reverses', async () => {

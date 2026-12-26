@@ -4,7 +4,7 @@ import { LoadError } from '../layout/LoadError';
 import { describeApiError } from '../../api/errorMessage';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
-import { useGuardedAction, useGuardedNavigate } from '../../studio/drafts/unsavedDrafts';
+import { useGuardedAction, useGuardedNavigate, useUnsavedDrafts } from '../../studio/drafts/unsavedDrafts';
 import type { ChapterWithLines } from '../../api/contracts/manuscript';
 import type { GuideEntity, GuideType } from '../../types';
 import { CommandScope } from '../../input/router';
@@ -107,6 +107,7 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   const location = useLocation();
   const routerNavigate = useGuardedNavigate();
   const guarded = useGuardedAction();
+  const unsaved = useUnsavedDrafts();
   // The entry a hand-off asked for (`#<entity id>`), read by the typed address module. A malformed address is the route gate's to show;
   // here it asks for nothing.
   const asked = useMemo(() => readAddress('story-bible', { search: location.search, hash: location.hash }), [location.search, location.hash]);
@@ -278,6 +279,7 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
       });
     },
     detail: detailRef,
+    held: () => unsaved.heldNow().length > 0,
   });
   // A chip removed hands the keyboard to the next one, else the one before, else Filter (#4727).
   const filterBar = useRef<HTMLDivElement>(null);
@@ -571,6 +573,7 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
           <div
             ref={detailRef}
             className="flex min-h-0 min-w-0"
+            onInputCapture={queue.typed}
             onClickCapture={(event) => {
               if (!pressIsClickThrough()) return queue.pressed(event);
               event.preventDefault();
