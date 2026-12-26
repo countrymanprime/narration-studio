@@ -89,7 +89,8 @@ const held = (finding: Finding): Finding => ({ ...finding, review: { ...finding.
 function notePanelHeld(): boolean {
   const panel = document.querySelector('aside[aria-label="Note"]');
   if (!panel) return false;
-  const typed = [...panel.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('textarea, input[type="text"]')].some((field) => field.value.trim() !== '');
+  // Only what the narrator typed: "Who wrote this" comes filled in. The panel's card marks each field as it is typed in.
+  const typed = [...panel.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-typed]')].some((field) => field.value.trim() !== '');
   return typed || panel.querySelector(`button[aria-label^="${STOP_HEARING_LABEL}"]`) !== null;
 }
 
@@ -340,7 +341,10 @@ export function ProofPage({
       if (listed === null) {
         const back = moved.current;
         moved.current = null;
-        if (back && back.to === current) select(back.from);
+        if (back && back.to === current && !notePanelHeld())
+          guardedRef.current(() => {
+            select(back.from);
+          });
         return;
       }
       // Kept, though hidden: something typed and not saved in the Note panel, a note being heard, and one Undo has just gone back to.
@@ -348,11 +352,17 @@ export function ProofPage({
       const to = listed[0] ?? null;
       const from = moved.current && moved.current.to === current ? moved.current.from : current;
       if (from === null) {
-        if (to !== null) select(to);
+        if (to !== null)
+          guardedRef.current(() => {
+            select(to);
+          });
         return;
       }
       moved.current = { from, to };
-      if (to !== null) select(to);
+      if (to !== null)
+        guardedRef.current(() => {
+          select(to);
+        });
       else {
         selectedRef.current = null;
         setSelectedId(null);
@@ -699,6 +709,7 @@ export function ProofPage({
           </div>
           <div
             ref={holdInspector}
+            onInput={(event) => (event.target as HTMLElement).setAttribute('data-typed', '')}
             style={sideBySide && selected ? { height: pageAreaHeight } : undefined}
             // With no note to show it is a placeholder at its own height, not a card the height of the page (XPF-27).
             className={`min-w-0 scroll-mt-[var(--page-gutter)] rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 min-[1180px]:col-start-2 min-[1180px]:row-span-2 min-[1180px]:row-start-1 min-[1180px]:self-start ${selected ? 'min-[1180px]:sticky min-[1180px]:top-0' : ''}`}
