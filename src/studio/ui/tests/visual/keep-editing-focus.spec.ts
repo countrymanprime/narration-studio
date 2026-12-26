@@ -32,3 +32,17 @@ for (const [how, answer] of Object.entries(ANSWERS)) {
     await expect(box).toHaveValue('TXyped but not saved.');
   });
 }
+
+test('typing at once after Keep editing lands every letter in the box', async ({ page }) => {
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Story Bible');
+  await page.getByRole('button', { name: 'Edit this entry' }).click();
+  const box = page.getByRole('textbox', { name: 'Description' });
+  await box.fill('Typed but not saved.');
+  await box.press('Home');
+  await clickNav(page, 'Production');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Keep editing' }).click();
+  await page.keyboard.type('abc ');
+  await expect(box).toHaveValue('abc Typed but not saved.');
+});

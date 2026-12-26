@@ -2321,6 +2321,21 @@ describe('App Back and Forward', () => {
       fireEvent.keyDown(name, { key: 'a' });
       await act(async () => new Promise((resolve) => setTimeout(resolve, 200)));
       expect(document.activeElement).toBe(name);
+      // A Tab from a button is the narrator moving on: the late focus gives up.
+      away.focus();
+      fireEvent.click(away);
+      fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+      const production = screen.getAllByRole('button', { name: 'Production' })[0]!;
+      production.focus();
+      fireEvent.keyDown(production, { key: 'Tab' });
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 200)));
+      expect(document.activeElement).toBe(production);
+      // A letter typed with the focus still on a button was meant for the box: the move is made at once.
+      away.focus();
+      fireEvent.click(away);
+      fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+      fireEvent.keyDown(away, { key: 'a' });
+      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Description' }));
     });
 
     it('a Story Bible entry being edited asks before Find in the manuscript, another row and Add entry; Keep editing keeps the text (#3400)', async () => {

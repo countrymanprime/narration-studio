@@ -205,15 +205,19 @@ const noteTyping = ({ target }: Event) => {
 const SETTLE_MS = 40;
 /** Long enough for the closed question to have handed focus back. */
 const FOCUS_FAULT_MS = 100;
+const typesText = (event: KeyboardEvent) => event.key.length === 1 && !event.metaKey && (!event.ctrlKey || event.getModifierState('AltGraph'));
 /**
- * Moves the focus once the closed question has handed it back, unless the narrator has gone on: a press or a key. A held key, a modifier, a second Escape and
- * the second click of a double click are the answer to the question still arriving, not a move on.
+ * Moves the focus once the closed question has handed it back, unless the narrator has gone on: a press or a key. A character typed with the focus in no text box
+ * makes the move at once, so that it lands in the box. A held key, a modifier, a second Escape and the second click of a double click are the answer to the
+ * question still arriving, not a move on.
  */
 const afterHandBack = (move: () => void) => {
   const goneOn = (event: Event) => {
     if (event instanceof KeyboardEvent ? event.repeat || ['Shift', 'Control', 'Alt', 'Meta', 'Escape'].includes(event.key) : (event as MouseEvent).detail > 1)
       return;
     stop();
+    // The narrator is already typing what they meant for the box: move during the keydown, and the browser puts the character there.
+    if (event instanceof KeyboardEvent && typesText(event) && !takesTypedText(document.activeElement)) move();
   };
   const stop = () => {
     clearTimeout(wait);
