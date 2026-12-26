@@ -23,7 +23,7 @@ async function typePronunciation(page: Page, word: string, say: string): Promise
   return rail;
 }
 
-test('Alt+Left over a typed pronunciation asks Unsaved changes, and Cancel keeps it', async ({ page }) => {
+test('Alt+Left over a typed pronunciation asks Unsaved changes, and Keep editing keeps it', async ({ page }) => {
   const rail = await typePronunciation(page, 'tired', 'TY-erd');
   await page.keyboard.press('Alt+ArrowLeft');
   const question = unsaved(page, 'Unsaved changes');
@@ -203,7 +203,7 @@ test('Discard & continue on a message delete shows the edited message again with
   await expect(card.getByRole('button', { name: 'Edit this message' })).toHaveCount(2);
 });
 
-// The three-button question (Cancel, Discard & continue, Save & continue) at the smallest window keeps its whole sentence with room to spare, every label on one line, and the two
+// The three-button question (Keep editing, Discard & continue, Save & continue) at the smallest window keeps its whole sentence with room to spare, every label on one line, and the two
 // widest labels' row with room for a font a hair wider (the same guard as the Story Bible's, #3521).
 test.describe('at 320 x 300', () => {
   const SMALL = { width: 320, height: 300 };
