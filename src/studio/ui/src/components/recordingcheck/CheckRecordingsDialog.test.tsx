@@ -604,14 +604,19 @@ describe('CheckRecordingsDialog', () => {
       expect(figure('Re-check')).toMatch(/^Re-check: 3 of 7\+\. large-v3-turbo re-checks passages the first model was unsure of\./);
     });
 
-    it('lets a take key close it only while a check runs: the form keeps Enter and Space', async () => {
-      const { api } = host();
+    it('lets a take key close it while a check runs and on its result: the form keeps Enter and Space', async () => {
+      const { api, emit } = host();
       open(api, ['a']);
       const start = await screen.findByRole('button', { name: 'Check 1 chapter' });
       expect(screen.getByRole('dialog', { name: 'Check recordings' }).getAttribute('data-take-key')).toBeNull();
       await userEvent.click(start);
       await screen.findByRole('region', { name: 'Check activity' });
       expect(screen.getByRole('dialog', { name: 'Check recordings' }).getAttribute('data-take-key')).toBe('close');
+      emit({ runId: 'run-1', phase: 'complete' });
+      await screen.findByRole('button', { name: 'Back to chapters' });
+      expect(screen.getByRole('dialog', { name: 'Check recordings' }).getAttribute('data-take-key')).toBe('close');
+      await userEvent.click(screen.getByRole('button', { name: 'Back to chapters' }));
+      expect(screen.getByRole('dialog', { name: 'Check recordings' }).getAttribute('data-take-key')).toBeNull();
     });
 
     it('says nothing needed re-checking when the first pass left nothing in doubt, and that there is no re-check when none was asked for', async () => {

@@ -194,8 +194,9 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
   const stop = useCallback(() => {
     void store.stop().catch((error: unknown) => overlay.toast(describeApiError(error), { tone: 'error' }));
   }, [store, overlay]);
-  // Closing does not end the check, so while one runs the dialog is only showing it: Escape closes it as X does, and in the Booth a take key closes it and acts.
-  useDialogTakeKey(running ? 'close' : undefined);
+  // Closing ends nothing while a check runs or its result is shown, so the dialog is only showing it then: Escape closes it as X does, and in the Booth a
+  // take key closes it and acts, a run that ends under a take included.
+  useDialogTakeKey(running || viewing ? 'close' : undefined);
 
   const chapters = useMemo(() => loaded?.chapters ?? [], [loaded]);
   const model = choices?.model ?? '';
