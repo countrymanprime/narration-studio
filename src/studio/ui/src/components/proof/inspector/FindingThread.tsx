@@ -153,6 +153,7 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
   };
   // A note typed and not yet added is held text: leaving the page asks first (#3400).
   useUnsavedDraft('finding-note-reply', {
+    notYet: 'Your reply is not sent yet.',
     dirty: reply.trim() !== '',
     label: 'the note you are writing',
     brief: 'your new note',

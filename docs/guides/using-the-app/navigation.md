@@ -59,9 +59,9 @@ If something is still running that the page you are on does not show, the header
 - **REAPER is recording** (or your DAW's name): a take the app started is still recording, for example after **Leave anyway** in the Booth.
 - **Microphone on**: a listening session is still open. A recording is named first when both run.
 
-Press the words to open the Booth. The stop button beside them is **Stop the recording** or **Turn the microphone off**. A stopped take is kept, and a **Take saved** message offers **Undo** when the DAW can take the take back. A pickup the take ran over is not marked recorded from here. Suspected lines flagged before you left the Booth are added to Pickups when the take ends, however it ends while the app can hear it, and one **Undo** covers them; see [the Booth](booth.md). If the stop is refused or not answered, the mark stays and a message says so.
+Press the words to open the Booth. The stop button beside them is **Stop the recording** or **Turn the microphone off**. A stopped take is kept, and a **Take saved** message offers **Undo** when the DAW can take the take back. A pickup the take ran over is not marked recorded from here. Suspected lines flagged before you left the Booth are added to Pickups when the take ends, however it ends while the app can hear it, and one **Undo** covers them; see [the Booth](booth.md). A take you stop with the DAW's own Stop button while no Booth is open gets the same **Take saved** message and a place in the History. If the stop is refused or not answered, the mark stays and a message says so (also when the DAW has another project open). If the DAW turns out to be recording something the app did not start, nothing is stopped, the message says to stop it in the DAW, and the mark goes.
 
-The mark is not shown in the Booth or the Companion, which show this themselves, nor for a take you started by hand in the DAW. It goes when the recording or the listening ends.
+The mark is not shown in the Booth or the Companion, which show this themselves, nor for a take you started by hand in the DAW. It goes when the recording or the listening ends; a recording the Booth stops following (on another track, or with another project open) keeps its mark until the DAW stops recording.
 
 ## The header and the footer
 
@@ -102,7 +102,7 @@ closes it, and focus returns to where it was. The menu is a list box: a screen r
 | ---------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | Back, Forward                                        | `Alt+Left`, `Alt+Right`, or the mouse's back and forward buttons | there is no earlier or later page                                                                                   |
 | Undo: <the last change>, named                       | `Ctrl+Z` (not in a text box, which keeps its own undo)           | the journal has nothing to undo (it reads plain Undo)                                                               |
-| Save the DAW project                                 | `Ctrl+S` (`Cmd+S` on macOS), also in a text box                  | never: the toast says why a save was refused (no DAW linked, a DAW that cannot save from the app, REAPER recording) |
+| Save the open form and the DAW project               | `Ctrl+S` (`Cmd+S` on macOS), also in a text box                  | never: the message says what was saved and why the rest was not (see below) |
 | Open the undo history                                | `Ctrl+Shift+H`                                                   | never                                                                                                               |
 | Zoom in, Zoom out, Reset zoom to 100%                | `Ctrl+=`, `Ctrl+-`, `Ctrl+0`; also Ctrl+scroll                   | already at the largest or smallest size, or already at 100%                                                         |
 | Switch project…                                      | none                                                             | never                                                                                                               |
@@ -112,6 +112,8 @@ closes it, and focus returns to where it was. The menu is a list box: a screen r
 | Set zoom to N%, one for each zoom step               | none                                                             | already at that level                                                                                               |
 
 If the bookmarks cannot be read on Script or in the Booth, the menu shows **The bookmarks could not be read** with **Retry**; choosing it reads them again and leaves the menu open.
+
+**Ctrl+S** saves a Story Bible entry you are editing and the DAW project together. The entry stays open, with your cursor where it was, and afterwards counts as saved. One message says both, the problem first: **Saved “Alice” and the project in REAPER.**, or for example **“Alice” was not saved: …** with the field marked, while the project is still saved. With no REAPER project linked it says so. Other unsaved text is not saved by it, and the message says which ("Your reply is not sent yet."). With nothing typed it saves the project, as before.
 
 ![The jump menu open over the page: type to find a page, a chapter or a command](../../images/ui/nav-jump-menu.webp)
 

@@ -52,6 +52,7 @@ export const appFeedback: Record<string, FeedbackRow> = {
   // components/layout/useNavCounts.ts
   // The header's mark for what still runs that no page owns (components/layout/RunningMark.tsx, #4533).
   'src/components/layout/RunningMark.tsx::subscribeTeleprompterState#1': subscription('Whether a listening session is open, for the header mark.'),
+  'src/components/layout/RunningMark.tsx::bootstrap#1': row('click', 'file-io', 'na', 'na', 'ui', 'silent', 'na', 'exempt', 'Read after a refused Stop of the mark, only to say when another project is open; a failed read leaves the plain "did not stop" toast.'),
   'src/components/layout/RunningMark.tsx::teleprompterState#1': row('mount', 'instant', 'na', 'na', 'ui', 'silent', 'na', 'exempt', 'The session state read as the mark mounts; a failed read draws no mark and the next state event sets it.'),
   'src/components/layout/RunningMark.tsx::subscribeTeleprompterState#2': subscription('Waits for the session to end while the mark\'s Stop is out.'),
   'src/components/layout/RunningMark.tsx::teleprompterStop#1': row('click', 'job', 'pending', 'pending', 'ui', 'toast', 'no', 'ok', 'The mark\'s Stop: the button is busy until the host says the session ended (12 s) and ignores a second press; a refusal or no answer is an error toast and the mark stays with its Stop.'),

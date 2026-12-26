@@ -98,6 +98,7 @@ export function useAddPickup({
   });
 
   useUnsavedDraft('add-pickup', {
+    notYet: 'The pickup is not added yet.',
     label: 'the pickup you are adding',
     brief: 'the new pickup',
     dirty: typed.time !== '' || typed.line.trim() !== '',

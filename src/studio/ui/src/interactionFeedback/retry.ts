@@ -50,9 +50,12 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
     'A setup save that failed (#4497): its button is Open credits setup, which gives back the typed text and the Save that tries again, on the book it belongs to.',
   ),
   'src/components/layout/RunningMark.tsx#1': no(
-    "The header mark's Stop of a take was refused or not answered (#4533): the mark stays with its Stop, which is the retry, and the sentence says to stop in the DAW.",
+    "The header mark's Stop found a recording this app did not start (#4636): the app stops nothing of the narrator's own, so a press again is refused the same way.",
   ),
   'src/components/layout/RunningMark.tsx#2': no(
+    "The header mark's Stop of a take was refused or not answered (#4533): the mark stays with its Stop, which is the retry, and the sentence says to stop in the DAW.",
+  ),
+  'src/components/layout/RunningMark.tsx#3': no(
     "The header mark's Stop of a listening session was refused or not answered (#4533): the mark stays with its Stop, which is the retry, and the sentence says to quit and reopen the app.",
   ),
   'src/main.tsx#1': yes("The mock build's test hook (`window.__raiseToast`) raises a Retry toast for the toast guard; the shipped build drops it."),
