@@ -228,6 +228,8 @@ export function StoryBibleTypesList({ types, counts, busy = false, error, onRena
           <div className="flex items-center gap-3 pl-6">
             <TextField
               label="New type"
+              // Marked while the host's refusal is about this name, so a failed Save & continue can bring it into view (#4634).
+              aria-invalid={error && hasVisibleText(name) ? true : undefined}
               placeholder="New type"
               value={name}
               className="min-w-[8rem] flex-1 @[28.5rem]:max-w-[16rem] @[28.5rem]:min-w-[6.75rem]"

@@ -50,6 +50,7 @@ import {
   NO_TALK,
   propertiesFrom,
   propertyProblem,
+  findPropertyProblem,
   sameProperties,
   splitTalk,
   TALK_FIELDS,
@@ -993,7 +994,7 @@ export function GuideDetail({
                 setNameError(undefined);
                 setDraft({ ...draft, name });
               }}
-              className="[field-sizing:content] size-auto! max-w-[24rem] min-w-[8rem] border-[var(--border)]! bg-transparent! px-1! font-['Barlow_Condensed',sans-serif] text-[1.625rem]! leading-[1.2]! font-semibold hover:border-[var(--line-strong)]! focus-visible:border-[var(--accent)]!"
+              className="[field-sizing:content] size-auto! max-w-[24rem] min-w-[8rem] border-[var(--border)]! bg-transparent! px-1! font-['Barlow_Condensed',sans-serif] text-[1.625rem]! leading-[1.2]! font-semibold hover:border-[var(--line-strong)]! focus-visible:border-[var(--accent)]! aria-invalid:border-[var(--danger)]!"
             />
           </div>
         ) : undefined
@@ -1327,6 +1328,7 @@ export function GuideDetail({
           editing={editing && canEdit}
           error={propertyError}
           quiet={quietProperty}
+          invalidRow={propertyError ? findPropertyProblem(draft.properties, speaks)?.row : undefined}
           onChange={(properties) => {
             setPropertyError(undefined);
             setDraft({ ...draft, properties });

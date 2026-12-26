@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { withoutCredits } from './chapterKinds';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createRoot } from 'react-dom/client';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { App } from './App';
 import { chapterName } from './chapterName';
 import { ApiProvider } from './api/ApiContext';
@@ -2259,11 +2259,13 @@ describe('App Back and Forward', () => {
       });
       const had = Element.prototype.scrollIntoView;
       Element.prototype.scrollIntoView = scrolled as never;
+      onTestFinished(() => {
+        Element.prototype.scrollIntoView = had;
+      });
       fireEvent.click(screen.getByRole('button', { name: 'Add entry' }));
       fireEvent.click(await screen.findByRole('button', { name: 'Save & continue' }));
       expect(await screen.findByText(/did not save: it needs a name\. What you typed is still here\.$/)).toBeTruthy();
       await waitFor(() => expect(scrolled.mock.contexts).toContain(name));
-      Element.prototype.scrollIntoView = had;
     });
 
     it('a Story Bible entry being edited asks before Find in the manuscript, another row and Add entry; Keep editing keeps the text (#3400)', async () => {

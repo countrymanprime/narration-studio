@@ -109,7 +109,8 @@ const reason = (why: string): string => {
           .join('')
           .trimEnd()}…`
       : text;
-  return `${cut.charAt(0).toLowerCase()}${cut.slice(1)}`;
+  // Only a sentence's own capital: "REAPER" and "C:\\" keep theirs.
+  return /^.\p{Ll}/u.test(cut) ? `${cut.charAt(0).toLowerCase()}${cut.slice(1)}` : cut;
 };
 const MAX_WHY = 80;
 
