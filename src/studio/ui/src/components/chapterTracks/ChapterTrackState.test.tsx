@@ -1036,4 +1036,19 @@ describe('the tracks read ahead for a chapter', () => {
     view.rerender(tree('two'));
     expect(cachedMatch('C:/Projects/Alice', 'c1')).toBeUndefined();
   });
+
+  it('are dropped when the track list changes, and kept by a read that finds the same list', async () => {
+    const api = createMockApi();
+    const first = await api.tracksLive();
+    const list = vi.spyOn(api, 'tracksLive').mockResolvedValue(first);
+    const { seen } = mount(api);
+    await waitFor(() => expect(seen.current?.readAt).not.toBeNull());
+    rememberMatch('C:/Projects/Alice', 'c1', { chapterId: 'c1', tracks: [] } as unknown as ChapterTrackMatch);
+    await act(async () => seen.current?.reread());
+    expect(cachedMatch('C:/Projects/Alice', 'c1')).toBeDefined();
+    const { tracks } = first.project!;
+    list.mockResolvedValue({ ...first, project: { ...first.project!, tracks: tracks.map((track, at) => (at === 0 ? { ...track, name: 'Renamed' } : track)) } });
+    await act(async () => seen.current?.reread());
+    await waitFor(() => expect(cachedMatch('C:/Projects/Alice', 'c1')).toBeUndefined());
+  });
 });

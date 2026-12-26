@@ -1,5 +1,5 @@
 import { folderKey } from '../../projectFolder';
-import { useEffect, useReducer } from 'react';
+import { useEffect, useReducer, useSyncExternalStore } from 'react';
 import type { ChapterTrackMatch } from '../../api/contracts/chapterTrackMap';
 
 /**
@@ -109,6 +109,16 @@ export function useCachedMatch(project: string | null, chapterId: string): Cache
     };
   }, []);
   return cachedMatch(project, chapterId);
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+
+/** How many times everything has been dropped: what a reader ahead depends on to read again. */
+export function useMatchDrops(): number {
+  return useSyncExternalStore(subscribe, () => dropped);
 }
 
 /** Drops everything read ahead, and what a read still out would have kept. */
