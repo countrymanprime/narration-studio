@@ -482,6 +482,8 @@ export function GuideDetail({
   const lastSaved = useRef<string>(undefined);
   /** Why the entry's save last failed, for the leave question's message. */
   const whyNot = useRef<string>(undefined);
+  /** The save now starting was asked by the leave question. */
+  const askedByQuestion = useRef(false);
   // What waited for a save goes on only once its reload is drawn and merged: sooner, it would read the entry from before it.
   const redrawn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
   const track = (sent: string, result: Promise<string>) => {
@@ -508,7 +510,11 @@ export function GuideDetail({
     ),
     label: `your changes to ${isolatedIfRtl(shortName(entity?.canonical_name ?? 'this entry', 16))}`,
     brief: 'your entry edit',
-    save: saveEntryShared,
+    // The leave question says why itself (#4634), so this save marks its field and says nothing of its own.
+    save: () => {
+      askedByQuestion.current = true;
+      return saveEntryShared();
+    },
     whyNot: () => whyNot.current,
     saveStaying: () => saveEntryStayingRef.current!(),
     discard: () => setEditing(false),
@@ -569,8 +575,10 @@ export function GuideDetail({
       await redrawn();
       return saveEntryRef.current!();
     }
-    setQuietName(false);
-    setQuietProperty(false);
+    const asked = askedByQuestion.current;
+    askedByQuestion.current = false;
+    setQuietName(asked);
+    setQuietProperty(asked);
     // Saving leaves edit mode and takes along a draft beside this one that cannot be saved (a half-filled relationship row, an approval note): the entry's own Save
     // refuses as the question does (#3400 D1), and says which part cannot be saved. Ctrl+S, which leaves the editor open, takes nothing along.
     const loose = drafts.heldNow().filter((held) => !held.saveable);
@@ -588,7 +596,7 @@ export function GuideDetail({
     whyNot.current = 'why' in toSend ? toSend.why : undefined;
     if (!('values' in toSend)) return false;
     const sent = JSON.stringify(draft);
-    const run = save('save', toSend.values, 'Entry saved.', draft);
+    const run = save('save', toSend.values, 'Entry saved.', draft, asked);
     track(
       JSON.stringify(valuesOf(draft, speaks)),
       run.then((ok) => (ok ? '' : 'it could not be saved.')),
@@ -662,7 +670,7 @@ export function GuideDetail({
   };
 
   // `sent`: the draft these values came from. Once saved it is what the reload is merged against, so a field changed since, even back to its old text, is kept.
-  const save = async (key: string, values: Record<string, string>, message: string, sent?: Draft): Promise<boolean> =>
+  const save = async (key: string, values: Record<string, string>, message: string, sent?: Draft, quietFailure = false): Promise<boolean> =>
     (await mutation.run(key, async () => {
       try {
         await api.guideEdit(entity.id, values);
@@ -672,7 +680,7 @@ export function GuideDetail({
         return true;
       } catch (error) {
         whyNot.current = apiErrorMessage(error);
-        sayFailed('saved', error);
+        if (!quietFailure) sayFailed('saved', error);
         return false;
       }
     })) ?? false;
@@ -1098,6 +1106,7 @@ export function GuideDetail({
                   label="Save changes to this entry"
                   pending={mutation.isPending('save')}
                   disabledReason={busyReason('save')}
+                  data-entry-save
                   onClick={firstClickOnly(() => void saveEntryShared())}
                   variant="primary"
                 >

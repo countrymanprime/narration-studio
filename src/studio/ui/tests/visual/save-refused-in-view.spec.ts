@@ -23,4 +23,5 @@ test('a refused new type is on screen, marked, with the reason said', async ({ p
   await expect(page.getByText(/new type “.*Place.*” did not save: /).first()).toBeVisible();
   await expect(box).toBeInViewport();
   await expect(box).toHaveAttribute('aria-invalid', 'true');
+  await expect(box).toBeFocused();
 });

@@ -194,6 +194,8 @@ const settleFocusedField = (forClose = false): boolean => {
 let settledField: HTMLElement | undefined;
 /** How long a blur's commit takes to reach the shell's dirty flags (a state update, then the effects that report it) before the exit is decided. */
 const SETTLE_MS = 40;
+/** Long enough for the closed question to have handed focus back. */
+const FOCUS_FAULT_MS = 100;
 /** A key press on the way to stay inside this window of the question opening is the echo of the press that asked, not an answer. */
 const ECHO_MS = 300;
 /** The topic of the "saving is taking too long" message, taken away when the text it speaks of is discarded. */
@@ -1606,8 +1608,13 @@ function AppRoutes() {
             const verdict = saveVerdict(outcome);
             if (!verdict.proceed) {
               if (verdict.message) overlay.toast(keptNote(verdict.message), { tone: 'error' });
-              // The field at fault is brought into view, marked as its own Save marked it (#4634); the focus goes back where it was.
-              setTimeout(() => document.querySelector('[aria-invalid="true"]')?.scrollIntoView?.({ block: 'center' }), SETTLE_MS);
+              // The field at fault is brought into view, marked as its own Save marked it (#4634).
+              // It takes the focus too; with no field at fault, the entry's own Save does. After the closing question has handed focus back.
+              setTimeout(() => {
+                const at = document.querySelector<HTMLElement>('[aria-invalid="true"]') ?? document.querySelector<HTMLElement>('[data-entry-save]');
+                at?.focus({ preventScroll: true });
+                at?.scrollIntoView?.({ block: 'center' });
+              }, FOCUS_FAULT_MS);
               return cancelPendingMove();
             }
             setSettingsDirty(false);

@@ -2266,6 +2266,9 @@ describe('App Back and Forward', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Save & continue' }));
       expect(await screen.findByText(/did not save: it needs a name\. What you typed is still here\.$/)).toBeTruthy();
       await waitFor(() => expect(scrolled.mock.contexts).toContain(name));
+      await waitFor(() => expect(document.activeElement).toBe(name));
+      // One message about it, the question's: the entry's own says nothing beside it.
+      expect(screen.queryByText('Give this entry a name.')).toBeNull();
     });
 
     it('a Story Bible entry being edited asks before Find in the manuscript, another row and Add entry; Keep editing keeps the text (#3400)', async () => {

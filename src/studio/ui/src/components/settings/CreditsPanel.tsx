@@ -301,6 +301,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
     );
 
   const whyNotSaved = useRef<string>(undefined);
+  const askedByQuestion = useRef(false);
   const saveTemplateNow = async (): Promise<boolean> => {
     whyNotSaved.current = undefined;
     const { body, name } = editorNow.current;
@@ -370,15 +371,16 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
     } catch (error) {
       // Saving the same template again writes the same body, so it is safe to repeat.
       whyNotSaved.current = apiErrorMessage(error);
-      notify(
-        `The template was not saved: ${apiErrorMessage(error)}`,
-        'error',
-        // Only while the editor is still on the draft that failed: a save sends what the editor holds, which would otherwise be another template's half-typed text (#4502).
-        retryAction(() => {
-          if (mounted.current && editorNow.current.id === sent.id && draftSeq.current === seq) void saveTemplate();
-          else notify('Nothing was saved: you have left that template.');
-        }),
-      );
+      if (!askedByQuestion.current)
+        notify(
+          `The template was not saved: ${apiErrorMessage(error)}`,
+          'error',
+          // Only while the editor is still on the draft that failed: a save sends what the editor holds, which would otherwise be another template's half-typed text (#4502).
+          retryAction(() => {
+            if (mounted.current && editorNow.current.id === sent.id && draftSeq.current === seq) void saveTemplate();
+            else notify('Nothing was saved: you have left that template.');
+          }),
+        );
       return false;
     } finally {
       setBusy(false);
@@ -432,7 +434,21 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
   useUnsavedDraft('credits-template', {
     dirty: draftHeld,
     label: 'your credit template edit',
-    ...(blankTemplate ? { needs: 'some text' } : blankName ? { needs: 'a name' } : { save: saveTemplate }),
+    ...(blankTemplate
+      ? { needs: 'some text' }
+      : blankName
+        ? { needs: 'a name' }
+        : {
+            // The leave question says why itself (#4634), so this save says nothing of its own when it fails.
+            save: async () => {
+              askedByQuestion.current = true;
+              try {
+                return await saveTemplate();
+              } finally {
+                askedByQuestion.current = false;
+              }
+            },
+          }),
     whyNot: () => whyNotSaved.current,
     discard: () => setTemplateDirty(false),
   });
