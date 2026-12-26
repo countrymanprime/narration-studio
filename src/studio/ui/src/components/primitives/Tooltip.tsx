@@ -120,6 +120,8 @@ export function TooltipTarget({
   inline = false,
   hoverDelayMs = HOVER_DELAY_MS,
   showOnArrival = false,
+  keyboardOnly = false,
+  keyboardText,
 }: {
   text: string;
   children: ReactNode;
@@ -133,6 +135,10 @@ export function TooltipTarget({
    * focus arrived: for a hint that is the reason a box was just marked invalid. Off by default, since a hint that opens takes the next Escape.
    */
   showOnArrival?: boolean;
+  /** Opens on keyboard focus only, never under the pointer: for a hint that names a key, on a control set in text being read. */
+  keyboardOnly?: boolean;
+  /** Shown in place of `text` when keyboard focus opened the hint: the same words with the key, which means nothing under the pointer. */
+  keyboardText?: string;
 }) {
   const disabledChild = isValidElement(children) && Boolean((children.props as { disabled?: boolean }).disabled);
   const host = useRef<HTMLSpanElement>(null);
@@ -143,6 +149,7 @@ export function TooltipTarget({
   const touched = useRef(false);
   const pendingFocus = useRef<ReactFocusEvent<HTMLElement> | null>(null);
   const [open, setOpen] = useState(false);
+  const [byFocus, setByFocus] = useState(false);
 
   // `showOnArrival`: no focus event follows a refusal to open the hint, and a narrator at the keyboard has no pointer to rest on the box.
   const hadText = useRef(text !== '');
@@ -215,10 +222,10 @@ export function TooltipTarget({
           // A finger does not hover (the library ignores it for the delay), and the mouse events a touch emulates after it must
           // not start one either. A pen counts as a mouse there: some Linux Chromium builds report a mouse as a pen.
           touched.current = event.pointerType === 'touch';
-          if (!touched.current) arm({ kind: 'hover', enter: event });
+          if (!touched.current && !keyboardOnly) arm({ kind: 'hover', enter: event });
         },
         onMouseEnter: (event: ReactMouseEvent<HTMLElement>) => {
-          if (!touched.current) arm({ kind: 'hover', enter: event });
+          if (!touched.current && !keyboardOnly) arm({ kind: 'hover', enter: event });
         },
         onFocus: (event: ReactFocusEvent<HTMLElement>) => arm({ kind: 'focus', focus: event }),
       };
@@ -239,20 +246,28 @@ export function TooltipTarget({
         {children}
       </span>
       {armed && (
-        <BaseTooltip.Root disabled={text === ''} open={open} onOpenChange={setOpen}>
+        <BaseTooltip.Root
+          disabled={text === ''}
+          open={open}
+          onOpenChange={(next, details) => {
+            if (next) setByFocus(details.reason === 'trigger-focus');
+            if (!keyboardOnly || !next || details.reason === 'trigger-focus') setOpen(next);
+          }}
+        >
           <BaseTooltip.Trigger
             delay={hoverDelayMs}
             render={(props) => <TriggerBridge props={props as TriggerProps} host={host} latest={latest} onProps={onProps} />}
           />
           <BaseTooltip.Portal>
-            <BaseTooltip.Positioner side="top" sideOffset={hintOffset} collisionPadding={8} className="z-[var(--z-tooltip)]">
+            {/* A hint whose control is scrolled out of its area is not drawn: kept on screen, it would name nothing and lie over whatever is there. */}
+            <BaseTooltip.Positioner side="top" sideOffset={hintOffset} collisionPadding={8} className="z-[var(--z-tooltip)] data-[anchor-hidden]:invisible">
               <BaseTooltip.Popup
                 ref={(popup: HTMLElement | null) => rememberHintHost(popup, host.current)}
                 role="tooltip"
                 {...{ [HINT_POPUP_ATTRIBUTE]: '' }}
                 className={HINT_POPUP_CLASSES}
               >
-                {text}
+                {(byFocus && keyboardText) || text}
               </BaseTooltip.Popup>
             </BaseTooltip.Positioner>
           </BaseTooltip.Portal>
