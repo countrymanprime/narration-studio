@@ -112,11 +112,16 @@ async function stillThere(env: ScriptCommandEnv, id: string): Promise<Result<Mar
   return mark ? { ok: true, value: mark } : goneForGood(MARK_GONE);
 }
 
-/** A step that needs a kind of mark the narrator has deleted can never run: it is let go, with a sentence (#4697). The host's list decides. */
-async function kindThere(env: ScriptCommandEnv, key: string): Promise<Result<null>> {
+/**
+ * A step that needs a kind of mark the narrator has deleted can never run, nor one that would give a mark with no text back to a kind that now
+ * asks a question: it is let go, with a sentence (#4697). The host's list decides.
+ */
+async function kindThere(env: ScriptCommandEnv, key: string, text?: string): Promise<Result<null>> {
   const listed = await attempt(() => env.marks.marksList());
   if (!listed.ok) return listed;
-  return listed.value.types.some((type) => type.key === key) ? { ok: true, value: null } : goneForGood('That kind of mark is no longer there.');
+  const kind = listed.value.types.find((type) => type.key === key);
+  if (!kind) return goneForGood('That kind of mark is no longer there.');
+  return text === '' && kind.asks ? goneForGood('That kind of mark now asks a question, so the change cannot be undone.') : { ok: true, value: null };
 }
 
 /** Runs an inverse on a mark that is still there. */
@@ -177,7 +182,7 @@ function changeBack(env: ScriptCommandEnv, old: Mark) {
   return async (): Promise<Result<Mark>> => {
     const now = await stillThere(env, old.id);
     if (!now.ok) return now;
-    const kind = await kindThere(env, old.type);
+    const kind = await kindThere(env, old.type, old.text);
     return kind.ok ? change(env, now.value, { type: old.type, text: old.text, status: old.status }) : kind;
   };
 }

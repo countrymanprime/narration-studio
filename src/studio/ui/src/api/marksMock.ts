@@ -203,9 +203,10 @@ export function createMarksMock(ready: Promise<unknown>, chapters: () => Manuscr
     },
     marksRestore: async ({ paragraph: _line, stale: _stale, staleReason: _reason, quote, ...mark }) => {
       await ready;
-      if (!types.some((type) => type.key === mark.type)) throw new Error('that kind of mark is no longer there');
+      const type = types.find((candidate) => candidate.key === mark.type);
+      if (!type) throw new Error('that kind of mark is no longer there');
       if (stored.some((other) => other.id === mark.id)) throw new Error('that mark is already there');
-      const back: Stored = { ...mark, quote, thread: [...mark.thread] };
+      const back: Stored = { ...mark, quote, thread: [...mark.thread], ...(type.asks && !mark.status ? { status: 'open' as const } : {}) };
       stored = [...stored, back];
       return wireClone(resolve(back));
     },

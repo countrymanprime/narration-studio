@@ -58,8 +58,13 @@ func (s *Service) Restore(mark Mark) (Resolved, error) {
 	if err != nil {
 		return Resolved{}, err
 	}
-	if _, ok := findType(file.Types, mark.Type); !ok {
+	markType, ok := findType(file.Types, mark.Type)
+	if !ok {
 		return Resolved{}, errKindGone
+	}
+	// A kind that has begun to ask since the delete opens the mark, as saving the kinds does for the marks it finds.
+	if markType.Asks && mark.Status == "" {
+		mark.Status = StatusOpen
 	}
 	for _, other := range file.Marks {
 		if other.ID == mark.ID {

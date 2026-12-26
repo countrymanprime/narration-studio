@@ -477,6 +477,21 @@ describe('change-type-and-delete', () => {
     await waitFor(async () => expect((await marks()).find((mark) => mark.id === note.id)?.type).toBe('emo'));
   });
 
+  it('a note brought back after a delete does not open the editor that was open on it (#4696)', async () => {
+    const { note } = await seed();
+    const offered = vi.spyOn(overlay, 'toastUndo');
+    const { user } = mount();
+    await screen.findByRole('article', { name: /Word stress/ });
+    await user.click(card(note.id).getByRole('button', { name: 'Edit this message' }));
+    await user.click(card(note.id).getByRole('button', { name: 'Delete the note' }));
+    await waitFor(() => expect(document.querySelector(`[data-mark="${note.id}"]`)).toBeNull());
+    await waitFor(() => expect(offered).toHaveBeenCalled());
+    await act(async () => void (await offered.mock.calls.at(-1)![1]()));
+    offered.mockRestore();
+    await waitFor(() => expect(document.querySelector(`[data-mark="${note.id}"]`)).not.toBeNull());
+    expect(screen.queryByRole('textbox', { name: 'Edit message' })).toBeNull();
+  });
+
   it('the trash asks before it deletes a note that has a reply typed under it, and Cancel leaves both (#3400)', async () => {
     const { note } = await seed();
     const confirm = vi.spyOn(overlay, 'confirm').mockResolvedValueOnce(false).mockResolvedValueOnce(true);

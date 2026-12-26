@@ -34,6 +34,23 @@ func TestChangeKeepsIDRepliesAndTimes(t *testing.T) {
 	}
 }
 
+func TestRestoreOpensAMarkWhoseKindNowAsks(t *testing.T) {
+	project, book := t.TempDir(), alice()
+	service := newService(t, project, &book)
+	mark := mustAdd(t, service, "c1", "p1", 0, 5, "stress", "")
+	if _, err := service.Remove(mark.ID); err != nil {
+		t.Fatal(err)
+	}
+	types := DefaultTypes()
+	types[0].Asks = true
+	if _, err := service.SaveTypes(types, false); err != nil {
+		t.Fatal(err)
+	}
+	if back, err := service.Restore(mark.Mark); err != nil || back.Status != StatusOpen {
+		t.Fatalf("Restore: %+v, %v", back, err)
+	}
+}
+
 func TestRestorePutsTheMarkBackAsItWas(t *testing.T) {
 	project, book := t.TempDir(), alice()
 	service := newService(t, project, &book)

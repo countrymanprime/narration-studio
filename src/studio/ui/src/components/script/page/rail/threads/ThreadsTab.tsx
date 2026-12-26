@@ -61,6 +61,8 @@ export function ThreadsTab({ chapterId, lineOf, onShowInText }: ThreadsTabProps)
       onCopy: (mark) => copyQuery(lineOf(mark), mark),
       async onDelete(id) {
         if (!(await commands.removeMark(id))) return;
+        // An edit open on it goes with it: an undo brings the note back under the same id, and must not open the editor again (#4696).
+        update({ aedit: null });
         // The data layer's removeMark does not offer Undo itself; the entry it just journalled is the newest.
         const entry = journal.newest();
         if (!entry) return;
