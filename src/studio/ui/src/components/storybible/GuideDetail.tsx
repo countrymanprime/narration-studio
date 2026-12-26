@@ -98,6 +98,8 @@ const valuesOf = (draft: Draft, speaks: boolean) => ({
 });
 
 const NO_TYPES: GuideType[] = [];
+/** How long a late failure's message waits to hear whether its entry is still there. */
+const ENTRY_STILL_THERE_MS = 1_000;
 
 /** An entry's typed text whose Save failed after its panel had gone: what was typed, and what it was typed over. */
 type KeptEntry = { draft: Draft; base: Draft };
@@ -717,11 +719,16 @@ export function GuideDetail({
       const about: Parameters<Notify> extends [string, unknown?, unknown?, ...infer Rest] ? Rest : never = topic ? [undefined, undefined, topic] : [];
       notify(`${what}: ${reason}`, 'error', open, ...about);
     };
-    // No Open on an entry that has gone, which a failed delete or merge may be saying. A list that cannot be read still offers it.
-    void api.guideEntities().then(
-      (list) => say(list.some((row) => row.id === openId)),
-      () => say(true),
-    );
+    // No Open on an entry that has gone, which a failed delete or merge may be saying. The failure is not held up by the read: a list that cannot be
+    // read, or has not answered within a second, still offers it.
+    const late = new Promise<boolean>((resolve) => setTimeout(resolve, ENTRY_STILL_THERE_MS, true));
+    void Promise.race([
+      api.guideEntities().then(
+        (list) => list.some((row) => row.id === openId),
+        () => true,
+      ),
+      late,
+    ]).then(say);
   };
   /** A relationship by both its ends, where the other one is known. */
   const relationshipWith = (other: string | undefined) =>

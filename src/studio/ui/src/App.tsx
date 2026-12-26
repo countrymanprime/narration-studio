@@ -531,28 +531,41 @@ function AppRoutes() {
   };
   // Text kept from a save that failed late (#4540) is in memory only, so a close, a reload and a project switch ask before losing it. Text on screen is asked
   // about first, by its own question; this one has no Save, since the save has just failed.
-  const askingKept = useRef(false);
-  const askKept = (run: () => void, onCancel?: () => void) => {
+  const askingKept = useRef<{ forClose: boolean; end: AbortController; onCancel?: () => void }>(undefined);
+  const askKept = (run: () => void, onCancel?: () => void, forClose = false) => {
     const held = drafts.keptAll();
     if (held.length === 0) return run();
-    if (askingKept.current) return;
-    askingKept.current = true;
+    const open = askingKept.current;
+    if (open) {
+      // A window close takes the place of another move's question, as it does of the others (#4769 ruling 5). A second press of the same move does nothing.
+      if (open.forClose) return;
+      if (!forClose) return onCancel?.();
+      open.end.abort();
+      open.onCancel?.();
+    }
+    const end = new AbortController();
+    askingKept.current = { forClose, end, onCancel };
     const what = held.length > 2 ? plural(held.length, 'entry', 'entries') : held.map((entry) => isolatedIfRtl(entry.name)).join(' and ');
     void overlay
-      .confirm({
-        title: 'Unsaved changes',
-        body: `Your changes to ${what} were not saved. Discard them before leaving?`,
-        confirmLabel: 'Discard & continue',
-        confirmVariant: 'danger',
-        cancelLabel: 'Keep editing',
-        safeDefault: true,
-      })
+      .confirm(
+        {
+          title: 'Unsaved changes',
+          body: `Your changes to ${what} were not saved. Discard them before leaving?`,
+          confirmLabel: 'Discard & continue',
+          confirmVariant: 'danger',
+          cancelLabel: 'Keep editing',
+          safeDefault: true,
+        },
+        end.signal,
+      )
       .then((discard) => {
-        askingKept.current = false;
+        // Replaced: the newer question has the answer.
+        if (end.signal.aborted) return;
+        askingKept.current = undefined;
         if (discard) {
           drafts.dropKept(held);
           // Text kept while the question was open was not named in it, so it is asked about on its own.
-          askKept(run, onCancel);
+          askKept(run, onCancel, forClose);
         } else {
           onCancel?.();
           held[0]!.open();
@@ -1364,7 +1377,7 @@ function AppRoutes() {
     }
     // A change inside the page is not leaving it (council, #4529): the question says "before you continue?", or names the change. A window close is leaving.
     const before = options?.before ?? (options?.forClose ? undefined : 'you continue');
-    const go = options?.forClose ? () => askKept(run, options.onCancel) : run;
+    const go = options?.forClose ? () => askKept(run, options.onCancel, true) : run;
     if (pageHolds()) openMove({ kind: 'action', run: go, before, onCancel: options?.onCancel, forClose: options?.forClose });
     else go();
   };

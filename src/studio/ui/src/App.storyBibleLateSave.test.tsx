@@ -29,8 +29,7 @@ const answerQuestion = async (name: string) => {
 };
 
 /** Types in Alice, saves with the answer held, and leaves her by Discard & continue; answers the call that fails the save. */
-async function leaveASaveOut(leave: () => void) {
-  const api = createMockApi();
+async function leaveASaveOut(leave: () => void, api = createMockApi()) {
   let fail: () => void = () => undefined;
   const gate = new Promise<void>((_, reject) => (fail = () => reject(new Error('The file is in use.'))));
   const real = api.guideEdit.bind(api);
@@ -229,5 +228,25 @@ describe('a Save that fails late gives the typed text back (#4540)', () => {
     expect(screen.queryByRole('heading', { name: 'Choose your project' })).toBeNull();
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Discard & continue' }));
     await screen.findByRole('heading', { name: 'Choose your project' });
+  });
+
+  it('a window close takes the place of the project switch question, so the close is answered', async () => {
+    const api = createMockApi();
+    let close: (request: object) => void = () => undefined;
+    api.subscribeWindowCloseRequested = (listener) => {
+      close = listener as (request: object) => void;
+      return () => {};
+    };
+    const answered = vi.spyOn(api, 'windowCloseAnswer');
+    const { fail } = await leaveASaveOut(() => nav('Production'), api);
+    await fail();
+    await screen.findByText(/“Alice” was not saved/);
+    fireEvent.click(within(screen.getAllByRole('banner')[0]!).getByRole('button', { name: /, switch project$/ }));
+    await screen.findByRole('alertdialog', { name: 'Unsaved changes' });
+    act(() => close({}));
+    await waitFor(() => expect(screen.getAllByRole('alertdialog')).toHaveLength(1));
+    await answerQuestion('Discard & continue');
+    await waitFor(() => expect(answered).toHaveBeenCalledWith(true));
+    expect(screen.queryByRole('heading', { name: 'Choose your project' })).toBeNull();
   });
 });

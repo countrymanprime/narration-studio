@@ -330,6 +330,20 @@ describe('a late answer for another entry', () => {
     await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/^“Alice” was not rescanned: /), 'error', undefined));
   });
 
+  it('a failure is said even when the list of entries never answers', async () => {
+    const { api, notify } = await renderGuide();
+    const answer = held(api, 'guideRescan');
+    await openEntry('Alice');
+    press('Rescan occurrences');
+    await openEntry('Caterpillar');
+    vi.spyOn(api, 'guideEntities').mockReturnValue(new Promise<never>(() => {}));
+    await answer(new Error('The file is in use.'));
+    await waitFor(
+      () => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/^“Alice” was not rescanned: /), 'error', expect.objectContaining({ label: 'Open' })),
+      { timeout: 3_000 },
+    );
+  });
+
   // The class: a reload after an action that names an entry selects it, whatever the narrator has opened since.
   it('no action in the entry names an entry to open when it reloads', () => {
     expect(source.match(/\breload\([^)]/g)).toBeNull();
