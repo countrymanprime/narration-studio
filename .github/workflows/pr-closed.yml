@@ -1,0 +1,31 @@
+# A pull request is merged on review and local runs without waiting for its checks (#4572), so its runs went on and held runners that `main` was waiting for
+# (#4784). Closing one, merged or not, puts a job in each of its runs' concurrency groups with `cancel-in-progress`, which cancels them; the job does nothing.
+# No permission to cancel runs is needed.
+#
+# The groups are written out from the pull request's number: on `closed`, `github.ref` is the base branch once merged, so it would miss the pull request's run and
+# meet the runs of `main`. Each must stay the text ci.yml and docs.yml give a pull request (scripts/ci/pr-closed-workflow.test.mjs). A pull request opened again
+# starts fresh runs (`reopened`).
+name: Pull request closed
+on:
+  pull_request:
+    types: [closed]
+permissions: {}
+jobs:
+  ci:
+    name: Cancel its CI runs
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ci-CI-refs/pull/${{ github.event.pull_request.number }}/merge
+      cancel-in-progress: true
+    steps:
+      - run: echo "CI runs of this pull request are cancelled."
+  docs:
+    name: Cancel its Docs runs
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    concurrency:
+      group: docs-Docs-refs/pull/${{ github.event.pull_request.number }}/merge
+      cancel-in-progress: true
+    steps:
+      - run: echo "Docs runs of this pull request are cancelled."

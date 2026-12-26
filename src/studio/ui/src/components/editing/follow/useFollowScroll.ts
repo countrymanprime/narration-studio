@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import type { ScriptPlayback } from '../bar/useScriptPlayback';
 import { useEditingPage } from '../script/EditingPageState';
+import { FOLLOWING_ATTRIBUTE } from '../script/useOpenAtWord';
 import { playable, playingKey } from '../script/playing';
 
 /** The script's scrolling box inside the page. */
@@ -19,6 +20,12 @@ export function useFollowScroll(root: RefObject<HTMLElement | null>, playback: P
   const live = useRef({ playing: false, setFollow });
   useEffect(() => {
     live.current = { playing: state.playT != null && !state.held, setFollow };
+  });
+
+  // Said on the script itself, for the cursor's own scroll to stand aside (`useWordInSight`).
+  const following = follow && state.playT != null && !state.held;
+  useLayoutEffect(() => {
+    scriptOf(root.current)?.toggleAttribute(FOLLOWING_ATTRIBUTE, following);
   });
 
   useLayoutEffect(() => {

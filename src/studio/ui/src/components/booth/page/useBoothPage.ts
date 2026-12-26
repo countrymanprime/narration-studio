@@ -48,7 +48,7 @@ import {
   type RecordBlock,
 } from '../record/useRecordControl';
 import { TAKE_MESSAGE_TOPIC } from '../record/takeMessage';
-import { takeEndedIn, TAKE_SAVED, TAKE_UNDONE } from '../record/takeWords';
+import { takeEndedIn, TAKE_SAVED, takeUndone } from '../record/takeWords';
 import { recordedTakeCommand, TAKE_KIND } from '../record/takeCommand';
 import { retryAction, TOAST_MAX_MS } from '../../primitives/Toast';
 import { CHECK_RECORDINGS_LABEL, useCheckRecordingsGate } from '../../recordingcheck/CheckRecordingsButton';
@@ -472,7 +472,7 @@ export function useBoothPage(options: BoothPageOptions) {
       const entry = takeEntry.current;
       takeEntry.current = null;
       const journal = latestJournal.current;
-      const undo = entry !== null && journal ? { entry, undoTake: () => journal.undo(entry) } : {};
+      const undo = entry !== null && journal ? { entry, undoTake: () => journal.undo(entry), title: titleRef.current } : {};
       if (began === null) return { marked: 0, take: undo };
       takeBegan.current = null;
       const take = { quiet, survivesMoves, later: hold, byDaw: takeByDaw.current, ...undo };
@@ -1397,7 +1397,7 @@ export function useBoothPage(options: BoothPageOptions) {
           entry: take.entry,
           topic: TAKE_MESSAGE_TOPIC,
           clears: [CHECK_OFFER_TOPIC],
-          undone: TAKE_UNDONE,
+          undone: takeUndone(take.title),
           showUndone: true,
           ...undoHint.current,
         });
@@ -1494,13 +1494,13 @@ export function useBoothPage(options: BoothPageOptions) {
       if (result.ok) {
         const { marked, take } = await tellStopped(true, 1, hold);
         if (marked === 0 && take.undoTake && take.entry !== undefined) {
-          const { undoTake, entry } = take;
+          const { undoTake, entry, title: takeTitle } = take;
           const say = () =>
             overlay.toastUndo(TAKE_SAVED, undoTake, {
               entry,
               topic: TAKE_MESSAGE_TOPIC,
               survivesMoves: 1,
-              undone: TAKE_UNDONE,
+              undone: takeUndone(takeTitle),
               showUndone: true,
               ...undoHint.current,
             });

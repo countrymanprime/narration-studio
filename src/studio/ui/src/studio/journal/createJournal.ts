@@ -281,8 +281,13 @@ export function createJournal(options: JournalOptions): Journal {
     const { undo } = command;
     const entry: Entry = {
       id: ++nextId,
-      label: command.label,
-      detail: command.detail,
+      // Read from the command each time: a name still being read when the change is recorded takes its place once it lands (#4777).
+      get label() {
+        return command.label;
+      },
+      get detail() {
+        return command.detail;
+      },
       at: Date.now(),
       daw: command.daw === true,
       touches: [...command.touches],

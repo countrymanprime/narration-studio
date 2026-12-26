@@ -88,7 +88,10 @@ describe('add-edit-remove-are-journal-entries', () => {
     expect(added).toMatchObject({ offset: 4 });
     await act(async () => void (await result.current.model.update(added!.id, 'Roses', 'Painting scene')));
     expect(result.current.model.bookmarks).toMatchObject([{ label: 'Roses', note: 'Painting scene' }]);
-    expect((await result.current.journal.entries()).map((e) => e.label)).toEqual(['Edited a bookmark', 'Added a bookmark']);
+    expect((await result.current.journal.entries()).map((e) => e.label)).toEqual([
+      expect.stringMatching(/^Edited the bookmark “/),
+      expect.stringMatching(/^Added the bookmark “/),
+    ]);
 
     // Undo the edit, then remove and undo the remove: label and note come back on the replacement.
     await act(async () => void (await result.current.journal.undoLast()));
@@ -180,7 +183,7 @@ describe('a delete says so, with an Undo (#4677)', () => {
     const toasts = () => overlay.getSnapshot().toasts.map((t) => t.text);
     expect(toasts()).toContain('Bookmark deleted.');
     expect(toasts()).not.toContain('Bookmark added.');
-    expect((await result.current.journal.entries())[0]!.label).toBe('Deleted a bookmark');
+    expect((await result.current.journal.entries())[0]!.label).toBe('Deleted the bookmark “Roses”');
     await act(async () =>
       overlay
         .getSnapshot()
@@ -198,7 +201,7 @@ describe('a delete says so, with an Undo (#4677)', () => {
     await waitFor(() => expect(result.current.model.bookmarks).toHaveLength(1));
     await act(async () => void (await result.current.model.remove(stop.id)));
     expect(toastUndo).toHaveBeenCalledWith('Stopping place cleared.', expect.any(Function), { entry: expect.any(Number), topic: 'stopping-place' });
-    expect((await result.current.journal.entries())[0]!.label).toBe('Cleared the stopping place');
+    expect((await result.current.journal.entries())[0]!.label).toMatch(/^Cleared the stopping place in Chapter 1: /);
   });
 });
 

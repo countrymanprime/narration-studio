@@ -85,7 +85,7 @@ const railPickups = (page: Page) =>
 // The rail's button is named "Pickups, 3", or "Pickups" with nothing open.
 const openCount = async (page: Page) => Number((await railPickups(page).ariaSnapshot()).match(/Pickups, (\d+)/)?.[1] ?? 0);
 const marked = (page: Page) => page.getByText(/^Take saved · 1 pickup marked recorded$/);
-const undone = (page: Page) => page.locator('[data-toast-text]', { hasText: /^Removed the take\. 1 pickup is open again\.$/ });
+const undone = (page: Page) => page.locator('[data-toast-text]', { hasText: /^Removed the take of .+\. 1 pickup is open again\.$/ });
 
 async function pickupTake(page: Page): Promise<number> {
   await page.goto('/?mockCallLog=1');

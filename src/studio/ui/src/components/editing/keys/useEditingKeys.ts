@@ -63,12 +63,12 @@ function focusFlag(doc: ChapterDoc, dispatch: (a: PageAction) => void, it: DocIt
   if (it.st === 'extra') {
     const run = doc.items.filter((x) => x.pid === it.pid && x.st === 'extra' && x.run === it.run && !x.cut);
     if (run.length) {
-      dispatch({ type: 'select', anchor: run[0].key, head: run[run.length - 1].key });
+      dispatch({ type: 'select', anchor: run[0].key, head: run[run.length - 1].key, byKey: true, card: true });
       dispatch({ type: 'openFlag', key: run.some((x) => x.dup) ? `dup:${it.pid}` : run[0].key });
       return;
     }
   }
-  dispatch({ type: 'place', key: it.key });
+  dispatch({ type: 'place', key: it.key, byKey: true, card: true });
   dispatch({ type: 'openFlag', key: it.key });
 }
 
@@ -94,7 +94,7 @@ export function useEditingKeys({ handlers = {}, keymap }: EditingKeysOptions): v
   const move = useCallback(
     (d: number) => {
       const to = stepKey(doc, headOf(state), d);
-      if (to) dispatch({ type: 'place', key: to });
+      if (to) dispatch({ type: 'place', key: to, byKey: true });
     },
     [doc, state, dispatch],
   );
@@ -102,14 +102,14 @@ export function useEditingKeys({ handlers = {}, keymap }: EditingKeysOptions): v
     (d: number) => {
       const anchor = state.sel?.anchor ?? state.cursor ?? stepKey(doc, null, 1);
       const to = stepKey(doc, headOf(state), d);
-      if (anchor && to) dispatch({ type: 'select', anchor, head: to });
+      if (anchor && to) dispatch({ type: 'select', anchor, head: to, byKey: true });
     },
     [doc, state, dispatch],
   );
   const phrase = useCallback(
     (d: 1 | -1) => {
       const to = stepPhrase(doc, headOf(state), d);
-      if (to) dispatch({ type: 'place', key: to });
+      if (to) dispatch({ type: 'place', key: to, byKey: true });
     },
     [doc, state, dispatch],
   );

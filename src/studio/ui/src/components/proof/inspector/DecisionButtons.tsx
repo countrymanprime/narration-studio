@@ -41,6 +41,8 @@ export function DecisionButtons({
         return (
           <Button
             key={decision.label}
+            // An Undo draws the note again: the message's hand-back finds the button that stands where this one did by its id.
+            id={`proof-decide-${decision.fix ?? decision.status}`}
             variant="secondary"
             size="lg"
             className={`justify-between ${pressed ? 'outline-2 outline-offset-1 outline-[var(--accent)]' : ''}`}
