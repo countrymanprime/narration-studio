@@ -104,9 +104,6 @@ const UNDONE_NAME_MAX = 80;
 /** What an Undo that failed outright (its promise rejected) says: the change it offered to take back is still there. */
 export const UNDO_FAILED = 'The change could not be undone. It is still there.';
 
-/** How long an Undo's announcement stays in the announcer once said: long enough for a screen reader to read it out. */
-export const SAID_MS = 5_000;
-
 /**
  * What an Undo toast is tied to (audit cluster 21): the journal entry it undoes, so it goes when that entry is undone from the header,
  * the keys or History. Every Undo toast has one; a change the journal does not hold has no Undo toast.
@@ -122,9 +119,6 @@ type UndoToastOptions = {
   clears?: readonly string[];
   /** What the announcement says once it is undone, when the toast's own sentence would read as the change ("Take saved"): "Removed the take.". Else "Undone: <the toast's text>". */
   undone?: string;
-  /** Once undone, the sentence is shown as a toast too (which reads it out), not only said: the Booth's take leaves nothing else on screen that says it went (keyboard walkthrough
-   * of #4253, as Editing shows "Restored the words and their audio."). The same from the toast, the keys and History. */
-  showUndone?: boolean;
   /** The caps of the key that undoes it from anywhere (the narrator's Undo key), drawn beside the Undo (Editing's delete toast, #4246). */
   keys?: readonly string[];
   /** The same key as an `aria-keyshortcuts` value (`gestureAriaShortcut`). */
@@ -151,8 +145,6 @@ export type OverlayService = {
   settleUndo: (live: (entry: number) => boolean) => void;
   /** An Undo of `entry` has begun, by any route: the toasts asking about that change go at once, since it is being taken back (#3752). */
   undoStarting: (entry: number) => void;
-  /** The Undo of `entry` has made the narrator wait: its outcome is then shown, not only announced. */
-  undoWaiting: (entry: number) => void;
   /** Takes away every Undo toast: what they offered to undo belongs to a page, chapter or project the narrator has left. */
   dismissUndo: () => void;
   /**
@@ -166,6 +158,8 @@ export type OverlayService = {
    * "Undone: <what>", the journal's label. One message at a time (`UNDO_ANSWER_TOPIC`); the message reads itself out (#4246, #4694).
    */
   sayUndone: (what: string, entry?: number) => void;
+  /** Gives the name of a change by its journal entry, for the answer to a message's own Undo; returns the way to take it back. */
+  namesUndone: (nameOf: (entry: number) => string | undefined) => () => void;
   /** What `sayUndone` does for this entry instead of saying a sentence: for a change that leaves part of its toast's news standing (#4455). Set after the entry's `toastUndo`. */
   undoSays: (entry: number, say: () => void) => void;
   /** Says why an undo was refused, the same from the toast's Undo, the keys and History: an error, gone once anything is undone (TypeScript review of ebc0c6ecb). */
@@ -187,8 +181,8 @@ export type OverlayService = {
 export function createOverlayService(): OverlayService {
   let snapshot: OverlaySnapshot = { dialogs: [], toasts: [], announcement: '' };
   // What each change's Undo toast says once it is undone, by journal entry: the keys and History say the same sentence (screen-reader walkthrough of #4253).
-  const undoneSentences = new Map<number, { sentence?: string; own?: string; show: boolean; clears?: readonly string[]; topic?: string; say?: () => void }>();
-  // An undo said in a toast is read out by the toast; else by the announcer.
+  const undoneSentences = new Map<number, { own?: string; clears?: readonly string[]; say?: () => void }>();
+  let nameOfEntry: (entry: number) => string | undefined = () => undefined;
   const refused = (reason: string, pressed?: boolean) => toast(reason, { tone: 'error', topic: UNDO_ANSWER_TOPIC }, undefined, true, pressed);
   const isRefusal = (m: ToastMessage) => m.topic === UNDO_ANSWER_TOPIC && m.tone === 'error';
   // A successful undo, by any route, ends a refusal said before it (TypeScript reviews of 63f4f82c4 and 2145a9bfe: a later undo left it up; a new change must not
@@ -196,11 +190,12 @@ export function createOverlayService(): OverlayService {
   const dropRefusal = () => {
     if (snapshot.toasts.some(isRefusal)) update({ toasts: snapshot.toasts.filter((m) => !isRefusal(m)) });
   };
-  const sayDone = (sentence: string, show: boolean, topic?: string, pressed?: boolean) => {
+  // The answer is shown, which reads it out, whatever route the undo took (#4694, #4791).
+  const sayDone = (sentence: string, topic: string, pressed?: boolean) => {
     dropRefusal();
-    if (show) toast(sentence, { topic }, undefined, true, pressed);
-    else sayOnce(withBalancedIsolates(sentence));
+    toast(sentence, { topic }, undefined, true, pressed);
   };
+  const undoneName = (what: string) => `Undone: ${shortened(what, UNDONE_NAME_MAX)}`;
   let lastId = 0;
   // The control that had focus when each layer opened. A layer opened from another layer (History from the jump menu) inherits the
   // opener of the layer it came from: that layer is closing, so its own controls will be gone when this one closes.
@@ -279,17 +274,6 @@ export function createOverlayService(): OverlayService {
     }
     update({ toasts: queue });
   };
-  // An Undo's word (#4246): a fresh string each time, so the same sentence twice is read twice (a screen reader skips a live region whose text did not change; a trailing
-  // zero-width space toggles, as the router's "Not while recording." does), and gone after `SAID_MS`, so it does not stay at the end of the reading order.
-  let saidTimer: ReturnType<typeof setTimeout> | undefined;
-  const sayOnce = (text: string) => {
-    const said = snapshot.announcement.replace(/\u200B$/, '') === text && !snapshot.announcement.endsWith('\u200B') ? `${text}\u200B` : text;
-    update({ announcement: said });
-    clearTimeout(saidTimer);
-    saidTimer = setTimeout(() => {
-      if (snapshot.announcement === said) update({ announcement: '' });
-    }, SAID_MS);
-  };
   const dismissTopics = (topics: readonly string[] | undefined) => {
     if (!topics?.length || !snapshot.toasts.some((m) => m.topic !== undefined && topics.includes(m.topic))) return;
     update({ toasts: snapshot.toasts.filter((m) => m.topic === undefined || !topics.includes(m.topic)) });
@@ -309,9 +293,8 @@ export function createOverlayService(): OverlayService {
     toast,
     toastUndo: (text, undo, options) => {
       let pressed = false;
-      const sentence = options.undone ?? `Undone: ${text}`;
       if (options.entry !== undefined) {
-        undoneSentences.set(options.entry, { sentence, own: options.undone, show: options.showUndone === true, clears: options.clears, topic: options.topic });
+        undoneSentences.set(options.entry, { own: options.undone, clears: options.clears });
         // The newest changes only: a journal keeps far fewer.
         for (const old of [...undoneSentences.keys()].slice(0, Math.max(0, undoneSentences.size - UNDONE_SENTENCES_KEPT))) undoneSentences.delete(old);
       }
@@ -328,18 +311,16 @@ export function createOverlayService(): OverlayService {
             onAction: () => {
               if (pressed) return;
               pressed = true;
+              // Read before the undo, which takes the entry out of the journal.
+              const sentence = options.undone ?? undoneName(nameOfEntry(options.entry) ?? text);
               // The toast closes itself when Undo is pressed; a refusal says why in a toast of its own. Done, it is said (#4246), and the toasts about the change go with it.
               void undo().then(
                 (result) => {
                   // A refusal is about this moment: it goes when anything is undone after it (qa-breaker B9 on #4253: it stayed beside "Undone: …").
                   if (!result.ok) return refused(result.refusal.reason, true);
                   dismissTopics(options.clears);
-                  sayDone(
-                    sentence,
-                    options.showUndone === true || (options.entry !== undefined && undoneSentences.get(options.entry)?.show === true),
-                    options.topic,
-                    true,
-                  );
+                  // On the change's own topic, so it takes the place of the message about that change.
+                  sayDone(sentence, options.topic ?? UNDO_ANSWER_TOPIC, true);
                 },
                 // An undo that threw is said as a refusal is: the change is still there.
                 () => toast(UNDO_FAILED, { tone: 'error' }, undefined, true, true),
@@ -351,10 +332,6 @@ export function createOverlayService(): OverlayService {
       );
     },
     undoStarting: (entry) => dismissTopics(undoneSentences.get(entry)?.clears),
-    undoWaiting: (entry) => {
-      const kept = undoneSentences.get(entry);
-      if (kept) kept.show = true;
-    },
     settleUndo: (live) => {
       const of = (m: ToastMessage) => m.undo?.entry ?? m.about;
       const gone = (m: ToastMessage) => of(m) !== undefined && !live(of(m)!);
@@ -391,13 +368,17 @@ export function createOverlayService(): OverlayService {
         kept.say();
         return;
       }
-      // By key, jump menu or History the narrator looks at the page, and what was taken back is often out of view: it is always shown (#4694),
-      // under the name History uses unless the change has a sentence of its own.
-      const name = shortened(what, UNDONE_NAME_MAX);
-      sayDone(kept?.own ?? `Undone: ${name}`, true, UNDO_ANSWER_TOPIC);
+      // What was taken back is often out of view: it is shown under the name History uses, unless the change has a sentence of its own.
+      sayDone(kept?.own ?? undoneName(what), UNDO_ANSWER_TOPIC);
+    },
+    namesUndone: (nameOf) => {
+      nameOfEntry = nameOf;
+      return () => {
+        nameOfEntry = () => undefined;
+      };
     },
     undoSays: (entry, say) => {
-      undoneSentences.set(entry, { ...(undoneSentences.get(entry) ?? { show: true }), say });
+      undoneSentences.set(entry, { ...(undoneSentences.get(entry) ?? {}), say });
     },
     open: (spec) => {
       const id = ++lastId;

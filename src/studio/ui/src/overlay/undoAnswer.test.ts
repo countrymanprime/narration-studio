@@ -62,6 +62,38 @@ describe('the answer to an undo by key', () => {
     expect(texts().filter((text) => text !== 'Take saved')).toEqual(['Undone: Added a mark']);
   });
 
+  it("answers a message's own Undo with the change's name, as the keys do, for every change (#4791)", async () => {
+    const { overlay, texts } = setup();
+    const names = new Map([
+      [1, 'Added the bookmark “once upon”'],
+      [2, 'Set the stopping place in Chapter 1'],
+    ]);
+    const stop = overlay.namesUndone((entry) => names.get(entry));
+    for (const [entry, said] of [
+      [1, 'Bookmark added.'],
+      [2, 'Stopping place marked.'],
+      [3, 'Deleted 1 word.'],
+    ] as const) {
+      overlay.toastUndo(said, done, { entry });
+      overlay
+        .getSnapshot()
+        .toasts.find((toast) => toast.text === said)!
+        .action!.onAction();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(texts()).toContain(`Undone: ${names.get(entry) ?? said}`);
+    }
+    stop();
+    overlay.toastUndo('Bookmark added.', done, { entry: 1 });
+    overlay
+      .getSnapshot()
+      .toasts.find((toast) => toast.text === 'Bookmark added.')!
+      .action!.onAction();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(texts()).toContain('Undone: Bookmark added.');
+  });
+
   it("takes away the undone step's own message and leaves the others", () => {
     const { overlay, texts } = setup();
     overlay.toast('Bookmark added.', { entry: 1 });

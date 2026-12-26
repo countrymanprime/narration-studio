@@ -1398,7 +1398,6 @@ export function useBoothPage(options: BoothPageOptions) {
           topic: TAKE_MESSAGE_TOPIC,
           clears: [CHECK_OFFER_TOPIC],
           undone: takeUndone(take.title),
-          showUndone: true,
           ...undoHint.current,
         });
       else if (said) notify(TAKE_SAVED);
@@ -1501,7 +1500,6 @@ export function useBoothPage(options: BoothPageOptions) {
               topic: TAKE_MESSAGE_TOPIC,
               survivesMoves: 1,
               undone: takeUndone(takeTitle),
-              showUndone: true,
               ...undoHint.current,
             });
           if (hold) hold(say);

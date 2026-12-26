@@ -131,7 +131,7 @@ export function RunningMark({
     // One message for the take and its lines; with none to add, the take's own.
     if (left.length > 0 && (await addLeft(left, undo)) > 0) return;
     if (entry === undefined) overlay.toast(TAKE_SAVED);
-    else overlay.toastUndo(TAKE_SAVED, () => journal.undo(entry), { entry, survivesMoves: 1, undone: takeUndone(chapterTitle(chapterId)), showUndone: true });
+    else overlay.toastUndo(TAKE_SAVED, () => journal.undo(entry), { entry, survivesMoves: 1, undone: takeUndone(chapterTitle(chapterId)) });
   };
   const stopRecording = async (chapterId: string | undefined): Promise<void> => {
     endedMeanwhile.current = null;

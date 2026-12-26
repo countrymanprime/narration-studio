@@ -83,8 +83,7 @@ export function StudioProvider({
       onUndoStart: (id) => overlay.undoStarting(id),
       projectMark: () => markProject(storeRef.current!),
       // A slow link answers long after the press, and a press that shows nothing reads as one that was lost.
-      onDawWait: (_label, id) => {
-        overlay.undoWaiting(id);
+      onDawWait: () => {
         // The longest a toast stays: the check and the undo together can take most of a minute, and it is dismissed when they end.
         overlay.toast(`Undoing. Waiting for ${nameRef.current}…`, { topic: 'undo-waiting', durationMs: TOAST_MAX_MS });
         return () => overlay.dismissTopic('undo-waiting');

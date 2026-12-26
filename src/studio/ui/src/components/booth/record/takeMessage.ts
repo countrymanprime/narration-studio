@@ -63,7 +63,6 @@ export function sayTakeMessage(
     topic,
     survivesMoves,
     undone: take ? `${takeUndone(take.title)} ${allBack(changes)}` : allBack(changes),
-    showUndone: true,
   });
   // What an undo by key or History leaves standing is its answer, so it takes the one place for those (#4694).
   for (const change of changes) {
@@ -75,7 +74,6 @@ export function sayTakeMessage(
           label: 'Remove the take',
           topic: UNDO_ANSWER_TOPIC,
           undone: takeUndone(take.title),
-          showUndone: true,
         });
       else overlay.toast(text, { topic: UNDO_ANSWER_TOPIC });
     });

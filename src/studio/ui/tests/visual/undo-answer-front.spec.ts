@@ -91,3 +91,17 @@ test("the mouse's Undo on a message is answered in its place, the pointer left t
     .click();
   await answers(page, /^Removed the take/);
 });
+
+for (const by of ['the mouse', 'F6 and Shift+Enter'])
+  test(`Undo on "Bookmark added." by ${by} is answered by name in its place (#4791)`, async ({ page }) => {
+    await takeThenBookmark(page);
+    const undo = page.locator('[data-toast-region]').getByRole('button', { name: 'Undo' });
+    if (by === 'the mouse') await undo.click();
+    else {
+      // In the Booth a plain Enter is the take's, on a message too: Shift+Enter presses its button.
+      await page.keyboard.press('F6');
+      await expect(undo).toBeFocused();
+      await page.keyboard.press('Shift+Enter');
+    }
+    await answers(page, /^Undone: Added the bookmark “.+”$/);
+  });
