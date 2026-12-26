@@ -69,7 +69,7 @@ test('Shift+F10 opens the menu of the word you are on, with Read to here and Rea
   // A flag with the focus keeps its own menu.
   await page.getByRole('button', { name: /^Read to here/ }).focus();
   await page.keyboard.press('Shift+F10');
-  await expect(page.getByRole('menuitem', { name: 'Remove stopping place' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Clear stopping place' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
   // With the view scrolled away from the word, the text goes back to it before the menu opens.

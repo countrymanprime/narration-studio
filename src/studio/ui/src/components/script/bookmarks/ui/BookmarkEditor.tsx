@@ -40,12 +40,12 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
   // Whether a key has gone down in the editor since it opened: before that, a repeat is of the key that opened it (a held B).
   const pressed = useRef(false);
 
-  const save = (): void => {
+  const save = (): unknown => {
     const next = draft.current;
     if (deleting.current) return;
     if (next.label === saved.current.label && next.note === saved.current.note) return;
     saved.current = next;
-    void onUpdate(bookmark.id, next.label, next.note);
+    return onUpdate(bookmark.id, next.label, next.note);
   };
 
   const change = (next: boolean): void => {
@@ -61,14 +61,25 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
     setOpen(next);
   };
 
-  const remove = (): void => {
+  // What is typed is kept first, so the delete's Undo brings it back: a press on the icon takes the field's blur before it saves (#4677).
+  const remove = async (): Promise<void> => {
+    deleting.current = false;
+    const kept = save();
     deleting.current = true;
     setOpen(false);
-    void onRemove(bookmark.id);
+    await kept;
+    await onRemove(bookmark.id);
   };
 
   return (
-    <Popover trigger={trigger} label="Edit bookmark" side="bottom" align="start" open={open} onOpenChange={change}>
+    <Popover
+      trigger={trigger}
+      label={bookmark.kind === 'stop' ? 'Edit stopping place' : 'Edit bookmark'}
+      side="bottom"
+      align="start"
+      open={open}
+      onOpenChange={change}
+    >
       <div
         className="flex w-[min(20rem,calc(100vw-3rem))] flex-col gap-2"
         onKeyDownCapture={(event) => {
@@ -85,12 +96,12 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
           </span>
           <IconButton
             action="deleteBookmark"
-            label="Delete bookmark"
+            label={bookmark.kind === 'stop' ? 'Clear stopping place' : 'Delete bookmark'}
             variant="danger"
             size="sm"
             onPointerDown={() => (deleting.current = true)}
             onPointerLeave={() => (deleting.current = false)}
-            onClick={remove}
+            onClick={() => void remove()}
           />
         </div>
         <div>

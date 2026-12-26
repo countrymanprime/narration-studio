@@ -73,14 +73,21 @@ export function useLines(chapterId: string, ws: WorkspaceAlignmentResult | null)
   const workspace = usePort('workspace');
   const takesPort = usePort('takes');
   const passageMap = usePort('passageMap');
-  const [lines, setLines] = useState<{ byId: Map<string, LinePassage>; passageIds: Map<string, string> }>({ byId: new Map(), passageIds: new Map() });
+  const [read, setLines] = useState<{ chapterId: string; byId: Map<string, LinePassage>; passageIds: Map<string, string> }>({
+    chapterId,
+    byId: new Map(),
+    passageIds: new Map(),
+  });
+  // A read of the same chapter again keeps the lines it has until the new ones are here, so open takes and a running comparison stay (#4110).
+  const lines = useMemo(
+    () => (read.chapterId === chapterId ? read : { byId: new Map<string, LinePassage>(), passageIds: new Map<string, string>() }),
+    [read, chapterId],
+  );
   const [evidence, setEvidence] = useState<Record<string, Record<string, LineTake['evidence']>>>({});
   const ranges = useMemo(() => (ws ? paragraphTokens(ws) : []), [ws]);
 
   useEffect(() => {
     let live = true;
-    setLines({ byId: new Map(), passageIds: new Map() });
-    setEvidence({});
     void passageMap
       .passageMapList(chapterId)
       .then(
@@ -114,7 +121,8 @@ export function useLines(chapterId: string, ws: WorkspaceAlignmentResult | null)
           });
           if (answer.passageId) passageIds.set(answer.passageId, r.id);
         }
-        setLines({ byId, passageIds });
+        setLines({ chapterId, byId, passageIds });
+        setEvidence({});
       });
     return () => {
       live = false;
