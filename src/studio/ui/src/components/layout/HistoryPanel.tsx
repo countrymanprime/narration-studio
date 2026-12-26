@@ -6,7 +6,6 @@ import { Button } from '../primitives/Button';
 import { IconButton } from '../primitives/IconButton';
 import { ECHO_WINDOW_MS, pressAgeMs } from '../primitives/echoGuard';
 import { KeyChord } from '../primitives/KeyCap';
-import { TooltipTarget } from '../primitives/Tooltip';
 import { StatusBadge } from '../primitives/StatusBadge';
 import { useRowRemoval } from '../../hooks/useRowRemoval';
 import { useJournalEntries, type JournalRow } from './useJournalEntries';
@@ -90,16 +89,7 @@ function HistoryPanel({ journal, dawName, pressFocused }: { journal: HistoryJour
             return (
               <li key={row.id}>
                 {/* The label has the panel's width, and the Undo sits on its own line, so its busy state moves nothing. */}
-                {row.detail ? (
-                  <TooltipTarget text={row.detail}>
-                    {/* Reached by keyboard too, and read whole by a screen reader. */}
-                    <span tabIndex={0} aria-label={row.detail} className="block rounded-sm">
-                      {row.label}
-                    </span>
-                  </TooltipTarget>
-                ) : (
-                  <p>{row.label}</p>
-                )}
+                <p className="break-words">{row.detail ?? row.label}</p>
                 <div className="mt-1 flex items-center gap-2">
                   <time dateTime={new Date(row.at).toISOString()} className="text-[length:var(--font-size-sm)] text-[var(--text-muted)]">
                     {new Date(row.at).toLocaleTimeString()}

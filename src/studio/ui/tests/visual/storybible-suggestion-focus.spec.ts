@@ -111,3 +111,31 @@ test('Undo of an edited and accepted suggestion shows the suggested name again',
   await expect.poll(() => page.locator(`[data-sug="${id}"]`).innerText()).toBe(suggested);
   await expect(page.locator('main').getByText('Zedname')).toHaveCount(0);
 });
+
+// #4726: from another entry, what Ctrl+Z took back is on screen, and the page and the keyboard stay.
+test('Ctrl+Z from another entry shows what was undone and where', async ({ page }) => {
+  await openSuggestions(page);
+  const row = page.locator('[data-sug]').filter({ hasText: 'Rabbit' }).first();
+  await row.locator('[data-sug-accept]').click();
+  const other = page.getByRole('row').filter({ hasText: 'Alice' }).first();
+  await other.click();
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('[data-toast-stack]').getByText(/^Undone: Accepted “.+” on White Rabbit/)).toBeVisible();
+  await expect(other).toBeFocused();
+});
+
+// #4726: a long suggestion is whole in History, and nothing lies over its Undo.
+test('History shows a long suggestion whole, with nothing over Undo', async ({ page }) => {
+  await openSuggestions(page);
+  const long = 'A name far longer than the forty characters a message keeps of it';
+  const row = page.locator('[data-sug]').first();
+  await row.locator('[data-sug-edit]').click();
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type(long);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Control+Shift+H');
+  const history = page.getByRole('dialog').filter({ hasText: long });
+  await expect(history).toBeVisible();
+  await history.getByText(long).hover();
+  await history.getByRole('button', { name: 'Undo' }).click({ trial: true });
+});

@@ -38,6 +38,11 @@ describe('decisionName', () => {
     expect(label).toBe('Accepted “Off with her head! Off with his head!…” on Queen');
   });
 
+  it('does not take an apostrophe for the closing mark', () => {
+    const { label } = decisionName('Accepted', { what: '‘I don’t know what you mean by that, said the Queen’' });
+    expect(label.endsWith('…’')).toBe(true);
+  });
+
   it('adds no second full stop to a message', () => {
     expect(sentenceOf('Accepted “Bill” on White Rabbit')).toBe('Accepted “Bill” on White Rabbit.');
     expect(sentenceOf('Accepted “Bill” on John Smith Jr.')).toBe('Accepted “Bill” on John Smith Jr.');

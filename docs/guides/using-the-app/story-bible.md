@@ -38,7 +38,7 @@ second click of a double click on them does nothing: press again to press what i
 Discard changes put you back on Edit. You can open
 another entry while a change is still being saved: the answer does not move you back or touch what you are typing, and its message names the
 entry it was for (with **Open** when it failed). Back on an entry whose lock has not been answered yet, **Edit** and **Lock** wait until it is. While an entry is being saved, **Discard changes** is off and says to wait.
-**Accept**, **Reject** and **Mark reviewed** each say which suggestion, and on which entry, with **Undo** (“Rejected “Bill” on White Rabbit”). History and “Undone: …” use the same words; a long one is cut short, and its tooltip in History has all of it. **Undo** after **Save and accept** brings the suggestion back as it was suggested, without what you typed over it. A double click on a suggestion’s button presses it once, although another
+**Accept**, **Reject** and **Mark reviewed** each say which suggestion, and on which entry, with **Undo** (“Rejected “Bill” on White Rabbit”). History and “Undone: …” use the same words, and “Undone: …” shows on screen, so **Ctrl+Z** from another entry says what came back. A long one is cut short in the messages; History shows it whole (up to about 200 characters). **Undo** after **Save and accept** brings the suggestion back as it was suggested, without what you typed over it. A double click on a suggestion’s button presses it once, although another
 button may then take its place.
 
 Each entry also has **Properties**: a list of labelled facts, such as "Codename: Wren" or "Abilities: flight",
