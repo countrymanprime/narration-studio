@@ -59,9 +59,9 @@ If something is still running that the page you are on does not show, the header
 - **REAPER is recording** (or your DAW's name): a take the app started is still recording, for example after **Leave anyway** in the Booth.
 - **Microphone on**: a listening session is still open. A recording is named first when both run.
 
-Press the words to open the Booth. The stop button beside them is **Stop the recording** or **Turn the microphone off**. A stopped take is kept, and a **Take saved** message offers **Undo** when the DAW can take the take back. A pickup the take ran over is not marked recorded from here. Suspected lines flagged before you left the Booth are added to Pickups when the take ends, however it ends while the app can hear it, and one **Undo** covers them; see [the Booth](booth.md). If the stop is refused or not answered, the mark stays and a message says so.
+Press the words to open the Booth. The stop button beside them is **Stop the recording** or **Turn the microphone off**. A stopped take is kept, and a **Take saved** message offers **Undo** when the DAW can take the take back. A pickup the take ran over is not marked recorded from here. Suspected lines flagged before you left the Booth are added to Pickups when the take ends, however it ends while the app can hear it, and one **Undo** covers them; see [the Booth](booth.md). A take you stop with the DAW's own Stop button while no Booth is open gets the same **Take saved** message and a place in the History. If the stop is refused or not answered, the mark stays and a message says so (also when the DAW has another project open). If the DAW turns out to be recording something the app did not start, nothing is stopped, the message says to stop it in the DAW, and the mark goes.
 
-The mark is not shown in the Booth or the Companion, which show this themselves, nor for a take you started by hand in the DAW. It goes when the recording or the listening ends.
+The mark is not shown in the Booth or the Companion, which show this themselves, nor for a take you started by hand in the DAW. It goes when the recording or the listening ends; a recording the Booth stops following (on another track, or with another project open) keeps its mark until the DAW stops recording.
 
 ## The header and the footer
 

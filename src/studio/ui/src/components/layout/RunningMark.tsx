@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { DawKind } from '../../api/contracts/daw';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { logUi } from '../../api/uiLog';
@@ -10,12 +10,12 @@ import { recorderName, recorderNameCapital } from '../../studio/dawNames';
 import { useJournal } from '../../studio/StudioProvider';
 import type { TeleprompterState } from '../../types';
 import { within } from '../../within';
-import { appTakeChapter, stopLeftTake, useLeftTake, type LeftTakeStopped } from '../booth/record/useRecordControl';
+import { leftTakeChapter, NOT_OURS, startedTake, stopLeftTake, useLeftTake, type LeftTakeStopped } from '../booth/record/useRecordControl';
 import { recordedTakeCommand } from '../booth/record/takeCommand';
 import { takeLeftLines, useLeftLinesAfterTake } from '../booth/suspected/leftTakeLines';
 import type { SuspectedFlag } from '../booth/suspected/suspectedLinesModel';
 import { useSuspectedPickups, type SuspectedTake } from '../booth/suspected/useSuspectedPickups';
-import { TAKE_SAVED, TAKE_UNDONE } from '../booth/record/takeWords';
+import { NOT_OUR_RECORDING, TAKE_SAVED, TAKE_UNDONE } from '../booth/record/takeWords';
 import { LISTENING_STILL_OPEN } from '../booth/toastSentences';
 import { ACTIVE_PHASES, listeningStopOut, subscribeListeningStops } from '../booth/useTeleprompterSession';
 import { HeaderChip } from '../primitives/HeaderChip';
@@ -93,6 +93,7 @@ export function RunningMark({
 }) {
   const api = usePort('teleprompter');
   const port = usePort('daw');
+  const system = usePort('system');
   const journal = useJournal();
   const overlay = useOverlay();
   const leftTake = useLeftTake();
@@ -134,9 +135,24 @@ export function RunningMark({
   };
   const stopRecording = async (chapterId: string | undefined): Promise<void> => {
     const stopped = await stopLeftTake(port, (late) => void saved(late, chapterId));
-    if (stopped) await saved(stopped, chapterId);
-    else overlay.toast(`${recorderNameCapital(daw)} did not stop. Stop it in ${recorderName(daw)}.`, { tone: 'error', topic: STOP_FAILED_TOPIC });
+    // No topic: the mark goes with this answer, and the message stays.
+    if (stopped === NOT_OURS) return overlay.toast(NOT_OUR_RECORDING(recorderNameCapital(daw), recorderName(daw)), { tone: 'error' });
+    if (stopped) return saved(stopped, chapterId);
+    const otherProject = await system.bootstrap().then(
+      (boot) => boot.dawFileLinked === true && boot.dawReachable === true && boot.dawProjectMatches === false,
+      () => false,
+    );
+    const why = otherProject ? ': it has another project open' : '';
+    overlay.toast(`${recorderNameCapital(daw)} did not stop${why}. Stop it in ${recorderName(daw)}.`, { tone: 'error', topic: STOP_FAILED_TOPIC });
   };
+  // The DAW's own Stop ended a take no Booth is on screen to hear (#4637): the entry and the message the mark's own Stop makes. The Booth hears its own.
+  const ended = useRef<(undoSteps: number) => void>(() => undefined);
+  ended.current = (undoSteps) => {
+    if (isActivePath(pathname, '/booth') || stopState.busy === 'recording') return;
+    const take = startedTake();
+    void saved({ result: { ok: true, changed: true, message: '', undoSteps }, project: take.project }, take.chapterId);
+  };
+  useEffect(() => port.subscribeRecordEnded?.((undoSteps) => ended.current(undoSteps)), [port]);
   const stopListening = async (): Promise<void> => {
     let off = () => {};
     const ended = new Promise<void>((resolve) => {
@@ -164,7 +180,7 @@ export function RunningMark({
     setStop({ busy: shown });
     overlay.dismissTopic(STOP_FAILED_TOPIC);
     try {
-      await (shown === 'recording' ? stopRecording(appTakeChapter()) : stopListening());
+      await (shown === 'recording' ? stopRecording(leftTakeChapter()) : stopListening());
     } finally {
       setStop({ busy: undefined });
     }
