@@ -224,3 +224,40 @@ func TestAnAcknowledgementThatRacesTheTimerStopsTheCloseAnyway(t *testing.T) {
 		t.Fatal("the window closed under a question the page had acknowledged")
 	}
 }
+
+// #4769: a take of this app's running or starting is put to the page too, with nothing held; with no take the close goes straight through.
+func TestACloseDuringATakeIsAskedAbout(t *testing.T) {
+	gate, asked, _ := newTestGate()
+	var taking atomic.Bool
+	gate.taking = taking.Load
+	if !gate.closing() || asked.Load() != 0 {
+		t.Fatal("a close with no take was held")
+	}
+	taking.Store(true)
+	if gate.closing() || asked.Load() != 1 {
+		t.Fatal("a close during a take went ahead")
+	}
+	gate.asked()
+	gate.answer(true)
+	if !gate.closing() {
+		t.Fatal("the close the narrator confirmed was held")
+	}
+}
+
+func TestATakeRunningOrStartingIsSeen(t *testing.T) {
+	host := contractHost(t, "")
+	if host.takeRunningOrStarting() {
+		t.Fatal("a take was seen with none")
+	}
+	done := host.startingRecording(nil, nil)
+	if !host.takeRunningOrStarting() {
+		t.Fatal("a take that is starting was not seen")
+	}
+	done()
+	host.mu.Lock()
+	host.readAloudRecordingChapter = "c-0001"
+	host.mu.Unlock()
+	if !host.takeRunningOrStarting() {
+		t.Fatal("a running take was not seen")
+	}
+}

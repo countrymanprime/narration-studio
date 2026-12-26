@@ -704,7 +704,22 @@ export function createMockApi(
         : boot;
     },
   };
-  const undone: NarrationApi = { ...withAudacityFacts, ...recordingUndo(withAudacityFacts, undoHistory) };
+  // The take the mock's host holds, as its Bootstrap says it (#4769).
+  let takeChapterId: string | undefined;
+  const withTake: NarrationApi = {
+    ...withAudacityFacts,
+    bootstrap: async () => ({ ...(await withAudacityFacts.bootstrap()), ...(takeChapterId ? { takeChapterId } : {}) }),
+    readAloudRecordStart: async (chapterId) => {
+      const answer = await withAudacityFacts.readAloudRecordStart(chapterId);
+      if (answer.outcome === 'started') takeChapterId = chapterId;
+      return answer;
+    },
+    readAloudRecordStop: async () => {
+      takeChapterId = undefined;
+      return withAudacityFacts.readAloudRecordStop();
+    },
+  };
+  const undone: NarrationApi = { ...withTake, ...recordingUndo(withTake, undoHistory) };
   // The Booth's voice choice over the mock's own voice setup, links and tracks; a record start in a voice folder answers its voice.
   late.boothVoices = createBoothVoiceMock(undone);
   const recorded: NarrationApi = withNoProjectAnswers({ ...undone, ...late.boothVoices }, project.projectFolder);

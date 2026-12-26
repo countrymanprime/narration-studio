@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { CHAPTER_PICKER_OR_ROW } from '../releaseFocusToPage';
 import type { DawResult } from '../../../api/contracts/daw';
-import { TO_PROJECT_PICKER, type LeaveGuardStore } from '../../../studio/journal/leaveGuard';
+import { TO_CLOSE, TO_PROJECT_PICKER, type LeaveGuardStore } from '../../../studio/journal/leaveGuard';
 import type { OverlayService } from '../../../overlay/overlayService';
 import { pageNameFor } from '../../layout/railPages';
 import { noAnswerSentence } from '../../../studio/dawNames';
 import { PRESS_LIMITS_MS, PRESS_NOTE_TOPIC } from '../record/pressLimits';
-import { CHAPTER_OPEN_ANYWAY, stopRecordingSpec, SWITCH_PROJECT } from './stopRecordingSpec';
+import { CLOSE_APP, stopRecordingSpec, stopRefusedSpec, SWITCH_PROJECT } from './stopRecordingSpec';
 import { within } from '../../../within';
 
 /** The seam the Booth gives the guard: not a `DawClient`, only what leaving needs to know and do. */
@@ -49,9 +49,6 @@ const unconfirmedEnd = (session: BoothLeaveSession): boolean => !session.recordi
 type Claim = 'running' | 'unconfirmed' | 'foreign';
 const claimOf = (session: BoothLeaveSession): Claim => (!(session.startedByApp ?? true) ? 'foreign' : unconfirmedEnd(session) ? 'unconfirmed' : 'running');
 
-/** How long the refusal's "Leave anyway" ignores a press after it appears: the second click of a double-click on the button it replaced. */
-const LEAVE_ANYWAY_ARM_MS = 400;
-
 /** How long the wait for a start, the end check and the passage map's run are each given after the narrator said yes (the host's own deadlines are of this order); a Stop already pressed and the stop have `LEAVE_STOP_WAIT_MS`. */
 export const LEAVE_WAIT_MS = 8000;
 /**
@@ -83,7 +80,7 @@ type Deps = {
 };
 
 /** What a move is called in the question: the rail page it goes to, or the switch of project. */
-const destinationName = (next: string): string | undefined => (next === TO_PROJECT_PICKER ? SWITCH_PROJECT : pageNameFor(next));
+const destinationName = (next: string): string | undefined => (next === TO_CLOSE ? CLOSE_APP : next === TO_PROJECT_PICKER ? SWITCH_PROJECT : pageNameFor(next));
 
 /**
  * Registers the Booth's leave guard while a take records and returns `leave`, the one way out the Booth's own exits take
@@ -200,6 +197,8 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
         // Whether the question asked is the one about a start still pending; the re-ask after the start landed is an ordinary recording question.
         let startAsked = !!now.startPending;
         for (;;) {
+          // Closing the window does not touch a take the app did not start: there is nothing to ask (#4769).
+          if (destination === CLOSE_APP && !startedByApp) return true;
           const closing = new AbortController();
           open.current = { close: closing, pending: startAsked && !refusedOnce, refusal: refusedOnce, claim: claimOf(sessionRef.current) };
           const yes = gone.current
@@ -298,22 +297,14 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
           }
           // The stop was refused or never answered: nothing changed that this app knows of, so the take may still run. The question stays, now with a way out.
           refusedOnce = true;
-          spec = {
-            // The labels of the question as the DAW is now: a take that went quiet after "Keep recording" was offered offers "Stay", as the unconfirmed question does.
-            ...stopRecordingSpec(now.daw.name, startedByApp, false, destination, unconfirmedEnd(sessionRef.current)),
-            title: 'Could not stop the take',
-            body: `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)} You can ${destination === 'Booth' ? 'open it' : 'leave'} anyway, but it may keep recording.`.trim(),
-            confirmLabel: destination === 'Booth' ? CHAPTER_OPEN_ANYWAY : 'Leave anyway',
-            // A double-click on "Stop and leave" must not land on the "Leave anyway" that replaces it before the sentence can be read.
-            armAfterMs: LEAVE_ANYWAY_ARM_MS,
-            // The take key answers only the running take's "Stop recording?" (by stopping the take): this question's confirm leaves with the DAW still recording, so it keeps Keep recording as its default.
-            stopsTake: false,
-            keyHint: undefined,
-          };
+          // The labels of the question as the DAW is now: a take that went quiet after "Keep recording" was offered offers "Stay", as the unconfirmed question does.
+          spec = stopRefusedSpec(stopRecordingSpec(now.daw.name, startedByApp, false, destination, unconfirmedEnd(sessionRef.current)), sentence, destination);
         }
       };
       const pending = run().finally(() => {
         asking.current = null;
+        // A yes to closing moves no page: a narrator who then keeps the window open (unsaved text) is still in the Booth, and its next take is not a leave's.
+        if (destination === CLOSE_APP) answered.current = false;
       });
       asking.current = pending;
       return pending;
@@ -331,6 +322,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
     guard.setLeaveGuard((next) => {
       const now = sessionRef.current;
       if (!now.recording && !asking.current && !now.endUnconfirmed?.()) return 'allow';
+      if (next === TO_CLOSE && !(now.startedByApp ?? true)) return 'allow';
       return {
         ask: stopRecordingSpec(now.daw.name, now.startedByApp ?? true, now.startPending, destinationName(next), unconfirmedEnd(now), now.takeKeys),
         decide: () => decide(next),

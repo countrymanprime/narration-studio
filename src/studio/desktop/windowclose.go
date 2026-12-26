@@ -14,12 +14,14 @@ const windowCloseRequestedEvent = "window:close-requested"
 // for the narrator as long as they take, and only an explicit Discard & continue drops what they typed.
 const closeAskTimeout = 3 * time.Second
 
-// closeGate decides what a window close does. The page tells it whether a draft is held (`arm`); a close with nothing held goes straight
-// through, and one with a draft held is cancelled and put to the page as a question. It knows nothing about Wails: `ask` sends the request and
+// closeGate decides what a window close does. The page tells it whether a draft is held (`arm`); a close with nothing held and no take goes straight
+// through, and one with a draft held or a take running is cancelled and put to the page as a question. It knows nothing about Wails: `ask` sends the request and
 // `closeNow` closes the window for real, so a test drives it with fakes.
 type closeGate struct {
 	ask      func()
 	closeNow func()
+	// taking, when set, is whether a take this app is making runs or is starting: a close then is put to the page too (#4769).
+	taking func() bool
 
 	mu sync.Mutex
 	// wait is how long the host waits for the page to say it received a request; it is set when the gate is made and read under mu.
@@ -63,8 +65,10 @@ func (g *closeGate) arm(held bool) {
 // closing is the window's close hook: it reports whether the close may go ahead. A close the narrator confirmed, or one with no draft held,
 // does; otherwise the close is cancelled and the page is asked (another close while the question is open asks again, which the page treats as the same question).
 func (g *closeGate) closing() bool {
+	// Asked before g.mu is taken: it reads the host's own lock.
+	taking := g.taking != nil && g.taking()
 	g.mu.Lock()
-	if g.confirmed || !g.armed {
+	if g.confirmed || (!g.armed && !taking) {
 		g.mu.Unlock()
 		return true
 	}

@@ -411,6 +411,14 @@ let lastStopAt = 0;
 // older start finds a newer one running and stops nothing (the DAW would have refused the older one), so it never ends the take that Booth began (#3320).
 let startsSent = 0;
 let runningStart = 0;
+/** The host says it is recording `chapterId` with a take this app started: a page that was reloaded takes the claim back, so the take is stopped here (#4769). */
+export const claimHostTake = (chapterId: string, project: string | undefined): void => {
+  appTakeRunning = true;
+  appTakeChapterId = chapterId;
+  startedChapter = chapterId;
+  appTakeProject = project;
+  claimChanged();
+};
 /** Forgets a take the app started; for tests that share the module. */
 export const forgetAppTake = (): void => {
   window.clearInterval(leftPoll);
@@ -630,6 +638,11 @@ export function useRecordControl({
       .then((data) => {
         if (!live) return;
         bookFolder = data.projectFolder;
+        // A take read as the DAW's own that the host then says is this app's (a page reloaded while its start was still out).
+        if (data.takeChapterId === chapterId && startedInDawRef.current) {
+          claimHostTake(chapterId, data.projectFolder);
+          setStartedInDaw(false);
+        }
         setLinkSeq(mine);
         const facts = { dawFileLinked: data.dawFileLinked, launcherPath: data.runtime.Reaper?.launcherPath ?? '' };
         // The host reports "does not match" as false while nothing is linked or the DAW is silent: only a linked, heard DAW that disagrees is a refusal.
@@ -645,7 +658,7 @@ export function useRecordControl({
     return () => {
       live = false;
     };
-  }, [system, reads, reachable]);
+  }, [system, reads, reachable, chapterId]);
   // Record is refused for the chapter's own track, or by a take running in the DAW that this app did not start: a notice is up for something the
   // narrator fixes in the DAW, so it is read again on the timer as well.
   // The app's own take, still running in the DAW after the Booth was left and opened again, is taken back; any other take is "elsewhere".

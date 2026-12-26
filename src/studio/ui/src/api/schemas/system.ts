@@ -39,6 +39,7 @@ export const bootstrapSchema = z.object({
   dawFileLinked: z.boolean().default(false),
   dawReachable: z.boolean().default(false),
   dawProjectMatches: z.boolean().default(false),
+  takeChapterId: z.string().optional(),
   manuscript: importedManuscriptSchema.nullable(),
   manuscriptCandidate: z.object({ path: z.string(), name: z.string() }).nullish(),
   runtime: z.record(z.string(), z.record(z.string(), z.string())),

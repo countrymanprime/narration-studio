@@ -42,6 +42,8 @@ export type Bootstrap = {
    * Whether the DAW project currently open matches the linked file. `false` means "unknown", for the same reason as `dawReachable`.
    */
   dawProjectMatches: boolean;
+  /** The chapter of the DAW take this app started and has not stopped; absent when there is none. A page that was reloaded knows its own take by it (#4769). */
+  takeChapterId?: string;
   manuscript: { id: string; format: string; sourceName: string; importedAt: string; narratableWordCount: number; narratableChapterCount: number } | null;
   /** A manuscript file found in the project folder that has not been imported yet. Offered, never imported automatically. */
   manuscriptCandidate?: { path: string; name: string } | null;
