@@ -212,6 +212,8 @@ test('a chapter arrow is reached straight after choosing its page in the side na
     // Editing steps back from a later chapter.
     if (arrow === 'Previous chapter') {
       const first = (await picker.getAttribute('aria-label'))!;
+      // Editing binds its chapter keys once its text is drawn.
+      await expect(page.locator('[data-k]').first()).toBeVisible();
       await page.keyboard.press('Alt+ArrowDown');
       await expect(picker).not.toHaveAttribute('aria-label', first);
     }
