@@ -207,6 +207,25 @@ test.describe('by keyboard at 960x640', () => {
     });
 });
 
+test('a help note has no control, so Tab closes it and goes on, and Shift+Tab goes back past its button', async ({ page }) => {
+  await page.goto('/settings');
+  const help = page.getByRole('button', { name: /^About / }).nth(1);
+  const note = page.locator('[data-popover-popup]');
+  await help.press('Enter');
+  await expect(note).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(note).toBeHidden();
+  await expect(help).not.toBeFocused();
+  await expect(page.locator('body')).not.toBeFocused();
+  await help.press('Enter');
+  await expect(note).toBeVisible();
+  await page.keyboard.press('Shift+Tab');
+  await expect(help).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(note).toBeHidden();
+  await expect(help).not.toBeFocused();
+});
+
 test.describe('where the chapter list is a drawer', () => {
   test.use({ viewport: { width: 960, height: 640 } });
 

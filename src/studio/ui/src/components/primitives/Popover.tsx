@@ -42,10 +42,11 @@ function keepTab(event: KeyboardEvent<HTMLElement>): void {
   if (event.key !== 'Tab' || event.defaultPrevented || !popup.contains(event.target as Node)) return;
   const stops = tabbables(popup);
   const edge = event.shiftKey ? stops[0] : stops[stops.length - 1];
-  // From the popup itself (opened with `focusPopup`), Shift+Tab goes to the last control; with no control at all, the key does nothing.
-  if (stops.length && document.activeElement !== edge && !(event.shiftKey && document.activeElement === popup)) return;
+  // A note with no control in it (a help button's) has nothing to go round: the key goes on past it and the note closes.
+  // From the popup itself (opened with `focusPopup`), Shift+Tab goes to the last control.
+  if (!stops.length || (document.activeElement !== edge && !(event.shiftKey && document.activeElement === popup))) return;
   event.preventDefault();
-  (event.shiftKey ? stops[stops.length - 1] : stops[0])?.focus();
+  stops[event.shiftKey ? stops.length - 1 : 0].focus();
 }
 
 // An interactive popup over other content: a click opens it, focus moves into it, Escape closes it and returns focus to
@@ -137,7 +138,7 @@ export function Popover({
   const bars = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--toast-clear')) || 0;
   const bottomBars = popupBottomReserve(bars, windowHeight);
   return (
-    // Tab goes round inside it while it is open (`keepTab`; `tabLeaves` lets it pass, and the popup closes); the page behind stays clickable.
+    // Tab goes round its controls while it is open (`keepTab`; with none, or with `tabLeaves`, it passes and the popup closes); the page behind stays clickable.
     <BasePopover.Root open={open} defaultOpen={defaultOpen} onOpenChange={opening} modal="trap-focus">
       {trigger && <BasePopover.Trigger render={trigger} />}
       <BasePopover.Portal>
