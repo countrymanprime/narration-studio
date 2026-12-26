@@ -1,5 +1,6 @@
+import { NOTES_UNREAD, READING_NOTES } from './readingWords';
 import { focusIsLost } from '../../../hooks/focusIsLost';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject, useLayoutEffect } from 'react';
 import type { Finding } from '../../../api/contracts/findings';
 import { useSearchSource } from '../../../registries/search';
 import { IconButton } from '../../primitives/IconButton';
@@ -40,6 +41,9 @@ const isTyping = (target: EventTarget | null): boolean =>
 /** How long typing in Find in notes must pause before the selection follows the list. */
 const FIND_PAUSE_MS = 300;
 
+/** How long the list is an empty frame before it says it is reading. */
+const SAY_READING_MS = 150;
+
 /**
  * The queue panel of the rebuilt Proof page: "Notes · N of M", the chips with their counts, "In view" while the waveform window
  * is narrower than the chapter, the sort, find in notes, the Sources line and the table. It takes the host's page of findings,
@@ -62,6 +66,7 @@ export function NotesPanel({
   lead,
   actions,
   pinned,
+  reading,
 }: {
   findings: readonly Finding[];
   allChapters: boolean;
@@ -86,6 +91,8 @@ export function NotesPanel({
   actions?: ReactNode;
   /** The note whose waveform pin was just pressed (`NotesTable`). */
   pinned?: RefObject<string | null>;
+  /** The notes of what is on screen are not in: being read, or the read failed. The list keeps its frame and names no note. */
+  reading?: 'reading' | 'failed';
 }) {
   const [chip, setChip] = useState<NoteChip>('all');
   // On from the start, as in the mock (`winFilter: true`): the list follows the stretch the waveform shows once it is narrower than the chapter.
@@ -102,6 +109,19 @@ export function NotesPanel({
   const counts = useMemo(() => chipCounts(base), [base]);
   const digits = countDigits(counts);
   const narrow = windowIsNarrow(win);
+  // The card keeps the height it had while the next notes are read, so nothing below it moves (#4822).
+  const height = useRef(0);
+  useLayoutEffect(() => {
+    if (!reading) height.current = root.current?.offsetHeight ?? 0;
+  });
+  // A read that takes a moment only says nothing, so the words do not flash past.
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    setLate(false);
+    if (reading !== 'reading') return;
+    const wait = setTimeout(() => setLate(true), SAY_READING_MS);
+    return () => clearTimeout(wait);
+  }, [reading, view]);
   // "In view" keeps the selected note listed when a zoom takes the window past it (#4683): the Note panel still shows it, and a decision key must mark
   // the note the narrator sees there.
   const rows = useMemo(
@@ -210,6 +230,7 @@ export function NotesPanel({
     <section
       ref={root}
       aria-label="Notes"
+      style={reading ? { minHeight: height.current || undefined } : undefined}
       onKeyDown={onKeyDown}
       onFocus={(event) => (rowFocused.current = event.target instanceof HTMLTableRowElement)}
       onBlur={(event) => {
@@ -223,14 +244,14 @@ export function NotesPanel({
     >
       <div className="flex flex-wrap items-center gap-3 px-4 py-2">
         <h2 className="text-base font-semibold">
-          Notes · {rows.length}
-          {rows.length !== base.length ? ` of ${base.length}` : ''}
+          Notes
+          {reading ? '' : ` · ${rows.length}${rows.length !== base.length ? ` of ${base.length}` : ''}`}
         </h2>
         <div role="group" aria-label="Filter notes" className="flex flex-wrap gap-1.5">
           {NOTE_CHIPS.map(({ key, label }) => (
             <Pill
               key={key}
-              label={`${label} ${String(counts[key]).padStart(digits, FIGURE_SPACE)}`}
+              label={`${label} ${(reading ? '' : String(counts[key])).padStart(digits, FIGURE_SPACE)}`}
               active={chip === key}
               look="filter"
               onClick={() => setChip(key)}
@@ -246,7 +267,9 @@ export function NotesPanel({
         {/* One place at every width: the right end of the chips row, or the right of its own row once it no longer fits there
             (alignment audit XPF-13). It wraps inside itself before it would run out of the card (XPF-1). */}
         <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-1.5">
-          {base.length > 0 && <Select label="Sort notes" value={sort} onChange={(value) => onSortChange(value as NoteSort)} options={NOTE_SORTS} />}
+          {(base.length > 0 || reading) && (
+            <Select label="Sort notes" value={sort} onChange={(value) => onSortChange(value as NoteSort)} options={NOTE_SORTS} />
+          )}
           {lead}
           {findOpen && (
             <div className="w-44 max-w-full min-w-0 flex-[0_1_11rem]">
@@ -265,7 +288,7 @@ export function NotesPanel({
               />
             </div>
           )}
-          {base.length > 0 && <IconButton action="find" label="Find in notes" onClick={() => (findOpen ? closeFind() : openFind())} />}
+          {(base.length > 0 || reading) && <IconButton action="find" label="Find in notes" onClick={() => (findOpen ? closeFind() : openFind())} />}
           {actions}
         </div>
       </div>
@@ -281,18 +304,26 @@ export function NotesPanel({
         aria-label="Notes scroll area"
         data-notes-scroll=""
       >
-        <NotesTable
-          rows={rows}
-          total={base.length}
-          allChapters={allChapters}
-          selectedId={selectedId}
-          onSelect={onSelect}
-          onClearFilters={clearFilters}
-          badge={badge}
-          linked={linked}
-          view={view}
-          pinned={pinned}
-        />
+        {reading ? (
+          reading === 'failed' || late ? (
+            <p className="p-8 text-center text-sm text-[var(--text-muted)]" role="status">
+              {reading === 'failed' ? NOTES_UNREAD : READING_NOTES}
+            </p>
+          ) : null
+        ) : (
+          <NotesTable
+            rows={rows}
+            total={base.length}
+            allChapters={allChapters}
+            selectedId={selectedId}
+            onSelect={onSelect}
+            onClearFilters={clearFilters}
+            badge={badge}
+            linked={linked}
+            view={view}
+            pinned={pinned}
+          />
+        )}
       </div>
     </section>
   );

@@ -1313,3 +1313,60 @@ describe('a-decision-while-the-chapter-is-read (#4814)', () => {
     await waitFor(async () => expect((await noteRows())[1]!.getAttribute('aria-selected')).toBe('true'));
   });
 });
+
+// #4821: one list in hand, read for one chapter. While another chapter's read is out, or after it failed, none of it is shown.
+describe('the notes of the chapter just left', () => {
+  const chapterTwo = (query: { chapterId?: string } | undefined) => query?.chapterId === 'chapter-2';
+  const step = async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Next chapter' }));
+  const listed = () =>
+    within(screen.getByRole('region', { name: 'Notes' }))
+      .queryAllByRole('row')
+      .filter((row) => row.hasAttribute('data-row'));
+
+  it('are not listed while the next chapter is read, and are not left there by a failed read', async () => {
+    const api = createMockApi();
+    const list = api.findingsList.bind(api);
+    let fail = () => {};
+    vi.spyOn(api, 'findingsList').mockImplementation((query) =>
+      chapterTwo(query) ? new Promise((_, reject) => (fail = () => reject(new Error('The notes file is busy.')))) : list(query),
+    );
+    const user = userEvent.setup();
+    renderPage({ api, at: '/proof?chapter=chapter-1' });
+    await noteRows();
+    await step(user);
+    await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-2'));
+    expect(listed()).toHaveLength(0);
+    expect(await screen.findByText('Reading the notes…')).toBeTruthy();
+    const off = within(screen.getByRole('group', { name: 'Resolution' })).getByRole('button', { name: /^Fine as read/ });
+    expect(off.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => fail());
+    expect(await within(screen.getByRole('region', { name: 'Notes' })).findByText('The notes could not be read.')).toBeTruthy();
+    expect(listed()).toHaveLength(0);
+  });
+
+  it('keep an undone note chosen while its own chapter is read again', async () => {
+    const api = createMockApi();
+    const list = api.findingsList.bind(api);
+    let hold = false;
+    let answer = () => {};
+    vi.spyOn(api, 'findingsList').mockImplementation(async (query) => {
+      if (hold && query?.chapterId === 'chapter-1') await new Promise<void>((resolve) => (answer = resolve));
+      return list(query);
+    });
+    const user = userEvent.setup();
+    renderPage({ api, at: '/proof?chapter=chapter-1' });
+    const rows = await noteRows();
+    await user.click(rows[1]!);
+    const note = screen.getByRole('complementary', { name: 'Note' });
+    const taken = within(note).getByRole('heading', { level: 2 }).textContent;
+    await user.click(within(note).getByRole('button', { name: /^Fine as read/ }));
+    await waitFor(() => expect(within(screen.getByRole('complementary', { name: 'Note' })).getByRole('heading', { level: 2 }).textContent).not.toBe(taken));
+    await step(user);
+    await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-2'));
+    hold = true;
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-1'));
+    await act(async () => answer());
+    await waitFor(() => expect(within(screen.getByRole('complementary', { name: 'Note' })).getByRole('heading', { level: 2 }).textContent).toBe(taken));
+  });
+});

@@ -60,6 +60,8 @@ import { TakesBadge } from './spot/TakesBadge';
 import { useSpotTakes } from './spot/useSpotTakes';
 import { useChapterTimeline } from './useChapterTimeline';
 import { useProofKeys } from './useProofKeys';
+import { DecisionButtons } from './inspector/DecisionButtons';
+import { NOTES_UNREAD, READING_NOTES } from './notes/readingWords';
 import { STOP_HEARING_LABEL } from './inspector/HearIt';
 import { useProofPageCommands } from './useProofPageCommands';
 import { useNoteContextMenu } from './useNoteContextMenu';
@@ -146,7 +148,9 @@ export function ProofPage({
   const checkGate = useCheckRecordingsGate();
   const [params, setParams] = useSearchParams();
   const [chapters, setChapters] = useState<ChapterWithLines[]>([]);
-  const [listed, setFindings] = useState<Finding[]>([]);
+  // The notes in hand, with the chapter (or All chapters) they were read for: another chapter's are never listed, selected or decided (#4821, #4822).
+  const [inHand, setInHand] = useState<{ scope: string; findings: Finding[] }>({ scope: '', findings: [] });
+  const [failedScope, setFailedScope] = useState<string>();
   const [summary, setSummary] = useState<FindingsSummary>();
   const [sort, setSort] = useState<NoteSort>('time');
   const [reload, setReload] = useState(0);
@@ -234,15 +238,20 @@ export function ProofPage({
   // The host sorts by a chapter-relative time, so All chapters is put in book order here; the table groups by chapter and J/K must follow it.
   // A chapter opened from All chapters is read again, and until that answer the list in hand is the book's: its notes of this chapter are the list, so a
   // decision made meanwhile steps within the chapter (#4814). A list with none of them is left as it is.
+  // Any other list says nothing of what is on screen: there are no notes until the read for it answers.
+  const fromBook = !all && inHand.scope === ALL_CHAPTERS;
+  const reading = inHand.scope !== scope && !fromBook;
   const findings = useMemo(() => {
+    if (reading) return [];
     if (all)
       return inBookOrder(
-        listed,
+        inHand.findings,
         chapters.map((c) => c.id),
       );
-    const own = listed.filter((finding) => chapterOf(finding) === scope);
-    return own.length > 0 ? own : listed;
-  }, [all, listed, chapters, scope]);
+    return fromBook ? inHand.findings.filter((finding) => chapterOf(finding) === scope) : inHand.findings;
+  }, [reading, all, fromBook, inHand, chapters, scope]);
+  const readingRef = useRef(reading);
+  readingRef.current = reading;
   const chapter = all ? undefined : chapters.find((c) => c.id === scope);
   // A link made from the check card changes what a chapter has recorded: the list this page read once is read again (#2828).
   const readAfterLink = useCallback(() => {
@@ -309,11 +318,13 @@ export function ProofPage({
         read.current.notes = true;
         setFirstRead((now) => (now.notes ? now : { ...now, notes: true }));
         setNotesProblem(undefined);
-        setFindings(page.findings.map(held));
+        setFailedScope(undefined);
+        setInHand({ scope: all ? ALL_CHAPTERS : scope, findings: page.findings.map(held) });
         setSummary(counts);
       })
       .catch((error: unknown) => {
         if (!live) return;
+        setFailedScope(all ? ALL_CHAPTERS : scope);
         if (read.current.notes) overlay.toast(describeApiError(error), { tone: 'error', action: retryAction(() => setAttempt((n) => n + 1)) });
         else setNotesProblem(describeApiError(error));
       });
@@ -368,16 +379,23 @@ export function ProofPage({
   const moved = useRef<{ from: string; to: string | null } | null>(null);
   const undone = useRef<string | null>(null);
   const hidesAll = filtered !== null && filtered.length === 0;
+  // An Undo of another chapter's decision chooses its note before the address reaches that chapter: until then the list in hand is not where
+  // that note is, and must not replace it (#4821).
+  const leaving = useRef<string | null>(null);
   useEffect(() => {
+    if (leaving.current === scope) return;
+    leaving.current = null;
     if (findings.length === 0 || findings.some((f) => f.id === selectedId)) return;
     if (!(hidesAll && selectedId === null)) select(findings[0].id);
-  }, [findings, selectedId, select, hidesAll]);
+  }, [findings, selectedId, select, hidesAll, scope]);
   useEffect(() => {
     moved.current = null;
     setFiltered(null);
   }, [scope]);
   const follow = useCallback(
     (listed: readonly string[] | null) => {
+      // While the notes are read the list is empty, which is not a filter hiding the selected note.
+      if (readingRef.current) return;
       setFiltered(listed);
       const current = selectedRef.current;
       if (listed === null) {
@@ -460,7 +478,7 @@ export function ProofPage({
   );
   const pickStep = useCallback((direction: -1 | 1) => guarded(() => step(direction)), [guarded, step]);
 
-  const replace = useCallback((next: Finding) => setFindings((list) => list.map((f) => (f.id === next.id ? held(next) : f))), []);
+  const replace = useCallback((next: Finding) => setInHand((now) => ({ ...now, findings: now.findings.map((f) => (f.id === next.id ? held(next) : f)) })), []);
   // A decision is one journal entry, so Ctrl+Z and History take it back as the toast's Undo does (mock `decideNote` over `act`). Undo puts the
   // decision back and the selection with it. The same decision again with nothing typed is no decision: no entry, no toast.
   const listRef = useRef(findings);
@@ -493,6 +511,7 @@ export function ProofPage({
           const leavesChapter = Boolean(home && !scopeRef.current.all && scopeRef.current.scope !== home);
           const move = () => {
             undone.current = request.id;
+            if (leavesChapter) leaving.current = scopeRef.current.scope;
             select(request.id);
             if (home && leavesChapter) choose(home);
           };
@@ -764,6 +783,7 @@ export function ProofPage({
             <NotesPanel
               pinned={pinned}
               findings={findings}
+              reading={reading ? (failedScope === scope ? 'failed' : 'reading') : undefined}
               allChapters={all}
               sort={sort}
               onSortChange={setSort}
@@ -834,6 +854,9 @@ export function ProofPage({
                   <SpotTakes spot={spot} refusal={spots.refusalFor(selected.id)} onOpenInEditing={(id, passageId) => goToEditing(id, selected.id, passageId)} />
                 }
               />
+            ) : reading ? (
+              // The decisions stand where a note's would, off with the reason (#4822).
+              <DecisionButtons status="unreviewed" fix="pickup" offReason={failedScope === scope ? NOTES_UNREAD : READING_NOTES} onDecide={() => undefined} />
             ) : (
               <p className="text-sm text-[var(--text-muted)]">
                 {findings.length ? 'Choose a note to see what was heard.' : 'A note shows here once a check finds one.'}

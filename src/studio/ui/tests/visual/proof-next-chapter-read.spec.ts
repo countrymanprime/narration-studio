@@ -1,0 +1,64 @@
+import { expect, test, type Page } from '@playwright/test';
+import { settlePage } from './helpers/settle';
+
+// #4821, #4822: while the next chapter's notes are read, the notes of the chapter just left are neither listed, selected nor decided.
+type Base = {
+  findingsList: (query?: { chapterId?: string }) => Promise<unknown>;
+  findingsReview: (request: unknown) => Promise<unknown>;
+};
+type Host = { __NARRATION_MOCK_BASE__: Base; __answer?: () => void; __reviews?: number; __NARRATION_MOCK_OVERRIDES__?: Record<string, unknown> };
+
+/** Proof on chapter 1, with the read of chapter 2's notes held until `__answer`. */
+async function proof(page: Page, width: number, height: number): Promise<void> {
+  await page.setViewportSize({ width, height });
+  await page.addInitScript(() => {
+    const host = window as unknown as Host;
+    host.__reviews = 0;
+    host.__NARRATION_MOCK_OVERRIDES__ = {
+      findingsList: async (query?: { chapterId?: string }) => {
+        if (query?.chapterId === 'chapter-2') await new Promise<void>((resolve) => (host.__answer = resolve));
+        return host.__NARRATION_MOCK_BASE__.findingsList(query);
+      },
+      findingsReview: async (request: unknown) => {
+        host.__reviews! += 1;
+        return host.__NARRATION_MOCK_BASE__.findingsReview(request);
+      },
+    };
+  });
+  await page.goto('/proof?chapter=chapter-1');
+  await settlePage(page);
+  await page.mouse.move(width - 10, height / 2);
+}
+
+const list = (page: Page) => page.getByRole('region', { name: 'Notes' });
+const rows = (page: Page) => list(page).locator('tbody tr[data-row]');
+/** Where the list stands below the Proof card: what must not move as its notes are read. */
+const place = (page: Page) =>
+  page.evaluate(() => {
+    const top = (name: string) => document.querySelector(`section[aria-label="${name}"]`)!.getBoundingClientRect().top;
+    return Math.round(top('Notes') - top('Proof'));
+  });
+
+for (const [width, height] of [
+  [960, 640],
+  [1440, 900],
+] as const) {
+  test(`stepping to the next chapter lists no note of the last, and W decides nothing, at ${width} x ${height}`, async ({ page }) => {
+    await proof(page, width, height);
+    await expect(rows(page)).not.toHaveCount(0);
+    await page.getByRole('button', { name: 'Next chapter' }).click();
+    await expect(page).toHaveURL(/chapter=chapter-2/);
+    await expect(rows(page)).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: /^\d\d:\d\d/ })).toHaveCount(0);
+    await expect(list(page).getByText('Reading the notes…')).toBeVisible();
+    const decision = page.getByRole('group', { name: 'Resolution' }).getByRole('button', { name: /^Fine as read/ });
+    await expect(decision).toHaveAttribute('aria-disabled', 'true');
+    for (const key of ['w', 'p', 'e', 'd', 'j']) await page.keyboard.press(key);
+    expect(await page.evaluate(() => (window as unknown as Host).__reviews)).toBe(0);
+    const reading = await place(page);
+    await page.evaluate(() => (window as unknown as Host).__answer!());
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page).first()).toHaveAttribute('aria-selected', 'true');
+    expect(await place(page)).toBe(reading);
+  });
+}
