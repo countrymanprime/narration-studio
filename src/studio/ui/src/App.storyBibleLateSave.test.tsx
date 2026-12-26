@@ -1,0 +1,113 @@
+// @vitest-environment jsdom
+// A Save that fails after the narrator has moved on gives the typed text back as an unsaved draft, through the shell's own leave question (#4540).
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from './App';
+import { ApiProvider } from './api/ApiContext';
+import { createMockApi } from './api/mockApi';
+import { entryRows, rowName } from './components/storybible/entryTableTestKit';
+import { CommandRouter } from './input/router';
+import { overlay } from './overlay/overlayService';
+import { ThemeProvider } from './theme/ThemeContext';
+
+configure({ asyncUtilTimeout: 12_000 });
+beforeEach(() => {
+  window.localStorage.clear();
+  window.history.replaceState(null, '', '/');
+  for (const toast of overlay.getSnapshot().toasts) overlay.dismissToast(toast.id);
+});
+afterEach(cleanup);
+
+const nav = (name: string) => fireEvent.click(screen.getAllByRole('button', { name })[0]!);
+const heading = (name: string) => screen.queryByRole('heading', { level: 2, name });
+const row = (name: string) => fireEvent.click(entryRows().find((found) => rowName(found) === name)!);
+const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }), { detail: 1 });
+const description = () => screen.getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement;
+const answerQuestion = async (name: string) => {
+  fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Unsaved changes' })).getByRole('button', { name }));
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+};
+
+/** Types in Alice, saves with the answer held, and leaves her by Discard & continue; answers the call that fails the save. */
+async function leaveASaveOut(leave: () => void) {
+  const api = createMockApi();
+  let fail: () => void = () => undefined;
+  const gate = new Promise<void>((_, reject) => (fail = () => reject(new Error('The file is in use.'))));
+  const real = api.guideEdit.bind(api);
+  const edit = vi.spyOn(api, 'guideEdit').mockImplementationOnce(async () => gate);
+  render(
+    <ThemeProvider>
+      <ApiProvider api={api}>
+        <CommandRouter>
+          <App />
+        </CommandRouter>
+      </ApiProvider>
+    </ThemeProvider>,
+  );
+  await screen.findByRole('heading', { level: 1, name: 'Production' });
+  nav('Story Bible');
+  await waitFor(() => expect(entryRows().length).toBeGreaterThan(1));
+  row('Alice');
+  await waitFor(() => expect(heading('Alice')).not.toBeNull());
+  press('Edit this entry');
+  fireEvent.change(description(), { target: { value: 'Falls a very long way.' } });
+  press('Save changes to this entry');
+  leave();
+  await answerQuestion('Discard & continue');
+  edit.mockImplementation(real);
+  return { fail: () => act(async () => fail()), edit };
+}
+const openFromMessage = async () => fireEvent.click(await screen.findByRole('button', { name: 'Open' }));
+const expectTextBack = async () => {
+  await waitFor(() => expect(heading('Alice')).not.toBeNull());
+  await waitFor(() => expect(description().value).toBe('Falls a very long way.'));
+};
+
+describe('a Save that fails late gives the typed text back (#4540)', () => {
+  it('asks before dropping what is typed in the entry open now, then shows Alice with the text, still unsaved', async () => {
+    const { fail, edit } = await leaveASaveOut(() => row('Caterpillar'));
+    await waitFor(() => expect(heading('Caterpillar')).not.toBeNull());
+    press('Edit this entry');
+    fireEvent.change(description(), { target: { value: 'Sits on a mushroom.' } });
+    await fail();
+    expect(description().value).toBe('Sits on a mushroom.');
+    await openFromMessage();
+    await answerQuestion('Keep editing');
+    expect(description().value).toBe('Sits on a mushroom.');
+    row('Alice');
+    await answerQuestion('Discard & continue');
+    await expectTextBack();
+    nav('Production');
+    await answerQuestion('Save & continue');
+    await waitFor(() => expect(edit).toHaveBeenLastCalledWith('alice', expect.objectContaining({ description: 'Falls a very long way.' })));
+    // Saved: nothing is kept, so she opens read-only next time.
+    nav('Story Bible');
+    await waitFor(() => expect(entryRows().length).toBeGreaterThan(1));
+    row('Alice');
+    await waitFor(() => expect(heading('Alice')).not.toBeNull());
+    expect(screen.queryByRole('textbox', { name: 'Description' })).toBeNull();
+  });
+
+  it('keeps the text while the narrator is on another page, and Open brings it back', async () => {
+    const { fail } = await leaveASaveOut(() => nav('Production'));
+    await screen.findByRole('heading', { level: 1, name: 'Production' });
+    await fail();
+    await openFromMessage();
+    await expectTextBack();
+  });
+
+  it('text discarded after it came back stays discarded', async () => {
+    const { fail } = await leaveASaveOut(() => nav('Production'));
+    await fail();
+    await openFromMessage();
+    await expectTextBack();
+    press('Discard changes');
+    nav('Production');
+    await screen.findByRole('heading', { level: 1, name: 'Production' });
+    nav('Story Bible');
+    await waitFor(() => expect(entryRows().length).toBeGreaterThan(1));
+    row('Alice');
+    await waitFor(() => expect(heading('Alice')).not.toBeNull());
+    expect(screen.queryByRole('textbox', { name: 'Description' })).toBeNull();
+  });
+});
