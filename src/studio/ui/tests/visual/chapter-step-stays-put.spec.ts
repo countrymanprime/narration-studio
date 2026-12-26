@@ -214,3 +214,20 @@ test('Editing: three quick presses of Alt+Down move three chapters', async ({ pa
   for (let i = 0; i < 3; i += 1) await page.keyboard.press('Alt+ArrowDown');
   await expect(picker(page)).toHaveAttribute('aria-label', /Chapter 4:/);
 });
+
+// A page that does not step with Alt and an arrow keeps the chord as a way into the list, and it never scrolls (#4703).
+for (const name of ['Proof', 'Booth'] as const) {
+  test(`${name}: Alt+Down on the list button opens the list and does not scroll`, async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 640 });
+    await page.goto('/');
+    await settlePage(page);
+    await goToPage(page, name);
+    // Proof opens on All chapters: the bar is the same either way.
+    await picker(page).focus();
+    const top = async () => Math.round((await picker(page).boundingBox())!.y);
+    const at = await top();
+    await page.keyboard.press('Alt+ArrowDown');
+    await expect(page.getByRole('menu')).toBeVisible();
+    expect(await top()).toBe(at);
+  });
+}

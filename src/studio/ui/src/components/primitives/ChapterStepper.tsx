@@ -136,9 +136,12 @@ export function ChapterStepper({
           aria-label={`Chapter: ${label}. Change chapter`}
           // What a question about leaving the chapter hands focus back to when the narrator stays (`stopRecordingSpec`).
           data-chapter-picker=""
-          // Alt with an arrow is the page's chapter step, not a way into the list (#4703).
+          // Where the page steps with Alt and an arrow (`stepKeys` names it), the chord is its own and not a way into the list (#4703).
           onKeyDown={(event) =>
-            event.altKey && event.key.startsWith('Arrow') && (event as typeof event & { preventBaseUIHandler(): void }).preventBaseUIHandler()
+            stepKeys !== undefined &&
+            event.altKey &&
+            event.key.startsWith('Arrow') &&
+            (event as typeof event & { preventBaseUIHandler(): void }).preventBaseUIHandler()
           }
           // The label ends in an ellipsis in a narrow picker; the title is how to read the rest (#3274).
           title={label}
