@@ -558,13 +558,13 @@ describe("the script's play stops a take (#4124)", () => {
 });
 
 /** A DAW whose bridge answers in order and can be held: the held calls run, one after the other, when `release` is called (#4127). */
-function heldBridge() {
+function heldBridge(which: readonly string[] = ['play', 'playRange', 'stop']) {
   const api = createMockApi({}, { daw: {} });
   const real = api.dawTransportSync.bind(api) as (...a: unknown[]) => Promise<never>;
   const queue: Array<() => void> = [];
   let tail: Promise<unknown> = Promise.resolve();
   let holding = true;
-  const held = new Set(['play', 'playRange', 'stop']);
+  const held = new Set(which);
   api.dawTransportSync = ((action: string, ...rest: unknown[]) => {
     if (!holding || !held.has(action)) return real(action, ...rest);
     return new Promise((resolve, reject) => {
@@ -574,14 +574,17 @@ function heldBridge() {
     });
   }) as typeof api.dawTransportSync;
   daw = window.__NARRATION_MOCK_DAW__ as DawMockControl;
-  render(
+  const page = (caps: DawCapabilities) => (
     <ApiProvider api={api}>
       <EditingPageProvider doc={doc}>
-        <Harness caps={DAW_SETUPS.reaper} />
+        <Harness caps={caps} />
       </EditingPageProvider>
-    </ApiProvider>,
+    </ApiProvider>
   );
+  const view = render(page(DAW_SETUPS.reaper));
   return {
+    api,
+    setCaps: (caps: DawCapabilities) => view.rerender(page(caps)),
     /** Answers every held call, in the order asked, and the ones asked after. */
     release: async () => {
       holding = false;
@@ -728,11 +731,12 @@ describe('script-transport-races (#4127)', () => {
     act(() => playback.playFrom(t0('p-2:1')));
     act(() => playback.stop());
     await bridge.release();
-    await wait(10);
+    // Past the short tail of a stop, still inside the 2 s of a late answer.
+    await wait(1_000);
     act(() => daw.moveInDaw({ playing: true, head: at(t0('p-2:3')) }));
     await wait(300);
     expect(state().playT).toBeNull();
-    await wait(2000);
+    await wait(1_000);
     act(() => daw.moveInDaw({ playing: true, head: at(t0('p-2:3')) + 0.1 }));
     await wait(300);
     expect(state().playT).not.toBeNull();
@@ -1580,5 +1584,142 @@ describe('the DAW transport on a slow link (#3752)', () => {
       await wait(1_000);
       expect(lit()).not.toBeNull();
     }
+  });
+});
+
+// #4141, #4142: transport races. The fake DAW streams as `watch_tick` does: a stopped one says nothing twice.
+describe('script-transport-races: leave, stop and give-up (#4141, #4142)', () => {
+  const listening = async (which?: readonly string[]) => {
+    const bridge = heldBridge(which);
+    await wait(10);
+    daw.streamChangesOnly(true);
+    return bridge;
+  };
+
+  it('a page left mid-ask and opened again does not follow the late play as a play pressed in the DAW', async () => {
+    const bridge = await listening(['play', 'playRange']);
+    act(() => playback.playFrom(t0('p-2:1')));
+    // Leaving the page stops its play (EditingBody).
+    act(() => playback.stop());
+    cleanup();
+    render(
+      <ApiProvider api={bridge.api}>
+        <EditingPageProvider doc={doc}>
+          <Harness caps={DAW_SETUPS.reaper} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    // Past the tail of the leave's own stop: only the unanswered play can hide it.
+    await wait(1_000);
+    act(() => daw.moveInDaw({ playing: true, head: at(t0('p-2:3')) }));
+    await wait(100);
+    expect(state().playT).toBeNull();
+    expect(state().playing).toBe(false);
+    await bridge.release();
+  });
+
+  it('a page Stop the DAW has not acted on yet stays stopped through its next playing readings', async () => {
+    const bridge = await listening(['stop']);
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    act(() => playback.stop());
+    await wait(5_000);
+    act(() => daw.moveInDaw({ playing: true, head: at(t0('p-2:3')) }));
+    await wait(100);
+    expect(state().playing).toBe(false);
+    expect(state().playT).toBeNull();
+    await bridge.release();
+  });
+
+  it('a Play and a Stop pressed in the DAW, heard before the page draws, leave the bar on Play', async () => {
+    await ready();
+    act(() => {
+      daw.moveInDaw({ playing: true, head: at(t0('p-2:3')) });
+      daw.moveInDaw({ playing: false });
+    });
+    await wait(100);
+    expect(state().playing).toBe(false);
+  });
+
+  it.each([300, 1_500, 2_900, 3_500, 5_000])('a narrator Stop answered after %i ms ends the play without a notice', async (answerMs) => {
+    const bridge = await listening([]);
+    const real = bridge.api.dawTransportSync.bind(bridge.api) as (...a: unknown[]) => Promise<never>;
+    bridge.api.dawTransportSync = (async (action: string, ...rest: unknown[]) => {
+      const answer = await real(action, ...rest);
+      if (action === 'play') await new Promise((resolve) => setTimeout(resolve, answerMs));
+      return answer;
+    }) as typeof bridge.api.dawTransportSync;
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(100);
+    act(() => daw.moveInDaw({ playing: false }));
+    await wait(answerMs + 2_000);
+    expect(state().playing).toBe(false);
+    expect(notices).toEqual([]);
+  });
+
+  it('a play the page gave up for silence does not hide a Play the narrator then presses in the DAW', async () => {
+    const bridge = await listening(['play', 'playRange']);
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(ANSWER_OWED_MS + 2_000);
+    expect(notices.join(' ')).toMatch(/stopped answering/);
+    act(() => daw.moveInDaw({ playing: true, head: at(t0('p-2:3')) }));
+    await wait(300);
+    expect(state().playT).not.toBeNull();
+    await bridge.release();
+  });
+
+  it('a playing reading on its way when a Stop was answered is not a play pressed in the DAW', async () => {
+    await ready();
+    daw.streamChangesOnly(true);
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(10);
+    act(() => playback.stop());
+    await wait(100);
+    act(() => daw.moveInDaw({ playing: true, head: at(t0('p-2:3')) }));
+    await wait(100);
+    expect(state().playT).toBeNull();
+  });
+
+  it('a lease lost soon after a page Stop gives the play up, so a Play then pressed in the DAW is followed', async () => {
+    const bridge = await listening(['play', 'playRange']);
+    act(() => playback.playFrom(t0('p-2:1')));
+    act(() => playback.stop());
+    act(() => playback.playFrom(t0('p-2:3')));
+    await wait(10);
+    act(() => bridge.setCaps(DAW_SETUPS['reaper-off']));
+    await wait(10);
+    act(() => bridge.setCaps(DAW_SETUPS.reaper));
+    // Past the tail of the answered stop, still well inside the 10 s an abandoned ask would hide.
+    await wait(1_000);
+    act(() => daw.moveInDaw({ playing: true, head: at(t0('p-2:3')) }));
+    await wait(300);
+    expect(state().playT).not.toBeNull();
+    await bridge.release();
+  });
+
+  it('a word held lit after a Stop in the DAW stays when the old play answers late', async () => {
+    const bridge = await listening([]);
+    const real = bridge.api.dawTransportSync.bind(bridge.api) as (...a: unknown[]) => Promise<never>;
+    // The DAW runs the play at once; only its answer is late.
+    bridge.api.dawTransportSync = (async (action: string, ...rest: unknown[]) => {
+      const answer = await real(action, ...rest);
+      if (action === 'play') await new Promise((resolve) => setTimeout(resolve, 5_000));
+      return answer;
+    }) as typeof bridge.api.dawTransportSync;
+    act(() => playback.playFrom(t0('p-2:1')));
+    await wait(100);
+    // A lost lease gives the play up while its answer is still on its way.
+    act(() => bridge.setCaps(DAW_SETUPS['reaper-off']));
+    await wait(10);
+    act(() => bridge.setCaps(DAW_SETUPS.reaper));
+    await wait(100);
+    act(() => daw.moveInDaw({ playing: true, head: at(t0('p-2:3')) }));
+    await wait(100);
+    act(() => daw.moveInDaw({ playing: false }));
+    await wait(100);
+    expect(lit()).toBe('p-2:3');
+    await wait(6_000);
+    expect(calls('stop')).toHaveLength(1);
+    expect(lit()).toBe('p-2:3');
   });
 });
