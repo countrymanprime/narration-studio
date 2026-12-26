@@ -731,6 +731,8 @@ function BoothSession({
     position: page.position,
     listening: session.active,
     refreshRecorded: data.refreshRecorded,
+    recordedStale: data.recordedStale,
+    forgetRecordedStale: data.forgetRecordedStale,
     seek: page.seek,
     place: page.place,
     setOpened: page.setOpened,
