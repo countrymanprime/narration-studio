@@ -20,6 +20,7 @@ const listen = (page: Page) =>
 const heard = (page: Page) => page.evaluate(() => (window as unknown as { __heard: string[] }).__heard);
 
 async function editing(page: Page): Promise<void> {
+  await page.clock.install();
   await page.goto('/?mockChapterLink=none');
   await settlePage(page);
   await clickNav(page, 'Editing');
@@ -36,11 +37,19 @@ async function editing(page: Page): Promise<void> {
 for (const steps of [1, 3]) {
   test(`${steps === 1 ? 'a step' : 'three quick steps'} to a chapter with no track say the chapter and then its mark, once`, async ({ page }) => {
     await editing(page);
+    // The presses and the app's waits run on the page's clock, so a loaded runner cannot stretch them. In real time a second press could come more than the
+    // 500 ms the app waits after the first (`CHAPTER_SAID_AFTER_MS`), or a chapter's track be read after it, and the app then rightly says a sentence more.
+    await page.clock.pauseAt(Date.now() + 1_000);
     const next = page.getByRole('button', { name: 'Next chapter' });
-    for (let press = 0; press < steps; press += 1) await next.click({ delay: 20 });
-    await page.waitForTimeout(2000);
+    for (let press = 0; press < steps; press += 1) {
+      // Not Playwright's click, which waits for frames that a paused clock does not draw.
+      await next.dispatchEvent('click');
+      await page.clock.runFor(20);
+    }
+    await page.clock.runFor(2000);
     const said = await heard(page);
     expect(said).toHaveLength(1);
-    expect(said[0]).toMatch(/^Chapter \d+\b.*\. Not linked to a track\.$/);
+    // From Chapter 1, so every press moved one chapter.
+    expect(said[0]).toMatch(new RegExp(`^Chapter ${steps + 1}\\b.*\\. Not linked to a track\\.$`));
   });
 }
