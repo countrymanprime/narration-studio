@@ -72,8 +72,9 @@ export const globalDrivers: Record<string, Driver> = {
     await page.goto('/?mockBackgroundChecks=running');
     await settlePage(page);
     await goToPage(page, 'Editing');
+    await page.getByRole('button', { name: /^Background recording check:/ }).click();
     await page
-      .getByRole('region', { name: 'Background recording check' })
+      .getByRole('dialog', { name: 'Background recording check' })
       .getByText(/in the background · 42%/)
       .waitFor();
   },
@@ -81,18 +82,12 @@ export const globalDrivers: Record<string, Driver> = {
     await openBooth(page, '?mockBackgroundChecks=running');
     await page.getByRole('button', { name: /Checking in the background · 42%/ }).waitFor();
   },
-  'background-check-hidden': async (page) => {
-    await page.goto('/?mockBackgroundChecks=running');
-    await settlePage(page);
-    await goToPage(page, 'Editing');
-    await page.getByRole('region', { name: 'Background recording check' }).getByRole('button', { name: 'Hide' }).click();
-    await page.getByRole('button', { name: /Checking in the background · 42%/ }).waitFor();
-  },
   'background-check-waiting': async (page) => {
     await page.goto('/?mockBackgroundChecks=waiting');
     await settlePage(page);
+    await page.getByRole('button', { name: /^Background recording check:/ }).click();
     await page
-      .getByRole('region', { name: 'Background recording check' })
+      .getByRole('dialog', { name: 'Background recording check' })
       .getByText(/waiting to be checked/)
       .waitFor();
   },

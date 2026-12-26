@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { ChapterSyncBackground } from '../../../api/contracts/chapterSync';
 import type { CoverageState } from '../../../api/contracts/coverage';
 import { Button } from '../../primitives/Button';
+import { HeaderChip } from '../../primitives/HeaderChip';
+import { Popover } from '../../primitives/Popover';
 import { ProgressBar } from '../../primitives/ProgressBar';
 import { doneText, PAUSED_TEXT, queuedText, runningDetail, runningText } from './backgroundCheckText';
 
@@ -42,10 +45,10 @@ export function cornerFor({
 }
 
 /**
- * The background check's progress, at the bottom left of every page (the toasts are placed off its controls): the chapter being
- * checked, how far, which chapter of how many, with which models, with Pause (turns background checks off), Cancel (this check
- * only; the host does not start it again until the chapter changes). With none running it says how many chapters wait and why,
- * that everything waiting was checked, or that checks are paused, with Resume. Hide folds it to a one-line chip that opens it again.
+ * A recording check's progress on every page, a chip in the page header that opens the details (nothing floats over a page's own controls): the
+ * narrator's own check while its dialog is closed (Show, Stop checking), or the background one (chapter, percent, which of how many, the models,
+ * Pause and Cancel; with none running, how many wait and why, that everything was checked, or that checks are paused, with Resume). The Booth
+ * keeps the chip at the bottom left, away from the take's own bar, folded until pressed (`folded`).
  */
 export function BackgroundCheckStatus({
   background,
@@ -56,11 +59,14 @@ export function BackgroundCheckStatus({
   onShow,
   onStop,
   folded = false,
+  chipInto,
 }: {
   background: ChapterSyncBackground | undefined;
   corner: BackgroundCorner | undefined;
   /** Start folded to the chip (the Booth). */
   folded?: boolean;
+  /** Where the header's chip is drawn (the shell's slot). */
+  chipInto?: HTMLElement | null;
   onPause: () => void;
   onCancel: () => void;
   onResume: () => void;
@@ -68,26 +74,39 @@ export function BackgroundCheckStatus({
   onShow?: () => void;
   onStop?: () => void;
 }) {
-  // Hidden to a one-line chip so it never sits over a page's own controls for long; it opens again on a press. The Booth starts with it
-  // folded, so it never covers the text being read.
-  const [collapsed, setCollapsed] = useState(folded);
+  // In the Booth the chip opens to a card in the corner, and Hide folds it again; elsewhere the header's chip opens a popover.
+  const [collapsed, setCollapsed] = useState(true);
   useEffect(() => {
     if (folded) setCollapsed(true);
   }, [folded]);
+  const chip = useRef<HTMLSpanElement>(null);
+  const [anchor, setAnchor] = useState<DOMRect>();
+  const [open, setOpen] = useState(false);
   if (!corner) return null;
   const collapsible = corner.kind === 'running' || corner.kind === 'queued' || corner.kind === 'mine';
   const label = corner.kind === 'mine' ? 'Recording check' : 'Background recording check';
-  if (collapsed && collapsible) {
-    const short =
-      corner.kind === 'mine'
-        ? `Checking · ${Math.round(corner.percent)}%`
-        : corner.kind === 'running'
-          ? `Checking in the background · ${Math.round(corner.state.percent)}%`
-          : `${background?.queued ?? 0} waiting to be checked`;
+  const short =
+    corner.kind === 'mine'
+      ? `Checking · ${Math.round(corner.percent)}%`
+      : corner.kind === 'running'
+        ? `Checking · ${Math.round(corner.state.percent)}%`
+        : corner.kind === 'queued'
+          ? `${background?.queued ?? 0} to check`
+          : corner.kind === 'done'
+            ? 'Checks done'
+            : 'Checks paused';
+  // The Booth's chip says more, as it did: it has the corner to itself.
+  const boothShort =
+    corner.kind === 'running'
+      ? `Checking in the background · ${Math.round(corner.state.percent)}%`
+      : corner.kind === 'queued'
+        ? `${background?.queued ?? 0} waiting to be checked`
+        : short;
+  if (folded && collapsed && collapsible) {
     return (
       <section aria-label={label} data-background-check={corner.kind} className={`${CORNER} rounded-[var(--radius-button)]`}>
         <Button size="sm" variant="secondary" aria-expanded={false} replacesPressed onClick={() => setCollapsed(false)}>
-          {short}
+          {boothShort}
         </Button>
       </section>
     );
@@ -102,13 +121,9 @@ export function BackgroundCheckStatus({
           : corner.kind === 'done'
             ? doneText(corner.done)
             : PAUSED_TEXT;
-  return (
-    <section
-      aria-label={label}
-      data-background-check={corner.kind}
-      className={`${CORNER} flex w-[min(22rem,calc(100vw-2.5rem))] flex-col gap-2 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-[0.8125rem]`}
-    >
-      <div role="status" aria-live="polite" className="flex flex-col gap-0.5">
+  const details = (
+    <>
+      <div role={folded ? 'status' : undefined} aria-live={folded ? 'polite' : undefined} className="flex flex-col gap-0.5">
         <span className="font-semibold">{headline}</span>
         {corner.kind === 'running' && <span className="text-[var(--text-muted)]">{runningDetail(background, corner.state, corner.done)}</span>}
         {corner.kind === 'mine' && corner.detail && <span className="text-[var(--text-muted)]">{corner.detail}</span>}
@@ -124,9 +139,11 @@ export function BackgroundCheckStatus({
             <Button size="sm" variant="ghost" replacesPressed onClick={onStop}>
               Stop checking
             </Button>
-            <Button size="sm" variant="ghost" className="ml-auto" aria-expanded replacesPressed onClick={() => setCollapsed(true)}>
-              Hide
-            </Button>
+            {folded ? (
+              <Button size="sm" variant="ghost" className="ml-auto" aria-expanded replacesPressed onClick={() => setCollapsed(true)}>
+                Hide
+              </Button>
+            ) : null}
           </div>
         </>
       )}
@@ -140,9 +157,11 @@ export function BackgroundCheckStatus({
               Cancel
             </Button>
           )}
-          <Button size="sm" variant="ghost" className="ml-auto" aria-expanded replacesPressed onClick={() => setCollapsed(true)}>
-            Hide
-          </Button>
+          {folded ? (
+            <Button size="sm" variant="ghost" className="ml-auto" aria-expanded replacesPressed onClick={() => setCollapsed(true)}>
+              Hide
+            </Button>
+          ) : null}
         </div>
       )}
       {corner.kind === 'paused' && (
@@ -152,6 +171,35 @@ export function BackgroundCheckStatus({
           </Button>
         </div>
       )}
-    </section>
+    </>
   );
+  if (folded)
+    return (
+      <section
+        aria-label={label}
+        data-background-check={corner.kind}
+        className={`${CORNER} flex w-[min(22rem,calc(100vw-2.5rem))] flex-col gap-2 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-[0.8125rem]`}
+      >
+        {details}
+      </section>
+    );
+  const header = (
+    <span ref={chip} data-background-check={corner.kind} className="inline-flex flex-none">
+      <HeaderChip
+        aria-label={`${label}: ${short}`}
+        onClick={() => {
+          setAnchor(chip.current!.getBoundingClientRect());
+          setOpen(true);
+        }}
+      >
+        {short}
+      </HeaderChip>
+      {anchor ? (
+        <Popover anchor={anchor} label={label} open={open} onOpenChange={setOpen} fitToWindow>
+          <div className="flex flex-col gap-2 text-[0.8125rem]">{details}</div>
+        </Popover>
+      ) : null}
+    </span>
+  );
+  return chipInto ? createPortal(header, chipInto) : header;
 }

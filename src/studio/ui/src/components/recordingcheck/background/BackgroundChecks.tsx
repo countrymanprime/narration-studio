@@ -3,6 +3,7 @@ import type { ChapterSyncState } from '../../../api/contracts/chapterSync';
 import type { CoverageState } from '../../../api/contracts/coverage';
 import { describeApiError } from '../../../api/errorMessage';
 import { overlay } from '../../../overlay/overlayService';
+import { handFocusToPage } from '../../primitives/focusReturn';
 import { usePort } from '../../../ports/usePort';
 import { BackgroundCheckStatus, cornerFor } from './BackgroundCheckStatus';
 import { BackgroundChecksNotice } from './BackgroundChecksNotice';
@@ -26,7 +27,16 @@ function titleIn(titles: ReadonlyMap<string, string>, chapterId: string | undefi
  * narrator is on, with Pause and Cancel. `chapterSync` is App's one `chaptersync:state` subscription; `folded` starts the progress folded
  * to its chip (the Booth, where it would cover the text being read).
  */
-export function BackgroundChecks({ chapterSync, folded = false }: { chapterSync: ChapterSyncState | undefined; folded?: boolean }) {
+export function BackgroundChecks({
+  chapterSync,
+  folded = false,
+  chipInto,
+}: {
+  chapterSync: ChapterSyncState | undefined;
+  folded?: boolean;
+  /** The header's slot for the chip; without one (a test, the Booth) the chip is drawn where this is mounted. */
+  chipInto?: HTMLElement | null;
+}) {
   const coverage = usePort('coverage');
   const system = usePort('system');
   const [running, setRunning] = useState<CoverageState>();
@@ -48,6 +58,12 @@ export function BackgroundChecks({ chapterSync, folded = false }: { chapterSync:
   const { run, model } = useSyncExternalStore(store.subscribe, store.get);
   const mine = run.step === 'running' && !store.attached() ? run : undefined;
   const checking = mine ? Object.keys(mine.active) : [];
+  // Said once as the dialog is closed mid-run (or a run is found after a reload): the chip alone would be silent to a screen reader.
+  const [said, setSaid] = useState('');
+  const goingOn = !!mine;
+  useEffect(() => {
+    setSaid(goingOn ? 'The recording check goes on. Its progress is in the page header.' : '');
+  }, [goingOn]);
 
   useEffect(() => {
     let active = true;
@@ -130,14 +146,19 @@ export function BackgroundChecks({ chapterSync, folded = false }: { chapterSync:
       )
       .catch((error) => overlay.toast(describeApiError(error), { tone: 'error' }));
   };
-  const cancel = () =>
+  const cancel = () => {
+    handFocusToPage();
     void coverage
       .coverageCancel()
       .then(() => overlay.toast('Background check cancelled. It starts again when the chapter changes.'))
       .catch((error) => overlay.toast(describeApiError(error), { tone: 'error' }));
+  };
 
   return (
     <>
+      <span role="status" className="sr-only">
+        {said}
+      </span>
       <BackgroundCheckStatus
         background={background}
         corner={
@@ -153,11 +174,16 @@ export function BackgroundChecks({ chapterSync, folded = false }: { chapterSync:
             : cornerFor({ background, running, title: titleOf(running?.chapterId), done, finished, paused })
         }
         onShow={() => openCheckRecordings(run.ids)}
-        onStop={() => void store.stop().catch((error) => overlay.toast(describeApiError(error), { tone: 'error' }))}
+        onStop={() => {
+          // The chip goes with the run: the keyboard is left on the page, not on nothing.
+          handFocusToPage();
+          void store.stop().catch((error) => overlay.toast(describeApiError(error), { tone: 'error' }));
+        }}
         onPause={pause}
         onCancel={cancel}
         onResume={resume}
         folded={folded}
+        chipInto={chipInto}
       />
       {background && needsNotice(background) && !chapterSync?.ask && (
         <BackgroundChecksNotice background={background} busy={answering} onAllow={() => answer(true)} onNotNow={() => answer(false)} />

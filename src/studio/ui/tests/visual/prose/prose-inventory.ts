@@ -373,6 +373,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     text: 'Saved at once for this project. Settings sets the same values for every project.',
     class: 'overlay',
   },
+  { file: 'components/recordingcheck/RunningView.tsx', text: ': not part of this check.', class: 'overlay' },
   {
     file: 'components/recordingcheck/background/BackgroundChecksNotice.tsx',
     text: '… changed since … last check. The app can listen back to what you recorded while you work and mark skipped or misread words, so they are ready on Editing and Pickups.',

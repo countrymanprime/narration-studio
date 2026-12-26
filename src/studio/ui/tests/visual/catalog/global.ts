@@ -36,7 +36,8 @@ export const globalStates: StateEntry[] = [
   {
     page: 'global',
     state: 'background-check-running',
-    description: 'A background check in progress on the Editing page: chapter, percent, models and what waits, with Pause and Cancel, bottom left',
+    description:
+      'A background check in progress on the Editing page: its header chip opened, with the chapter, percent, models and what waits, Pause and Cancel',
   },
   {
     page: 'global',
@@ -45,13 +46,8 @@ export const globalStates: StateEntry[] = [
   },
   {
     page: 'global',
-    state: 'background-check-hidden',
-    description: 'The background check corner folded to its one-line chip with Hide',
-  },
-  {
-    page: 'global',
     state: 'background-check-waiting',
-    description: 'Two chapters waiting for a background check while REAPER records, bottom left, with Pause',
+    description: 'Two chapters waiting for a background check while REAPER records: the header chip opened, with Pause',
   },
   {
     page: 'global',

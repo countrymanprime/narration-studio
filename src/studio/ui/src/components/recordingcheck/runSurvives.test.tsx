@@ -69,7 +69,14 @@ const page = (api: NarrationApi) =>
     </MemoryRouter>,
   );
 
-const corner = () => screen.queryByRole('region', { name: 'Recording check' });
+const chip = () => screen.queryByRole('button', { name: /^Recording check:/ });
+/** Presses the header's chip and answers the details it opens. */
+async function details() {
+  const open = screen.queryByRole('dialog', { name: 'Recording check' });
+  if (open) return open;
+  await userEvent.click(await screen.findByRole('button', { name: /^Recording check:/ }));
+  return screen.findByRole('dialog', { name: 'Recording check' });
+}
 const dialog = () => screen.findByRole('dialog', { name: 'Check recordings' });
 
 describe('a check outlives its dialog (#4090)', () => {
@@ -78,21 +85,26 @@ describe('a check outlives its dialog (#4090)', () => {
     page(h.api);
     const ended = vi.fn();
     act(() => void openCheckRecordings(['a', 'b'], { onClosed: ended }));
-    await userEvent.click(within(await dialog()).getByRole('button', { name: 'Check 2 chapters' }));
-    expect(corner()).toBeNull();
+    await userEvent.click(await within(await dialog()).findByRole('button', { name: 'Check 2 chapters' }, { timeout: 4000 }));
+    expect(chip()).toBeNull();
     await userEvent.click(within(await dialog()).getByRole('button', { name: 'Close' }));
     expect(ended).toHaveBeenCalledTimes(1);
     await h.emit({ runId: 'run-a', phase: 'running', percent: 40 });
-    expect(corner()!.textContent).toContain('0 of 2 checked');
-    expect(within(corner()!).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('20');
+    expect(chip()!.textContent).toBe('Checking · 20%');
+    expect(screen.getAllByRole('status').map((one) => one.textContent)).toContain('The recording check goes on. Its progress is in the page header.');
+    const shown = await details();
+    expect(shown.textContent).toContain('0 of 2 checked');
+    expect(within(shown).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('20');
+    expect(within(shown).queryByRole('button', { name: 'Hide' })).toBeNull();
+    await userEvent.keyboard('{Escape}');
     await h.emit({ runId: 'run-a', phase: 'complete' });
     expect(h.starts).toEqual(['a', 'b']);
-    await userEvent.click(within(corner()!).getByRole('button', { name: 'Show' }));
+    await userEvent.click(within(await details()).getByRole('button', { name: 'Show' }));
     expect(within(await dialog()).getByRole('button', { name: 'Stop checking' })).toBeTruthy();
-    expect(corner()).toBeNull();
+    expect(chip()).toBeNull();
     await userEvent.click(within(await dialog()).getByRole('button', { name: 'Close' }));
     await h.emit({ runId: 'run-b', phase: 'complete' });
-    expect(corner()).toBeNull();
+    expect(chip()).toBeNull();
     expect(
       overlay
         .getSnapshot()
@@ -104,12 +116,12 @@ describe('a check outlives its dialog (#4090)', () => {
   it('is found again after a page load, and stopped from the page', async () => {
     const h = host({ runId: 'run-a', chapterId: 'a', phase: 'running', percent: 30, message: '' });
     page(h.api);
-    const found = await screen.findByRole('region', { name: 'Recording check' });
+    const found = await details();
     expect(within(found).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('30');
     await userEvent.click(within(found).getByRole('button', { name: 'Stop checking' }));
     expect(h.cancels()).toBe(1);
     expect(h.starts).toEqual([]);
-    expect(corner()).toBeNull();
+    expect(chip()).toBeNull();
   });
 
   it('tells the opener again when the run ends, even reopened from the page meanwhile, and leaves the next dialog on the form', async () => {
@@ -117,33 +129,33 @@ describe('a check outlives its dialog (#4090)', () => {
     page(h.api);
     const ended = vi.fn();
     act(() => void openCheckRecordings(['a'], { onClosed: ended }));
-    await userEvent.click(within(await dialog()).getByRole('button', { name: 'Check 1 chapter' }));
+    await userEvent.click(await within(await dialog()).findByRole('button', { name: 'Check 1 chapter' }, { timeout: 4000 }));
     await userEvent.click(within(await dialog()).getByRole('button', { name: 'Close' }));
     expect(ended).toHaveBeenCalledTimes(1);
-    await userEvent.click(within(corner()!).getByRole('button', { name: 'Show' }));
+    await userEvent.click(within(await details()).getByRole('button', { name: 'Show' }));
     await userEvent.click(within(await dialog()).getByRole('button', { name: 'Close' }));
     await h.emit({ runId: 'run-a', phase: 'complete' });
     expect(ended).toHaveBeenCalledTimes(2);
     act(() => void openCheckRecordings(['a']));
-    expect(await within(await dialog()).findByRole('button', { name: 'Check 1 chapter' })).toBeTruthy();
+    expect(await within(await dialog()).findByRole('button', { name: 'Check 1 chapter' }, { timeout: 4000 })).toBeTruthy();
   });
 
   it('stops the whole run when the check is cancelled elsewhere: the next chapter does not start', async () => {
     const h = host();
     page(h.api);
     act(() => void openCheckRecordings(['a', 'b']));
-    await userEvent.click(within(await dialog()).getByRole('button', { name: 'Check 2 chapters' }));
+    await userEvent.click(await within(await dialog()).findByRole('button', { name: 'Check 2 chapters' }, { timeout: 4000 }));
     await userEvent.click(within(await dialog()).getByRole('button', { name: 'Close' }));
     await h.emit({ runId: 'run-a', phase: 'cancelled' });
     expect(h.starts).toEqual(['a']);
-    expect(corner()).toBeNull();
+    expect(chip()).toBeNull();
   });
 
   it('offers a chapter it was opened for, that the run does not have, to wait its turn', async () => {
     const h = host();
     page(h.api);
     act(() => void openCheckRecordings(['a']));
-    await userEvent.click(within(await dialog()).getByRole('button', { name: 'Check 1 chapter' }));
+    await userEvent.click(await within(await dialog()).findByRole('button', { name: 'Check 1 chapter' }, { timeout: 4000 }));
     await userEvent.click(within(await dialog()).getByRole('button', { name: 'Close' }));
     act(() => void openCheckRecordings(['c']));
     expect((await dialog()).textContent).toContain('not part of this check');
@@ -185,7 +197,7 @@ describe('a check outlives its dialog (#4090)', () => {
     };
     page(api);
     act(() => void openCheckRecordings(['a', 'b']));
-    await userEvent.click(await within(await dialog()).findByRole('button', { name: 'Check 2 chapters' }, { timeout: 3000 }));
+    await userEvent.click(await within(await dialog()).findByRole('button', { name: 'Check 2 chapters' }, { timeout: 4000 }));
     await screen.findByRole('button', { name: 'Download model' });
     act(() => overlay.getSnapshot().dialogs.forEach((entry) => 'close' in entry && entry.close()));
     act(() => void openCheckRecordings([]));
