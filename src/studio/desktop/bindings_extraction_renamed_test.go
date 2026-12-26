@@ -111,4 +111,18 @@ func TestExtractionTakesARelationshipBackFromARenamedEntry(t *testing.T) {
 			t.Fatal("the relationship stayed")
 		}
 	})
+	t.Run("an edit is added to the renamed entry, and its undo keeps it there", func(t *testing.T) {
+		host, bible, id := renamed(t, 0.95)
+		decodeDecision(t)(host.ExtractionAccept(id, ptr("greets")))
+		alice, _ := entryOf(t, bible, "Alice")
+		raphus, _ := entryOf(t, bible, "Raphus")
+		if len(alice.Relations) != 1 || alice.Relations[0] != (apply.Relation{To: raphus.ID, Label: "greets"}) {
+			t.Fatalf("after the edit = %+v", alice.Relations)
+		}
+		decodeDecision(t)(host.ExtractionReopen(id))
+		alice, _ = entryOf(t, bible, "Alice")
+		if len(alice.Relations) != 1 || alice.Relations[0] != (apply.Relation{To: raphus.ID, Label: "meets"}) {
+			t.Fatalf("after the undo = %+v", alice.Relations)
+		}
+	})
 }

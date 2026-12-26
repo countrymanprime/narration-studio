@@ -590,6 +590,16 @@ func (a *Applier) Accept(id string, edited *store.Payload) (Result, error) {
 	}
 	r := a.newRun()
 	if edited != nil {
+		// The edit is taken back and made again by name, so a renamed target is named as it is now first.
+		entries, err := a.bible.Entries()
+		if err != nil {
+			return Result{}, err
+		}
+		if was := s.Payload.To; follow(&s, entries) && edited.To == was {
+			renamed := *edited
+			renamed.To = s.Payload.To
+			edited = &renamed
+		}
 		if problem, err := r.reverseOne(&s); err != nil || problem != "" {
 			return r.refuse(s, problem, err)
 		}
@@ -703,6 +713,11 @@ func (a *Applier) Unedit(id string) (Result, error) {
 		}
 		s.Applied, s.EntryID = nil, nil
 	}
+	entries, err := a.bible.Entries()
+	if err != nil {
+		return Result{}, err
+	}
+	follow(&s, entries)
 	if problem, err := r.reverseOne(&s); err != nil || problem != "" {
 		if err != nil {
 			return r.res, err
@@ -836,6 +851,25 @@ func otherEnd(entries []Entry, s store.Suggestion) (Entry, bool) {
 		}
 	}
 	return resolve(entries, s.Payload.To)
+}
+
+// follow names an added relationship's target as that entry is called now, in what it says and in what was first suggested,
+// and says whether it had been renamed.
+func follow(s *store.Suggestion, entries []Entry) bool {
+	if s.Kind != extraction.KindRelationship || s.Applied == nil || s.Applied.ToID == "" {
+		return false
+	}
+	to, ok := entryByID(entries, s.Applied.ToID)
+	if !ok || to.Name == s.Payload.To {
+		return false
+	}
+	if s.Suggested != nil && s.Suggested.To == s.Payload.To {
+		suggested := *s.Suggested
+		suggested.To = to.Name
+		s.Suggested = &suggested
+	}
+	s.Payload.To = to.Name
+	return true
 }
 
 // lockedFor is the sentence that refuses taking back what s applied, or "" when nothing it touched is locked.
