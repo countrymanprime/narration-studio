@@ -117,7 +117,7 @@ test('the question opened from the keyboard shows a focus ring on the way to sta
   expect(outline).toEqual({ style: 'solid', width: '2px' });
 });
 
-// Cancel has the focus when the question opens, so the second Enter of a double press must not answer it before the narrator has seen it (#3446 E7).
+// Keep editing has the focus when the question opens, so the second Enter of a double press must not answer it before the narrator has seen it (#3446 E7).
 test('a second Enter within 300 ms of the one that asked does not dismiss the question', async ({ page }) => {
   await page.goto('/');
   await settlePage(page);
