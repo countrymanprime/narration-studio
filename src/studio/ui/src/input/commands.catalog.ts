@@ -41,6 +41,8 @@ export type CommandDescriptor = {
    */
   throughLayers?: true;
   /** A modified gesture that a text field already answers (Ctrl+Z is the field's own undo): the router leaves it to the field and runs the command from anywhere else. */
+  /** Runs from a field or a widget that would keep the key, unless that one used it (`preventDefault`): a key no field takes text from, as Escape. */
+  fromFields?: boolean;
   /** Or `'typing'`: a field keeps the key only while it has typing of its own to take back (`fieldKeepsUndo`, #4695). */
   fieldsKeep?: true | 'typing';
   /**
@@ -477,6 +479,8 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     scope: 'page',
     defaults: [key('Escape')],
     shadows: ['editing.escape', 'script.escape'],
+    // The way out of a chapter is the same from its sliders, lists and note boxes (#4023).
+    fromFields: true,
     group: 'Proof',
     surfaces: ['help', 'settings'],
   },

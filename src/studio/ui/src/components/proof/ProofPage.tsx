@@ -317,6 +317,8 @@ export function ProofPage({
     };
   }, [findingsApi, hasManuscript, sort, scope, all, reload, overlay, attempt]);
 
+  const chosen = useRef(scope);
+  chosen.current = scope;
   const choose = useCallback(
     (next: string) => {
       // The narrator's own pick or step: the one place Proof makes a chapter the project's last. All chapters is a view, not a chapter, and holds until another page has a choice.
@@ -325,14 +327,17 @@ export function ProofPage({
         saveSharedChapter(projectFolder, next);
         chooseAll(projectFolder, false);
       } else chooseAll(projectFolder, true);
+      chosen.current = next;
       setParams(next === ALL_CHAPTERS ? {} : { chapter: next });
     },
     [setParams, projectFolder],
   );
   // From All chapters a step opens the chapter last looked at, as the mock's `stepChapter` does; then it moves along the book.
+  // Where the narrator last went, not as last drawn: a step pressed straight after Escape starts from All chapters (#4023).
   const step = useCallback(
     (direction: -1 | 1) => {
-      if (all) {
+      const scope = chosen.current;
+      if (scope === ALL_CHAPTERS) {
         if (fallback) choose(fallback.id);
         return;
       }
@@ -340,7 +345,7 @@ export function ProofPage({
       const next = chapters[at + direction];
       if (next) choose(next.id);
     },
-    [all, fallback, chapters, scope, choose],
+    [fallback, chapters, choose],
   );
 
   const select = useCallback(
