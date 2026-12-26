@@ -150,7 +150,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
       lastRollAt.current = Date.now();
       actionsRef.current.logPunch({ paragraph: s.paragraphOf(to), seconds });
       actionsRef.current.moveTo(to);
-      actionsRef.current.notify(`Rolling again from ¶ ${s.paragraphOf(to) + 1}`);
+      actionsRef.current.notify(`Rolling again from ¶ ${s.paragraphOf(to) + 1}`, PRESS_NOTE_TOPIC);
     } finally {
       rolling.current = false;
     }

@@ -94,7 +94,7 @@ export function BoothTop({
   panelOpen,
   onTogglePanel,
   panelId,
-  pickupsOpen,
+  pickups,
   text,
 }: {
   /** The open book's name; absent or empty draws nothing. */
@@ -116,8 +116,8 @@ export function BoothTop({
   onTogglePanel: () => void;
   /** The id of the side panel this button opens; absent while no panel is mounted, so the button names nothing it does not control. */
   panelId?: string;
-  /** Open pickups, in a pickup session; null or absent outside one. */
-  pickupsOpen?: number | null;
+  /** The pickup chip's words (`pickupsLabel`), in a pickup session; null or absent outside one. */
+  pickups?: string | null;
   /** The text popover's choices; absent, the bar has no text button. */
   text?: BoothTextChoice;
 }) {
@@ -125,10 +125,10 @@ export function BoothTop({
   return (
     <div className="flex min-h-14 flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-[var(--border)] bg-[var(--surface)] px-[var(--page-gutter)] py-2.5">
       {chapter}
-      {pickupsOpen != null ? (
+      {pickups != null ? (
         <Badge
           shape="pill"
-          label={`Pickups · ${pickupsOpen} open`}
+          label={pickups}
           colors={{ fill: 'var(--surface-2, var(--surface))', text: 'var(--text)', line: 'var(--border)' }}
           look="outline"
           className="whitespace-nowrap"
