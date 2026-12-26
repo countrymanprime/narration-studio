@@ -257,7 +257,7 @@ footer does not repeat the reason, and the setup chip on the top bar warns too (
   that runs inside REAPER. You load nothing: the app puts the bridge in REAPER's Scripts folder by itself, and REAPER starts it
   each time it opens. When REAPER opens with the chapter's project, the app connects and Record turns on. When the project opens
   in the app and REAPER is not running, the app opens REAPER on the linked project by itself. Until it connects, a toast
-  says so ("Connecting to REAPER…" for the first few seconds, and "Starting REAPER…" while the app opens it, for up to 90 seconds), and a dialog opens by itself once, only if REAPER has not come up by then; the X
+  says so ("Connecting to REAPER…" for the first few seconds, and "Starting REAPER…" while the app opens it, for up to 90 seconds), and a dialog opens by itself once, only if REAPER has not come up by then; (not while the app is playing something: the toast's **Show details** opens it then); the X
   closes it, and the toast's **Show details** (said again when you close the dialog, for about twelve seconds) or a press of Record opens it again. Nothing is drawn above the footer for it. The dialog gives the host's reason, what still works, and what
   the app does. **Open in REAPER and connect** opens the linked project in REAPER, or connects the REAPER you already have open.
   If no REAPER project is linked yet, **Start REAPER** is off and **Link project file…** is the main button: it is the same link action as the one in [Settings > Recording & DAW](settings.md), and every page follows it without a reload. A refusal or a start that never

@@ -156,11 +156,14 @@ export function useScriptPlayback({
   // A recording stops the app's audio alone, as a late recording answer does (below).
   useEffect(
     () =>
-      registerAppAudio(() => {
-        if (!appPlays.current) return false;
-        quietApp();
-        return true;
-      }),
+      registerAppAudio(
+        () => {
+          if (!appPlays.current) return false;
+          quietApp();
+          return true;
+        },
+        () => appPlays.current,
+      ),
     [quietApp],
   );
 

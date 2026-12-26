@@ -29,12 +29,15 @@ function useTakePlayer() {
   useEffect(() => () => audio.current?.pause(), []);
   useEffect(
     () =>
-      registerAppAudio(() => {
-        if (!audio.current || audio.current.paused) return false;
-        audio.current.pause();
-        setPlaying(undefined);
-        return true;
-      }),
+      registerAppAudio(
+        () => {
+          if (!audio.current || audio.current.paused) return false;
+          audio.current.pause();
+          setPlaying(undefined);
+          return true;
+        },
+        () => !!audio.current && !audio.current.paused,
+      ),
     [],
   );
   const element = () => {

@@ -121,11 +121,14 @@ export function useTakeAudition({
   // The recording stops the take (the range player), and ends a comparison run with it.
   useEffect(
     () =>
-      registerAppAudio(() => {
-        if (shown.current.playing === null || shown.current.inDaw) return false;
-        stopFromOutside();
-        return true;
-      }),
+      registerAppAudio(
+        () => {
+          if (shown.current.playing === null || shown.current.inDaw) return false;
+          stopFromOutside();
+          return true;
+        },
+        () => shown.current.playing !== null && !shown.current.inDaw,
+      ),
     [stopFromOutside],
   );
 

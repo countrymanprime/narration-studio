@@ -221,8 +221,11 @@ export function releasePrefetched(keep: ReadonlySet<string> = new Set()): void {
 }
 
 // A recording DAW takes the sample with it.
-registerAppAudio(() => {
-  const sounding = state.status !== 'idle';
-  stopSample();
-  return sounding;
-});
+registerAppAudio(
+  () => {
+    const sounding = state.status !== 'idle';
+    stopSample();
+    return sounding;
+  },
+  () => state.status !== 'idle',
+);

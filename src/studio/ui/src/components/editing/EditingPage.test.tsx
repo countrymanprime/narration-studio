@@ -825,6 +825,28 @@ describe('EditingPage', () => {
       expect(audios.some((a) => a.play.mock.calls.length > 0)).toBe(true);
     });
 
+    // No modal the narrator did not ask for while a play runs (#4056): it would take Space from them.
+    it('does not open over a running play and does not take the keyboard from Space; the message still offers it', async () => {
+      mount({ setup: 'reaper-off', dawConnectGraceMs: 2000 });
+      await script();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Play from here' }).getAttribute('aria-disabled')).not.toBe('true'));
+      press(' ', { code: 'Space' });
+      await waitFor(() => expect(audios.some((a) => a.play.mock.calls.length > 0)).toBe(true));
+      // The app's own time to connect is over: this is when the dialog would open.
+      await waitFor(() => expect(dawToast()?.text ?? 'Connecting').not.toContain('Connecting'), { timeout: 4000 });
+      expect(dawToast()?.action?.label).toBe('Show details');
+      await act(async () => {});
+      expect(screen.queryByRole('dialog')).toBeNull();
+      const pauses = audios.reduce((count, a) => count + a.pause.mock.calls.length, 0);
+      press(' ', { code: 'Space' });
+      expect(audios.reduce((count, a) => count + a.pause.mock.calls.length, 0)).toBeGreaterThan(pauses);
+      // Nor at the pause: that would take the next Space.
+      await act(async () => {});
+      expect(screen.queryByRole('dialog')).toBeNull();
+      act(() => dawToast()!.action!.onAction());
+      expect(await dawDialog()).toBeTruthy();
+    });
+
     it('draws no red banner and no mark in the page: a toast says it and its Show details reopens the dialog', async () => {
       mount({ setup: 'reaper-off', dawConnectGraceMs: 0 });
       await script();

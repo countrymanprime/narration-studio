@@ -113,11 +113,14 @@ export function useRangePlayer(
   sounding.current = isPlaying;
   useEffect(
     () =>
-      registerAppAudio(() => {
-        if (!sounding.current) return false;
-        stop();
-        return true;
-      }),
+      registerAppAudio(
+        () => {
+          if (!sounding.current) return false;
+          stop();
+          return true;
+        },
+        () => sounding.current,
+      ),
     [stop],
   );
 
