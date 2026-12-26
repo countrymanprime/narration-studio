@@ -66,4 +66,13 @@ describe('the tracks read ahead', () => {
     await settle();
     expect(read).toHaveBeenCalledTimes(2);
   });
+
+  it('keeps nothing from a read that was out when everything was dropped (#3732)', async () => {
+    let answer: (value: ChapterTrackMatch) => void = () => undefined;
+    prefetchMatch('p', 'c1', () => new Promise((resolve) => (answer = resolve)));
+    forgetMatches();
+    answer(match);
+    await settle();
+    expect(cachedMatch('p', 'c1')).toBeUndefined();
+  });
 });
