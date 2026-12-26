@@ -180,6 +180,8 @@ export function AppShell({
   const [pageAnnouncement, setPageAnnouncement] = useState('');
   const lastPage = useRef(pageName);
   const viaDrawer = useRef(false);
+  // Choosing an item closes the rail that opened over the page, so it does not cover what is chosen next (#4598), until the pointer leaves it or focus moves in it.
+  const [railShut, setRailShut] = useState(false);
   // The title names the page. A move to another page (not a chapter within one, and not the first load) is announced politely and
   // takes focus into <main>, so it does not stay on the control of the page left (the rail item after the jump menu or Back).
   useEffect(() => {
@@ -298,11 +300,17 @@ export function AppShell({
       <ExtensionBanner />
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* One rail from 860 px (the mock's `.rail`; below it the mock's tab bar is the hamburger and drawer here): 216 px from 1360 CSS px, 64 px of icons below it. Below 1360 the panel inside
-            is taken out of the flow, so it opens over the page on hover or keyboard focus without moving anything; the labels stay in the
+            is taken out of the flow, so it opens over the page on hover or keyboard focus without moving anything, and closes when an item is chosen; the labels stay in the
             markup, hidden by size, so every item keeps its name. The icons keep their centred inset when it opens, so the group names take
             the same inset and start where the icons do (XSL-8). */}
         <aside data-nav-rail className="relative z-[var(--z-nav)] hidden w-16 flex-none min-[860px]:flex min-[1360px]:w-54">
-          <div className="icon-rail flex w-16 flex-col overflow-x-hidden overflow-y-auto border-r border-[var(--border)] bg-[var(--surface)] max-[1360px]:hover:w-59 max-[1360px]:hover:shadow-[var(--shadow-lg)] max-[1360px]:has-[:focus-visible]:w-59 max-[1360px]:has-[:focus-visible]:shadow-[var(--shadow-lg)] min-[860px]:max-[1360px]:absolute min-[860px]:max-[1360px]:inset-y-0 min-[860px]:max-[1360px]:left-0 min-[1360px]:static min-[1360px]:w-54 motion-ok:transition-[width,box-shadow] motion-ok:duration-(--motion-fast) max-[1360px]:[&_.brand-name]:invisible max-[1360px]:hover:[&_.brand-name]:visible max-[1360px]:has-[:focus-visible]:[&_.brand-name]:visible max-[1360px]:[&_.section-label]:text-transparent max-[1360px]:hover:[&_.section-label]:text-[var(--text-muted)] max-[1360px]:has-[:focus-visible]:[&_.section-label]:text-[var(--text-muted)] max-[1360px]:[&_button]:pl-[0.78125rem] max-[1360px]:[&_button]:text-[0px] max-[1360px]:hover:[&_button]:text-[0.9375rem] max-[1360px]:has-[:focus-visible]:[&_button]:text-[0.9375rem]">
+          <div
+            data-shut={railShut || undefined}
+            onClick={(event) => (event.target as Element).closest('button') && setRailShut(true)}
+            onPointerLeave={() => setRailShut(false)}
+            onFocus={() => setRailShut(false)}
+            className="icon-rail flex w-16 flex-col overflow-x-hidden overflow-y-auto border-r border-[var(--border)] bg-[var(--surface)] min-[860px]:max-[1360px]:absolute min-[860px]:max-[1360px]:inset-y-0 min-[860px]:max-[1360px]:left-0 min-[1360px]:static min-[1360px]:w-54 max-[1360px]:rail-open:w-59 max-[1360px]:rail-open:shadow-[var(--shadow-lg)] motion-ok:transition-[width,box-shadow] motion-ok:duration-(--motion-fast) max-[1360px]:[&_.brand-name]:invisible max-[1360px]:rail-open:[&_.brand-name]:visible max-[1360px]:[&_.section-label]:text-transparent max-[1360px]:rail-open:[&_.section-label]:text-[var(--text-muted)] max-[1360px]:[&_button]:pl-[0.78125rem] max-[1360px]:[&_button]:text-[0px] max-[1360px]:rail-open:[&_button]:text-[0.9375rem]"
+          >
             {navigation}
           </div>
         </aside>

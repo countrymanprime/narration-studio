@@ -26,6 +26,8 @@
    <html data-motion="play"> is set: the public demo's "Play animations" switch (src/web), which nothing else sets;
    `motion-safe:` reads the media query alone, so `src/motion.test.ts` fails on it. The motion rules select `html`, not `:root`:
    paletteContrast.test.ts reads every `:root` rule as a colour theme. */
+/* The icon rail while it is open over the page (AppShell): hovered or holding keyboard focus, and not shut by a choice made in it. */
+@custom-variant rail-open (&:is(:hover, :has(:focus-visible)):not([data-shut]));
 @custom-variant motion-ok {
   @media (prefers-reduced-motion: no-preference) {
     &:where(html:not([data-motion='reduce']) *) {

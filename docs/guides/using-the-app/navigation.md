@@ -21,7 +21,7 @@ In the icon layout the rail shows only the icons, centred, with a thin line wher
 
 ![The same rail in the Dark theme](../../images/ui/nav-rail-collapsed-dark.webp)
 
-Hover the rail (or tab into it) and it opens over the page with every label; nothing moves.
+Hover the rail (or tab into it) and it opens over the page with every label; nothing moves. Choosing an item closes it to its icons at once, so it does not cover the page; it opens again when the pointer leaves it and comes back, or when keyboard focus moves in it.
 
 ![Collapsed navigation rail opened over the page on hover](../../images/ui/nav-rail-open.webp)
 
