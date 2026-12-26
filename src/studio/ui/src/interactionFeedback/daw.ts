@@ -203,7 +203,7 @@ export const dawFeedback = {
     'ok',
     "The tracks of the saved project and the matcher's best match for the chapter, read with the chapter links through the shared chapter-track state (so every screen sees the answer), on open and with every Check again; the dialog says it is reading them, and a failed read of either is written in it with Check again.",
   ),
-  'src/components/connection/chapterMatchCache.ts::chapterTrackMatch#1': row(
+  'src/components/connection/usePrefetchMatch.ts::chapterTrackMatch#1': row(
     'effect',
     'file-io',
     'na',

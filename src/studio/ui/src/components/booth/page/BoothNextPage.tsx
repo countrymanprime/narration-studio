@@ -59,7 +59,7 @@ import { RecordControl } from '../record/RecordControl';
 import { RecordSetup } from '../record/RecordSetup';
 import { ChapterLinkNotice, type Created } from '../record/ChapterLinkNotice';
 import { ChapterLinkDialog } from '../../connection/ChapterLinkDialog';
-import { usePrefetchMatch } from '../../connection/chapterMatchCache';
+import { usePrefetchMatch } from '../../connection/usePrefetchMatch';
 import { recordSetupFor } from '../record/recordSetupModel';
 import { HELD_TOPIC, notWhileRecording, type RecordBlock } from '../record/useRecordControl';
 import { COLD_READ_CHAPTER_CHANGED, heldInDawSentence, startWaitingSentence, TEXT_NOT_READ, WAITING_FOR_TEXT } from '../toastSentences';

@@ -89,7 +89,7 @@ import { canSaveFromApp, useSaveInDaw } from './useSaveInDaw';
 import { checkRecordingsReason, noAudioText } from './noAudioText';
 import { READING_TRACKS } from '../../engine/destination';
 import { useChapterLink } from './useChapterLink';
-import { usePrefetchMatch } from '../../connection/chapterMatchCache';
+import { usePrefetchMatch } from '../../connection/usePrefetchMatch';
 import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
 import { chapterLink as trackLinkOf } from '../../chapterTracks/chapterLink';
 import { useEditingActionCommands } from './useEditingPageCommands';
