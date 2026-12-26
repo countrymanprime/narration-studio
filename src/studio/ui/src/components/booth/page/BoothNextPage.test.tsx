@@ -1456,7 +1456,7 @@ describe('a pickup session on the page', () => {
     const page = renderPage({ search: '?chapter=c1&pickups=k1,k2', api: host });
     await ready();
     const panel = await screen.findByRole('complementary', { name: 'Side panel' });
-    await within(panel).findByText('Pickups · 2 open');
+    await within(panel).findByText('Pickups · 2 of 2 left');
     // The reading starts on the session's first line, which is marked in the text.
     await waitFor(() => expect(currentText()).toContain('She turned'));
     expect(document.querySelector('#bkeys')?.textContent).toContain('Next pickup');
@@ -1477,7 +1477,7 @@ describe('a pickup session on the page', () => {
     const page = renderPage({ search: '?chapter=c1&pickups=k1,k2', api: pickupHost() });
     await ready();
     const panel = await screen.findByRole('complementary', { name: 'Side panel' });
-    await within(panel).findByText('Pickups · 2 open');
+    await within(panel).findByText('Pickups · 2 of 2 left');
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: /A new day began/ })));
     await waitFor(() => expect(driver.search()).toContain('chapter=c2'));
     // A key within 80 ms of the click is the same gesture (main's click-through guard, #4268) and starts nothing; the next separate press works at once.
@@ -1491,7 +1491,7 @@ describe('a pickup session on the page', () => {
     const page = renderPage({ search: '?chapter=c1&pickups=k1,k2', api: { ...pickupHost(), boothPunchTarget } as never });
     await ready();
     const panel = await screen.findByRole('complementary', { name: 'Side panel' });
-    await within(panel).findByText('Pickups · 2 open');
+    await within(panel).findByText('Pickups · 2 of 2 left');
     await waitFor(() => expect(currentText()).toContain('She turned'));
     boothPunchTarget.mockClear();
     await space();
@@ -1509,7 +1509,7 @@ describe('a pickup session on the page', () => {
     await space();
     await waitFor(() => expect(host.pickupsSetDone).toHaveBeenCalledWith('k1', true));
     expect(host.pickupsSetDone).not.toHaveBeenCalledWith('k2', true);
-    await waitFor(() => expect(screen.getAllByText('Pickups · 1 open').length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText('Pickups · 1 of 2 left').length).toBeGreaterThan(0));
   });
 
   it('opening the Booth any other way is no session: no list, no N, and Exit goes to the Script', async () => {
@@ -3634,7 +3634,7 @@ describe('while a press is under way the reading stays where the press chose, so
       const api = host(async () => (await hold.open, FOUND));
       const page = renderPage({ search: '?chapter=c1&pickups=k1,k3', api: api as never });
       await ready();
-      await screen.findAllByText('Pickups · 2 open');
+      await screen.findAllByText('Pickups · 2 of 2 left');
       await startFrom(1);
       await settle();
       const reading = current();
@@ -3658,7 +3658,7 @@ describe('while a press is under way the reading stays where the press chose, so
       const api = host(async () => (await hold.open, { outcome: 'refused' as const, message: 'The recording check is out of date.' }));
       renderPage({ search: '?chapter=c1&pickups=k1,k3', api: api as never });
       await ready();
-      await screen.findAllByText('Pickups · 2 open');
+      await screen.findAllByText('Pickups · 2 of 2 left');
       await startFrom(1);
       await settle();
       await press('n', 'KeyN');

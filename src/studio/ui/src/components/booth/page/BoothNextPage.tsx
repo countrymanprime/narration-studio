@@ -44,6 +44,7 @@ import { BoothFooter, useRoomTone } from '../frame/BoothFooter';
 import { BoothTop } from '../frame/BoothTop';
 import { progressLine } from '../frame/progressLine';
 import { PickupSessionProvider, registerPickupSession } from '../pickups/PickupSession';
+import { pickupsLabel } from '../pickups/pickupBars';
 import { usePickupSession } from '../pickups/usePickupSession';
 import { ListeningModelPrompt } from '../listening/ListeningModelPrompt';
 import { listeningProblem } from '../listening/listeningProblem';
@@ -1113,7 +1114,7 @@ function BoothSession({
                 </fieldset>
               }
               progress={textReady ? progress : []}
-              pickupsOpen={pickups.active ? pickups.open : null}
+              pickups={pickups.active ? pickupsLabel(pickups.lines) : null}
               resume={
                 source.kind === 'credits' ? (
                   <CreditsWarning

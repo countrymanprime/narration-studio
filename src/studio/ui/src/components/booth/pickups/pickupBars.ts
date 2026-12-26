@@ -12,6 +12,13 @@ export function sessionLines(list: readonly PickupItem[], ids: readonly string[]
 /** How many of the lines are still to record. */
 export const openCount = (lines: readonly PickupItem[]): number => lines.filter((item) => !item.done).length;
 
+/** The chip and the panel's heading: this visit's lines, not the whole list, which the Pickups page counts (#4455). */
+export function pickupsLabel(lines: readonly PickupItem[]): string {
+  const left = openCount(lines);
+  if (lines.length === 0) return 'Pickups';
+  return left === 0 ? `Pickups · all ${lines.length} done` : `Pickups · ${left} of ${lines.length} left`;
+}
+
 /** The bar in the text beside each placed line of this chapter: `BoothText`'s `pickupLines`. */
 export function pickupBars(lines: readonly PickupItem[], chapterId: string): Array<{ paragraphId: string; done: boolean }> {
   return lines.flatMap((item) => (item.chapterId === chapterId && item.paragraphId ? [{ paragraphId: item.paragraphId, done: item.done }] : []));

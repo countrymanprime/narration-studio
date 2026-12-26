@@ -94,7 +94,7 @@ async function pickupTake(page: Page): Promise<number> {
   const open = await openCount(page);
   await page.getByRole('region', { name: 'Pickups' }).getByRole('button', { name: 'Open in Booth at this line' }).first().click();
   await page
-    .getByText(/^Pickups · \d+ open$/)
+    .getByText(/^Pickups · (\d+ of \d+ left|all \d+ done)$/)
     .first()
     .waitFor();
   await record(page).click();
@@ -122,7 +122,7 @@ test('Stop and leave in a pickup session, then Undo on the Pickups page, opens t
 
 test('a plain Stop in a pickup session, then Undo, removes the take and opens the line, in the session and after it', async ({ page }) => {
   const open = await pickupTake(page);
-  const session = page.getByRole('heading', { name: /^Pickups · \d+ open$/ });
+  const session = page.getByRole('heading', { name: /^Pickups · (\d+ of \d+ left|all \d+ done)$/ });
   const before = (await session.textContent()) ?? '';
   await stop(page).click();
   await expect(marked(page)).toBeVisible();

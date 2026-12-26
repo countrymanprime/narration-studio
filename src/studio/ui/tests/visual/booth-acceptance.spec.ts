@@ -396,7 +396,7 @@ test('row 34: a pickup session from Pickups marks the line and lists the pickups
   await settlePage(page);
   await goToPage(page, 'Pickups');
   await page.getByRole('region', { name: 'Pickups' }).getByRole('button', { name: 'Open in Booth at this line' }).first().click();
-  await expect(page.getByText(/^Pickups · \d+ open$/).first()).toBeVisible();
+  await expect(page.getByText(/^Pickups · (\d+ of \d+ left|all \d+ done)$/).first()).toBeVisible();
   await expect(page.locator('[data-booth-text] [data-pickup]').first()).toBeVisible();
   await expect(page.getByRole('note', { name: 'Keyboard shortcuts' })).toContainText(/Next pickup/);
 });

@@ -224,7 +224,7 @@ export const PickupSession: Story = {
   play: async ({ canvasElement }) => {
     await recordButton(canvasElement);
     const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getAllByText('Pickups · 2 open').length).toBeGreaterThan(0));
+    await waitFor(() => expect(canvas.getAllByText('Pickups · 2 of 2 left').length).toBeGreaterThan(0));
     // The panel is a closed drawer at narrow widths, so the line is found by its jump id rather than by its (hidden) role.
     await expect(canvasElement.ownerDocument.querySelector('[data-pj="k1"]')?.getAttribute('aria-current')).toBe('true');
     await expect(canvasElement.querySelector('#bkeys')?.textContent).toContain('Next pickup');

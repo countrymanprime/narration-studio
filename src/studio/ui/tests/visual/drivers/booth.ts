@@ -698,7 +698,7 @@ export const boothDrivers: Record<string, Driver> = {
     await page.getByRole('region', { name: 'Pickups' }).getByRole('button', { name: 'Open in Booth at this line' }).first().click();
     await page.getByRole('button', { name: /^Record$/ }).waitFor();
     await page
-      .getByText(/^Pickups · \d+ open$/)
+      .getByText(/^Pickups · (\d+ of \d+ left|all \d+ done)$/)
       .first()
       .waitFor();
     await page.locator('[data-booth-text] [data-pickup]').first().waitFor();
