@@ -33,6 +33,20 @@ for (const [way, empty] of Object.entries(ways))
     await expect(box(page)).toHaveValue('pace');
   });
 
+test('emptied through the unsaved-changes question, Ctrl+Z still takes back nothing in the app', async ({ page }) => {
+  await page.goto('/settings');
+  await box(page).fill('merriam');
+  await page.locator('#settings-pane').locator('input[type=password], input[type=text]').first().fill('abc123');
+  await box(page).click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
+  await page.getByRole('button', { name: /discard/i }).click();
+  await expect(box(page)).toHaveValue('');
+  await expect(box(page)).toBeFocused();
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('[data-toast-text]')).toHaveCount(0);
+});
+
 test('going back to All keeps the keyboard on that button, and picking a category puts it on the heading', async ({ page }) => {
   await page.goto('/settings');
   await page.getByRole('button', { name: 'Changed', exact: true }).click();

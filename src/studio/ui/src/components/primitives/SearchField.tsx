@@ -34,7 +34,7 @@ export function SearchField({
   leadingIcon?: boolean;
 }) {
   const fieldRef = useRef<HTMLInputElement>(null);
-  // Emptied by the narrator (the clear button, Escape), the box still holds their typing as far as Ctrl+Z goes: it keeps the key, so one more
+  // Emptied by the narrator (the clear button, Escape, or deleting through a question), the box still holds their typing as far as Ctrl+Z goes: it keeps the key, so one more
   // press does not take back a change in the app (#4766).
   const emptying = useRef(false);
   useLayoutEffect(() => {
@@ -49,7 +49,11 @@ export function SearchField({
         ref={fieldRef}
         label={label}
         value={value}
-        onChange={onChange}
+        onChange={(next) => {
+          // Deleted by hand too: a question may put the text back and empty the box only after its answer.
+          emptying.current = next === '';
+          onChange(next);
+        }}
         placeholder={placeholder}
         autoFocus={autoFocus}
         onKeyDown={(event) => {
