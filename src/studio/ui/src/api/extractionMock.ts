@@ -738,7 +738,9 @@ export function createExtractionMock(publish: (event: JobEnded) => void = () => 
           if (!text.trim()) throw new Error('The text is empty.');
           if (lockedOf(s)) throw new Error('The entry is locked.');
           takeBack(s);
+          const first = s.payload;
           s.payload = withText(s.payload, text);
+          s.suggested ??= first;
         }
         if (!s.applied) touched = applyOne(s, false);
         const entry = entries.find((e) => e.id === s.applied?.entryId);
@@ -769,6 +771,16 @@ export function createExtractionMock(publish: (event: JobEnded) => void = () => 
       decide(id, (s) => {
         if (s.status !== 'accepted' && s.status !== 'rejected') throw new Error('That suggestion is not decided yet.');
         if (lockedOf(s)) throw new Error('The entry is locked.');
+        // A decision on an edited text is undone to the suggested one, and what the edit made goes with it (#4725).
+        if (s.status === 'accepted' && s.suggested) {
+          if (s.kind === 'entry' && s.applied?.created) {
+            const made = s.applied.entryId;
+            entries = entries.filter((e) => e.id !== made);
+          }
+          takeBack(s);
+          s.payload = s.suggested;
+          delete s.suggested;
+        }
         const ruled = seeds.ruled.get(s.id) ?? { status: 'needs-verification', reason: 'Confidence is under the threshold.' };
         let touched: string | undefined;
         if (ruled.status === 'accepted-auto') {

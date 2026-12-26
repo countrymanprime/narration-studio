@@ -583,7 +583,7 @@ func (a *Applier) Accept(id string, edited *store.Payload) (Result, error) {
 		if problem, err := r.reverseOne(&s); err != nil || problem != "" {
 			return r.refuse(s, problem, err)
 		}
-		s.Payload = *edited
+		s.Edit(*edited)
 	}
 	if s.Applied == nil {
 		if problem, err := r.applyOne(&s, false); err != nil || problem != "" {
@@ -598,6 +598,63 @@ func (a *Applier) Accept(id string, edited *store.Payload) (Result, error) {
 		return r.res, err
 	}
 	return r.settle()
+}
+
+// Unedit takes back what an accepted suggestion's edited text applied and gives the suggestion its suggested text again, to be
+// decided. One that was not edited is left as it is.
+func (a *Applier) Unedit(id string) (Result, error) {
+	all, err := a.store.List()
+	if err != nil {
+		return Result{}, err
+	}
+	s, ok := find(all, id)
+	if !ok {
+		return refused(sentenceGone), nil
+	}
+	if s.Suggested == nil || s.Status != extraction.StatusAccepted {
+		return Result{}, nil
+	}
+	r := a.newRun()
+	// Accepting cleared the Review flag, which is what reverseOne deletes a created entry by, so an entry the edited text made
+	// is removed here, while it still is only what that text made.
+	if s.Kind == extraction.KindEntry && s.Applied != nil && s.Applied.Created {
+		entries, err := a.bible.Entries()
+		if err != nil {
+			return Result{}, err
+		}
+		if e, present := entryByID(entries, s.Applied.EntryID); present {
+			switch {
+			case e.Locked:
+				return refused(SentenceLocked), nil
+			case !asMade(e, s.Payload):
+				return refused(fmt.Sprintf("“%s” has been changed since it was saved, so it was left as it is.", e.Name)), nil
+			}
+			if err := a.bible.Delete(e.ID); err != nil {
+				return Result{}, err
+			}
+			r.log("delete", e.ID, e.Name)
+		}
+		s.Applied, s.EntryID = nil, nil
+	}
+	if problem, err := r.reverseOne(&s); err != nil || problem != "" {
+		if err != nil {
+			return r.res, err
+		}
+		return refused(problem), nil
+	}
+	s.Payload, s.Suggested = *s.Suggested, nil
+	if err := r.save(s); err != nil {
+		return r.res, err
+	}
+	return r.finish()
+}
+
+// asMade says whether an entry holds nothing but what its payload gave it.
+func asMade(e Entry, p store.Payload) bool {
+	return e.Name == strings.TrimSpace(p.Name) && e.Description == p.Description && len(e.Properties) == 0 && len(e.Relations) == 0 &&
+		!slices.ContainsFunc(e.Aliases, func(x string) bool {
+			return !slices.ContainsFunc(p.Aliases, func(y string) bool { return fold(x) == fold(y) })
+		})
 }
 
 // refuse records why a suggestion could not be applied: it waits, with the sentence, and the caller is told.

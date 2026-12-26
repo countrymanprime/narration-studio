@@ -83,10 +83,12 @@ type Evidence struct {
 
 // Suggestion is one suggestion as stored. EntryID is nil until the suggestion belongs to an entry in the Story Bible.
 // Confidence is nil when the source gave none and is never made up. Fp is the fingerprint of what was first offered.
+// Suggested is what Payload was before the narrator's edit, kept so that undoing the decision can put it back.
 type Suggestion struct {
 	ID              string            `json:"id"`
 	Kind            extraction.Kind   `json:"kind"`
 	Payload         Payload           `json:"payload"`
+	Suggested       *Payload          `json:"suggested,omitempty"`
 	EntryID         *string           `json:"entryId"`
 	Evidence        []Evidence        `json:"evidence"`
 	Confidence      *float64          `json:"confidence"`
@@ -100,6 +102,15 @@ type Suggestion struct {
 	ChapterID       string            `json:"chapterId,omitempty"`
 	Applied         *Applied          `json:"applied,omitempty"`
 	CreatedAt       time.Time         `json:"createdAt"`
+}
+
+// Edit replaces what a suggestion says with the narrator's text, keeping what was suggested the first time.
+func (s *Suggestion) Edit(edited Payload) {
+	if s.Suggested == nil && !reflect.DeepEqual(s.Payload, edited) {
+		first := s.Payload
+		s.Suggested = &first
+	}
+	s.Payload = edited
 }
 
 // The limits on the file. Each is at least the importer's, so an import that passed can always be stored.
@@ -250,6 +261,14 @@ func check(s Suggestion) error {
 	}
 	if err := checkPayload(s.Payload); err != nil {
 		return fmt.Errorf("suggestion %s: %w", s.ID, err)
+	}
+	if s.Suggested != nil {
+		if s.Suggested.Kind != s.Kind {
+			return fmt.Errorf("suggestion %s has a suggested text of another kind than its own", s.ID)
+		}
+		if err := checkPayload(*s.Suggested); err != nil {
+			return fmt.Errorf("suggestion %s: %w", s.ID, err)
+		}
 	}
 	for _, e := range s.Evidence {
 		if e.ParagraphID == "" || e.Start < 0 || e.End <= e.Start || e.End-e.Start != unitsOf(e.Text) {
