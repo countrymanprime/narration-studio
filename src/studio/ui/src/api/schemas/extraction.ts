@@ -69,6 +69,7 @@ export const extractionSuggestionSchema = z
     payload: suggestionPayloadSchema,
     suggested: suggestionPayloadSchema.optional(),
     entryId: z.string().min(1).nullable(),
+    toId: z.string().optional(),
     evidence: listFromNull(suggestionEvidenceSchema),
     confidence: z.number().min(0).max(1).nullable(),
     source: z.enum(SUGGESTION_SOURCES),

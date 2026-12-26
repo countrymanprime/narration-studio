@@ -48,6 +48,8 @@ export type ExtractionSuggestion = {
   suggested?: SuggestionPayload;
   /** The entry this belongs to, once the Story Bible has one. */
   entryId: string | null;
+  /** The entry a relationship points at, once the Story Bible has it. */
+  toId?: string;
   evidence: SuggestionEvidence[];
   /** 0..1, or null when the source gave none (never made up). */
   confidence: number | null;

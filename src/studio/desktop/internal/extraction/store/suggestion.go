@@ -94,11 +94,14 @@ type Evidence struct {
 // Confidence is nil when the source gave none and is never made up. Fp is the fingerprint of what was first offered.
 // Suggested is what Payload was before the narrator's edit, kept so that undoing the decision can put it back.
 type Suggestion struct {
-	ID              string            `json:"id"`
-	Kind            extraction.Kind   `json:"kind"`
-	Payload         Payload           `json:"payload"`
-	Suggested       *Payload          `json:"suggested,omitempty"`
-	EntryID         *string           `json:"entryId"`
+	ID        string          `json:"id"`
+	Kind      extraction.Kind `json:"kind"`
+	Payload   Payload         `json:"payload"`
+	Suggested *Payload        `json:"suggested,omitempty"`
+	EntryID   *string         `json:"entryId"`
+	// ToID is the entry a relationship points at, once it has been added: it is kept when the suggestion is taken back, so
+	// that putting it back finds that entry whatever it is called by then.
+	ToID            string            `json:"toId,omitempty"`
 	Evidence        []Evidence        `json:"evidence"`
 	Confidence      *float64          `json:"confidence"`
 	Source          Source            `json:"source"`
