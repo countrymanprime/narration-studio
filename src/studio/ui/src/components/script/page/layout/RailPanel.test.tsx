@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockApi } from '../../../../api/mockApi';
 import { useScriptView } from '../data/useScriptData';
@@ -45,6 +46,85 @@ describe('the heading a look-up asks for (#4537)', () => {
     ask('bible');
     await later();
     act(() => update({ tab: 'pron' }));
+    await later();
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe('a narrator who has gone on keeps the keyboard (#4663)', () => {
+  let arrive: () => void;
+  /** A body with a box, whose heading is there at once or arrives when told to. */
+  function Card({ late }: { late: boolean }) {
+    const [here, setHere] = useState(!late);
+    arrive = () => act(() => setHere(true));
+    return (
+      <>
+        {here && <h3 {...RAIL_HEADING}>Word</h3>}
+        <input aria-label="Pronunciation" />
+      </>
+    );
+  }
+  const open = (late = false) =>
+    render(
+      <Host api={createMockApi()}>
+        <Probe />
+        <RailPanel body={() => <Card late={late} />} onClose={() => {}} />
+      </Host>,
+    );
+  const box = () => screen.getByRole('textbox', { name: 'Pronunciation' });
+  const tab = (name: string) => screen.getByRole('tab', { name });
+  const heading = () => screen.getByRole('heading', { name: 'Word' });
+
+  it.each([
+    ['the box', box],
+    ['another tab', () => tab('Notes')],
+  ])('leaves %s focused within the wait', async (_, target) => {
+    open();
+    ask('pron');
+    act(() => target().focus());
+    await later();
+    expect(document.activeElement).toBe(target());
+  });
+
+  it.each([
+    ['the box', box],
+    ['another tab', () => tab('Notes')],
+  ])('leaves %s focused when the heading comes late', async (_, target) => {
+    open(true);
+    ask('pron');
+    await later();
+    act(() => target().focus());
+    arrive();
+    await later();
+    expect(document.activeElement).toBe(target());
+  });
+
+  it('takes a late heading with nothing pressed, also from the tab a drawer focuses', async () => {
+    open(true);
+    ask('pron');
+    await later();
+    act(() => tab('Words').focus());
+    arrive();
+    await later();
+    expect(document.activeElement).toBe(heading());
+  });
+
+  it('stops waiting at a key press, though not at a held key repeating or a modifier', async () => {
+    open(true);
+    ask('pron');
+    await later();
+    fireEvent.keyDown(document.body, { key: 'Enter', repeat: true });
+    fireEvent.keyDown(document.body, { key: 'Shift' });
+    arrive();
+    await later();
+    expect(document.activeElement).toBe(heading());
+
+    act(() => heading().blur());
+    cleanup();
+    open(true);
+    ask('pron');
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    arrive();
     await later();
     expect(document.activeElement).toBe(document.body);
   });
