@@ -22,15 +22,17 @@ const moves: Record<string, (page: Page) => Promise<void>> = {
     await page.getByRole('slider', { name: 'Window', exact: true }).focus();
     for (let step = 0; step < 4; step += 1) await page.keyboard.press('ArrowRight');
   },
-  // A press on the overview past the window, then a drag: both move the window (at 960 its handles cover its middle).
+  // A press past the window, then a drag back onto the stretch from 0:20, which holds the 0:31.9 note and not the selected one: without the guard
+  // that note would be selected on release. (At 960 the handles cover the window's own middle.)
   'by drag': async (page) => {
     // Typing may have scrolled the page: a bare mouse press does not scroll to its target.
     await page.locator('[data-overview]').scrollIntoViewIfNeeded();
     const track = (await page.locator('[data-overview]').boundingBox())!;
+    const total = Number(await page.getByRole('slider', { name: 'Window end' }).getAttribute('aria-valuemax'));
     const y = track.y + track.height / 2;
-    await page.mouse.move(track.x + track.width * 0.5, y);
+    await page.mouse.move(track.x + track.width * 0.3, y);
     await page.mouse.down();
-    await page.mouse.move(track.x + track.width * 0.6, y, { steps: 4 });
+    await page.mouse.move(track.x + track.width * (50 / total), y, { steps: 6 });
     await page.mouse.up();
   },
 };
