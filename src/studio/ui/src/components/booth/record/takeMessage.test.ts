@@ -78,7 +78,9 @@ describe('sayTakeMessage (#4455)', () => {
 
   it('the Undo takes back all of it and says all of it', async () => {
     const { overlay, journal, shown } = await stopped();
-    overlay.getSnapshot().toasts[0].action!.onAction();
+    const pressed = overlay.getSnapshot().toasts[0]!;
+    pressed.action!.onAction();
+    overlay.dismissToast(pressed.id); // as the toast region does on a press
     await vi.waitFor(() => expect(shown()).toEqual([['Removed the take. 1 pickup is open again and 1 suspected line was removed from Pickups.', undefined]]));
     expect(journal.newest()).toBeNull();
   });

@@ -8,7 +8,7 @@ import { Dialog } from '../components/primitives/Dialog';
 import { TOAST_ERROR_MS, TOAST_INFO_MS } from '../components/primitives/Toast';
 import { OverlayHost } from './OverlayHost';
 import { OverlayProvider, useOverlay } from './OverlayProvider';
-import { createOverlayService, SAID_MS, UNDO_FAILED, type OverlayService } from './overlayService';
+import { createOverlayService, UNDO_FAILED, type OverlayService } from './overlayService';
 import { outwaitEcho } from '../components/primitives/outwaitEcho';
 import { installTestClock } from '../test/fakeClock';
 
@@ -770,13 +770,13 @@ describe('toast queue', () => {
     act(() => service.toast('Check this recording against the script?', { topic: 'check', action: { label: 'Check recordings', onAction: () => undefined } }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     // What was undone, not the toast's own sentence ("Take saved" read as if the take were saved).
-    await waitFor(() => expect(document.querySelector('[data-overlay-announcer]')?.textContent).toBe('Removed the take.'));
+    expect(await screen.findByText('Removed the take.', { selector: '[data-toast-text]' })).toBeTruthy();
     expect(screen.queryByText('Check this recording against the script?')).toBeNull();
     // Undone from anywhere else (the keys, History): the offer goes with the Undo toast.
     act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 2, clears: ['check'] }));
     act(() => service.toast('Check this recording against the script?', { topic: 'check' }));
     act(() => service.settleUndo(() => false));
-    expect(service.getSnapshot().toasts).toEqual([]);
+    expect(service.getSnapshot().toasts.map((t) => t.text)).toEqual(['Removed the take.']);
   });
 
   it('an Undo whose promise rejects says the change is still there (TypeScript review of #4253)', async () => {
@@ -818,13 +818,13 @@ describe('toast queue', () => {
   });
 
   // Keyboard walkthrough of #4253 (5): the Booth's take went with nothing on screen saying so. Its undo is shown as a toast too, from the toast's Undo and from the keys.
-  it('an undo the change asks to show is a toast, from its Undo and from the keys alike', async () => {
+  it('an undo is shown, from its Undo and from the keys alike', async () => {
     mount();
-    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 1, undone: 'Removed the take.', showUndone: true }));
+    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 1, undone: 'Removed the take.' }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(await screen.findByText('Removed the take.', { selector: '[data-toast-text]' })).toBeTruthy();
     act(() => service.dismissToast(service.getSnapshot().toasts[0]!.id));
-    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 2, undone: 'Removed the take.', showUndone: true }));
+    act(() => service.toastUndo('Take saved', async () => ({ ok: true }), { entry: 2, undone: 'Removed the take.' }));
     act(() => service.sayUndone('Recorded a take of Chapter 1', 2));
     expect(service.getSnapshot().toasts.map((t) => t.text)).toContain('Removed the take.');
   });
@@ -839,19 +839,17 @@ describe('toast queue', () => {
     expect(service.getSnapshot().toasts.map((t) => t.text)).not.toContain('The history has moved on.');
   });
 
-  it('says the same Undo twice as two announcements, and clears it once said (#4246)', async () => {
-    installTestClock();
+  it('says the same Undo twice: the second answer is a new message, so it is read again (#4246)', async () => {
     mount();
-    const announcer = () => document.querySelector('[data-overlay-announcer]')!.textContent;
+    const ids: number[] = [];
     for (const entry of [1, 2]) {
       act(() => service.toastUndo('Deleted 1 word.', async () => ({ ok: true }), { entry }));
       fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-      await act(async () => void (await Promise.resolve()));
+      await screen.findByText('Undone: Deleted 1 word.', { selector: '[data-toast-text]' });
+      ids.push(service.getSnapshot().toasts.find((t) => t.answer)!.id);
     }
-    // The second is a different string (a trailing zero-width space), so a screen reader reads it again.
-    expect(announcer()).toBe('Undone: Deleted 1 word.\u200B');
-    act(() => void vi.advanceTimersByTime(SAID_MS));
-    expect(announcer()).toBe('');
+    expect(ids[1]).not.toBe(ids[0]);
+    expect(service.getSnapshot().toasts.filter((t) => t.answer)).toHaveLength(1);
   });
 
   it.each(['\u200B', '\u200D', '\u2800', '\u3164', '\uFEFF', '\u00A0', ' \u200B\u2800 ', '\u034F', '\uFE0F', '\u17B4', '\u0301\u0301'])(

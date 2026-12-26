@@ -1,4 +1,6 @@
 // What the undo key, the jump menu and History answer on screen (#4694).
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createOverlayService } from './overlayService';
 
@@ -62,6 +64,54 @@ describe('the answer to an undo by key', () => {
     expect(texts().filter((text) => text !== 'Take saved')).toEqual(['Undone: Added a mark']);
   });
 
+  it("answers a message's own Undo with the change's name, as the keys do, for every change (#4791)", async () => {
+    const { overlay, texts } = setup();
+    const names = new Map([
+      [1, 'Added the bookmark “once upon”'],
+      [2, 'Set the stopping place in Chapter 1'],
+    ]);
+    const stop = overlay.namesUndone((entry) => names.get(entry));
+    for (const [entry, said] of [
+      [1, 'Bookmark added.'],
+      [2, 'Stopping place marked.'],
+      [3, 'Deleted 1 word.'],
+    ] as const) {
+      overlay.toastUndo(said, done, { entry });
+      overlay
+        .getSnapshot()
+        .toasts.find((toast) => toast.text === said)!
+        .action!.onAction();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(texts()).toContain(`Undone: ${names.get(entry) ?? said}`);
+    }
+    stop();
+    overlay.toastUndo('Bookmark added.', done, { entry: 1 });
+    overlay
+      .getSnapshot()
+      .toasts.find((toast) => toast.text === 'Bookmark added.')!
+      .action!.onAction();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(texts()).toContain('Undone: Bookmark added.');
+  });
+
+  it('a slow undo answers without taking a newer message on the same topic, or its Undo', async () => {
+    const { overlay, texts } = setup();
+    let finish = () => {};
+    const slow = () => new Promise<{ ok: true; value: null }>((resolve) => (finish = () => resolve({ ok: true, value: null })));
+    overlay.toastUndo('Bookmark added.', slow, { entry: 1, topic: 'bookmark' });
+    const first = overlay.getSnapshot().toasts[0]!;
+    first.action!.onAction();
+    overlay.dismissToast(first.id);
+    overlay.toastUndo('Bookmark added.', done, { entry: 2, topic: 'bookmark' });
+    finish();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(texts()).toEqual(['Bookmark added.', 'Undone: Bookmark added.']);
+    expect(overlay.getSnapshot().toasts[0]!.action?.label).toBe('Undo');
+  });
+
   it("takes away the undone step's own message and leaves the others", () => {
     const { overlay, texts } = setup();
     overlay.toast('Bookmark added.', { entry: 1 });
@@ -84,5 +134,28 @@ describe('the answer to an undo by key', () => {
     expect(texts()).toEqual(['Nothing to undo']);
     overlay.sayUndone('Added a mark');
     expect(texts()).toEqual(['Undone: Added a mark']);
+  });
+});
+
+// A message's Undo that is not `toastUndo` has to answer for itself (#4791): a new one is added here with how it does.
+describe('every Undo button outside toastUndo', () => {
+  const ANSWERS: Record<string, string> = {
+    'components/project/ProjectPicker.tsx': 'overlay.sayUndone(',
+    'components/production/useChapterSyncToast.ts': 'overlay.sayUndone(',
+    'components/settings/KeyboardPanel.tsx': "'Shortcuts restored.'",
+  };
+  const src = join(__dirname, '..');
+  const files = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+      entry.isDirectory() ? files(join(dir, entry.name)) : /\.tsx?$/.test(entry.name) && !/\.(test|stories)\./.test(entry.name) ? [join(dir, entry.name)] : [],
+    );
+
+  it('answers on screen', () => {
+    const offering = files(src)
+      .filter((file) => /label: 'Undo', onAction|label: 'Undo',\s*\n\s*onAction/.test(readFileSync(file, 'utf8')))
+      .map((file) => relative(src, file).replaceAll('\\', '/'))
+      .filter((file) => file !== 'overlay/overlayService.ts');
+    expect(offering.sort()).toEqual(Object.keys(ANSWERS).sort());
+    for (const file of offering) expect(readFileSync(join(src, file), 'utf8'), file).toContain(ANSWERS[file]);
   });
 });
