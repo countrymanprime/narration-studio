@@ -108,6 +108,8 @@ for (const viewport of [
       const words = page.locator('[data-paragraph] [data-word]');
       await expect(words.first()).toBeVisible({ timeout: 20_000 });
       await words.nth(Math.floor((await words.count()) * 0.7)).dispatchEvent('click');
+      // The view has gone to the word before it is moved away from it.
+      await page.waitForTimeout(500);
       await page.mouse.move(viewport.width / 2, viewport.height / 2);
       await page.mouse.wheel(0, -1_500);
       await page.waitForTimeout(500);
