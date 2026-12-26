@@ -87,7 +87,7 @@ for (const size of [
   });
 }
 
-// A reply typed in a note's card is held by the page, so a delete of one of its messages asks first; Cancel leaves the message and the reply, and Save & continue sends the
+// A reply typed in a note's card is held by the page, so a delete of one of its messages asks first; Keep editing leaves the message and the reply, and Save & continue sends the
 // reply and deletes the message in the same card (#3404, #3400).
 test('deleting a message of a note asks while a reply is typed under it, and the reply is kept', async ({ page }) => {
   await page.setViewportSize(DESKTOP);
@@ -116,7 +116,7 @@ test('deleting a message of a note asks while a reply is typed under it, and the
   await card.getByRole('button', { name: 'Delete the message' }).first().click();
   const question = page.getByRole('alertdialog', { name: 'Unsaved changes' });
   await expect(question).toContainText('Save or discard your reply');
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(card.getByText('First message')).toBeVisible();
   await expect(card.getByText('Second message')).toBeVisible();
   await expect(card.getByRole('textbox', { name: /^(Add to this note|Reply or note)$/ })).toHaveValue('Typed reply keep me');

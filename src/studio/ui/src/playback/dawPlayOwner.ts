@@ -8,6 +8,9 @@
  * play (`createPlayOwner`), so the untokened `release()` of a Stop assumes one page plays at a time (Proof and Pickups are never on screen together).
  */
 
+/** How long after a stop is answered a reading already on its way may still say the DAW plays. */
+const STOP_TAIL_MS = 600;
+
 /** One owner of one kind of DAW play. The transport (the script, Hear it, Pickups) has `dawPlayOwner`; the DAW's file preview (a take's audition) is a second play in the DAW, so it has its own. */
 export function createPlayOwner() {
   let begun = 0;
@@ -16,7 +19,50 @@ export function createPlayOwner() {
   /** The press whose play is playing in the DAW now and how to stop it, so a newer press the DAW refuses stops it before the app plays. */
   let playing: { token: number; stop: () => void } | null = null;
 
+  // What the app has let go of and the DAW may still report as playing: asks not answered, stops not answered. Kept here, not in a
+  // page, so a page opened again knows (#4141).
+  let asks = 0;
+  let abandonedAt = 0;
+  let stops = 0;
+  let stoppedAt = 0;
+  let staleUntil = 0;
+
   const self = {
+    /** A play was asked of the DAW; call what this answers when the answer comes. */
+    asked: (): (() => void) => {
+      asks += 1;
+      return () => {
+        asks -= 1;
+      };
+    },
+    /** The press let its ask go (a stop, a page left): a late play of it is still not one pressed in the DAW. */
+    abandon: (): void => {
+      abandonedAt = Date.now();
+    },
+    /** The page gave the ask up because the DAW went quiet: a Play the narrator presses in the DAW now is followed (#4142). */
+    giveUp: (): void => {
+      abandonedAt = 0;
+    },
+    /** A stop was sent to the DAW; call what this answers when it answers, with how long readings on their way may still say playing. */
+    stopping: (): ((lingerMs: number) => void) => {
+      stops += 1;
+      stoppedAt = Date.now();
+      return (lingerMs) => {
+        stops -= 1;
+        self.linger(lingerMs);
+      };
+    },
+    /** `call` stops the DAW's play: until it answers, and `STOP_TAIL_MS` after, what the DAW reports playing is the play being stopped. */
+    whileStopping: <T>(call: () => Promise<T>): Promise<T> => {
+      const stopped = self.stopping();
+      return call().finally(() => stopped(STOP_TAIL_MS));
+    },
+    linger: (ms: number): void => {
+      staleUntil = Math.max(staleUntil, Date.now() + ms);
+    },
+    /** Whether a "playing" reading is of a play the app has let go of. An unanswered stop, or an abandoned ask, counts for `unansweredFor` ms. */
+    stale: (unansweredFor: number): boolean =>
+      Date.now() < staleUntil || (stops > 0 && Date.now() - stoppedAt < unansweredFor) || (asks > 0 && Date.now() - abandonedAt < unansweredFor),
     /** A new press's token. */
     begin: (): number => ++begun,
     /** The press sent the DAW a play: the DAW's play is its now. */
@@ -56,6 +102,11 @@ export function createPlayOwner() {
       owner = 0;
       orphans = [];
       playing = null;
+      asks = 0;
+      abandonedAt = 0;
+      stops = 0;
+      stoppedAt = 0;
+      staleUntil = 0;
     },
   };
   return self;

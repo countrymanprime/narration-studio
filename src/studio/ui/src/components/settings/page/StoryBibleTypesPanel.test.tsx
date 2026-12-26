@@ -435,6 +435,18 @@ describe('text typed in New type is held until it is added (#3457)', () => {
     expect(registry.heldNow()).toEqual([]);
   });
 
+  it('marks the New type box for the refused name only (#4634)', async () => {
+    const api = await mount();
+    vi.spyOn(api, 'guideTypeAdd').mockRejectedValueOnce(new Error('That type is already there.'));
+    const box = within(panel()).getByRole('textbox', { name: 'New type' });
+    fireEvent.change(box, { target: { value: 'Character' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(box.getAttribute('aria-invalid')).toBe('true'));
+    fireEvent.change(box, { target: { value: 'Potion' } });
+    expect(box.getAttribute('aria-invalid')).toBeNull();
+    act(() => registry.discard());
+  });
+
   it('a name whose add is on its way is not held, and the add is sent once (#3457 B12)', async () => {
     const api = await mount();
     const real = api.guideTypeAdd.bind(api);

@@ -31,11 +31,14 @@ function testToneUrl(): string {
 /** Stops the tone that is playing, if one is. */
 let stopCurrent: (() => void) | undefined;
 // A recording DAW takes the tone with it.
-registerAppAudio(() => {
-  const sounding = stopCurrent !== undefined;
-  stopCurrent?.();
-  return sounding;
-});
+registerAppAudio(
+  () => {
+    const sounding = stopCurrent !== undefined;
+    stopCurrent?.();
+    return sounding;
+  },
+  () => stopCurrent !== undefined,
+);
 
 /**
  * Plays the test tone on the output named `label` (empty: the system default). Answers the sentence to show when it could not be played on that

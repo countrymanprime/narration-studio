@@ -124,14 +124,10 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
   const epoch = useRef(0);
   /** Plays asked of the DAW whose answer has not come: a "stopped" reading heard meanwhile is the page's own earlier stop, not the narrator's. */
   const asking = useRef(0);
-  /** Until this time, a "playing" reading with no play of the page's is the late play the page just stopped, not a play the narrator started in the DAW. */
-  const staleUntil = useRef(0);
   /** A "stopped" reading was heard while a play of the page was being asked, and no "playing" reading has come since: the page's own earlier stop, or the narrator's. */
   const stopHeard = useRef(false);
   /** The DAW's last refusal of a play was for a recording. */
   const recordingRefusal = useRef(false);
-  /** When the page last gave up or stopped a play: an ask still unanswered after that is the page's own old play, for `ABANDONED_ASK_MS`. */
-  const abandonedAt = useRef(0);
   /** The timer that ends the page's play as the narrator's stop when none of its "playing" readings follows its answer. */
   const stopWindow = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(stopWindow.current), []);
@@ -179,8 +175,7 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
       owns.current = false;
       range.current = null;
       epoch.current += 1;
-      // The DAW went quiet: its answer to a play asked may still come, however late.
-      abandonedAt.current = Number.POSITIVE_INFINITY;
+      dawPlayOwner.giveUp();
       l.onLost(LOST);
     } else if (mine.current != null && l.state.playT === mine.current) {
       mine.current = null;
@@ -190,7 +185,8 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
 
   const stopDaw = useCallback((): void => {
     void stopAndSay(dawNameOf(live.current.caps), stopFailedToast, () =>
-      sync.dawTransportSync('stop', 0).then((result) => (result.ok ? null : result.message)),
+      // Until the DAW answers the stop, what it reports playing is the play being stopped (#4141).
+      dawPlayOwner.whileStopping(() => sync.dawTransportSync('stop', 0)).then((result) => (result.ok ? null : result.message)),
     );
   }, [sync]);
 
@@ -223,7 +219,10 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
       if (l.state.playT != null && l.state.playT !== mine.current) return; // the app's own audio is playing: it wins
       if (at === null) return;
       mine.current = at.t;
-      if (l.state.playT !== at.t || l.state.held) l.dispatch({ type: 'play', t: at.t });
+      if (l.state.playT === at.t && !l.state.held) return;
+      l.dispatch({ type: 'play', t: at.t });
+      // A stop heard before the page draws again must find this playhead (#4141).
+      live.current = { ...l, state: { ...l.state, playT: at.t, held: false } };
     };
     const carry = setInterval(() => {
       if (!heard || !dawPlaying.current) return;
@@ -246,8 +245,8 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
       }
       if (playing) {
         if (owns.current) stopHeard.current = false;
-        // A play the page gave up is still being asked, or was answered a moment ago: the DAW's play is that one, which the page stops.
-        if (!owns.current && ((asking.current > 0 && Date.now() - abandonedAt.current < ABANDONED_ASK_MS) || Date.now() < staleUntil.current)) return;
+        // A play the app let go of (still being asked, or being stopped, or stopped a moment ago): the DAW's play is that one.
+        if (!owns.current && dawPlayOwner.stale(ABANDONED_ASK_MS)) return;
         const started = !dawPlaying.current;
         dawPlaying.current = true;
         heard = { at: Date.now(), position: pos.playPosition };
@@ -352,7 +351,7 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
       owns.current = false;
       dawPlaying.current = false;
       epoch.current += 1;
-      abandonedAt.current = Number.POSITIVE_INFINITY;
+      dawPlayOwner.giveUp();
       // The page gave the play up: it owns nothing in the DAW, and a stale answer parked behind it is stopped.
       dawPlayOwner.release();
       live.current.onLost(leased ? LOST : UNFOLLOWED);
@@ -393,6 +392,7 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
       let why: string;
       recordingRefusal.current = false;
       asking.current += 1;
+      const answered = dawPlayOwner.asked();
       unanswered.current = mineEpoch;
       try {
         dawPlayOwner.claim(token);
@@ -406,6 +406,7 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
         why = 'The DAW could not be asked to play.';
       } finally {
         asking.current -= 1;
+        answered();
         if (unanswered.current === mineEpoch) unanswered.current = null;
       }
       guard.settled(generation, ok);
@@ -430,8 +431,15 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
       // it settles (the DAW's one play is then the newer one).
       if (epoch.current !== mineEpoch) {
         dawPlayOwner.stopOrOrphan(token, () => {
-          staleUntil.current = Date.now() + STALE_PLAY_MS;
+          dawPlayOwner.linger(STALE_PLAY_MS);
           stopDaw();
+          // A play the page had given up may have been followed as it started (#4142): its word goes out with it.
+          const l = live.current;
+          if (mine.current != null && l.state.playT === mine.current && !l.state.held) {
+            mine.current = null;
+            dawPlaying.current = false;
+            l.dispatch({ type: 'play', t: null });
+          }
         });
         return null;
       }
@@ -449,7 +457,7 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
     stop: () => {
       window.clearTimeout(stopWindow.current);
       epoch.current += 1;
-      abandonedAt.current = Date.now();
+      dawPlayOwner.abandon();
       stopHeard.current = false;
       range.current = null;
       const was = owns.current || dawPlaying.current;

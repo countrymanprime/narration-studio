@@ -2,6 +2,7 @@ import { startingLabel } from '../../daw/dawSession';
 import { isolatedIfRtl } from '../../visibleText';
 import { useEffect, useReducer, useState } from 'react';
 import { useDawState } from '../../daw/useDawSession';
+import { appAudioPlaying } from '../../playback/appAudio';
 import { takeBridgeProblem } from './useOpenOnce';
 
 /** How long a DAW that is not answering is left alone, counted from when it stopped answering (or the project's DAW changed), before the app asks the narrator about it. */
@@ -59,6 +60,7 @@ export function useReopenOnBridgeProblem(reopen: () => void): void {
   const problem = useDawState((state) => state.choice?.bridge?.problem ?? null);
   const heard = useDawState((state) => !!state.choice);
   useEffect(() => {
-    if (takeBridgeProblem(problem, heard)) reopen();
+    // It opens unasked, so not over a running play (#4056); the message still offers it.
+    if (takeBridgeProblem(problem, heard) && !appAudioPlaying()) reopen();
   }, [problem, heard, reopen]);
 }

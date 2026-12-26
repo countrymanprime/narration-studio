@@ -15,3 +15,6 @@ export const takeToastOpener = (byDaw: boolean): string => (byDaw ? TAKE_ENDED :
 export const takeEndedIn = (name: string): string => `${TAKE_ENDED} in ${name}.`;
 /** "<DAW> is recording a take now.": what the wrong-project refusal and its dialog add when the DAW records; `name` as `recorderNameCapital` words it. */
 export const recordingATakeNow = (name: string): string => `${name} is recording a take now.`;
+/** The header's Stop answered that the recording is not one this app started. */
+export const NOT_OUR_RECORDING = (name: string, short: string) =>
+  `${name} is recording something this app did not start, so it was not stopped. Stop it in ${short}.`;
