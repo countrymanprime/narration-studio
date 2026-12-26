@@ -143,6 +143,24 @@ describe('a take of this app during a reload or a close (#4769)', () => {
     expect(host.readAloudRecordStop).not.toHaveBeenCalled();
   });
 
+  it('with no Booth, says saved when "record ended" comes after the question already said the take had ended (#4770)', async () => {
+    let heard!: (transport: { playing: boolean; recording: boolean }) => void;
+    let ended!: (event: { undoSteps: number }) => void;
+    const host = await companion({
+      subscribeDawTransport: (listener: typeof heard) => ((heard = listener), () => {}),
+      subscribeDawRecordEnded: (listener: typeof ended) => ((ended = listener), () => {}),
+    });
+    host.request(true);
+    await question();
+    host.reaper.recording = false;
+    act(() => heard({ playing: false, recording: false }));
+    await screen.findByText('The take has ended.');
+    act(() => ended({ undoSteps: 1 }));
+    await screen.findByText('The take is saved.');
+    expect(screen.getAllByRole('alertdialog')).toHaveLength(1);
+    expect(host.windowCloseAnswer).not.toHaveBeenCalled();
+  });
+
   it('with no Booth, says "Stopping the take…" while the stop is waited for, again on a second close, and takes it away when it answers', async () => {
     let answer!: () => void;
     const host = await companion({

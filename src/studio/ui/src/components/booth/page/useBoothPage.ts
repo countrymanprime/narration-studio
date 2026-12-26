@@ -363,8 +363,16 @@ export function useBoothPage(options: BoothPageOptions) {
   latestJournal.current = options.journal;
   const titleRef = useRef(title);
   titleRef.current = title;
+  // Whether the take that ended is known to have left something (undo points), and whether the Booth dropped it: what a leave question may claim of it
+  // (#4770). The app's own stop and the DAW's "record ended" both say so here; a question already open draws again when it becomes known.
+  const takeKept = useRef(false);
+  const [, drawKept] = useReducer((n: number) => n + 1, 0);
   const keepTake = useCallback(
     async (result: DawResult) => {
+      if (result.ok && result.undoSteps > 0 && !takeKept.current) {
+        takeKept.current = true;
+        drawKept();
+      }
       const journal = latestJournal.current;
       if (!journal) return;
       const done = await journal.act(recordedTakeCommand({ daw, result, title: titleRef.current }));
@@ -372,14 +380,11 @@ export function useBoothPage(options: BoothPageOptions) {
     },
     [daw],
   );
-  // Whether the DAW said the take that ended left something (undo points), and whether the Booth dropped it: what a leave question may claim of it (#4770).
-  const takeKept = useRef(false);
   const takeDropped = useRef(false);
   // A take the narrator stopped in the DAW itself: the host says how many undo points it left, and it is one history entry like a take stopped here.
   useEffect(
     () =>
       daw.subscribeRecordEnded?.((undoSteps) => {
-        takeKept.current = undoSteps > 0;
         void keepTake({ ok: true, changed: true, message: '', undoSteps });
       }),
     [daw, keepTake],

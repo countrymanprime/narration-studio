@@ -49,7 +49,13 @@ export async function askTakeBeforeClose({ journal, overlay, daw, dawKind, takin
   // The take can end while this is up (#4770): the question is then asked again as one about a take that is over.
   const ended = new AbortController();
   let kept = recordsInApp(dawKind);
-  const offKept = daw.subscribeRecordEnded?.((undoSteps) => (kept ||= undoSteps > 0));
+  // "Record ended" comes by its own route and may come after the question was already asked again: it is then asked once more, saying saved.
+  const late = new AbortController();
+  const offKept = daw.subscribeRecordEnded?.((undoSteps) => {
+    if (undoSteps <= 0 || kept) return;
+    kept = true;
+    late.abort();
+  });
   const offTransport =
     answering && read.value[1].playState === 'recording'
       ? daw.subscribeTransport?.((transport) => {
@@ -62,9 +68,14 @@ export async function askTakeBeforeClose({ journal, overlay, daw, dawKind, takin
         })
       : undefined;
   const yes = await overlay.confirm(asked, ended.signal);
-  offKept?.();
   offTransport?.();
-  if (ended.signal.aborted) return overlay.confirm(takeOverSpec(asked, kept, CLOSE_APP));
+  if (ended.signal.aborted) {
+    const saidSaved = kept;
+    const answer = await overlay.confirm(takeOverSpec(asked, kept, CLOSE_APP), saidSaved ? undefined : late.signal);
+    offKept?.();
+    return !saidSaved && late.signal.aborted ? overlay.confirm(takeOverSpec(asked, true, CLOSE_APP)) : answer;
+  }
+  offKept?.();
   if (!yes) return false;
   const said = sayStoppingTake(overlay);
   const stopped = await stop(daw)

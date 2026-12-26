@@ -447,6 +447,19 @@ describe('useBoothLeaveGuard', () => {
       expect(t.dialog()).toBeUndefined();
     });
 
+    it('a take known to be saved only after the question said it had ended is asked again saying so (#4770)', async () => {
+      let kept = false;
+      const t = setup({ takeKept: () => kept });
+      act(() => void t.hook.result.current.leave('/script', t.go));
+      t.hook.rerender({ ...t.session, recording: false });
+      await waitFor(() => expect(t.dialog()?.spec.body).toBe('The take has ended.'));
+      kept = true;
+      t.hook.rerender({ ...t.session, recording: false });
+      await waitFor(() => expect(t.dialog()?.spec.body).toBe('The take is saved.'));
+      expect(t.go).not.toHaveBeenCalled();
+      act(() => t.dialog()!.answer(false));
+    });
+
     it('a take recording again when the narrator says Leave to a saved one is asked about, not left (#4770)', async () => {
       let inDaw = false;
       const t = setup({ takeKept: () => true, dawRecordingNow: async () => inDaw });

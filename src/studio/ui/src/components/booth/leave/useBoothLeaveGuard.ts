@@ -155,6 +155,14 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
   // The DAW went quiet while the question about a running take was open, answered again with a take of its own, or the take ended (in the DAW, by a pedal or by the
   // host's limit): what the question says is no longer true, so it is asked again with what is (`decide` loops on `reask`).
   const claim = claimOf(session);
+  // A take can be known to be saved only after the question said it had ended (the DAW's "record ended" comes by its own route): it is asked again saying so.
+  const kept = session.takeKept?.() ?? false;
+  useEffect(() => {
+    const asked = open.current;
+    if (!kept || asked?.claim !== 'over' || asked.refusal) return;
+    reask.current = 'over';
+    asked.close.abort();
+  }, [kept]);
   // The question about a take the app did not start says the DAW keeps recording: once that take has ended it is not true, and the narrator is no longer asked.
   useEffect(() => {
     const asked = open.current;
@@ -214,6 +222,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
         let over = false;
         // Whether the question asked is the one about a start still pending; the re-ask after the start landed is an ordinary recording question.
         let startAsked = !!now.startPending;
+        const overSpec = () => takeOverSpec(spec, sessionRef.current.takeKept?.() ?? false, destination);
         for (;;) {
           // Closing the window does not touch a take the app did not start: there is nothing to ask (#4769).
           if (destination === CLOSE_APP && !startedByApp) return true;
@@ -230,7 +239,7 @@ export function useBoothLeaveGuard(session: BoothLeaveSession, { guard, overlay 
             over = why === 'over';
             startedByApp = sessionRef.current.startedByApp ?? true;
             spec = over
-              ? takeOverSpec(spec, sessionRef.current.takeKept?.() ?? false, destination)
+              ? overSpec()
               : stopRecordingSpec(now.daw.name, startedByApp, false, destination, unconfirmedEnd(sessionRef.current), sessionRef.current.takeKeys);
             startAsked = false;
             continue;
