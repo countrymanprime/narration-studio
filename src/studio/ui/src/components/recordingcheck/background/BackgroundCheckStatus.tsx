@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ChapterSyncBackground } from '../../../api/contracts/chapterSync';
 import type { CoverageState } from '../../../api/contracts/coverage';
+import { handFocusToPage } from '../../primitives/focusReturn';
 import { Button } from '../../primitives/Button';
 import { HeaderChip } from '../../primitives/HeaderChip';
 import { Popover } from '../../primitives/Popover';
@@ -82,8 +83,16 @@ export function BackgroundCheckStatus({
   const chip = useRef<HTMLSpanElement>(null);
   const [anchor, setAnchor] = useState<DOMRect>();
   const [open, setOpen] = useState(false);
-  // The details go with their chip: left open, they would come back over the page with the next one and take the keyboard.
-  if (open && (!corner || folded)) setOpen(false);
+  // The details go with their chip (left open, they would come back over the page with the next one and take the keyboard), and close
+  // when the check they were opened on ends, its buttons gone with it: the keyboard is left on the page, not on nothing.
+  const openedOn = useRef<BackgroundCorner['kind']>(undefined);
+  const gone = !corner || folded;
+  const ended = gone || (corner.kind === 'done' && openedOn.current !== 'done') || (openedOn.current === 'mine' && corner.kind !== 'mine');
+  useEffect(() => {
+    if (!open || !ended) return;
+    setOpen(false);
+    handFocusToPage();
+  }, [open, ended]);
   // Outside the Booth the details are closed most of the time, so what changes (done, waiting, paused) is said from here. The
   // narrator's own check has its own line (BackgroundChecks).
   const announcement = (text: string) => (
@@ -192,6 +201,8 @@ export function BackgroundCheckStatus({
         {details}
       </section>
     );
+  // Without the percent: said on a change of chapter or state, not on every step.
+  const spoken = corner.kind === 'mine' ? '' : corner.kind === 'running' ? `Checking ${corner.title} in the background` : headline;
   const header = (
     <span ref={chip} data-background-check={corner.kind} className="inline-flex flex-none">
       <HeaderChip
@@ -200,6 +211,7 @@ export function BackgroundCheckStatus({
         aria-label={`${label}: ${short}`}
         onClick={() => {
           setAnchor(chip.current!.getBoundingClientRect());
+          openedOn.current = corner.kind;
           setOpen(true);
         }}
       >
@@ -214,7 +226,7 @@ export function BackgroundCheckStatus({
   );
   return (
     <>
-      {announcement(corner.kind === 'mine' ? '' : headline)}
+      {announcement(spoken)}
       {chipInto ? createPortal(header, chipInto) : header}
     </>
   );

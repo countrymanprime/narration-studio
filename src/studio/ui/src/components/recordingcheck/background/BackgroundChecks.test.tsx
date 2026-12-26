@@ -88,6 +88,9 @@ describe('BackgroundChecks', () => {
     const status = await details();
     await waitFor(() => expect(status.textContent).toMatch(/Checking .+ in the background · 42%/));
     await waitFor(() => expect(status.textContent).toContain('chapter 1 of 2 · tiny + small'));
+    // Spoken without the percent, so a screen reader is not told every step.
+    const spoken = screen.getAllByRole('status').map((one) => one.textContent ?? '');
+    expect(spoken.some((text) => /^Checking .+ in the background$/.test(text))).toBe(true);
     expect(screen.getByRole('progressbar')).toBeTruthy();
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
     expect(toast.mock.calls[0][0]).toMatch(/in the background with tiny \+ small\. Only audio not checked before is listened to\./);

@@ -63,6 +63,7 @@ const page = (api: NarrationApi) =>
       <ApiProvider api={api}>
         <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}}>
           <BackgroundChecks chapterSync={undefined} />
+          <main />
         </ChapterTrackStateProvider>
         <OverlayProvider service={overlay} />
       </ApiProvider>
@@ -126,6 +127,15 @@ describe('a check outlives its dialog (#4090)', () => {
     expect(chip()).toBeNull();
   });
 
+  it('closes the details when the check ends under them, and leaves the keyboard on the page', async () => {
+    const h = host({ runId: 'run-a', chapterId: 'a', phase: 'running', percent: 30, message: '' });
+    page(h.api);
+    await details();
+    await h.emit({ runId: 'run-a', phase: 'complete' });
+    expect(screen.queryByRole('dialog', { name: 'Recording check' })).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole('main')));
+  });
+
   it('does not reopen the details by themselves for the next check', async () => {
     const h = host();
     page(h.api);
@@ -175,7 +185,7 @@ describe('a check outlives its dialog (#4090)', () => {
     await userEvent.click(await within(await dialog()).findByRole('button', { name: 'Check 1 chapter' }, { timeout: 4000 }));
     await userEvent.click(within(await dialog()).getByRole('button', { name: 'Close' }));
     act(() => void openCheckRecordings(['c']));
-    expect((await dialog()).textContent).toContain('not part of this check');
+    await within(await dialog()).findByText(/not part of this check/);
     await userEvent.click(within(await dialog()).getByRole('button', { name: 'Check after these' }));
     expect((await dialog()).textContent).not.toContain('not part of this check');
     await h.emit({ runId: 'run-a', phase: 'complete' });
