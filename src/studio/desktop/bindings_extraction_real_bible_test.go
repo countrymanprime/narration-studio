@@ -2,9 +2,10 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
-	"strings"
+	"slices"
 	"testing"
 
 	"desktop/internal/extraction"
@@ -50,25 +51,55 @@ func TestExtractionEditAfterARenameOnTheRealStoryBible(t *testing.T) {
 			if _, err := apply.New(host.extractionStore(), host.extractionBibleOf()).Settle(); err != nil {
 				t.Fatal(err)
 			}
+			// An added one is on the entry before the rename; an undecided one is not.
+			if entries := readEntries(t, path); holds(entries["e-a"], c.old) != (c.confidence > 0.9) {
+				t.Fatalf("before the rename = %v", entries["e-a"])
+			}
 			if _, err := host.GuideEdit("e-a", map[string]string{"canonical_name": "Renamed"}); err != nil {
 				t.Fatal(err)
 			}
 			decodeDecision(t)(host.ExtractionAccept(added.Added[0].ID, ptr(c.edit)))
-			raw, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
+			entries := readEntries(t, path)
+			alice := entries["e-a"]
+			if len(entries) != 2 || alice["canonical_name"] != "Renamed" || holds(alice, c.old) || !holds(alice, c.edit) {
+				t.Fatalf("the renamed entry = %v", alice)
 			}
-			var written struct {
-				Entities []map[string]any `json:"entities"`
-			}
-			if err := json.Unmarshal(raw, &written); err != nil {
-				t.Fatal(err)
-			}
-			entry, _ := json.Marshal(written.Entities)
-			if len(written.Entities) != 2 || written.Entities[0]["canonical_name"] != "Renamed" ||
-				!strings.Contains(string(entry), c.edit) || strings.Contains(string(entry), c.old) {
-				t.Fatalf("entries = %s", entry)
+			if rabbit := entries["e-w"]; holds(rabbit, c.edit) || holds(rabbit, c.old) {
+				t.Fatalf("the other entry got it: %v", rabbit)
 			}
 		})
 	}
+}
+
+func readEntries(t *testing.T, path string) map[string]map[string]any {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var written struct {
+		Entities []map[string]any `json:"entities"`
+	}
+	if err := json.Unmarshal(raw, &written); err != nil {
+		t.Fatal(err)
+	}
+	entries := map[string]map[string]any{}
+	for _, e := range written.Entities {
+		entries[e["id"].(string)] = e
+	}
+	return entries
+}
+
+// holds reports whether the entry has the property "Age" with this value, or a relationship to the White Rabbit with this label.
+func holds(entry map[string]any, text string) bool {
+	for field, want := range map[string]map[string]string{"properties": {"key": "Age", "value": text}, "relationships": {"id": "e-w", "label": text}} {
+		list, _ := entry[field].([]any)
+		for _, raw := range list {
+			item, _ := raw.(map[string]any)
+			if !slices.ContainsFunc(slices.Collect(maps.Keys(want)), func(k string) bool { return item[k] != want[k] }) {
+				return true
+			}
+		}
+	}
+	return false
 }

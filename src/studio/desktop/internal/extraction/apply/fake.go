@@ -66,6 +66,10 @@ func (f *FakeBible) SetAliases(id string, aliases []string) error {
 	if err != nil {
 		return err
 	}
+	// The real Story Bible's refusals belong here too: an edit is tried on this copy before anything is taken back (#4753).
+	if i := slices.IndexFunc(aliases, func(a string) bool { return strings.Contains(a, ";") }); i >= 0 {
+		return fmt.Errorf("a name cannot contain a semicolon: %q", aliases[i])
+	}
 	e.Aliases = slices.Clone(aliases)
 	e.FlaggedAliases = slices.DeleteFunc(e.FlaggedAliases, func(a string) bool { return !slices.Contains(aliases, a) })
 	return nil

@@ -140,6 +140,7 @@ func TestExtractionARefusedEditChangesNothing(t *testing.T) {
 		also func(*apply.FakeBible)
 	}{
 		"a name another entry has": {c: cases["a name"], edit: "White Rabbit"},
+		"a name with a semicolon":  {c: cases["a name"], edit: "Ally; Allie"},
 		"a locked entry": {c: cases["a relationship, the other entry renamed"], edit: "greets", also: func(b *apply.FakeBible) {
 			for i := range b.Entities {
 				if b.Entities[i].ID == "e-w" {
