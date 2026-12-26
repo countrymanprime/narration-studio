@@ -109,6 +109,22 @@ describe('a narrator who has gone on keeps the keyboard (#4663)', () => {
     expect(document.activeElement).toBe(heading());
   });
 
+  it.each([
+    ['where the look-up was asked from', true],
+    ['where the closing menu put it', false],
+  ])('takes a late heading from %s', async (_, beforeAsk) => {
+    open(true);
+    const outside = document.body.appendChild(document.createElement('button'));
+    if (beforeAsk) outside.focus();
+    ask('pron');
+    if (!beforeAsk) act(() => outside.focus());
+    await later();
+    arrive();
+    await later();
+    expect(document.activeElement).toBe(heading());
+    outside.remove();
+  });
+
   it('stops waiting at a key press, though not at a held key repeating or a modifier', async () => {
     open(true);
     ask('pron');
