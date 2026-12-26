@@ -511,9 +511,14 @@ export function GuideDetail({
     label: `your changes to ${isolatedIfRtl(shortName(entity?.canonical_name ?? 'this entry', 16))}`,
     brief: 'your entry edit',
     // The leave question says why itself (#4634), so this save marks its field and says nothing of its own.
-    save: () => {
+    save: async () => {
       askedByQuestion.current = true;
-      return saveEntryShared();
+      // Cleared however it ends: a question that joins a save already running never reaches `saveEntry`.
+      try {
+        return await saveEntryShared();
+      } finally {
+        askedByQuestion.current = false;
+      }
     },
     whyNot: () => whyNot.current,
     saveStaying: () => saveEntryStayingRef.current!(),
@@ -576,7 +581,6 @@ export function GuideDetail({
       return saveEntryRef.current!();
     }
     const asked = askedByQuestion.current;
-    askedByQuestion.current = false;
     setQuietName(asked);
     setQuietProperty(asked);
     // Saving leaves edit mode and takes along a draft beside this one that cannot be saved (a half-filled relationship row, an approval note): the entry's own Save
