@@ -12,6 +12,10 @@ import { overlay } from './overlay/overlayService';
 import { ThemeProvider } from './theme/ThemeContext';
 import { useUnsavedDraft } from './studio/drafts/unsavedDrafts';
 
+// These cases press Back and Forward one after another far faster than a narrator: each press stands for a later one. The half second between two is
+// App.backLayers.test.tsx's (#4771).
+vi.mock('./input/stepGap', () => ({ STEP_GAP_MS: 0, tooSoon: () => false, forgetSteps: () => {} }));
+
 const probe = vi.hoisted(() => ({
   saves: vi.fn(),
   hang: false,

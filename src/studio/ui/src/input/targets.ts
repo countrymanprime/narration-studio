@@ -84,6 +84,15 @@ export function keyLayerOpen(root: ParentNode = document): boolean {
   return Array.from(root.querySelectorAll(KEY_LAYER_CANDIDATES)).some((layer) => layer.matches(KEY_LAYER) && !layer.closest(GONE));
 }
 
+/** The popup on top of those that own the keyboard, or null: they are portaled, so a later one in the document is above. */
+export function topKeyLayer(root: ParentNode = document): Element | null {
+  return (
+    Array.from(root.querySelectorAll(KEY_LAYER_CANDIDATES))
+      .filter((layer) => layer.matches(KEY_LAYER) && !layer.closest(GONE))
+      .pop() ?? null
+  );
+}
+
 /** What a keydown met when it began, before anything it triggered could close a popup: whether a popup that has not begun closing owns the keys, and whether its target is inside one that has. */
 export type KeyContext = { layerOpen: boolean; targetClosing: boolean };
 

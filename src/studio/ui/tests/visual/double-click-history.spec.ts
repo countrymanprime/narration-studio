@@ -47,6 +47,8 @@ test('after Back twice and a double click, Forward is off and a browser Back dur
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
   }
   for (const name of [/^Script/i, /^Production/i]) {
+    // A second press within half a second does nothing (#4771).
+    await page.waitForTimeout(600);
     await page.keyboard.press('Alt+ArrowLeft');
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
   }

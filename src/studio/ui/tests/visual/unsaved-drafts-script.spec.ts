@@ -97,6 +97,8 @@ test('a reply typed under a note asks before the nav leaves, and Discard & conti
   await expect(question).toContainText('before leaving?');
   await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(card.getByRole('textbox', { name: /^(Add to this note|Reply or note)$/ })).toHaveValue('Typed reply keep me');
+  // A later press: one within half a second of the last does nothing (#4771).
+  await page.waitForTimeout(600);
   await page.keyboard.press('Alt+ArrowLeft');
   await unsaved(page, 'Unsaved changes').getByRole('button', { name: 'Discard & continue' }).click();
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();

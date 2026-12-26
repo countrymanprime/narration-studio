@@ -151,10 +151,11 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
     const claim = (event: GestureEvent): boolean => {
       const active = activeScopes(scopeStack.current);
       for (const scope of SCOPE_PRIORITY) {
-        if (!active.has(scope)) continue;
+        if (!active.has(scope) && scope !== 'global') continue;
         // As the ordinary pass: the first scope with a command registered for the gesture decides, so a row of a higher scope (a dialog's) is never skipped to reach the Booth's.
         const command = commandsForGesture(catalogRef.current, keymapRef.current, scope, event.gesture).find((row) => handlers.current.has(row.id));
         if (!command) continue;
+        if (!active.has(scope) && !command.throughLayers) continue;
         if (!command.beatsFocus || !claimers.current.has(command.id)) return false;
         const verdict = claimers.current.get(command.id)!({
           target: event.target,

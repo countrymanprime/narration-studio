@@ -117,7 +117,10 @@ import { TO_CLOSE, TO_PROJECT_PICKER } from './studio/journal/leaveGuard';
 import { recorderName } from './studio/dawNames';
 import { askTakeBeforeClose, uncheckedTakeSpec } from './components/booth/leave/askTakeBeforeClose';
 import { sayStillStopping } from './components/booth/leave/useBoothLeaveGuard';
-import { closeSoftLayers } from './input/takeKeys';
+import { closeLayerForBack, closeSoftLayers } from './input/takeKeys';
+import { keyLayerOpen } from './input/targets';
+import type { CommandClaims } from './input/router';
+import { forgetSteps, STEP_GAP_MS, tooSoon } from './input/stepGap';
 import { appTakeClaimed, claimHostTake, dawIdle, leftTakeChapter, noteHostTake, useAppTakeClaimed } from './components/booth/record/useRecordControl';
 import { historyAllowsCut, historyHoldsMove, isOtherProject, pageBoundaryKey, type HistoryEntryState, HISTORY_RESTORED } from './pageBoundaryKey';
 import { trace, traceId } from './api/tracing';
@@ -137,9 +140,9 @@ const DAW_FACTS_FOCUS_MS = 2_000;
 
 const LIVE_UPDATES_DEGRADED = 'Some live updates from the desktop host could not be read, so what you see may be out of date. Reopen the page to refresh it.';
 
-// `nav.back`/`nav.forward`'s dialog check: only the shortcut sheet wraps its content in
+// The page-wide keys' dialog check (zoom, Settings, the jump menu): only the shortcut sheet wraps its content in
 // `<CommandScope kind="dialog">` (ShortcutSheet.tsx), so for every other dialog the `dialog` scope never goes active and
-// the router's own scope resolution would let Back/Forward fire over an open dialog. Kept as a direct check until
+// the router's own scope resolution would let them fire over an open dialog. Kept as a direct check until
 // dialogs claim the scope generically.
 const isModalOpen = () => Boolean(document.querySelector('[role="dialog"], [role="alertdialog"]'));
 
@@ -184,6 +187,16 @@ const popGuard = {
   askLeave: null as ((direction: 1 | -1, settled?: boolean) => void) | null,
   /** Moves the app made while history was away (`swallow`), waiting for it to be back. */
   held: [] as (() => void)[],
+  /** When a Back or Forward press last closed a popup (`performance.now`). */
+  closedAt: -Infinity,
+};
+/** Back and Forward take their key ahead of a popup that would keep it (#4771), never one a text field types. */
+const claimOverLayer: CommandClaims = (event) => (keyLayerOpen() && !(event.types && !event.modified) ? 'take' : null);
+/** A Back or Forward press while something is over the page closes the top layer (`closeLayerForBack`); false when nothing is, so the move goes on. */
+const layerTakesStep = (): boolean => {
+  if (!closeLayerForBack()) return false;
+  popGuard.closedAt = performance.now();
+  return true;
 };
 /**
  * A field that saves when it loses focus (a Settings row, a due date, a limit) keeps what was typed as a draft until then, and a page that goes away under the
@@ -339,16 +352,18 @@ if (typeof window !== 'undefined') {
       window.history.replaceState({ ...state, idx: popGuard.idx + 1 }, '');
     }
     const next = historyIdx();
-    // A dialog open (the shortcut sheet, a question, a form) is not left by a browser Back that holds nothing: the page stays and so does its text.
-    const modalHolds = !popGuard.isOwnPop() && isModalOpen() && routePath() !== popGuard.routePath;
-    const settled = !modalHolds && popGuard.askLeave !== null && settleFocusedField();
-    const settingsHolds = !settled && popGuard.dirty() && routeKey() !== popGuard.route;
+    // With something over the page, a browser Back closes it as the app's own Back does, and the page stays; so does one right behind the press that closed it (#4771).
+    // A fragment typed by hand is no Back: it is held only where it would leave the page itself.
+    const leaves = state?.idx === undefined ? routePath() !== popGuard.routePath : routeKey() !== popGuard.route;
+    const layerHolds = !popGuard.isOwnPop() && leaves && (keyLayerOpen() || performance.now() - popGuard.closedAt < STEP_GAP_MS);
+    const settled = !layerHolds && popGuard.askLeave !== null && settleFocusedField();
+    const settingsHolds = !layerHolds && !settled && popGuard.dirty() && routeKey() !== popGuard.route;
     // A field just taken off the focus may be about to report an edit: the exit is decided again once it has (the same Back, asked of the shell).
-    const leaveHolds = !settingsHolds && routeKey() !== popGuard.route && (settled || modalHolds || popGuard.leaveHeld());
+    const leaveHolds = !settingsHolds && routeKey() !== popGuard.route && (settled || layerHolds || popGuard.leaveHeld());
     const ask = settingsHolds
       ? popGuard.ask
-      : modalHolds
-        ? () => {}
+      : layerHolds
+        ? () => void (tooSoon() || layerTakesStep())
         : settled
           ? (direction: 1 | -1) => void setTimeout(() => popGuard.askLeave?.(direction, true), SETTLE_MS)
           : popGuard.askLeave;
@@ -1011,32 +1026,48 @@ function AppRoutes() {
 
   // The mouse's back and forward buttons: `mousedown` also calls `preventDefault` to stop WebView2 acting on the press
   // itself (unverified on Windows), `mouseup` is where the app actually moves, like a browser's own button-4/5
-  // handling. Nothing fires while a modal dialog or drawer is open (the page is inert behind it).
+  // handling. With something over the page they close it instead (#4771).
   useEffect(() => {
     const onMouseButton = (event: MouseEvent) => {
       if (event.button !== 3 && event.button !== 4) return;
       event.preventDefault();
-      if (event.type !== 'mouseup' || isModalOpen()) return;
+      // The press is Back's alone: a popup must not also take it for a press outside and close before the release is heard.
+      event.stopPropagation();
+      if (event.type !== 'mouseup' || tooSoon() || layerTakesStep()) return;
       if (event.button === 3) guardedBackRef.current();
       else guardedForwardRef.current();
     };
-    document.addEventListener('mousedown', onMouseButton);
-    document.addEventListener('mouseup', onMouseButton);
+    const onPointer = (event: PointerEvent) => {
+      if (event.button === 3 || event.button === 4) event.stopPropagation();
+    };
+    window.addEventListener('pointerdown', onPointer, true);
+    window.addEventListener('mousedown', onMouseButton, true);
+    window.addEventListener('mouseup', onMouseButton, true);
     return () => {
-      document.removeEventListener('mousedown', onMouseButton);
-      document.removeEventListener('mouseup', onMouseButton);
+      window.removeEventListener('pointerdown', onPointer, true);
+      window.removeEventListener('mousedown', onMouseButton, true);
+      window.removeEventListener('mouseup', onMouseButton, true);
     };
   }, []);
 
   // Alt+Left/Right, the keyboard's Browser Back/Forward keys and Cmd+[ / Cmd+] on macOS are `nav.back` and
-  // `nav.forward`, `global` commands in the registry. The registry applies the target guard and resolves
-  // scopes on its own; `isModalOpen()` above covers the open dialog (see its comment).
-  useCommand('nav.back', () => {
-    if (!isModalOpen()) guardedBackRef.current();
-  });
-  useCommand('nav.forward', () => {
-    if (!isModalOpen()) guardedForwardRef.current();
-  });
+  // `nav.forward`, `global` commands in the registry. They run from a popup too (`throughLayers`), and close it.
+  useCommand(
+    'nav.back',
+    () => {
+      if (!tooSoon() && !layerTakesStep()) guardedBackRef.current();
+    },
+    true,
+    claimOverLayer,
+  );
+  useCommand(
+    'nav.forward',
+    () => {
+      if (!tooSoon() && !layerTakesStep()) guardedForwardRef.current();
+    },
+    true,
+    claimOverLayer,
+  );
   // Zoom: Ctrl+=/-/0 (and the numpad equivalents) run the same steps as the jump menu's zoom commands, and do nothing while a modal is open, like Back/Forward.
   useCommand('zoom.in', () => {
     if (!isModalOpen()) void zoom.zoomIn();
@@ -1144,8 +1175,9 @@ function AppRoutes() {
   // What the jump menu's catalogue rows run: the same actions as the keys and the header's buttons. A page's own command stays its own.
   const shellCommands = useRef<Record<string, () => void>>({});
   shellCommands.current = {
-    'nav.back': () => guardedBackRef.current(),
-    'nav.forward': () => guardedForwardRef.current(),
+    // The jump menu closes itself first, so there is no layer to close here.
+    'nav.back': () => void (tooSoon() || guardedBackRef.current()),
+    'nav.forward': () => void (tooSoon() || guardedForwardRef.current()),
     'nav.settings': openSettings,
     'zoom.in': () => void zoom.zoomIn(),
     'zoom.out': () => void zoom.zoomOut(),
@@ -1310,6 +1342,8 @@ function AppRoutes() {
       popGuard.askLeave = null;
       popGuard.leaveHeld = () => false;
       popGuard.dirty = () => false;
+      popGuard.closedAt = -Infinity;
+      forgetSteps();
     };
   }, [journal]);
   // The registry's two hooks into the shell: a change inside a page that would drop a draft asks first, and a link that leaves the page takes the guarded move.

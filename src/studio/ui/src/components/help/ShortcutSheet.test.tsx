@@ -234,7 +234,7 @@ describe('ShortcutSheet', () => {
     expect(onShowAll).toHaveBeenCalledOnce();
   });
 
-  it("claims the router's dialog scope while open, so nav.back (global) no longer matches until it closes (docs/architecture/studio-shell-and-registries.md)", () => {
+  it("claims the router's dialog scope while open, and nav.back still reaches the app, which closes the sheet with it (#4771)", () => {
     function Harness({ backHandler }: { backHandler: () => void }) {
       const [open, setOpen] = useState(true);
       useCommand('nav.back', backHandler);
@@ -248,10 +248,6 @@ describe('ShortcutSheet', () => {
         </CommandRouter>
       </ApiProvider>,
     );
-    fireEvent.keyDown(document, { key: 'ArrowLeft', code: 'ArrowLeft', altKey: true });
-    expect(backHandler).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     fireEvent.keyDown(document, { key: 'ArrowLeft', code: 'ArrowLeft', altKey: true });
     expect(backHandler).toHaveBeenCalledOnce();
   });

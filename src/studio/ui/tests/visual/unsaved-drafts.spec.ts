@@ -1,5 +1,5 @@
 // What the shell does before it lets the narrator leave a page that holds something (#3400): a box that saves on blur is committed before a key press
-// moves the page, a dialog is not left by a browser Back, and Save & continue never traps the narrator when a save does not answer. The editors that hold
+// moves the page, a browser Back closes a dialog and stays, and Save & continue never traps the narrator when a save does not answer. The editors that hold
 // drafts of their own are driven by their screen's specs.
 import { expect, test, type Page } from '@playwright/test';
 import { pressOnQuestion } from './helpers/questionKey';
@@ -25,8 +25,8 @@ test('Alt+Left with the cursor still in a Settings box that saves on blur keeps 
   await expect(page.getByRole('textbox', { name: /Narrator name/ })).toHaveValue('Ada Reader');
 });
 
-// The modal dialogs are exempt from the registry (draftHolders.guard.test.ts) because the exits are off while one is open: a typed project name stays.
-test('Alt+Left with the New project dialog open does not leave it, and the typed name stays', async ({ page }) => {
+// Back does what Escape does over a dialog (#4771): a dialog with typed text asks first, and the picker stays.
+test('Alt+Left with the New project dialog open asks as Escape does, and Keep editing keeps the typed name', async ({ page }) => {
   await page.goto('/');
   await settlePage(page);
   await switchProject(page);
@@ -34,6 +34,9 @@ test('Alt+Left with the New project dialog open does not leave it, and the typed
   const dialog = page.getByRole('dialog', { name: /new project/i });
   await dialog.getByRole('textbox').first().fill('A Book Not Yet Made');
   await page.keyboard.press('Alt+ArrowLeft');
+  const question = page.getByRole('alertdialog');
+  await question.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(question).toHaveCount(0);
   await expect(dialog.getByRole('textbox').first()).toHaveValue('A Book Not Yet Made');
 });
 
@@ -54,7 +57,7 @@ test('Alt+Left from a focused invalid number box asks every time', async ({ page
   }
 });
 
-test('a browser Back with a dialog open and nothing held leaves the dialog and the page where they were', async ({ page }) => {
+test('a browser Back with a dialog open closes the dialog and leaves the page where it was', async ({ page }) => {
   await page.goto('/');
   await settlePage(page);
   await goToPage(page, 'Script');
@@ -64,8 +67,8 @@ test('a browser Back with a dialog open and nothing held leaves the dialog and t
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  // The stopped Back is put back by another history move, which the dialog does not wait for (#4504).
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // The stopped Back is put back by another history move, which closing the dialog does not wait for (#4504).
   await expect.poll(() => page.evaluate(() => window.location.pathname)).toBe('/script');
 });
 

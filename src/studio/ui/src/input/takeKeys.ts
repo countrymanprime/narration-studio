@@ -14,6 +14,7 @@ import {
   softLayerOpen,
   softLayerShown,
   takesTypedText,
+  topKeyLayer,
 } from './targets';
 
 /**
@@ -150,6 +151,21 @@ export async function closeSoftLayers(): Promise<void> {
   const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   for (let waited = 0; softLayerShown() && waited < LAYERS_GONE_MS; waited += HAND_BACK_MS) await pause(HAND_BACK_MS);
   await pause(HAND_BACK_MS);
+}
+
+/**
+ * What Back and Forward do with a panel, dialog, menu or popover over the page (#4771): the top one closes as its own Escape would, and the page stays. A question
+ * (an alert dialog) stays up, and so does a dialog that Escape does not close while it works. False when nothing is over the page, so the move goes on.
+ */
+export function closeLayerForBack(): boolean {
+  const top = topKeyLayer();
+  if (!top) return false;
+  if (!top.closest('[role="alertdialog"]'))
+    closeTopLayer(
+      () => {},
+      () => topKeyLayer() === top,
+    );
+  return true;
 }
 
 /** What a take key runs, and what the router asks before it (`useCommand(id, run, true, claims)`): `act` starts or stops the take, after the open popup has closed; `closing` runs first when one is open (the Booth hands the page its focus: `claimFocusForPage(true)`). */
