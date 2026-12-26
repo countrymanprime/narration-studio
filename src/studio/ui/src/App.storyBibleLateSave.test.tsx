@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { ApiProvider } from './api/ApiContext';
 import { createMockApi } from './api/mockApi';
+import { SAVE_LIMIT_MS } from './studio/drafts/unsavedDrafts';
 import { entryRows, rowName } from './components/storybible/entryTableTestKit';
 import { CommandRouter } from './input/router';
 import { overlay } from './overlay/overlayService';
@@ -248,5 +249,63 @@ describe('a Save that fails late gives the typed text back (#4540)', () => {
     await answerQuestion('Discard & continue');
     await waitFor(() => expect(answered).toHaveBeenCalledWith(true));
     expect(screen.queryByRole('heading', { name: 'Choose your project' })).toBeNull();
+  });
+
+  /** Back on Alice after Discard & continue: she opens read-only, with her saved text. */
+  const editAliceAgain = async (text: string) => {
+    row('Alice');
+    await waitFor(() => expect(heading('Alice')).not.toBeNull());
+    press('Edit this entry');
+    fireEvent.change(description(), { target: { value: text } });
+  };
+
+  it('a failure that answers after a later save keeps nothing', async () => {
+    const { fail } = await leaveASaveOut(() => row('Caterpillar'));
+    await editAliceAgain('Saved the second time.');
+    press('Save changes to this entry');
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Description' })).toBeNull());
+    await fail();
+    await screen.findByText(/“Alice” was not saved/);
+    expect(screen.queryByText('Not saved')).toBeNull();
+  });
+
+  it('a field typed in since is left as it is', async () => {
+    const { fail } = await leaveASaveOut(() => row('Caterpillar'));
+    await editAliceAgain('Typed after coming back.');
+    await fail();
+    await screen.findByText(/“Alice” was not saved/);
+    await waitFor(() => expect(screen.queryByText('Not saved')).toBeNull());
+    expect(description().value).toBe('Typed after coming back.');
+  });
+
+  it('a save the leave question started keeps nothing once the narrator has discarded', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const api = createMockApi();
+      let fail: () => void = () => undefined;
+      vi.spyOn(api, 'guideEdit').mockImplementationOnce(() => new Promise<never>((_, reject) => (fail = () => reject(new Error('The file is in use.')))));
+      render(
+        <ThemeProvider>
+          <ApiProvider api={api}>
+            <CommandRouter>
+              <App />
+            </CommandRouter>
+          </ApiProvider>
+        </ThemeProvider>,
+      );
+      await screen.findByRole('heading', { level: 1, name: 'Production' });
+      nav('Story Bible');
+      await waitFor(() => expect(entryRows().length).toBeGreaterThan(1));
+      await editAliceAgain('Falls a very long way.');
+      row('Caterpillar');
+      fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Unsaved changes' })).getByRole('button', { name: 'Save & continue' }));
+      await act(() => vi.advanceTimersByTimeAsync(SAVE_LIMIT_MS));
+      await answerQuestion('Discard & continue');
+      await act(async () => fail());
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(screen.queryByText('Not saved')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

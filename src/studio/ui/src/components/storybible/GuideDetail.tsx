@@ -468,6 +468,8 @@ export function GuideDetail({
   // whether says, does and knows are fields of their own, and for a lock to go. A field typed in since is left as it is.
   const keptKey = isNewDraft ? keptNewKey : entity ? drafts.keyFor(`story-bible-entry:${entity.id}`) : undefined;
   const kept = keptKey ? drafts.kept(keptKey) : undefined;
+  // Text already kept when this panel opened has had its message; text that lands in an open panel has not.
+  const openedWithKept = useRef(Boolean(kept));
   useEffect(() => {
     const base = draftBase.current;
     if (!kept || !keptKey || !base) return;
@@ -478,7 +480,7 @@ export function GuideDetail({
     }
     if (entity?.locked || types.length === 0) return;
     const { draft: typedDraft, base: typedOver } = kept.text as KeptEntry;
-    drafts.forget(keptKey);
+    drafts.forget(keptKey, !openedWithKept.current);
     setEditing(true);
     setDraft((current) => {
       const merged: Record<string, unknown> = {};

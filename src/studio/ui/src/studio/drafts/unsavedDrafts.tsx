@@ -105,8 +105,8 @@ type Kept = {
   keptKeys: () => readonly string[];
   /** The narrator chose to lose these, the ones a question named; anything kept since stays. */
   dropKept: (named: readonly KeptText[]) => void;
-  /** The editor has taken the text back. */
-  forget: (key: string) => void;
+  /** The editor has taken the text back. `stillNews`: it landed in an editor already open, so the message that says why stays up. */
+  forget: (key: string, stillNews?: boolean) => void;
   /** A save of this key landed: what was kept for it is older than what is saved. */
   saved: (key: string) => void;
   setProject: (folder: string) => void;
@@ -205,8 +205,8 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
         }
         setVersion((current) => current + 1);
       },
-      forget: (key) => {
-        overlay.dismissTopic(keptTopic(key));
+      forget: (key, stillNews) => {
+        if (!stillNews) overlay.dismissTopic(keptTopic(key));
         if (texts.current.delete(key)) setVersion((current) => current + 1);
       },
       saved: (key) => {
