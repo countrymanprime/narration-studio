@@ -1,7 +1,7 @@
 import { onPlayStart } from '../../../playback/onePlay';
 
-// The one Compare the DAW is playing for the app. It lives outside the inspector, which the drawer takes down when another tab is shown, so whatever
-// starts to play next can still stop it and wait for the stop to land (playback/onePlay.ts, #4139).
+// The one Compare the DAW is playing for the app. It lives outside the inspector, which the drawer takes down when another tab is shown, so a stop
+// on its way is still waited for by whatever starts to play next (playback/onePlay.ts, #4139).
 
 export type ComparePhase = 'idle' | 'with' | 'without';
 
@@ -10,14 +10,22 @@ export interface CompareRun {
   send: () => Promise<number | null>;
   /** Asks the DAW to stop and put the effect back, saying so itself when that fails. */
   stop: () => Promise<void>;
-  /** The Compare is over, stopped or played out. */
-  ended: () => void;
 }
 
 let phase: ComparePhase = 'idle';
 let current: { run: CompareRun; sent: Promise<number | null>; timers: ReturnType<typeof setTimeout>[] } | null = null;
 let stopping: Promise<void> | null = null;
 const listeners = new Set<() => void>();
+const enders = new Set<() => void>();
+
+/** Told each time a Compare is over (stopped and landed, or played out), so whatever shows the effect reads it again, the one that started it or not. */
+export const onCompareEnded = (listener: () => void): (() => void) => {
+  enders.add(listener);
+  return () => void enders.delete(listener);
+};
+const ended = (): void => {
+  for (const listener of [...enders]) listener();
+};
 
 function show(next: ComparePhase): void {
   phase = next;
@@ -55,7 +63,7 @@ export async function startCompare(run: CompareRun): Promise<void> {
     setTimeout(
       () => {
         drop();
-        run.ended();
+        ended();
       },
       2 * pass * 1000,
     ),
@@ -75,7 +83,7 @@ export function stopCompare(): Promise<void> | undefined {
     )
     .finally(() => {
       if (stopping === landed) stopping = null;
-      run.ended();
+      ended();
     });
   stopping = landed;
   return landed;

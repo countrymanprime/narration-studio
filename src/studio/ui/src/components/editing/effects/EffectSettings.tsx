@@ -17,7 +17,7 @@ import type { RangeLocator } from '../range/common/locate';
 import { fxSpan } from '../range/fx/fxCommand';
 import { fmtPct, impactOf } from './effectsMath';
 import { startingPlay } from '../../../playback/onePlay';
-import { comparePhase, startCompare, stopCompare, subscribeCompare } from './compareRun';
+import { comparePhase, onCompareEnded, startCompare, stopCompare, subscribeCompare } from './compareRun';
 import { useFxCap } from './useFxCap';
 
 /** What the page lends the inspector to change an effect and hear it: the chapter, where its words are for the DAW, the history, the other effects and the page's playback. */
@@ -328,6 +328,12 @@ export function EffectSettings({
 
   // Compare: the DAW plays the words with the effect, then without, then puts it back. Each pass lasts `pass` seconds, which says which is playing.
   const phase = useSyncExternalStore(subscribeCompare, comparePhase);
+  // The DAW has put the effect back: read it again, also in an inspector opened while the Compare was running.
+  const reloadNow = useRef(reload);
+  reloadNow.current = reload;
+  useEffect(() => onCompareEnded(() => reloadNow.current()), []);
+  // The Stop button goes with the inspector (the drawer closed, another tab, another effect), so the Compare stops with it.
+  useEffect(() => () => void stopCompare(), [fx.id]);
   const compare = async () => {
     if (!target || read.kind !== 'ready') return;
     const was = read.bypassed;
@@ -344,7 +350,6 @@ export function EffectSettings({
         const res = await daw.stopFxCompare().catch(failed);
         if (!res.ok) overlay.toast(res.refused ?? res.message, { tone: 'error' });
       },
-      ended: () => reload(),
     });
   };
 

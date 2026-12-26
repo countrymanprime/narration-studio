@@ -35,7 +35,7 @@ import { MANY, ONE, TOTAL, wordFx } from './effectsFixtures';
 import { OnWords } from './OnWords';
 import { fxCapOf } from './useFxCap';
 import { onPlayStart, startingPlay } from '../../../playback/onePlay';
-import { forgetCompare } from './compareRun';
+import { forgetCompare, startCompare, stopCompare } from './compareRun';
 import { registerEffectsSection } from './registerEffectsSection';
 
 afterEach(() => {
@@ -551,17 +551,21 @@ describe('the inspector with a DAW that has the commands', () => {
       stopFxCompare: () => (stopsInDaw++, base.stopFxCompare()),
     };
   };
-  const show = (fx: WordFx, daw: DawClient, h: EffectHost = host()) =>
-    render(
-      <ApiProvider api={{ ...createMockApi(), ...log, dawCapabilities: async () => DAW_SETUPS.reaper }}>
+  const show = (fx: WordFx, daw: DawClient, h: EffectHost = host()) => {
+    const api = { ...createMockApi(), ...log, dawCapabilities: async () => DAW_SETUPS.reaper };
+    const tree = (shown: WordFx) => (
+      <ApiProvider api={api}>
         <PortOverrides clients={{ daw }}>
           <EffectHostProvider value={h}>
-            <EffectInspector fx={fx} cuts={[]} total={TOTAL} dawName="REAPER" onRemove={() => {}} />
+            <EffectInspector fx={shown} cuts={[]} total={TOTAL} dawName="REAPER" onRemove={() => {}} />
           </EffectHostProvider>
           <OverlayHost />
         </PortOverrides>
-      </ApiProvider>,
+      </ApiProvider>
     );
+    const view = render(tree(fx));
+    return { ...view, showEffect: (next: WordFx) => view.rerender(tree(next)) };
+  };
   const inspector = () => within(screen.getByRole('region', { name: 'Effect' }));
   beforeEach(() => {
     sets = [];
@@ -749,17 +753,35 @@ describe('the inspector with a DAW that has the commands', () => {
     await waitFor(() => expect(order).toEqual(['compare', 'stop', 'compare']));
   });
 
-  it('keeps a running Compare stoppable after the inspector is taken down', async () => {
+  it.each([
+    ['the inspector goes (the drawer closed, another tab)', (view: ReturnType<typeof show>) => view.unmount()],
+    ['another effect is shown', (view: ReturnType<typeof show>) => view.showEffect(MANY[1])],
+  ])('stops the Compare when %s, and a play right after waits for that stop', async (_name, leave) => {
     const view = show(MANY[0], dawWith(withFxRange(DAW_SETUPS.reaper, 'native')));
     await screen.findByRole('textbox', { name: 'Mode' });
     fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
     await inspector().findByRole('status');
-    view.unmount();
     let waited: Promise<unknown> | undefined;
-    act(() => void (waited = startingPlay()));
+    act(() => {
+      leave(view);
+      waited = startingPlay();
+    });
     expect(waited).toBeDefined();
     await act(async () => void (await waited));
     expect(stopsInDaw).toBe(1);
+  });
+
+  it('reads the effect again when a Compare ends, in an inspector that did not start it', async () => {
+    const base = dawWith(withFxRange(DAW_SETUPS.reaper, 'native'));
+    let reads = 0;
+    const daw: DawClient = { ...base, fxRangeParams: (range) => (reads++, base.fxRangeParams(range)) };
+    show(MANY[0], daw);
+    await screen.findByRole('textbox', { name: 'Mode' });
+    const before = reads;
+    // A Compare another inspector started, stopped while this one is shown.
+    await act(async () => void startCompare({ send: async () => 60, stop: async () => undefined }));
+    await act(async () => void (await stopCompare()));
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
   });
 
   it('a refused Compare adds no entry and says why', async () => {
