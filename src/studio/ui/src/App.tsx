@@ -1731,7 +1731,18 @@ function AppRoutes() {
           try {
             // Settings' fields first, then the drafts; the first that does not save keeps the narrator where they are (each says why in its own words).
             // The question offers no Save while a draft that cannot be saved is held (all or nothing), so Settings' fields are only saved here when nothing blocks.
-            const settingsSaved = !settingsHeld || (await withinSaveLimit(saveSettingsOnce()));
+            const saving = settingsHeld ? saveSettingsOnce() : undefined;
+            const settingsSaved =
+              !saving ||
+              (await withinSaveLimit(saving).catch((error: unknown) => {
+                // Saved after all, and nothing else is held: "What you typed is still here" would now be false (#3491).
+                if (error instanceof SaveTimeout)
+                  void saving.then(
+                    (saved) => saved && drafts.heldNow().length === 0 && overlay.dismissTopic(SAVE_SLOW_TOPIC),
+                    () => {},
+                  );
+                throw error;
+              }));
             const outcome = settingsSaved ? await drafts.save() : undefined;
             // Cancel, or another question, came while this was saving: the move is no longer the one that was asked for.
             if (token !== moveToken.current) return;
