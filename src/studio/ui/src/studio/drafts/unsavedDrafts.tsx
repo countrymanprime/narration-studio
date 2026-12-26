@@ -67,11 +67,24 @@ export type UnsavedDraft = DraftLabel & {
   onAsk?: () => void;
   /** The question has closed and this draft is still held: an editor that closed for it, and could not save, shows itself again here. */
   onStay?: () => void;
+  /**
+   * Ctrl+S (#4617): saves what the editor holds and leaves it as it is (open, with its cursor), saying nothing itself. Only for an editor whose Save stores what
+   * was typed, never one that sends or starts something.
+   */
+  saveStaying?: () => Promise<StayingSave>;
+  /** What Ctrl+S says of a draft it does not save ("Your reply is not sent yet."); absent, "Not saved yet: <brief label>." */
+  notYet?: string;
   /** Drops the draft. The page is about to go, so this only has to settle what must not outlive it. */
   discard: () => void;
 };
 
+/** What a form's Ctrl+S save came to: how the message names it, whether more has been typed since it was sent (`since`, asked each time the message is said), and why it was not saved ("it needs a name."). */
+export type StayingSave = { name: string; problem?: string; since?: () => boolean };
+/** `saves`: one per form that is being saved where it stands. `notYet`: a sentence for each held draft that was left as it was. */
+export type StayingSaves = { saves: readonly Promise<StayingSave>[]; notYet: readonly string[] };
+
 type Registry = {
+  saveStaying: () => StayingSaves;
   /** What is held right now, read from the editors themselves and not from the last render: an edit committed a moment ago (a box that saves on blur) counts. */
   heldNow: () => readonly HeldDraft[];
   join: (id: string, draft: () => UnsavedDraft) => void;
@@ -223,6 +236,13 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
   const stayed = useCallback(() => {
     for (const draft of dirtyNow()) draft.onStay?.();
   }, [dirtyNow]);
+  const saveStaying = useCallback((): StayingSaves => {
+    const held = dirtyNow();
+    return {
+      saves: held.flatMap((draft) => (draft.saveStaying ? [draft.saveStaying()] : [])),
+      notYet: held.filter((draft) => !draft.saveStaying).map((draft) => draft.notYet ?? `Not saved yet: ${draft.brief ?? draft.label}.`),
+    };
+  }, [dirtyNow]);
   const discard = useCallback((): DiscardResult => {
     discards.current += 1;
     const failed: HeldDraft[] = [];
@@ -245,8 +265,8 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
     return true;
   }, []);
   const value = useMemo(
-    () => ({ heldNow, join, leave, save, asked, stayed, discard, setShell, ask, go, version }),
-    [version, heldNow, join, leave, save, asked, stayed, discard, setShell, ask, go],
+    () => ({ heldNow, join, leave, save, saveStaying, asked, stayed, discard, setShell, ask, go, version }),
+    [version, heldNow, join, leave, save, saveStaying, asked, stayed, discard, setShell, ask, go],
   );
   return <DraftsContext.Provider value={value}>{children}</DraftsContext.Provider>;
 }
@@ -273,6 +293,7 @@ export function useUnsavedDraft(id: string, draft: UnsavedDraft): void {
       save: latest.current.save ? () => latest.current.save?.() ?? Promise.resolve(false) : undefined,
       onAsk: () => latest.current.onAsk?.(),
       onStay: () => latest.current.onStay?.(),
+      saveStaying: latest.current.saveStaying ? () => latest.current.saveStaying?.() ?? Promise.reject(new Error('The form closed.')) : undefined,
       discard: () => latest.current.discard(),
     }));
     // `many` is a function the editor makes anew on every render: it is read through `latest`, and is not a reason to join again.
@@ -284,7 +305,7 @@ export function useUnsavedDraft(id: string, draft: UnsavedDraft): void {
 }
 
 /** For the app shell: what is held now, the one Save and the one Discard that reach every holder, and the hooks it plugs its guarded moves into. */
-export function useUnsavedDrafts(): Pick<Registry, 'heldNow' | 'save' | 'asked' | 'stayed' | 'discard' | 'setShell'> {
+export function useUnsavedDrafts(): Pick<Registry, 'heldNow' | 'save' | 'saveStaying' | 'asked' | 'stayed' | 'discard' | 'setShell'> {
   const registry = useContext(DraftsContext);
   return useMemo(
     () =>
@@ -293,6 +314,7 @@ export function useUnsavedDrafts(): Pick<Registry, 'heldNow' | 'save' | 'asked' 
         save: async () => ({ saved: true, failed: [], kept: [], late: [] }),
         asked: () => {},
         stayed: () => {},
+        saveStaying: () => ({ saves: [], notYet: [] }),
         discard: () => ({ failed: [] }),
         setShell: () => {},
       },
