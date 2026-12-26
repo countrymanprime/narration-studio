@@ -112,6 +112,22 @@ describe('the answer to an undo by key', () => {
     expect(overlay.getSnapshot().toasts[0]!.action?.label).toBe('Undo');
   });
 
+  it('drops the Undo key from a message once a newer change is made, and gives it back when that is undone (#4740)', () => {
+    const { overlay } = setup();
+    const gone = () => overlay.getSnapshot().toasts.map((toast) => toast.undo?.keyGone === true);
+    overlay.settleUndo(() => true, 1);
+    overlay.toastUndo('Bookmark added.', done, { entry: 1, keys: ['Ctrl', 'Z'] });
+    expect(gone()).toEqual([false]);
+    overlay.settleUndo(() => true, 2);
+    expect(gone()).toEqual([true]);
+    overlay.settleUndo(() => true, 1);
+    expect(gone()).toEqual([false]);
+    // Raised after a newer change was already made: no key from the start.
+    overlay.settleUndo(() => true, 5);
+    overlay.toastUndo('Stopping place marked.', done, { entry: 4 });
+    expect(gone()).toEqual([true, true]);
+  });
+
   it("takes away the undone step's own message and leaves the others", () => {
     const { overlay, texts } = setup();
     overlay.toast('Bookmark added.', { entry: 1 });

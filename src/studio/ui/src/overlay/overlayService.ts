@@ -142,7 +142,7 @@ export type OverlayService = {
    * Takes away the Undo toasts whose journal `entry` `live` no longer holds (undone from the header, the keys or History; cleared by a project
    * switch; pushed out).
    */
-  settleUndo: (live: (entry: number) => boolean) => void;
+  settleUndo: (live: (entry: number) => boolean, newest?: number) => void;
   /** An Undo of `entry` has begun, by any route: the toasts asking about that change go at once, since it is being taken back (#3752). */
   undoStarting: (entry: number) => void;
   /** Takes away every Undo toast: what they offered to undo belongs to a page, chapter or project the narrator has left. */
@@ -183,6 +183,9 @@ export function createOverlayService(): OverlayService {
   // What each change's Undo toast says once it is undone, by journal entry: the keys and History say the same sentence (screen-reader walkthrough of #4253).
   const undoneSentences = new Map<number, { own?: string; clears?: readonly string[]; say?: () => void }>();
   let nameOfEntry: (entry: number) => string | undefined = () => undefined;
+  // The journal's newest change, as last settled: the one the Undo key takes back.
+  let newestChange: number | undefined;
+  const keyGone = (entry: number | undefined) => entry !== undefined && newestChange !== undefined && entry !== newestChange;
   const refused = (reason: string, pressed?: boolean) => toast(reason, { tone: 'error', topic: UNDO_ANSWER_TOPIC }, undefined, true, pressed);
   const isRefusal = (m: ToastMessage) => m.topic === UNDO_ANSWER_TOPIC && m.tone === 'error';
   // A successful undo, by any route, ends a refusal said before it (TypeScript reviews of 63f4f82c4 and 2145a9bfe: a later undo left it up; a new change must not
@@ -328,16 +331,29 @@ export function createOverlayService(): OverlayService {
             },
           },
         },
-        { entry: options.entry, survives: options.survivesMoves, ...(options.clears ? { clears: options.clears } : {}) },
+        {
+          entry: options.entry,
+          survives: options.survivesMoves,
+          ...(options.clears ? { clears: options.clears } : {}),
+          ...(keyGone(options.entry) ? { keyGone: true } : {}),
+        },
       );
     },
     undoStarting: (entry) => dismissTopics(undoneSentences.get(entry)?.clears),
-    settleUndo: (live) => {
+    settleUndo: (live, newest) => {
+      newestChange = newest;
       const of = (m: ToastMessage) => m.undo?.entry ?? m.about;
       const gone = (m: ToastMessage) => of(m) !== undefined && !live(of(m)!);
       const going = snapshot.toasts.filter(gone);
-      if (going.length === 0) return;
-      update({ toasts: snapshot.toasts.filter((m) => !gone(m) && !isRefusal(m)) });
+      // A message names the Undo key only while the key would take back its own change (#4740): the journal's newest.
+      const marked = (m: ToastMessage) =>
+        m.undo && m.undo.keyGone !== keyGone(m.undo.entry) ? { ...m, undo: { ...m.undo, keyGone: keyGone(m.undo.entry) } } : m;
+      if (going.length === 0) {
+        const toasts = snapshot.toasts.map(marked);
+        if (toasts.some((m, i) => m !== snapshot.toasts[i])) update({ toasts });
+        return;
+      }
+      update({ toasts: snapshot.toasts.filter((m) => !gone(m) && !isRefusal(m)).map(marked) });
       // Undone from the header, the keys or History: the toasts about the change go too.
       dismissTopics(going.flatMap((m) => m.undo?.clears ?? []));
     },
