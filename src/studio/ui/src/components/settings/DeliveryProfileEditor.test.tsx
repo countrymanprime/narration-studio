@@ -63,3 +63,18 @@ describe('DeliveryProfileEditor', () => {
     expect(onCancel).not.toHaveBeenCalled();
   });
 });
+
+describe('Enter in a field of the profile (#3495)', () => {
+  it('saves from the name and from a limit, as Save profile does, and not while the profile is wrong', () => {
+    const onSave = vi.fn();
+    render(<DeliveryProfileEditor profile={{ ...MOCK_ACX, builtIn: false }} base={MOCK_ACX} pending={false} onCancel={vi.fn()} onSave={onSave} />);
+    const name = screen.getByLabelText('Name');
+    fireEvent.change(name, { target: { value: '' } });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.change(name, { target: { value: 'Mine' } });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    fireEvent.keyDown(screen.getAllByRole('textbox', { name: /lowest/ })[0]!, { key: 'Enter' });
+    expect(onSave).toHaveBeenCalledTimes(2);
+  });
+});

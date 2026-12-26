@@ -81,3 +81,29 @@ describe('a property that cannot be saved (#4634)', () => {
     expect(second.getAttribute('aria-invalid')).toBeNull();
   });
 });
+
+describe('Enter in a single-line box of the entry (#3495)', () => {
+  it('saves the entry from the name, and says why from a name it refuses, keeping the text and the focus', async () => {
+    const guideEdit = editing();
+    const name = screen.getByRole('textbox', { name: 'Name' });
+    name.focus();
+    rename('white rabbit');
+    fireEvent.keyDown(name, { key: 'Enter' });
+    await vi.waitFor(() => expect(toast).toHaveBeenLastCalledWith('“white rabbit” is already a name of White Rabbit.', expect.anything()));
+    expect(guideEdit).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(name);
+    rename('The Hatter');
+    fireEvent.keyDown(name, { key: 'Enter' });
+    await vi.waitFor(() => expect(guideEdit).toHaveBeenCalledTimes(1));
+  });
+
+  it('saves the entry from a property value', async () => {
+    const guideEdit = editing();
+    fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
+    fireEvent.change(screen.getByRole('textbox', { name: /^Property \d+ name$/ }), { target: { value: 'Height' } });
+    const value = screen.getByRole('textbox', { name: /^Property \d+ value$/ });
+    fireEvent.change(value, { target: { value: 'tall' } });
+    fireEvent.keyDown(value, { key: 'Enter' });
+    await vi.waitFor(() => expect(guideEdit).toHaveBeenCalled());
+  });
+});

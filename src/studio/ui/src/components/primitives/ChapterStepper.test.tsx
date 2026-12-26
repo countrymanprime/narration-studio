@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ChapterStepper, ALL_CHAPTERS } from './ChapterStepper';
+import { overlay } from '../../overlay/overlayService';
+import { CHAPTER_SAID_AFTER_MS, ChapterStepper, ALL_CHAPTERS } from './ChapterStepper';
 import { focusPageMain, pageTakesFocusFromLeavingPopups } from './focusReturn';
 
 afterEach(cleanup);
@@ -145,10 +146,10 @@ describe('ChapterStepper', () => {
 
   // Alignment audit cause M: sized from the labels, the picker was 123 px while chapters loaded and 253 px once they had, so the
   // arrows and the tools beside it jumped.
-  it("is the mock's fixed 340 px from a width where it fits, whatever the labels", () => {
+  it("is the mock's fixed 340 px at every width, cut where it does not fit, whatever the labels (#4645)", () => {
     setup({ allowAll: true });
     const picker = screen.getByRole('button', { name: /Change chapter/ });
-    expect(picker.className).toContain('min-[860px]:w-[21.25rem]');
+    expect(picker.className).toContain(' w-[21.25rem] max-w-full min-w-0');
     expect(picker.getAttribute('style') ?? '').not.toContain('--chapter-ch');
     // The name starts at the left and the caret keeps to the right, not both centred in the box.
     expect(picker.firstElementChild!.className).toContain('flex-1');
@@ -400,5 +401,129 @@ describe('ChapterStepper double click', () => {
       expect(onStep).toHaveBeenCalledTimes(4);
       cleanup();
     }
+  });
+});
+
+// A step is heard, not only seen (#4644), and a page that draws a new stepper for the new chapter keeps the narrator's place (#4643).
+describe('ChapterStepper says the chapter a step opened', () => {
+  const said = vi.spyOn(overlay, 'announce');
+  afterEach(() => {
+    vi.useRealTimers();
+    said.mockClear();
+  });
+  const bar = (value: string, more: Partial<React.ComponentProps<typeof ChapterStepper>> = {}, key?: string) => (
+    <ChapterStepper key={key} chapters={chapters} value={value} allowAll onChange={() => {}} onStep={() => {}} {...more} />
+  );
+  const wait = () => act(() => void vi.advanceTimersByTime(CHAPTER_SAID_AFTER_MS));
+  const open = (value = '1') => {
+    vi.useFakeTimers();
+    return render(bar(value));
+  };
+
+  it('says nothing when the page opens', () => {
+    open();
+    wait();
+    expect(said).not.toHaveBeenCalled();
+  });
+
+  it('says the chapter name once, and "All chapters" the same way', () => {
+    const view = open();
+    view.rerender(bar('2'));
+    view.rerender(bar('2'));
+    wait();
+    expect(said.mock.calls).toEqual([['The long road north']]);
+    view.rerender(bar(ALL_CHAPTERS));
+    wait();
+    expect(said).toHaveBeenLastCalledWith('All chapters');
+  });
+
+  it('says only the last of quick steps', () => {
+    const view = open();
+    view.rerender(bar('2'));
+    act(() => void vi.advanceTimersByTime(CHAPTER_SAID_AFTER_MS - 1));
+    view.rerender(bar('3'));
+    wait();
+    expect(said.mock.calls).toEqual([['Coda']]);
+  });
+
+  it('says nothing while it is off for a take, a step just before the take included', () => {
+    const view = open();
+    view.rerender(bar('2'));
+    view.rerender(bar('2', { disabled: 'Not while recording.' }));
+    view.rerender(bar('3', { disabled: 'Not while recording.' }));
+    wait();
+    expect(said).not.toHaveBeenCalled();
+  });
+
+  it('says nothing for a change the page says itself, and drops a step still waiting', () => {
+    const view = open();
+    view.rerender(bar('2'));
+    view.rerender(bar('3', { quiet: true }));
+    wait();
+    expect(said).not.toHaveBeenCalled();
+    view.rerender(bar('2'));
+    wait();
+    expect(said.mock.calls).toEqual([['The long road north']]);
+  });
+
+  it('says it from the stepper a page draws in place of the old one', () => {
+    const view = open();
+    view.rerender(bar('1', {}, 'a'));
+    view.rerender(bar('2', {}, 'b'));
+    wait();
+    expect(said.mock.calls).toEqual([['The long road north']]);
+  });
+
+  it('says nothing, and takes no focus, on another page whose stepper is drawn as this one goes', () => {
+    const view = open();
+    view.rerender(bar('1', {}, 'a'));
+    screen.getByRole('button', { name: 'Next chapter' }).focus();
+    window.history.pushState(null, '', '/booth');
+    view.rerender(bar('2', {}, 'b'));
+    wait();
+    expect(said).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(document.body);
+    window.history.pushState(null, '', '/');
+  });
+
+  it('says nothing once the stepper has left the page', async () => {
+    const view = open();
+    view.rerender(bar('2'));
+    view.unmount();
+    await act(async () => {});
+    wait();
+    expect(said).not.toHaveBeenCalled();
+  });
+});
+
+describe('a ChapterStepper drawn in place of another keeps the keyboard where it was', () => {
+  const bar = (key: string, value = '2') => (
+    <div>
+      <button type="button">Elsewhere</button>
+      <ChapterStepper key={key} chapters={chapters} value={value} onChange={() => {}} onStep={() => {}} />
+    </div>
+  );
+
+  it.each(['Previous chapter', 'Next chapter', 'Chapter: Coda. Change chapter'])('on %s', (name) => {
+    const view = render(bar('a'));
+    screen.getByRole('button', { name: name.replace('Coda', 'The long road north') }).focus();
+    view.rerender(bar('b', '3'));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name }));
+  });
+
+  it('leaves a narrator who has gone elsewhere there', () => {
+    const view = render(bar('a'));
+    screen.getByRole('button', { name: 'Elsewhere' }).focus();
+    view.rerender(bar('b'));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Elsewhere' }));
+  });
+
+  it('does not take focus when it comes back to a page later', async () => {
+    const view = render(bar('a'));
+    screen.getByRole('button', { name: 'Next chapter' }).focus();
+    view.unmount();
+    await act(async () => {});
+    render(bar('b'));
+    expect(document.activeElement).toBe(document.body);
   });
 });

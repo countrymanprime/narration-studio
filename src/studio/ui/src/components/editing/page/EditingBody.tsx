@@ -148,6 +148,8 @@ export interface EditingBodyProps {
   panels: PanelsState;
   chapterStep: (d: 1 | -1) => void;
   link: DeepLink;
+  /** The narrator stepped or chose a chapter on this page. */
+  stepped?: boolean;
   /** The chapter step control, drawn in the header. */
   stepper: ReactNode;
   /** The DAW dialog is up: the chapter dialog waits for it. */
@@ -578,6 +580,7 @@ export function EditingBody(props: EditingBodyProps) {
     chapterName,
     daw: caps && caps.daw !== 'none' && caps.daw !== 'Built-in' ? caps.daw : null,
     hold: props.dawDialogOpen,
+    stepped: props.stepped,
     onReread: props.onReread,
   });
 

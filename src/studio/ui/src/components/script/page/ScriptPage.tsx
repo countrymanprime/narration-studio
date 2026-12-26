@@ -35,6 +35,7 @@ import type { Notify } from '../../primitives/Toast';
 import { outOfTabSight } from '../../primitives/tabbables';
 import { useBookmarkCommands } from '../bookmarks/model/useBookmarkCommands';
 import { useBookmarks } from '../bookmarks/model/useBookmarks';
+import { askFocus, type AskedFocus } from '../../../hooks/focusIsLost';
 import type { LineText, Spot } from '../bookmarks/model/selectors';
 import { useBookmarkContextMenu } from '../bookmarks/ui/bookmarkContextMenu';
 import { dictionaryInstallPrompt } from '../dictionaryInstall';
@@ -359,8 +360,8 @@ function ScriptWorkspace({
   );
   /** The line the reader's header names. */
   const lineInView = useRef<{ chapterId: string; paragraphId: string } | null>(null);
-  /** Puts the keyboard on a line of the text, or on the reader where there is none, without scrolling. */
-  const focusLine = useCallback((line: { paragraphId: string } | null) => {
+  /** A line of the text, or the reader where there is none, ready to take the keyboard. */
+  const lineTarget = useCallback((line: { paragraphId: string } | null): HTMLElement | null | undefined => {
     const reader = document.getElementById('reader')?.querySelector<HTMLElement>('[role="region"]');
     let row = (line && lineOfWords(line)?.row) ?? null;
     // A very short text area (strong zoom) may hold none of that line: the first line in sight takes the keyboard, else the reader (#4678).
@@ -368,8 +369,10 @@ function ScriptWorkspace({
       row = Array.from(reader?.querySelectorAll<HTMLElement>('[data-para]') ?? []).find((other) => !outOfTabSight(other)) ?? null;
       if (row) row.tabIndex = -1;
     }
-    (row ?? reader)?.focus({ preventScroll: true });
+    return row ?? reader;
   }, []);
+  /** Puts the keyboard there, without scrolling. */
+  const focusLine = useCallback((line: { paragraphId: string } | null) => lineTarget(line)?.focus({ preventScroll: true }), [lineTarget]);
   // Arriving with the keyboard on the page as a whole, as back from the Booth, puts it on the line in view once the reader has drawn its restored place
   // (#4625), or on the reader where no line is in view (a credits card). Once, soon after arriving: never at a later scroll.
   useEffect(() => {
@@ -430,21 +433,26 @@ function ScriptWorkspace({
   const bookmarksNow = useRef({ list, remove: bookmarks.remove });
   bookmarksNow.current = { list, remove: bookmarks.remove };
   const removeBookmark = useCallback(
-    async (id: string) => {
+    async (id: string, ask: AskedFocus = askFocus()) => {
       const line = bookmarksNow.current.list.find((bookmark) => bookmark.id === id);
       // Only from nowhere, or from what is closing: a narrator who has gone on to something else (the jump menu, while the host answers) keeps it.
-      const keep = () => {
-        const at = document.activeElement;
-        if (!at || at === document.body || at.tagName === 'MAIN' || !at.isConnected || at.closest('[data-popover-popup], [role="menu"], [data-toast-region]'))
-          focusLine(line ?? null);
-      };
+      // A keyboard left on nothing (the ribbon it was on has gone) is given the line whatever was pressed meanwhile.
+      const keep = (asked: AskedFocus) => asked.give(() => lineTarget(line ?? null), { whenLost: true });
       // Its message's Undo leaves the keyboard on the line too, once the toast has gone.
-      await bookmarksNow.current.remove(id, () => window.setTimeout(keep));
+      await bookmarksNow.current.remove(id, (undo) =>
+        window.setTimeout(() => {
+          keep(undo);
+          undo.cancel();
+        }),
+      );
       // At once, so a Tab pressed straight after Delete goes on from the line; and again once the popup has gone, in case its closing took the keyboard.
-      window.setTimeout(keep);
-      window.setTimeout(keep, ARRIVAL_FOCUS_MS);
+      window.setTimeout(() => keep(ask));
+      window.setTimeout(() => {
+        keep(ask);
+        ask.cancel();
+      }, ARRIVAL_FOCUS_MS);
     },
-    [focusLine],
+    [lineTarget],
   );
   useBookmarkContextMenu(removeBookmark);
   // A bookmark made with B or the menu opens its editor, once its ribbon is drawn.

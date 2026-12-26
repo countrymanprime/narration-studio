@@ -24,6 +24,7 @@ export function PropertiesSection({
   quiet = false,
   invalidRow,
   onChange,
+  onEnter,
 }: {
   saved: GuideProperty[];
   rows: DraftProperty[];
@@ -34,6 +35,8 @@ export function PropertiesSection({
   /** The row `error` is about: its name box is marked. */
   invalidRow?: number;
   onChange: (rows: DraftProperty[]) => void;
+  /** Enter in a name or a value saves the entry. */
+  onEnter?: () => void;
 }) {
   useErrorToast(editing && !quiet ? error : undefined);
   const shown = editing ? rows : saved;
@@ -57,6 +60,7 @@ export function PropertiesSection({
             {editing
               ? rows.map((row, index) => (
                   <EditRow
+                    onEnter={onEnter}
                     invalid={Boolean(error) && row.id === invalidRow}
                     key={row.id}
                     row={row}
@@ -99,6 +103,7 @@ function EditRow({
   onChange,
   remove,
   invalid,
+  onEnter,
 }: {
   invalid: boolean;
   remove: ReturnType<typeof useRowRemoval>['remove'];
@@ -107,6 +112,7 @@ function EditRow({
   count: number;
   rows: DraftProperty[];
   onChange: (rows: DraftProperty[]) => void;
+  onEnter?: () => void;
 }) {
   const position = index + 1;
   // A row still being named is called by its place, so its buttons have a name.
@@ -118,11 +124,17 @@ function EditRow({
           aria-invalid={invalid || undefined}
           label={`Property ${position} name`}
           value={row.key}
+          onEnter={onEnter}
           onChange={(key) => onChange(updateDraftRow(rows, row.id, { key }))}
         />
       </TableCell>
       <TableCell>
-        <TextField label={`Property ${position} value`} value={row.value} onChange={(value) => onChange(updateDraftRow(rows, row.id, { value }))} />
+        <TextField
+          label={`Property ${position} value`}
+          value={row.value}
+          onEnter={onEnter}
+          onChange={(value) => onChange(updateDraftRow(rows, row.id, { value }))}
+        />
       </TableCell>
       <TableCell align="right">
         <div className="flex justify-end gap-1">

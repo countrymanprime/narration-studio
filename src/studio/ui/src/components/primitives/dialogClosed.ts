@@ -52,6 +52,10 @@ export function justClosedDialog(): boolean {
 // One press of Escape closes one layer, the top one (#3549 B3). A held Escape repeats: its first keydown closes the top layer (the Remove voice data
 // confirm), and the repeats that follow reach the layer under it (the Voice data slide-over), which closes too. No layer closes on a repeat, so every
 // Escape listener sees a repeat as nothing: the window's capture phase runs before any of them. A new press (`repeat` false) always goes through.
+/** An Enter that saved from a dialog's box answers it as its Save button would: pressed again as the dialog closes, it is not taken (#3495). */
+export function answeredFromBox(): void {
+  answered = { key: 'Enter', at: Date.now() };
+}
 if (typeof window !== 'undefined') {
   window.addEventListener(
     'keydown',
@@ -74,10 +78,10 @@ if (typeof window !== 'undefined') {
   const nameOf = (control: Element) => control.getAttribute('aria-label') ?? control.textContent;
   let begunInDialog = false;
   let begun: { control: Element; name: string | null; dialog: Element | null; at: number } | undefined;
-  // Renamed, or gone from the page (or on its way out: a menu fading), other than from the dialog the second click is still in.
+  // Renamed, or gone from the page (or on its way out: a menu fading; or `inert`: a drawer sliding shut, #4650), other than from the dialog the second click is still in.
   const changed = ({ control, name, dialog }: NonNullable<typeof begun>, target: Element | null) =>
     nameOf(control) !== name ||
-    ((!control.isConnected || control.closest('[data-ending-style]') !== null) && !(dialog && dialog === target?.closest(DIALOG_SELECTOR)));
+    ((!control.isConnected || control.closest('[data-ending-style], [inert]') !== null) && !(dialog && dialog === target?.closest(DIALOG_SELECTOR)));
   // When the press was made, not when a busy page got to it (#3633).
   const madeAt = (event: Event) => Date.now() - Math.max(0, performance.now() - event.timeStamp);
   const swallow = (event: MouseEvent) => {

@@ -93,7 +93,7 @@ A word found more than 1,000 times lights and steps through the first 1,000, and
 
 At 1280 px and narrower the rail opens as a drawer over the text from the header's side panel button, and below 1180 px the
 chapter list does the same from its **Chapters** button. A drawer opens inside the page, under the navigation, so the
-navigation stays usable; a press anywhere outside the drawer, or on the navigation, closes it.
+navigation stays usable; a press anywhere outside the drawer, or on the navigation, closes it. A double click in a drawer acts once: its second click does not reach the text behind the drawer as it slides away.
 
 An old link to the Manuscript page (`/manuscript`, with a line or chapter after `#`) still works: it opens the Script
 page at the same place, as do the links from Proof and the Story Bible. A link or bookmark into a chapter far from where you are reading reads that chapter, then goes to the line; if you scroll or choose another place while it reads, the reader stays where you went.
@@ -127,7 +127,7 @@ in the **Mark** dialog and in the **Notes** tab. A screen reader hears the words
 The toolbar holds:
 
 - **Mark** puts one of your marks on them, with a note (a question for the author is a note you can reply to), adds a word for its
-  pronunciation (**Pronunciation (a word)**, below), or opens **Define marks…**, where you name your marks and choose each
+  pronunciation (**Pronunciation (a word)**, below), or opens **Define marks…**, where you name your marks (a name is saved at **Enter** or when you leave its box) and choose each
   one's colour, its line and whether it **Asks** (tracks a reply), and **Add a mark** adds one. A mark's **Colour** box shows
   its swatch and the colour's name; press it and press a swatch to choose (Copper, Blue, Green, Amber, Red, Violet). The
   box shows your choice and the swatches stay open; press outside them or press Escape to close them, which leaves the

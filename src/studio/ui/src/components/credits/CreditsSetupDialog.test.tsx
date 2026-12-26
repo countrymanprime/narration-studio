@@ -108,12 +108,14 @@ describe('CreditsSetupDialog', () => {
   });
 
   // The host writes the narrator name (one save, so it is one answer): the dialog only says for whom.
-  it('"Use for all my projects" is checked by default and is sent with Save', async () => {
+  // Not ticked beforehand (council on #4529, #3495 F12): without a tick the name is this project's only.
+  it('"Use for all my projects" is not ticked beforehand, so Save keeps the name for this project', async () => {
     const creditsSetupSave = vi.fn().mockResolvedValue(STATE);
     renderDialog(STATE, { creditsSetupSave });
     fireEvent.change(screen.getByLabelText('Narrator'), { target: { value: 'Ada Finch' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(creditsSetupSave).toHaveBeenCalledWith(expect.objectContaining({ narrator: 'Ada Finch' }), true));
+    await waitFor(() => expect(creditsSetupSave).toHaveBeenCalledWith(expect.objectContaining({ narrator: 'Ada Finch' }), false));
+    expect((screen.queryByRole('checkbox', { name: /^Use for all my projects/ }) as HTMLElement | null)?.getAttribute('aria-checked')).not.toBe('true');
   });
 
   it('"Use for all my projects" sits a step below the narrator hint, not against it (XPR1-30)', () => {
@@ -131,13 +133,26 @@ describe('CreditsSetupDialog', () => {
     expect(screen.getByRole('checkbox', { name: /^Use for all my projects/ }).closest('label')!.textContent).toContain(`saved as your default in ${named}`);
   });
 
-  it('unchecking "Use for all my projects" saves the name for this project only', async () => {
+  it('ticking "Use for all my projects" makes the name the default', async () => {
     const creditsSetupSave = vi.fn().mockResolvedValue(STATE);
     renderDialog(STATE, { creditsSetupSave });
     fireEvent.click(screen.getByRole('checkbox', { name: /^Use for all my projects/ }));
     fireEvent.change(screen.getByLabelText('Narrator'), { target: { value: 'Ada Finch' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(creditsSetupSave).toHaveBeenCalledWith(expect.objectContaining({ narrator: 'Ada Finch' }), false));
+    await waitFor(() => expect(creditsSetupSave).toHaveBeenCalledWith(expect.objectContaining({ narrator: 'Ada Finch' }), true));
+  });
+
+  it('Enter in a field saves, as Save does, and a held or composing Enter does not (#3495)', async () => {
+    const creditsSetupSave = vi.fn().mockResolvedValue(STATE);
+    renderDialog(STATE, { creditsSetupSave });
+    const narrator = screen.getByLabelText('Narrator');
+    fireEvent.change(narrator, { target: { value: 'Ada Finch' } });
+    fireEvent.keyDown(narrator, { key: 'Enter', repeat: true });
+    fireEvent.keyDown(narrator, { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(narrator, { key: 'Enter', ctrlKey: true });
+    expect(creditsSetupSave).not.toHaveBeenCalled();
+    fireEvent.keyDown(narrator, { key: 'Enter' });
+    await waitFor(() => expect(creditsSetupSave).toHaveBeenCalledTimes(1));
   });
 
   it('"Not now" dismisses for the session and reports the new state, without writing any field', async () => {

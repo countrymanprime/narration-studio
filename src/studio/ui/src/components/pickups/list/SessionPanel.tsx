@@ -124,10 +124,11 @@ export function SessionPanel({
             onDone={onMarkersAdded}
           />
         </div>
-        {/* In the band the reason is on the two buttons only: a row of its own would push the list down under the narrator's next click.
+        {/* Above the list (below 1180 px) the reason is on the two buttons only: a line that comes and goes would push the chapter arrows from under the
+            narrator's next click (#4645).
             `text-pretty`: a note never ends on one word alone (R3PK-6). */}
         {showEmptyReason && (
-          <p id={emptyId} className="text-[0.8125rem] text-pretty text-[var(--text-muted)] min-[600px]:max-[1180px]:hidden">
+          <p id={emptyId} className="text-[0.8125rem] text-pretty text-[var(--text-muted)] max-[1180px]:hidden">
             {emptyReason}
           </p>
         )}
