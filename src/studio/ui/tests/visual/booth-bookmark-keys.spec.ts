@@ -67,11 +67,13 @@ test('the editor says what the take key and Shift+Enter do, and Delete names its
   await openBooth(page);
   await focusFlag(page);
   await page.keyboard.press('Shift+Enter');
-  await expect(dialog(page)).toHaveAccessibleDescription(/Save, and start or stop the take.*New line/s);
+  await expect(dialog(page)).toHaveAccessibleDescription(/Save, and start or stop the take.*New line in Note/s);
   await expect(dialog(page)).not.toContainText('Space');
   await expect(dialog(page)).not.toContainText('Num Enter');
   // Two lines of one form: the words start at the same place, each beside its keys.
-  const words = await Promise.all(['Save, and start or stop the take', 'New line'].map((line) => dialog(page).getByText(line, { exact: true }).boundingBox()));
+  const words = await Promise.all(
+    ['Save, and start or stop the take', 'New line in Note'].map((line) => dialog(page).getByText(line, { exact: true }).boundingBox()),
+  );
   expect(Math.abs(words[0]!.x - words[1]!.x)).toBeLessThan(1);
   const box = (await dialog(page).boundingBox())!;
   const record = (await page.getByRole('button', { name: /^Record$/ }).boundingBox())!;
@@ -150,4 +152,21 @@ test('undoing "Bookmark added" from its flag leaves the keyboard on the page', a
   await page.keyboard.press('Control+z');
   await expect(page.locator('[data-booth-text] [data-bm]')).toHaveCount(0);
   await expect.poll(() => focused(page)).toBe('MAIN');
+});
+
+test('deleted during a take, the keyboard is on the page: Space stops the take and Tab goes on in the Booth', async ({ page }) => {
+  await openBooth(page);
+  await page.keyboard.press('Space');
+  await expect(stop(page)).toBeVisible();
+  await focusFlag(page);
+  await page.keyboard.press('Shift+Enter');
+  await dialog(page).getByRole('button', { name: 'Delete bookmark' }).press('Shift+Enter');
+  await expect(page.locator('[data-booth-text] [data-bm]')).toHaveCount(0);
+  await expect.poll(() => focused(page)).toBe('MAIN');
+  // A take key within a second of the start is the start's echo (#3633): this is a press of its own.
+  await page.waitForTimeout(1_200);
+  await page.keyboard.press('Space');
+  await expect(stop(page)).toBeHidden();
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => !!document.activeElement?.closest('main') && document.activeElement !== document.body)).toBe(true);
 });

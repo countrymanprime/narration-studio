@@ -153,7 +153,7 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
         {booth && (
           <div id={keysId} className="grid grid-cols-[auto_1fr] items-center gap-x-[0.625rem] gap-y-1">
             {take && <KeyHint column keys={take} also={alsoTake.length > 0 ? alsoTake : undefined} action="Save, and start or stop the take" />}
-            <KeyHint column keys={booth.press.label.split('+')} action="New line" />
+            <KeyHint column keys={booth.press.label.split('+')} action="New line in Note" />
           </div>
         )}
       </div>

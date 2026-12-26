@@ -167,7 +167,7 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
   });
 
   // A deleted bookmark takes its flag, and the keyboard with that (#4686): it goes to the next flag in sight, never by scrolling, else to the page.
-  // Left alone during a take, and when the narrator has gone on.
+  // Left alone when the narrator has gone on.
   // What was deleted, by the place it marked: an Undo makes it again under a new id.
   const gone = useRef<Bookmark[]>([]);
   const removeHere = useCallback(
@@ -176,11 +176,12 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
       const deleted = bookmarks?.find((bookmark) => bookmark.id === id);
       if (deleted) gone.current.push(deleted);
       const removed = await remove(id, undefined, undoKey);
-      if (!removed || recording) {
+      if (!removed) {
         ask.cancel();
         return removed;
       }
-      const give = () => ask.give(() => next() ?? pagePlace(), { whenLost: true });
+      // During a take the keyboard goes to no other flag, only to the page when it would be on nothing.
+      const give = () => ask.give(() => (recording ? undefined : next()) ?? pagePlace(), { whenLost: true });
       // At once, so a key pressed straight after goes on from there; and again once the editor or menu has gone.
       window.setTimeout(give);
       window.setTimeout(() => {
@@ -196,14 +197,14 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
   useEffect(() => {
     const fewer = (bookmarks?.length ?? 0) < count.current;
     count.current = bookmarks?.length ?? 0;
-    if (!fewer || recording) return;
+    if (!fewer) return;
     window.setTimeout(() => {
       if (!focusIsLost()) return;
       const ask = askFocus();
       ask.give(pagePlace);
       ask.cancel();
     });
-  }, [bookmarks, recording]);
+  }, [bookmarks]);
   // Brought back by an Undo, its message's or the key's, the flag takes the keyboard again if it is in sight and the narrator has not gone elsewhere.
   useEffect(() => {
     gone.current = gone.current.filter((deleted) => {
