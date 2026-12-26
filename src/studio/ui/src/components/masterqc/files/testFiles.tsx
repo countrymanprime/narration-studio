@@ -74,6 +74,7 @@ export function FilesDemo({
   texts,
   chapterRows = false,
   noProfile = false,
+  linked,
 }: {
   files: readonly MeasureFileResult[];
   actions?: FileActions;
@@ -87,6 +88,8 @@ export function FilesDemo({
   chapterRows?: boolean;
   /** The delivery profile has not been read yet: the table has no rows. */
   noProfile?: boolean;
+  /** The row a link asked for. */
+  linked?: string;
 }) {
   const [selected, setSelected] = useState<string | undefined>(initial);
   const pick = (id: string) => {
@@ -106,6 +109,7 @@ export function FilesDemo({
         selected={selected}
         onSelect={pick}
         actions={actions}
+        linked={linked}
       />
       <FileChecks
         row={current ?? (selected === undefined ? undefined : undefined)}

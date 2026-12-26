@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useCommandProvider } from '../../input/commandProviders';
 import { useCommand } from '../../input/useCommand';
 import { HEAR_LABEL, STOP_HEARING_LABEL } from './inspector/HearIt';
@@ -23,6 +23,19 @@ export function press(...names: string[]): void {
   if (button && !button.disabled) button.click();
 }
 
+/** Whether any of `el` can be seen: not scrolled out of the window, nor under the header or the key bar. Where nothing is laid out it counts as seen. */
+function onScreen(el: Element | null): boolean {
+  if (!el) return false;
+  if (typeof document.elementFromPoint !== 'function') return true;
+  const box = el.getBoundingClientRect();
+  const top = Math.max(box.top, 0);
+  const bottom = Math.min(box.bottom, window.innerHeight);
+  if (bottom <= top) return false;
+  return el.contains(document.elementFromPoint(box.left + box.width / 2, (top + bottom) / 2));
+}
+
+const BROUGHT_INTO_VIEW = 'Note brought into view. Press the key again to mark it.';
+
 /** The notes panel steps its own rows while focus is in it; the page's keys step only from elsewhere, so a key never moves twice. */
 const inNotes = (target: EventTarget | null) => target instanceof Element && target.closest('section[aria-label="Notes"]') !== null;
 
@@ -45,7 +58,21 @@ export function useProofKeys({
   step: (direction: -1 | 1) => void;
   allChapters: boolean;
   toAllChapters: () => void;
-}): void {
+}): string {
+  // Said to a screen reader when a decision key only showed the note, for the note it showed.
+  const [shownFirst, setShownFirst] = useState<string | null>(null);
+  // Opening a chapter leaves the page at the top (#4631), so the selected note can be below the window. A decision key never acts on a note
+  // nobody can see: with neither its row nor the Note panel on screen, the first press only brings the row into view.
+  const decide = (name: string) => {
+    const row = document.querySelector('section[aria-label="Notes"] tr[aria-selected="true"]');
+    if (row && !onScreen(row) && !onScreen(document.querySelector('aside[aria-label="Note"]'))) {
+      row.scrollIntoView?.({ block: 'center' });
+      setShownFirst(selectedId);
+      return;
+    }
+    setShownFirst(null);
+    press(name);
+  };
   const move = (delta: -1 | 1, target: EventTarget | null) => {
     if (inNotes(target) || order.length === 0) return;
     const at = selectedId === null ? -1 : order.indexOf(selectedId);
@@ -57,10 +84,10 @@ export function useProofKeys({
   useCommand('proof.chapter.next', () => step(1));
   useCommand('proof.chapter.prev', () => step(-1));
   useCommand('proof.note.hear', () => press(HEAR_LABEL, STOP_HEARING_LABEL), selectedId !== null);
-  useCommand('proof.decide.pickup', () => press(DECISIONS.pickup), selectedId !== null);
-  useCommand('proof.decide.edit', () => press(DECISIONS.edit), selectedId !== null);
-  useCommand('proof.decide.waive', () => press(DECISIONS.waive), selectedId !== null);
-  useCommand('proof.decide.defer', () => press(DECISIONS.defer), selectedId !== null);
+  useCommand('proof.decide.pickup', () => decide(DECISIONS.pickup), selectedId !== null);
+  useCommand('proof.decide.edit', () => decide(DECISIONS.edit), selectedId !== null);
+  useCommand('proof.decide.waive', () => decide(DECISIONS.waive), selectedId !== null);
+  useCommand('proof.decide.defer', () => decide(DECISIONS.defer), selectedId !== null);
   useCommand(
     'proof.escape',
     () => {
@@ -78,4 +105,5 @@ export function useProofKeys({
       [step],
     ),
   );
+  return shownFirst !== null && shownFirst === selectedId ? BROUGHT_INTO_VIEW : '';
 }

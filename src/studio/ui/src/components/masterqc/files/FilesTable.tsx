@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useContextProvider, type ContextProvider } from '../../../registries/context';
 import type { DeliveryProfile, MeasureFileResult } from '../../../types';
 import { IconButton } from '../../primitives/IconButton';
@@ -51,6 +51,14 @@ const STAT = {
 const NARROW_MESSAGE = '@max-[44rem]:col-[1/-1] @max-[44rem]:row-2 @max-[44rem]:empty:hidden';
 /** The sticky header row is 36 px (2.25rem): a row scrolled into view stops below it, not under it (`scrollIntoView` honours `scroll-padding-top` of the scrolling box). */
 export const HEADER_CLEARANCE = '[scroll-padding-top:2.25rem]';
+/** Brings a row into `box` below its sticky header, scrolling the box and nothing around it. */
+function scrollWithin(box: HTMLElement, row: Element): void {
+  const outer = box.getBoundingClientRect();
+  const inner = row.getBoundingClientRect();
+  const header = box.querySelector('thead')?.getBoundingClientRect().height ?? 0;
+  if (inner.top < outer.top + header) box.scrollTop -= outer.top + header - inner.top;
+  else if (inner.bottom > outer.bottom) box.scrollTop += inner.bottom - outer.bottom;
+}
 /** More chapters than this scroll inside the card, which shows about ten rows (rule 6, #2639). */
 const SCROLL_AFTER = 9;
 const NOWRAP = 'whitespace-nowrap';
@@ -148,6 +156,7 @@ export function FilesTable({
   onSelect,
   onOpening,
   actions,
+  linked,
 }: {
   files: readonly MeasureFileResult[];
   /** Without one (still being read) the panel holds its header only. */
@@ -169,6 +178,8 @@ export function FilesTable({
   /** The opening pick the table makes when nothing is selected, apart from the narrator's own (see `useMasterSelection`). */
   onOpening?: (fileId: string) => void;
   actions: FileActions;
+  /** The row a link asked for: it is shown even if the page has to move. */
+  linked?: string;
 }) {
   const rows = useMemo(() => {
     if (!profile) return [];
@@ -186,11 +197,20 @@ export function FilesTable({
     [bind],
   );
   const rowCount = rows.length;
+  // The link already shown: coming back to its chapter later is a step like any other.
+  const shownLink = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!current || !scroller || rowCount === 0) return;
     const mark = [...scroller.querySelectorAll('[data-file]')].find((node) => node.getAttribute('data-file') === current);
-    mark?.closest('tr')?.scrollIntoView?.({ block: 'nearest' });
-  }, [current, scroller, rowCount]);
+    const row = mark?.closest('tr');
+    if (!row) return;
+    // Stepping to a chapter scrolls the table's own box only: moving the page would take the chapter arrows from under the pointer (#4631).
+    if (current === linked && shownLink.current !== linked) {
+      shownLink.current = linked;
+      // Not returned: newer engines answer with a promise, which React would call as the effect's cleanup.
+      row.scrollIntoView?.({ block: 'nearest' });
+    } else scrollWithin(scroller, row);
+  }, [current, scroller, rowCount, linked]);
   // A message rows share is said once, in the card, and no row repeats it; with no file measured at all one line says so for every row.
   const shared = useMemo(() => sharedWaiting(rows), [rows]);
   const sharedTexts = useMemo(() => new Set(shared.map((group) => group.text)), [shared]);

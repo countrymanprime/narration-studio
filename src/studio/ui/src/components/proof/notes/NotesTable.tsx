@@ -94,6 +94,8 @@ export function NotesTable({
   onSelect,
   onClearFilters,
   badge,
+  linked,
+  view,
 }: {
   rows: readonly NoteRow[];
   /** Notes before any filter: tells "No notes match" from "No notes for this chapter". */
@@ -104,6 +106,10 @@ export function NotesTable({
   onClearFilters: () => void;
   /** Drawn after the headline (the takes badge). */
   badge?: (row: NoteRow) => ReactNode;
+  /** The note a link or the jump menu asked for. */
+  linked?: string | null;
+  /** The chapter whose notes are listed, or All chapters. */
+  view: string;
 }) {
   const body = useRef<HTMLDivElement>(null);
   const anchor = rows.some((r) => r.id === selectedId) ? selectedId : (rows[0]?.id ?? null);
@@ -116,11 +122,19 @@ export function NotesTable({
   });
 
   // The selected row scrolls into view when the selection (or whether its row is listed) changes, not on every render: a re-render
-  // while a menu is open (the chapter stepper's) must not drag the page back to the row.
+  // while a menu is open (the chapter stepper's) must not drag the page back to the row. Opening a chapter never moves the page, whatever
+  // note is then selected: its arrows stay under the pointer (#4631). Only a move from one listed note to another, or a note asked for, does.
   const selectedListed = rows.some((r) => r.id === selectedId);
+  const before = useRef<{ view: string; id: string | null }>({ view, id: null });
   useLayoutEffect(() => {
-    body.current?.querySelector('tr[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
-  }, [selectedId, selectedListed]);
+    // Another chapter, or All chapters: nothing selected there before, a chapter with no notes on the way included.
+    if (before.current.view !== view) before.current = { view, id: null };
+    if (!selectedListed) return;
+    const moved = rows.some((r) => r.id === before.current.id);
+    before.current.id = selectedId;
+    if (moved || selectedId === linked) body.current?.querySelector('tr[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs for a change of selection or of chapter, not of the list around it
+  }, [view, selectedId, selectedListed]);
 
   // Clear filters goes with the empty state it is on: focus moves to the list's row, which holds the single keys until it is left (#4513).
   const cleared = useRef(false);

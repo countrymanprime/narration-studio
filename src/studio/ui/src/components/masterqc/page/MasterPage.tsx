@@ -313,6 +313,7 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
                 onSelect={select}
                 onOpening={opening}
                 actions={actions}
+                linked={picked === focusFile ? selected : undefined}
               />
             );
           })()}
