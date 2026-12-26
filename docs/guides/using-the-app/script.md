@@ -106,6 +106,8 @@ However you get to a line (a link, a bookmark, a search match or **Show in text*
 
 ![Script - the chapter list, for jumping between chapters](../../images/ui/script-chapter-list.webp)
 
+Changing the text's font, size, line spacing or column width keeps your place: the line you were reading, or the words you have selected, stay where they are on screen.
+
 ![Script - the text settings: font, size, line spacing and column width](../../images/ui/script-reader-large.webp)
 
 ## Select text

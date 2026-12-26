@@ -46,6 +46,19 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
   // Which `show` is the latest: the view coming back to the reading position ends the one pending, so its late placements (a transition's end, a frame, a timer) do not pull the view away again.
   const showing = useRef(0);
 
+  // The top of a view moved away from the reading position, as a paragraph and how far into it: a change of text size keeps it there (#4676). A share of
+  // the paragraph, not a sentence: one far from the view is held at an estimated height with nothing inside it laid out.
+  const kept = useRef<{ paragraph: HTMLElement; share: number } | null>(null);
+  const keep = useCallback(
+    (y: number): void => {
+      const paragraph = Array.from(text.current?.querySelectorAll<HTMLElement>('[data-paragraph]') ?? []).find(
+        (item) => item.offsetTop + item.offsetHeight > -y,
+      );
+      kept.current = paragraph ? { paragraph, share: (-y - paragraph.offsetTop) / (paragraph.offsetHeight || 1) } : null;
+    },
+    [text],
+  );
+
   const restingY = useCallback((): number | null => {
     const area = box.current;
     const content = text.current;
@@ -71,29 +84,60 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
     [box, text],
   );
 
-  const place = useCallback((): void => {
-    const content = text.current;
-    const rest = restingY();
-    if (!content || rest === null) return;
-    if (!browse) {
-      showing.current += 1;
-      away.current = 0;
-      content.style.transition = '';
-    }
-    content.style.transform = `translateY(${browse ? clampY(rest + away.current) : rest}px)`;
-  }, [text, restingY, clampY, browse]);
+  // How the text was last laid out, and the word it was placed for. A new layout (the font, the size, the width, the box) is corrected at once, so the
+  // text is never seen elsewhere, until the word moves again. A change of height alone (a paragraph far off drawn at its real height, often in the
+  // middle of a move) leaves the easing as it is, so a move runs on to the corrected place.
+  const shape = useRef('');
+  const word = useRef('');
+  const place = useCallback(
+    (resized = false): void => {
+      const area = box.current;
+      const content = text.current;
+      if (!area || !content) return;
+      const look = getComputedStyle(content);
+      const now = `${look.fontSize} ${look.fontFamily} ${content.offsetWidth} ${area.clientHeight}`;
+      const reshaped = shape.current !== '' && shape.current !== now;
+      shape.current = now;
+      const rest = restingY();
+      if (rest === null) return;
+      const wasAway = away.current;
+      if (!browse) {
+        showing.current += 1;
+        away.current = 0;
+      } else if ((reshaped || resized) && kept.current?.paragraph.isConnected) {
+        const { paragraph, share } = kept.current;
+        away.current = -(paragraph.offsetTop + share * paragraph.offsetHeight) - rest;
+      }
+      const at = `${cur}:${wcur}`;
+      const moved = word.current !== at;
+      if (reshaped) content.style.transition = 'none';
+      else if ((moved || away.current !== wasAway) && !browse) content.style.transition = '';
+      const y = browse ? clampY(rest + away.current) : rest;
+      content.style.transform = `translateY(${y}px)`;
+      // The voice moved on while the view is away: the view goes with it, as it always has, and what is at its top is new.
+      if (browse && !reshaped && moved) keep(y);
+      word.current = at;
+    },
+    [box, text, restingY, clampY, keep, browse, cur, wcur],
+  );
 
   // Whenever the word, the mode or the box changes, the text is put where it belongs.
-  useLayoutEffect(place);
+  useLayoutEffect(() => place());
+  // The box or the text changed size (the window, the Text size or width, a paragraph far off drawn at its real height). Watched once: an observer
+  // made again for every word would report the size at once each time.
+  const latest = useRef(place);
+  latest.current = place;
   useEffect(() => {
-    window.addEventListener('resize', place);
-    const observer = typeof ResizeObserver === 'undefined' || !box.current ? null : new ResizeObserver(place);
+    const resized = (): void => latest.current(true);
+    window.addEventListener('resize', resized);
+    const observer = typeof ResizeObserver === 'undefined' || !box.current ? null : new ResizeObserver(resized);
     if (observer && box.current) observer.observe(box.current);
+    if (observer && text.current) observer.observe(text.current);
     return () => {
-      window.removeEventListener('resize', place);
+      window.removeEventListener('resize', resized);
       observer?.disconnect();
     };
-  }, [place, box]);
+  }, [box, text]);
 
   const scrollBy = useCallback(
     (px: number, eased: boolean): void => {
@@ -104,9 +148,10 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
       away.current = y - rest;
       content.style.transition = eased ? '' : 'none';
       content.style.transform = `translateY(${y}px)`;
+      keep(y);
       onBrowse(Math.abs(away.current) > 1);
     },
-    [text, restingY, clampY, onBrowse],
+    [text, restingY, clampY, keep, onBrowse],
   );
 
   const height = () => box.current?.clientHeight ?? 0;
@@ -127,6 +172,7 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
         const y = clampY(-(target.offsetTop - restAt(area.clientHeight, target.offsetHeight)));
         away.current = y - rest;
         content.style.transform = `translateY(${y}px)`;
+        keep(y);
         onBrowse(Math.abs(away.current) > 1);
       };
       put();
@@ -135,7 +181,7 @@ export function useBrowseView({ box, text, cur, wcur, paragraphIndex, browse, on
       if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(put));
       setTimeout(put, SETTLE_MS);
     },
-    [box, text, restingY, clampY, onBrowse],
+    [box, text, restingY, clampY, keep, onBrowse],
   );
   const back = useCallback((): void => {
     const content = text.current;
