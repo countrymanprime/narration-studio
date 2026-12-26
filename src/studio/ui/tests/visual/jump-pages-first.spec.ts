@@ -26,3 +26,26 @@ test('on Script, "script" and Enter closes the menu and stays', async ({ page })
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page).toHaveURL(/script/);
 });
+
+// The page already open: the menu closes and nothing else changes, the chapter and the history included.
+for (const [name, typed] of [
+  ['Proof', 'proof'],
+  ['Editing', 'editing'],
+  ['Settings', 'settings'],
+] as const) {
+  test(`on ${name}, "${typed}" and Enter keeps the address and the history`, async ({ page }) => {
+    await page.goto('/');
+    await settlePage(page);
+    await goToPage(page, name);
+    if (name === 'Proof') await page.getByRole('row').nth(1).click();
+    await settlePage(page);
+    const before = await page.evaluate(() => [location.href, history.length]);
+    await page.keyboard.press('Control+K');
+    await page.keyboard.type(typed);
+    await expect(page.getByRole('option').first()).toHaveText(new RegExp(`(Go to|Open) ${name}`));
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await settlePage(page);
+    expect(await page.evaluate(() => [location.href, history.length])).toEqual(before);
+  });
+}

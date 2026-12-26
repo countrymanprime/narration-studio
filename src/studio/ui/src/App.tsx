@@ -1042,7 +1042,14 @@ function AppRoutes() {
     guardedNavigateRef.current(path, { write: true });
   };
   // Ctrl+, opens Settings from any page; the page then offers Back to the page the narrator left.
+  /** The page asked for is the one on screen: asking for it only closes what was asked from, so the chapter shown and the history stay (#4642). */
+  const alreadyOpen = (page: string): boolean => {
+    if (!isActivePath(location.pathname, page)) return false;
+    setProjectPickerOpen(false);
+    return true;
+  };
   const openSettings = () => {
+    if (alreadyOpen('/settings')) return;
     settingsOrigin.markLink();
     jumpTo(addressPagePath('settings'));
   };
@@ -1056,8 +1063,9 @@ function AppRoutes() {
     pages: shellPages({ hasManuscript, dawFileLinked: data?.dawFileLinked ?? false }).filter((page) => !noProject || page.id === '/settings'),
     chapters,
     go: (target) => {
-      if (target.kind === 'page') jumpTo(target.id);
-      else {
+      if (target.kind === 'page') {
+        if (!alreadyOpen(target.id)) jumpTo(target.id);
+      } else {
         if (location.pathname === '/script') setProjectPickerOpen(false);
         goToScriptRef.current(target.id);
       }
