@@ -8,6 +8,9 @@
  * play (`createPlayOwner`), so the untokened `release()` of a Stop assumes one page plays at a time (Proof and Pickups are never on screen together).
  */
 
+/** How long after a stop is answered a reading already on its way may still say the DAW plays. */
+const STOP_TAIL_MS = 600;
+
 /** One owner of one kind of DAW play. The transport (the script, Hear it, Pickups) has `dawPlayOwner`; the DAW's file preview (a take's audition) is a second play in the DAW, so it has its own. */
 export function createPlayOwner() {
   let begun = 0;
@@ -48,6 +51,11 @@ export function createPlayOwner() {
         stops -= 1;
         self.linger(lingerMs);
       };
+    },
+    /** `call` stops the DAW's play: until it answers, and `STOP_TAIL_MS` after, what the DAW reports playing is the play being stopped. */
+    whileStopping: <T>(call: () => Promise<T>): Promise<T> => {
+      const stopped = self.stopping();
+      return call().finally(() => stopped(STOP_TAIL_MS));
     },
     linger: (ms: number): void => {
       staleUntil = Math.max(staleUntil, Date.now() + ms);

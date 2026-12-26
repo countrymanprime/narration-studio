@@ -184,14 +184,10 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
   }, [ready, guard]);
 
   const stopDaw = useCallback((): void => {
-    void stopAndSay(dawNameOf(live.current.caps), stopFailedToast, () => {
+    void stopAndSay(dawNameOf(live.current.caps), stopFailedToast, () =>
       // Until the DAW answers the stop, what it reports playing is the play being stopped (#4141).
-      const stopped = dawPlayOwner.stopping();
-      return sync
-        .dawTransportSync('stop', 0)
-        .then((result) => (result.ok ? null : result.message))
-        .finally(() => stopped(STOP_HEARD_WINDOW_MS));
-    });
+      dawPlayOwner.whileStopping(() => sync.dawTransportSync('stop', 0)).then((result) => (result.ok ? null : result.message)),
+    );
   }, [sync]);
 
   /** The DAW stopped the page's play (the stretch ended, or the narrator stopped it): a stretch the DAW stopped itself at the end of is the end of the page's play, as the page's own
