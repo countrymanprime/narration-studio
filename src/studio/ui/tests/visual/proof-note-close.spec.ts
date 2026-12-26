@@ -36,7 +36,7 @@ async function holdNote(page: Page, elsewhere: boolean): Promise<void> {
   await page.getByRole('button', { name: 'Next chapter' }).click();
   await page.getByRole('button', { name: 'Next chapter' }).click();
   // Another chapter's finding is shown, or none where it has no notes: either way the typed text is off screen.
-  await expect.poll(async () => ((await box(page).count()) > 0 ? box(page).inputValue() : '')).not.toBe(TYPED);
+  await expect.poll(() => box(page).evaluateAll((all) => all.map((one) => (one as HTMLTextAreaElement).value))).not.toContain(TYPED);
   await expect(question(page)).toHaveCount(0);
 }
 

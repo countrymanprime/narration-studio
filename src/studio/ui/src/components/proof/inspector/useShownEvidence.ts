@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
+import { askFocus } from '../../../hooks/focusIsLost';
 import { usePendingAction } from '../../../hooks/usePendingAction';
 import type { Finding, FindingReviewStatus, FindingFix, NarrationApi } from '../../../types';
 import { useUnsavedDrafts } from '../../../studio/drafts/unsavedDrafts';
@@ -37,19 +38,25 @@ type TypedNote = { note: string; over: string };
 /**
  * Puts the keyboard at the end of the finding's note box, once it is drawn (Keep editing on the leave question, #4810): the next words go into the note,
  * not to the page's keys, which would decide the finding. The box may be a page or a chapter away, and the closing question hands focus back to the
- * page, so it is asked for until it holds.
+ * page, so it is given again for two seconds, until the narrator presses or types anything (`askFocus`).
  */
-function focusNote(id: string, tries = 40, held = 0): void {
-  setTimeout(() => {
-    const box = [...document.querySelectorAll<HTMLElement>('[data-decision-note]')].find((one) => one.dataset.decisionNote === id)?.querySelector('textarea');
-    const has = box !== null && box !== undefined && document.activeElement === box;
-    if (box && !has && !document.querySelector('[role="alertdialog"]')) {
-      box.focus();
-      box.setSelectionRange(box.value.length, box.value.length);
-      box.scrollIntoView?.({ block: 'nearest' });
-    }
-    if (tries > 0 && !(has && held >= 2)) focusNote(id, tries - 1, has ? held + 1 : 0);
-  }, 50);
+function focusNote(id: string): void {
+  const ask = askFocus();
+  const box = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-decision-note]')].find((one) => one.dataset.decisionNote === id)?.querySelector('textarea');
+  const give = (tries: number) =>
+    setTimeout(() => {
+      const already = document.activeElement === box();
+      if (!document.querySelector('[role="alertdialog"]')) {
+        const given = ask.give(box, { also: () => true }) as HTMLTextAreaElement | null;
+        if (given && !already) given.setSelectionRange(given.value.length, given.value.length);
+        // The page is still being laid out for the first second (another chapter's notes are read), which can carry the box out of view again.
+        if (given && tries > 20) given.scrollIntoView?.({ block: 'nearest' });
+      }
+      if (tries > 0) give(tries - 1);
+      else ask.cancel();
+    }, 50);
+  give(40);
 }
 
 /**
