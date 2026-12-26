@@ -65,6 +65,8 @@ import { hasRecording } from './checkcard/cardSelectors';
 import { announcePickupListChanged } from '../pickups/pickupListChanged';
 import { DawConnectionChip } from '../connection/DawConnectionChip';
 import { DawToolsButton } from '../engine/DawToolsButton';
+import { useOnChapterListChange } from '../../studio/useChapters';
+import { unchanged } from '../../studio/unchanged';
 import { useReadChaptersWithLines } from '../../studio/useParagraphIds';
 import type { ChapterWithLines } from '../../api/contracts/manuscript';
 
@@ -258,6 +260,17 @@ export function ProofPage({
       live = false;
     };
   }, [readChapters, hasManuscript, overlay, attempt]);
+
+  // The list this page read follows the shared one from then on (#4720): a save in the DAW, a link made elsewhere or a finished take changes what a
+  // chapter has recorded. Only the list: the chapter shown, the note, the filter and the typed text stay.
+  useOnChapterListChange(() => {
+    if (!read.current.chapters) return;
+    // Served from the store, with each chapter's lines; a failure leaves the list on screen, and the store's own readers say it.
+    void readChapters().then(
+      (list) => setChapters((held) => unchanged(held, list.filter(isNarration))),
+      () => undefined,
+    );
+  });
 
   useEffect(() => {
     if (!hasManuscript) return;

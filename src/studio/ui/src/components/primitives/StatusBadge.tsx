@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 import { TooltipTarget } from './Tooltip';
 
 // A closed set of meanings, not one tone per stage name: stage names change,
@@ -85,16 +85,18 @@ type BadgeProps = {
   look?: BadgeLook;
   icon?: ReactNode;
   /** Makes the badge a button (a summary chip that opens what it counts). */
-  onClick?: () => void;
+  onClick?: (event: MouseEvent<HTMLButtonElement>) => void;
   /** Placement only (a margin): the look is the badge's. */
   className?: string;
+  /** Marks a button badge that removes itself, for `useRowRemoval`. */
+  'data-row-remove'?: string;
 };
 
 /**
  * THE badge: every pill, tag and chip in the app is drawn by this, in a status tone through `StatusBadge` or in
  * a caller's own colours (an entity kind, a speaker). A page never pastes the classes (badgeShapes.test.ts).
  */
-export function Badge({ label, colors, shape = 'pill', look = 'soft', icon, onClick, className = '' }: BadgeProps) {
+export function Badge({ label, colors, shape = 'pill', look = 'soft', icon, onClick, className = '', 'data-row-remove': rowRemove }: BadgeProps) {
   const content = (
     <>
       {icon && <span aria-hidden="true">{icon}</span>}
@@ -104,7 +106,7 @@ export function Badge({ label, colors, shape = 'pill', look = 'soft', icon, onCl
   const classes = `${badgeClass(shape)} ${className}`.trim();
   if (onClick)
     return (
-      <button type="button" className={`${classes} cursor-pointer text-left`} style={badgeStyle(colors, look)} onClick={onClick}>
+      <button type="button" data-row-remove={rowRemove} className={`${classes} cursor-pointer text-left`} style={badgeStyle(colors, look)} onClick={onClick}>
         {content}
       </button>
     );

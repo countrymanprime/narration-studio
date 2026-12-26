@@ -1,4 +1,4 @@
-import type { OverlayService } from '../../../overlay/overlayService';
+import { UNDO_ANSWER_TOPIC, type OverlayService } from '../../../overlay/overlayService';
 import { plural } from '../../../plural';
 import type { Journal, Result } from '../../../studio/journal/createJournal';
 import { TAKE_UNDONE } from './takeWords';
@@ -65,13 +65,14 @@ export function sayTakeMessage(
     undone: take ? `${TAKE_UNDONE} ${allBack(changes)}` : allBack(changes),
     showUndone: true,
   });
+  // What an undo by key or History leaves standing is its answer, so it takes the one place for those (#4694).
   for (const change of changes) {
     overlay.undoSays(change.entry, () => {
       const text = `${back(change)}. The take is kept.`;
       if (change.kind === 'pickups' && take)
-        overlay.toastUndo(text, take.undo, { entry: take.entry, label: 'Remove the take', topic, undone: TAKE_UNDONE, showUndone: true });
-      else overlay.toast(text, { topic });
+        overlay.toastUndo(text, take.undo, { entry: take.entry, label: 'Remove the take', topic: UNDO_ANSWER_TOPIC, undone: TAKE_UNDONE, showUndone: true });
+      else overlay.toast(text, { topic: UNDO_ANSWER_TOPIC });
     });
   }
-  if (take) overlay.undoSays(take.entry, () => overlay.toast(TAKE_UNDONE, { topic }));
+  if (take) overlay.undoSays(take.entry, () => overlay.toast(TAKE_UNDONE, { topic: UNDO_ANSWER_TOPIC }));
 }

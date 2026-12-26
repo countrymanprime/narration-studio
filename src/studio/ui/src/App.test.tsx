@@ -3654,7 +3654,7 @@ describe('App shell mounts', () => {
     await runFromJump('Undo');
     await waitFor(() => expect(undo).toHaveBeenCalledTimes(1));
     // A repeat of the same sentence (an earlier test's) ends in a zero-width space, so it is read again.
-    await waitFor(() => expect(document.querySelector('[data-overlay-announcer]')?.textContent).toMatch(/^Undone: Added a bookmark\u200B?$/));
+    await waitFor(() => expect(document.querySelector('[data-toast-region] [data-toast-text]')?.textContent).toBe('Undone: Added a bookmark'));
   });
 
   it('jump-undo-follows-the-journal: a refusal shows the journal sentence as a toast', async () => {
@@ -3688,7 +3688,7 @@ describe('App shell mounts', () => {
     fireEvent.keyDown(document.body, { code: 'KeyZ', key: 'z', ctrlKey: true });
     await waitFor(() => expect(undo).toHaveBeenCalledTimes(1));
     // A repeat of the same sentence (an earlier test's) ends in a zero-width space, so it is read again.
-    await waitFor(() => expect(document.querySelector('[data-overlay-announcer]')?.textContent).toMatch(/^Undone: Added a bookmark\u200B?$/));
+    await waitFor(() => expect(document.querySelector('[data-toast-region] [data-toast-text]')?.textContent).toBe('Undone: Added a bookmark'));
   });
 
   it('ctrl-z-undoes-the-last-change: with the History panel open Ctrl+Z undoes the newest entry, as the panel says, and the list follows', async () => {
@@ -3703,7 +3703,7 @@ describe('App shell mounts', () => {
     fireEvent.keyDown(dialog, { code: 'KeyZ', key: 'z', ctrlKey: true });
     await waitFor(() => expect(undo).toHaveBeenCalledTimes(1));
     // A repeat of the same sentence (an earlier test's) ends in a zero-width space, so it is read again.
-    await waitFor(() => expect(document.querySelector('[data-overlay-announcer]')?.textContent).toMatch(/^Undone: Added a bookmark\u200B?$/));
+    await waitFor(() => expect(document.querySelector('[data-toast-region] [data-toast-text]')?.textContent).toBe('Undone: Added a bookmark'));
     expect(await within(dialog).findByText('Nothing to undo yet.')).toBeTruthy();
   });
 
@@ -3729,6 +3729,8 @@ describe('App shell mounts', () => {
     const field = document.createElement('input');
     document.body.appendChild(field);
     field.focus();
+    // The box keeps the key while it holds typing to take back (#4695).
+    fireEvent.input(field, { target: { value: 'a' } });
     const notPrevented = fireEvent.keyDown(field, { code: 'KeyZ', key: 'z', ctrlKey: true });
     expect(notPrevented).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 50));

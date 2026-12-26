@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ManuscriptChapter } from '../types';
 import { usePort } from '../ports/usePort';
 import { useOptionalStoreHandle, useStoreGeneration } from './StudioProvider';
@@ -98,4 +98,25 @@ export function useReadChapters(project?: string, settled = true): (fresh?: bool
     },
     [store, manuscript, project, settled],
   );
+}
+
+/**
+ * Runs `onChange` each time the shared chapter list is replaced (a save in the DAW seen when the window gains the focus, a link made elsewhere, a
+ * finished take), for a page that works on its own read of it (#4720, #3848). The store is watched, not drawn from: nothing renders until the
+ * page's own state changes. Read what changed with `useReadChapters`' plain `read()`: a fresh read here would replace the list again, without end.
+ */
+export function useOnChapterListChange(onChange: () => void): void {
+  const store = useOptionalStoreHandle();
+  const latest = useRef(onChange);
+  latest.current = onChange;
+  useEffect(() => {
+    if (!store) return;
+    let last = store.getState().slots.chapters;
+    return store.subscribe(() => {
+      const now = store.getState().slots.chapters;
+      if (!now || now === last) return;
+      last = now;
+      latest.current();
+    });
+  }, [store]);
 }
