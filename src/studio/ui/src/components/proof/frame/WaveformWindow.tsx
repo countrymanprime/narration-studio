@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { HIT_AREA_PLACED } from '../../primitives/hitArea';
+import { Button } from '../../primitives/Button';
+import { Icon } from '../../primitives/Icon';
 import { IconButton } from '../../primitives/IconButton';
 import { TooltipTarget } from '../../primitives/Tooltip';
 import { PeaksCanvas } from './PeaksCanvas';
@@ -7,6 +9,7 @@ import type { PeaksSegment } from './peaksJoin';
 import { clusterPins, earliestInView, type Band, type Pin } from './pins';
 import { centreWindow, edgeStep, followSecond, MIN_WINDOW, nudgeWindow, resizeWindow, stepLength, zoomWindow, type TimeWindow } from './windowMath';
 import { clock } from '../../../clock';
+import { noteTime } from '../findingFormat';
 import { plural } from '../../../plural';
 
 /** The ruler's clock: minutes always two digits, as the mock draws it. */
@@ -212,6 +215,25 @@ export function WaveformWindow({
     const inView = selected && selected.sec >= win.start && selected.sec <= win.start + win.len;
     change(inView ? followSecond(next, selected.sec, total) : next, false);
   };
+  // Where the selected note lies when the window has been moved off it: the way back to it (#4763).
+  const away = selected ? (selected.sec < win.start ? 'earlier' : selected.sec > end ? 'later' : null) : null;
+  const backName = selected && away ? `Show the selected note, ${away}, ${noteTime(selected.sec)}` : '';
+  // The button goes once the note is in view, and the focus goes to the note's pin.
+  const toPin = useRef(false);
+  const wave = waveRef;
+  useLayoutEffect(() => {
+    if (!toPin.current || away) return;
+    toPin.current = false;
+    const pins = wave.current?.querySelectorAll<HTMLElement>('[data-pin], [data-cluster]') ?? [];
+    Array.from(pins)
+      .find((pin) => pin.dataset.pin === selectedId || pin.dataset.cluster?.split(',').includes(selectedId ?? ''))
+      ?.focus({ preventScroll: true });
+  });
+  const showSelected = (): void => {
+    if (!selected) return;
+    toPin.current = true;
+    change(followSecond(win, selected.sec, total), false);
+  };
   const clusters = clusterPins(pins, win.start, win.len, width, selectedId);
   const x = (sec: number): number => ((sec - win.start) / win.len) * 100;
   const label = `Chapter waveform, ${at(win.start)} to ${at(end)}, ${plural(noteCount, 'note')} in this chapter`;
@@ -220,10 +242,19 @@ export function WaveformWindow({
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2 text-sm">
         <span className="text-[var(--text-muted)]">Showing</span>
-        <span className="font-mono text-[var(--text)]" data-window-label>
-          {at(win.start)}–{at(end)}
+        {/* The button wraps under the times where the line is too narrow; the zoom buttons stay where they are. */}
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          <span className="font-mono text-[var(--text)]" data-window-label>
+            {at(win.start)}–{at(end)}
+          </span>
+          {selected && away ? (
+            <TooltipTarget text={backName}>
+              <Button variant="secondary" size="sm" aria-label={backName} onClick={showSelected}>
+                <Icon name={away === 'earlier' ? 'noteEarlier' : 'noteLater'} /> <span className="font-mono">{noteTime(selected.sec)}</span>
+              </Button>
+            </TooltipTarget>
+          ) : null}
         </span>
-        <span className="flex-1" />
         <TooltipTarget text="Zoom out">
           <IconButton action="zoomOut" repeats disabledReason={zoomOutTo == null ? 'Zoom out' : undefined} onClick={() => zoom(1)} />
         </TooltipTarget>

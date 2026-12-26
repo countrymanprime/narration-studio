@@ -14,8 +14,15 @@ export const ANNOUNCE_SETTLE_MS = 250;
  */
 export function useAnnounceCursor(): void {
   const { doc, state } = useEditingPage();
-  const { cursor, sel, flag } = state;
+  const { cursor, sel, flag, dragged } = state;
+  const byDrag = useRef(dragged);
+  useEffect(() => {
+    byDrag.current = dragged;
+  });
   const latest = useRef(doc);
+  // The selection last said (by this or by the waveform's drag): the same words again, a handle nudged inside them, are not news. A sentence
+  // still waiting when the next move comes was never said, so it does not count.
+  const said = useRef('');
   const before = useRef<{ cursor: string | null; sel: typeof sel } | null>(null);
   useEffect(() => {
     latest.current = doc;
@@ -24,10 +31,18 @@ export function useAnnounceCursor(): void {
   useEffect(() => {
     const was = before.current;
     before.current = { cursor, sel };
+    if (flag) said.current = '';
     if (was === null || flag) return;
+    if (byDrag.current && byDrag.current.sel === sel) {
+      said.current = sel ? announceSel(latest.current, sel) : '';
+      return;
+    }
     const message = sel ? announceSel(latest.current, sel) : was.sel && was.cursor === cursor ? 'Selection cleared' : announceWord(latest.current, cursor);
-    if (!message) return;
-    const timer = setTimeout(() => overlay.announce(message), ANNOUNCE_SETTLE_MS);
+    if (!message || (sel && message === said.current)) return;
+    const timer = setTimeout(() => {
+      said.current = sel ? message : '';
+      overlay.announce(message);
+    }, ANNOUNCE_SETTLE_MS);
     return () => clearTimeout(timer);
   }, [cursor, sel, flag]);
 }

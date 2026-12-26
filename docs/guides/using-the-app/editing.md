@@ -257,7 +257,7 @@ end of any heard word). A tap without a drag puts the cursor on the word under i
 
 With a handle focused, **←** and **→** move that edge by a hundredth of what is showing (at least 10 ms), **Shift** by ten times
 that, and **Alt** to the next word boundary. The handles are sliders named "Start of range" and "End of range"; each announces its time, the range, its length
-and its words, and the range is announced when it is set.
+and its words. Letting go of a drag announces the range with its length, then how many words are selected, with their own times where those differ; keys on a handle leave it to the slider to say its value.
 
 **Zoom in** and **Zoom out** step the view from the whole chapter down to one second; **Ctrl+wheel** (or a trackpad pinch) zooms about the
 pointer. The view follows the playhead; scrolling it by hand while the chapter plays stops that until playback stops. One second is the

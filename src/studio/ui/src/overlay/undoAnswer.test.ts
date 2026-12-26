@@ -30,6 +30,38 @@ describe('the answer to an undo by key', () => {
     expect(texts()).toEqual(['Removed the take.']);
   });
 
+  it('is marked as the answer by key, by refusal, from a message button and when it failed, so it is drawn in front (#4781)', async () => {
+    const { overlay } = setup();
+    const answers = () =>
+      overlay
+        .getSnapshot()
+        .toasts.filter((toast) => toast.answer)
+        .map((toast) => toast.text);
+    overlay.toast('Bookmark added.');
+    overlay.sayUndone('Added a mark', 1);
+    expect(answers()).toEqual(['Undone: Added a mark']);
+    overlay.sayUndoRefused('The DAW did not answer.');
+    expect(answers()).toEqual(['The DAW did not answer.']);
+    overlay.toastUndo('Take saved', () => Promise.reject(new Error('down')), { entry: 2 });
+    overlay
+      .getSnapshot()
+      .toasts.find((toast) => toast.text === 'Take saved')!
+      .action!.onAction();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(answers()).toContain('The change could not be undone. It is still there.');
+  });
+
+  it('keeps one answer: a later one replaces an earlier one about something else (#4781)', async () => {
+    const { overlay, texts } = setup();
+    overlay.toastUndo('Take saved', () => Promise.reject(new Error('down')), { entry: 2, topic: 'take' });
+    overlay.getSnapshot().toasts[0]!.action!.onAction();
+    await Promise.resolve();
+    await Promise.resolve();
+    overlay.sayUndone('Added a mark', 3);
+    expect(texts().filter((text) => text !== 'Take saved')).toEqual(['Undone: Added a mark']);
+  });
+
   it("takes away the undone step's own message and leaves the others", () => {
     const { overlay, texts } = setup();
     overlay.toast('Bookmark added.', { entry: 1 });

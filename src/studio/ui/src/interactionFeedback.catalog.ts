@@ -67,6 +67,10 @@ for (const rows of AREAS) {
  * The list may only shrink: a new one needs a reason a reviewer accepts, and a narrator's action never belongs here.
  */
 export const SILENT_CATCHES: Record<string, string> = {
+  'src/components/booth/leave/askTakeBeforeClose.ts#1':
+    'Closing the window: a DAW read that fails says nothing about the take, so it is asked about as one that may still be recording.',
+  'src/components/booth/leave/askTakeBeforeClose.ts#2':
+    'Closing the window: a stop that fails is the same as one never answered, and the next question says so with Close anyway.',
   'src/components/script/bookmarks/model/useBookmarks.ts#1':
     "The bookmarks read on mount: a failure is recorded in the store's `errors`; the B, [ and ] keys and the jump menu say it, with Retry, while no list is held.",
   'src/components/script/bookmarks/model/useBookmarks.ts#2':
@@ -268,13 +272,11 @@ export const SILENT_CATCHES: Record<string, string> = {
   // The new Booth page (SN-O102): secondary reads that only add to a chapter that already reads.
   'src/components/booth/page/useBoothData.ts#1': 'The credits templates only decide whether the picker offers the credits; with none, it offers the chapters.',
   'src/components/booth/page/useBoothData.ts#2':
-    'Reading again how far each chapter is recorded after a take only moves where a chapter the narrator comes back to opens; without it the value read when the Booth opened stands.',
-  'src/components/booth/page/useBoothData.ts#3':
     'Taking the new recorded figures from a list that changed under the page only moves a note and where a chapter the narrator comes back to opens; without them the last figures stand, and the store says the failed read.',
-  'src/components/booth/page/useBoothData.ts#4': 'The Story Bible entries only tint names and fill the side panel; without them the chapter reads unmarked.',
-  'src/components/booth/page/useBoothData.ts#5':
+  'src/components/booth/page/useBoothData.ts#3': 'The Story Bible entries only tint names and fill the side panel; without them the chapter reads unmarked.',
+  'src/components/booth/page/useBoothData.ts#4':
     'The Story Bible types only colour the names and speakers; without them every entry keeps the fallback colour and the page still opens.',
-  'src/components/booth/page/useBoothData.ts#6': 'The dialogue cues only add speaker chips; without them every phrase reads as narration.',
+  'src/components/booth/page/useBoothData.ts#5': 'The dialogue cues only add speaker chips; without them every phrase reads as narration.',
   'src/components/booth/page/useBoothPage.ts#1':
     'The resume lookup only offers where the recording ends; a failure offers nothing and Record still starts at the end of the last item.',
 };

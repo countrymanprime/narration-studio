@@ -23,6 +23,8 @@ export type ConfirmSpec = {
 
 /** The move that opens the project picker over the page, for `checkLeave`. */
 export const TO_PROJECT_PICKER = 'project-picker';
+/** The window closing, for `checkLeave` (#4769). */
+export const TO_CLOSE = 'close-window';
 
 /** The answer to "may the narrator leave for `next`?": go ahead, or ask this first. */
 type LeaveVerdict =
