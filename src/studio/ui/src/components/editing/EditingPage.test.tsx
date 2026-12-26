@@ -782,7 +782,10 @@ describe('EditingPage', () => {
       expect(within(open).queryByRole('combobox')).toBeNull();
       tracks = false;
       fireEvent.click(within(open).getByRole('button', { name: 'Check again' }));
-      expect((await within(open).findByRole('alert')).textContent).toContain('The project file could not be read.');
+      // A re-read that fails is said in a message, on the dialog's own topic (#3732).
+      await waitFor(() =>
+        expect(overlay.getSnapshot().toasts.find((toast) => toast.topic === 'chapter-link-reread')?.text).toContain('The project file could not be read.'),
+      );
     });
 
     it('reads the chapter again when the window is focused while it has no audio, so a link made in REAPER or the engine panel opens it', async () => {
