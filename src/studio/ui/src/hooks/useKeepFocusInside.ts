@@ -1,7 +1,11 @@
 import { useEffect, type RefObject } from 'react';
+import { onScreen } from './onScreen';
 
 /** What a focused control was, so its stand-in on the next note can be found by name when the control itself is replaced. */
 type Held = { el: HTMLElement; group: string | null; name: string };
+
+/** How long a control focus was moved to is kept in view while the note it belongs to fills in above it. */
+const FOLLOW_MS = 2_000;
 
 const nameOf = (el: HTMLElement) => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim();
 const enabled = (el: HTMLElement) => !(el as HTMLButtonElement).disabled && el.getAttribute('aria-disabled') !== 'true';
@@ -21,6 +25,16 @@ export function useKeepFocusInside(panel: RefObject<HTMLElement | null>, { preve
   useEffect(() => {
     let held: Held | null = null;
     let lost = false;
+    let followed: { el: HTMLElement; until: number } | null = null;
+    // `focus()` leaves the page still for a control it counts as in view, which one under the key bar or a pinned band is (#4446).
+    const keepInView = () => {
+      if (!followed || Date.now() > followed.until || document.activeElement !== followed.el) return;
+      if (!onScreen(followed.el)) followed.el.scrollIntoView?.({ block: 'center' });
+    };
+    // The narrator's own scroll or key is theirs: nothing is pulled back after it.
+    const leaveBe = () => {
+      followed = null;
+    };
     // A dialog the panel raised (a consent, a question) is not elsewhere: focus comes back from it.
     const elsewhere = (el: Element) => !panel.current?.contains(el) && !el.closest('[role="dialog"], [role="alertdialog"]');
     const onFocusIn = (event: FocusEvent) => {
@@ -33,6 +47,7 @@ export function useKeepFocusInside(panel: RefObject<HTMLElement | null>, { preve
       lost = false;
     };
     const settle = () => {
+      keepInView();
       const root = panel.current;
       if (!held || !root) return;
       const active = document.activeElement;
@@ -50,17 +65,25 @@ export function useKeepFocusInside(panel: RefObject<HTMLElement | null>, { preve
       if (!next || !next.isConnected) return;
       lost = false;
       next.focus({ preventScroll });
+      if (preventScroll) return;
+      followed = { el: next, until: Date.now() + FOLLOW_MS };
+      keepInView();
     };
     // A press on empty page takes focus nowhere and says the narrator has gone on: a change that comes later does not call them back.
     const onPointerDown = (event: Event) => {
+      leaveBe();
       if (event.target instanceof Element && elsewhere(event.target)) held = null;
     };
     document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', leaveBe, true);
+    document.addEventListener('wheel', leaveBe, { capture: true, passive: true });
     document.addEventListener('focusin', onFocusIn);
     const watch = new MutationObserver(settle);
     watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'aria-disabled'] });
     return () => {
       document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', leaveBe, true);
+      document.removeEventListener('wheel', leaveBe, true);
       document.removeEventListener('focusin', onFocusIn);
       watch.disconnect();
     };
