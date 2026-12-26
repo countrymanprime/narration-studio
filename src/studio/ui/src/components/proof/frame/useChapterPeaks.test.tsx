@@ -52,4 +52,22 @@ describe('useChapterPeaks', () => {
       vi.useRealTimers();
     }
   });
+
+  it('never hands out the peaks of the chapter just left', async () => {
+    const api = createMockApi();
+    vi.spyOn(api, 'workspacePeaks').mockImplementation(async (chapterId) => ({ chapterId, items: [] }));
+    const seen: (string | undefined)[] = [];
+    const { rerender, result: hook } = renderHook(
+      ({ id }) => {
+        const peaks = useChapterPeaks(id);
+        seen.push(peaks && peaks.chapterId !== id ? `${peaks.chapterId} drawn for ${id}` : undefined);
+        return peaks;
+      },
+      { wrapper: wrap(api), initialProps: { id: 'ch1' } },
+    );
+    await waitFor(() => expect(hook.current?.chapterId).toBe('ch1'));
+    rerender({ id: 'ch2' });
+    await waitFor(() => expect(hook.current?.chapterId).toBe('ch2'));
+    expect(seen.filter(Boolean)).toEqual([]);
+  });
 });
