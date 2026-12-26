@@ -1,7 +1,7 @@
 import { UNDO_ANSWER_TOPIC, type OverlayService } from '../../../overlay/overlayService';
 import { plural } from '../../../plural';
 import type { Journal, Result } from '../../../studio/journal/createJournal';
-import { TAKE_UNDONE } from './takeWords';
+import { TAKE_UNDONE, RECORDED_STALE_TOPIC } from './takeWords';
 
 /** One journal entry a stopped take left behind: the pickups it marked recorded, or the suspected lines it added to Pickups. */
 export type TakeChange = { kind: 'pickups' | 'lines'; entry: number; count: number };
@@ -62,6 +62,7 @@ export function sayTakeMessage(
     entry: newest.entry,
     topic,
     survivesMoves,
+    clears: [RECORDED_STALE_TOPIC],
     undone: take ? `${TAKE_UNDONE} ${allBack(changes)}` : allBack(changes),
     showUndone: true,
   });
@@ -70,7 +71,14 @@ export function sayTakeMessage(
     overlay.undoSays(change.entry, () => {
       const text = `${back(change)}. The take is kept.`;
       if (change.kind === 'pickups' && take)
-        overlay.toastUndo(text, take.undo, { entry: take.entry, label: 'Remove the take', topic: UNDO_ANSWER_TOPIC, undone: TAKE_UNDONE, showUndone: true });
+        overlay.toastUndo(text, take.undo, {
+          entry: take.entry,
+          label: 'Remove the take',
+          topic: UNDO_ANSWER_TOPIC,
+          clears: [RECORDED_STALE_TOPIC],
+          undone: TAKE_UNDONE,
+          showUndone: true,
+        });
       else overlay.toast(text, { topic: UNDO_ANSWER_TOPIC });
     });
   }

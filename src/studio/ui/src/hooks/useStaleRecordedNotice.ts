@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useRef } from 'react';
+import { AFTER_TAKE_MS, RECORDED_STALE_TOPIC } from '../components/booth/record/takeWords';
 import { retryAction } from '../components/primitives/Toast';
 import { overlay } from '../overlay/overlayService';
 import { RECORDED_STALE } from '../recordedThrough';
@@ -20,14 +21,13 @@ export function useStaleRecordedNotice({
   retry: () => void;
   forget: () => void;
 }): void {
-  const topic = `recorded-stale:${useId()}`;
   const latest = useRef({ retry, forget });
   latest.current = { retry, forget };
   useEffect(() => {
     if (!stale) return;
-    overlay.toast(RECORDED_STALE, { topic, action: retryAction(() => latest.current.retry()) });
-    return () => overlay.dismissTopic(topic);
-  }, [stale, topic]);
+    overlay.toast(RECORDED_STALE, { topic: RECORDED_STALE_TOPIC, durationMs: AFTER_TAKE_MS, action: retryAction(() => latest.current.retry()) });
+    return () => overlay.dismissTopic(RECORDED_STALE_TOPIC);
+  }, [stale]);
   useEffect(() => {
     if (taking) latest.current.forget();
   }, [taking]);

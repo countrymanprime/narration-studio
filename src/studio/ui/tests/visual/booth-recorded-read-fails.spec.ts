@@ -52,6 +52,16 @@ test('a failed read after a take is said behind Take saved, and Retry reads agai
   await expect(stale(page)).toHaveCount(0);
 });
 
+test('the message goes when the take is undone', async ({ page }) => {
+  await stoppedWithAFailedRead(page);
+  await messages(page).getByRole('button', { name: 'Undo' }).click();
+  await expect(messages(page).getByText('Removed the take.')).toBeVisible();
+  // Everything queued behind has its turn once the answer is dismissed; the recorded amount is not among it.
+  for (let n = 0; n < 4 && (await messages(page).getByRole('button', { name: 'Dismiss message' }).count()); n += 1)
+    await messages(page).getByRole('button', { name: 'Dismiss message' }).first().click();
+  await expect(stale(page)).toHaveCount(0);
+});
+
 test('the message is gone during the next take', async ({ page }) => {
   await stoppedWithAFailedRead(page);
   await reach(page);
