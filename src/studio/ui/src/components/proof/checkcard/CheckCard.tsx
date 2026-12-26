@@ -9,7 +9,8 @@ import { usePort } from '../../../ports/usePort';
 import { reviewFinding } from '../../../studio/commands/reviewFinding';
 import { useJournalOrOwn } from '../../../studio/StudioProvider';
 import type { ManuscriptChapter } from '../../../types';
-import { EnginePanelLink } from '../../engine/EnginePanelContext';
+import { useLinkTrack } from '../../connection/useLinkTrack';
+import { chapterName } from '../../../chapterName';
 import { useVoiceLayout } from '../../engine/voiceLayout';
 import { CheckRecordingsButton } from '../../recordingcheck/CheckRecordingsButton';
 import { Button } from '../../primitives/Button';
@@ -161,6 +162,11 @@ export function CheckCard({
       ? 'This chapter has no text to check against.'
       : '';
 
+  const linkTrack = useLinkTrack(
+    chapter.id,
+    chapterName(chapter, 'short'),
+    chapter.recordedUnavailable === 'track_missing' ? 'missing' : chapter.recordedUnavailable === 'multiple_tracks' ? 'several' : 'unlinked',
+  );
   const noRecording = !hasRecording(chapter.recordedSeconds) && chapter.recordedUnavailable ? noRecordingWhy(chapter.recordedUnavailable, layout) : undefined;
 
   // A decided finding leaves the list being looked at: focus goes to the same button on the next one, or to the filter once none is left.
@@ -276,12 +282,7 @@ export function CheckCard({
             <>
               {' '}
               <span>{noRecording.text}</span>
-              {noRecording.engine ? (
-                <>
-                  {' '}
-                  <EnginePanelLink />
-                </>
-              ) : null}
+              {noRecording.engine ? <> {linkTrack.button}</> : null}
             </>
           ) : null}
         </p>
@@ -378,6 +379,7 @@ export function CheckCard({
           )}
         </div>
       )}
+      {linkTrack.dialog}
     </section>
   );
 }

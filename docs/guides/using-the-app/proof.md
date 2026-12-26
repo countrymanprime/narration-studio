@@ -88,7 +88,8 @@ A chapter shows its **Recording check** card and its recording:
   recordings** runs it (with **Stop checking** while it runs). Under **Last check** it says what the last check found and when. It is off, with the reason, when the chapter has no recording or
   no text, or the DAW is not reachable. A chapter with no measured recording shows no check result, only why (no track
   linked, more than one, the linked track not in the saved project, or no saved project; a Voice folders project says folder
-  for track), with the audio engine panel where it can be fixed. **Show the findings** lists what the check found, each with the suggested
+  for track), with **Link track** (**Link folder**) where a link fixes it: it opens the same
+  [question](editing.md) Editing and the Booth use, to link a track or have the DAW add one, without leaving Proof. **Show the findings** lists what the check found, each with the suggested
   decision: **Accept** turns one into a note with that decision, and **Ignore** keeps it out of your notes and is
   remembered. Words that say the script beside them again (a retake or a restart) are listed as **Said twice**, with the
   words said again and **Fix in edit**, not as extra words: they are a second take. **Open in Editing** opens the line on
@@ -342,7 +343,7 @@ While the chapter is being read, the view shows the breadcrumb, the page title a
 
 If the chapter hasn't been checked yet, the title row says **Not checked yet**. **Check recordings** beside it opens
 [Check recordings](production.md#checking-a-chapters-recording), the same dialog every page opens, with this chapter ticked. When REAPER's tracks could not be read at all, the line under the check card says **The tracks could not be read** and why, the same sentence Editing and Pickups give, instead of leaving the waveform's place empty. When the tracks are the saved project's, not REAPER's now, a **Saved project** mark in the title row says so (hold the pointer on it for why). A chapter with no linked REAPER track says so in a line
-under the title, with the way to the audio engine panel.
+under the title, with **Link track** (**Link folder**), which links one or has the DAW add one there and then.
 
 ![Proof chapter view - a linked chapter that hasn't been checked yet](../../images/ui/proof-chapter-never.webp)
 
