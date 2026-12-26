@@ -114,7 +114,7 @@ describe('a check outlives its dialog (#4090)', () => {
         .getSnapshot()
         .toasts.map((t) => t.text)
         .join(' '),
-    ).toContain('Checked Chapter a and Chapter b');
+    ).toContain('Checked 2 chapters');
   });
 
   it('is found again after a page load, and stopped from the page', async () => {

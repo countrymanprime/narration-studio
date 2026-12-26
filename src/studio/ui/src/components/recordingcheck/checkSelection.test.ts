@@ -77,12 +77,10 @@ describe('result sentences', () => {
     const totals = runTotals([report(2, { start: 0, end: 3 }), report(1, { start: 0, end: 0 })]);
     expect(totals).toEqual({ chapters: 2, linesToRedo: 3, notToTheEnd: 1 });
     expect(finishedToast(totals)).toBe('Checked 2 chapters · 3 lines to redo · 1 not recorded to the end');
-    expect(finishedToast(totals, ['Chapter 1: A', 'Chapter 2: B'])).toBe('Checked Chapter 1: A and Chapter 2: B · 3 lines to redo · 1 not recorded to the end');
-    expect(finishedToast({ ...totals, chapters: 3 }, ['A', 'B', 'C'])).toMatch(/^Checked A, B and C · /);
-    expect(finishedToast({ ...totals, chapters: 4 }, ['A', 'B', 'C', 'D'])).toMatch(/^Checked 4 chapters · /);
-    expect(finishedToast({ ...totals, chapters: 1 }, ['A'])).toMatch(/^Checked A · /);
-    // A name missing: the count, not half a list.
-    expect(finishedToast(totals, ['A'])).toMatch(/^Checked 2 chapters · /);
+    // One chapter is named; more are counted, so the figures are in sight.
+    expect(finishedToast({ ...totals, chapters: 1 }, ['Chapter 1: A'])).toMatch(/^Checked Chapter 1: A · /);
+    expect(finishedToast({ ...totals, chapters: 3 }, ['A', 'B', 'C'])).toMatch(/^Checked 3 chapters · /);
+    expect(finishedToast({ ...totals, chapters: 1 }, ['x'.repeat(80)])).toContain(`Checked ${'x'.repeat(39)}… · `);
     expect(stoppedToast(0)).toBe('Stopped. Nothing was stored.');
   });
 });

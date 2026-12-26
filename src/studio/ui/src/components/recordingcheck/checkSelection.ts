@@ -1,7 +1,8 @@
 import type { CoverageEngine, CoverageResult } from '../../api/contracts/coverage';
 import type { ManuscriptChapter } from '../../api/contracts/manuscript';
 import { audibleSeconds, hasAudio } from '../../recordedThrough';
-import { nameList, plural } from '../../plural';
+import { plural } from '../../plural';
+import { isolatedIfRtl, shortened } from '../../visibleText';
 
 /**
  * The chapters the dialog offers: the ones with a recording. A length the host measured counts; so does a stored share when no length is known.
@@ -74,9 +75,13 @@ export function runTotals(checked: readonly CoverageResult[]): { chapters: numbe
   };
 }
 
-/** Names up to three chapters where every one is known (a run found after a reload has none), else counts them. */
+/** How much of a chapter's name a message takes, so that what was found always shows after it (the host cuts its own the same). */
+const NAME_SHOWN = 40;
+
+/** Names the one chapter a run checked, when it is known (a run found after a reload has no name); more than one is counted. */
 export function finishedToast(totals: ReturnType<typeof runTotals>, names: readonly string[] = []): string {
-  return `Checked ${names.length === totals.chapters && names.length > 0 ? nameList(names, 'chapter', 3) : plural(totals.chapters, 'chapter', 'chapters')} · ${plural(totals.linesToRedo, 'line', 'lines')} to redo · ${totals.notToTheEnd} not recorded to the end`;
+  const which = totals.chapters === 1 && names.length === 1 ? isolatedIfRtl(shortened(names[0], NAME_SHOWN)) : plural(totals.chapters, 'chapter', 'chapters');
+  return `Checked ${which} · ${plural(totals.linesToRedo, 'line', 'lines')} to redo · ${totals.notToTheEnd} not recorded to the end`;
 }
 
 export function stoppedToast(finished: number, interrupted = 1): string {

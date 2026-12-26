@@ -71,7 +71,7 @@ func Name(title string, subtitle *string, form Form) string {
 	return joined(name, sub, " — ")
 }
 
-// HeadingName is how a chapter's name reads, as `headingName` in src/studio/ui/src/chapterHeading.ts writes it: "Chapter 3: Title",
+// HeadingName is how a chapter's name reads, by the rule of `headingName` in src/studio/ui/src/chapterHeading.ts: "Chapter 3: Title",
 // or with the manuscript's own separator where the title ends in one ("CHAPTER VIII. Croquet"), or the title alone without a subtitle.
 func HeadingName(title string, subtitle *string) string {
 	name, sub := splitLegacyNewline(title)

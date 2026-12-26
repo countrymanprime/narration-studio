@@ -889,6 +889,7 @@ func TestTheFinishedMessageNamesTheChapterWhenItHasAHeading(t *testing.T) {
 		"Down the\n  Rabbit-Hole": "Checked Down the Rabbit-Hole · text present 2,140 of 2,140 words.",
 		"  ":                      "Text present: 2,140 of 2,140 words.",
 		"CHAPTER VIII.":           "Checked CHAPTER VIII. · text present 2,140 of 2,140 words.",
+		strings.Repeat("é", 80):   "Checked " + strings.Repeat("é", 39) + "… · text present 2,140 of 2,140 words.",
 		"Chapter 8:":              "Checked Chapter 8 · text present 2,140 of 2,140 words.",
 	} {
 		if got := finishedMessage(title, summary); got != want {
