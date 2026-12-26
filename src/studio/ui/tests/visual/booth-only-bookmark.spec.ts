@@ -23,3 +23,26 @@ for (const where of ['Booth', 'Script'] as const) {
     await expect(page.getByText('No bookmarks yet.')).toHaveCount(0);
   });
 }
+
+for (const where of ['Booth', 'Script'] as const) {
+  test(`${where}: the newest thing a bookmark step says replaces the one before, and adding a bookmark takes “No bookmarks yet.” away`, async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 640 });
+    await page.goto('/');
+    await settlePage(page);
+    await goToPage(page, where);
+    if (where === 'Booth') await boothChapterReady(page);
+    else await expect(page.locator('[data-para]').first()).toBeVisible();
+    const shown = page.locator('[data-toast-region]');
+    await page.keyboard.press('Alt+BracketRight');
+    await expect(shown.getByText('No bookmarks yet.').first()).toBeVisible();
+    await page.keyboard.press('b');
+    if (where === 'Script') await page.keyboard.press('Escape');
+    await expect(page.locator('[data-bm]').first()).toBeVisible();
+    await expect(shown.getByText('No bookmarks yet.')).toHaveCount(0);
+    await page.keyboard.press('Alt+BracketRight');
+    await page.keyboard.press('Alt+BracketRight');
+    await expect(page.getByText('No bookmarks yet.')).toHaveCount(0);
+    // One step message at most, shown once “Bookmark added.” with its Undo has had its turn.
+    await expect(shown.locator('[data-toast-text]').filter({ hasText: /your only bookmark|That was the/ })).toHaveCount(1, { timeout: 15_000 });
+  });
+}

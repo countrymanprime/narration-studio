@@ -11,6 +11,8 @@ import { bookmarkListTitle, bookmarkMenuLabel, bookmarkSnippet, nowhereToGo, ste
 
 const BOOKMARKS_GROUP = 'Bookmarks';
 const FAILURE_TOPIC = 'bookmarks-read';
+/** The one topic of everything a bookmark step says: each replaces the one before (#4788). */
+export const BOOKMARK_STEP_TOPIC = 'bookmark-step';
 
 export type BookmarkCommandsOptions = {
   bookmarks: readonly Bookmark[];
@@ -57,6 +59,9 @@ export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
   useEffect(() => {
     if (!failure) overlay.dismissTopic(FAILURE_TOPIC);
   }, [failure]);
+
+  // A bookmark added or deleted makes what a step said before it ("No bookmarks yet.", "your only bookmark") untrue.
+  useEffect(() => overlay.dismissTopic(BOOKMARK_STEP_TOPIC), [bookmarks.length]);
 
   const step = useCallback(
     (dir: 1 | -1) => {
