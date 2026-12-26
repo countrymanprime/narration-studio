@@ -156,3 +156,29 @@ test('a window made lower leaves the open editor under the top bar', async ({ pa
   await page.setViewportSize({ width: 1000, height: 560 });
   await expect.poll(async () => (await editor(page).boundingBox())!.y - (await page.locator('[data-booth-text]').boundingBox())!.y).toBeGreaterThanOrEqual(-1);
 });
+
+/** The take the narrator starts with Record in REAPER itself. */
+const startInDaw = (page: Page) => page.evaluate(() => window.__NARRATION_MOCK_DAW__?.startInDaw());
+
+test('a take started in the DAW while the narrator types leaves the editor open, and Space types in it (#4796)', async ({ page }) => {
+  await openBooth(page, 960, 640);
+  await typeInEditor(page);
+  const at = (await editor(page).boundingBox())!;
+  await startInDaw(page);
+  await expect(stop(page)).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('Space');
+  await page.keyboard.type('here');
+  await expect(editor(page).getByRole('textbox', { name: 'Label' })).toHaveValue('Typed here');
+  await expect(stop(page)).toBeVisible();
+  expect(await editor(page).boundingBox()).toEqual(at);
+});
+
+test('a take started in the DAW while the app’s window is not the one in front closes the editor and keeps what was typed (#4796)', async ({ page }) => {
+  await openBooth(page, 960, 640);
+  await typeInEditor(page);
+  // The narrator has gone to REAPER to press Record there.
+  await page.evaluate(() => (document.hasFocus = () => false));
+  await startInDaw(page);
+  await expect(editor(page)).toHaveCount(0, { timeout: 10_000 });
+  await expect(flag(page)).toHaveAccessibleName(/Typed/);
+});

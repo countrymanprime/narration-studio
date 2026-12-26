@@ -33,6 +33,8 @@ function Count({ length, max }: { length: number; max: number }) {
  */
 export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove }: BookmarkEditorProps) {
   const [open, setOpen] = useState(false);
+  // Opened over a text being read, where the room above the reading line can be small.
+  const [lower, setLower] = useState(false);
   const [label, setLabel] = useState(bookmark.label);
   const [note, setNote] = useState(bookmark.note);
   // In the Booth the take keys win over the fields and the delete button, so the editor says so.
@@ -66,6 +68,7 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
     return onUpdate(bookmark.id, next.label, next.note);
   };
 
+  const reading = booth?.reading ?? false;
   const change = (next: boolean): void => {
     if (next) {
       saved.current = { label: bookmark.label, note: bookmark.note };
@@ -73,17 +76,20 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
       setNote(bookmark.note);
       deleting.current = false;
       pressed.current = false;
+      setLower(reading);
     } else {
       save();
     }
     setOpen(next);
   };
 
-  // A take or cold read that starts under the open editor, however it was started, closes it and saves (#4742): the text is read now, not noted.
-  const reading = booth?.reading ?? false;
+  // A take or cold read that starts under the open editor closes it and saves (#4742): the text is read now, not noted. The one exception (#4796) is
+  // a take started in the DAW while the narrator types here, in this window: closing would send the next Space to the page, where it stops the take.
+  const fields = useRef<HTMLDivElement>(null);
   const wasReading = useRef(reading);
   useEffect(() => {
-    if (reading && !wasReading.current && open) change(false);
+    const typing = document.hasFocus() && fields.current?.contains(document.activeElement);
+    if (reading && !wasReading.current && open && !(booth?.startedInDaw && typing)) change(false);
     wasReading.current = reading;
   });
 
@@ -111,6 +117,7 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
       stayPut={booth?.place}
     >
       <div
+        ref={fields}
         className="flex w-[min(20rem,calc(100vw-3rem))] flex-col gap-2"
         onKeyDownCapture={(event) => {
           if (!event.repeat) pressed.current = true;
@@ -160,12 +167,11 @@ export function BookmarkEditor({ bookmark, snippet, trigger, onUpdate, onRemove 
             placeholder="Note"
             maxLength={BOOKMARK_NOTE_MAX}
             autoFocus
-            // Lower over a text being read, where the room above the reading line can be small.
-            rows={reading ? 2 : 4}
+            rows={lower ? 2 : 4}
             value={note}
             onChange={(event) => setNote(event.target.value)}
             onBlur={save}
-            className={`box-border ${reading ? 'min-h-10' : 'min-h-20'} w-full rounded-[var(--control-radius)] border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-[0.6rem] text-[0.88rem] leading-[1.35] text-[var(--text)]`}
+            className={`box-border ${lower ? 'min-h-10' : 'min-h-20'} w-full rounded-[var(--control-radius)] border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-[0.6rem] text-[0.88rem] leading-[1.35] text-[var(--text)]`}
           />
           <Count length={note.length} max={BOOKMARK_NOTE_MAX} />
         </div>

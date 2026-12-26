@@ -7,5 +7,13 @@ import type { PressKey } from './pressKey';
  * where Enter is the editor's own.
  */
 export const EditorKeysContext = createContext<
-  { take: readonly string[][]; press: PressKey; reading: boolean; place: () => { top: number; above?: number } } | undefined
+  | {
+      take: readonly string[][];
+      press: PressKey;
+      reading: boolean;
+      /** The take that runs was started in the DAW, not from this app. */
+      startedInDaw: boolean;
+      place: () => { top: number; above?: number };
+    }
+  | undefined
 >(undefined);
