@@ -15,6 +15,7 @@ import { previewPlayOwner } from '../../../playback/dawPlayOwner';
 import { READ_FAILED, type DawRead } from '../../../playback/providers';
 import { PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
 import type { LinePassage, LineTake } from './types';
+import { appAudioPlaying } from '../../../playback/appAudio';
 import { useTakeAudition } from './useTakeAudition';
 
 const FELL_BACK = 'Played in the app instead.';
@@ -164,6 +165,16 @@ describe('a-linked-daw-plays-the-take', () => {
     expect(notices.join(' ')).toContain(DAW_SETUPS['reaper-off'].capabilities.file_preview.message!);
     expect(notices.join(' ')).toContain(FELL_BACK);
   });
+  it('is not sounding once a take played in the app has ended, so no dialog is kept shut after it (#4056)', async () => {
+    const { result } = mount(DAW_SETUPS['reaper-off'], { previewTake: vi.fn() });
+    act(() => result.current.play(LINE.takes[0]));
+    await flush();
+    expect(appAudioPlaying()).toBe(true);
+    act(() => void audio.dispatchEvent(new Event('ended')));
+    await flush();
+    expect(appAudioPlaying()).toBe(false);
+  });
+
   it('a take whose line is gone asks the DAW nothing and plays in the app', async () => {
     const previewTake = vi.fn();
     const { result } = mount(DAW_SETUPS.reaper, { previewTake });
