@@ -686,7 +686,7 @@ describe('key-hints-under-the-reader', () => {
     // The mock Legend's hints, drawn from the key catalogue; the caps are the default keymap's.
     // The selection tools are a first-use tip now, not a line that stays on the page.
     expect(hints.textContent).not.toContain('Select text to mark it');
-    for (const label of ['scroll', 'prep state', 'select words', 'chapter', 'bookmark', 'search']) expect(within(hints).getByText(label)).toBeTruthy();
+    for (const label of ['Scroll', 'Prep state', 'Select words', 'Chapter', 'Bookmark', 'Search']) expect(within(hints).getByText(label)).toBeTruthy();
     // Under the reader's text, not above it.
     expect(reader.lastElementChild).toBe(hints);
   });
