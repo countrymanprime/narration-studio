@@ -40,7 +40,7 @@ export function TitleSubtitle({
     // not "Title : Subtitle"; the bare space keeps the join in a renderer that does not.
     return (
       <span className={`normal-case ${className}`}>
-        <span data-title="" className={`block ${inHeader ? '' : 'text-[1.2em]'} leading-tight font-semibold ${truncate ? 'truncate' : ''}`}>
+        <span data-title="" className={`block ${inHeader ? 'leading-[1.1]' : 'text-[1.2em] leading-tight'} font-semibold ${truncate ? 'truncate' : ''}`}>
           {title}
           {subtitle && <span className="text-[0px] select-none">:</span>}
         </span>
