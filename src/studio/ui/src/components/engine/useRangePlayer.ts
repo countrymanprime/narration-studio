@@ -70,9 +70,13 @@ export function useRangePlayer(
       setIsPlaying(false);
       setLoadError(true);
     };
+    // A file that ends before the range does (or before its roll after) is over too.
+    const onEnded = () => setIsPlaying(false);
+    audio.addEventListener('ended', onEnded);
     audio.addEventListener('timeupdate', onTimeUpdate);
     audio.addEventListener('error', onError);
     return () => {
+      audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('timeupdate', onTimeUpdate);
       audio.removeEventListener('error', onError);
     };

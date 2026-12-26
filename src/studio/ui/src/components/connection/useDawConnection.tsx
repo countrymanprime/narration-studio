@@ -1,5 +1,4 @@
-import { useCallback, useEffect, type ReactNode } from 'react';
-import { appAudioPlaying } from '../../playback/appAudio';
+import { useEffect, type ReactNode } from 'react';
 import { ConnectionResolveDialog } from './ConnectionResolveDialog';
 import { DAW_CONNECT_GRACE_MS, useDawConnecting, useReopenOnBridgeProblem } from './useDawConnecting';
 import { useDawStatus } from './useDawStatus';
@@ -47,12 +46,7 @@ export function useDawConnection({ stillWorks, graceMs = DAW_CONNECT_GRACE_MS, o
   const daw = useDawStatus();
   const connecting = useDawConnecting(Boolean(daw.off), graceMs);
   const state = useOpenOnce(daw.off ? `reaper-off:${daw.dawName}` : null, connecting.connecting);
-  // A new bridge problem opens it again unasked, so not over a running play either; the message still offers it.
-  const { reopen } = state;
-  const reopenUnasked = useCallback(() => {
-    if (!appAudioPlaying()) reopen();
-  }, [reopen]);
-  useReopenOnBridgeProblem(daw.off ? reopenUnasked : noop);
+  useReopenOnBridgeProblem(daw.off ? state.reopen : noop);
   const dialogOpen = Boolean(daw.off) && state.open;
   useEffect(() => {
     onDialogOpen?.(dialogOpen);
