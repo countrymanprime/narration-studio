@@ -108,6 +108,9 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   const routerNavigate = useGuardedNavigate();
   const guarded = useGuardedAction();
   const unsaved = useUnsavedDrafts();
+  // The registry's identity changes with what it holds; `load` must not.
+  const keptNow = useRef(unsaved);
+  keptNow.current = unsaved;
   // The entry a hand-off asked for (`#<entity id>`), read by the typed address module. A malformed address is the route gate's to show;
   // here it asks for nothing.
   const asked = useMemo(() => readAddress('story-bible', { search: location.search, hash: location.hash }), [location.search, location.hash]);
@@ -161,6 +164,9 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
         setEntriesRead(true);
         setLoadError(undefined);
         setRows(next);
+        // Text kept for an entry that has gone (deleted, merged away, removed by a scan) has nowhere to go back to (#4540).
+        const prefix = keptNow.current.keyFor('story-bible-entry:');
+        for (const key of keptNow.current.keptKeys()) if (key.startsWith(prefix) && !next.some((row) => prefix + row.id === key)) keptNow.current.forget(key);
         // Only a load that was asked for an entry decides this: the reload that follows the hash being dropped must not clear it.
         if (selectId !== undefined) setUnknownEntity(next.some((row) => row.id === selectId) ? undefined : selectId);
         setSelectedId((current) => (next.find((row) => row.id === (selectId ?? current)) || next.find((row) => row.category !== 'Draft'))?.id);
@@ -357,7 +363,7 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
       pageOpen.current = false;
     };
   }, []);
-  const [rowToFocus, setRowToFocus] = useState(() => (location.state as { focusRow?: string } | null)?.focusRow);
+  const [rowToFocus, setRowToFocus] = useState<string>();
   useEffect(() => {
     if (!rowToFocus || !(rows.some((row) => row.id === rowToFocus) || suggestions.some((suggestion) => suggestion.id === rowToFocus))) return;
     // After the message has gone and handed focus back.
@@ -369,8 +375,15 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   }, [rowToFocus, rows, suggestions]);
   const openFromMessage = (id: string) => {
     if (pageOpen.current) selectRowNow.current(id, () => setRowToFocus(id));
-    else routerNavigate(addressPath({ page: 'story-bible', entity: id }), { state: { focusRow: id } });
+    // Not by the entry's address: the page may have been opened again since, with text typed in another entry, and only its own move asks about that.
+    else routerNavigate('/story-bible', { state: { openEntry: id } });
   };
+  const askedOpen = (location.state as { openEntry?: string } | null)?.openEntry;
+  useEffect(() => {
+    if (!askedOpen) return;
+    selectRowNow.current(askedOpen, () => setRowToFocus(askedOpen));
+    routerNavigate(location.pathname, { replace: true, state: null });
+  }, [askedOpen, location.key, location.pathname, routerNavigate]);
   // The list's Hear: the host's preview of an entry's name, as the entry's own play button plays it. One plays at a time; a voice that
   // is not installed is asked about over the list, and the open entry stays as it is (#3495).
   const [voiceAsk, setVoiceAsk] = useState<{ id: string; preview: PreviewAssetRequired }>();

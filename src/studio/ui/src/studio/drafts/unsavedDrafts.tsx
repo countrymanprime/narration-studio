@@ -96,7 +96,7 @@ type Kept = {
   savedCount: (key: string) => number;
   keep: (key: string, entry: KeptText, since: number) => void;
   kept: (key: string) => KeptText | undefined;
-  /** Everything kept, in the order it was, for the question before it would be lost. */
+  /** Everything kept in the project open now, in the order it was, for the question before it would be lost. */
   keptAll: () => readonly KeptText[];
   keptKeys: () => readonly string[];
   /** The narrator chose to lose it. */
@@ -180,6 +180,7 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
   const texts = useRef(new Map<string, KeptText>());
   const savedCounts = useRef(new Map<string, number>());
   const project = useRef('');
+  const keptHere = useCallback(() => [...texts.current].filter(([key]) => key.startsWith(`${project.current}\n`)), []);
   const kept = useMemo(
     (): Kept => ({
       keyFor: (id) => `${project.current}\n${id}`,
@@ -190,10 +191,10 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
         setVersion((current) => current + 1);
       },
       kept: (key) => texts.current.get(key),
-      keptAll: () => [...texts.current.values()],
-      keptKeys: () => [...texts.current.keys()],
+      keptAll: () => keptHere().map(([, entry]) => entry),
+      keptKeys: () => keptHere().map(([key]) => key),
       dropKept: () => {
-        texts.current.clear();
+        for (const [key] of keptHere()) texts.current.delete(key);
         setVersion((current) => current + 1);
       },
       forget: (key) => {
@@ -207,7 +208,7 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
         project.current = folder;
       },
     }),
-    [],
+    [keptHere],
   );
   const heldNow = useCallback(
     (): HeldDraft[] =>

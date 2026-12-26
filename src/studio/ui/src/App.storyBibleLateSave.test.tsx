@@ -180,4 +180,18 @@ describe('a Save that fails late gives the typed text back (#4540)', () => {
     nav('Production');
     await screen.findByRole('alertdialog', { name: 'Unsaved changes' });
   });
+
+  it('Open from a message sent before the page was left asks about what is typed in the entry open now', async () => {
+    const { fail } = await leaveASaveOut(() => nav('Production'));
+    nav('Story Bible');
+    await waitFor(() => expect(entryRows().length).toBeGreaterThan(1));
+    row('Caterpillar');
+    await waitFor(() => expect(heading('Caterpillar')).not.toBeNull());
+    press('Edit this entry');
+    fireEvent.change(description(), { target: { value: 'Sits on a mushroom.' } });
+    await fail();
+    await openFromMessage();
+    await answerQuestion('Keep editing');
+    expect(description().value).toBe('Sits on a mushroom.');
+  });
 });

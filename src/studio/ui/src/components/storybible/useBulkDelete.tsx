@@ -1,4 +1,3 @@
-import { useUnsavedDrafts } from '../../studio/drafts/unsavedDrafts';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { describeApiError } from '../../api/errorMessage';
 import { formatCount, plural, pluralWord } from '../../plural';
@@ -33,7 +32,6 @@ export function useBulkDelete({
   notify: Notify;
   guarded: (action: () => void) => void;
 }): { bar: ReactNode; dialog: ReactNode } {
-  const drafts = useUnsavedDrafts();
   const storyBible = usePort('storyBible');
   const [asking, setAsking] = useState(false);
   const [pending, setPending] = useState(false);
@@ -63,7 +61,6 @@ export function useBulkDelete({
     for (const entry of targets) {
       try {
         await storyBible.guideDelete(entry.id);
-        drafts.saved(drafts.keyFor(`story-bible-entry:${entry.id}`));
         done += 1;
       } catch (error) {
         failed += 1;

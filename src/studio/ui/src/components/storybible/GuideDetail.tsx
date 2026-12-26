@@ -562,6 +562,9 @@ export function GuideDetail({
     discard: () => onDiscardNewDraft?.(),
   });
 
+  // Until the types are read the kept text cannot be put back, and an edit saved without it would drop it unseen: Edit waits.
+  const keptWaits = Boolean(kept) && !isNewDraft && types.length === 0;
+  const editReason = keptWaits ? 'What you typed comes back once the entry types are read.' : mutation.isBusy || locking.pending ? BUSY_REASON : '';
   if (!entity) return <Panel>No matching entities. Build the guide to discover names and terms.</Panel>;
   const locked = entity.locked;
   // Entries open read-only: Edit reveals the form controls and Save.
@@ -930,7 +933,6 @@ export function GuideDetail({
     mutation.run('delete', async () => {
       try {
         await api.guideDelete(entity.id);
-        drafts.saved(drafts.keyFor(`story-bible-entry:${entity.id}`));
         notify(`Deleted “${isolatedIfRtl(entity.canonical_name)}”.`);
         await reload();
       } catch (error) {
@@ -974,7 +976,6 @@ export function GuideDetail({
         sayFailed(`“${isolatedIfRtl(source.canonical_name)}” was not merged into ${called}`, undefined, { reason: done.refusal.reason, openId: source.id });
         return;
       }
-      drafts.saved(drafts.keyFor(`story-bible-entry:${source.id}`));
       clearAliasMatch();
       const entry = done.value.id;
       overlay.toastUndo(
@@ -1142,7 +1143,7 @@ export function GuideDetail({
             </TooltipTarget>
           )}
           {canEdit && !editing && (
-            <TooltipTarget text={mutation.isBusy || locking.pending ? BUSY_REASON : 'Edit this entry'}>
+            <TooltipTarget text={editReason || 'Edit this entry'}>
               <IconButton
                 ref={editButton}
                 onFocus={() => (onHeldEdit.current = locking.pending)}
@@ -1150,7 +1151,7 @@ export function GuideDetail({
                   if (event.relatedTarget) onHeldEdit.current = false;
                 }}
                 label="Edit this entry"
-                disabledReason={mutation.isBusy || locking.pending ? BUSY_REASON : ''}
+                disabledReason={editReason}
                 onClick={firstClickOnly(startEditing)}
               >
                 <FontAwesomeIcon icon={faPen} />
