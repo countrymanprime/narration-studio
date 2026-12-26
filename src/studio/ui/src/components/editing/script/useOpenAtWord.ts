@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
+import { clamp } from '../../../clamp';
 
 /** Frames the script is given to settle before it is left where it is, and how long it must hold still to count as settled. */
 const MOST_FRAMES = 60;
@@ -44,7 +45,8 @@ function settleAt(box: HTMLElement | null, key: string, off: Off, ends: readonly
 const aThirdDown: Off = (word, view) => word.top - view.top - view.height * 0.3;
 /** Only when out of sight, and only as far as leaves about one line of room. */
 const justInSight: Off = (word, view) => {
-  const room = word.height;
+  // Less than a line where the script is too short for one above and one below: the two rules would take turns.
+  const room = clamp((view.height - word.height) / 2, 0, word.height);
   if (word.top < view.top + room) return word.top - view.top - room;
   return Math.max(0, word.bottom - view.bottom + room);
 };
@@ -56,10 +58,17 @@ export function useOpenAtWord(box: RefObject<HTMLElement | null>, key: string | 
   useEffect(() => (opened ? settleAt(box.current, opened, aThirdDown, [...BY_HAND, 'keydown']) : undefined), [box, opened]);
 }
 
-/** After each move by key (`moves` counts them) the word the cursor is on is in sight; a click, or the DAW, scrolls nothing. */
+/** The mark `useFollowScroll` puts on the script while it is following the voice. */
+export const FOLLOWING_ATTRIBUTE = 'data-following';
+
+/**
+ * After each move by key (`moves` counts them) the word the cursor is on is in sight; a click, or the DAW, scrolls nothing. While the voice
+ * is followed the script is the voice's: the cursor stays behind it, and going to the cursor would be undone at the next word.
+ */
 export function useWordInSight(box: RefObject<HTMLElement | null>, key: string | null, moves: number): void {
   useLayoutEffect(() => {
-    if (moves && key) return settleAt(box.current, key, justInSight, BY_HAND);
+    const followed = box.current?.closest('[data-script]')?.hasAttribute(FOLLOWING_ATTRIBUTE);
+    if (moves && key && !followed) return settleAt(box.current, key, justInSight, BY_HAND);
     // A move by key is the trigger: the word is read with it, and a later move of another kind must not scroll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [box, moves]);

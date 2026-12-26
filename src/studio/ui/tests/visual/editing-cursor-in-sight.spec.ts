@@ -15,6 +15,13 @@ const inSight = (page: Page) =>
   });
 const scrolled = (page: Page) => script(page).evaluate((box) => box.scrollTop);
 
+/** Scrolls so the cursor's word sits at the very edge of the script, one key from leaving it. */
+const toEdge = (page: Page, edge: 'top' | 'bottom') =>
+  script(page).evaluate((box, side) => {
+    const word = document.getElementById(box.getAttribute('aria-activedescendant') ?? '')!;
+    box.scrollTop += word.getBoundingClientRect()[side] - box.getBoundingClientRect()[side];
+  }, edge);
+
 async function open(page: Page, where: number): Promise<void> {
   await page.goto('/?mockChapterLink=confirmed');
   await settlePage(page);
@@ -33,11 +40,12 @@ for (const size of [
   test.describe(`${size.width}`, () => {
     test.use({ viewport: size });
 
-    // From the middle, and from near the far end of the text in the arrow's own direction.
+    // From the middle, and from near the far end of the text in the arrow's own direction, with the word at the edge the arrow leaves by.
     for (const [key, ends] of Object.entries({ ArrowDown: [0.5, 0.9], ArrowRight: [0.5, 0.95], ArrowUp: [0.5, 0.1], ArrowLeft: [0.5, 0.05] })) {
       for (const where of ends) {
         test(`Editing keeps the cursor in sight on ${key} from ${where}`, async ({ page }) => {
           await open(page, where);
+          await toEdge(page, key === 'ArrowDown' || key === 'ArrowRight' ? 'bottom' : 'top');
           for (let press = 0; press < 12; press += 1) {
             await page.keyboard.press(key);
             await expect.poll(() => inSight(page), { message: `press ${press + 1}` }).toBe(true);
@@ -45,6 +53,26 @@ for (const size of [
         });
       }
     }
+
+    test('Editing keeps the cursor in sight as the flag keys step', async ({ page }) => {
+      await open(page, 0);
+      for (const key of ['BracketRight', 'BracketRight', 'BracketRight', 'BracketRight', 'BracketLeft', 'BracketLeft']) {
+        await page.keyboard.press(key);
+        await expect.poll(() => inSight(page), { message: key }).toBe(true);
+      }
+    });
+
+    test('Editing brings the cursor back while the voice plays, once the narrator has scrolled away from it', async ({ page }) => {
+      // A word with audio: the heading at the top has none. A wheel turn stops the script following the voice.
+      await open(page, 0.05);
+      await page.keyboard.press('Space');
+      await expect(page.getByRole('button', { name: /^Pause/ }).first()).toBeVisible();
+      await script(page).hover();
+      await page.mouse.wheel(0, 1500);
+      await expect.poll(() => inSight(page)).toBe(false);
+      await page.keyboard.press('ArrowRight');
+      await expect.poll(() => inSight(page)).toBe(true);
+    });
 
     test('Editing keeps up with a held arrow and a selection with Shift', async ({ page }) => {
       await open(page, 0.4);
@@ -72,10 +100,7 @@ for (const size of [
     test('Editing scrolls nothing for a click', async ({ page }) => {
       await open(page, 0.5);
       // A word at the very edge of the script, half a line from leaving it.
-      await script(page).evaluate((box) => {
-        const word = document.getElementById(box.getAttribute('aria-activedescendant') ?? '')!;
-        box.scrollTop += word.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom;
-      });
+      await toEdge(page, 'bottom');
       const before = await scrolled(page);
       await page.locator(`#${(await script(page).getAttribute('aria-activedescendant'))!.replace(/[:.]/g, '\\$&')}`).click();
       await page.waitForTimeout(300);
