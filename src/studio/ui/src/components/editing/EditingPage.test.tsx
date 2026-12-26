@@ -24,6 +24,7 @@ import { useFlagActions } from './flags/flagActions';
 import { EditingPage, type EditingPageProps } from './EditingPage';
 import { PageFooterProvider } from '../primitives/KeyHints';
 import { useTakeControls } from './takes/takeControls';
+import { saveEditingCursor } from './script/editingPlace';
 import { CHAPTERS_WITH_CREDITS, dawFor, EditingHost, FINDING, newJournal, noAudioApi, pageApi } from './page/testPage';
 import { buildDoc } from './model';
 import { finding } from './cleanup/cleanupFixtures';
@@ -168,6 +169,42 @@ describe('EditingPage', () => {
     expect(within(menu).getByText('Structure')).toBeTruthy();
     expect(within(menu).getByRole('menuitem', { name: /Create chapter regions/ })).toBeTruthy();
     expect(within(menu).getByRole('menuitem', { name: /Prepare chapter render/ })).toBeTruthy();
+  });
+
+  it('opens a chapter where the cursor was left, after leaving the page and after stepping away and back (#4090)', async () => {
+    const user = userEvent.setup();
+    mount({ projectFolder: '/place' });
+    await script();
+    await user.click(word('p1:3'));
+    await waitFor(() => expect(cursorKey()).toBeTruthy());
+    const left = cursorKey();
+    cleanup();
+    mount({ projectFolder: '/place' });
+    await script();
+    expect(cursorKey()).toBe(left);
+    // A step to the next chapter and back.
+    press('ArrowDown', { altKey: true });
+    await screen.findByText('This chapter has no text yet.');
+    press('ArrowUp', { altKey: true });
+    await script();
+    expect(cursorKey()).toBe(left);
+    // A link that names a place this chapter does not have still wins: nothing is restored under it.
+    cleanup();
+    mount({ projectFolder: '/place', chapterId: 'c1', passageId: 'nowhere' });
+    await script();
+    expect(cursorKey()).toBeNull();
+    // Another project's chapter with the same id opens at its top.
+    cleanup();
+    mount({ projectFolder: '/other' });
+    await script();
+    expect(cursorKey()).toBeNull();
+  });
+
+  it('opens at the top when the word that was kept is no longer in the text (#4090)', async () => {
+    saveEditingCursor('/gone', 'c1', 'p9:99');
+    mount({ projectFolder: '/gone' });
+    await script();
+    expect(cursorKey()).toBeNull();
   });
 
   // #2251 item 35: the key hints are the shell's page footer, full width under the page, not a row inside the page's card.

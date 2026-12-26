@@ -20,6 +20,7 @@ import type { DrawerTab } from './drawer/drawerTabs';
 import { STRIP_MIN_WIDTH } from './drawer/drawerTabs';
 import { useWindowWidth } from './drawer/useDrawer';
 import { EditingPageProvider } from './script/EditingPageState';
+import { loadEditingCursor, saveEditingCursor } from './script/editingPlace';
 import { Skeleton } from '../primitives/Skeleton';
 import { EditingBody, type DeepLink, type PanelsState } from './page/EditingBody';
 import { EditingHeader } from './page/EditingHeader';
@@ -285,6 +286,7 @@ function EditingLoaded({
           ) : chapter ? (
             <EditingChapter
               key={chapter.id}
+              projectFolder={projectFolder}
               chapterId={chapter.id}
               chapterName={chapter.name}
               link={link}
@@ -327,6 +329,7 @@ function EditingLoaded({
 }
 
 type ChapterProps = {
+  projectFolder: string;
   chapterId: string;
   chapterName: string;
   link: DeepLink;
@@ -348,6 +351,7 @@ type ChapterProps = {
 
 /** One chapter on the page. Keyed by it, so a chapter change starts with no cursor, selection, card or playhead. */
 function EditingChapter({
+  projectFolder,
   chapterId,
   chapterName: name,
   link,
@@ -368,6 +372,8 @@ function EditingChapter({
   useDawPullBack(chapterId);
   const { source, setCuts, setEffects, reloadAccepted, reread, retry } = useChapterSource(chapterId, name);
   const stripFits = width >= STRIP_MIN_WIDTH;
+  // A link that asks for a place of its own wins over where the narrator left this chapter.
+  const [linked] = useState(() => link.passageId !== undefined || link.findingId !== undefined || link.t !== undefined);
   // A page that opens where a link asked (a passage, a finding, a time) opens on the words and the playhead as they will stay, which the chapter's audio and its items decide:
   // it waits for them as before. A page opened on its own paints the text at once and learns the audio after.
   const opensAt = link.passageId !== undefined || link.findingId !== undefined || link.t !== undefined;
@@ -396,7 +402,11 @@ function EditingChapter({
     );
   }
   return (
-    <EditingPageProvider doc={source.doc}>
+    <EditingPageProvider
+      doc={source.doc}
+      cursorAt={linked ? undefined : () => loadEditingCursor(projectFolder, chapterId)}
+      onCursor={(key) => saveEditingCursor(projectFolder, chapterId, key)}
+    >
       <EditingBody
         chapterId={chapterId}
         chapterName={name}

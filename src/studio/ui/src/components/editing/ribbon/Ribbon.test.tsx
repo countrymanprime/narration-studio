@@ -218,6 +218,21 @@ describe('RibbonView drawing', () => {
     expect(screen.getByText(/No audio to draw/)).toBeTruthy();
   });
 
+  it('settles on the note for a span outside the audio when only the waveform itself has a width, the first draw of a kept place (#4090)', () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1066);
+    render(<RibbonView layout={l} peaks={onDoc(peaks(100, 5))} choose={{ words: [], range: null, onRange: () => {}, onTap: () => {} }} />);
+    expect(screen.getByText(/No audio to draw/)).toBeTruthy();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
   it('a-tint-where-flagged-with-a-cue-beyond-colour, and no tick at the word boundaries', async () => {
     render(<RibbonView layout={l} peaks={onDoc(peaks(0, 20))} />);
     await waitFor(() => expect(calls.length).toBeGreaterThan(0));

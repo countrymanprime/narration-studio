@@ -89,9 +89,9 @@ export const CHAPTER_PLACES_KEPT = 400;
 
 type KeptPlaces = Record<string, ChapterPlace & { at: number }>;
 
-function readChapterPlaces(projectFolder: string): KeptPlaces {
+function readChapterPlaces(projectFolder: string, storageKey: string): KeptPlaces {
   try {
-    const raw = readProjectStorage(PROJECT_KEY_CHAPTER_PLACES, projectFolder, mergedChapterPlaces);
+    const raw = readProjectStorage(storageKey, projectFolder, mergedChapterPlaces);
     const parsed: unknown = raw ? JSON.parse(raw) : null;
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
     const places: KeptPlaces = {};
@@ -111,19 +111,20 @@ function readChapterPlaces(projectFolder: string): KeptPlaces {
   }
 }
 
-function saveChapterPlace(projectFolder: string, place: LastPlace): void {
+/** Keeps a place in one chapter. `storageKey` keeps another page's places apart from the Booth's (Editing's cursor, `editingPlace.ts`). */
+export function saveChapterPlace(projectFolder: string, place: LastPlace, storageKey: string = PROJECT_KEY_CHAPTER_PLACES): void {
   if (!place.paragraphId) return;
-  const places = readChapterPlaces(projectFolder);
+  const places = readChapterPlaces(projectFolder, storageKey);
   const latest = Math.max(0, ...Object.values(places).map((kept) => kept.at)) + 1;
   places[place.chapterId] = { paragraphId: place.paragraphId, word: place.word, at: latest };
   const kept = Object.entries(places)
     .sort(([, a], [, b]) => b.at - a.at)
     .slice(0, CHAPTER_PLACES_KEPT);
-  writeProjectStorage(PROJECT_KEY_CHAPTER_PLACES, projectFolder, JSON.stringify(Object.fromEntries(kept))); // unavailable storage: a chapter then opens where its recording ends, or at its top
+  writeProjectStorage(storageKey, projectFolder, JSON.stringify(Object.fromEntries(kept))); // unavailable storage: a chapter then opens where its recording ends, or at its top
 }
 
-/** Where the narrator last was in `chapterId` of this project, or null when the Booth keeps nothing for it. */
-export function loadChapterPlace(projectFolder: string, chapterId: string): ChapterPlace | null {
-  const kept = readChapterPlaces(projectFolder)[chapterId];
+/** Where the narrator last was in `chapterId` of this project, or null when nothing is kept for it. */
+export function loadChapterPlace(projectFolder: string, chapterId: string, storageKey: string = PROJECT_KEY_CHAPTER_PLACES): ChapterPlace | null {
+  const kept = readChapterPlaces(projectFolder, storageKey)[chapterId];
   return kept ? { paragraphId: kept.paragraphId, word: kept.word } : null;
 }
