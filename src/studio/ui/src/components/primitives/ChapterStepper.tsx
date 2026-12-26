@@ -133,9 +133,9 @@ export function ChapterStepper({
           data-chapter-picker=""
           // The label ends in an ellipsis in a narrow picker; the title is how to read the rest (#3274).
           title={label}
-          // The mock's fixed 340 px once there is room for it, whatever the chapters are called and while they load, so the arrows
-          // and the tools beside it never move (alignment audit cause M); below 860 px the picker takes what is left.
-          className="max-w-full min-w-0 justify-between gap-2 min-[860px]:w-[21.25rem]"
+          // The mock's fixed 340 px, whatever the chapters are called and while they load, so the arrows and the tools beside it never move (alignment
+          // audit cause M). Where that does not fit, the bar wraps to a line of its own from the start and the name is cut, never the arrows (#4645).
+          className="w-[21.25rem] max-w-full min-w-0 justify-between gap-2"
         />
       }
     >

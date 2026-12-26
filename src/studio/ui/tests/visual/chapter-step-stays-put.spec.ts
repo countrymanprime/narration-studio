@@ -144,3 +144,35 @@ test('Editing opened on a chapter with no track still asks', async ({ page }) =>
   await page.goto('/editing/chapter-4');
   await expect(dialogs(page)).toContainText('is not linked to a track');
 });
+
+// At the narrowest window the bar has a line of its own from the start, so no chapter's name moves the arrows (#4645).
+for (const name of ['Proof', 'Pickups'] as const) {
+  test(`${name} at 360x500 keeps the arrows in one place from All chapters on`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 500 });
+    await page.goto('/');
+    await settlePage(page);
+    await goToPage(page, name);
+    await expect(picker(page)).toHaveAttribute('aria-label', /All chapters/);
+    // Against the bar's own panel: a shorter list scrolls the page less.
+    const places = async () => {
+      const out: number[] = [];
+      for (const arrow of ['Previous chapter', 'Next chapter']) {
+        const locator = page.getByRole('button', { name: arrow });
+        out.push(
+          ...(await locator.evaluate((el) => {
+            const panel = el.closest('section')!.getBoundingClientRect();
+            const box = el.getBoundingClientRect();
+            return [Math.round(box.x - panel.x), Math.round(box.y - panel.y)];
+          })),
+        );
+      }
+      return out;
+    };
+    const at = await places();
+    for (const n of [1, 2, 3]) {
+      await page.getByRole('button', { name: 'Next chapter' }).click();
+      await expect(picker(page)).toHaveAttribute('aria-label', new RegExp(`Chapter ${n}:`));
+      expect(await places()).toEqual(at);
+    }
+  });
+}

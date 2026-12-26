@@ -146,10 +146,10 @@ describe('ChapterStepper', () => {
 
   // Alignment audit cause M: sized from the labels, the picker was 123 px while chapters loaded and 253 px once they had, so the
   // arrows and the tools beside it jumped.
-  it("is the mock's fixed 340 px from a width where it fits, whatever the labels", () => {
+  it("is the mock's fixed 340 px at every width, cut where it does not fit, whatever the labels (#4645)", () => {
     setup({ allowAll: true });
     const picker = screen.getByRole('button', { name: /Change chapter/ });
-    expect(picker.className).toContain('min-[860px]:w-[21.25rem]');
+    expect(picker.className).toContain(' w-[21.25rem] max-w-full min-w-0');
     expect(picker.getAttribute('style') ?? '').not.toContain('--chapter-ch');
     // The name starts at the left and the caret keeps to the right, not both centred in the box.
     expect(picker.firstElementChild!.className).toContain('flex-1');
