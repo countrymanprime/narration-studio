@@ -7,6 +7,7 @@ import type { Bookmark, BookmarksApi } from '../../api/contracts/bookmarks';
 import type { Command, Journal, Result } from '../journal/createJournal';
 import type { StudioRegistry } from '../slots';
 import type { StudioStore } from '../store/createStudioStore';
+import { currentId, firstId, goneForGood, renamed } from './renames';
 
 export type BookmarkEnv = {
   journal: Pick<Journal, 'act'>;
@@ -57,7 +58,16 @@ async function bookmarkFromSlot(env: BookmarkEnv, id: string): Promise<Bookmark 
   return env.store.getState().slots.bookmarks?.find((bookmark) => bookmark.id === id) ?? null;
 }
 
-const gone = (): Result<never> => refuse('bookmark-gone', 'That bookmark is no longer there.');
+const GONE = 'That bookmark is no longer there.';
+const gone = (): Result<never> => refuse('bookmark-gone', GONE);
+
+/** Whether the list still has a bookmark: the slot's word for yes, the host's before saying no. A list that cannot be read counts as yes. */
+async function exists(env: BookmarkEnv, id: string): Promise<boolean> {
+  const has = (list: readonly Bookmark[] | undefined) => list?.some((bookmark) => bookmark.id === id) ?? false;
+  if (has(env.store.getState().slots.bookmarks)) return true;
+  const listed = await attempt(() => env.port.bookmarksList());
+  return !listed.ok || has(listed.value);
+}
 
 /** Runs the command through the journal and reloads the slot after the change; the inverse reloads it after the undo. */
 async function journalled<R>(env: BookmarkEnv, command: Command<R>): Promise<Result<{ id: number; value: R }>> {
@@ -86,7 +96,9 @@ export async function addBookmark(env: BookmarkEnv, spot: BookmarkSpot): Promise
       return added;
     },
     async undo(bookmark: Bookmark) {
-      const removed = await attempt(() => env.port.bookmarksRemove(bookmark.id));
+      const now = currentId(env.journal, bookmark.id);
+      // The host removes a bookmark it does not have without a word, which would spend the step on nothing (#4684).
+      const removed = (await exists(env, now)) ? await attempt(() => env.port.bookmarksRemove(now)) : goneForGood(GONE);
       await reload(env);
       return removed;
     },
@@ -121,22 +133,26 @@ export async function setStop(env: BookmarkEnv, spot: BookmarkSpot): Promise<Res
   if (!listed.ok) return listed;
   const before = stopOf(listed.value, spot.chapterId) ?? null;
   if (before && sameSpot(before, spot)) return { ok: true, value: { stop: before, replaced: null, entryId: null } };
-  const touches = before ? [`bookmarks/${before.id}`] : ['bookmarks'];
+  const first = (id: string) => `bookmarks/${firstId(env.journal, id)}`;
+  const touches = before ? [first(before.id)] : ['bookmarks'];
   const result = await journalled<Bookmark>(env, {
     label: 'Set the stopping place',
     touches,
     async run() {
       const placed = await placeStop(env, spot);
-      if (placed.ok) touches.splice(0, touches.length, `bookmarks/${placed.value.id}`, ...(before ? [`bookmarks/${before.id}`] : []));
+      if (placed.ok) touches.splice(0, touches.length, first(placed.value.id), ...(before ? [first(before.id)] : []));
       return placed;
     },
     async undo(stop: Bookmark) {
       const now = await attempt(() => env.port.bookmarksList());
       if (!now.ok) return now;
-      if (stopOf(now.value, spot.chapterId)?.id !== stop.id) {
+      const current = currentId(env.journal, stop.id);
+      if (stopOf(now.value, spot.chapterId)?.id !== current) {
         return refuse('stop-changed', 'The stopping place has changed since, so it was left where it is.');
       }
-      const undone = before ? await restoreStop(env, before) : await attempt(() => env.port.bookmarksRemove(stop.id));
+      const undone = before ? await restoreStop(env, before) : await attempt(() => env.port.bookmarksRemove(current));
+      // The old stop is back, under whatever name the host gave it: the steps about it follow.
+      if (before && undone.ok) renamed(env.journal, currentId(env.journal, before.id), (undone.value as Bookmark).id);
       await reload(env);
       return undone;
     },
@@ -150,12 +166,14 @@ export async function editBookmark(env: BookmarkEnv, id: string, label: string, 
   if (!before) return gone();
   const result = await journalled<Bookmark>(env, {
     label: 'Edited a bookmark',
-    touches: [`bookmarks/${id}`],
+    touches: [`bookmarks/${firstId(env.journal, id)}`],
     run: () => attempt(() => env.port.bookmarksUpdate(id, label, note)),
     async undo() {
-      const restored = await attempt(() => env.port.bookmarksUpdate(id, before.label, before.note));
+      const now = currentId(env.journal, id);
+      const restored = await attempt(() => env.port.bookmarksUpdate(now, before.label, before.note));
       await reload(env);
-      return restored;
+      // Refused because it is not there: the step can never run, so it goes, with the host's sentence.
+      return restored.ok || (await exists(env, now)) ? restored : goneForGood(restored.refusal.reason);
     },
   });
   return result.ok ? { ok: true, value: { bookmark: result.value.value, entryId: result.value.id } } : result;
@@ -171,13 +189,14 @@ export async function removeBookmark(env: BookmarkEnv, id: string): Promise<Resu
   if (!old) return gone();
   const result = await journalled<null>(env, {
     label: old.kind === 'stop' ? 'Cleared the stopping place' : 'Deleted a bookmark',
-    touches: [`bookmarks/${id}`],
+    touches: [`bookmarks/${firstId(env.journal, id)}`],
     async run() {
       const removed = await attempt(() => env.port.bookmarksRemove(id));
       return removed.ok ? { ok: true, value: null } : removed;
     },
     async undo() {
       const recreated = await recreate(env, old);
+      if (recreated.ok) renamed(env.journal, id, recreated.value.id);
       await reload(env);
       return recreated;
     },

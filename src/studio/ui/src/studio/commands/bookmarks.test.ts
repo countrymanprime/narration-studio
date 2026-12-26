@@ -256,6 +256,57 @@ describe('no-path-reaches-the-host', () => {
   });
 });
 
+describe('the steps before a delete follow the bookmark its Undo makes again (#4684)', () => {
+  const newest = async (s: Awaited<ReturnType<typeof setup>>) => s.journal.undoLast();
+
+  it('add, edit, delete, then Ctrl+Z three times: back, old text, gone', async () => {
+    const s = await setup();
+    const added = await addBookmark(s.env, s.spot());
+    const id = added.ok ? added.value.bookmark.id : '';
+    await editBookmark(s.env, id, 'Roses', 'red');
+    await removeBookmark(s.env, id);
+    expect((await newest(s)).ok).toBe(true);
+    expect(await s.api.bookmarksList()).toMatchObject([{ label: 'Roses', note: 'red' }]);
+    expect((await newest(s)).ok).toBe(true);
+    expect(await s.api.bookmarksList()).toMatchObject([{ label: '', note: '' }]);
+    expect((await newest(s)).ok).toBe(true);
+    expect(await s.api.bookmarksList()).toEqual([]);
+    expect(await s.journal.entries()).toEqual([]);
+  });
+
+  it('a second delete and Undo are followed too', async () => {
+    const s = await setup();
+    await addBookmark(s.env, s.spot());
+    for (let round = 0; round < 2; round += 1) {
+      await removeBookmark(s.env, (await s.api.bookmarksList())[0]!.id);
+      expect((await newest(s)).ok).toBe(true);
+    }
+    expect((await newest(s)).ok).toBe(true);
+    expect(await s.api.bookmarksList()).toEqual([]);
+  });
+
+  it('a stopping place: set, moved, cleared, then Ctrl+Z three times', async () => {
+    const s = await setup();
+    await setStop(s.env, s.spot(0, 0));
+    await setStop(s.env, s.spot(1, 0));
+    await removeBookmark(s.env, stopsOf(await s.api.bookmarksList())[0]!.id);
+    expect((await newest(s)).ok).toBe(true);
+    expect((await newest(s)).ok).toBe(true);
+    expect(stopsOf(await s.api.bookmarksList())).toMatchObject([{ paragraphId: s.spot(0, 0).paragraphId }]);
+    expect((await newest(s)).ok).toBe(true);
+    expect(await s.api.bookmarksList()).toEqual([]);
+  });
+
+  it('a step whose bookmark is not there says so once and is let go, never silently spent', async () => {
+    const s = await setup();
+    const added = await addBookmark(s.env, s.spot());
+    await s.api.bookmarksRemove(added.ok ? added.value.bookmark.id : '');
+    await s.store.load('bookmarks');
+    expect(await newest(s)).toMatchObject({ ok: false, refusal: { reason: 'That bookmark is no longer there.' } });
+    expect(await s.journal.entries()).toEqual([]);
+  });
+});
+
 const stopsOf = (list: readonly Bookmark[] | undefined) => (list ?? []).filter((bookmark) => bookmark.kind === 'stop');
 
 describe('a-stopping-place-is-one-per-chapter-with-undo', () => {
