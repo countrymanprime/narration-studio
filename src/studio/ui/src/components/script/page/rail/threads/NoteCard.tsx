@@ -148,6 +148,7 @@ export function NoteCard({
   const sendReply = useSharedSave(() => send(actions.onReply));
   // A reply typed and not yet added is held text: leaving the page asks first (#3400).
   useUnsavedDraft(`script-note-reply-${mark.id}`, {
+    notYet: 'Your reply is not sent yet.',
     dirty: reply.trim() !== '',
     label: `your reply on “${isolatedIfRtl(shortName(quote || line, 18))}”`,
     brief: 'your reply',
