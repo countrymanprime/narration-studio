@@ -291,6 +291,7 @@ function hostApi(): DawHostApi {
         ),
       ),
     dawStopFilePreview: () => Promise.resolve(read('daw-file-preview-stopped.json', dawResultSchema)),
+    subscribeDawPreview: () => () => undefined,
     // WorkspaceHideTakes: a kept take the host offers mutes its item's others (or finds none), and any other id is the stale refusal.
     workspaceHideTakes: (chapterId, _first, _last, keepCandidateId) => {
       if (!known.chapterIds.includes(chapterId) || !known.candidateIds.includes(keepCandidateId)) return Promise.resolve(staleRefusal(DAW_ANSWERS.staleHide));

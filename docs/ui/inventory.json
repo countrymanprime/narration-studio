@@ -2789,12 +2789,14 @@
         "Just Begun",
         "Done",
         "Thin",
-        "Thin Warn"
+        "Thin Warn",
+        "Outlined"
       ],
       "consumers": [
         "src/components/booth/side/VoicesInChapter.tsx",
         "src/components/delivery/page/OutputPanel.tsx",
         "src/components/editing/EditingCheckPanel.tsx",
+        "src/components/editing/takes/TakeLines.tsx",
         "src/components/master/DiagnosticsSection.tsx",
         "src/components/master/MasterToSpecPanel.tsx",
         "src/components/master/MultiPlatformExportPanel.tsx",

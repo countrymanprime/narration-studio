@@ -4,6 +4,7 @@ import { isCreditsChapter, isNarrationChapter } from '../../chapterKinds';
 import { headingName } from '../../chapterHeading';
 import { chapterRecordedDetail } from '../../recordedThrough';
 import { CommandScope } from '../../input/router';
+import { useCommand } from '../../input/useCommand';
 import { useUserKeymap } from '../../input/useUserKeymap';
 import { useReadChapters } from '../../studio/useChapters';
 import { folderKey } from '../../projectFolder';
@@ -26,6 +27,7 @@ import { useChapterSource } from './page/useChapterSource';
 import { useDawStatus } from '../connection/useDawStatus';
 import { useDawConnection } from '../connection/useDawConnection';
 import { DAW_CONNECT_GRACE_MS } from '../connection/useDawConnecting';
+import { useOwnStepAddress } from './ownStep';
 import { useEditingChapterCommands } from './page/useEditingPageCommands';
 import type { DawRead } from '../../playback/providers';
 import { apiErrorDetails, apiErrorMessage } from '../../api/errorMessage';
@@ -125,15 +127,27 @@ function EditingLoaded({
   const [errorDetails, setErrorDetails] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const [chosen, setChosen] = useState<string | undefined>(asked);
-  // A chapter the narrator chose in one project is not the choice in another: the project changing under the page starts from the address again.
-  useEffect(() => setChosen(asked), [asked, folderId]);
+  // The chapter the narrator's last step or choice opened, where the chapter dialog is left to its mark (#4643). Kept apart from `moved`, which a step
+  // from a link clears as it drops the link's parameters.
+  const [steppedTo, setSteppedTo] = useState<string>();
+  const ownStep = useOwnStepAddress();
+  // Any other address starts from the address again. The page's own step coming back does not: it may be older than the last key press (#4704).
+  useEffect(() => {
+    if (ownStep) return;
+    setChosen(asked);
+    setSteppedTo((id) => (id === asked ? id : undefined));
+    // Only a new address counts: `ownStep` is read as it is when one arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked]);
+  // A chapter chosen in one project is not the choice in another, however the address got there.
+  useEffect(() => {
+    setChosen(asked);
+    setSteppedTo(undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folderId]);
   // Once the narrator moves to another chapter the link has been used: coming back does not open it again. A new link applies afresh.
   const [moved, setMoved] = useState(false);
   useEffect(() => setMoved(false), [passageId, findingId, t]);
-  // The chapter the narrator's last step or choice opened, where the chapter dialog is left to its mark (#4643). Kept apart from `moved`, which a step
-  // from a link clears as it drops the link's parameters; an address that leads elsewhere forgets it, so arriving there asks.
-  const [steppedTo, setSteppedTo] = useState<string>();
-  useEffect(() => setSteppedTo((id) => (id === asked ? id : undefined)), [asked, folderId]);
 
   useEffect(() => {
     let live = true;
@@ -209,6 +223,9 @@ function EditingLoaded({
   );
 
   useEditingChapterCommands(list, chapter?.id, choose);
+  // Bound here for as long as the stepper is drawn, not by the script: a chapter still being read, or that could not be read, has arrows too (#4704).
+  useCommand('editing.chapter.next', () => step(1), chapter !== undefined && !error);
+  useCommand('editing.chapter.prev', () => step(-1), chapter !== undefined && !error);
   const stepper = chapter ? <ChapterStepper chapters={list} value={chapter.id} stepKeys={['Alt+↑', 'Alt+↓']} onChange={choose} onStep={step} /> : null;
   const connection = useDawConnection({
     graceMs: dawConnectGraceMs,

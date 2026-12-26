@@ -324,6 +324,7 @@ export const DAW_EVENTS: ReadonlySet<string> = new Set([
   'subscribeDawCapabilities',
   'subscribeDawTransport',
   'subscribeDawPosition',
+  'subscribeDawPreview',
   'subscribeDawProjectEdited',
   'subscribeTracksChanged',
   'subscribeDawRecordEnded',

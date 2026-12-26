@@ -6,7 +6,6 @@ import type { DawCapabilities } from '../../../api/contracts/daw';
 import type { FindingsApi } from '../../../api/contracts/findings';
 import { gestureAriaShortcut, gestureKeys } from '../../../input/hints';
 import type { Keymap } from '../../../input/keymap';
-import { useCommand } from '../../../input/useCommand';
 import { overlay } from '../../../overlay/overlayService';
 import { retryAction } from '../../primitives/Toast';
 import { useJournal } from '../../../studio/StudioProvider';
@@ -519,11 +518,6 @@ export function EditingBody(props: EditingBodyProps) {
     keymap,
   });
 
-  // The keys hook binds nothing for a chapter with no text, so the page keeps the chapter step working there.
-  const empty = doc.items.length === 0;
-  useCommand('editing.chapter.next', () => chapterStep(1), empty);
-  useCommand('editing.chapter.prev', () => chapterStep(-1), empty);
-
   useOpenAt(link, doc, lines, dispatch, setLineOpen, findings);
 
   const stripProps: TimelineStripProps = {
@@ -727,6 +721,7 @@ export function EditingBody(props: EditingBodyProps) {
                 onTake={pid === current ? lineTakes.onTake : null}
                 keptId={keep.kept[pid] ?? null}
                 playingId={audition.playingId}
+                played={audition.played}
                 waitingId={audition.waitingId}
                 stops={audition.stops}
                 hiddenIds={hide.hiddenIds(pid)}

@@ -186,8 +186,6 @@ export function useEditingKeys({ handlers = {}, keymap }: EditingKeysOptions): v
     on && takes !== undefined,
   );
   useCommand('editing.drawer', () => drawer?.(), on && drawer !== undefined);
-  useCommand('editing.chapter.next', () => chapterStep?.(1), on && chapterStep !== undefined);
-  useCommand('editing.chapter.prev', () => chapterStep?.(-1), on && chapterStep !== undefined);
   useCommand('editing.menu', () => state.cursor && openWordMenu(state.cursor), on);
 
   // The jump menu lists the page commands with their first key while the page is mounted; a provided command carries no key of its own.

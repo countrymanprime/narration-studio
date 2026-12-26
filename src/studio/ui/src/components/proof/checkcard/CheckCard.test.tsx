@@ -347,12 +347,12 @@ describe('a chapter with no recording', () => {
     ['multiple_tracks', 'More than one track is linked to it.', true],
     ['track_missing', 'Its linked track is not in the saved project.', true],
     ['no_project', 'No saved project could be read.', false],
-  ] as const)('%s: shows no check result and says why', async (recordedUnavailable, why, offersEngine) => {
+  ] as const)('%s: shows no check result and says why', async (recordedUnavailable, why, offersLink) => {
     mount({ chapter: { recordedSeconds: undefined, recordedUnavailable } });
     await waitFor(() => expect(card().getAttribute('data-check-state')).toBe('none'));
     expect(within(card()).getByText('This chapter has no recording to check.')).toBeTruthy();
     expect(within(card()).getByText(why)).toBeTruthy();
-    expect(within(card()).queryByRole('button', { name: 'Open the audio engine panel' }) !== null).toBe(offersEngine);
+    expect(within(card()).queryByRole('button', { name: 'Link track' }) !== null).toBe(offersLink);
     expect(card().textContent).not.toContain('Up to date');
     expect(card().querySelector('[data-cc-sentence]')).toBeNull();
     expect(card().querySelector('[data-cc-asof]')).toBeNull();

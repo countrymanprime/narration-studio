@@ -24,6 +24,32 @@ export const CHAPTER_SAID_AFTER_MS = 500;
 // controls had the keyboard, and the new one takes both up (#4643, #4644). Nobody takes it where the stepper leaves the page: it is dropped a moment later.
 let handedOn: { page: string; value: string; held: { control: string; ask: AskedFocus } | null } | null = null;
 let saying: ReturnType<typeof setTimeout> | undefined;
+// What the page adds to the chapter about to be said, and the chapter last said, for what is learned about it just after (`sayAfterChapter`).
+let waiting: { label: string; after: string } | null = null;
+let lastSaid: { label: string; at: number } | null = null;
+/** How soon after a chapter was said something about it still names it, so the announcer's next sentence cannot cut the name off. */
+const CHAPTER_STILL_SPEAKING_MS = 1500;
+
+function cancelSaying(): void {
+  clearTimeout(saying);
+  waiting = null;
+  lastSaid = null;
+}
+
+/**
+ * Says something about the chapter on screen, after its name (#4326): a step announces the chapter a moment later, and the announcer holds one
+ * sentence, so what is known by then is said with it as one, "Chapter 4: … . Not linked to a track.". Learned just after, it repeats the name; with no
+ * step, it is said alone.
+ */
+export function sayAfterChapter(sentence: string): void {
+  const rest = sentence.replace(/\.+$/, '');
+  if (waiting) {
+    waiting.after = rest;
+    return;
+  }
+  const just = lastSaid && Date.now() - lastSaid.at < CHAPTER_STILL_SPEAKING_MS ? lastSaid.label : null;
+  overlay.announce(just ? `${just}. ${rest}.` : sentence);
+}
 /** The page in the address, under either router: another page's stepper takes nothing up. */
 const pageNow = () => (window.location.hash.startsWith('#/') ? window.location.hash.slice(1) : window.location.pathname).split(/[/?#]/)[1] ?? '';
 
@@ -78,7 +104,7 @@ export function ChapterStepper({
     const before = handedOn;
     handedOn = null;
     const page = pageNow();
-    if (before && before.page !== page) clearTimeout(saying);
+    if (before && before.page !== page) cancelSaying();
     else if (before) {
       shown.current = before.value;
       // Only if the narrator has not moved on (`askFocus`).
@@ -96,7 +122,7 @@ export function ChapterStepper({
         if (!handedOn) return;
         handedOn.held?.ask.cancel();
         handedOn = null;
-        clearTimeout(saying);
+        cancelSaying();
       });
     };
   }, []);
@@ -104,10 +130,16 @@ export function ChapterStepper({
   useEffect(() => {
     const before = shown.current;
     shown.current = value;
-    if (disabled !== undefined || quiet) return clearTimeout(saying);
+    if (disabled !== undefined || quiet) return cancelSaying();
     if (before === undefined || before === value || !label) return;
-    clearTimeout(saying);
-    saying = setTimeout(() => overlay.announce(label), CHAPTER_SAID_AFTER_MS);
+    cancelSaying();
+    waiting = { label, after: '' };
+    saying = setTimeout(() => {
+      const after = waiting?.after;
+      waiting = null;
+      lastSaid = { label, at: Date.now() };
+      overlay.announce(after ? `${label}. ${after}.` : label);
+    }, CHAPTER_SAID_AFTER_MS);
   }, [value, label, disabled, quiet]);
 
   const arrow = (direction: -1 | 1, name: string, icon: 'previousChapter' | 'nextChapter', key: string | undefined, atEnd: boolean) => {
@@ -136,6 +168,13 @@ export function ChapterStepper({
           aria-label={`Chapter: ${label}. Change chapter`}
           // What a question about leaving the chapter hands focus back to when the narrator stays (`stopRecordingSpec`).
           data-chapter-picker=""
+          // Where the page steps with Alt and an arrow (`stepKeys` names it), the chord is its own and not a way into the list (#4703).
+          onKeyDown={(event) =>
+            stepKeys?.[0].startsWith('Alt+') === true &&
+            event.altKey &&
+            event.key.startsWith('Arrow') &&
+            (event as typeof event & { preventBaseUIHandler(): void }).preventBaseUIHandler()
+          }
           // The label ends in an ellipsis in a narrow picker; the title is how to read the rest (#3274).
           title={label}
           // The mock's fixed 340 px, whatever the chapters are called and while they load, so the arrows and the tools beside it never move (alignment

@@ -289,12 +289,22 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     group: 'Editing',
     surfaces: ['help', 'settings'],
   },
-  { id: 'editing.chapter.next', label: 'Next chapter', scope: 'page', defaults: [key('ArrowDown', ['Alt'])], group: 'Editing', surfaces: ['help', 'settings'] },
+  // A field or a list of choices keeps the chord: Alt+Down opens a select (#4703).
+  {
+    id: 'editing.chapter.next',
+    label: 'Next chapter',
+    scope: 'page',
+    defaults: [key('ArrowDown', ['Alt'])],
+    fieldsKeep: true,
+    group: 'Editing',
+    surfaces: ['help', 'settings'],
+  },
   {
     id: 'editing.chapter.prev',
     label: 'Previous chapter',
     scope: 'page',
     defaults: [key('ArrowUp', ['Alt'])],
+    fieldsKeep: true,
     group: 'Editing',
     surfaces: ['help', 'settings'],
   },
