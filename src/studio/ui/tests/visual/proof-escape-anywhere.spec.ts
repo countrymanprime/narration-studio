@@ -65,14 +65,14 @@ test('a step pressed with Escape opens the chapter last looked at', async ({ pag
   await expect(allChapters(page)).toHaveCount(0);
 });
 
-test('Escape over a half typed vocabulary term clears the box and stays, and the next one leaves', async ({ page }) => {
+test('Escape over a half typed vocabulary term adds it and stays, and the next one leaves', async ({ page }) => {
   await openChapter(page);
   await page.getByRole('button', { name: 'Compare with the script' }).click();
   const term = page.getByRole('textbox', { name: 'Add a vocabulary term' });
   await term.fill('Cheshire');
   await page.keyboard.press('Escape');
   await expect(term).toHaveValue('');
-  await expect(page.getByRole('button', { name: 'Remove Cheshire' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Remove Cheshire' })).toBeVisible();
   await expect(allChapters(page)).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(allChapters(page)).toBeVisible();
