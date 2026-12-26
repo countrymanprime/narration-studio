@@ -780,7 +780,8 @@ export function createExtractionMock(publish: (event: JobEnded) => void = () => 
           if (s.kind === 'entry' && s.applied?.created) {
             const id = s.applied.entryId;
             const entry = entries.find((e) => e.id === id);
-            if (entry && s.applied.made !== left(entry.id)) throw new Error(`“${entry.name}” has been changed since it was saved, so it was left as it is.`);
+            if (entry && s.applied.made !== left(entry.id))
+              throw new Error(`“${entry.name}” has been changed or used since you accepted it, so the acceptance was not undone.`);
             entries = entries.filter((e) => e !== entry);
           }
           takeBack(s);

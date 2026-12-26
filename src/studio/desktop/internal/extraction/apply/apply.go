@@ -686,7 +686,7 @@ func (a *Applier) Unedit(id string) (Result, error) {
 			case e.Locked:
 				return refused(SentenceLocked), nil
 			case now != s.Applied.Made:
-				return refused(fmt.Sprintf("“%s” has been changed since it was saved, so it was left as it is.", e.Name)), nil
+				return refused(fmt.Sprintf("“%s” has been changed or used since you accepted it, so the acceptance was not undone.", e.Name)), nil
 			}
 			if err := a.bible.Delete(e.ID); err != nil {
 				return Result{}, err
