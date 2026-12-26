@@ -183,9 +183,7 @@ export function NamePronunciation({
             disabled={locked || mutation.isBlockedFor(`${key}-own`)}
             onChange={setText}
             onBlur={() => void commit()}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') void commit();
-            }}
+            onEnter={() => void commit()}
           />
         </div>
       ) : (
