@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The entry list's Hear button and Space play an entry's pronunciation with the host's preview, the same one the entry's own play button
-// plays (SNB-D3). A voice that is not installed yet opens the entry, whose install prompt says what is needed.
+// plays (SNB-D3). A voice that is not installed yet is asked about over the list, and the open entry stays as it is (#3495).
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -120,14 +120,30 @@ describe('the-entry-list-plays-a-pronunciation', () => {
     await waitFor(() => expect(preview).toHaveBeenCalledWith('mad-hatter'));
   });
 
-  it('opens the entry with its install prompt when the voice is not installed', async () => {
+  it('asks about the missing voice over the list, without opening the entry pressed', async () => {
     await renderGuide(false);
+    const hatter = row('Hatter');
     fireEvent.click(screen.getByRole('button', { name: 'Hear Hatter' }));
-    await waitFor(() => expect(row('Hatter').getAttribute('aria-selected')).toBe('true'));
     expect(await screen.findByText(/This local voice is needed to play “Hatter”/)).toBeTruthy();
+    expect(hatter.getAttribute('aria-selected')).toBe('false');
   });
 
-  // #3495 F1: Hear on the entry that is already open opens nothing, so it asks nothing; on another row it opens that entry, which replaces the one being edited, so it asks.
+  it('plays the name after the voice is downloaded, and Cancel plays nothing', async () => {
+    const { api, preview } = await renderGuide(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Hear Hatter' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(audios).toHaveLength(0);
+    vi.spyOn(api, 'ttsInstall').mockResolvedValue({ id: 'job', phase: 'success', message: '', percent: 100 } as never);
+    fireEvent.click(screen.getByRole('button', { name: 'Hear Hatter' }));
+    const download = await screen.findByRole('button', { name: 'Download voice' });
+    preview.mockResolvedValue({ status: 'ready', audioBase64: 'UklGRg==', mimeType: 'audio/wav' });
+    fireEvent.click(download);
+    await waitFor(() => expect(audios).toHaveLength(1));
+    expect(preview).toHaveBeenLastCalledWith('mad-hatter');
+  });
+
+  // #3495 F1: Hear only plays. It opens no entry, so it never asks about text typed in the open one.
   it('does not ask to leave when Hear is pressed on the entry already open and its voice is missing', async () => {
     await renderGuide(false);
     fireEvent.click(row('Alice'));
@@ -140,13 +156,18 @@ describe('the-entry-list-plays-a-pronunciation', () => {
     expect((screen.getByRole('textbox', { name: 'Name', hidden: true }) as HTMLInputElement).value).toBe('Alice B');
   });
 
-  it('asks once when Hear is pressed on another row whose voice is missing, because that row opens', async () => {
+  it('keeps the entry being edited, and asks nothing about its text, when Hear is pressed on another row whose voice is missing', async () => {
     await renderGuide(false);
     fireEvent.click(row('Alice'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit this entry' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Alice B' } });
     asked = 0;
+    const alice = row('Alice');
     fireEvent.click(screen.getByRole('button', { name: 'Hear Hatter' }));
     expect(await screen.findByText(/This local voice is needed to play “Hatter”/)).toBeTruthy();
-    expect(asked).toBe(1);
+    expect(asked).toBe(0);
+    expect((screen.getByRole('textbox', { name: 'Name', hidden: true }) as HTMLInputElement).value).toBe('Alice B');
+    expect(alice.getAttribute('aria-selected')).toBe('true');
   });
 
   it('does not ask to leave when the row of the entry already open is pressed again', async () => {
@@ -160,12 +181,13 @@ describe('the-entry-list-plays-a-pronunciation', () => {
     expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Alice B');
   });
 
-  it('asks when Hear is pressed on the entry that was open while a new entry is being named, because that entry would replace the new one', async () => {
+  it('asks nothing when Hear is pressed while a new entry is being named, and keeps that entry', async () => {
     await renderGuide(false);
     fireEvent.click(row('Alice'));
     fireEvent.click(await screen.findByRole('button', { name: 'Add entry' }));
     asked = 0;
     fireEvent.click(screen.getByRole('button', { name: 'Hear Alice' }));
-    await waitFor(() => expect(asked).toBe(1));
+    expect(await screen.findByText(/This local voice is needed to play “Alice”/)).toBeTruthy();
+    expect(asked).toBe(0);
   });
 });

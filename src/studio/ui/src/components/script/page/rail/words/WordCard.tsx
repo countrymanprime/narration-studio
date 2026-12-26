@@ -164,8 +164,8 @@ function SaveToMyDictionary({ word, onSave, takeFocus }: { word: string; onSave:
           maxLength={MAX_SAY}
           value={say}
           onChange={setSay}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') void save();
+          onEnter={() => {
+            if (say.trim() && !busy) void save();
           }}
         />
       }

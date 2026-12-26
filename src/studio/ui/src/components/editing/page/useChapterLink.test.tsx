@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { overlay } from '../../../overlay/overlayService';
 import { resetOpenOnce } from '../../connection/useOpenOnce';
@@ -48,14 +48,34 @@ describe('the chapter-not-linked dialog by itself', () => {
     expect(isOpen(r)).toBe(true);
   });
 
-  it('a problem that appears while a dialog holds the page opens when the hold ends and nothing is focused', () => {
+  it('a problem that appears while a dialog holds the page opens when the hold ends and nothing is focused', async () => {
     const r = render({ audio: ready, hold: false });
     focusIn('<div role="dialog"><button id="x">OK</button></div>');
     r.rerender({ audio: unlinked, hold: true });
     expect(isOpen(r)).toBe(false);
     document.body.innerHTML = '';
     r.rerender({ audio: unlinked, hold: false });
-    expect(isOpen(r)).toBe(true);
+    // The closed popup's hand-back of the focus is waited for before anything is decided.
+    await waitFor(() => expect(isOpen(r)).toBe(true));
+  });
+
+  it('waits for an open popup the page does not know of (#4325), and then leaves a narrator on a control alone', async () => {
+    focusIn('<div role="dialog" tabindex="-1" id="x"></div>');
+    const r = render({ audio: unlinked, hold: false });
+    expect(isOpen(r)).toBe(false);
+    document.body.innerHTML = '';
+    focusIn('<main><button id="x">Audio engine</button></main>');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    expect(isOpen(r)).toBe(false);
+    expect(r.result.current.indicator).not.toBeNull();
+  });
+
+  it('opens once that popup has closed with nothing focused (#4325)', async () => {
+    focusIn('<div role="dialog" tabindex="-1" id="x"></div>');
+    const r = render({ audio: unlinked, hold: false });
+    expect(isOpen(r)).toBe(false);
+    document.body.innerHTML = '';
+    await waitFor(() => expect(isOpen(r)).toBe(true));
   });
 
   it('a narrator on a control when the hold ends keeps it, and the mark opens the dialog', () => {
@@ -108,6 +128,31 @@ describe('what is said for a narrator who cannot see the header (#4326)', () => 
     r.rerender({ audio: { kind: 'unlinked' }, hold: false });
     await settle();
     expect(said()).toBe('');
+  });
+
+  it('says nothing when the dialog that opened by itself is closed again', async () => {
+    const r = render({ audio: { kind: 'reading' }, hold: false });
+    r.rerender({ audio: unlinked, hold: false });
+    await settle();
+    expect(isOpen(r)).toBe(true);
+    act(() => (r.result.current.dialog as { props: { onClose: () => void } }).props.onClose());
+    await settle();
+    expect(isOpen(r)).toBe(false);
+    expect(said()).toBe('');
+  });
+
+  it('says the mark once a popup that held the question has closed and left only the mark (#4325)', async () => {
+    focusIn('<div role="dialog" tabindex="-1" id="x"></div>');
+    const r = render({ audio: unlinked, hold: false });
+    await settle();
+    expect(said()).toBe('');
+    document.body.innerHTML = '';
+    focusIn('<main><button id="x">Audio engine</button></main>');
+    // One step for the popup's hand-back and the decision, one for the sentence's own wait.
+    await settle();
+    await settle();
+    expect(isOpen(r)).toBe(false);
+    expect(said()).toBe('Not linked to a track');
   });
 
   it('leaves it to the dialog when that opens by itself', async () => {

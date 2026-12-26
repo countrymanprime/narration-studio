@@ -8,6 +8,8 @@ import { ConnectionIndicator } from '../../connection/ConnectionIndicator';
 import { useOpenOnce } from '../../connection/useOpenOnce';
 import { overlay } from '../../../overlay/overlayService';
 import { ANNOUNCE_SETTLE_MS } from '../script/useAnnounceCursor';
+import { useLayerOpen } from '../../connection/useLayerOpen';
+import { keyLayerPresent } from '../../../input/targets';
 import type { ChapterAudio } from './chapterSource';
 import { isLinkProblem } from './NoAudioBanner';
 import { noAudioText } from './noAudioText';
@@ -52,10 +54,14 @@ export function useChapterLink({
   // The links count only once a read has answered them: a page painted from the copy of the last run (#4303) can say "not linked" for a chapter the host has linked since,
   // and a dialog that came then would be gone with the answer, with its buttons live meanwhile. The mark still opens it.
   const { fromCopy, confirmedAt } = useChapterTrackState();
-  const waiting = hold || (fromCopy && confirmedAt === null);
+  const [decision, setDecision] = useState<{ key: string; yielded: boolean } | null>(null);
+  // A popup the narrator has open holds the decision too (#4325), so where they are is judged once it has closed.
+  const undecided = key !== null && decision?.key !== key;
+  // Followed until the popup has gone and given the focus back; read as well, for one drawn in this same pass.
+  const layered = useLayerOpen(undecided);
+  const waiting = hold || (fromCopy && confirmedAt === null) || (undecided && (layered || keyLayerPresent()));
   // Decided once, the first render the dialog could open (nothing holds it): a narrator who is on a control then keeps it, and the dialog is left to the mark for this problem.
   // A hold that ends later (the DAW dialog closed, the read answered) is when it is decided, not before.
-  const [decision, setDecision] = useState<{ key: string; yielded: boolean } | null>(null);
   if (key === null) {
     if (decision !== null) setDecision(null);
   } else if (!waiting && decision?.key !== key) {
@@ -69,7 +75,8 @@ export function useChapterLink({
         ? linkStateLabel('missing', destinationFor(layout).folders)
         : destinationFor(layout).notLinkedChip
       : null;
-  useSayTracks(audio.kind, mark, text?.headline ?? null, state.open);
+  // A mark whose dialog is still being decided (a popup holds it) is not said yet: it is said once it is known that no dialog comes.
+  useSayTracks(audio.kind, mark, text?.headline ?? null, state.open, key !== null && decision?.key !== key);
   if (mark === null || text === null || daw === null) return { indicator: null, dialog: null };
   return {
     indicator: <ConnectionIndicator id="noaudio" label={mark} onOpen={state.reopen} />,
@@ -99,7 +106,7 @@ export function useChapterLink({
  * dialog (which says itself), once for each problem, and how a read of the tracks ended. It waits for the page to settle, so a dialog that is
  * about to open is not spoken over.
  */
-function useSayTracks(kind: ChapterAudio['kind'], mark: string | null, headline: string | null, dialogOpen: boolean): void {
+function useSayTracks(kind: ChapterAudio['kind'], mark: string | null, headline: string | null, dialogOpen: boolean, undecided: boolean): void {
   const wasReading = useRef(kind === 'reading');
   const said = useRef<string | null>(null);
   useEffect(() => {
@@ -107,6 +114,7 @@ function useSayTracks(kind: ChapterAudio['kind'], mark: string | null, headline:
       wasReading.current = true;
       return;
     }
+    if (undecided) return;
     if (mark === null) said.current = null;
     if (dialogOpen) {
       said.current = mark;
@@ -122,5 +130,5 @@ function useSayTracks(kind: ChapterAudio['kind'], mark: string | null, headline:
       overlay.announce(sentence);
     }, ANNOUNCE_SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [kind, mark, headline, dialogOpen]);
+  }, [kind, mark, headline, dialogOpen, undecided]);
 }

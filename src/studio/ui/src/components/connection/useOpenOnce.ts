@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { keyLayerPresent } from '../../input/targets';
 import { appAudioPlaying } from '../../playback/appAudio';
+import { useLayerOpen } from './useLayerOpen';
 
 /** Keys already opened by themselves. Module-wide, so leaving the page and coming back does not open a dialog the narrator already dismissed. */
 const opened = new Set<string>();
@@ -35,6 +37,7 @@ export function takeBridgeProblem(problem: string | null, known = true): boolean
  * reopens it from the indicator (`reopen`). `key` names the condition and what it is about (`reaper-off:REAPER`, `unlinked:ch-3`); `null`
  * means the condition is gone, which forgets the key so the next time it happens counts as new. While `hold` is true (another dialog is up, or the
  * app is still connecting on its own) nothing opens and the key stays unseen, so it opens when the hold ends if the condition still stands.
+ * A dialog, menu or popover the narrator has open holds it the same way (#4325): a question never opens by itself over another one.
  * One that would open while the app is playing does not, then or later: only the narrator's `reopen` shows it.
  */
 export function useOpenOnce(
@@ -55,6 +58,7 @@ export function useOpenOnce(
   // The module's `opened` set is changed here, in the effect, never inside a `setState` updater: React may call an updater twice (StrictMode in development), and
   // the second call would see the key already shown and keep the dialog shut, so in development the dialog never opened by itself (#3668).
   const lastKey = useRef<string | null>(null);
+  const layered = useLayerOpen(key !== null && !opened.has(key));
   useEffect(() => {
     if (key === null) {
       if (lastKey.current !== null) opened.delete(lastKey.current);
@@ -68,12 +72,13 @@ export function useOpenOnce(
       return;
     }
     // Held: the key stays unseen, so the hold ending is what opens it.
-    if (hold) return;
+    // Read as well as followed: a popup drawn in this same pass is on screen before the watch has said so.
+    if (hold || layered || keyLayerPresent()) return;
     opened.add(key);
     lastKey.current = key;
     // Over a running play it would take the keyboard from Space (#4056), and opening at the pause would take the next one: it is left to the mark or the message.
     setState({ key, open: !appAudioPlaying() });
-  }, [key, hold]);
+  }, [key, hold, layered]);
 
   // The narrator's own press counts as the dialog having been shown, even while an automatic opening is held back.
   const reopen = useCallback(() => {

@@ -97,9 +97,14 @@ export function MwKeyBody() {
               value={draft}
               onChange={setDraft}
               secret
+              onEnter={() => {
+                // As the Save key button: off with an empty box, and here it says why.
+                if (draft.trim() === '') notify('Type or paste your key first.');
+                else if (busy === undefined) void save();
+              }}
               placeholder="Paste your key here"
               error={error}
-              disabled={busy !== undefined}
+              readOnly={busy !== undefined}
             />
           </div>
           <Button variant="secondary" size="sm" pending={busy === 'save'} disabled={draft.trim() === '' || busy !== undefined} onClick={() => void save()}>

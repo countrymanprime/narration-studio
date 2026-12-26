@@ -45,7 +45,7 @@ longest file, MP3 format and channels. Each value sits right after its name. A b
 
 A custom profile's name, its limits (a lowest and a highest box each) and its longest file can be changed in
 place (every lowest box, "to", highest box and unit stand in one column down the card); the change is saved when
-you press Enter or leave the box, and a rule it turned off reads **Off**. A
+you press Enter (holding the key does nothing more) or leave the box, and a rule it turned off reads **Off**. A
 blank name, a name over 80 characters or a limit that is not a number is ignored (a minus typed as "−" or "-" is
 read as one, and "-0" is 0), a sentence under the card says so
 ("A profile needs a name, so the name was left as it was.") and the box shows the saved value again. The name box

@@ -90,9 +90,7 @@ function TypeRow({
           disabled={busy}
           onChange={setValue}
           onBlur={commit}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') commit();
-          }}
+          onEnter={commit}
         />
       </span>
       <span className="flex w-full items-center gap-2 pl-6 @max-sm:pl-0 @[28.5rem]:w-auto @[28.5rem]:gap-2 @[28.5rem]:pl-0">
@@ -186,8 +184,8 @@ export function StoryBibleTypesList({ types, counts, busy = false, error, onRena
     return added;
   };
   const add = () => {
-    if (!hasVisibleText(name)) return onRefuse(NEW_NAME);
     if (adding) return;
+    if (!hasVisibleText(name)) return onRefuse(NEW_NAME);
     setAdding(true);
     void send().finally(() => setAdding(false));
   };
@@ -235,9 +233,7 @@ export function StoryBibleTypesList({ types, counts, busy = false, error, onRena
               className="min-w-[8rem] flex-1 @[28.5rem]:max-w-[16rem] @[28.5rem]:min-w-[6.75rem]"
               disabled={busy}
               onChange={setName}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') add();
-              }}
+              onEnter={add}
             />
             <IconButton data-row-add action="add" label="Add type" pending={busy} onClick={add} />
           </div>
