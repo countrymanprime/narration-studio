@@ -432,14 +432,15 @@ function ScriptWorkspace({
   const removeBookmark = useCallback(
     async (id: string) => {
       const line = bookmarksNow.current.list.find((bookmark) => bookmark.id === id);
-      // Its message's Undo leaves the keyboard on the line too, once the toast has gone.
-      await bookmarksNow.current.remove(id, () => window.setTimeout(() => focusLine(line ?? null)));
-      // At once, so a Tab pressed straight after Delete goes on from the line; and again once the popup has gone, in case its closing took the keyboard.
+      // Only from nowhere, or from what is closing: a narrator who has gone on to something else (the jump menu, while the host answers) keeps it.
       const keep = () => {
         const at = document.activeElement;
-        if (!at || at === document.body || at.tagName === 'MAIN' || !at.isConnected || at.closest('[data-popover-popup], [role="menu"]'))
+        if (!at || at === document.body || at.tagName === 'MAIN' || !at.isConnected || at.closest('[data-popover-popup], [role="menu"], [data-toast-region]'))
           focusLine(line ?? null);
       };
+      // Its message's Undo leaves the keyboard on the line too, once the toast has gone.
+      await bookmarksNow.current.remove(id, () => window.setTimeout(keep));
+      // At once, so a Tab pressed straight after Delete goes on from the line; and again once the popup has gone, in case its closing took the keyboard.
       window.setTimeout(keep);
       window.setTimeout(keep, ARRIVAL_FOCUS_MS);
     },

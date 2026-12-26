@@ -189,11 +189,11 @@ async function recreate(env: BookmarkEnv, old: Bookmark): Promise<Result<Bookmar
   const listed = await attempt(() => env.port.bookmarksList());
   if (!listed.ok) return listed;
   if (old.kind === 'stop') {
-    if (stopOf(listed.value, old.chapterId)) return refuse('stop-taken', 'This chapter has a stopping place again, so the removed one was left off.');
+    if (stopOf(listed.value, old.chapterId)) return refuse('stop-taken', 'This chapter has a stopping place again, so the cleared one was left off.');
     return restoreStop(env, old);
   }
   if (listed.value.some((bookmark) => bookmark.kind === 'spot' && sameSpot(bookmark, old))) {
-    return refuse('spot-taken', 'That spot has a bookmark again, so the removed one was left off.');
+    return refuse('spot-taken', 'That spot has a bookmark again, so the deleted one was left off.');
   }
   const added = await attempt(() => env.port.bookmarksAdd(old.chapterId, old.paragraphId, old.offset));
   if (!added.ok) return added;
