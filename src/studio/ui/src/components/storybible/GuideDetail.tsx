@@ -38,7 +38,7 @@ import { NamePronunciation, NAMES_GRID } from './source/NamePronunciation';
 import { nameRows } from './source/pronunciationRows';
 import { usePronunciationSources } from './source/usePronunciationSources';
 import { AppearsIn } from './AppearsIn';
-import type { ChapterRef } from './appearsInModel';
+import { chaptersOf, type ChapterRef } from './appearsInModel';
 import { addressPath } from '../../navigation/address';
 import { aliasFlagged, entryFlagged, reviewFlags, typeUnknown } from './entryList';
 import { EntryText } from './EntryText';
@@ -855,7 +855,7 @@ export function GuideDetail({
         const id = await api.guideCreate(draft.name.trim(), category, []);
         drafts.saved(key);
         // Left behind, it is named: the narrator is looking at something else (#4522).
-        notify(open.current ? 'Entity created.' : `Created “${isolatedIfRtl(draft.name.trim())}”.`);
+        notify(open.current ? 'Entry created.' : `Created “${isolatedIfRtl(draft.name.trim())}”.`);
         // A draft the narrator has left is not opened over what they are on now.
         if (open.current) onCreatedNewDraft?.(id);
         else await reload();
@@ -1522,7 +1522,15 @@ export function GuideDetail({
                 {/* Each titled section below the fields is set off by the same rule as Properties, Relationships and Appears in (SBX-12);
                     a section with nothing to show draws no rule. */}
                 <div className={SECTION_RULE}>
-                  <EntryVoiceSamples entity={entity} entities={entities} types={types} canManage={editing && canEdit} player={samplePlayer} notify={notify} />
+                  <EntryVoiceSamples
+                    entity={entity}
+                    firstChapterId={chaptersOf(entity, chapters)?.[0]?.id}
+                    entities={entities}
+                    types={types}
+                    canManage={editing && canEdit}
+                    player={samplePlayer}
+                    notify={notify}
+                  />
                 </div>
                 <div className={SECTION_RULE}>
                   <VoiceReferencesSection characterId={entity.id} characterLabel={entity.canonical_name} notify={notify} readOnly={editingDisabled} />
