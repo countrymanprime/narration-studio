@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useGiveBackUnclickedPress } from './useGiveBackUnclickedPress';
+import { clickGivesThePageTheKeyboard, useGiveBackUnclickedPress } from './useGiveBackUnclickedPress';
 
 // A press dragged off a control: the keyboard goes back to where it was before the press (#4867, #4891).
 describe('useGiveBackUnclickedPress', () => {
@@ -274,6 +274,19 @@ describe('useGiveBackUnclickedPress, after a click where Space plays', () => {
     at('picker').focus();
     vi.runAllTimers();
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it('says so only until the keyboard goes elsewhere, a key or another press', () => {
+    noDialog();
+    press('tool');
+    expect(clickGivesThePageTheKeyboard()).toBe(true);
+    at('other').focus();
+    expect(clickGivesThePageTheKeyboard()).toBe(false);
+    press('tool');
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(clickGivesThePageTheKeyboard()).toBe(false);
+    press('opens');
+    expect(clickGivesThePageTheKeyboard()).toBe(false);
   });
 
   it('leaves it on a button on a page where Space does not play', () => {

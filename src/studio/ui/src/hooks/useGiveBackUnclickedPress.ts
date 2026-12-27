@@ -30,6 +30,10 @@ const LAYERS = '[role="dialog"], [role="alertdialog"], [role="menu"], #drawer';
 const keepsAfterClick = (control: HTMLElement): boolean =>
   !SPACE_PLAYS.test(window.location.pathname) || !control.closest('main') || control.matches(KEEPS_AFTER_CLICK) || !!control.closest(LAYERS);
 
+/** The button just clicked whose press leaves the keyboard with the page (#4932), until the keyboard goes somewhere else or a key is pressed. */
+let clickedAway: Element | null = null;
+export const clickGivesThePageTheKeyboard = (): boolean => clickedAway !== null && !lastInputWasKeyboard();
+
 /**
  * A mouse press that starts on a control and is dragged off it does nothing, yet leaves the keyboard on the control, where the next key presses it
  * (#4867, #4891). The keyboard goes back to where it was before the press, or to the page where nothing had it. Once for the whole app.
@@ -53,14 +57,19 @@ export function useGiveBackUnclickedPress(): void {
       };
       timer = window.setTimeout(take, 50);
     };
+    const focused = (event: FocusEvent) => {
+      if (event.target !== clickedAway) clickedAway = null;
+    };
     const down = (event: PointerEvent) => {
       const press = ++latest;
+      clickedAway = null;
       // A chapter picked from the list: the list hands the keyboard back to its button as it closes, and the page takes it from there.
       const row = event.target instanceof Element ? event.target.closest('[data-chapter-list] [role="menuitemradio"]') : null;
       if (row && event.button === 0 && SPACE_PLAYS.test(window.location.pathname)) return leaveListButton(press);
       const control = pressed(event.target);
       if (!control || event.button !== 0) return;
       const stays = keepsAfterClick(control);
+      clickedAway = stays ? null : control;
       // A button that acts while it is held has done its job by the release, clicked or not: on a page where Space plays it gives the keyboard back.
       const held = control.matches('[data-acts-on-press]');
       if (control.matches(KEEPS) && !(held && !stays)) return;
@@ -129,7 +138,10 @@ export function useGiveBackUnclickedPress(): void {
       document.addEventListener('pointercancel', end, true);
     };
     document.addEventListener('pointerdown', down, true);
+    document.addEventListener('focusin', focused, true);
     return () => {
+      document.removeEventListener('focusin', focused, true);
+      clickedAway = null;
       document.removeEventListener('pointerdown', down, true);
       latest += 1;
       window.clearTimeout(timer);

@@ -1,3 +1,4 @@
+import { clickGivesThePageTheKeyboard } from '../../hooks/useGiveBackUnclickedPress';
 import { askFocus, focusIsLost, type AskedFocus } from '../../hooks/focusIsLost';
 import { useOwnToasts } from '../../hooks/useErrorToast';
 import { lastPressWasPointer } from '../primitives/inputModality';
@@ -773,7 +774,7 @@ export function ProofPage({
     // `''` is the chapter list still loading (a cold load of a chapter link), not a view the narrator left.
     if (before === '' || before === view) return;
     // After a click the page keeps the keyboard, never the chapter list's button, so Space plays (#4932).
-    if (lastPressWasPointer()) return;
+    if (clickGivesThePageTheKeyboard()) return;
     const picker = () => document.querySelector<HTMLElement>('[data-chapter-picker]');
     if (document.activeElement === document.body || document.activeElement === null) picker()?.focus();
     // A question about held text closes after the view has changed and hands the keyboard to the page itself, its box being gone (#4023). A press or
