@@ -166,6 +166,10 @@ func (s *Service) RestoreAlias(undoID string) (string, error) {
 		}
 		return true, nil
 	})
+	// The Story Bible data was deleted: the entry is as gone as any.
+	if errors.Is(err, errNoFile) {
+		err = errEntryGone
+	}
 	if err != nil {
 		return "", err
 	}

@@ -843,9 +843,11 @@ export function GuideDetail({
       });
       if (!done.ok) {
         const why = done.refusal.reason;
-        const what = `“${isolatedIfRtl(name)}” was not removed`;
-        // With the entry open the message is the reason alone, so it says what failed itself; left behind, `sayFailed` puts it in front.
-        sayFailed(what, undefined, { reason: open.current ? `${what}: ${why}` : why });
+        // With the entry open the message is the reason alone, so it says what failed itself; left behind, `sayFailed` puts what
+        // failed in front, and it names the entry too.
+        sayFailed(`The name “${isolatedIfRtl(name)}” of ${called} was not removed`, undefined, {
+          reason: open.current ? `“${isolatedIfRtl(name)}” was not removed: ${why}` : why,
+        });
         return;
       }
       const entry = done.value.id;

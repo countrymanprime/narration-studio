@@ -74,6 +74,11 @@ func TestRestoreAliasChangesNothingWhenItNoLongerFits(t *testing.T) {
 		"the entry is locked": {func(t *testing.T, s *Service) {
 			writeStart(t, s, aliasBible(strings.Replace(threeNames, `"category"`, `"locked": true, "category"`, 1)))
 		}, "the entry is locked. Unlock it and undo again."},
+		"the Story Bible was deleted": {func(t *testing.T, s *Service) {
+			if err := os.Remove(s.guidePath()); err != nil {
+				t.Fatal(err)
+			}
+		}, "the entry is no longer in the Story Bible."},
 		"the entry is gone": {func(t *testing.T, s *Service) {
 			writeStart(t, s, aliasBible(strings.Replace(threeNames, `"entity-1"`, `"entity-9"`, 1)))
 		}, "the entry is no longer in the Story Bible."},
@@ -82,7 +87,7 @@ func TestRestoreAliasChangesNothingWhenItNoLongerFits(t *testing.T) {
 			s, _, removed := removedSparrow(t)
 			c.change(t, s)
 			stored, err := os.ReadFile(s.guidePath())
-			if err != nil {
+			if err != nil && !os.IsNotExist(err) {
 				t.Fatal(err)
 			}
 			if _, err := s.RestoreAlias(removed.UndoID); err == nil || !strings.Contains(err.Error(), c.says) {

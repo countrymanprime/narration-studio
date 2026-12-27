@@ -90,6 +90,27 @@ describe('undo of a removed name', () => {
     expect(offered).not.toHaveBeenCalled();
   });
 
+  it('names the entry too when the refusal comes after the narrator has left it', async () => {
+    const api = createMockApi();
+    const entities = await api.guideEntities();
+    const entity = entities.find((row) => row.aliases.length > 0)!;
+    let refuse!: (error: Error) => void;
+    vi.spyOn(api, 'guideAliasRemove').mockImplementation(() => new Promise((_, reject) => (refuse = reject)));
+    const notify = vi.fn();
+    const view = render(
+      <ApiProvider api={api}>
+        <GuideDetail entity={entity} entities={entities} reload={vi.fn().mockResolvedValue(undefined)} notify={notify} goToManuscript={vi.fn()} />
+      </ApiProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    fireEvent.click(screen.getByRole('button', { name: `Remove alias ${entity.aliases[0]!.text}` }), { detail: 1 });
+    view.unmount();
+    await act(async () => refuse(new Error('the file is in use')));
+    await waitFor(() => expect(notify).toHaveBeenCalled());
+    expect(notify.mock.calls[0]![0]).toContain(entity.canonical_name);
+    expect(notify.mock.calls[0]![0]).toContain('was not removed: the file is in use');
+  });
+
   // Removed by keyboard, put back by Ctrl+Z: the rows after it are the same rows, so the focus and anything typed in them stay.
   it('leaves the rows after it as they were when a name comes back', async () => {
     const api = createMockApi();
