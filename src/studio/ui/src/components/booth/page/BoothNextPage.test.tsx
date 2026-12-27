@@ -4104,7 +4104,7 @@ describe('a chosen start the lookup refuses (#3320)', () => {
     skipStartGuard();
     await act(async () => void action.onAction());
     await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
-    expect(page.daw.recordStart).toHaveBeenCalledWith('c1', undefined);
+    expect(page.daw.recordStart).toHaveBeenCalledWith('c1', 'end');
   });
 });
 
@@ -4186,7 +4186,7 @@ describe('Record from the end goes where the chapter opened (#3320)', () => {
 });
 
 describe('Record from the end after a take of this visit (#3320)', () => {
-  it('goes where that take stopped', async () => {
+  it('asks for the end, and does not take the text back to where that take stopped', async () => {
     const boothPunchTarget = async () => ({ outcome: 'refused' as const, reason: 'stale' as const, message: 'Out of date.' });
     const page = renderPage({ api: { boothPunchTarget } as Partial<NarrationApi> });
     await record(page);
@@ -4205,6 +4205,7 @@ describe('Record from the end after a take of this visit (#3320)', () => {
     skipStartGuard();
     await act(async () => void toast()!.action!.onAction());
     await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(2));
-    expect(current()).toBe(stopped);
+    expect(page.daw.recordStart).toHaveBeenLastCalledWith('c1', 'end');
+    expect(current()).not.toBe(stopped);
   });
 });

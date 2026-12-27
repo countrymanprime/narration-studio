@@ -1,3 +1,4 @@
+import type { RecordFrom } from '../../../ports/daw';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { takeKeyChords } from '../../../input/hints';
@@ -620,13 +621,16 @@ export function useBoothPage(options: BoothPageOptions) {
   const voiceTracks = usePort('voiceTracks');
   const model = useRef(session.model);
   model.current = session.model;
-  const [located, setLocated] = useState<{ id: string; result: TeleprompterLocateResult } | null>(null);
+  // How many takes this visit has seen begin: a lookup answered before the last of them says where the audio used to end.
+  const adoptedTakes = useRef(0);
+  const [located, setLocated] = useState<{ id: string; takes: number; result: TeleprompterLocateResult } | null>(null);
   useEffect(() => {
     if (recording || credits) return;
     let live = true;
+    const takes = adoptedTakes.current;
     void teleprompter
       .teleprompterLocate(recordId, { model: model.current })
-      .then((result) => live && setLocated({ id: recordId, result }))
+      .then((result) => live && setLocated({ id: recordId, takes, result }))
       .catch(() => {});
     return () => {
       live = false;
@@ -635,13 +639,14 @@ export function useBoothPage(options: BoothPageOptions) {
   const result = located?.id === recordId ? located.result : null;
   const recordedEnd = result && 'recordedEnd' in result ? (result.recordedEnd?.projectTime ?? 0) : 0;
   const resume = resumeOfferFor({ spans, recording, kept, result, opened });
-  // What the host's lookup alone says of where the audio ends.
-  const fromAudio = resumeOfferFor({ spans, recording, result });
-  // The place a plain Record would go on from: where the last take of this visit stopped, else where the chapter opened if its recording ends there,
-  // else the DAW's end of audio.
-  const goOnRef = useRef<{ paragraphId: string; word: number } | null>(null);
-  goOnRef.current =
-    kept ?? (opened?.why === 'recording' ? opened : null) ?? (fromAudio.kind === 'offer' && fromAudio.offer.source !== 'booth' ? fromAudio.offer : null);
+  // Where Record from the end takes the text: where the DAW's audio ends, as the lookup answered since the last take; with no such answer, where the
+  // chapter opened, if its recording ends there and no take was made since. The reading place is not the end, so it never moves the text.
+  const takesBegun = adoptedTakes.current;
+  const fromAudio = resumeOfferFor({ spans, recording, result: located?.takes === takesBegun ? result : null });
+  const endRef = useRef<{ paragraphId: string; word: number } | null>(null);
+  endRef.current =
+    fromAudio.kind === 'offer' && fromAudio.offer.source !== 'booth' ? fromAudio.offer : takesBegun === 0 && opened?.why === 'recording' ? opened : null;
+
   // The passage map's run follows the take.
   const writer = usePassageMapWriter({
     chapterId: recordId,
@@ -711,7 +716,7 @@ export function useBoothPage(options: BoothPageOptions) {
   }, [daw, markTakeStopped, overlay, recorderLabel, appStop]);
 
   /** One press of Record: listening and the DAW together (or listening first for the app's own recorder). True when the take is running. */
-  const beginOnce = async (punch: number | undefined, current: () => boolean): Promise<boolean> => {
+  const beginOnce = async (punch: RecordFrom | undefined, current: () => boolean): Promise<boolean> => {
     // The echo of a Stop (the second click of a double click on it) is refused before anything else runs: the waits below (the model check, the listening
     // session's stop) can outlast the guard's window, and a take must never restart by a double click (#3633).
     if (control.echoesStop()) return false;
@@ -763,7 +768,7 @@ export function useBoothPage(options: BoothPageOptions) {
     const from = realWord();
     const endedColdRead = latest.current.coldRead;
     const ended = endColdRead();
-    takeAt.current = punch ?? recordedEnd;
+    takeAt.current = typeof punch === 'number' ? punch : recordedEnd;
     // Listening and the DAW start together: loading the speech model takes seconds (docs/research/record-press-timeline.md), and the
     // DAW's pre-roll runs meanwhile instead of after it. A take is still never kept without listening, unless the
     // narrator stopped it first: a session that fails stops the recording at once, and what it recorded is taken back (inside REAPER's pre-roll it
@@ -1116,7 +1121,7 @@ export function useBoothPage(options: BoothPageOptions) {
         calledOff.current = false;
         setBeginning(true);
         try {
-          kept(await beginOnce(punch, () => token === pressToken.current));
+          kept(await beginOnce(punch ?? (ignoreStart.current ? 'end' : undefined), () => token === pressToken.current));
         } finally {
           kept(false);
           // A press called off before the DAW had it gave its place up: a newer one may hold it now.
@@ -1242,7 +1247,6 @@ export function useBoothPage(options: BoothPageOptions) {
   const ownFollowed = useRef(false);
   const ownFailed = useRef(false);
   // The takes that have begun on this page so far: a continuation that waits checks its take is still the newest.
-  const adoptedTakes = useRef(0);
   const recordIdNow = useRef(recordId);
   recordIdNow.current = recordId;
   const handedClaim = useRef<ListeningClaim | null>(null);
@@ -1996,12 +2000,12 @@ export function useBoothPage(options: BoothPageOptions) {
   // A Retry on a message that outlived the Booth does nothing: it must not start a take on a page nobody is looking at.
   retryTake.current = () => (mounted.current ? toggleTake() : Promise.resolve());
   // Record from the end (a refused start's button, and the jump menu while a start is marked): this one press ignores the chosen start, so the take
-  // goes on as a plain Record would, and the text goes to that place when it is known. The mark itself is let go by the take starting, so a press
+  // starts after the chapter's last item wherever the DAW's cursor stands, and the text goes to where that is when it is known. The mark itself is let go by the take starting, so a press
   // that starts none keeps it, and the text goes back to it.
   const recordFromEnd = useCallback(async () => {
     if (!mounted.current || latest.current.recording || moveBlocked()) return;
     overlay.dismissTopic(PRESS_TOPIC);
-    const offer = goOnRef.current;
+    const offer = endRef.current;
     const { paragraphs: text, units: phrases, at: back } = latest.current;
     const end = offer && unitAtPosition(text, phrases, { paragraphId: offer.paragraphId, word: offer.word });
     ignoreStart.current = true;

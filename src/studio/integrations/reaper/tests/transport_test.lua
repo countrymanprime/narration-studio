@@ -947,6 +947,32 @@ H.test('the end rule starts at the end of the track when the cursor is no longer
   H.eq(s:events(), { { 'RECORD_STARTED', 'r2', chapter.guid, '20.000000' } }, 'an unknown place never records over later audio')
 end)
 
+H.test('end_only starts at the end of the track even with the cursor still where the last take stopped', function()
+  local s, chapter = new_session()
+  s.fake:add_item(chapter, { position = 0, length = 20, source = 'earlier.wav' })
+  chapter.armed = true
+  s.fake.cursor, s.fake.record_seconds = 5, 3
+  s:send('record_start', 'r1', chapter.guid)
+  s:send('record_stop', 's1')
+  s:events()
+  H.eq(s.fake.cursor, 8)
+  s:send('record_start', 'r2', chapter.guid, 'end_only')
+  H.eq(s:events(), { { 'RECORD_STARTED', 'r2', chapter.guid, '20.000000' } }, 'Record from the end never goes on in the middle')
+end)
+
+H.test('chapter_end_only goes to the end of the whole folder, wherever the chapter last stopped', function()
+  local s, folder, narrator, hero = voices_session()
+  s.fake:add_item(narrator, { position = 0, length = 60, source = 'earlier.wav' })
+  hero.armed = true
+  s.fake.cursor, s.fake.record_seconds = 5, 3
+  s:send('record_start', 'r1', hero.guid)
+  s:send('record_stop', 's1')
+  s:events()
+  narrator.armed, hero.armed = true, false
+  s:send('record_start', 'r2', narrator.guid, 'chapter_end_only', folder.guid)
+  H.eq(s:events(), { { 'RECORD_STARTED', 'r2', narrator.guid, '60.000000' } })
+end)
+
 H.test('chapter_end goes on from where the chapter last stopped, on any voice of the folder', function()
   local s, folder, narrator, hero = voices_session()
   s.fake:add_item(narrator, { position = 0, length = 60, source = 'earlier.wav' })

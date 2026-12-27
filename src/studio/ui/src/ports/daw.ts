@@ -173,9 +173,9 @@ export interface DawClient {
   /** The project as last saved, whether the DAW has unsaved changes, and the transport. `playPosition` is for display only. */
   projectState(): Promise<DawProjectState>;
   /** Start recording on the chapter's track: where the last take on it stopped while the cursor is still there, else from the end
-   * of its last item, or from `at` (project seconds) when the narrator chose a punch. A time that is not a finite, non-negative
+   * of its last item, from `at` (project seconds) when the narrator chose a punch, or from the end with `'end'` wherever the cursor is. A time that is not a finite, non-negative
    * number of seconds is refused before anything changes. A start answers `position`, where the take began, when the DAW says. */
-  recordStart(chapterId: string, at?: number): Promise<DawRecordStart>;
+  recordStart(chapterId: string, at?: RecordFrom): Promise<DawRecordStart>;
   /** Stop a recording this app started. */
   /** `notOurs`: the DAW records something this app did not start, so nothing was stopped. */
   recordStop(): Promise<DawResult & { notOurs?: true }>;
@@ -273,6 +273,9 @@ export interface DawClient {
   openFile(fileId: string): Promise<DawResult>;
 }
 
+/** Where a take starts when it is not the DAW's own rule: a punch (project seconds), or the end of the chapter's audio. */
+export type RecordFrom = number | 'end';
+
 /** The `NarrationApi` methods the host adapter calls. */
 export type DawHostApi = Pick<
   NarrationApi,
@@ -280,6 +283,7 @@ export type DawHostApi = Pick<
   | 'dawProjectState'
   | 'readAloudRecordStart'
   | 'readAloudRecordStartAt'
+  | 'readAloudRecordStartAtEnd'
   | 'readAloudRecordStop'
   | 'workspaceUseTake'
   | 'workspaceHideTakes'
@@ -461,7 +465,11 @@ export function createHostDawClient(api: DawHostApi): DawClient {
     subscribeRecordEnded: (onEnded) => api.subscribeDawRecordEnded((ended) => onEnded(ended.undoSteps)),
     projectState: () => api.dawProjectState(),
     async recordStart(chapterId, at) {
-      const result = await (at === undefined ? api.readAloudRecordStart(chapterId) : api.readAloudRecordStartAt(chapterId, at));
+      const result = await (at === undefined
+        ? api.readAloudRecordStart(chapterId)
+        : at === 'end'
+          ? api.readAloudRecordStartAtEnd(chapterId)
+          : api.readAloudRecordStartAt(chapterId, at));
       if (result.outcome === 'refused') {
         const answer = refused(result.message, 'recordStart', result.reason === 'track_missing');
         return result.reason === 'unconfirmed' ? { ...answer, unconfirmed: true } : answer;
@@ -597,7 +605,9 @@ function mockDawCalls(setup: DawCapabilities, project: DawProject, projectState:
   return {
     capabilities: () => Promise.resolve(setup),
     projectState: () => Promise.resolve(projectState),
-    async recordStart(chapterId, at) {
+    async recordStart(chapterId, from) {
+      // The mock keeps no last stop, so a start from the end is a plain one.
+      const at = from === 'end' ? undefined : from;
       if (at !== undefined && (!Number.isFinite(at) || at < 0)) return refused(DAW_ANSWERS.recordBadTime, 'recordStart');
       const sentence = unavailable(setup, 'record', 'recordStart');
       if (sentence) return refused(sentence, 'recordStart');

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -843,5 +844,27 @@ func TestClosingTheAppWhileReaperIsFrozenLeavesTheStop(t *testing.T) {
 
 	if got := strings.Join(reaper.read, ","); got != "record_stop" {
 		t.Fatalf("REAPER read %q, want the record_stop to have waited for it", got)
+	}
+}
+
+func TestRecordFromTheEndSendsItsOwnRuleAndSaysAnOlderScriptIsOutOfDate(t *testing.T) {
+	host, ids := newReadAloudReaperHost(t)
+	start := func(fake *fakeRecorder) ReadAloudRecording {
+		t.Helper()
+		result, err := readAloudRecordStartFrom(context.Background(), host.services(), fake, nil, &fakeTrackStates{}, ids[0], nil, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+
+	fake := &fakeRecorder{started: bridge.RecordStarted{Position: 20}}
+	if result := start(fake); result.Outcome != "started" || fake.startOpts.Start != bridge.AtEndOnly {
+		t.Fatalf("result = %+v with %+v; want a start from the end only", result, fake.startOpts)
+	}
+
+	old := start(&fakeRecorder{startErr: errors.New("Unknown start rule: end_only.")})
+	if old.Outcome != "refused" || old.Reason != refusedScriptOutdated || !strings.Contains(old.Message, "out of date") {
+		t.Fatalf("an older script answered %+v", old)
 	}
 }
