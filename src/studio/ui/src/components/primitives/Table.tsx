@@ -69,9 +69,10 @@ export function Table({
   );
 }
 
-// `sticky` keeps the header row on top of a scrolling list, on an opaque background.
-export function TableHead({ sticky = false, children }: { sticky?: boolean; children: ReactNode }) {
-  return <thead className={sticky ? 'sticky top-0 z-[2] bg-[var(--surface)]' : undefined}>{children}</thead>;
+// `sticky` keeps the header row on top of a scrolling list, on an opaque background. `className` is for a head that sticks only where its
+// page says, or below something else that sticks.
+export function TableHead({ sticky = false, className, children }: { sticky?: boolean; className?: string; children: ReactNode }) {
+  return <thead className={[sticky ? 'sticky top-0 z-[2] bg-[var(--surface)]' : '', className].filter(Boolean).join(' ') || undefined}>{children}</thead>;
 }
 
 // `navigable` moves focus between the pressable rows with Up and Down (Home and End go to the first and last row that is drawn), for
