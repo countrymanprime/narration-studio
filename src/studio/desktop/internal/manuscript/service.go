@@ -487,7 +487,7 @@ func (s *Service) beginCommit(id string, confirmedReset bool) (*ImportJob, error
 		return nil, nil
 	}
 	job.busy, job.writing, job.Phase, job.Percent, job.Error = true, true, "committing", 0, ""
-	job.Replaced, job.Changed = statErr == nil, false
+	job.Replaced, job.Changed, job.Failure = statErr == nil, false, ""
 	job.started, job.ended = time.Now(), time.Time{}
 	return job, nil
 }

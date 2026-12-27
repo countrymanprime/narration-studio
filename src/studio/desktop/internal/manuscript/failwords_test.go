@@ -135,3 +135,31 @@ func TestTheSameImportCommittedAgainSaysOnlyThatItIsWorking(t *testing.T) {
 	close(leave)
 	expectEnd(t, ended)
 }
+
+// A commit that failed and is then run again carries nothing of the failure into its success.
+func TestARetriedImportForgetsTheEarlierFailure(t *testing.T) {
+	project := t.TempDir()
+	service := New(project)
+	ready := previewedImport(t, service, project)
+	job, err := service.State(ready.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := os.ReadFile(job.Source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(job.Source); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := service.Commit(job.ID, false, Choices{}); err != nil || got.Failure == "" {
+		t.Fatalf("first = %q (%v), want a failure", got.Phase, err)
+	}
+	if err := os.WriteFile(job.Source, source, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := service.Commit(job.ID, false, Choices{})
+	if err != nil || got.Phase != "success" || got.Failure != "" {
+		t.Errorf("retry = %q failure = %q (%v)", got.Phase, got.Failure, err)
+	}
+}
