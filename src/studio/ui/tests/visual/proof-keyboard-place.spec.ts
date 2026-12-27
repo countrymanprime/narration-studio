@@ -1,0 +1,118 @@
+// Proof with the keyboard or a screen reader: the narrator keeps their place and is told which note is current (#4867).
+import { expect, test, type Page } from '@playwright/test';
+import { settlePage } from './helpers/settle';
+
+const rows = (page: Page) => page.locator('section[aria-label="Notes"] tbody tr[data-row]');
+const selected = (page: Page) => page.locator('section[aria-label="Notes"] tr[aria-selected="true"]');
+const panel = (page: Page) => page.locator('aside[aria-label="Note"]');
+const decision = (page: Page, name: string) => panel(page).getByRole('button', { name: new RegExp(`^${name}`) });
+/** A live region that says exactly this. */
+const said = (page: Page, sentence: string) => page.locator('[role="status"], [aria-live]').filter({ hasText: sentence });
+
+async function proof(page: Page, size: { width: number; height: number }): Promise<void> {
+  await page.setViewportSize(size);
+  await page.goto('/proof?chapter=chapter-1');
+  await settlePage(page);
+  await panel(page).locator('[role="group"][aria-label="Resolution"]').waitFor();
+  await expect(rows(page)).toHaveCount(4);
+}
+
+async function enter(page: Page, name: string): Promise<void> {
+  await decision(page, name).focus();
+  await page.keyboard.press('Enter');
+}
+
+for (const size of [
+  { width: 960, height: 640 },
+  { width: 1440, height: 900 },
+]) {
+  const at = `${size.width}x${size.height}`;
+
+  test(`Next note at the end stays where it is, off with its reason, and keeps the keyboard (${at})`, async ({ page }) => {
+    await proof(page, size);
+    const next = page.getByRole('button', { name: 'Next note' });
+    await next.focus();
+    for (let presses = 0; presses < 5; presses += 1) {
+      await page.keyboard.press('Enter');
+      // The panel is drawn again for the next note: the keyboard is back on its Next before the next press.
+      await expect(next).toBeFocused();
+    }
+    await expect(rows(page).last()).toHaveAttribute('aria-selected', 'true');
+    await expect(next).toBeFocused();
+    await expect(next).toHaveAttribute('aria-disabled', 'true');
+    await expect(next).toHaveAccessibleDescription('This is the last note.');
+  });
+
+  test(`a decision with the keyboard says which note is current now (${at})`, async ({ page }) => {
+    await proof(page, size);
+    await enter(page, 'Defer');
+    await expect(said(page, 'Next note: misread, 00:00:12.400.')).toHaveCount(1);
+    await expect(page.getByText('Next note: misread, 00:00:12.400.')).not.toBeInViewport();
+  });
+
+  test(`a decision on the last note says it is the last (${at})`, async ({ page }) => {
+    await proof(page, size);
+    await rows(page).last().click();
+    await enter(page, 'Defer');
+    await expect(said(page, 'This is the last note in the list.')).toHaveCount(1);
+  });
+
+  test(`a decision that empties the list gives the page the keyboard and says so (${at})`, async ({ page }) => {
+    await proof(page, size);
+    await page.getByRole('button', { name: /^To review/ }).click();
+    for (let left = 4; left > 0; left -= 1) {
+      await enter(page, 'Defer');
+      await expect(rows(page)).toHaveCount(left - 1);
+      // A press in the moment after a saved decision is taken for its second half (#3114).
+      await page.waitForTimeout(500);
+    }
+    await expect(page.locator('main')).toBeFocused();
+    await expect(said(page, 'No notes left in this list.')).toHaveCount(1);
+  });
+
+  test(`a note key says where it went from a button, and nothing from a row (${at})`, async ({ page }) => {
+    await proof(page, size);
+    await decision(page, 'Defer').focus();
+    await page.keyboard.press('j');
+    await expect(said(page, 'Next note: misread, 00:00:12.400.')).toHaveCount(1);
+    await selected(page).focus();
+    await page.keyboard.press('j');
+    await expect(rows(page).nth(2)).toHaveAttribute('aria-selected', 'true');
+    await expect(said(page, '00:00:31.900')).toHaveCount(0);
+  });
+
+  test(`Reopen with the keyboard goes to Hear it, and Enter plays the note (${at})`, async ({ page }) => {
+    await proof(page, size);
+    await enter(page, 'Defer');
+    await rows(page).first().click();
+    await panel(page).getByRole('button', { name: 'Reopen' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(panel(page).getByRole('button', { name: /^Hear it/ })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(panel(page).getByRole('button', { name: /^Stop hearing/ })).toBeVisible();
+    await expect(selected(page)).toContainText('To review');
+  });
+
+  test(`Fine as read picked in the jump menu with the mouse leaves the keyboard on the note's row (${at})`, async ({ page }) => {
+    await proof(page, size);
+    await page.getByRole('button', { name: /Jump to or run/ }).click();
+    await page.getByRole('dialog').getByRole('textbox').or(page.getByRole('dialog').getByRole('combobox')).first().fill('Fine as read');
+    await page.getByRole('option', { name: /^Fine as read/ }).click();
+    await expect(rows(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(selected(page)).toBeFocused();
+  });
+
+  test(`a press dragged off a decision button decides nothing and gives the keyboard back (${at})`, async ({ page }) => {
+    await proof(page, size);
+    await rows(page).first().focus();
+    const button = decision(page, 'Defer');
+    await button.scrollIntoViewIfNeeded();
+    const box = (await button.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x - 60, box.y - 60);
+    await page.mouse.up();
+    await expect(rows(page).first()).toBeFocused();
+    await expect(rows(page).first()).toContainText('To review');
+  });
+}

@@ -75,6 +75,9 @@ function Quote({ label, markup, which }: { label: string; markup: string; which:
   );
 }
 
+/** What a press in the panel is about to do to the selected note. */
+export type InspectorMove = { kind: 'decision' | 'reopen' } | { kind: 'step'; delta: -1 | 1 };
+
 /**
  * The rebuilt Inspector for one note: the time and type, the steps, the DAW and link actions, what the script says against what was heard,
  * the decision with its optional note, and the check's confidence. It reads no store and imports no router: the note, the host
@@ -115,7 +118,7 @@ export function Inspector({
   /** The note the page last saved a decision for and the quiet window since, so a press for another note just after is ignored (a double press, a held key). The page holds it: the Inspector remounts for the next note. Absent, nothing is ignored. */
   decisionGuard?: { lastId: { current: string }; window: QuietWindow };
   /** A press that moves to another note, or means to (a decision, Reopen, Previous and Next note), before it does. The page says where the keyboard goes. */
-  onMoving?: () => void;
+  onMoving?: (move: InspectorMove) => void;
 }) {
   const evidence = useShownEvidence({ api, finding, order, onSelect, onChanged });
   const [outcome, setOutcome] = useState<{ message: string; failed: boolean }>();
@@ -137,7 +140,7 @@ export function Inspector({
     // A press right after a saved decision is the second half of a double press or a held key: the page has already moved to the next note, so it
     // would decide that one too (#3114).
     if (decisionGuard && decisionGuard.lastId.current !== shown.id && decisionGuard.window.quiet()) return;
-    onMoving?.();
+    onMoving?.(status === 'unreviewed' ? { kind: 'reopen' } : { kind: 'decision' });
     setOutcome(undefined);
     setSaving({ status, fix: chosen });
     const result = await evidence.decide(status, chosen);
@@ -158,7 +161,7 @@ export function Inspector({
     if (scroller.parentElement) scroller.parentElement.scrollTop = 0;
   }, [changed]);
   const step = (delta: -1 | 1) => {
-    onMoving?.();
+    onMoving?.({ kind: 'step', delta });
     const result = evidence.step(delta);
     setOutcome(result.ok ? undefined : { message: result.message, failed: true });
   };
@@ -182,7 +185,7 @@ export function Inspector({
             {heading}
           </h2>
           {typeControl ?? <span className="text-sm text-[var(--text-muted)]">{shownFindingNoteType(shown)}</span>}
-          <NoteSteps canPrev={evidence.canPrev && !evidence.change} canNext={evidence.canNext && !evidence.change} onStep={step} />
+          <NoteSteps canPrev={evidence.canPrev} canNext={evidence.canNext} disabled={evidence.change !== null} onStep={step} />
         </div>
         {/* Right under the head, so Hear it stands in one place for every note, in view (#4108). */}
         <InspectorActions
