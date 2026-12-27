@@ -1185,7 +1185,8 @@ function BoothSession({
     if (checkOut.current) return;
     if (saidWhy) sayWhy();
     else overlay.dismissTopic(whyToasts.topic);
-  }, [saidWhy, sayWhy, overlay, whyToasts]);
+    // A take's start runs this too: after a refused press there is no sentence to go, only a check's answer.
+  }, [saidWhy, control.recording, sayWhy, overlay, whyToasts]);
   const roomTone = useRoomTone(measurements, session.device);
   // The app's own recorder is what records (the project chose it, or no DAW is linked): the microphone is chosen here, not in a DAW.
   const standalone = capabilities?.daw === 'none' || recordsInApp(capabilities?.daw);
