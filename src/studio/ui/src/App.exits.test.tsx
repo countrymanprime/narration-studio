@@ -112,19 +112,28 @@ const runFromJump = async (label: string) => {
 };
 const question = () => screen.findByRole('alertdialog', { name: 'Unsaved changes' });
 
+/**
+ * Left for Production: its page is drawn, not only its address. A browser Back shows "/" at once, before the app has put the page back and, on leaving,
+ * gone back again; a test that ended on the address left those moves queued, and one landed in the next test and took it back to Production (#4881).
+ */
+const onProduction = () => {
+  expect(screen.getByRole('heading', { level: 1, name: 'Production' })).toBeTruthy();
+  expect(window.location.pathname).toBe('/');
+};
+
 const exits: Record<string, { go: () => unknown; left: () => void }> = {
   'the nav': {
     go: () => fireEvent.click(screen.getAllByRole('button', { name: 'Production' })[0]!),
-    left: () => expect(window.location.pathname).toBe('/'),
+    left: onProduction,
   },
-  'a jump menu Go to row': { go: () => runFromJump('Go to Production'), left: () => expect(window.location.pathname).toBe('/') },
-  'the jump menu Back': { go: () => runFromJump('Back'), left: () => expect(window.location.pathname).toBe('/') },
+  'a jump menu Go to row': { go: () => runFromJump('Go to Production'), left: onProduction },
+  'the jump menu Back': { go: () => runFromJump('Back'), left: onProduction },
   'Alt+Left': {
     go: () => fireEvent.keyDown(document, { key: 'ArrowLeft', code: 'ArrowLeft', altKey: true }),
-    left: () => expect(window.location.pathname).toBe('/'),
+    left: onProduction,
   },
-  'the mouse back button': { go: () => fireEvent.mouseUp(document, { button: 3 }), left: () => expect(window.location.pathname).toBe('/') },
-  'a browser Back': { go: () => act(() => window.history.back()), left: () => expect(window.location.pathname).toBe('/') },
+  'the mouse back button': { go: () => fireEvent.mouseUp(document, { button: 3 }), left: onProduction },
+  'a browser Back': { go: () => act(() => window.history.back()), left: onProduction },
   'Switch project from the jump menu': {
     go: () => runFromJump('Switch project…'),
     left: () => expect(screen.getByRole('heading', { name: 'Choose your project' })).toBeTruthy(),
