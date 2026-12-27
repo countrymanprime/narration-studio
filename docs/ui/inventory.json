@@ -792,6 +792,7 @@
         "src/components/master/MasteringApprovalDialog.tsx",
         "src/components/production/ManuscriptImport.tsx",
         "src/components/production/RemoveFromRecordingDialog.tsx",
+        "src/components/script/page/tools/select/MarksDialog.tsx",
         "src/components/settings/CreditsPanel.tsx",
         "src/components/settings/DeliveryProfilesPanel.tsx",
         "src/components/settings/UpdatesPanel.tsx",

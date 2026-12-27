@@ -182,7 +182,8 @@ refused until you import the script again from the app's REAPER folder. A projec
 check in one go is refused too, and the message says so. A retail sample has no region, so an export through your DAW's FX chain that includes one is refused
 the same way, naming the file: remove it, or untick **Master before encoding** to encode it without mastering. A chapter with
 no title is refused too. For Audacity, type the macro's name as Audacity's Macro Manager lists it (letters, digits, spaces,
-hyphens and underscores); a name Audacity cannot run is refused in the dialog.
+hyphens and underscores); a name Audacity cannot run is refused in the dialog. With a name
+typed, **Cancel**, Escape and the close button ask before they drop it (**Keep editing** or **Discard**).
 
 **Approve and master** starts the export; **Cancel** sends nothing. The approval covers this one export and the chain you were
 shown, so the next export asks again. If the chain changes in your DAW after you approve (an effect's setting, a track muted or soloed, a send added or a

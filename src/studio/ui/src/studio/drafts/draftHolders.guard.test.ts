@@ -9,12 +9,12 @@ import { describe, expect, test } from 'vitest';
 // therefore cannot be added without someone deciding which it is. App.test.tsx drives the registered holders through every exit.
 //
 // The reasons are a closed set, each a fact a reviewer can check:
-const MODAL =
-  'a modal dialog: the page behind it is inert and every exit is off while it is open (Back closes it as Escape does, `closeLayerForBack`), and Cancel or Escape is the narrator saying drop it';
 const MODAL_ASKS =
   'a modal dialog: the page behind it is inert and every exit is off while it is open (Back closes it as Escape does, `closeLayerForBack`); its own Save keeps what was typed, a button that drops it says so, and Escape and the close button ask first (confirmDiscard, useExitGuard)';
 const MODAL_EVERY_EXIT_ASKS =
   "a modal dialog: the page behind it is inert and every exit is off while it is open (Back closes it as Escape does, `closeLayerForBack`); it has no button that drops what was typed, so Escape, the close button, Not now and Don't ask each ask first (confirmDiscard) and only Save keeps it";
+const MODAL_SAVES =
+  'a modal dialog: the page behind it is inert and every exit is off while it is open (Back closes it as Escape does, `closeLayerForBack`); each change saves as it is made or as its box is left, and Escape or Back over a name still being typed asks (Save, Discard, Keep editing)';
 const BLUR = 'saves when it loses focus or on Enter, and an exit takes the focus off the field first (settleFocusedField in App.tsx), so nothing typed is left';
 const AT_ONCE = 'applies each change as it is made, so there is no draft';
 const FILTER = 'a search or filter box: it holds no work, and the list it narrows is whole again when it is empty';
@@ -23,7 +23,7 @@ const INSIDE = 'a text box that only its consumers draw; every file that uses it
 
 const EXEMPT: Record<string, string> = {
   'booth/frame/LevelsMenu.tsx': AT_ONCE,
-  'booth/voices/WhoIsInDialog.tsx': MODAL,
+  'booth/voices/WhoIsInDialog.tsx': MODAL_ASKS,
   'credits/CreditsSetupDialog.tsx': MODAL_EVERY_EXIT_ASKS,
   'delivery/profile/CommitBox.tsx': BLUR,
   'editing/backups/BackupsInspector.tsx': BLUR,
@@ -31,13 +31,13 @@ const EXEMPT: Record<string, string> = {
   'editing/effects/CoverageStrip.tsx': BLUR,
   'editing/effects/EffectSettings.tsx': BLUR,
   'editing/menu/marks/NoteDialog.tsx': MODAL_ASKS,
-  'editing/range/replace/ReplaceDialog.tsx': MODAL,
+  'editing/range/replace/ReplaceDialog.tsx': MODAL_ASKS,
   'editing/voicesample/VoiceSampleDialog.tsx': MODAL_ASKS,
-  'engine/ChapterTagsDialog.tsx': MODAL,
-  'engine/RenderConfigDialog.tsx': MODAL,
+  'engine/ChapterTagsDialog.tsx': MODAL_ASKS,
+  'engine/RenderConfigDialog.tsx': MODAL_ASKS,
   'layout/JumpMenu.tsx': FILTER,
   'master/MasterToSpecPanel.tsx': 'a chapter title edited in the mastering job, which the job keeps as typed and sends with the run',
-  'master/MasteringApprovalDialog.tsx': MODAL,
+  'master/MasteringApprovalDialog.tsx': MODAL_ASKS,
   'project/NewProjectDialog.tsx': MODAL_ASKS,
   'proof/CompareRun.tsx': AT_ONCE,
   'proof/ProoferSheet.tsx': 'a file chooser, no text',
@@ -49,7 +49,7 @@ const EXEMPT: Record<string, string> = {
   'script/bookmarks/ui/BookmarkEditor.tsx': 'a popover that saves label and note when a field loses focus or the popover closes',
   'script/page/rail/threads/NoteTextarea.tsx': INSIDE,
   'script/page/tools/select/MarkComposer.tsx': MODAL_ASKS,
-  'script/page/tools/select/MarksDialog.tsx': MODAL,
+  'script/page/tools/select/MarksDialog.tsx': MODAL_SAVES,
   'settings/DeliveryProfileEditor.tsx': MODAL_ASKS,
   'settings/ScopedSetting.tsx': 'a field of a Settings panel, whose edits are the Settings form: dirty Settings already asks (ScopedFieldsPanel)',
   'settings/controls/ShortcutsBody.tsx': FILTER,

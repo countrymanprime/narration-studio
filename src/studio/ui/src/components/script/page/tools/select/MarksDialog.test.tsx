@@ -147,15 +147,81 @@ describe('define-marks-edits-the-types', () => {
     expect(name.value).toBe('Stress point');
   });
 
-  it('Escape with a renamed mark type keeps the name or asks before closing (#3458)', async () => {
-    const dialog = await openDialog();
-    const name = within(dialog).getAllByLabelText('Mark name')[0]!;
+  const renameAndEscape = async (dialog: HTMLElement) => {
+    const name = within(dialog).getAllByLabelText('Mark name')[0]! as HTMLInputElement;
     await userEvent.clear(name);
     await userEvent.type(name, 'Stress');
-    expect(save).not.toHaveBeenCalled();
     await userEvent.keyboard('{Escape}');
+    const question = await screen.findByRole('alertdialog', { name: 'Unsaved changes' });
+    // The question took the keyboard from the box, which is not leaving it: nothing is saved before the answer.
+    await act(async () => {});
+    expect(save).not.toHaveBeenCalled();
+    return { name, answer: (label: string) => userEvent.click(within(question).getByRole('button', { name: label })) };
+  };
+
+  it('Escape with a renamed mark type asks, and Save saves the name and closes (#3458, #4826)', async () => {
+    const { answer } = await renameAndEscape(await openDialog());
+    await answer('Save');
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Define how you mark up' })).toBeNull());
-    await waitFor(() => expect(lastSaved()[0]).toMatchObject({ key: 'stress', name: 'Stress' }));
+    expect(lastSaved()[0]).toMatchObject({ key: 'stress', name: 'Stress' });
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('a Save the host refuses keeps the dialog open with the name, and leaving asks again (#4826)', async () => {
+    const { name, answer } = await renameAndEscape(await openDialog());
+    save.mockRejectedValueOnce(new Error('refused'));
+    await answer('Save');
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(name.value).toBe('Stress'));
+    await waitFor(() => expect(document.activeElement).toBe(name));
+    await userEvent.keyboard('{Escape}');
+    expect(await screen.findByRole('alertdialog', { name: 'Unsaved changes' })).toBeTruthy();
+  });
+
+  it.each(['Discard', 'Save'])('%s from the question gives the keyboard back to what opened the dialog (#4826)', async (choice) => {
+    const { answer } = await renameAndEscape(await openDialog());
+    await answer(choice);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Define how you mark up' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Define marks…' })));
+  });
+
+  it('a second Escape while Save is waiting keeps the dialog, so a refusal keeps the name (#4826)', async () => {
+    const { name, answer } = await renameAndEscape(await openDialog());
+    let refuse!: () => void;
+    save.mockImplementationOnce(() => new Promise((_resolve, reject) => (refuse = () => reject(new Error('refused')))));
+    await answer('Save');
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: 'Define how you mark up' })).toBeTruthy();
+    await act(async () => refuse());
+    await waitFor(() => expect(name.value).toBe('Stress'));
+  });
+
+  it('a late answer to a Save does not close the dialog opened since (#4826)', async () => {
+    const { answer } = await renameAndEscape(await openDialog());
+    let keep!: () => void;
+    save.mockImplementationOnce((types) => new Promise((resolve) => (keep = () => resolve({ types } as never))));
+    await answer('Save');
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Define marks…' }));
+    await act(async () => keep());
+    expect(screen.getByRole('dialog', { name: 'Define how you mark up' })).toBeTruthy();
+  });
+
+  it('Done closes while a Save the host never answers is waiting (#4826)', async () => {
+    const { answer } = await renameAndEscape(await openDialog());
+    save.mockImplementationOnce(() => new Promise(() => {}));
+    await answer('Save');
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Define how you mark up' })).toBeNull());
+  });
+
+  it('a new mark takes no typing until the host has answered for it (#4826)', async () => {
+    const dialog = await openDialog();
+    save.mockImplementationOnce(() => new Promise(() => {}));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add a mark' }));
+    await waitFor(() => expect(within(dialog).getAllByLabelText('Mark name')).toHaveLength(7));
+    expect(within(dialog).getAllByLabelText<HTMLInputElement>('Mark name')[6]!.readOnly).toBe(true);
   });
 
   it('adds a mark the host names', async () => {

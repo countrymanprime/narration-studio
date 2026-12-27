@@ -139,7 +139,7 @@ Opening a chapter on Editing selects that chapter's track, and the tracks inside
 
 When REAPER is not answering, a **REAPER is not connected.** toast says so (nothing is drawn in the header); its dialog has **Link project file…** while no REAPER project file is linked, then **Start REAPER** and **Check again** ([Production](production.md) describes it).
 
-The wrench icon button at the right end of the header (its tooltip is **DAW tools**) opens a menu headed **Structure** with **Prepare chapter render…** and **Create chapter regions…**. They are the same two dialogs as in the audio engine panel's REAPER tools: create the chapter regions REAPER renders one file per chapter from, then set up the render. When a tool cannot be used it stays in the menu, greyed, with the reason under its name: the DAW is not answering, the DAW has a different project open than the one linked here, the REAPER project has no tracks yet, no chapter is linked to a REAPER track yet (link one on [Production](production.md)), or the project records in Audacity, which has neither regions nor render setup to write. The menu reads the project the first time you open it, so for a moment both entries say **Reading tracks…**; on a later launch of the project it has the tracks of the last read at once, and the entries are live without waiting for REAPER.
+The wrench icon button at the right end of the header (its tooltip is **DAW tools**) opens a menu headed **Structure** with **Prepare chapter render…** and **Create chapter regions…**. They are the same two dialogs as in the audio engine panel's REAPER tools: create the chapter regions REAPER renders one file per chapter from, then set up the render. Closing **Prepare chapter render** with an output folder of your own not yet configured asks first (**Keep editing** or **Discard**). When a tool cannot be used it stays in the menu, greyed, with the reason under its name: the DAW is not answering, the DAW has a different project open than the one linked here, the REAPER project has no tracks yet, no chapter is linked to a REAPER track yet (link one on [Production](production.md)), or the project records in Audacity, which has neither regions nor render setup to write. The menu reads the project the first time you open it, so for a moment both entries say **Reading tracks…**; on a later launch of the project it has the tracks of the last read at once, and the entries are live without waiting for REAPER.
 
 ![Editing - the DAW tools menu open on a linked chapter: the Structure heading over Prepare chapter render and Create chapter regions](../../images/ui/editing-daw-tools.webp)
 
@@ -363,7 +363,8 @@ their stretch: when they differ, the later audio on the track moves earlier or l
 
 **Replace** moves your audio for those words to the muted Cuts track and plays theirs in its place, in one undo step in REAPER.
 Your recording and their file are not changed. Words that are cut, already replaced, or were only said and are not in the script
-cannot be replaced, and the toolbar says which.
+cannot be replaced, and the toolbar says which. With a name typed or anything changed in the dialog, **Cancel**, Escape and the close
+button ask before they drop it (**Keep editing** or **Discard**).
 
 ![Editing - Replace with another narrator's audio on four selected words: the other narrator, their file, their stretch, and the loudness and length](../../images/ui/editing-replace-dialog.webp)
 
