@@ -5,7 +5,6 @@ import { IconButton } from '../../../primitives/IconButton';
 import { InsetCard } from '../../../primitives/InsetCard';
 import { SectionLabel } from '../../../primitives/SectionLabel';
 import { TitleSubtitle } from '../../../primitives/TitleSubtitle';
-import { WPH } from '../../../schedule/estimates';
 import { useChapterFacts } from '../data/useScriptData';
 import { chapterParts } from '../../../../chapterName';
 import { endedName, headingName, UNTITLED_CHAPTER } from '../../../../chapterHeading';
@@ -30,10 +29,21 @@ export function CardFacts({ facts }: { facts: readonly string[] }) {
   );
 }
 
-/** The facts of a card with `words` words, then the chapter's own (`useChapterFacts`, one string joined by " · "). */
-export const cardFacts = (wordCount: number, chapterFacts: string): string[] => [
+/** "about 13 min finished audio", or "less than 1 min finished audio" where the floor would say none. */
+function finishedAudio(wordCount: number, wph: number | undefined): string {
+  if (wph === undefined) return 'about … min finished audio';
+  // Multiplied first, so a whole number of minutes is not read one short for the double's sake.
+  const minutes = Math.floor((wordCount * 60) / wph);
+  return minutes < 1 ? 'less than 1 min finished audio' : `about ${minutes} min finished audio`;
+}
+
+/**
+ * The facts of a card with `words` words, then the chapter's own (`useChapterFacts`, one string joined by " · "). The finished minutes are at
+ * `wph`, the pace Production and the Schedule estimate with (#3735), floored like every other time, and read "…" until it is read.
+ */
+export const cardFacts = (wordCount: number, chapterFacts: string, wph: number | undefined): string[] => [
   `${words(wordCount)} words`,
-  `about ${Math.round((wordCount / WPH) * 60)} min finished audio`,
+  finishedAudio(wordCount, wph),
   ...chapterFacts.split(' · '),
 ];
 
@@ -87,8 +97,11 @@ export function ChapterCard({
   previous,
   ended,
   onRecord,
+  wph,
 }: {
   chapter: ManuscriptChapter;
+  /** Words per finished hour (`useChosenWph`); undefined while unread. */
+  wph: number | undefined;
   previous?: ManuscriptChapter;
   /** The boundary above a card with no chapter before it: the opening credits drawn above the first chapter. */
   ended?: Ended;
@@ -109,7 +122,7 @@ export function ChapterCard({
           <CardHeading chapter={chapter} />
           {onRecord && <IconButton action="recordInBooth" onClick={() => onRecord(chapter.id)} />}
         </div>
-        <CardFacts facts={cardFacts(chapter.wordCount, facts(chapter.id))} />
+        <CardFacts facts={cardFacts(chapter.wordCount, facts(chapter.id), wph)} />
         {/* In a card under 20 rem (the 390 px reader) the label sits above the group, which wraps under it; beside it the wrapped options would stack in a column next to the label (#2642). */}
         <div className="flex flex-wrap items-center gap-3 @max-[20rem]/card:flex-col @max-[20rem]/card:items-start @max-[20rem]/card:gap-1">
           <SectionLabel>My prep</SectionLabel>

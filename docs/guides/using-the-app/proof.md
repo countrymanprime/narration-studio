@@ -85,7 +85,7 @@ size and the strip scrolls sideways, with a shadow on the side that has more; **
 A chapter shows its **Recording check** card and its recording:
 
 - The card says whether the chapter's check is current, stale (and what changed since), running or not done yet; how much
-  is recorded against the script's estimate; and what the check counted, against the script and in the audio. **Check
+  is recorded against the script's estimate (worked out at the same pace as [Production](production.md): the standard rate, or your own once you choose it there); and what the check counted, against the script and in the audio. **Check
   recordings** runs it (with **Stop checking** while it runs). Under **Last check** it says what the last check found and when. While the chapter's check is still being read, the card says **Reading…** and shows no counts. It is off, with the reason, when the chapter has no recording or
   no text, or the DAW is not reachable. A chapter with no measured recording shows no check result, only why (no track
   linked, more than one, the linked track not in the saved project, or no saved project; a Voice folders project says folder

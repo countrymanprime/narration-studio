@@ -24,8 +24,11 @@ export function CreditsSection({
   onRecord,
   onFillIn,
   bannerShown = false,
+  wph,
 }: {
   kind: CreditsKind;
+  /** Words per finished hour (`useChosenWph`); undefined while unread. */
+  wph: number | undefined;
   /** The first template of this kind, rendered; absent while it is read. */
   preview?: CreditsRenderResult;
   /** The chapter the closing credits follow. */
@@ -59,7 +62,7 @@ export function CreditsSection({
             >
               {title}
             </h2>
-            <CardFacts facts={cardFacts(count, facts(id))} />
+            <CardFacts facts={cardFacts(count, facts(id), wph)} />
             <div className="flex flex-wrap items-center gap-3">
               <SectionLabel>My prep</SectionLabel>
               <PrepSegment chapter={{ id, title }} />

@@ -11,7 +11,7 @@ three parts side by side:
   to those credits in the reader, and its dot is the prep state you set on them. The credits are chapters of the book everywhere else in the app (Editing, Proof, the Booth, Production), but here they are drawn once, as these cards, and Find and bookmarks cover the manuscript's text only.
 - **The reader** in the middle: the whole book as one scrolling text. Each chapter starts with a dashed line that ends
   the one before ("End of chapter 1 · 2,140 words", the same dashed line the [Booth](booth.md) draws at each page break), then a card with the chapter's title in larger type and its subtitle under it, smaller and dimmer (a chapter with no subtitle has no empty line), its word count,
-  its finished audio, its notes, and **My prep**, where you set the chapter's prep state.
+  its finished audio (worked out at the same pace as [Production](production.md): the standard rate, or your own once you choose it there), its notes, and **My prep**, where you set the chapter's prep state.
   Your marks are drawn in the text in their own colours and lines. A Story Bible name is tinted and underlined in its
   type's colour, the same as in the Booth, and a name still marked Needs Review or Draft is amber. A speaker's lines carry a chip with their name in the speaker's own
   colour: a dashed border means the speaker is only suggested, and a grey dashed chip with a question mark means nobody
