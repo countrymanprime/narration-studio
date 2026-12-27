@@ -1,0 +1,151 @@
+// On Editing and Proof a click on a tool gives the keyboard back, so Space plays rather than pressing the tool again (#4932).
+import { expect, test, type Page } from '@playwright/test';
+import { goToPage } from './drivers/shared';
+import { settlePage } from './helpers/settle';
+
+async function open(page: Page, url: string, size = { width: 1440, height: 900 }): Promise<void> {
+  await page.setViewportSize(size);
+  await page.goto(url);
+  await settlePage(page);
+}
+
+const focused = (page: Page) =>
+  page.evaluate(() => {
+    const at = document.activeElement;
+    if (!at || at === document.body || at.tagName === 'MAIN') return 'page';
+    return at.getAttribute('aria-label') ?? at.textContent?.trim().slice(0, 40) ?? at.tagName;
+  });
+
+/** Waits out the moves a click sets off, then says where the keyboard is. */
+async function after(page: Page): Promise<string> {
+  await page.waitForTimeout(400);
+  return focused(page);
+}
+
+const EDITING = ['Zoom in', 'Scroll the waveform forward', 'Next chapter'] as const;
+const PROOF = ['Zoom in', 'Next chapter'] as const;
+
+for (const size of [
+  { width: 960, height: 640 },
+  { width: 1440, height: 900 },
+]) {
+  const at = `${size.width}x${size.height}`;
+  for (const [path, names] of [
+    ['/editing/chapter-1', EDITING],
+    ['/proof?chapter=chapter-1', PROOF],
+  ] as const) {
+    for (const name of names) {
+      test(`${path}: after a click on ${name} the page has the keyboard (${at})`, async ({ page }) => {
+        await open(page, path, size);
+        await page.getByRole('button', { name, exact: true }).first().click();
+        expect(await after(page)).toBe('page');
+      });
+      test(`${path}: Enter on ${name} leaves the keyboard on it (${at})`, async ({ page }) => {
+        await open(page, path, size);
+        await page.getByRole('button', { name, exact: true }).first().focus();
+        await page.keyboard.press('Enter');
+        expect(await after(page)).toBe(name);
+      });
+    }
+  }
+}
+
+test('Proof: type in Add a note, click a zoom button, type on: the text goes on at the same place', async ({ page }) => {
+  await open(page, '/proof?chapter=chapter-1');
+  const note = page.getByRole('textbox', { name: 'Add a note' });
+  await note.fill('helo');
+  await note.press('ArrowLeft');
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
+  await expect(note).toBeFocused();
+  await page.keyboard.type('l');
+  await expect(note).toHaveValue('hello');
+});
+
+test('Editing: click Zoom in, then Tab goes on from it', async ({ page }) => {
+  await open(page, '/editing/chapter-1');
+  const zoom = page.getByRole('button', { name: 'Zoom in', exact: true }).first();
+  await zoom.focus();
+  await page.keyboard.press('Tab');
+  const next = await focused(page);
+  await zoom.click();
+  expect(await after(page)).toBe('page');
+  await page.keyboard.press('Tab');
+  expect(await focused(page)).toBe(next);
+});
+
+for (const to of ['Editing', 'Proof'] as const) {
+  test(`${to}: arriving by the navigation leaves the keyboard on the page`, async ({ page }) => {
+    await open(page, '/');
+    await goToPage(page, to);
+    expect(await after(page)).toBe('page');
+  });
+}
+
+test('the Booth is not part of it: a click leaves its button the keyboard', async ({ page }) => {
+  await open(page, '/booth');
+  await page.getByRole('button', { name: 'Next chapter' }).click();
+  await page.waitForTimeout(400);
+  expect(await focused(page)).not.toBe('page');
+});
+
+/** Editing plays: its transport says Pause. */
+const playing = (page: Page) => page.getByRole('button', { name: /^Pause/ });
+
+for (const name of [
+  'Zoom in',
+  'Zoom out',
+  'Scroll the waveform forward',
+  'Go to the previous word',
+  'Go to the next word',
+  'Silence output',
+  /^3 takes/,
+] as const) {
+  test(`Editing: click ${name}, press Space: it plays`, async ({ page }) => {
+    await open(page, '/editing/chapter-1');
+    await page
+      .getByRole('button', { name, exact: typeof name === 'string' })
+      .first()
+      .click();
+    expect(await after(page)).toBe('page');
+    await page.keyboard.press('Space');
+    await expect(playing(page).first()).toBeVisible();
+  });
+}
+
+test('Editing: Tab to Delete, click Zoom in, press Space: it plays and nothing is deleted', async ({ page }) => {
+  await open(page, '/editing/chapter-1');
+  await page.getByRole('button', { name: /^Delete words/ }).focus();
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
+  expect(await after(page)).toBe('page');
+  await page.keyboard.press('Space');
+  await expect(playing(page).first()).toBeVisible();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+});
+
+for (const name of [/^Hear it/, /^To review/, 'Zoom in'] as const) {
+  test(`Proof: click ${name}, press Space: it plays`, async ({ page }) => {
+    await open(page, '/proof?chapter=chapter-1');
+    await page
+      .getByRole('button', { name, exact: typeof name === 'string' })
+      .first()
+      .click();
+    expect(await after(page)).toBe('page');
+    await page.keyboard.press('Space');
+    // Space after a click on Hear it stops what that click started; after the others it starts it.
+    await expect(page.getByRole('button', { name: /^Stop hearing/ })).toHaveCount(String(name).includes('Hear') ? 0 : 1);
+  });
+}
+
+test('Editing: a chapter picked from the list with the mouse leaves the page the keyboard; with the keyboard, the list button', async ({ page }) => {
+  await open(page, '/editing/chapter-1');
+  const picker = page.getByRole('button', { name: /^Chapter: / });
+  await picker.click();
+  await page.getByRole('menuitemradio', { name: /Chapter 2/ }).click();
+  expect(await after(page)).toBe('page');
+  await picker.focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('menuitemradio', { name: /Chapter 1\b/ }).focus();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  await expect(picker).toBeFocused();
+});

@@ -772,6 +772,8 @@ export function ProofPage({
     shownView.current = view;
     // `''` is the chapter list still loading (a cold load of a chapter link), not a view the narrator left.
     if (before === '' || before === view) return;
+    // After a click the page keeps the keyboard, never the chapter list's button, so Space plays (#4932).
+    if (lastPressWasPointer()) return;
     const picker = () => document.querySelector<HTMLElement>('[data-chapter-picker]');
     if (document.activeElement === document.body || document.activeElement === null) picker()?.focus();
     // A question about held text closes after the view has changed and hands the keyboard to the page itself, its box being gone (#4023). A press or

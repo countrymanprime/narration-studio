@@ -68,6 +68,7 @@ export function EditingHeader({
             action="cleanUpAndEffects"
             label="Clean up and effects"
             id="drawertoggle"
+            data-keeps-after-click="" // it opens a drawer (#4932, point 3)
             aria-pressed={drawerOpen}
             aria-keyshortcuts="Control+Shift+C"
             onClick={onDrawer}

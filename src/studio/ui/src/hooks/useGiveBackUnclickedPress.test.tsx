@@ -200,3 +200,86 @@ describe('useGiveBackUnclickedPress', () => {
     expect(document.activeElement).toBe(at('moving'));
   });
 });
+
+// Where Space plays (Editing and Proof), a click on one of the page's buttons gives the keyboard back too (#4932).
+describe('useGiveBackUnclickedPress, after a click where Space plays', () => {
+  const path = window.location.pathname;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    window.history.replaceState(null, '', '/editing');
+    document.body.innerHTML =
+      '<button id="rail">Rail</button><main><input id="field" /><div id="script" tabindex="0">Script</div><button id="tool">Zoom</button><button id="other">Other</button>' +
+      '<button id="opens" aria-haspopup="menu">Menu</button><button id="drawer-toggle" data-keeps-after-click>Drawer</button><button id="arrow" data-acts-on-press>Scroll</button>' +
+      '<div role="dialog"><button id="inside">OK</button></div><button data-chapter-picker id="picker">Chapter</button></main>' +
+      '<div data-chapter-list><div role="menuitemradio" tabindex="-1" id="chapter">Two</div></div>';
+    renderHook(() => useGiveBackUnclickedPress());
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    document.body.innerHTML = '';
+    window.history.replaceState(null, '', path);
+  });
+
+  const at = (id: string) => document.getElementById(id)!;
+  const press = (id: string, { click = true } = {}) => {
+    at(id).dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    at(id).focus();
+    document.body.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 0 }));
+    if (click) at(id).click();
+    vi.runAllTimers();
+  };
+  const noDialog = () => document.querySelector('[role="dialog"]')!.remove();
+
+  it.each(['field', 'script'])('goes back to the %s it was in', (id) => {
+    noDialog();
+    at(id).focus();
+    press('tool');
+    expect(document.activeElement).toBe(at(id));
+  });
+
+  it.each([
+    ['nothing', undefined],
+    ['another button', 'other'],
+    ['the button itself', 'tool'],
+  ])('goes to the page where it was on %s', (_case, from) => {
+    noDialog();
+    if (from) at(from).focus();
+    press('tool');
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('takes it from a held arrow at the release, clicked or not', () => {
+    noDialog();
+    press('arrow', { click: false });
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it.each(['opens', 'drawer-toggle', 'rail'])('leaves it on %s', (id) => {
+    noDialog();
+    press(id);
+    expect(document.activeElement).toBe(at(id));
+  });
+
+  it('leaves it on a button while a dialog is open', () => {
+    press('tool');
+    expect(document.activeElement).toBe(at('tool'));
+    press('inside');
+    expect(document.activeElement).toBe(at('inside'));
+  });
+
+  it('takes it from the chapter list’s button once a chapter is picked with the mouse', () => {
+    at('chapter').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    vi.advanceTimersByTime(60);
+    at('picker').focus();
+    vi.runAllTimers();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('leaves it on a button on a page where Space does not play', () => {
+    noDialog();
+    window.history.replaceState(null, '', '/booth');
+    press('tool');
+    expect(document.activeElement).toBe(at('tool'));
+  });
+});
