@@ -112,3 +112,26 @@ func TestAFailedPreviewKeepsItsOwnReason(t *testing.T) {
 		t.Errorf("phase = %q error = %q", got.Phase, got.Error)
 	}
 }
+
+// The same import committed again while it writes may already have changed the project, so it claims nothing about it.
+func TestTheSameImportCommittedAgainSaysOnlyThatItIsWorking(t *testing.T) {
+	project := t.TempDir()
+	service := New(project)
+	job := previewedImport(t, service, project)
+	entered, leave := make(chan struct{}), make(chan struct{})
+	post := func(func(int, string)) error {
+		close(entered)
+		<-leave
+		return nil
+	}
+	ended := collectEnds(service)
+	if _, err := service.StartCommit(job.ID, false, Choices{}, post); err != nil {
+		t.Fatal(err)
+	}
+	<-entered
+	if _, err := service.StartCommit(job.ID, true, Choices{}, nil); err == nil || err.Error() != "This manuscript import is still working." {
+		t.Errorf("err = %v", err)
+	}
+	close(leave)
+	expectEnd(t, ended)
+}

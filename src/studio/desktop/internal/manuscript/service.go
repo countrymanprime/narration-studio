@@ -468,7 +468,8 @@ func (s *Service) beginCommit(id string, confirmedReset bool) (*ImportJob, error
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if job.busy {
-		return refused("this manuscript import is still working")
+		// It does not say what became of the project: this same import may have changed it already (#4958).
+		return nil, errors.New("This manuscript import is still working.") //nolint:staticcheck // a whole sentence the narrator reads
 	}
 	if job.Phase == "cancelled" {
 		return refused("this manuscript import was cancelled")
