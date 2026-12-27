@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
@@ -152,9 +152,10 @@ describe('show-where-and-fine-as-read-on-a-selected-line', () => {
     expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
   });
 
-  it('leaves a line open after a double click on it (#4386)', async () => {
-    const { user } = setup({ where: () => null });
-    await user.dblClick(screen.getByText('00:00:44', { selector: 'td' }));
+  it('leaves a line open after a double click on it (#4386)', () => {
+    setup({ where: () => null });
+    // The two clicks of a double click, without the word it selects (which alone would keep the line open).
+    for (const detail of [1, 2]) fireEvent.click(screen.getByText('00:00:44', { selector: 'td' }), { detail });
     expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
     expect(rowOf('00:00:44').getAttribute('aria-selected')).toBe('true');
   });
