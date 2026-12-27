@@ -32,6 +32,21 @@ function Row({ answers, withControl }: { answers: boolean; withControl: boolean 
   );
 }
 
+/** A caller that clears its failure while it reads, as the marks store does. */
+function ClearingRow() {
+  const [failed, setFailed] = useState(true);
+  const retry = async () => {
+    setFailed(false);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    setFailed(true);
+  };
+  return (
+    <TooltipProvider>
+      <UnreadLine failed={failed} reading="Reading…" unread="Nothing to show." retry={retry} />
+    </TooltipProvider>
+  );
+}
+
 function press() {
   const retry = screen.getByRole('button', { name: 'Retry' });
   retry.focus();
@@ -56,6 +71,15 @@ describe('UnreadLine', () => {
     render(<Row answers={false} withControl />);
     const retry = press();
     expect(retry.getAttribute('aria-busy')).toBe('true');
+    await waitFor(() => expect(retry.getAttribute('aria-busy')).toBeNull());
+    expect(document.activeElement).toBe(retry);
+  });
+
+  it('keeps its Retry, and the focus on it, when the caller clears the failure while it reads', async () => {
+    render(<ClearingRow />);
+    const retry = press();
+    expect(screen.getByText('Nothing to show.')).toBeTruthy();
+    expect(retry.isConnected).toBe(true);
     await waitFor(() => expect(retry.getAttribute('aria-busy')).toBeNull());
     expect(document.activeElement).toBe(retry);
   });

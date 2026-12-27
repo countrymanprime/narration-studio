@@ -69,10 +69,7 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
   const shown = rows.filter((view) => filter === 'all' || GROUP_OF_KIND[view.item.kind] === filter);
   const installed = assets.views.filter((view) => view.status === 'installed').length;
   const usesFor = (view: AssetView) => usesOf(view.item, fieldsOf);
-  const sayUnread = useErrorToast(
-    !catalog && loadError ? `The list of models could not be read. ${loadError} Your downloads are not touched.` : '',
-    () => void assets.refresh(),
-  );
+  const sayUnread = useErrorToast(!catalog && loadError ? `The list of models could not be read: ${loadError}` : '', () => void assets.refresh());
 
   if (!catalog && !loadError) {
     return (

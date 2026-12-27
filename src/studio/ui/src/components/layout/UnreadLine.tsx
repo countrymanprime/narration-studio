@@ -58,12 +58,14 @@ export function UnreadLine({
 }) {
   const [busy, setBusy] = useState(false);
   const [ref] = useState(() => focusWhatCameIn(fromStart));
+  // A caller may clear its failure while it reads again: the line keeps its Retry, busy, so the keyboard stays on it.
+  const shown = failed || busy;
   return (
     <div data-unread-line className="flex min-h-8 items-center gap-2">
       <span role="status" className="text-[0.8125rem] text-[var(--text-muted)]">
-        {failed ? unread : reading}
+        {shown ? unread : reading}
       </span>
-      {failed && (
+      {shown && (
         <IconButton
           ref={ref}
           action="retry"

@@ -412,7 +412,7 @@ describe('Settings: Models & downloads', () => {
     const base = createMockApi();
     const assetsList = vi.fn(base.assetsList).mockRejectedValueOnce(new Error('The folder did not answer.'));
     await renderModels({ overrides: { assetsList } });
-    const toast = await findToast('The list of models could not be read.');
+    const toast = await findToast('The list of models could not be read:');
     expect(toast.text).toContain('The folder did not answer.');
     expect(toast.action?.label).toBe('Retry');
     expect(screen.queryByRole('alert')).toBeNull();
@@ -423,11 +423,11 @@ describe('Settings: Models & downloads', () => {
   it('keeps a line once the toast has gone, and says a Retry that fails the same way again', async () => {
     const assetsList = vi.fn().mockRejectedValue(new Error('The folder did not answer.'));
     await renderModels({ overrides: { assetsList } });
-    await findToast('The list of models could not be read.');
+    await findToast('The list of models could not be read:');
     clearToasts();
     expect(screen.getByText('No models to show.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    await findToast('The list of models could not be read.');
+    await findToast('The list of models could not be read:');
   });
   it('opens the asset folder from the Models folder row and says when the host refuses', async () => {
     const assetsOpenFolder = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('No file manager.'));
