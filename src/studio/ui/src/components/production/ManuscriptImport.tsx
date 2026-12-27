@@ -189,6 +189,18 @@ export function useManuscriptImport({
       .then(setImportJob)
       .catch((error) => notify(error.message, 'error'));
   };
+  // The offer's Import and the review's confirm each ask the host once (#3318): the dialog stays up until it answers, and a second press
+  // would register the file again, or commit it twice.
+  const acting = usePendingAction();
+  const importCandidate = (path: string) =>
+    void acting.run('begin', async () => {
+      try {
+        const result = await api.manuscriptBeginImport(path);
+        if (result.selected && result.jobId) void beginImportPreview(result.jobId);
+      } catch (error) {
+        notify(describeApiError(error), 'error');
+      }
+    });
   const commitImport = async () => {
     if (!importJob?.id) return;
     profileToSave.current = asksProfile ? profileChoice : null;
@@ -284,12 +296,8 @@ export function useManuscriptImport({
           title="Import manuscript?"
           body={`Found ${candidate.name} in this project folder. Import it now? You can also choose a different file with the import button.`}
           confirmLabel="Import"
-          confirm={() =>
-            void api
-              .manuscriptBeginImport(candidate.path)
-              .then((result) => (result.selected && result.jobId ? beginImportPreview(result.jobId) : undefined))
-              .catch((error) => notify(describeApiError(error), 'error'))
-          }
+          pending={acting.isPending('begin')}
+          confirm={() => importCandidate(candidate.path)}
           cancel={() => {
             declinedCandidates.add(candidate.path);
             setDeclineCount((count) => count + 1);
@@ -320,7 +328,11 @@ export function useManuscriptImport({
               <Checkbox checked={closeWhenDone} onChange={changeCloseWhenDone}>
                 Close when the import finishes
               </Checkbox>
-              <Button variant={replacing || importJob.requiresReset ? 'danger' : 'primary'} onClick={() => void commitImport()}>
+              <Button
+                variant={replacing || importJob.requiresReset ? 'danger' : 'primary'}
+                pending={acting.isPending('commit')}
+                onClick={() => void acting.run('commit', commitImport)}
+              >
                 {replacing || importJob.requiresReset ? 'Replace and reset' : 'Import'}
               </Button>
             </>
