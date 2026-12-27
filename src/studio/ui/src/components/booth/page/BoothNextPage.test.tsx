@@ -4209,3 +4209,40 @@ describe('Record from the end after a take of this visit (#3320)', () => {
     expect(current()).not.toBe(stopped);
   });
 });
+
+describe('Record from the end with a known end of audio (#3320)', () => {
+  const press3320 = async (recordStart?: DawClient['recordStart']) => {
+    const boothPunchTarget = async () => ({ outcome: 'refused' as const, reason: 'stale' as const, message: 'Out of date.' });
+    const daw = dawFor('reaper');
+    const page = renderPage({
+      daw: recordStart ? { ...daw, recordStart } : daw,
+      api: { boothPunchTarget, teleprompterLocate: async () => LOCATED } as unknown as Partial<NarrationApi>,
+    });
+    await ready();
+    await settle();
+    // The reading opens at the top; the audio ends further on.
+    const top = current();
+    await press('ArrowDown');
+    const word = current();
+    await space();
+    const toast = () => page.overlay.getSnapshot().toasts.find((each) => each.action?.label === 'Record from the end');
+    await waitFor(() => expect(toast()).toBeTruthy());
+    skipStartGuard();
+    await act(async () => void toast()!.action!.onAction());
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
+    await settle();
+    await settle();
+    return { top, word };
+  };
+
+  it('leaves the text where the audio ends', async () => {
+    const { top, word } = await press3320();
+    expect(current()).not.toBe(word);
+    expect(current()).not.toBe(top);
+  });
+
+  it('puts the text back on the marked word when no take starts', async () => {
+    const { word } = await press3320(async () => ({ ok: false, changed: false, message: 'No track is armed.', undoSteps: 0 }));
+    expect(current()).toBe(word);
+  });
+});
