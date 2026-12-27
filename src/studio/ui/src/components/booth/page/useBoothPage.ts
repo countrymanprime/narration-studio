@@ -519,6 +519,37 @@ export function useBoothPage(options: BoothPageOptions) {
   // The take is stopping because the reading reached the end of the chapter: its stop says the take is saved.
   const endOfChapter = useRef(false);
 
+  // The text cut into sentences again (who speaks arrived, or was changed): every place kept as a sentence and a word stays on its word (#4879). The state follows
+  // in the same render, before anything reads the new sentences by an old number; the refs once it is drawn.
+  const recut = (from: typeof cut, place: UnitPosition): UnitPosition => {
+    const word = positionOf(from.paragraphs, from.units, place);
+    return (word && unitAtPosition(paragraphs, units, word)) ?? place;
+  };
+  /** A sentence's number, by the word chosen in it where there is one, else its first. */
+  const recutPhrase = (from: typeof cut, phrase: Phrase, ...words: (UnitPosition | null)[]): Phrase =>
+    phrase === null ? null : recut(from, words.find((word) => word?.cur === phrase) ?? { cur: phrase, wcur: 0 }).cur;
+  const [cut, setCut] = useState({ paragraphs, units });
+  if (cut.units !== units) {
+    setCut({ paragraphs, units });
+    setLocal(recut(cut, local));
+    setMovedToState(recutPhrase(cut, movedTo, chosenAt.current, local));
+  }
+  const drawnCut = useRef({ ...cut, local });
+  useLayoutEffect(() => {
+    const from = drawnCut.current;
+    drawnCut.current = { paragraphs, units, local };
+    if (from.units === units) return;
+    movedRef.current = recutPhrase(from, movedRef.current, chosenAt.current, from.local);
+    startAtPress.current = recutPhrase(from, startAtPress.current, wordAtPress.current);
+    letGoPhrase.current = recutPhrase(from, letGoPhrase.current, from.local);
+    takeBegan.current = recutPhrase(from, takeBegan.current);
+    if (chosenAt.current) chosenAt.current = recut(from, chosenAt.current);
+    if (wordAtPress.current) wordAtPress.current = recut(from, wordAtPress.current);
+  });
+  // False from a take's start until what its stop says has been said ("Take saved"): other messages wait for it.
+  const [takeTold, setTakeTold] = useState(true);
+  if (recording && takeTold) setTakeTold(false);
+
   // Which job the main button does (record, or a cold read): chosen in the side menu, kept until the narrator picks the other (`coldMode.ts`).
   const [coldMode, setColdModeState] = useState(() => loadColdMode(projectFolder));
   const setColdMode = useCallback(
@@ -1424,6 +1455,7 @@ export function useBoothPage(options: BoothPageOptions) {
       takeEntry.current = null;
       if (now.session.active) now.session.stop();
       endTakeClaim();
+      setTakeTold(true);
       return;
     }
     // The Booth only stopped listening to a take the DAW is still recording (another lane or project): it did not end, so nothing is said of an end, no pickup is marked and no
@@ -1433,6 +1465,7 @@ export function useBoothPage(options: BoothPageOptions) {
       if (now.session.active) now.session.stop();
       endTakeClaim();
       takeBegan.current = null;
+      setTakeTold(true);
       return;
     }
     // A start chosen before the take is for the take that just ended: the next Record press starts where the recording ends, and does not
@@ -1454,33 +1487,35 @@ export function useBoothPage(options: BoothPageOptions) {
     const seconds = now.elapsed();
     // The notes of the press that started the take are about the running take: they go with it, so none covers what the stop says (#4455).
     if (!calledOffOut()) overlay.dismissTopic(PRESS_NOTE_TOPIC);
-    void tellStopped(false).then(({ marked, take }) => {
-      setTakes((all) => [...all, { seconds, entry: take.entry ?? null }]);
-      // A take that marked or added pickups says so in that toast, with its Undo; else the take says so here. For a take the DAW started that toast says it ended, so the
-      // record control's own sentence that it ended goes: one message, not two saying the same.
-      if (marked > 0) {
-        if (followed) overlay.dismissTopic(TAKE_TOPIC);
-        return;
-      }
-      // Undoing the take takes its check offer away too: there is no recording left to check (#4246).
-      if (take.undoTake && take.entry !== undefined)
-        overlay.toastUndo(TAKE_SAVED, take.undoTake, {
-          entry: take.entry,
-          topic: TAKE_MESSAGE_TOPIC,
-          clears: [CHECK_OFFER_TOPIC, RECORDED_STALE_TOPIC],
-          undone: takeUndone(take.title),
-          ...undoHint.current,
-        });
-      else if (said) notify(TAKE_SAVED);
-      // One low-key offer once the take has stopped, never while one runs (#2833): the same Check recordings the other pages open, off for the same reasons.
-      if (!latest.current.checkGate) {
-        overlay.toast(CHECK_OFFER, {
-          topic: CHECK_OFFER_TOPIC,
-          action: { label: CHECK_RECORDINGS_LABEL, onAction: () => void openCheckRecordings([recordId]) },
-          durationMs: AFTER_TAKE_MS,
-        });
-      }
-    });
+    void tellStopped(false)
+      .then(({ marked, take }) => {
+        setTakes((all) => [...all, { seconds, entry: take.entry ?? null }]);
+        // A take that marked or added pickups says so in that toast, with its Undo; else the take says so here. For a take the DAW started that toast says it ended, so the
+        // record control's own sentence that it ended goes: one message, not two saying the same.
+        if (marked > 0) {
+          if (followed) overlay.dismissTopic(TAKE_TOPIC);
+          return;
+        }
+        // Undoing the take takes its check offer away too: there is no recording left to check (#4246).
+        if (take.undoTake && take.entry !== undefined)
+          overlay.toastUndo(TAKE_SAVED, take.undoTake, {
+            entry: take.entry,
+            topic: TAKE_MESSAGE_TOPIC,
+            clears: [CHECK_OFFER_TOPIC, RECORDED_STALE_TOPIC],
+            undone: takeUndone(take.title),
+            ...undoHint.current,
+          });
+        else if (said) notify(TAKE_SAVED);
+        // One low-key offer once the take has stopped, never while one runs (#2833): the same Check recordings the other pages open, off for the same reasons.
+        if (!latest.current.checkGate) {
+          overlay.toast(CHECK_OFFER, {
+            topic: CHECK_OFFER_TOPIC,
+            action: { label: CHECK_RECORDINGS_LABEL, onAction: () => void openCheckRecordings([recordId]) },
+            durationMs: AFTER_TAKE_MS,
+          });
+        }
+      })
+      .finally(() => setTakeTold(true));
     if (now.position) setKept({ paragraphId: now.position.paragraphId, word: now.position.word });
   }, [recording, writer, tellStopped, notify, overlay, realWord, endColdRead, endTakeClaim, recordId, recorderLabel, setMovedTo, projectFolder]);
   // This page's own state at this moment decides (a take recording here, no session following it, no press of its own after the reporting one), and a
@@ -2255,6 +2290,8 @@ export function useBoothPage(options: BoothPageOptions) {
     pressMain,
     /** A press is starting a take and nothing has answered yet: Record shows it. */
     startPending: startPending || (control.calledOffElsewhere && !recording),
+    /** No take runs and the last one's messages have been said. */
+    takeTold,
     passageVoiceHeld: () => passageVoiceHeld.current === pressToken.current,
     stopTake,
     takeStarting,

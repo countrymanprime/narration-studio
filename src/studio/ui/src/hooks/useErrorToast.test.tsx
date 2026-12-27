@@ -46,7 +46,7 @@ describe('useErrorToast', () => {
 
   // #4045: a take holds the toast back; one the narrator has had is not raised again after every take.
   it('held takes the toast down, does not raise it again, and raises one that arose while held', () => {
-    const { rerender } = renderHook(({ message, held }) => useErrorToast(message, undefined, held), {
+    const { rerender } = renderHook(({ message, held }) => useErrorToast(message, undefined, { held }), {
       initialProps: { message: 'Samples not read.' as string | null, held: false },
     });
     act(() => overlay.dismissToast(overlay.getSnapshot().toasts[0]!.id));

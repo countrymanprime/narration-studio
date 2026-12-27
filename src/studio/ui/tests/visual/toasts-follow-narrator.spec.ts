@@ -2,6 +2,7 @@
 // button presses nothing behind it.
 import { expect, test, type Page } from '@playwright/test';
 import { goToPage } from './drivers/shared';
+import { boothChapterReady } from './helpers/viewTop';
 import { raiseToast } from './helpers/raiseToast';
 import { settlePage } from './helpers/settle';
 import { projectDrivers } from './drivers/project';
@@ -123,23 +124,26 @@ async function refuseSlowly(page: Page, read: string): Promise<void> {
   }, read);
 }
 
-for (const [start, read] of [
-  ['/master', 'deliveryProfiles'],
-  ['/script', 'guideDialogueCuesIn'],
+// In the Booth Enter is the take's, and Shift+Enter presses the focused control.
+for (const [start, read, key, name] of [
+  ['/master', 'deliveryProfiles', 'Enter', READ_AGAIN],
+  ['/script', 'guideDialogueCuesIn', 'Enter', READ_AGAIN],
+  ['/booth', 'guideEntities', 'Shift+Enter', READ_AGAIN],
+  ['/booth?chapter=credits-opening', 'creditsTemplates', 'Enter', 'Retry'],
 ] as const) {
-  test(`${start}: Enter on the page's Retry keeps the keyboard on it while the read is out and once it fails again (#3850)`, async ({ page }) => {
+  test(`${start}: ${key} on the page's Retry keeps the keyboard on it while the read is out and once it fails again (#3850)`, async ({ page }) => {
     await refuseSlowly(page, read);
     await page.goto(start);
-    const button = page.getByRole('button', { name: READ_AGAIN });
+    const button = page.getByRole('button', { name, exact: true });
     await expect(button).toBeVisible();
     await button.focus();
-    await page.keyboard.press('Enter');
+    await page.keyboard.press(key);
     await expect(button).toHaveAttribute('aria-busy', 'true');
     await expect(button).toBeFocused();
     await expect(button).not.toHaveAttribute('aria-busy', 'true');
     await expect(button).toBeFocused();
     // The button that was pressed is the one there now, and it reads again.
-    await page.keyboard.press('Enter');
+    await page.keyboard.press(key);
     await expect(button).toHaveAttribute('aria-busy', 'true');
   });
 }
@@ -159,6 +163,94 @@ test("Script at 960: the page's Retry moves no other button of the toolbar (#385
   await expect(page.getByRole('button', { name: READ_AGAIN })).toBeVisible();
   await settlePage(page);
   expect(await places()).toEqual(before);
+});
+
+/** Where everything in the Booth's top bar and text stands, the Retry and the words apart. */
+const boothPlaces = (page: Page) =>
+  page.evaluate(() =>
+    ['[aria-label="Previous chapter"]', '[aria-label="Next chapter"]', '[aria-label="Text settings"]', '#brailbtn', '[data-booth-text]', '#booth-side'].map(
+      (selector) => {
+        const box = document.querySelector(selector)?.getBoundingClientRect();
+        return box ? [selector, box.x, box.y, box.width, box.height] : [selector];
+      },
+    ),
+  );
+
+for (const width of [1440, 960, 640])
+  test(`the Booth at ${width}: the page's Retry moves nothing else (#4879)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 640 });
+    await page.goto('/booth');
+    await boothChapterReady(page);
+    await settlePage(page);
+    const before = await boothPlaces(page);
+    await refuseSlowly(page, 'guideTypes');
+    await page.goto('/booth');
+    await boothChapterReady(page);
+    await expect(page.getByRole('button', { name: READ_AGAIN })).toBeInViewport({ ratio: 1 });
+    await settlePage(page);
+    expect(await boothPlaces(page)).toEqual(before);
+  });
+
+test('the Booth: what is read during a take is drawn when it ends, and nothing moves until then (#4879)', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown> & { __NARRATION_MOCK_BASE__?: Record<string, () => unknown> };
+    w.__NARRATION_MOCK_OVERRIDES__ = Object.fromEntries(
+      ['guideEntities', 'guideTypes', 'guideDialogueCues'].map((read) => [
+        read,
+        () => (w.__READS_WORK__ ? w.__NARRATION_MOCK_BASE__![read]() : Promise.reject(new Error('It could not be read from this project.'))),
+      ]),
+    );
+  });
+  await page.goto('/booth');
+  await boothChapterReady(page);
+  const again = page.getByRole('button', { name: READ_AGAIN });
+  await expect(again).toBeVisible();
+  await expect(page.locator('[data-speaker-chip]')).toHaveCount(0);
+  await page.keyboard.press('Space');
+  await page.getByRole('button', { name: /^Stop$/ }).waitFor();
+  const text = () => page.locator('[data-booth-text]').evaluate((el) => [el.textContent, el.scrollHeight, el.querySelectorAll('[data-word][style]').length]);
+  const before = await text();
+  await page.evaluate(() => ((window as unknown as Record<string, unknown>).__READS_WORK__ = true));
+  await page.locator('[data-toast-region]').getByRole('button', { name: 'Retry' }).click();
+  await expect(drawn(page, /The Story Bible could not be read/)).toHaveCount(0);
+  expect(await text()).toEqual(before);
+  await expect(again).toBeVisible();
+  await expect(again).toHaveAttribute('aria-disabled', 'true');
+  // Past the second in which a stop is held back.
+  await page.waitForTimeout(1_200);
+  await page.keyboard.press('Space');
+  await expect(page.locator('[data-speaker-chip]').first()).toBeAttached();
+  await expect(again).toHaveCount(0);
+});
+
+test('the Booth at 960: a read that fails during a take says so behind "Take saved" (#4879)', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__NARRATION_MOCK_OVERRIDES__ = {
+      guideEntities: () =>
+        new Promise((_, reject) => ((w.__REFUSE__ as (() => void)[]) ??= []).push(() => reject(new Error('It could not be read from this project.')))),
+    };
+  });
+  await page.goto('/booth');
+  await boothChapterReady(page);
+  await page.keyboard.press('Space');
+  await page.getByRole('button', { name: /^Stop$/ }).waitFor();
+  await page.evaluate(() => (window as unknown as { __REFUSE__: (() => void)[] }).__REFUSE__.forEach((refuse) => refuse()));
+  // Past the second in which a stop is held back.
+  await page.waitForTimeout(1_500);
+  await expect(drawn(page, /The Story Bible could not be read/)).toHaveCount(0);
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: READ_AGAIN })).toBeVisible();
+  const saved = drawn(page, /^Take saved/);
+  await expect(saved).toBeVisible();
+  await page.waitForTimeout(1_000);
+  await expect(saved).toBeInViewport({ ratio: 1 });
+  await expect(saved.locator('xpath=..').getByRole('button', { name: /^Undo/ })).toBeVisible();
+  await expect(drawn(page, /The Story Bible could not be read/)).toHaveCount(0);
+  // Once "Take saved" has gone it has its turn.
+  await expect(drawn(page, /The Story Bible could not be read/)).toBeVisible({ timeout: 25_000 });
 });
 
 // Production's reads say their own failure, each with its Retry in the title of the card that misses something.
