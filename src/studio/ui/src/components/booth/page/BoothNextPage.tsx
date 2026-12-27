@@ -110,7 +110,7 @@ import { useBoothSpeakers } from './useBoothSpeakers';
 import { useChapterNavigation } from './useChapterNavigation';
 import { useChapterResume } from './useChapterResume';
 import { RecordedThroughChip } from '../resume/RecordedThroughChip';
-import { recordedAtDetail, recordedThroughLabel } from '../../../recordedThrough';
+import { recordedAtDetail, recordedThroughLabel, hasAudio } from '../../../recordedThrough';
 import { useBoothFind } from './useBoothFind';
 import { useBoothPageCommands } from './useBoothPageCommands';
 import { cueSpeakerEntries } from '../../manuscript/dialogueCues.selectors';
@@ -588,6 +588,8 @@ function BoothSession({
     listeningReady: () => listeningReady.current,
     projectFolder,
     recordId,
+    // Audio on the track counts too: the host names no end for a take that reached no further than the title.
+    hasRecording: chapter ? data.recorded[chapter.id] !== undefined || hasAudio(chapter.recordedSeconds) : false,
     title,
     credits: source.kind === 'credits',
     paragraphs,
@@ -729,6 +731,7 @@ function BoothSession({
     returnTo,
     explicit: !!from || pickupIds.length > 0,
     recordedThrough,
+    hasAudio: hasAudio(chapter?.recordedSeconds),
     nothingRecorded: chapter ? data.nothingRecorded.has(chapter.id) && !tookThisRun(projectFolder, chapter.id) : false,
     position: page.position,
     listening: session.active,
@@ -736,6 +739,7 @@ function BoothSession({
     recordedStale: data.recordedStale,
     forgetRecordedStale: data.forgetRecordedStale,
     seek: page.seek,
+    choose: page.choose,
     place: page.place,
     setOpened: page.setOpened,
     onReturned,

@@ -241,6 +241,8 @@ describe('a chapter with a recording', () => {
 
 // One rule for where a take starts (#3858): a place the narrator chose wins; else where the recording ends; else the beginning. Record starts from the
 // cursor, and a lookup of the place is made only for a place that was chosen.
+const firstWord = () => screen.getAllByText('Chapter', { selector: '[data-booth-text] *' })[0]!;
+
 describe('where Record starts, by entry and by how much of the chapter is recorded (#3858)', () => {
   const FOUND = { outcome: 'found' as const, start: 12, end: 20 };
   const punchApi = (recorded: Record<string, RecordedThrough> = {}) => {
@@ -253,6 +255,24 @@ describe('where Record starts, by entry and by how much of the chapter is record
     await userEvent.keyboard(' ');
     await waitFor(() => expect(screen.getByRole('button', { name: /^Stop$/ })).toBeTruthy());
   };
+
+  // The cursor already sits on the first word when the chapter opens, so choosing it again must not depend on the reading moving.
+  it('a first word chosen before leaving is still looked up by Record after coming back (#3858)', async () => {
+    const { api, boothPunchTarget } = punchApi();
+    renderPage({ api });
+    await waitFor(() => expect(reading()).toBe('Chapter'));
+    act(() => void screen.getByText('walked').click());
+    act(() => void firstWord().click());
+    await waitFor(() => expect(reading()).toBe('Chapter'));
+    cleanup();
+
+    renderPage({ api });
+    await waitFor(() => expect(reading()).toBe('Chapter'));
+    // The reading shows the first word before the chapter is placed; the choice is made a task later.
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 100))));
+    await userEvent.keyboard(' ');
+    await waitFor(() => expect(boothPunchTarget).toHaveBeenCalledTimes(1));
+  });
 
   it('partly recorded, opened at the resume point: Record continues with no lookup', async () => {
     const { api, boothPunchTarget } = punchApi({ c1: through() });
