@@ -323,7 +323,7 @@ describe('a late answer for another entry', () => {
     await waitFor(() => expect(notify).toHaveBeenCalled());
     const [said, tone, open, , , topic] = notify.mock.calls.at(-1)!;
     expect([said, tone, (open as { label: string }).label]).toEqual([
-      '“Alice” was saved, but not its speaker colour or cue speakers: Error: The file is in use.',
+      '“Alice” was saved, but its speaker colour was not: Error: The file is in use.',
       'error',
       'Open',
     ]);

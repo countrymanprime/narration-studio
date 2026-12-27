@@ -133,3 +133,38 @@ describe('Story Bible character detail: dialogue cue attribution', () => {
     expect(await screen.findByText('“Oh dear!”')).toBeTruthy();
   });
 });
+
+describe('Story Bible entry: cue speakers saved with the entry (#3447)', () => {
+  const alice = WIRE_ENTITIES.find((row) => row.id === 'alice')!;
+  const pickAlice = async (user: ReturnType<typeof userEvent.setup>) => {
+    await screen.findByText('“Have some wine.”');
+    await user.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Speaker for “Have some wine.”' }), 'Alice');
+  };
+
+  it('closes the editor after Save of a cue alone', async () => {
+    const user = userEvent.setup();
+    renderDetail(alice);
+    await pickAlice(user);
+    await user.click(screen.getByRole('button', { name: 'Save changes to this entry' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save changes to this entry' })).toBeNull());
+  });
+
+  it('keeps the editor with only the unwritten cue to send again when a cue fails', async () => {
+    const user = userEvent.setup();
+    const api = createMockApi();
+    const correct = vi.spyOn(api, 'guideCorrectCue').mockRejectedValueOnce(new Error('The file is in use.'));
+    const notify = vi.fn();
+    render(
+      <ApiProvider api={api}>
+        <GuideDetail entity={alice} entities={WIRE_ENTITIES} reload={vi.fn().mockResolvedValue(undefined)} notify={notify} goToManuscript={vi.fn()} />
+      </ApiProvider>,
+    );
+    await pickAlice(user);
+    await user.click(screen.getByRole('button', { name: 'Save changes to this entry' }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/^The entry was saved, but a cue’s speaker was not: /), 'error'));
+    await user.click(screen.getByRole('button', { name: 'Save changes to this entry' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save changes to this entry' })).toBeNull());
+    expect(correct).toHaveBeenCalledTimes(2);
+  });
+});

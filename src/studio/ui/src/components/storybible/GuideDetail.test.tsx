@@ -453,7 +453,7 @@ describe('speaker colour field in the entry', () => {
     fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'Speaker colour' })).getByRole('radio', { name: /Rose/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Save changes to this entry' }));
     await waitFor(() => expect(reload).toHaveBeenCalled());
-    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('The entry was saved, but not its speaker colour'), 'error'));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('The entry was saved, but its speaker colour was not'), 'error'));
     // Still in edit, with the colour picked, to save again.
     expect(screen.getByRole('radio', { name: /Rose/ }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('button', { name: 'Save changes to this entry' })).toBeTruthy();

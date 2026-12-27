@@ -102,15 +102,15 @@ const draftOf = (entity: GuideEntity, speaks: boolean): Draft => ({
 });
 
 /** What a draft would send: a space at the end of the name or an untouched empty property row is not an edit. */
-const valuesOf = (draft: Draft, speaks: boolean) => ({
+const fieldsOf = (draft: Draft, speaks: boolean) => ({
   canonical_name: draft.name.trim(),
   description: draft.description,
   personality: draft.personality,
   context: draft.context,
   properties: speaks ? withTalk(propertiesFrom(draft.properties), draft.talk) : propertiesFrom(draft.properties),
-  speakerColour: draft.speakerColour,
-  cues: draft.cues,
 });
+/** The fields, which are the entry's own edit, and the choices beside them (`saveChoices` writes those). */
+const valuesOf = (draft: Draft, speaks: boolean) => ({ ...fieldsOf(draft, speaks), speakerColour: draft.speakerColour, cues: draft.cues });
 
 const NO_TYPES: GuideType[] = [];
 /** How long a late failure's message waits to hear whether its entry is still there. */
@@ -118,11 +118,24 @@ const ENTRY_STILL_THERE_MS = 1_000;
 
 /** The entry's fields were saved and a choice beside them (the speaker colour, a cue's speaker) was not. */
 class ChoicesNotSaved extends Error {
-  constructor(cause: unknown) {
+  constructor(
+    cause: unknown,
+    /** What was not written, to follow "was saved, but": "its speaker colour was not". */
+    readonly part: string,
+  ) {
     super(apiErrorMessage(cause));
     this.cause = cause;
   }
 }
+
+/** The choices still unwritten, as the message names them. */
+const unwritten = (colour: boolean, cues: number): string => {
+  if (colour) return cues > 0 ? 'its speaker colour and cue speakers were not' : 'its speaker colour was not';
+  return 'a cue’s speaker was not';
+};
+
+/** A draft as the editor compares what is on screen with what a Save sent: the Save writes the cue picks and the reload empties them. */
+const typedOf = (draft: Draft): string => JSON.stringify({ ...draft, cues: {} });
 
 /** An entry's typed text whose Save failed after its panel had gone: what was typed, and what it was typed over. */
 type KeptEntry = { draft: Draft; base: Draft };
@@ -640,8 +653,7 @@ export function GuideDetail({
       return { why: hasVisibleText(draft.name) ? nameIssue : 'it needs a name.' };
     }
     const saved = propertiesOf(entity, speaks);
-    // The colour and the cues are not fields of the entry's own edit: `saveChoices` writes them.
-    const { properties, speakerColour: _, cues: __, ...text } = valuesOf(draft, speaks);
+    const { properties, ...text } = fieldsOf(draft, speaks);
     const values: Record<string, string> = { ...text };
     if (!sameProperties(properties, speaks ? withTalk(saved.rest, saved.talk) : entity.properties)) values.properties = JSON.stringify(properties);
     return { values };
@@ -672,7 +684,7 @@ export function GuideDetail({
     const toSend = entryToSend();
     whyNot.current = 'why' in toSend ? toSend.why : undefined;
     if (!('values' in toSend)) return false;
-    const sent = JSON.stringify(draft);
+    const sent = typedOf(draft);
     const answer = keepIfLost();
     // Asked by the leave question, a failure after Discard & continue keeps nothing: the narrator has said to drop it.
     const run = save('save', toSend.values, 'Entry saved.', draft, asked).then((ok) => {
@@ -685,7 +697,7 @@ export function GuideDetail({
     );
     const done = await run;
     // Text typed while the request was in flight was not in it: the editor stays open with it, as an edit still to save, rather than closing over it (#3457).
-    if (done && JSON.stringify(draftNow.current) === sent) {
+    if (done && typedOf(draftNow.current) === sent) {
       focusAfter.current = 'edit';
       setEditing(false);
       setNameNote(undefined);
@@ -727,7 +739,7 @@ export function GuideDetail({
           return '';
         } catch (error) {
           answer(false);
-          return error instanceof ChoicesNotSaved ? `the speaker colour or a cue’s speaker was not saved: ${error.message}` : apiErrorMessage(error);
+          return error instanceof ChoicesNotSaved ? `the entry was saved, but ${error.part}: ${error.message}` : apiErrorMessage(error);
         }
       })
       .then((problem) => problem ?? 'another change to this entry is still being saved.');
@@ -786,12 +798,10 @@ export function GuideDetail({
       } catch (error) {
         whyNot.current = apiErrorMessage(error);
         // A typed Save's message goes with the text kept for it.
-        const what = error instanceof ChoicesNotSaved ? `${called} was saved, but not its speaker colour or cue speakers` : `${called} was not saved`;
+        const what = error instanceof ChoicesNotSaved ? `${called} was saved, but ${error.part}` : `${called} was not saved`;
         // On the open entry the message is the reason alone, so it says here which part was saved.
         const reason =
-          open.current && error instanceof ChoicesNotSaved
-            ? `The entry was saved, but not its speaker colour or cue speakers: ${describeApiError(error.cause)}`
-            : undefined;
+          open.current && error instanceof ChoicesNotSaved ? `The entry was saved, but ${error.part}: ${describeApiError(error.cause)}` : undefined;
         if (!quietFailure) sayFailed(what, error, { topic: sent && keptTopic(keptEntryKey), reason });
         return false;
       }
@@ -898,12 +908,13 @@ export function GuideDetail({
       draftBase.current = { ...chosen, speakerColour: colour ? chosen.speakerColour : (entity.speaker_color ?? 0), cues: {} };
       setDraft((current) => ({ ...current, cues: Object.fromEntries(Object.entries(current.cues).filter(([id]) => id in left)) }));
       await reload();
-      throw new ChoicesNotSaved(error);
+      throw new ChoicesNotSaved(error, unwritten(!colour, Object.keys(left).length));
     }
   };
   const pickCue = (cue: GuideDialogueCue, to: string) =>
     setDraft((current) => {
-      const { [cue.id]: _, ...others } = current.cues;
+      const others = { ...current.cues };
+      delete others[cue.id];
       return { ...current, cues: to === (cue.speaker_entity_id ?? UNKNOWN_SPEAKER) ? others : { ...others, [cue.id]: { from: cue, to } } };
     });
   // Mark reviewed clears the flags of the entry and every name, or of one name. Undo flags back exactly what the entry carried, so a
