@@ -111,7 +111,14 @@ describe('the Voice samples section of an entry', () => {
     render(
       <ApiProvider api={createMockApi({}, { voiceSamples: 'bible' })}>
         <MemoryRouter>
-          <GuideDetail entity={alice} entities={WIRE_ENTITIES} chapters={chapters} reload={vi.fn().mockResolvedValue(undefined)} notify={vi.fn()} goToManuscript={vi.fn()} />
+          <GuideDetail
+            entity={alice}
+            entities={WIRE_ENTITIES}
+            chapters={chapters}
+            reload={vi.fn().mockResolvedValue(undefined)}
+            notify={vi.fn()}
+            goToManuscript={vi.fn()}
+          />
           <Where />
         </MemoryRouter>
       </ApiProvider>,

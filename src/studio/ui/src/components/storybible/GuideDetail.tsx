@@ -1522,7 +1522,15 @@ export function GuideDetail({
                 {/* Each titled section below the fields is set off by the same rule as Properties, Relationships and Appears in (SBX-12);
                     a section with nothing to show draws no rule. */}
                 <div className={SECTION_RULE}>
-                  <EntryVoiceSamples entity={entity} firstChapterId={chaptersOf(entity, chapters)?.[0]?.id} entities={entities} types={types} canManage={editing && canEdit} player={samplePlayer} notify={notify} />
+                  <EntryVoiceSamples
+                    entity={entity}
+                    firstChapterId={chaptersOf(entity, chapters)?.[0]?.id}
+                    entities={entities}
+                    types={types}
+                    canManage={editing && canEdit}
+                    player={samplePlayer}
+                    notify={notify}
+                  />
                 </div>
                 <div className={SECTION_RULE}>
                   <VoiceReferencesSection characterId={entity.id} characterLabel={entity.canonical_name} notify={notify} readOnly={editingDisabled} />
