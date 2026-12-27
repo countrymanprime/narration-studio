@@ -18,4 +18,3 @@ Storybook title: `Primitives/Listbox`. Source: `src/components/primitives/Listbo
 - `src/components/booth/voices/VoiceControl.tsx`
 - `src/components/layout/JumpMenu.tsx`
 - `src/components/primitives/SearchList.tsx`
-- `src/components/storybible/Relationships.tsx`

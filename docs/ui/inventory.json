@@ -2143,8 +2143,7 @@
         "src/components/booth/reading/SpeakerPickList.tsx",
         "src/components/booth/voices/VoiceControl.tsx",
         "src/components/layout/JumpMenu.tsx",
-        "src/components/primitives/SearchList.tsx",
-        "src/components/storybible/Relationships.tsx"
+        "src/components/primitives/SearchList.tsx"
       ],
       "a11yDebt": false
     },
@@ -3251,7 +3250,8 @@
       ],
       "consumers": [
         "src/components/booth/reading/SpeakerPickList.tsx",
-        "src/components/booth/voices/VoiceControl.tsx"
+        "src/components/booth/voices/VoiceControl.tsx",
+        "src/components/storybible/Relationships.tsx"
       ],
       "a11yDebt": false
     },

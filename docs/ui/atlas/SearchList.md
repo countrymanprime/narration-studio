@@ -13,3 +13,4 @@ Storybook title: `Primitives/SearchList`. Source: `src/components/primitives/Sea
 
 - `src/components/booth/reading/SpeakerPickList.tsx`
 - `src/components/booth/voices/VoiceControl.tsx`
+- `src/components/storybible/Relationships.tsx`
