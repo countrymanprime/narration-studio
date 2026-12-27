@@ -63,19 +63,32 @@ test('Editing: a waveform arrow held and then dragged off keeps the keyboard', a
   await expect(arrow).toBeFocused();
 });
 
-test('Editing: a menu button pressed and dragged off has done its job, and keeps the keyboard', async ({ page }) => {
-  await open(page, '/editing/chapter-1');
-  const button = page.getByRole('button', { name: /^DAW tools/ });
-  // Let go well clear of the menu: a release on one of its rows picks it.
+/** Presses a menu button until its menu is open, then lets go well clear of it: a release on one of its rows picks it. */
+async function dragOffMenu(page: Page, button: Locator): Promise<void> {
   const box = (await button.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await expect(page.getByRole('menu')).toHaveCount(1);
   await page.mouse.move(box.x - 150, box.y + 200, { steps: 4 });
   await page.mouse.up();
-  // Its menu opened as it was pressed and closes on the release: the keyboard settles back on the button (ruling point 4).
   await expect(page.getByRole('menu')).toHaveCount(0);
-  await expect(button).toBeFocused();
+}
+
+test('Editing: a menu opened and closed again by the same press leaves the page the keyboard', async ({ page }) => {
+  await open(page, '/editing/chapter-1');
+  await dragOffMenu(page, page.getByRole('button', { name: /^DAW tools/ }));
+  await expect.poll(() => onPage(page)).toBe(true);
+});
+
+test('Proof: with text in a note, DAW tools pressed and dragged off, and typing on lands in the note', async ({ page }) => {
+  await open(page, '/proof?chapter=chapter-1');
+  const note = page.getByRole('textbox', { name: 'Add a note' });
+  await note.fill('note');
+  await dragOffMenu(page, page.getByRole('button', { name: /^DAW tools/ }));
+  await expect(note).toBeFocused();
+  await page.keyboard.type('w');
+  await expect(note).toHaveValue('notew');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
 });
 
 const settingsSearch = (page: Page) => page.getByLabel('Search settings');

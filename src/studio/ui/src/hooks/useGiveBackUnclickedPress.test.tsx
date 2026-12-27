@@ -74,23 +74,48 @@ describe('useGiveBackUnclickedPress', () => {
     expect(document.activeElement).toBe(at(id));
   });
 
-  it('leaves a button that opened its menu as it was pressed', () => {
+  /** A press on the menu button that opens its menu, dragged off: the menu has the keyboard until it closes. */
+  const pressMenu = () => {
+    document.body.insertAdjacentHTML('beforeend', '<div role="menu"><div id="row" role="menuitem" tabindex="-1">Row</div></div>');
     at('field').focus();
     pointer('pointerdown', at('menu'));
-    at('menu').focus();
     at('menu').setAttribute('aria-expanded', 'true');
+    at('row').focus();
     pointer('pointerup', document.body);
+  };
+  const closeMenu = () => {
+    at('menu').setAttribute('aria-expanded', 'false');
+    at('menu').focus();
+    document.querySelector('[role="menu"]')!.remove();
+  };
+
+  it('leaves the keyboard in a menu still open after letting go', () => {
+    pressMenu();
+    const row = at('row');
+    vi.advanceTimersByTime(5000);
+    expect(document.activeElement).toBe(row);
+  });
+
+  it('gives the keyboard back once a menu the release closed again is gone, with nothing chosen', () => {
+    pressMenu();
+    vi.advanceTimersByTime(100);
+    closeMenu();
+    vi.runAllTimers();
+    expect(document.activeElement).toBe(at('field'));
+  });
+
+  it('counts a release that picks a row of the menu as having done something', () => {
+    pressMenu();
+    at('row').click();
+    closeMenu();
     vi.runAllTimers();
     expect(document.activeElement).toBe(at('menu'));
   });
 
-  it('leaves a button whose menu the release closed again', () => {
-    at('field').focus();
-    pointer('pointerdown', at('menu'));
-    at('menu').setAttribute('aria-expanded', 'true');
-    pointer('pointerup', document.body);
-    at('menu').setAttribute('aria-expanded', 'false');
-    at('menu').focus();
+  it('gives up waiting on a menu at the next press', () => {
+    pressMenu();
+    pointer('pointerdown', at('words'));
+    closeMenu();
     vi.runAllTimers();
     expect(document.activeElement).toBe(at('menu'));
   });
