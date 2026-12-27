@@ -23,7 +23,9 @@ afterEach(() => {
 });
 
 /** One read of the host that a test answers by hand once it is held. */
-function heldRead<K extends 'pickupsList' | 'chapterTrackMapList' | 'chapterTrackLinks' | 'creditsStatuses'>(method: K) {
+function heldRead<
+  K extends 'pickupsList' | 'chapterTrackMapList' | 'chapterTrackLinks' | 'creditsStatuses' | 'findingsSummary' | 'measureState' | 'scriptPrepList',
+>(method: K) {
   const answer = createMockApi()[method] as () => Promise<unknown>;
   let held = false;
   const out: { resolve: () => void; reject: () => void }[] = [];
@@ -103,6 +105,11 @@ const READS = [
     method: 'chapterTrackLinks',
     retry: () => card('Chapter pipeline').findByRole('button', { name: 'Read again what could not be read' }),
   },
+  ...(['findingsSummary', 'measureState', 'scriptPrepList'] as const).map((method) => ({
+    what: `the cells' ${method}`,
+    method,
+    retry: () => card('Chapter pipeline').findByRole('button', { name: 'Read again what could not be read' }),
+  })),
   {
     what: 'the credits',
     method: 'creditsStatuses',
@@ -240,4 +247,64 @@ it('a pickups Retry that hangs is not busy once a newer read has answered', asyn
   answer = 'fails';
   await act(async () => event());
   expect((await retry()).getAttribute('aria-busy')).not.toBe('true');
+});
+
+// #4906: the cells with a read of their own. Which cells each read fills, by the start of their name's end.
+const CELL_READS = [
+  { method: 'findingsSummary', what: 'The proof notes', columns: ['Proof'] },
+  { method: 'measureState', what: 'The delivery check', columns: ['Master', 'QC'] },
+  { method: 'scriptPrepList', what: 'The chapters’ prep', columns: ['Prep'] },
+] as const;
+const cellsOf = (column: string) => card('Chapter pipeline').getAllByRole('button', { name: new RegExp(`: ${column} `) });
+const unreadCells = (column: string) => cellsOf(column).filter((cell) => /not read$/.test(cell.getAttribute('aria-label')!));
+
+it.each(CELL_READS)('$method that fails says "Not read" on its cells alone, and one press fills them', async ({ method, what, columns }) => {
+  const host = heldRead(method);
+  const others = CELL_READS.filter((read) => read.method !== method);
+  const base = createMockApi();
+  const spies = others.map((read) => vi.fn(() => (base[read.method] as () => Promise<unknown>)()));
+  await page({ ...host.overrides, ...Object.fromEntries(others.map((read, at) => [read.method, spies[at]])) });
+  const button = await card('Chapter pipeline').findByRole('button', PIPELINE_RETRY);
+  expect(messages()).toEqual([`${what} could not be read: the file is locked`]);
+  for (const column of columns) expect(unreadCells(column)).toHaveLength(cellsOf(column).length);
+  for (const column of others.flatMap((read) => [...read.columns])) expect(unreadCells(column)).toEqual([]);
+  await userEvent.hover(unreadCells(columns[0])[0]!);
+  expect(await screen.findByText(/Not read$/, { selector: '[role="tooltip"], [role="tooltip"] *' })).toBeTruthy();
+
+  const before = spies.map((spy) => spy.mock.calls.length);
+  host.hold();
+  await userEvent.click(button);
+  // Still not read while the read is out.
+  expect(unreadCells(columns[0]).length).toBeGreaterThan(0);
+  await host.settle('resolve');
+  await waitFor(() => expect(button.isConnected).toBe(false));
+  for (const column of columns) expect(unreadCells(column)).toEqual([]);
+  expect(spies.map((spy) => spy.mock.calls.length)).toEqual(before);
+});
+
+it('all three unread are one message and one Retry, which stays for the one that fails again and leaves the others alone', async () => {
+  const hosts = CELL_READS.map((read) => heldRead(read.method));
+  await page(Object.assign({}, ...hosts.map((host) => host.overrides)));
+  const button = await card('Chapter pipeline').findByRole('button', PIPELINE_RETRY);
+  await waitFor(() => expect(messages()).toEqual(['Parts of the chapter pipeline could not be read: the file is locked']));
+  hosts.forEach((host) => host.hold());
+  await userEvent.click(button);
+  expect(button.getAttribute('aria-busy')).toBe('true');
+  await hosts[0]!.settle('resolve');
+  await hosts[1]!.settle('reject');
+  // One is still out: a press reads the one that failed, and joins the other.
+  await waitFor(() => expect(button.getAttribute('aria-busy')).not.toBe('true'));
+  const calls = hosts.map((host) => host.read.mock.calls.length);
+  await userEvent.click(button);
+  expect(hosts.map((host) => host.read.mock.calls.length)).toEqual([calls[0], calls[1]! + 1, calls[2]]);
+  await hosts[1]!.settle('resolve');
+  await hosts[2]!.settle('resolve');
+  await waitFor(() => expect(button.isConnected).toBe(false));
+  await waitFor(() => expect(messages()).toEqual([]));
+});
+
+it('an unread delivery check is not said to be unmeasured in the figures', async () => {
+  await page(heldRead('measureState').overrides);
+  await card('Chapter pipeline').findByRole('button', PIPELINE_RETRY);
+  expect(screen.getByRole('button', { name: /Delivery check/ }).textContent).toBe('Delivery check—Not read');
 });

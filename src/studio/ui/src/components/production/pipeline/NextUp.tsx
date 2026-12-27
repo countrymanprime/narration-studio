@@ -18,6 +18,8 @@ type Props = {
   inputs: NextUpInputs;
   /** The pickup list could not be read, so an empty list does not mean nothing is left to do. */
   pickupsUnread?: boolean;
+  /** The same for the delivery check, whose first failing chapter is an item. */
+  deliveryUnread?: boolean;
   onGo: (target: GoTarget, chapterId?: string) => void;
   /** The stage timer. A timer is started from the item of the chapter being recorded and hidden while one runs. */
   timer: { running: boolean; starting?: string; onStart: (chapterId: string, stage: ChapterStatus) => void };
@@ -103,7 +105,7 @@ function Item({ icon, status, title, sub, children }: { icon: string; status: ke
   );
 }
 
-function Rendered({ item, onGo, timer }: Omit<Props, 'inputs' | 'pickupsUnread'> & { item: NextItem }) {
+function Rendered({ item, onGo, timer }: Omit<Props, 'inputs' | 'pickupsUnread' | 'deliveryUnread'> & { item: NextItem }) {
   switch (item.kind) {
     case 'rec': {
       // "about" belongs before a figure, not before "<": under a minute reads "<0h 01m of finished audio left".
@@ -167,7 +169,8 @@ function Rendered({ item, onGo, timer }: Omit<Props, 'inputs' | 'pickupsUnread'>
 }
 
 /** What to do next, ranked by risk to the due date (the mock's NextUp). */
-export function NextUp({ inputs, pickupsUnread = false, onGo, timer }: Props) {
+export function NextUp({ inputs, pickupsUnread = false, deliveryUnread = false, onGo, timer }: Props) {
+  const unread = [pickupsUnread && 'pickups', deliveryUnread && 'delivery check'].filter(Boolean).join(' and the ');
   const items = rankNextUp(inputs);
   // With Next up empty, focus kept here lands on the wrapper, which shows the global ring (#4309).
   const keeper = useKeptFocus();
@@ -176,7 +179,7 @@ export function NextUp({ inputs, pickupsUnread = false, onGo, timer }: Props) {
     <div {...keeper} className="min-h-15">
       {items.length === 0 ? (
         <p className="py-5 text-center text-[0.875rem] text-[var(--text-muted)]">
-          {pickupsUnread ? 'The pickups could not be read.' : 'Nothing needs you right now.'}
+          {unread ? `The ${unread} could not be read.` : 'Nothing needs you right now.'}
         </p>
       ) : (
         <ol aria-label="Next up">

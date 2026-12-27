@@ -12,6 +12,7 @@ import { createMockApi } from '../../api/mockApi';
 import type { ManuscriptChapter, MeasureFileResult, MeasureJob, NarrationApi } from '../../types';
 import { usePipelineSources } from './usePipelineSources';
 import { chaptersOf } from '../../api/chaptersOf';
+import { overlay } from '../../overlay/overlayService';
 
 const finding = (chapterId: string | undefined, status: Finding['review']['status'], extra: Partial<Finding> = {}) =>
   ({ id: `${chapterId}-${status}-${Math.random()}`, manuscript: chapterId ? { chapter_id: chapterId } : undefined, review: { status }, ...extra }) as Finding;
@@ -85,9 +86,10 @@ describe('usePipelineSources', () => {
       files: [file('One.wav', 'met')],
     });
     await waitFor(() => expect(view.result.current.master).toEqual({ c1: { mastered: true, qc: 'PASS' } }));
-    // c2 has no file and the findings could not be read: both stay absent, which the pipeline draws as "Not measured yet".
+    // c2 has no file: it stays absent, which the pipeline draws as "Not measured yet". The notes could not be read: "Not read" (#4906).
     expect(view.result.current.master?.c2).toBeUndefined();
     expect(view.result.current.proof).toBeUndefined();
+    expect(view.result.current.unread).toEqual({ proof: true, master: false, prep: false });
   });
 
   it('leaves the master source absent while no file has been measured', async () => {
@@ -253,6 +255,62 @@ describe('usePipelineSources under the store (#3658)', () => {
     expect(result.current.pipeline.prep).toBeUndefined();
     release();
     await waitFor(() => expect(result.current.pipeline.proof).toBeDefined());
+  });
+
+  it('says nothing of a read that fails after a project switch, nor of one that failed before it (#4906)', async () => {
+    let project: 'a' | 'b' = 'a';
+    let failNow = () => {};
+    const api = {
+      ...createMockApi(),
+      // Project A's notes fail once the project is B's; its prep fails at once.
+      findingsSummary: () => (project === 'a' ? new Promise((_, reject) => (failNow = () => reject(new Error('gone')))) : summaryOf([])),
+      measureState: () => Promise.resolve({ phase: 'success', files: [] } as unknown as MeasureJob),
+      manuscriptChapters: async () => chaptersOf([chapter('c1', 0, 'Alpha')]),
+      scriptPrepList: () => (project === 'a' ? Promise.reject(new Error('locked')) : Promise.resolve({ chapters: [], words: [] })),
+    } as unknown as NarrationApi;
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <ApiProvider api={api}>
+        <StudioProvider>{children}</StudioProvider>
+      </ApiProvider>
+    );
+    const { result } = renderHook(() => ({ pipeline: usePipelineSources(true, 'same'), store: useStoreHandle() }), { wrapper });
+    const said = () => overlay.getSnapshot().toasts.map((toast) => toast.text);
+    await waitFor(() => expect(said()).toEqual(['The chapters’ prep could not be read: locked']));
+    project = 'b';
+    act(() => result.current.store.reset());
+    expect(result.current.pipeline.again).toBeUndefined();
+    expect(said()).toEqual([]);
+    await act(async () => failNow());
+    expect(result.current.pipeline.unread).toEqual({ proof: false, master: false, prep: false });
+    expect(said()).toEqual([]);
+    await waitFor(() => expect(result.current.pipeline.proof).toEqual({}));
+    expect(result.current.pipeline.again).toBeUndefined();
+  });
+
+  it("never shows the notes of the project before, answered after the switch, as the new one's (#4906)", async () => {
+    const answers: (() => void)[] = [];
+    const api = {
+      ...createMockApi(),
+      // The first ask is project A's.
+      findingsSummary: () => {
+        const notes = summaryOf([finding(answers.length === 0 ? 'a1' : 'b1', 'dismissed')]);
+        return new Promise((resolve) => answers.push(() => resolve(notes)));
+      },
+      manuscriptChapters: async () => chaptersOf([]),
+    } as unknown as NarrationApi;
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <ApiProvider api={api}>
+        <StudioProvider>{children}</StudioProvider>
+      </ApiProvider>
+    );
+    const { result } = renderHook(() => ({ pipeline: usePipelineSources(true, 'same'), store: useStoreHandle() }), { wrapper });
+    await waitFor(() => expect(answers).toHaveLength(1));
+    act(() => result.current.store.reset());
+    await act(async () => answers[0]!());
+    expect(result.current.pipeline.proof).toBeUndefined();
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => answers[1]!());
+    expect(result.current.pipeline.proof).toEqual({ b1: { cleared: 1, total: 1 } });
   });
 
   it('never pairs a chapter list and a measurement read under different refresh keys', async () => {

@@ -258,6 +258,9 @@ for (const [read, card, name] of [
   ['pickupsList', 'Next up', 'Read the pickups again'],
   ['chapterTrackMapList', 'Chapter pipeline', 'Read again what could not be read'],
   ['chapterTrackLinks', 'Chapter pipeline', 'Read again what could not be read'],
+  ['findingsSummary', 'Chapter pipeline', 'Read again what could not be read'],
+  ['measureState', 'Chapter pipeline', 'Read again what could not be read'],
+  ['scriptPrepList', 'Chapter pipeline', 'Read again what could not be read'],
 ] as const) {
   test(`Production, ${read}: the Retry outlasts the message, keeps the keyboard and moves no control (#3850)`, async ({ page }) => {
     await refuseSlowly(page, read);
@@ -319,6 +322,30 @@ test('Production, credit templates that cannot be read: the rows are gone and th
   const pipeline = page.getByRole('region', { name: 'Chapter pipeline' });
   await expect(pipeline.getByRole('row', { name: /credits/ })).toHaveCount(0);
   await expect(pipeline.getByRole('button', { name: READ_AGAIN })).toBeVisible();
+});
+
+test('Production, the notes, the measured files and the prep: one Retry fills every cell that said "Not read" (#4906)', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, Record<string, () => Promise<unknown>> | boolean>;
+    w.__FAILING__ = true;
+    const read = (name: string) => () =>
+      w.__FAILING__ ? Promise.reject(new Error('It could not be read.')) : (w.__NARRATION_MOCK_BASE__ as Record<string, () => Promise<unknown>>)[name]!();
+    w.__NARRATION_MOCK_OVERRIDES__ = Object.fromEntries(['findingsSummary', 'measureState', 'scriptPrepList'].map((name) => [name, read(name)]));
+  });
+  await page.goto('/');
+  const pipeline = page.getByRole('region', { name: 'Chapter pipeline' });
+  await expect(drawn(page, /^Parts of the chapter pipeline could not be read/)).toBeVisible();
+  const unread = pipeline.getByRole('button', { name: /: (Prep|Proof|Master|QC) .*not read$/ });
+  await expect(unread.first()).toBeVisible();
+  await unread.first().hover();
+  await expect(page.getByRole('tooltip').getByText(/^Not read/)).toBeVisible();
+  await page.evaluate(() => ((window as unknown as Record<string, boolean>).__FAILING__ = false));
+  await pipeline.getByRole('button', { name: READ_AGAIN }).focus();
+  await page.keyboard.press('Enter');
+  await expect(unread).toHaveCount(0);
+  await expect(pipeline.getByRole('button', { name: READ_AGAIN })).toHaveCount(0);
+  await expect(drawn(page, /could not be read/)).toHaveCount(0);
+  await expect(pipeline.locator('tbody').locator('a[href], button').first()).toBeFocused();
 });
 
 test('Production at 960: after a Retry that works the keyboard is on the first control of the same card (#3850)', async ({ page }) => {

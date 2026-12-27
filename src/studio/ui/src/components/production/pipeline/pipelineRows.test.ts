@@ -53,6 +53,14 @@ describe('one-row-per-chapter-with-stage-cells', () => {
   });
 });
 
+it('says "Not read", not "Not measured yet", for a cell whose read failed (#4906)', () => {
+  const [fresh, done] = rowsOf([chapter('c1'), chapter('c2', { status: 'finalized' })], { unread: { proof: true, prep: true, master: true } });
+  for (const column of ['prep', 'proof', 'master', 'qc'] as const)
+    expect(fresh!.cells[column]).toMatchObject({ kind: 'none', state: 'not read', tip: 'Not read' });
+  // The stage is known, so its tick stays; the notes behind it are what was not read.
+  expect(done!.cells.proof).toMatchObject({ kind: 'done', state: 'done, notes not read', tip: 'Proofed · Notes: Not read' });
+});
+
 describe('prep-cell-reads-the-prep-record', () => {
   it('draws prepped as a tick, in progress as a half disc and not started as a dash, as before the empty circle (#1748) that read as a checkbox', () => {
     const rows = rowsOf([chapter('a'), chapter('b'), chapter('c')], { prep: { a: 'prepped', b: 'progress', c: 'none' } });
