@@ -45,6 +45,7 @@ export function PageScroll({ page, entry }: { page: string; entry?: HistoryEntry
     const scroller = mark.current?.parentElement;
     if (!scroller) return;
     const note = () => places.current.set(shown.current.key, scroller.scrollTop);
+    note();
     scroller.addEventListener('scroll', note, { passive: true });
     return () => scroller.removeEventListener('scroll', note);
   }, []);
@@ -55,12 +56,11 @@ export function PageScroll({ page, entry }: { page: string; entry?: HistoryEntry
     shown.current = { page, key };
     const scroller = mark.current?.parentElement;
     if (!scroller) return;
-    if (!entry?.popped) {
-      if (before.page !== page) scroller.scrollTop = 0;
-      return;
-    }
-    const place = places.current.get(key) ?? 0;
-    return holdAt(scroller, place);
+    const place = entry?.popped ? places.current.get(key) : undefined;
+    if (place !== undefined) return holdAt(scroller, place);
+    if (before.page !== page) scroller.scrollTop = 0;
+    // Where an entry stands before anything scrolls: a chapter stepped to is left at the place carried into it.
+    places.current.set(key, scroller.scrollTop);
   }, [page, key, entry?.popped]);
 
   return <span ref={mark} hidden />;

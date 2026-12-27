@@ -66,6 +66,16 @@ describe('PageScroll', () => {
     expect(scroller.scrollTop).toBe(600);
   });
 
+  it('goes back to the place carried into a chapter that was never scrolled', () => {
+    const { scroller, scrollTo, go } = mount();
+    go('editing', { key: 'c', popped: false });
+    scrollTo(300);
+    go('editing', { key: 'd', popped: false });
+    go('master', { key: 'e', popped: false });
+    go('editing', { key: 'd', popped: true });
+    expect(scroller.scrollTop).toBe(300);
+  });
+
   const frame = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
 
   it('holds the place while the page moves on, until the narrator takes over', async () => {

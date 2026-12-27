@@ -74,6 +74,26 @@ test('Back to Proof holds the place while the page fills', async ({ page }) => {
   expect(await scroll(page)).toBe(left);
 });
 
+test('Back and Forward to Master & QC stay at the place left, though the page draws itself in from above', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 });
+  await page.goto('/production');
+  await settlePage(page);
+  const rail = page.getByRole('navigation', { name: 'Primary navigation' });
+  await rail.getByRole('button', { name: 'Master & QC' }).click();
+  await settlePage(page);
+  await scroll(page, 200);
+  await expect.poll(() => scroll(page)).toBe(200);
+  await rail.getByRole('button', { name: 'Production' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  for (const move of [() => page.goBack(), async () => void (await page.goBack(), await page.goForward())]) {
+    await move();
+    await settlePage(page);
+    // Past the time the place is held for: where the page stands then is where it stays.
+    await page.waitForTimeout(2500);
+    expect(await scroll(page)).toBe(200);
+  }
+});
+
 test('a chapter chosen in the jump menu takes the keyboard to its row', async ({ page }) => {
   await page.goto('/master');
   await settlePage(page);

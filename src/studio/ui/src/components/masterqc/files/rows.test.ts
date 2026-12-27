@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildChapterRows, openingId, SAMPLE_ROW_ID } from './rows';
+import { buildChapterRows, openingId, SAMPLE_ROW_ID, sharedWaiting } from './rows';
 import { CHAPTERS, failingTwo, passing, profile } from './testFiles';
 import { makeChapters } from '../../../fixtures/chapters';
 import type { ManuscriptChapter } from '../../../types';
@@ -19,6 +19,11 @@ describe('buildChapterRows: one row per chapter and the retail sample, measured 
     expect(rows[0]!.waiting).toBe('Waiting on 3 pickups');
     expect(rows[1]!.waiting).toBe('Waiting on 1 pickup');
     expect(rows[2]!.waiting).toBe('No file measured yet');
+  });
+
+  it('says of the rows with no file that none was measured for them, not for the whole book (#4273)', () => {
+    const [group] = sharedWaiting(buildChapterRows([passing('Chapter 01.wav')], profile, chapters));
+    expect(group!.line).toMatch(/^\d+ rows marked Waiting: no file measured for them yet · not mastered\.$/);
   });
 
   it('puts a chapter’s measured file on its row, in the chapter’s place, and keeps the others waiting', () => {
