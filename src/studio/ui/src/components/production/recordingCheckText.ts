@@ -165,8 +165,8 @@ export function formatWhen(value: string): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-/** MC5: "3 passages re-checked with the large-v3-turbo Whisper model" or "the whole chapter re-checked with the
- * large-v3-turbo Whisper model", appended to a stored report's own "Checked ... with the tiny Whisper model" line.
+/** MC5: "3 passages looked at again with the large-v3-turbo model" or "the whole chapter looked at again with the
+ * large-v3-turbo model", appended to a stored report's own "Checked ... with the tiny model" line.
  * undefined for a plain, single-model check. */
 export function recheckLabel(report: CoverageReport): string | undefined {
   if (!report.recheck) return undefined;
@@ -174,21 +174,21 @@ export function recheckLabel(report: CoverageReport): string | undefined {
   return `${wholeChapter ? 'the whole chapter' : plural(windows, 'passage')} looked at again with the ${model} model`;
 }
 
-/** The user flow's "First pass (tiny)", then "Re-checking 3 passages (large-v3-turbo)": a live check's current pass
+/** The user flow's "Transcribing (tiny)", then "Looking again at 3 passages (large-v3-turbo)": a live check's current pass
  * in plain words, from the model cascade's own progress fields. undefined for a plain, single-model check
  * (state.pass is only ever set for one that asked for a re-check) or before the first live event of a new run. */
 export function passLabel(state: CoverageState): string | undefined {
   switch (state.pass) {
     case 'first_pass':
-      return state.firstPassModel ? `First pass (${state.firstPassModel})` : 'First pass';
+      return state.firstPassModel ? `Transcribing (${state.firstPassModel})` : 'Transcribing';
     case 'pipeline':
-      return `${state.firstPassModel ? `First pass (${state.firstPassModel})` : 'First pass'}, re-checking as it goes${state.recheckModel ? ` (${state.recheckModel})` : ''}`;
+      return `${state.firstPassModel ? `Transcribing (${state.firstPassModel})` : 'Transcribing'}, looking again as it goes${state.recheckModel ? ` (${state.recheckModel})` : ''}`;
     case 'recheck_windows':
-      return `Re-checking ${plural(state.recheckWindows ?? 0, 'passage')}${state.recheckModel ? ` (${state.recheckModel})` : ''}`;
+      return `Looking again at ${plural(state.recheckWindows ?? 0, 'passage')}${state.recheckModel ? ` (${state.recheckModel})` : ''}`;
     case 'recheck_whole':
-      return `Re-checking the whole chapter${state.recheckModel ? ` (${state.recheckModel})` : ''}`;
+      return `Looking again at the whole chapter${state.recheckModel ? ` (${state.recheckModel})` : ''}`;
     case 'realign':
-      return 'Combining the two passes';
+      return 'Putting both together';
     default:
       return undefined;
   }

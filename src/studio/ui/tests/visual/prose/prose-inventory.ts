@@ -649,10 +649,10 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     text: 'A chapter counts as recorded when each paragraph has at least … of its words read and no more than … in a row are missing.',
     class: 'state',
   },
-  { file: 'components/settings/RecordingCheckSummary.tsx', text: 'The two-pass check is off: every check runs the Proof model above alone.', class: 'state' },
+  { file: 'components/settings/RecordingCheckSummary.tsx', text: 'Looking again is off: every check uses the transcription model above.', class: 'state' },
   {
     file: 'components/settings/RecordingCheckSummary.tsx',
-    text: 'The two-pass check is on: a fast first pass with …, then anything it reports missing is re-checked with ….',
+    text: 'Looking again is on: … transcribes first, then … looks again at what is missing.',
     class: 'state',
   },
   { file: 'components/settings/RetailSamplePanel.tsx', text: 'The saved sample cannot be shown: ….', class: 'error' },

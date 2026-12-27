@@ -250,9 +250,9 @@ A result goes **out of date** when the saved project changes under it (an item a
 to another take, an audio file changed) or the chapter's text changes. The result says which, keeps the old counts labelled as
 from then, and offers **Check again**; only the changed items are transcribed again.
 
-With Settings' **Two-pass check** turned on ([Settings](settings.md)), a check runs a fast first pass, then re-checks only whatever it
-reports missing with a stronger model: the result reads "Checked ... with the tiny model; 3 passages looked at again with the
-large-v3-turbo model", with each re-checked pickup marked "Confirmed missing by ...".
+With Settings' **Look again with a larger model** turned on ([Settings](settings.md)), a fast first model transcribes everything, then a larger one looks again only at whatever it
+could not find: the result reads "Checked ... with the tiny model; 3 passages looked at again with the
+large-v3-turbo model", with each pickup looked at again marked "Confirmed missing by ...".
 
 A changed chapter can also be re-checked on its own, in the background, once REAPER has been quiet for a few minutes and the app
 is not otherwise busy (**Check changed chapters in the background**, in Settings, or for this project in Production's **Open

@@ -219,8 +219,8 @@ Changing it asks first. Choosing a model that is not on this computer shows **No
 **Compare piece length** (under Advanced) is how long a piece a [Proof](proof.md) comparison transcribes at a time (30, 60, 300 or 600 seconds; the default is 60). A run starts with it and can change it for itself. It is separate from **Recording check piece length** below, which the recording check uses.
 
 **Live reading in the Booth** holds the **Live engine** (Whisper, or Moonshine on Windows) and the **Live model** (`tiny`
-or `small`) the [Booth](booth.md) follows your voice with. Under Advanced, **Recording check** holds the **Two-pass check**, its **First-pass model** and
-**Re-check model**, **Run both models together**, **Transcriptions at once** and **Recording check piece length** ([how it works](../../utilities/recording-coverage.md#the-model-cascade)).
+or `small`) the [Booth](booth.md) follows your voice with. Under Advanced, **Recording check** holds the **Look again with a larger model**, its **First model** and
+**Larger model**, **Run both models together**, **Transcriptions at once** and **Recording check piece length** ([how it works](../../utilities/recording-coverage.md#the-model-cascade)).
 **Recording check piece length** cuts a long recording into pieces of that many seconds (60 by default; 0 checks each file whole) so they are checked side by side. **Transcriptions at once** is how many recordings, or pieces of one long recording, a check transcribes side by side; each holds a copy of the
 speech model in memory. 0 is Automatic: half this computer's processors, fewer when the chosen model's copies would not fit in the free memory. The
 line under the box says what the value shown runs on this computer and what set it, for example "Automatic: 4 transcriptions at once, using 8 of
