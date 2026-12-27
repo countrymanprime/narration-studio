@@ -133,7 +133,7 @@ export const deliveryDrivers: Record<string, Driver> = {
     await measureOnMaster(page);
     await measurementEnded(page, /^Measured 2 of 3 files; 1 could not be measured\./);
     await goToPage(page, 'Delivery');
-    await page.getByText(/^Chapter 1 — Down the Rabbit-Hole: sample rate 48 kHz \(limit 44\.1 kHz\)\.$/).waitFor();
+    await page.getByText(/^Chapter 1: Down the Rabbit-Hole: sample rate 48 kHz \(limit 44\.1 kHz\)\.$/).waitFor();
   },
   'many-chapters': async (page) => {
     // Open Delivery's own address instead of reloading at `/` and clicking through the rail: Production, the landing page,

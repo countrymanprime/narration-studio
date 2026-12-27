@@ -363,8 +363,16 @@ export function useBoothPage(options: BoothPageOptions) {
   latestJournal.current = options.journal;
   const titleRef = useRef(title);
   titleRef.current = title;
+  // Whether the take that ended is known to have left something (undo points), and whether the Booth dropped it: what a leave question may claim of it
+  // (#4770). The app's own stop and the DAW's "record ended" both say so here; a question already open draws again when it becomes known.
+  const takeKept = useRef(false);
+  const [, drawKept] = useReducer((n: number) => n + 1, 0);
   const keepTake = useCallback(
     async (result: DawResult) => {
+      if (result.ok && result.undoSteps > 0 && !takeKept.current) {
+        takeKept.current = true;
+        drawKept();
+      }
       const journal = latestJournal.current;
       if (!journal) return;
       const done = await journal.act(recordedTakeCommand({ daw, result, title: titleRef.current }));
@@ -372,8 +380,15 @@ export function useBoothPage(options: BoothPageOptions) {
     },
     [daw],
   );
+  const takeDropped = useRef(false);
   // A take the narrator stopped in the DAW itself: the host says how many undo points it left, and it is one history entry like a take stopped here.
-  useEffect(() => daw.subscribeRecordEnded?.((undoSteps) => void keepTake({ ok: true, changed: true, message: '', undoSteps })), [daw, keepTake]);
+  useEffect(
+    () =>
+      daw.subscribeRecordEnded?.((undoSteps) => {
+        void keepTake({ ok: true, changed: true, message: '', undoSteps });
+      }),
+    [daw, keepTake],
+  );
   const takeAt = useRef(0);
   // Where the take began in the DAW, when it says: the roll counts from there. A plain take starts where the last one stopped, which
   // is not the end of the recording when later audio follows it.
@@ -1286,6 +1301,21 @@ export function useBoothPage(options: BoothPageOptions) {
       setOwnStarted((n) => n + 1);
     });
   };
+  // The adopted take whose listening could not be asked for yet (the microphone not read, or none to use): asked once it can be (#4430).
+  const owedListening = useRef<number | null>(null);
+  const startOwed = (take: number, options?: { startWord: number | null }) => {
+    if (latest.current.session.canStart) return latest.current.session.start(...(options ? [options] : [])); /* adopted take */
+    owedListening.current = take;
+    return null;
+  };
+  useEffect(() => {
+    const take = owedListening.current;
+    if (take === null || !recording || !session.canStart) return;
+    owedListening.current = null;
+    // A press or the page's own session got there first: nothing more is asked.
+    if (adoptedTakes.current !== take || latest.current.stoppedListening || session.active || listenStarting.current) return;
+    followAdoptedTake(take, () => latest.current.session.start() /* adopted take */);
+  });
   // A take started or ended: the timer, the listening session and the passage map's run follow the Record control.
   const was = useRef(recording);
   useEffect(() => {
@@ -1293,10 +1323,13 @@ export function useBoothPage(options: BoothPageOptions) {
     was.current = recording;
     // What was said about following is about the take that just ended: it never stands, or comes back, over no take or the next one (#3389).
     if (!recording) overlay.dismissTopic(LISTENING_SLOW_TOPIC);
+    owedListening.current = null;
     const now = latest.current;
     const place = placeOf(now.paragraphs, now.units, now.at);
     if (recording) {
       const take = ++adoptedTakes.current;
+      takeKept.current = false;
+      takeDropped.current = false;
       overlay.dismissTopic(CHECK_OFFER_TOPIC);
       // A take the DAW started is not the app's to have saved: its toasts say it ended, not "Take saved".
       takeByDaw.current = !now.startedByApp;
@@ -1330,24 +1363,26 @@ export function useBoothPage(options: BoothPageOptions) {
           // The cold read's stop can take seconds: the take may have ended meanwhile (the DAW stopped it, or Stop was pressed), another may have begun, or the
           // Booth may have been left. This continuation then owns no take, and starts nothing (it would leave a session running with nothing to follow).
           if (!mounted.current || !latest.current.recording || adoptedTakes.current !== take) return null;
-          return latest.current.session.canStart ? latest.current.session.start({ startWord: from }) /* adopted take */ : null;
+          return startOwed(take, { startWord: from });
         });
       } else if (abandonedStart() || (now.session.active && leftOver)) {
         const owed = abandonedStart();
         const begin = async () => {
           if (!owed) await latest.current.session.stopAndWait();
           if (!mounted.current || !latest.current.recording || adoptedTakes.current !== take) return null;
-          return latest.current.session.canStart ? latest.current.session.start() /* adopted take */ : null;
+          return startOwed(take);
         };
         followAdoptedTake(take, begin, owed);
-      } else if (!now.session.active && now.session.canStart) {
-        followAdoptedTake(take, () => now.session.start() /* adopted take */);
+      } else if (!now.session.active) {
+        if (now.session.canStart) followAdoptedTake(take, () => now.session.start() /* adopted take */);
+        else owedListening.current = take;
       }
       return;
     }
     if (unheard.current) {
       // A take whose listening failed (dropUnheardTake): it is not a take, so nothing is said, mapped or offered back.
       unheard.current = false;
+      takeDropped.current = true;
       takeBegan.current = null;
       takeEntry.current = null;
       if (now.session.active) now.session.stop();
@@ -1581,6 +1616,8 @@ export function useBoothPage(options: BoothPageOptions) {
       quiet: quietForLeave,
       endConfirmed: control.endConfirmed,
       endUnconfirmed: control.endUnconfirmed,
+      // The built-in recorder keeps every take's audio; a DAW's take is saved when it said what the take left.
+      takeKept: () => !takeDropped.current && (recordsInApp(latestDaw.current) || takeKept.current),
       dawRecordingNow: () => daw.projectState().then((state) => state.playState === 'recording'),
       flush: writer.flush,
       arrived,

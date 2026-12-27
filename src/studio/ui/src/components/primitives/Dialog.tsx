@@ -56,6 +56,22 @@ export function DialogActions({ children }: { children: ReactNode }) {
   return slot.row ? createPortal(children, slot.row) : null;
 }
 
+/** A dialog's header row: the title and, when it can be closed, Close. Exported for a `headerless` dialog whose own panel draws it (the status report). */
+export function DialogHeader({ onClose, className = '', children }: { onClose?: () => void; className?: string; children: ReactNode }) {
+  return (
+    <div
+      className={`flex min-h-[3.75rem] flex-none items-center justify-between gap-3 border-b border-[var(--border)] ${INSET} ${className} py-[0.85rem] [@media(max-height:260px)]:py-1! [@media(max-height:400px)]:min-h-0 [@media(max-height:400px)]:py-1.5`}
+    >
+      {children}
+      {onClose && (
+        <IconButton label="Close" data-dialog-close onClick={onClose}>
+          <FontAwesomeIcon icon={faXmark} />
+        </IconButton>
+      )}
+    </div>
+  );
+}
+
 type DialogProps = {
   title: string;
   // Shows the header Close button and lets Escape close the dialog.
@@ -103,6 +119,10 @@ type DialogProps = {
   stayOnBody?: boolean;
   /** Enter and Space do nothing in the dialog while this is true (a press that reaches a button is not taken): for a question whose first moments must not be answered by the second press of a double press. */
   holdEnter?: boolean;
+  /** Back and Forward do nothing over this dialog, as over a question: its Escape drops typed text without asking, and one press of a mouse's side button must not (#4771, until #4826). */
+  backStays?: boolean;
+  /** No button in the dialog takes a click while this is true: for a question that replaced another under the pointer (#4770). */
+  holdClicks?: boolean;
   /**
    * How the Booth's take keys treat this dialog (`takeKeys.ts`); absent, it is a question or a form that keeps Enter, and Space with it. `'close'`: information, not a question (the shortcut sheet): a take key closes it and acts. `'act'`: a question
    * whose answer the take key gives (the running take's "Stop recording?"): the take key sends the Escape that answers it as Keep recording (closing it, `takeKeys.ts`), and then stops the take. The take-key selectors (`targets.ts`) test only that the attribute is there; the value says which of the two it is for a reader, and the Esc cap of the stop question comes from `ConfirmDialog`'s `cancelKey`, not from this prop.
@@ -193,6 +213,8 @@ export function Dialog({
   returnFocus,
   stayOnBody = false,
   holdEnter = false,
+  holdClicks = false,
+  backStays = false,
   takeKey,
   children,
 }: DialogProps) {
@@ -439,13 +461,19 @@ export function Dialog({
             // The second click of a double click on the control that raised this dialog lands on whatever of it opened under the pointer: it presses nothing (#4027).
             onClickCapture={(event) => {
               // A popover or a dialog raised from inside this one is portaled out of its element but still bubbles here: not this dialog's to judge.
-              if (!event.currentTarget.contains(event.target as Node) || !pressIsClickThrough(event.currentTarget)) return;
+              if (!event.currentTarget.contains(event.target as Node)) return;
+              if (!(holdClicks && (event.target as Element).closest('button')) && !pressIsClickThrough(event.currentTarget)) return;
               event.preventDefault();
               event.stopPropagation();
+            }}
+            // A press that takes no click moves no focus either: it would put the next Enter or Space on a button nobody chose.
+            onMouseDownCapture={(event) => {
+              if (holdClicks && (event.target as Element).closest('button')) event.preventDefault();
             }}
             // Present while Enter and Space are held back (`holdEnter`): what a test waits on instead of a guessed delay. Not exposed to assistive technology.
             data-enter-held={holdEnter ? '' : undefined}
             data-take-key={takeKey ?? saidTakeKey}
+            data-back-stays={backStays ? '' : undefined}
             // The jump menu leaves the toasts as they are and keeps focus to itself, so a toast over it could not be reached: they wait for it to close (`Toast.tsx`, #4246).
             data-toasts-wait={width === 'palette' ? '' : undefined}
             initialFocus={initialFocus}
@@ -501,18 +529,11 @@ export function Dialog({
             {headerless ? (
               <Parts.Title className="sr-only">{title}</Parts.Title>
             ) : (
-              <div
-                className={`flex min-h-[3.75rem] flex-none items-center justify-between gap-3 border-b border-[var(--border)] ${INSET} ${edgeGutter} py-[0.85rem] [@media(max-height:260px)]:py-1! [@media(max-height:400px)]:min-h-0 [@media(max-height:400px)]:py-1.5`}
-              >
+              <DialogHeader onClose={onClose} className={edgeGutter}>
                 <Parts.Title title={title} className={`flex-1 ${OVERLAY_TITLE_CLASS} line-clamp-3`}>
                   {title}
                 </Parts.Title>
-                {onClose && (
-                  <IconButton label="Close" data-dialog-close onClick={onClose}>
-                    <FontAwesomeIcon icon={faXmark} />
-                  </IconButton>
-                )}
-              </div>
+              </DialogHeader>
             )}
             {/* tabIndex: the body scrolls when content is tall, and a scrolling region must be reachable by keyboard. */}
             <div

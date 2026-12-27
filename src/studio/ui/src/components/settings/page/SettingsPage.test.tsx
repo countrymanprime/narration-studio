@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { clearToasts, findToast, toastTexts } from '../../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -635,6 +636,50 @@ describe('Settings: editing', () => {
     await waitFor(() => expect(row('project.build').textContent).toContain('This project uses the computer setting.'));
   });
 
+  it('tells a second refusal of the same row again, after the first message is gone', async () => {
+    const api = createMockApi();
+    api.saveSettings = async () => {
+      throw new Error('the settings file is read-only');
+    };
+    await renderPage({ api });
+    pick('App & updates');
+    const channel = (await screen.findByRole('combobox', { name: /Update channel/ })) as HTMLSelectElement;
+    fireEvent.change(channel, { target: { value: 'stable' } });
+    await findToast('Update channel was not saved.');
+    clearToasts();
+    fireEvent.change(channel, { target: { value: 'stable' } });
+    await findToast('Update channel was not saved.');
+  });
+
+  it('marks a heavy value with a badge beside its control, and says why with the control', async () => {
+    const api = createMockApi();
+    await api.saveSettings('RecordingCoverage', 'global', { background_first_pass_model: 'medium' });
+    await renderPage({ api });
+    pick('Speech to text');
+    await screen.findByRole('heading', { level: 2, name: 'Speech to text' });
+    await waitFor(() => expect(document.querySelector('[data-heavy="stt.backgroundModel"]')?.textContent).toBe('Heavy?'));
+    // The reason is behind a "?" that a keyboard reaches and opens.
+    const why = within(row('stt.backgroundModel')).getByRole('button', { name: /^Why .* is heavy$/ });
+    why.focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(screen.getAllByText(/much slower/)).toHaveLength(2));
+    await userEvent.keyboard('{Escape}');
+    const described = within(row('stt.backgroundModel')).getByText(/much slower/);
+    expect(described.className).toContain('sr-only');
+    expect(within(row('stt.backgroundModel')).getByRole('combobox').getAttribute('aria-describedby')).toContain(described.id);
+  });
+
+  it('makes a switched-off control’s reason a tab stop, so its hint opens by keyboard', async () => {
+    await renderPage();
+    pick('Project');
+    await waitForRow('project.speakerFallback');
+    if (!row('project.speakerFallbackModel')) fireEvent.click(screen.getByRole('button', { name: /Advanced/ }));
+    const off = within(row('project.speakerFallbackModel')).getByRole('group', { name: /local model/ });
+    expect(off.getAttribute('tabindex')).toBe('0');
+    act(() => off.focus());
+    expect((await screen.findByRole('tooltip')).textContent).toMatch(/local model/);
+  });
+
   it('keeps the previous value and says why when the host refuses', async () => {
     const api = createMockApi();
     api.saveSettings = async () => {
@@ -644,8 +689,11 @@ describe('Settings: editing', () => {
     pick('App & updates');
     const channel = (await screen.findByRole('combobox', { name: /Update channel/ })) as HTMLSelectElement;
     fireEvent.change(channel, { target: { value: 'stable' } });
-    expect((await within(row('app.channel')).findByText(/read-only/)).textContent).toContain('read-only');
-    expect(screen.getByText('Changes cannot be saved right now.')).toBeTruthy();
+    await findToast('Update channel was not saved. the settings file is read-only');
+    // The control's description still carries why, and nothing is drawn in the row.
+    expect(channel.getAttribute('aria-describedby')).toContain(within(row('app.channel')).getByText('the settings file is read-only').id);
+    expect(within(row('app.channel')).getByText('the settings file is read-only').className).toContain('sr-only');
+    expect(screen.queryByText('Changes cannot be saved right now.')).toBeNull();
     expect(channel.value).toBe('candidates');
   });
 
@@ -1180,7 +1228,7 @@ describe('Settings: states', () => {
     expect(busy.querySelector('[class*="grid-cols-[minmax(12rem,16rem)_minmax(0,1fr)]"]')).toBeTruthy();
   });
 
-  it('an unreadable settings file shows an alert, disables the controls and Retry recovers', async () => {
+  it('an unreadable settings file is said in a toast, disables the controls and Retry recovers', async () => {
     const api = createMockApi();
     const read = api.settingsForScope.bind(api);
     let failing = true;
@@ -1189,27 +1237,48 @@ describe('Settings: states', () => {
       return read(scope);
     };
     await renderPage({ api });
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('Your settings could not be read.');
+    expect((await findToast('Your settings could not be read.')).action?.label).toBe('Retry');
+    expect(screen.queryByRole('alert')).toBeNull();
     failing = false;
-    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Read the settings again' }));
     await screen.findByRole('heading', { level: 2, name: 'Recording & DAW' });
-    await waitFor(() => expect(screen.queryByText('Your settings could not be read.')).toBeNull());
+    await waitFor(() => expect(toastTexts()).toEqual([]));
+    expect(screen.queryByRole('button', { name: 'Read the settings again' })).toBeNull();
+    expect(screen.queryByText('Settings not read')).toBeNull();
   });
 
-  it('does not toast a read failure the alert already says, and toasts a project read failure it does not (alignment audit R3SE2-4)', async () => {
+  it('keeps “Settings not read” and its reason after the toast has gone, and says a Retry that fails the same way again', async () => {
+    const api = createMockApi();
+    api.settingsForScope = async () => {
+      throw new Error('the settings file is damaged');
+    };
+    await renderPage({ api });
+    await findToast('Your settings could not be read.');
+    clearToasts();
+    expect(screen.getByText('Settings not read')).toBeTruthy();
+    // The reason opens from the keyboard.
+    screen.getByRole('button', { name: 'Why your settings were not read' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(await screen.findByText(/^the settings file is damaged\. Nothing can be changed/)).toBeTruthy();
+    await userEvent.keyboard('{Escape}');
+    fireEvent.click(screen.getByRole('button', { name: 'Read the settings again' }));
+    await findToast('Your settings could not be read.');
+  });
+
+  it('does not toast a read failure the page already says, and toasts a project read failure it does not (alignment audit R3SE2-4)', async () => {
     const api = createMockApi();
     api.settingsForScope = async () => {
       throw new Error('the settings file is damaged');
     };
     const notify = vi.fn();
     await renderPage({ api, notify });
-    await screen.findByText('Your settings could not be read.');
+    await findToast('Your settings could not be read.');
     // Both reads have ended by now; let the last one's handler run.
     await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
     expect(notify.mock.calls.flat().filter((message) => String(message).includes('the settings file is damaged'))).toEqual([]);
 
     cleanup();
+    clearToasts();
     const other = createMockApi();
     const read = other.settingsForScope.bind(other);
     other.settingsForScope = async (scope) => {
@@ -1218,8 +1287,17 @@ describe('Settings: states', () => {
     };
     const told = vi.fn();
     await renderPage({ api: other, notify: told });
-    await waitFor(() => expect(told).toHaveBeenCalledWith(expect.stringContaining('the project file is locked')));
-    expect(screen.queryByText('Your settings could not be read.')).toBeNull();
+    await waitFor(() =>
+      expect(told).toHaveBeenCalledWith(
+        expect.stringContaining('the project file is locked'),
+        'error',
+        expect.objectContaining({ label: 'Retry' }),
+        undefined,
+        undefined,
+        'settings-read:project',
+      ),
+    );
+    expect(toastTexts().filter((text) => text.includes('Your settings could not be read.'))).toEqual([]);
   });
 
   it('has a Category button that opens the list', async () => {

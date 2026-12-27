@@ -224,6 +224,13 @@ export const proofStates: StateEntry[] = [
   },
   {
     page: 'proof',
+    state: 'decision-note-leave-confirm',
+    description:
+      'Proof, switching project with a note typed for a decision and not saved: the Unsaved changes confirm with Keep editing and Discard & continue',
+    ...REFLOW,
+  },
+  {
+    page: 'proof',
     state: 'evidence-changed',
     description:
       'Proof, a note whose evidence changed after it was shown (?mockFindings=changed): the evidence-changed banner with before and now, the decisions held until the new evidence is taken, and the typed note kept',

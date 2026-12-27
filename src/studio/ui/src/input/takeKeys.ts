@@ -14,6 +14,7 @@ import {
   softLayerOpen,
   softLayerShown,
   takesTypedText,
+  topKeyLayer,
 } from './targets';
 
 /**
@@ -155,6 +156,21 @@ export async function closeSoftLayers(): Promise<void> {
   await pause(HAND_BACK_MS);
 }
 
+/**
+ * What Back and Forward do with a panel, dialog, menu or popover over the page (#4771): the top one closes as its own Escape would, and the page stays. A question
+ * (an alert dialog) stays up, so does a form that would drop typed text without asking (`backStays`), and so does a dialog that Escape does not close while it works. False when nothing is over the page, so the move goes on.
+ */
+export function closeLayerForBack(): boolean {
+  const top = topKeyLayer();
+  if (!top) return false;
+  if (!top.closest('[role="alertdialog"], [data-back-stays]'))
+    closeTopLayer(
+      () => {},
+      () => topKeyLayer() === top,
+    );
+  return true;
+}
+
 /** What a take key runs, and what the router asks before it (`useCommand(id, run, true, claims)`): `act` starts or stops the take, after the open popup has closed; `closing` runs first when one is open (the Booth hands the page its focus: `claimFocusForPage(true)`). */
 export function useTakeKey(
   act: (code: string) => unknown,
@@ -200,6 +216,8 @@ export function useTakeKey(
       }
       return;
     }
+    // "Stop recording?" still up with no take running (it ended, and is about to be asked again): the key has nothing to stop and starts nothing (#4770).
+    if (takeRunning && !takeRunning() && document.querySelector('[data-take-key="act"]')) return;
     cancelRetry.current();
     cancelRetry.current = closeTopLayer(closing);
     // The take acts at once, and a failure of it is noted in the run log, not left as an unhandled rejection (the press already answers the narrator in its own way).
@@ -209,7 +227,7 @@ export function useTakeKey(
     } catch (error) {
       failed(error);
     }
-  }, [act, closing, inQuestion, onHeld]);
+  }, [act, closing, inQuestion, onHeld, takeRunning]);
   const claims = useCallback<CommandClaims>(
     (event) => {
       const running = takeRunning?.() ?? false;

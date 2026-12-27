@@ -153,7 +153,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'recording-reaper-path-invalid',
     description:
-      'Settings, Recording & DAW, Advanced: a REAPER program path that does not end in reaper.exe is refused in the row with "This is not the path to reaper.exe..." and the old value stays',
+      'Settings, Recording & DAW, Advanced: a REAPER program path that does not end in reaper.exe is refused with an error toast "This is not the path to reaper.exe..." and the old value stays',
     ...REFLOW,
     ...KEEPS_DESKTOP_SCROLL,
   },
@@ -241,13 +241,15 @@ export const settingsStates: StateEntry[] = [
   {
     page: 'settings',
     state: 'models-failed',
-    description: 'Settings, Models & downloads after a download failed (?mockAssets=download-fails): the reason is written in the row with Retry and Dismiss',
+    description:
+      'Settings, Models & downloads after a download failed (?mockAssets=download-fails): the reason in an error toast, with Retry and Dismiss in the row',
     ...REFLOW,
   },
   {
     page: 'settings',
     state: 'models-needs-repair',
-    description: 'Settings, Models & downloads with a model that failed its check (?mockAssets=damaged): Needs repair, with Repair and Remove in its row',
+    description:
+      'Settings, Models & downloads with a model that failed its check (?mockAssets=damaged): Needs repair (the reason in the hint of its badge), with Repair and Remove in its row',
     ...REFLOW,
   },
   {
@@ -329,7 +331,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'models-error',
     description:
-      'Settings, Models & downloads when the list cannot be read (?mockAssetsList=fails): "The list of models could not be read." with the reason and Retry',
+      'Settings, Models & downloads when the list cannot be read (?mockAssetsList=fails): the error toast "The list of models could not be read." with the reason and Retry, and Retry and Open the folder under the heading',
     ...REFLOW,
   },
   {
@@ -611,7 +613,7 @@ export const settingsStates: StateEntry[] = [
   {
     page: 'settings',
     state: 'about-check-failed',
-    description: 'Settings, App & updates after a check that could not reach GitHub (?mockUpdate=failed)',
+    description: 'Settings, App & updates after a check that could not reach GitHub (?mockUpdate=failed): a Check failed badge and an error toast with Retry',
     ...REFLOW,
     ...KEEPS_DESKTOP_SCROLL,
   },
@@ -780,14 +782,14 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'unreadable',
     description:
-      'Settings when the settings file cannot be read (?mockSettings=unreadable): "Your settings could not be read." with the reason and Retry, and the rows disabled',
+      'Settings when the settings file cannot be read (?mockSettings=unreadable): the error toast "Your settings could not be read." with Retry, a Retry button beside the search, and the rows disabled',
     ...REFLOW,
   },
   {
     page: 'settings',
     state: 'save-failed',
     description:
-      'Settings after a change could not be saved (?mockSettings=save-fails): "Changes cannot be saved right now." above the pane, and the row names the reason and keeps the old value',
+      'Settings after a change could not be saved (?mockSettings=save-fails): an error toast names the setting and the reason, and the row keeps the old value',
     ...REFLOW,
   },
   {

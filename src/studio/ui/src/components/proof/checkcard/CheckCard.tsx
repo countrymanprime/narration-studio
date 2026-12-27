@@ -53,6 +53,7 @@ import { FindingRow } from './FindingRow';
 import { addressPath } from '../../../navigation/address';
 import { ARRIVE_CLASSES } from '../../primitives/changeHighlight';
 import { focusHoldingKeys } from '../../../hooks/focusIsLost';
+import { SectionLabel } from '../../primitives/SectionLabel';
 
 const STATE_TONE: Record<CardState, StatusTone> = {
   reading: statusTone('waiting'),
@@ -62,7 +63,6 @@ const STATE_TONE: Record<CardState, StatusTone> = {
   stale: statusTone('stale'),
 };
 /** A stat's caption, the same as a chip group's. */
-const STAT_LABEL = 'text-xs font-semibold tracking-wide text-[var(--text-muted)] uppercase';
 
 const FILTERS: ReadonlyArray<{ key: ReviewStatus; label: string }> = [
   { key: 'todo', label: 'To decide' },
@@ -237,7 +237,7 @@ export function CheckCard({
 
   const group = (label: string, entries: ReadonlyArray<{ key: CountKey; label: string }>) => (
     <div className={`flex flex-col gap-1.5 ${dim ? 'text-[var(--text-muted)]' : ''}`}>
-      <span className={STAT_LABEL}>{label}</span>
+      <SectionLabel>{label}</SectionLabel>
       <ul className="flex flex-wrap gap-2">
         {entries.map((entry) => (
           <li
@@ -263,7 +263,7 @@ export function CheckCard({
       className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4"
     >
       <div className="flex flex-wrap items-center gap-3">
-        <h3 className="text-xs font-semibold tracking-wide text-[var(--text-muted)] uppercase">Recording check</h3>
+        <SectionLabel as="h3">Recording check</SectionLabel>
         {(!unread || late) && <StatusBadge tone={STATE_TONE[state]} label={CARD_LABEL[state]} icon={CARD_GLYPH[state]} />}
         <span className="flex-1" />
         {listed && (
@@ -313,19 +313,19 @@ export function CheckCard({
           audit R3PF-3); at a narrow width the two figures share a row and the result goes under them (XPF-17). */}
       <div className={`grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-[auto_auto_1fr] ${dim ? 'text-[var(--text-muted)]' : ''}`}>
         <div className="flex flex-col gap-0.5">
-          <span className={STAT_LABEL}>Recorded</span>
+          <SectionLabel>Recorded</SectionLabel>
           <b className="font-mono text-xl" data-cc-recorded>
             {recordedLabel(chapter.recordedSeconds)}
           </b>
         </div>
         <div className="flex flex-col gap-0.5">
-          <span className={STAT_LABEL}>Script estimate</span>
+          <SectionLabel>Script estimate</SectionLabel>
           <b className="font-mono text-xl" data-cc-estimate title="Estimated from the word count at the standard rate">
             {estimateLabel(chapter.wordCount)}
           </b>
         </div>
         <div className="col-span-2 flex min-w-0 flex-col gap-0.5 text-sm sm:col-span-1">
-          <span className={STAT_LABEL}>Last check</span>
+          <SectionLabel>Last check</SectionLabel>
           {/* Two lines' room, the usual answer's ("Checked against the script…", "As of last save…"), so what is below does not move when it comes. */}
           <div className="flex min-h-11 min-w-0 flex-col gap-1">
             {late && <span className="text-[var(--text-muted)]">{CARD_LABEL.reading}</span>}

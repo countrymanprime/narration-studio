@@ -5,7 +5,7 @@ import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } f
 import { createRoot } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { App } from './App';
-import { chapterName } from './chapterName';
+import { headingName } from './chapterHeading';
 import { ApiProvider } from './api/ApiContext';
 import { createMockApi } from './api/mockApi';
 import { PRODUCTION_SCENARIOS } from './api/productionMock';
@@ -34,6 +34,10 @@ import { loadSharedChapter } from './sharedChapter';
 // BrowserRouter reads/writes the real window.location via history.pushState,
 // which jsdom keeps alive across tests in this file - reset it so each test
 // starts at "/".
+// These cases press Back and Forward one after another far faster than a narrator: each press stands for a later one. The half second between two is
+// App.backLayers.test.tsx's (#4771).
+vi.mock('./input/stepGap', () => ({ STEP_GAP_MS: 0, tooSoon: () => false, layerStepped: () => {}, forgetSteps: () => {} }));
+
 const resetDocument = () => {
   window.history.replaceState(null, '', '/');
   // The title is set by an effect and outlives a test: one test's last page must not read as the next test's first.
@@ -1057,7 +1061,7 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
     const job = { phase: 'success', files, profile: acxProfile, bookRules: [] } as unknown as MeasureJob;
     window.history.replaceState(null, '', '/delivery');
     renderApp({ measureState: async () => job });
-    const rowName = `${chapterName(chapter)}: `;
+    const rowName = `${headingName(chapter)}: `;
     fireEvent.click(await screen.findByRole('button', { name: (name) => name.startsWith(rowName) && name.endsWith('Open in Master & QC') }));
     await waitFor(() => expect(window.location.pathname).toBe('/master'));
     expect(window.location.hash).toBe(`#file=${chapter.id}`);
@@ -3333,7 +3337,7 @@ describe('App shortcut sheet', () => {
     await screen.findByRole('heading', { name: 'Settings' });
   });
 
-  it('while the sheet is open, Alt+Left no longer goes Back', async () => {
+  it('while the sheet is open, Alt+Left closes it and stays on the page (#4771)', async () => {
     renderApp();
     await screen.findByRole('heading', { level: 1, name: 'Production' });
     fireEvent.click(screen.getAllByRole('button', { name: 'Script' })[0]);
@@ -3341,10 +3345,8 @@ describe('App shortcut sheet', () => {
 
     fireEvent.keyDown(document, { key: '?', code: 'Slash', shiftKey: true });
     fireEvent.keyDown(document, { key: 'ArrowLeft', code: 'ArrowLeft', altKey: true });
-    // The page behind an open dialog is `aria-hidden` (`dialogs.spec.ts`'s isolation check), so the route is what shows
-    // Script never left, only the sheet covers it, which is what "Alt+Left did nothing" means here.
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull());
     expect(window.location.pathname).toBe('/script');
-    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeTruthy();
   });
 });
 
