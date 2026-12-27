@@ -16,6 +16,9 @@ let previous: Click | undefined;
 let handling: { tab: boolean; shift: boolean; stamp: number; seen: number; type: string; detail: number; sequence?: Click } | undefined;
 // The last Enter or Space pressed, until a pointer's click: the key a dialog mounting now was raised with.
 let lastKey: { key: string; at: number; target: EventTarget | null } | undefined;
+// A Tab whose own move of focus may still come. The browser makes it in the same task as the keydown, however long a busy page takes to get there, and a
+// timer cannot run in between: so it is the timer that ends it, not a measured time.
+let tabMoving = false;
 // The click that began the clicks now being counted as one (`detail` 1), and when the last of them was made: a triple click's third click has the second, on whatever the first opened, for its
 // "click before", and the first is the control that left.
 let sequence: Click | undefined;
@@ -31,6 +34,10 @@ if (typeof window !== 'undefined') {
       detail,
       ...(sequence ? { sequence } : {}),
     };
+    if (handling.tab) {
+      tabMoving = true;
+      setTimeout(() => (tabMoving = false));
+    }
     if (event instanceof KeyboardEvent && (event.key === 'Enter' || event.key === ' '))
       lastKey = { key: event.key, at: Date.now() - pressAgeMs(), target: event.target };
     if (detail >= 1) lastKey = undefined;
@@ -48,7 +55,7 @@ if (typeof window !== 'undefined') {
  * True when focus arriving now is a Tab or Shift+Tab press moving it. `fromNowhere`: it comes from no element, where the press that brings it may never reach the page
  * (from the browser's own edge), so the Tab that took focus out, the last thing the page heard, counts however long ago it was.
  */
-export const tabIsMovingFocus = (fromNowhere: boolean): boolean => handling?.tab === true && (fromNowhere || performance.now() - handling.seen < 50);
+export const tabIsMovingFocus = (fromNowhere: boolean): boolean => handling?.tab === true && (fromNowhere || tabMoving);
 /** Whether the Tab moving focus now is Shift+Tab. Meaningful only while `tabIsMovingFocus` holds. */
 export const tabGoesBack = (): boolean => handling?.shift === true;
 /** The longest a press can have waited to be handled and still be believed: a page frozen for longer than this is not a page a narrator is working in. */
