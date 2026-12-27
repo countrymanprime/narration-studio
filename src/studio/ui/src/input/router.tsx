@@ -6,7 +6,7 @@ import type { GestureEvent, InputSource } from './InputSource';
 import { createKeyboardSource } from './KeyboardSource';
 import { defaultKeymap, type Keymap } from './keymap';
 import { SCOPE_PRIORITY, type Scope } from './scopes';
-import { EDITABLE, fieldKeepsUndo, isGuardedTarget, keyLayerOpen, OWNS_KEYS, ownsKeysByRole, watchTyping } from './targets';
+import { EDITABLE, fieldKeepsUndo, isGuardedTarget, isSlider, SLIDER_KEYS, keyLayerOpen, OWNS_KEYS, ownsKeysByRole, watchTyping } from './targets';
 
 const KEY_ROLE_TARGET = ownsKeysByRole;
 
@@ -188,10 +188,10 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
         event.target instanceof Element &&
         !event.target.closest(EDITABLE) &&
         !event.target.closest(OWNS_KEYS) &&
-        !KEY_ROLE_TARGET(event.target) &&
+        !(KEY_ROLE_TARGET(event.target) && !isSlider(event.target)) &&
         !BUTTON_KEYS.includes(event.gesture.code);
       // A control left in a popup that has begun to close keeps Space and Enter (a button there would press) but no other key: it is going, and the key is the page's (#3906, #3931).
-      const guarded = isGuardedTarget(event.target) && !(event.context?.targetClosing && !BUTTON_KEYS.includes(event.gesture.code));
+      const guarded = isGuardedTarget(event.target, event.gesture.code) && !(event.context?.targetClosing && !BUTTON_KEYS.includes(event.gesture.code));
       // A row that reaches past every layer (`throughLayers`: F6 to the toasts) is not a key a menu or a list uses, so it runs from one; a text field still keeps it (#4253).
       const typing = event.target instanceof Element && (event.target.closest(EDITABLE) !== null || TYPED_ROLES.has(event.target.getAttribute('role') ?? ''));
       const reachesPast =
@@ -202,8 +202,10 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
         event.gesture.code === 'Escape' &&
         commandsForGesture(catalogRef.current, keymapRef.current, 'page', event.gesture).some((row) => row.fromFields && handlers.current.has(row.id));
       if (event.gesture.modifiers.length === 0 && guarded && !onlyButton && !reachesPast && !leavesFields) return;
-      // A key a button's own list already used (the Story Bible's rows walk with the arrows) is not also the page's.
-      if (event.gesture.modifiers.length === 0 && guarded && event.consumed?.()) return;
+      // A key a button's own list already used (the Story Bible's rows walk with the arrows) is not also the page's; nor one a slider answered itself,
+      // a key it does not usually use or an arrow with Shift.
+      if (event.gesture.modifiers.every((modifier) => modifier === 'Shift') && (guarded || isSlider(event.target)) && event.consumed?.()) return;
+      if (isSlider(event.target) && SLIDER_KEYS.has(event.gesture.code) && event.gesture.modifiers.every((modifier) => modifier === 'Shift')) return;
 
       // A popup that owns the keyboard (a popover, a menu, a dialog) is on top of the page: a key meant for it, a foot pedal's Space
       // included, must never reach the page behind it. Only a command of the `dialog` scope, or one with Ctrl, Alt or Meta held, still runs.

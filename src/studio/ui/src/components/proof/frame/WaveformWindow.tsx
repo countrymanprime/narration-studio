@@ -9,6 +9,7 @@ import type { PeaksSegment } from './peaksJoin';
 import { clusterPins, earliestInView, type Band, type Pin, clusterName, nextInCluster } from './pins';
 import { centreWindow, edgeStep, followSecond, MIN_WINDOW, nudgeWindow, resizeWindow, stepLength, zoomWindow, type TimeWindow } from './windowMath';
 import { clock } from '../../../clock';
+import { sliderStep } from '../../../input/sliderStep';
 import { noteTime } from '../findingFormat';
 import { plural } from '../../../plural';
 
@@ -157,20 +158,25 @@ export function WaveformWindow({
     if (moved) settle(latest);
   };
 
-  const arrow = (event: KeyboardEvent): -1 | 1 | 0 => {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return 0;
-    // The page's chapter-step arrows must not also fire.
+  const keyStep = (event: KeyboardEvent) => {
+    const step = sliderStep(event);
+    if (!step) return null;
+    // The page must not scroll, and its chapter-step arrows must not also fire.
     event.preventDefault();
     event.stopPropagation();
-    return event.key === 'ArrowRight' ? 1 : -1;
+    return step;
   };
   const onWindowKey = (event: KeyboardEvent): void => {
-    const dir = arrow(event);
-    if (dir) change(nudgeWindow(win, dir, total, event.shiftKey), true);
+    const step = keyStep(event);
+    if (!step) return;
+    change(step.toEnd ? centreWindow(win, step.dir > 0 ? total : 0, total) : nudgeWindow(win, step.dir, total, step.big), true);
   };
   const onEdgeKey = (which: 'start' | 'end') => (event: KeyboardEvent) => {
-    const dir = arrow(event);
-    if (dir) change(resizeWindow(win, which, (which === 'start' ? win.start : win.start + win.len) + dir * edgeStep(event.shiftKey), total), false);
+    const step = keyStep(event);
+    if (!step) return;
+    const here = which === 'start' ? win.start : win.start + win.len;
+    // Past the chapter's end either way: `resizeWindow` keeps the edge inside its own lowest and highest.
+    change(resizeWindow(win, which, here + step.dir * (step.toEnd ? total : edgeStep(step.big)), total), false);
   };
 
   const min = Math.min(MIN_WINDOW, total);
