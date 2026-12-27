@@ -383,12 +383,12 @@ describe('CompareRun vocabulary suggestions', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Start comparison/ }));
-    await screen.findByText('Download local Whisper model?');
+    await screen.findByText('Download the transcription model?');
     fireEvent.click(screen.getByRole('button', { name: 'Download model' }));
 
     await waitFor(() => expect(whisperInstall).toHaveBeenCalledWith('small'));
     await waitFor(() => expect(transcriptStart).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.queryByText('Download local Whisper model?')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Download the transcription model?')).toBeNull());
   });
 });
 
@@ -1042,7 +1042,7 @@ describe('CompareRun starting values from Settings', () => {
         />
       </ApiProvider>,
     );
-    const group = await screen.findByRole('group', { name: 'Chunk length' });
+    const group = await screen.findByRole('group', { name: 'Piece length' });
     await waitFor(() => expect(settingsForScope).toHaveBeenCalled());
     await waitFor(() => {
       const chosen = within(group)

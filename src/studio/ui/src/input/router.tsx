@@ -10,7 +10,11 @@ import { EDITABLE, fieldKeepsUndo, isGuardedTarget, isSlider, SLIDER_KEYS, keyLa
 
 const KEY_ROLE_TARGET = ownsKeysByRole;
 
-export type CommandHandlerEvent = { target: EventTarget | null };
+export type CommandHandlerEvent = {
+  target: EventTarget | null;
+  /** The keyboard key whose press ran the command, by its `code`: that key is down now, and its `keyup` is still to come. Absent for a pedal, a controller or the jump menu. */
+  key?: string;
+};
 type CommandHandler = (event: CommandHandlerEvent) => void;
 
 /** What a command whose row says `beatsFocus` answers for a gesture before any control has acted on it: it takes the key (and runs), or leaves it to the page. */
@@ -239,7 +243,7 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
           // Every noisy command plays something: its key says what its button would, on screen and read out (#4477).
           sayNothingPlays();
         } else {
-          handler({ target: event.target });
+          handler({ target: event.target, ...(event.gesture.source === 'keyboard' ? { key: event.gesture.code } : {}) });
         }
         return;
       }

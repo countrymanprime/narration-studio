@@ -315,6 +315,13 @@ export function Tooltip({ text, label = 'More information', icon = 'i' }: { text
   useEffect(() => {
     if (!open) return;
     const closeOnEscape = (event: KeyboardEvent) => {
+      // Tab leaves the note, so it closes before focus moves: left open (by the mouse), the library's hidden focus guard beside the icon takes the key's
+      // focus and keeps it (#4002). Keyboard focus arriving on the icon opens it again.
+      if (event.key === 'Tab') {
+        openedByFocus.current = false;
+        flushSync(() => setOpen(false));
+        return;
+      }
       if (event.key !== 'Escape') return;
       // An Escape pressed on the icon (or in its note) is spent on closing the note: a page's own Escape command (Proof's "All chapters") reads it as
       // consumed and stays out. One pressed elsewhere, with a note left showing from the mouse, is not: a dialog answers it too (`dialog-early-escape`).
@@ -371,7 +378,7 @@ export function Tooltip({ text, label = 'More information', icon = 'i' }: { text
           <Popover.Popup
             ref={(popup: HTMLDivElement | null) => {
               popupRef.current = popup;
-              rememberHintHost(popup, triggerRef.current);
+              rememberHintHost(popup, triggerRef.current, true);
             }}
             role="tooltip"
             initialFocus={false}

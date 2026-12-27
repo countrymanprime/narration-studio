@@ -31,13 +31,13 @@ export function recordingRule(fields: readonly ScopedSettingField[]): string {
  * fields amount to, on or off. */
 export function cascadeRule(fields: readonly ScopedSettingField[]): string {
   const on = effective(fields, 'cascade_enabled') === 'true';
-  if (!on) return 'The two-pass check is off: every check runs the Proof model above alone.';
+  if (!on) return 'Looking again is off: every check uses the transcription model above.';
   const first = effective(fields, 'cascade_first_pass_model') || 'tiny';
   const recheck = effective(fields, 'cascade_recheck_model') || 'large-v3-turbo';
-  return `The two-pass check is on: a fast first pass with ${first}, then anything it reports missing is re-checked with ${recheck}.`;
+  return `Looking again is on: ${first} transcribes first, then ${recheck} looks again at what is missing.`;
 }
 
-/** `cascade: false` leaves out the two-pass sentence, for a panel whose fields no longer include the cascade's (its rows say it). */
+/** `cascade: false` leaves out the looking-again sentence, for a panel whose fields no longer include the cascade's (its rows say it). */
 export function RecordingCheckSummary({ fields, scope, cascade = true }: { fields: readonly ScopedSettingField[]; scope: Scope; cascade?: boolean }) {
   return (
     <div className="mb-4 space-y-1 rounded-md p-3 text-sm" style={{ background: 'var(--surface-2)' }}>
