@@ -68,9 +68,9 @@ test('the same message said again keeps its button, so a press that began before
 });
 
 test('the same message said again comes in again, so a second press is answered (#4295)', async ({ page }) => {
-  await page.goto('/');
-  await settlePage(page);
+  // Not `settlePage`: it takes every animation away, and this is about one.
   await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
   await raiseToast(page, 'Said twice.');
   // The animations of the stack that start from here on, by name.
   await page.evaluate(() => {

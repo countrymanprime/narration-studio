@@ -936,6 +936,25 @@ describe('toast queue', () => {
     }
   });
 
+  it('an identical message said while its toast fades out keeps the toast, whole, for its full time (#4295)', () => {
+    vi.useFakeTimers();
+    try {
+      mount();
+      const say = () => act(() => service.toast('Milestone added.'));
+      say();
+      const toast = () => document.querySelector('[data-toast-region] [data-tone]');
+      act(() => void vi.advanceTimersByTime(TOAST_INFO_MS - 100));
+      expect(toast()?.className).toContain('opacity-0');
+      say();
+      expect(toast()?.className).not.toContain('opacity-0');
+      act(() => void vi.advanceTimersByTime(TOAST_INFO_MS - 200));
+      expect(toast()?.className).not.toContain('opacity-0');
+      expect(service.getSnapshot().toasts).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a Retry pressed from the keyboard that says its message again hands focus back, so the toast is not held (#4295)', () => {
     vi.useFakeTimers();
     try {
