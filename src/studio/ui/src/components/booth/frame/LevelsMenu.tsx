@@ -476,6 +476,9 @@ const measuresText = (measures: number): string => plural(measures, 'measure');
  * is read, never set: one short line with its state and length, and an "i" that opens, inside the menu, what it does and where to change it in the
  * DAW. The note is a disclosure, not a popup: a popup portalled out of the menu would sit outside its dialog.
  */
+/** The menu scrolls in a short window: a note opened under its last row is brought into view, or only its first line would show. */
+const showInView = (node: HTMLElement | null) => node?.scrollIntoView?.({ block: 'nearest' });
+
 function DawPrerollRow({ dawName }: { dawName: string }) {
   const state = useDawPreroll();
   const [about, setAbout] = useState(false);
@@ -499,9 +502,11 @@ function DawPrerollRow({ dawName }: { dawName: string }) {
         </CollapsibleTrigger>
       </span>
       <CollapsiblePanel className="text-xs text-[var(--text-muted)]">
-        {`${dawName}’s own pre-roll, the lead-in a punch uses. One measure is ${oneDecimal(preroll.measureSeconds)} s at the edit cursor. `}
-        {`On, ${dawName} plays from the bar line ${length} or more before the word, then records from the word. Off, a punch records from the word with no lead-in. `}
-        {`Change it in ${dawName}, for every project: “Pre-roll: Toggle pre-roll on record” turns it on or off.`}
+        <span ref={showInView} className="block">
+          {`${dawName}’s own pre-roll, the lead-in a punch uses. One measure is ${oneDecimal(preroll.measureSeconds)} s at the edit cursor. `}
+          {`On, ${dawName} plays from the bar line ${length} or more before the word, then records from the word. Off, a punch records from the word with no lead-in. `}
+          {`Change it in ${dawName}, for every project: “Pre-roll: Toggle pre-roll on record” turns it on or off.`}
+        </span>
       </CollapsiblePanel>
     </Collapsible>
   );

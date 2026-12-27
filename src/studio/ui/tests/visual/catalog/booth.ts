@@ -408,6 +408,8 @@ export const boothStates: StateEntry[] = [
     description:
       'Booth, the Levels menu\'s Punch line ("Pre-roll off · 2 measures (4.0 s)") with its info button opened from the keyboard: the note under it, inside the menu, says what REAPER\'s pre-roll does, how long one measure is at the cursor, and where to change it in REAPER',
     ...REFLOW,
+    // Where the menu scrolls, the note is brought into view as it opens: a resize of one opened in a larger window would not.
+    reloadPerViewport: true,
   },
   {
     page: 'booth',
