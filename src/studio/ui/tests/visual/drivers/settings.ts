@@ -532,7 +532,7 @@ export const settingsDrivers: Record<string, Driver> = {
     await openSettings(page, 'Project');
     await openAdvanced(page);
     await page.getByRole('button', { name: 'Clear derived data…' }).click();
-    await confirmDialog(page, "Clear this project's data?").waitFor();
+    await confirmDialog(page, 'Clear this project’s data?').waitFor();
   },
 
   // ---- Appearance & keys

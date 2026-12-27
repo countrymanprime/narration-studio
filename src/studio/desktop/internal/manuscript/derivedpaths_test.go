@@ -2,6 +2,7 @@ package manuscript
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"desktop/internal/brand"
@@ -63,15 +64,16 @@ func TestDerivedPathsAreAllAnnounced(t *testing.T) {
 
 func TestClearOnlyPathsAreAllAnnounced(t *testing.T) {
 	project := t.TempDir()
+	folder := brand.ProjectFolder + "/"
 	want := map[string]string{
-		"narration-studio/voice-samples":                 "your voice samples",
-		"narration-studio/user-dictionary.json":          "your dictionary",
-		"narration-studio/user-dictionary.json.previous": "your dictionary",
-		"narration-studio/prep/markup.json":              "marks",
-		"narration-studio/manuscript":                    "the manuscript",
+		folder + "voice-samples":                 "your voice samples",
+		folder + "user-dictionary.json":          "your dictionary",
+		folder + "user-dictionary.json.previous": "your dictionary",
+		folder + "prep/markup.json":              "marks",
+		folder + "manuscript":                    "the manuscript",
 	}
 	got := map[string]bool{}
-	for _, path := range clearOnlyPaths(project) {
+	for _, path := range slices.Concat(clearOnlyGroups(project)...) {
 		relative, err := filepath.Rel(project, path)
 		if err != nil {
 			t.Fatal(err)

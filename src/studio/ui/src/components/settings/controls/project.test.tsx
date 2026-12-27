@@ -121,11 +121,11 @@ describe('Settings: Project', () => {
     await open('Project');
     await openAdvanced();
     await userEvent.click(within(row('project.data')).getByRole('button', { name: 'Clear derived data…' }));
-    const dialog = await screen.findByRole('alertdialog', { name: "Clear this project's data?" });
+    const dialog = await screen.findByRole('alertdialog', { name: 'Clear this project’s data?' });
     // It says everything that goes, the narrator's own samples and dictionary first, and the keyboard is on Cancel (#4934).
     expect(
       within(dialog).getByText(
-        /^This deletes the manuscript, your voice samples and your dictionary, and clears everything made from it: .* Settings stay\. This cannot be undone\.$/,
+        /^This deletes the manuscript, your voice samples and your dictionary, and clears everything made from the manuscript: .* The link to the REAPER project file is removed too.* Other settings stay\. This cannot be undone\.$/,
       ),
     ).toBeTruthy();
     expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));

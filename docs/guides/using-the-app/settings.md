@@ -305,7 +305,7 @@ The reset button next to **Change location…** moves the downloads back to the 
 
 ![Settings - Project: the manuscript, the Story Bible rows, the marks and the narrator](../../images/ui/settings-project.webp)
 
-- **Manuscript** says when the manuscript was imported and how many words it has (or **No manuscript yet**), with **Replace manuscript…** (or **Import manuscript** when there is none). **Replace manuscript…** opens the same two steps as the [import](production.md#importing-the-manuscript); step 2 names what the replace clears, the same [list](production.md#importing-the-manuscript) as on Production; the audio in REAPER and your rendered files are not changed.
+- **Manuscript** says when the manuscript was imported and how many words it has (or **No manuscript yet**), with **Replace manuscript…** (or **Import manuscript** when there is none). **Replace manuscript…** opens the same two steps as the [import](production.md#importing-the-manuscript); step 2 names what the replace clears, the same [list](production.md#importing-the-manuscript) as on Production; the audio in REAPER, your rendered files, your voice samples and your dictionary are not changed.
 - **Stage suggestions** (under **Production board**) holds the readiness signals Production requires or ignores before it suggests a chapter's next stage, with a **Global** / **This project** switch and **Save**; Production's **Open Stage suggestion options** edits the same values for this project.
 - **Words per page** (kept for every project on this computer, 250 by default, 50 to 1000) is where the [Booth](booth.md) marks a page break: at the end of the paragraph in which a page reaches that many words, counted from the start of each chapter, so a page never breaks inside a paragraph.
 - **Schedule basis** (this project, **Standard** until you choose) is which pace the hours on [Production](production.md) and [Schedule](schedule.md) use: the standard words per finished hour, or **Your pace**, which takes effect once enough chapters have a measured length (until then the standard is used). It is the same choice as the Schedule basis toggle in Production's target popover, so a change in either shows in the other. If the schedule cannot be read, the row says so and its choices stay off.
@@ -326,8 +326,9 @@ The reset button next to **Change location…** moves the downloads back to the 
 - **Clear derived data** (Advanced) asks first, with the keyboard on **Cancel**. It deletes the current project's manuscript, your voice
   samples and your dictionary, and clears everything made from the manuscript: the Story Bible and its voice references, notes,
   bookmarks, marks, script prep, the pickup list, statuses, editing records, recording checks, Proof findings, comparison results,
-  vocabulary hints, words treated as the same, which rendered file each chapter uses, and the links to chapter tracks. The audio in REAPER
-  and your rendered files are not changed. Settings stay. It cannot be undone.
+  vocabulary hints, words treated as the same, which rendered file each chapter uses, and the links to chapter tracks. The link to the REAPER project file is removed too;
+  it comes back by itself if the project folder holds just one. The audio in REAPER and your rendered files are not changed. Other
+  settings stay. It cannot be undone.
 
 ![Settings - Entry types with the colour box of Place opened: six swatches, Blue ringed and checked](../../images/ui/settings-entry-type-colour.webp)
 

@@ -19,7 +19,7 @@ export function ClearProjectData({ notify, onProjectDataCleared, label }: { noti
       </Button>
       {confirming && (
         <ConfirmDialog
-          title="Clear this project's data?"
+          title="Clear this project’s data?"
           body={CLEAR_DATA_SAYS}
           confirmLabel="Clear project data"
           confirmVariant="danger"
@@ -30,7 +30,7 @@ export function ClearProjectData({ notify, onProjectDataCleared, label }: { noti
               try {
                 await manuscript.clearProjectData();
                 setConfirming(false);
-                notify('Derived project data cleared.');
+                notify('This project’s data is cleared.');
                 await onProjectDataCleared();
               } catch (error) {
                 notify(describeApiError(error), 'error');
