@@ -61,6 +61,7 @@ import { usePendingAction } from './hooks/usePendingAction';
 import { ChapterSyncConsentDialog } from './components/engine/ChapterSyncConsentDialog';
 import type { ChapterSyncPreview } from './api/contracts/chapterSync';
 import { useAppHistory } from './hooks/useAppHistory';
+import { backToPickups } from './components/pickups/pickupReturn';
 import { usePort } from './ports/usePort';
 import { useSettingsOrigin } from './hooks/useSettingsOrigin';
 import { useZoom } from './hooks/useZoom';
@@ -2074,7 +2075,11 @@ function AppRoutes() {
                                   <BoothNextPage
                                     hasManuscript={Boolean(data.manuscript)}
                                     // The Booth asks its own leave question (`useBoothLeaveGuard`) before it calls this, so it does not ask again after "Leave anyway".
-                                    navigate={(next) => moveTo(next, { write: true })}
+                                    // Opened from Pickups, it is left for Pickups by the app's own Back, which the leave guard lets through (#4386).
+                                    navigate={(next) => {
+                                      if (next === '/pickups' && history.canGoBack && backToPickups(history.back, data.projectFolder)) return;
+                                      moveTo(next, { write: true });
+                                    }}
                                     onImport={() => guardedNavigate('/')}
                                     projectFolder={data.projectFolder}
                                     projectName={data.projectName}

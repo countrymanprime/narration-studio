@@ -16,11 +16,13 @@ const entry = (): number => (window.history.state as { idx?: number } | null)?.i
 /** Called as a single line is opened in the Booth from this page, with the chapter the stepper was on. */
 export function rememberPickupLeft(id: string, scope: string, project = ''): void {
   left = { entry: entry(), project: folderKey(project), kind: 'line', id, scope };
+  askedAt = null;
 }
 
 /** Called as the whole pickup session is opened in the Booth from this page. */
 export function rememberSessionLeft(scope: string, project = ''): void {
   left = { entry: entry(), project: folderKey(project), kind: 'session', scope };
+  askedAt = null;
 }
 
 /**
@@ -31,10 +33,18 @@ export function pickupToReturnTo(project = ''): PickupLeft | null {
   return left !== null && left.entry === entry() && left.project === folderKey(project) ? left : null;
 }
 
+/** The entry a Back to Pickups was last asked from: a second exit before that Back has landed must not go back again. */
+let askedAt: number | null = null;
+
 /**
- * Whether the page showing is the one opened straight from Pickups, so leaving it for Pickups is a Back: the list is then put as it was left, which a
- * new visit to Pickups would not do (#4386).
+ * Leaves for Pickups by going Back, when the page showing is the one opened straight from it: the list is then put as it was left, which a new visit to
+ * Pickups would not do (#4386). False when it is not that page, and the caller goes there as to any other.
  */
-export function openedFromPickups(project = ''): boolean {
-  return left !== null && entry() === left.entry + 1 && left.project === folderKey(project);
+export function backToPickups(back: () => void, project = ''): boolean {
+  if (left === null || entry() !== left.entry + 1 || left.project !== folderKey(project)) return false;
+  if (askedAt !== entry()) {
+    askedAt = entry();
+    back();
+  }
+  return true;
 }

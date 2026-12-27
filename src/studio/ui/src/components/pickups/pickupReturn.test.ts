@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
-import { openedFromPickups, pickupToReturnTo, rememberPickupLeft, rememberSessionLeft } from './pickupReturn';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { backToPickups, pickupToReturnTo, rememberPickupLeft, rememberSessionLeft } from './pickupReturn';
 
 afterEach(() => window.history.replaceState(null, ''));
 
@@ -20,15 +20,23 @@ describe('the way back from the Booth is the project’s own (#4099)', () => {
 });
 
 describe('a Booth opened straight from Pickups is left by going Back (#4386)', () => {
-  it('only on the entry right after the one Pickups was left from, in the same project', () => {
+  it('only on the entry right after the one Pickups was left from, in the same project, and once until it lands', () => {
+    const back = vi.fn();
     window.history.replaceState({ idx: 3 }, '');
     rememberPickupLeft('you:1', 'all', '/book');
-    expect(openedFromPickups('/book')).toBe(false);
+    expect(backToPickups(back, '/book')).toBe(false);
     window.history.replaceState({ idx: 4 }, '');
-    expect(openedFromPickups('/book')).toBe(true);
-    expect(openedFromPickups('/other')).toBe(false);
-    window.history.replaceState({ idx: 5 }, '');
-    expect(openedFromPickups('/book')).toBe(false);
+    expect(backToPickups(back, '/other')).toBe(false);
+    expect(backToPickups(back, '/book')).toBe(true);
+    // A second Escape before the first Back has landed asks for no second one.
+    expect(backToPickups(back, '/book')).toBe(true);
+    expect(back).toHaveBeenCalledTimes(1);
+    // Opened again from the same entry, it goes back again.
+    window.history.replaceState({ idx: 3 }, '');
+    rememberPickupLeft('you:1', 'all', '/book');
+    window.history.replaceState({ idx: 4 }, '');
+    expect(backToPickups(back, '/book')).toBe(true);
+    expect(back).toHaveBeenCalledTimes(2);
     window.history.replaceState(null, '');
   });
 });
