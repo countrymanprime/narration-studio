@@ -47,6 +47,7 @@ export function ScriptColumns({
   useDrawerKeyboard({
     drawer,
     overText: drawer === 'ch' ? layout.narrow : drawer === 'rail' && layout.medium,
+    besideTextToo: true,
     panel: () => (drawer === 'ch' ? chapterPanel : railPanel).current,
     within: () => columns.current,
     // What takes focus in each drawer: the chapter list's tab stop, or the rail's selected tab.

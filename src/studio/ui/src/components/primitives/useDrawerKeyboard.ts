@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { askFocus } from '../../hooks/focusIsLost';
+import { aDialogIsOpen } from './dialogClosed';
 import { isDrawn } from './focusReturn';
 import { tabbables } from './tabbables';
 
@@ -14,6 +15,7 @@ export const DRAWER_FOCUS_DELAY_MS = 220;
 export function useDrawerKeyboard({
   drawer,
   overText,
+  besideTextToo = false,
   panel,
   within,
   first,
@@ -22,6 +24,8 @@ export function useDrawerKeyboard({
   /** Which drawer is open, or null. */
   drawer: string | null;
   overText: boolean;
+  /** Opening it takes the keyboard also where it is a column beside the text (the Script's). */
+  besideTextToo?: boolean;
   /** The open drawer's element. */
   panel: () => HTMLElement | null;
   /** The element that holds the text and the drawer: Tab from anywhere in it stays in the drawer, and a dialog or menu portaled out of it keeps its own. */
@@ -33,8 +37,8 @@ export function useDrawerKeyboard({
 }): void {
   const opener = useRef<HTMLElement | null>(null);
   const wasOpen = useRef(false);
-  const latest = useRef({ panel, within, first, fallback });
-  latest.current = { panel, within, first, fallback };
+  const latest = useRef({ overText, besideTextToo, panel, within, first, fallback });
+  latest.current = { overText, besideTextToo, panel, within, first, fallback };
   useEffect(() => {
     if (!drawer) {
       // Only a drawer that was open has focus to give back: nothing is moved when the page first draws.
@@ -60,6 +64,8 @@ export function useDrawerKeyboard({
         ask.cancel();
       };
     }
+    // Only the drawer opening or closing comes here: a change of width alone moves nothing.
+    if (!latest.current.overText && !latest.current.besideTextToo) return;
     wasOpen.current = true;
     if (!opener.current && document.activeElement instanceof HTMLElement && document.activeElement !== document.body) opener.current = document.activeElement;
     // Unless the keyboard is in the drawer already (a look-up put it on its heading), or the narrator has gone on meanwhile.
@@ -84,6 +90,8 @@ export function useDrawerKeyboard({
       const at = event.target as Element;
       const nowhere = at === document.body || at.tagName === 'MAIN';
       if (!open || (!nowhere && !latest.current.within()?.contains(at))) return;
+      // From nothing under a dialog, a slide-over or the navigation drawer, Tab is theirs.
+      if (nowhere && (aDialogIsOpen() || document.querySelector('[role="alertdialog"], [data-slide-over], [data-nav-drawer-backdrop]'))) return;
       const inside = tabbables(open);
       if (!inside.length) return;
       const side = event.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;

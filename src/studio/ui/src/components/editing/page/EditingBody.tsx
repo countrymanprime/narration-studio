@@ -331,8 +331,8 @@ export function EditingBody(props: EditingBodyProps) {
   // Over the text the drawer takes the keyboard and keeps Tab inside, as the Script's do; beside the text it is part of the page (#4852).
   const drawerSlot = () => document.querySelector<HTMLElement>('[data-drawer-slot]');
   useDrawerKeyboard({
-    drawer: compact && panels.drawer.open ? 'drawer' : null,
-    overText: true,
+    drawer: panels.drawer.open ? 'drawer' : null,
+    overText: compact,
     panel: drawerSlot,
     within: () => drawerSlot()?.parentElement ?? null,
     first: '[role="tab"][aria-selected="true"]',

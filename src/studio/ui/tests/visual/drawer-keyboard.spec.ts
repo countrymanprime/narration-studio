@@ -65,6 +65,14 @@ test('beside the text, Tab leaves Editing’s drawer as before', async ({ page }
   expect(seen.some((where) => where.startsWith('outside'))).toBe(true);
 });
 
+test('widening the window with Editing’s drawer open moves no focus', async ({ page }) => {
+  await openDrawer(page, 1100);
+  await expect.poll(() => focusIn(page, '[data-drawer-slot]')).toBe('inside');
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.waitForTimeout(400);
+  expect(await focusIn(page, '[data-drawer-slot]')).toBe('inside');
+});
+
 for (const name of ['chapters', 'rail'] as const) {
   test(`after a press on an empty place in the Script's ${name} drawer, Tab goes to a control in it`, async ({ page }) => {
     await page.setViewportSize({ width: 1100, height: 800 });
