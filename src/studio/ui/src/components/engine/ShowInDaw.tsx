@@ -182,8 +182,11 @@ export function ShowInDawButton({
   disabled,
   onResult,
   when,
+  line,
 }: {
   target: ShowInDawTarget;
+  /** Which line of a list this button is on, for its name ("Show in REAPER: 00:05:12 Alice was…"); the hint stays the action alone. */
+  line?: string;
   size?: 'sm';
   disabled?: boolean;
   onResult?: (result: ShowInDawResult) => void;
@@ -195,7 +198,8 @@ export function ShowInDawButton({
   return (
     <IconButton
       action="showInReaper"
-      label={place.label}
+      label={line ? `${place.label}: ${line}` : place.label}
+      hint={line ? place.label : undefined}
       size={size}
       disabled={disabled}
       disabledReason={place.reason ?? undefined}

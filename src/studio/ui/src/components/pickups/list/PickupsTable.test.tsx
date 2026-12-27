@@ -275,8 +275,12 @@ describe('PickupsTable', () => {
     const buttons = within(row)
       .getAllByRole('button')
       .map((button) => button.getAttribute('aria-label'));
-    expect(buttons.slice(0, 2)).toEqual(['Hear the original in context', 'Open in Booth at this line']);
-    expect(buttons[2]).toMatch(/^Show in /);
+    // Each says which line it acts on: the time and the first words (#4395).
+    expect(buttons.slice(0, 2)).toEqual([
+      'Hear the original in context: 00:05:12 The first question of course…',
+      'Open in Booth at this line: 00:05:12 The first question of course…',
+    ]);
+    expect(buttons[2]).toMatch(/^Show in .+: 00:05:12 The first question of course…$/);
     // A chip is the badge primitive: the type a tag (capitals), the status a pill (fully rounded).
     expect(within(row).getByText('Misread').className).toContain('uppercase');
     expect(within(row).getByText('Open').className).toContain('rounded-full');
@@ -285,7 +289,7 @@ describe('PickupsTable', () => {
 
   it('Play says why it is off rather than doing nothing', () => {
     setup();
-    const play = within(rowOf('00:05:12')).getByRole('button', { name: 'Hear the original in context' });
+    const play = within(rowOf('00:05:12')).getByRole('button', { name: /^Hear the original in context:/ });
     expect(play.getAttribute('aria-disabled') === 'true' || (play as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -294,34 +298,34 @@ describe('PickupsTable', () => {
     const original = { playingId: 'speech:c1:g1', play, unavailable: () => undefined };
     const { user } = setup({ original });
     const row = within(rowOf('00:05:12'));
-    await user.click(row.getByRole('button', { name: 'Stop the original' }));
+    await user.click(row.getByRole('button', { name: /^Stop the original:/ }));
     expect(play).toHaveBeenCalledTimes(1);
-    expect(within(rowOf('00:05:41')).getByRole('button', { name: 'Hear the original in context' })).toBeTruthy();
+    expect(within(rowOf('00:05:41')).getByRole('button', { name: /^Hear the original in context:/ })).toBeTruthy();
   });
 
   it('a line with no place in the recording gives Play its reason', () => {
     setup({ original: { playingId: null, play: vi.fn(), unavailable: () => 'This line has no place in the recording yet.' } });
-    const play = within(rowOf('00:05:12')).getByRole('button', { name: 'Hear the original in context' });
+    const play = within(rowOf('00:05:12')).getByRole('button', { name: /^Hear the original in context:/ });
     expect(play.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('a double click on Remove removes one line, not the line that moves up under the pointer', async () => {
     const { onRemove, user } = setup();
-    const first = within(rowOf('00:05:12')).getByRole('button', { name: 'Remove from pickups' });
+    const first = within(rowOf('00:05:12')).getByRole('button', { name: /^Remove from pickups:/ });
     await user.dblClick(first);
     expect(onRemove).toHaveBeenCalledTimes(1);
   });
 
   it('describes an off Play with its reason for a screen reader', () => {
     setup();
-    const play = within(rowOf('00:05:12')).getByRole('button', { name: 'Hear the original in context' });
+    const play = within(rowOf('00:05:12')).getByRole('button', { name: /^Hear the original in context:/ });
     const ids = (play.getAttribute('aria-describedby') ?? '').split(' ');
     expect(document.getElementById(ids[0])?.textContent).toMatch(/not available here/);
   });
 
   it('announces Mark recorded and Mark open again, since only the row changes', async () => {
     const { user, service } = setup();
-    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: 'Mark recorded' }));
+    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: /^Mark recorded:/ }));
     await waitFor(() => expect(service.getSnapshot().announcement).toBe('00:05:12 marked recorded. It leaves the session.'));
   });
 
@@ -329,16 +333,16 @@ describe('PickupsTable', () => {
     const { onSetDone, user } = setup();
     expect(within(rowOf('00:05:12')).getByText('Open')).toBeTruthy();
     expect(within(rowOf('00:08:20')).getByText('Recorded')).toBeTruthy();
-    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: 'Mark recorded' }));
+    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: /^Mark recorded:/ }));
     expect(onSetDone).toHaveBeenCalledWith(SPEECH.id, true);
-    await user.click(within(rowOf('00:08:20')).getByRole('button', { name: 'Mark open again' }));
+    await user.click(within(rowOf('00:08:20')).getByRole('button', { name: /^Mark open again:/ }));
     expect(onSetDone).toHaveBeenCalledWith(DONE.id, false);
   });
 
   it('a refusal from the host is a toast in the host’s words', async () => {
     const { onSetDone, user, toasts } = setup();
     onSetDone.mockRejectedValueOnce(new Error('Stale: that marker has moved.'));
-    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: 'Mark recorded' }));
+    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: /^Mark recorded:/ }));
     await waitFor(() => expect(toasts().map((t) => t.text)).toEqual(['Stale: that marker has moved.']));
     expect(toasts()[0].tone).toBe('error');
   });
@@ -347,7 +351,7 @@ describe('PickupsTable', () => {
     const undo = vi.fn().mockResolvedValue({ ok: true });
     const { onRemove, user, toasts } = setup();
     onRemove.mockResolvedValueOnce({ undo, entry: 4 });
-    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: 'Remove from pickups' }));
+    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: /^Remove from pickups:/ }));
     expect(onRemove).toHaveBeenCalledWith(SPEECH.id);
     await waitFor(() => expect(toasts()).toHaveLength(1));
     expect(toasts()[0].text).toBe('Removed 00:05:12 from pickups.');
@@ -360,7 +364,7 @@ describe('PickupsTable', () => {
   it('removing a line that cannot be put back still says it was removed, and focus moves to the next line', async () => {
     const { onRemove, user, toasts } = setup();
     onRemove.mockResolvedValueOnce(undefined);
-    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: 'Remove from pickups' }));
+    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: /^Remove from pickups:/ }));
     await waitFor(() => expect(toasts()).toHaveLength(1));
     expect(toasts()[0].text).toMatch(/^Removed 00:05:12 from pickups\. .*no Undo\.$/);
     expect(toasts()[0].action).toBeUndefined();
@@ -369,7 +373,7 @@ describe('PickupsTable', () => {
 
   const displayed = () => [...document.querySelectorAll<HTMLElement>('tr[data-pk]')];
   const removeRow = async (user: ReturnType<typeof userEvent.setup>, row: HTMLElement) =>
-    user.click(within(row).getByRole('button', { name: 'Remove from pickups' }));
+    user.click(within(row).getByRole('button', { name: /^Remove from pickups:/ }));
 
   it('after a removal, focus goes to the next line as drawn, or the previous one when the last is removed', async () => {
     const { onRemove, user } = setup();
@@ -394,7 +398,7 @@ describe('PickupsTable', () => {
   it('a refused removal says why and nothing else', async () => {
     const { onRemove, user, toasts } = setup();
     onRemove.mockRejectedValueOnce(new Error('That line is not in the list.'));
-    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: 'Remove from pickups' }));
+    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: /^Remove from pickups:/ }));
     await waitFor(() => expect(toasts().map((t) => t.text)).toEqual(['That line is not in the list.']));
   });
 
@@ -402,7 +406,7 @@ describe('PickupsTable', () => {
   it('Show in REAPER goes to the pickup’s note in the DAW', async () => {
     const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => '' as never);
     const { user, goTo } = setup();
-    await user.click(await within(rowOf('00:00:12')).findByRole('button', { name: 'Show in REAPER' }));
+    await user.click(await within(rowOf('00:00:12')).findByRole('button', { name: /^Show in REAPER:/ }));
     expect(goTo).toHaveBeenCalledWith('f9');
     await waitFor(() => expect(toast).toHaveBeenCalledWith('Moved to 00:03:41 in REAPER.'));
     toast.mockRestore();
@@ -411,7 +415,7 @@ describe('PickupsTable', () => {
   it('Show in REAPER is off for a line with no note, and asks the DAW nothing', async () => {
     const { user, goTo } = setup();
     const row = within(rowOf('00:00:44'));
-    const button = await row.findByRole('button', { name: 'Show in REAPER' });
+    const button = await row.findByRole('button', { name: /^Show in REAPER:/ });
     expect(button.getAttribute('aria-disabled')).toBe('true');
     await user.click(button);
     expect(goTo).not.toHaveBeenCalled();
@@ -419,7 +423,7 @@ describe('PickupsTable', () => {
 
   it('Open in Booth at this line passes that pickup', async () => {
     const { onOpenInBooth, user } = setup();
-    await user.click(within(rowOf('00:01:35')).getByRole('button', { name: 'Open in Booth at this line' }));
+    await user.click(within(rowOf('00:01:35')).getByRole('button', { name: /^Open in Booth at this line:/ }));
     expect(onOpenInBooth).toHaveBeenCalledWith([AUDIO]);
   });
 
@@ -504,8 +508,8 @@ describe('PickupsTable', () => {
     const onSetDone = vi.fn().mockReturnValue(held);
     const { user } = setup({ onRemove, onSetDone });
     const row = within(rowOf('00:00:12'));
-    await user.dblClick(row.getByRole('button', { name: 'Remove from pickups' }));
-    await user.dblClick(row.getByRole('button', { name: 'Mark recorded' }));
+    await user.dblClick(row.getByRole('button', { name: /^Remove from pickups:/ }));
+    await user.dblClick(row.getByRole('button', { name: /^Mark recorded:/ }));
     expect(onRemove).toHaveBeenCalledTimes(1);
     expect(onSetDone).not.toHaveBeenCalled();
     answer();
@@ -541,7 +545,7 @@ describe('pickups-table-alignment', () => {
     const { onRemove, user, toasts } = setup();
     onRemove.mockResolvedValue(undefined);
     for (const time of ['00:05:12', '00:05:41', '00:01:01']) {
-      await user.click(within(rowOf(time)).getByRole('button', { name: 'Remove from pickups' }));
+      await user.click(within(rowOf(time)).getByRole('button', { name: /^Remove from pickups:/ }));
       await waitFor(() => expect(toasts().at(-1)?.text).toMatch(/^Removed/));
     }
     expect(toasts()).toHaveLength(1);
@@ -589,8 +593,33 @@ describe('pickups-table-alignment', () => {
 
   it('Remove is set apart from the three actions before it (XPK-16)', () => {
     setup();
-    const remove = within(rowOf('00:05:12')).getByRole('button', { name: 'Remove from pickups' });
+    const remove = within(rowOf('00:05:12')).getByRole('button', { name: /^Remove from pickups:/ });
     const rule = remove.parentElement?.previousElementSibling ?? remove.previousElementSibling;
     expect(rule?.getAttribute('aria-hidden')).toBe('true');
+  });
+});
+
+describe('PickupsTable names its lines (#4395)', () => {
+  it('a recorded line’s box is off and says why', () => {
+    setup({ pickups: [DONE] });
+    const box = screen.getByRole('checkbox', { name: /^Include .* in the session$/ });
+    expect(box.getAttribute('aria-disabled') ?? box.getAttribute('data-disabled')).not.toBeNull();
+    const why = document.getElementById(box.getAttribute('aria-describedby')!);
+    expect(why?.textContent).toMatch(/^\d\d:\d\d:\d\d is recorded, so it is not in a session\. Mark it open again to include it\.$/);
+  });
+
+  it('a row button says which line it acts on, and its hint the action alone', async () => {
+    const { user } = setup({ pickups: [{ ...SPEECH, script: 'Alice was beginning to get very tired of sitting.' }] });
+    const remove = screen.getByRole('button', { name: /^Remove from pickups: \d\d:\d\d:\d\d Alice was beginning to get…$/ });
+    await user.hover(remove);
+    expect(await screen.findByRole('tooltip', { name: 'Remove from pickups' })).toBeTruthy();
+  });
+
+  it('a name is the line as read: no script markup, and text with no spaces is cut', () => {
+    setup({ pickups: [{ ...SPEECH, script: 'She walked past the <b>orchard</b> wall' }] });
+    expect(screen.getByRole('button', { name: /^Remove from pickups: \S+ She walked past the orchard…$/ })).toBeTruthy();
+    cleanup();
+    setup({ pickups: [{ ...SPEECH, script: '語'.repeat(300) }] });
+    expect(screen.getByRole('button', { name: /^Remove from pickups: \S+ 語{40}…$/ })).toBeTruthy();
   });
 });
