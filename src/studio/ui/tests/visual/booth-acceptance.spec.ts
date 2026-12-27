@@ -98,7 +98,7 @@ test('row 7: declining the model download leaves a footer line saying the text i
   const ask = page.getByRole('alertdialog', { name: /^Download the (live|transcription) model\?$/ });
   await ask.waitFor({ timeout: 10_000 });
   await ask.getByRole('button', { name: /^Cancel$/ }).click();
-  await expect(page.locator('#blisten-why')).toContainText('the speech model is not downloaded');
+  await expect(page.locator('#blisten-why')).toContainText('the live model is not downloaded');
 });
 
 test('row 8: with no microphone listed, the Booth says the text cannot follow and why', async ({ page }) => {
