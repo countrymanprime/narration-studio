@@ -39,8 +39,33 @@ function mergedChapterPlaces(entries: LegacyEntry[]): string {
 
 const tookKey = (projectFolder: string, chapterId: string): string => projectStorageKey(`booth.took.${chapterId}`, projectFolder);
 
-/** A take began in this chapter. The host's "nothing recorded" can be a read from before it, so for this run of the app the chapter is not one. */
+const chosenKey = (projectFolder: string, chapterId: string): string => projectStorageKey(`booth.chosen.${chapterId}`, projectFolder);
+
+/**
+ * The word the narrator chose to start at and has not recorded from yet, kept for this run of the app so it is still chosen after they leave
+ * the Booth (#3858); null lets it go.
+ */
+export function keepChosenStart(projectFolder: string, chapterId: string, place: ChapterPlace | null): void {
+  try {
+    if (place) window.sessionStorage.setItem(chosenKey(projectFolder, chapterId), JSON.stringify(place));
+    else window.sessionStorage.removeItem(chosenKey(projectFolder, chapterId));
+  } catch {
+    // Blocked storage keeps no place either: the chapter then opens as the recording and the kept place say.
+  }
+}
+
+export function chosenStartOf(projectFolder: string, chapterId: string): ChapterPlace | null {
+  try {
+    const kept = parseObject(window.sessionStorage.getItem(chosenKey(projectFolder, chapterId)));
+    return typeof kept?.paragraphId === 'string' && typeof kept.word === 'number' ? { paragraphId: kept.paragraphId, word: kept.word } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A take began in this chapter. The host's "nothing recorded" can be a read from before it, so for this run of the app the chapter is not one, and a chosen start is used up. */
 export function noteTake(projectFolder: string, chapterId: string): void {
+  keepChosenStart(projectFolder, chapterId, null);
   try {
     window.sessionStorage.setItem(tookKey(projectFolder, chapterId), '1');
   } catch {

@@ -31,7 +31,8 @@ function after(paragraphs: readonly ReadingParagraph[], place: ChapterPlace): Ch
 }
 
 /**
- * Where the Booth opens a chapter (the owner's order, #2251): an explicit target always wins and is placed by its own code; then the
+ * Where the Booth opens a chapter (the owner's order, #2251): an explicit target always wins and is placed by its own code; then a start
+ * the narrator chose by hand and has not recorded from yet (#3858); then the
  * word after the last one the recording reaches (`recordedThrough`, the host's one value), so a half-recorded chapter reopens at the
  * half; a chapter the host is sure has nothing recorded opens at its top (#3858); else the place the narrator last read to in this chapter (kept
  * per project and chapter); then the top. A complete chapter has
@@ -43,11 +44,15 @@ export function resumeStart(args: {
   explicit?: boolean;
   recorded?: RecordedThrough;
   kept?: ChapterPlace | null;
+  /** The word the narrator chose to start at, not recorded from yet. */
+  chosen?: ChapterPlace | null;
   /** The host is sure the chapter has no recording (`nothingRecorded`); false when it has one or cannot say. */
   nothingRecorded?: boolean;
 }): ResumeStart {
-  const { paragraphs, explicit, recorded, kept, nothingRecorded } = args;
+  const { paragraphs, explicit, recorded, kept, chosen, nothingRecorded } = args;
   if (explicit) return { place: null, reason: 'explicit' };
+  const picked = chosen ? within(paragraphs, chosen) : null;
+  if (picked) return { place: picked, reason: 'kept' };
   if (recorded && !recorded.complete) {
     const last = within(paragraphs, recorded);
     if (last) return { place: after(paragraphs, last), reason: 'recorded' };

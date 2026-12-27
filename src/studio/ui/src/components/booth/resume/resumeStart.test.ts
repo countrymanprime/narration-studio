@@ -54,6 +54,15 @@ describe('where the Booth opens a chapter', () => {
     expect(resumeStart({ paragraphs: PARAGRAPHS, recorded: complete })).toEqual({ place: null, reason: 'start' });
   });
 
+  it('puts a start the narrator chose before the recording, the kept place and the top (#3858)', () => {
+    const chosen = { paragraphId: 'p3', word: 2 };
+    const want = { place: chosen, reason: 'kept' };
+    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen, recorded: through() })).toEqual(want);
+    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen, nothingRecorded: true })).toEqual(want);
+    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen, explicit: true }).reason).toBe('explicit');
+    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen: { paragraphId: 'gone', word: 0 }, recorded: through() }).reason).toBe('recorded');
+  });
+
   it('lets an explicit target win over everything', () => {
     expect(resumeStart({ paragraphs: PARAGRAPHS, explicit: true, recorded: through(), kept: { paragraphId: 'p3', word: 1 } })).toEqual({
       place: null,

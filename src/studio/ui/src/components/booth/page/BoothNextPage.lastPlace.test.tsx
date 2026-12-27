@@ -76,6 +76,29 @@ describe('the Booth returns to where the narrator left it', () => {
     await waitFor(() => expect(reading()).toBe('walked'));
   });
 
+  // #3858: a start word picked by hand is remembered while the app runs, also in a chapter with nothing recorded, until a take uses it.
+  it('a-start-the-narrator-chose-is-still-chosen-after-leaving-and-a-take-uses-it-up', async () => {
+    const manuscriptChapters = async () => {
+      const list = await pageApi().manuscriptChapters();
+      return { ...list, chapters: list.chapters.map((chapter) => ({ ...chapter, nothingRecorded: true as const })) };
+    };
+    const open = () => renderPage({ search: '?chapter=c1', api: { manuscriptChapters } });
+    open();
+    await waitFor(() => expect(reading()).toBe('Chapter'));
+    act(() => void screen.getByText('away.').click());
+    await waitFor(() => expect(reading()).toBe('away.'));
+    cleanup();
+
+    open();
+    await waitFor(() => expect(reading()).toBe('away.'));
+    cleanup();
+
+    noteTake('/proj', 'c1');
+    window.localStorage.clear();
+    open();
+    await waitFor(() => expect(reading()).toBe('Chapter'));
+  });
+
   it('opens-on-another-chapter-than-the-first', async () => {
     keep({ chapterId: 'c2', paragraphId: 'q1', word: 2 });
     renderPage();

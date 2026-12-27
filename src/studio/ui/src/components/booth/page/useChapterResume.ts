@@ -4,7 +4,7 @@ import type { RecordedThrough } from '../../../api/contracts/manuscript';
 import type { ReadingParagraph } from '../reading/boothUnits';
 import type { OpenedResume } from '../resume/resumeOfferModel';
 import { openedResume, resumeStart } from '../resume/resumeStart';
-import { loadChapterPlace, saveLastPlace, type LastPlace } from './lastPlace';
+import { chosenStartOf, loadChapterPlace, saveLastPlace, type LastPlace } from './lastPlace';
 
 type Args = {
   /** The chapter on screen; absent for the credits, which have no place to keep. */
@@ -67,7 +67,8 @@ export function useChapterResume({
     if (!chapter) return setBack(true);
     if (unitCount === 0) return;
     const kept = returnTo?.paragraphId ? returnTo : projectFolder ? loadChapterPlace(projectFolder, chapter.id) : null;
-    const start = resumeStart({ paragraphs, explicit, recorded: recordedThrough, kept, nothingRecorded });
+    const chosen = projectFolder ? chosenStartOf(projectFolder, chapter.id) : null;
+    const start = resumeStart({ paragraphs, explicit, recorded: recordedThrough, kept, chosen, nothingRecorded });
     const opened = openedResume(start);
     if (start.place && opened) {
       // The resume point (where the recording ends) is not a choice: the take continues from there. A place the chapter was left at is the narrator's own.

@@ -62,7 +62,7 @@ import { bodyParagraphIndex, estimatedSpans, positionAtOffset, positionInScript,
 import type { BoothStart } from './boothQuery';
 import { timerText } from '../frame/progressLine';
 import { useTakeClock } from './useTakeClock';
-import { noteTake } from './lastPlace';
+import { keepChosenStart, noteTake } from './lastPlace';
 import { loadColdMode, saveColdMode } from './coldMode';
 import {
   claimListening,
@@ -948,6 +948,9 @@ export function useBoothPage(options: BoothPageOptions) {
       if (!kept && startAtPress.current !== null) {
         setMovedTo(startAtPress.current);
         chosenAt.current = wordAtPress.current;
+        // The take was taken back, so its chosen start is not used up.
+        const chosen = wordAtPress.current && positionOf(latest.current.paragraphs, latest.current.units, wordAtPress.current);
+        if (chosen) keepChosenStart(projectFolder, recordId, chosen);
       }
       // The narrator fixes the microphone or the model (Levels, Settings) and presses again: the message keeps the Retry for that.
       const timedOut = 'timedOut' in heard && heard.timedOut;
@@ -1180,6 +1183,7 @@ export function useBoothPage(options: BoothPageOptions) {
       clearStart: () => {
         letGoPhrase.current = movedRef.current;
         setMovedTo(null);
+        keepChosenStart(projectFolder, recordId, null);
       },
       moveTo: (phrase) => {
         const now = latest.current;
@@ -1226,10 +1230,11 @@ export function useBoothPage(options: BoothPageOptions) {
       if (phrase !== now.at.cur || next.wcur !== now.at.wcur || force || retry) {
         setMovedTo(choose && !now.recording ? phrase : null);
         chosenAt.current = choose && !now.recording ? { cur: phrase, wcur: next.wcur } : null;
+        if (!now.recording) keepChosenStart(projectFolder, recordId, chosenAt.current && positionOf(now.paragraphs, now.units, chosenAt.current));
       }
       moveTo(next);
     },
-    [moveBlocked, moveTo, setMovedTo],
+    [moveBlocked, moveTo, setMovedTo, projectFolder, recordId],
   );
   // A start still waiting for the host or a check must not begin a take once the chapter has changed or the Booth is left.
   const { cancelStart } = roll;
