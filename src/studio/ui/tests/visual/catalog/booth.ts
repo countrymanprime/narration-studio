@@ -495,6 +495,20 @@ export const boothStates: StateEntry[] = [
   },
   {
     page: 'booth',
+    state: 'credits-unread',
+    description:
+      'Booth on the opening credits when their templates cannot be read: a panel says "The credits could not be read" with the reason, Retry (it stays until they are read) and Back to the chapters, never the set-up panel',
+    ...REFLOW,
+  },
+  {
+    page: 'booth',
+    state: 'names-unread',
+    description:
+      'Booth when the Story Bible entries cannot be read: the text without its names, "The names could not be read." in the side panel, a message with the reason and Retry, and "Read again what could not be read" first among the tools of the top bar, where it stays until the read works',
+    ...REFLOW,
+  },
+  {
+    page: 'booth',
     state: 'dark',
     description:
       'Booth (as setup) with Dark selected in Settings > Appearance - the Booth follows the app theme, so this differs from setup only in the palette',

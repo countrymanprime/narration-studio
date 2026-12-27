@@ -449,6 +449,20 @@
   },
   {
     "page": "booth",
+    "state": "credits-unread",
+    "viewport": "desktop",
+    "docName": "booth-credits-unread",
+    "caption": "Booth - credits that could not be read: the panel with the reason and Retry"
+  },
+  {
+    "page": "booth",
+    "state": "names-unread",
+    "viewport": "desktop",
+    "docName": "booth-names-unread",
+    "caption": "Booth - the Story Bible's names could not be read: the text without them, a message that says why, and the button in the top bar that reads them again"
+  },
+  {
+    "page": "booth",
     "state": "record-unlinked",
     "viewport": "desktop",
     "docName": "booth-record-unlinked",

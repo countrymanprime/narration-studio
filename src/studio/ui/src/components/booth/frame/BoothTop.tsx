@@ -91,6 +91,7 @@ export function BoothTop({
   paused = false,
   startedIn,
   coldRead = false,
+  readAgain,
   panelOpen,
   onTogglePanel,
   panelId,
@@ -114,6 +115,8 @@ export function BoothTop({
   startedIn?: string;
   /** A cold read listens: the microphone is in use, as in a take, though nothing records (the REC tone, dashed). */
   coldRead?: boolean;
+  /** The page's Retry while something the text shows could not be read. */
+  readAgain?: ReactNode;
   panelOpen: boolean;
   onTogglePanel: () => void;
   /** The id of the side panel this button opens; absent while no panel is mounted, so the button names nothing it does not control. */
@@ -171,6 +174,7 @@ export function BoothTop({
           />
         ) : null}
         {coldRead && !recording && !stopping ? <Badge shape="pill" label="Mic on · cold read" colors={COLD_COLORS} look="outline" /> : null}
+        {readAgain}
         {setup}
         {text ? <TextPopover {...text} /> : null}
         <IconButton

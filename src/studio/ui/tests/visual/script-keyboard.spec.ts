@@ -89,8 +89,9 @@ for (const size of [
         .first()
         .click();
       await expect(page.getByRole('region', { name: 'Reader' }).locator('b').first()).toContainText('Chapter 3');
-      await rail(page).getByRole('tab', { name: 'Notes' }).waitFor({ state: 'attached' });
-      if (!drawer) {
+      // The jump closes a drawer, whose tabs are then hidden from roles: on a loaded runner that is before anything can look for them.
+      if (drawer) await expect(rail(page)).toHaveAttribute('inert');
+      else {
         await rail(page).getByRole('tab', { name: 'Notes' }).click();
         await page.keyboard.press('Escape');
       }

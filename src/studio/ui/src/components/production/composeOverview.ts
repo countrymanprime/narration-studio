@@ -7,6 +7,8 @@ export type ProductionChapter = {
   title: string;
   subtitle?: string;
   contentKind: ManuscriptContentKind | '';
+  /** The opening or closing credits. */
+  isCredits?: true;
   status: ChapterStatus;
   wordCount: number;
   recordedSeconds: number | null;
@@ -38,6 +40,7 @@ export function composeOverview(overview: ProductionOverview, shared: readonly M
       title: chapter.title,
       ...(chapter.subtitle !== undefined ? { subtitle: chapter.subtitle } : {}),
       contentKind: chapter.contentKind ?? '',
+      ...(chapter.isCredits ? { isCredits: true } : {}),
       status: chapter.status,
       wordCount: chapter.wordCount,
       recordedSeconds: chapter.recordedSeconds ?? null,

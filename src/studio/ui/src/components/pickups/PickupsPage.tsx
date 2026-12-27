@@ -363,6 +363,7 @@ export function PickupsPage({
             <SessionPanel
               pickups={inView}
               chapters={chapters}
+              emptyChapter={inView.length === 0 && list.pickups.length > 0 ? chapters.find((chapter) => chapter.id === scope)?.name : undefined}
               unreadable={read.kind === 'failed'}
               loading={read.kind === 'loading'}
               seconds={seconds}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { openContextMenu } from '../../primitives/openContextMenu';
 import { mouseDownIsClickThrough, pressIsClickThrough } from '../../primitives/echoGuard';
 import { CHAPTER_PICKER_OR_ROW } from '../releaseFocusToPage';
@@ -101,6 +101,9 @@ import { useDawSoloesChapter } from '../../../hooks/useDawSoloesChapter';
 import { useDawPullBack } from '../../../hooks/useDawPullBack';
 import { useIsRecording } from '../../../daw/useIsRecording';
 import { useBoothData, type BoothSource } from './useBoothData';
+import { useHeldInTake } from './useHeldInTake';
+import { keepFocusOnRemoval } from '../../layout/keepFocusOnRemoval';
+import { IconButton } from '../../primitives/IconButton';
 import { useHeldToast, useWaitingNote } from '../useHeldToast';
 import { dialogChapterName } from '../../chapterTracks/useChapterLinkActions';
 import { handFocusToPage } from '../../primitives/focusReturn';
@@ -206,6 +209,8 @@ function chapterControlInUse(): string {
   return arrow === 'Previous chapter' || arrow === 'Next chapter' ? `[aria-label="${arrow}"]` : '';
 }
 
+const NONE: never[] = [];
+const NOT_WHILE_STARTING = 'Not while a take is starting.';
 /** The credits are no manuscript chapter, so nothing read in them is a suspected line to save (#3320). */
 const NO_FLAGS: readonly SuspectedFlag[] = [];
 const TEXT_WAIT_TOPIC = 'booth-text-wait';
@@ -499,7 +504,17 @@ function BoothSession({
     credits: source.kind === 'credits' ? { kind: source.credits, text: source.preview.text } : undefined,
   });
   const title = source.kind === 'credits' ? CREDITS_LABEL[source.credits] : headingName(source.chapter);
-  const { entities, types, cues } = data;
+  // Whether a take runs or is starting, one step behind the control below: nothing is added to the page then, so what the Story Bible answers meanwhile waits for its end.
+  const [taking, setTaking] = useState(false);
+  const { storyBible } = data;
+  const entities = useHeldInTake(taking, storyBible.entities ?? NONE);
+  const types = useHeldInTake(taking, storyBible.types ?? NONE);
+  // Cues the take began with still follow the narrator's own corrections and Undo.
+  const cuesUnread = useHeldInTake(taking, storyBible.cues === undefined);
+  const cues = (cuesUnread ? undefined : storyBible.cues) ?? NONE;
+  const namesNotRead = useHeldInTake(taking, storyBible.namesNotRead);
+  const castNotRead = useHeldInTake(taking, storyBible.castNotRead);
+  const readAgain = useHeldInTake(taking, storyBible.again.shown);
   const paragraphs = useMemo(
     () =>
       source.kind === 'credits'
@@ -819,7 +834,7 @@ function BoothSession({
     units,
     entities,
     types,
-    correctCue: data.correctCue,
+    correctCue: storyBible.correctCue,
     toast: (text) => overlay.toast(text, { tone: 'error' }),
   });
   // The project's voice samples, the guards (a take records, or the DAW cannot be heard) and the pause of a listening session while a sample plays.
@@ -827,6 +842,7 @@ function BoothSession({
     characters,
     inChapter,
     recording: control.recording,
+    hush: storyBible.hush,
     recordingWhy: whileRecording,
     recorder: { unknown: control.readFailed, checkedAt: control.checkedAt, checkAgain: control.checkAgain },
     listening: { active: session.active, paused: session.paused, pause: session.pause },
@@ -866,6 +882,8 @@ function BoothSession({
     punchStarting: page.passageVoiceHeld,
     coldRead: coldMode,
     notify: voiceToast,
+    characters,
+    readCharacters: storyBible.readNames,
     stopTake: page.stopTake,
     // In Cold read mode the hook chooses nothing (`coldRead` above), so a voice choice never starts a take there; the guard keeps it from starting a cold read.
     startTake: () => (coldMode ? Promise.resolve() : page.pressMain()),
@@ -881,6 +899,15 @@ function BoothSession({
   const held = useHeldToast(overlay);
   useWaitingNote(held, voices.takeQueued, () => startWaitingSentence(control.capabilities?.daw));
   voiceTakeQueued.current = voices.takeQueued;
+  // From the press on: the start is looked up by where the text is cut now.
+  const inTake = control.recording || control.starting || page.startPending || voices.takeQueued;
+  if (inTake !== taking) setTaking(inTake);
+  const { setHush } = storyBible;
+  const hush = inTake || !page.takeTold;
+  useLayoutEffect(() => {
+    setHush(hush);
+    return () => setHush(false);
+  }, [setHush, hush]);
   // A voice key's take waiting on its voice is a take starting: the mode is settled for it as for any press.
   const coldRead = voices.takeQueued ? { ...page.coldRead, starting: true, disabledReason: MODE_SETTLED, lockedReason: MODE_SETTLED } : page.coldRead;
   // Entering the chapter arms the voice the next take records on and monitors it (the same switch as the move above); a cold read waits for its end.
@@ -1243,7 +1270,7 @@ function BoothSession({
                   <ChapterStepper
                     chapters={pickerChapters}
                     value={pickerValue}
-                    disabled={control.recording ? whileRecording : control.starting ? 'Not while a take is starting.' : undefined}
+                    disabled={control.recording ? whileRecording : control.starting ? NOT_WHILE_STARTING : undefined}
                     onChange={(id) => changeChapter({ chapter: id })}
                     onStep={step}
                   />
@@ -1283,6 +1310,18 @@ function BoothSession({
               paused={page.paused}
               startedIn={startedInDaw ? recorderName(control.capabilities?.daw) : undefined}
               coldRead={page.coldRead.on}
+              readAgain={
+                readAgain ? (
+                  <IconButton
+                    ref={keepFocusOnRemoval}
+                    action="retry"
+                    label="Read again what could not be read"
+                    pending={storyBible.again.busy}
+                    disabledReason={control.recording ? whileRecording : inTake ? NOT_WHILE_STARTING : ''}
+                    onClick={storyBible.again.run}
+                  />
+                ) : undefined
+              }
               panelOpen={side.open}
               onTogglePanel={side.toggle}
               panelId="booth-side"
@@ -1405,6 +1444,8 @@ function BoothSession({
                     chapterId: recordId,
                     reference,
                     voices: sideVoices,
+                    namesNotRead,
+                    castNotRead,
                     comingUp: comingUpWords(units, at.cur, entities),
                     numbers: page.numbers,
                     flags: page.flags,
