@@ -298,15 +298,19 @@ export function Relationships({
   const others = entries.filter((row) => row.id !== entity.id && row.category !== 'Draft');
   const update = (draft: Draft, change: Partial<Draft>) => {
     const next = { ...draft, ...change };
+    // A write sent while another runs is refused, so it moves nothing: the move already waited for stays.
+    const free = (key: string) => !isPending(key) && !isBlocked(key);
     if (next.label && next.otherId) {
-      follow.moving(draftKey(draft.key), rowKey(false, next.otherId, next.label), change.label === undefined ? 'to' : 'label');
+      if (free('relate')) follow.moving(draftKey(draft.key), rowKey(false, next.otherId, next.label), change.label === undefined ? 'to' : 'label');
       void onAdd(next.otherId, next.label)?.then((ok) => ok && setDrafts((all) => all.filter((row) => row.key !== draft.key)));
     }
     setDrafts((all) => all.map((row) => (row.key === draft.key ? next : row)));
   };
   const showing = editing ? drafts : [];
   const rewrite = (row: RelationRow, change: { label?: string; otherId?: string }) => {
-    follow.moving(row.key, rowKey(row.incoming, change.otherId ?? row.otherId, change.label ?? row.label), change.label === undefined ? 'to' : 'label');
+    const key = `rerelate:${row.key}`;
+    if (!isPending(key) && !isBlocked(key))
+      follow.moving(row.key, rowKey(row.incoming, change.otherId ?? row.otherId, change.label ?? row.label), change.label === undefined ? 'to' : 'label');
     onChange(row, change);
   };
   // A relationship row half filled in is written once it has both its words and its other end, so until then it is held text with nothing to save (#3400).

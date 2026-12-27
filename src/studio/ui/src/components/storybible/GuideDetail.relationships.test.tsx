@@ -190,15 +190,18 @@ describe('the Relationships table', () => {
   const onControl = async (row: () => HTMLElement, name: RegExp | string, role: 'button' | 'combobox') =>
     waitFor(() => expect(document.activeElement).toBe(within(row()).getByRole(role, { name })));
   const rowWith = (label: string) => () => screen.getByDisplayValue(label).closest('tr')!;
+  // The old row shows the typed words or the picked entry too, so a test waits for it to go before it looks for the new one.
+  const gone = (row: HTMLElement) => waitFor(() => expect(row.isConnected).toBe(false));
 
   it('puts focus back on the To button after another entry is picked', async () => {
     await renderAlice();
     fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
     const user = userEvent.setup();
-    within(rowWith('follows')()).getByRole('button', { name: /^To: / }).focus();
+    const old = rowWith('follows')();
+    within(old).getByRole('button', { name: /^To: / }).focus();
     await user.keyboard('{Enter}');
     await user.type(await screen.findByRole('combobox', { name: 'Search entries' }), 'hatter{Enter}');
-    await waitFor(() => expect(within(rowWith('follows')()).getByRole('button', { name: /^To: / }).getAttribute('aria-label')).toMatch(/Hatter/));
+    await gone(old);
     await onControl(rowWith('follows'), /^To: .*Hatter/, 'button');
   });
 
@@ -212,6 +215,7 @@ describe('the Relationships table', () => {
     await user.tab();
     await user.keyboard('{Enter}');
     await user.type(await screen.findByRole('combobox', { name: 'Search entries' }), 'hatter{Enter}');
+    await gone(blank);
     await onControl(rowWith('pours tea for'), /^To: .*Hatter/, 'button');
   });
 
@@ -219,12 +223,43 @@ describe('the Relationships table', () => {
     await renderAlice();
     fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
     const user = userEvent.setup();
+    const first = rowWith('follows')();
     await user.clear(screen.getByDisplayValue('follows'));
     await user.keyboard('chases{Enter}');
+    await gone(first);
     await onControl(rowWith('chases'), 'Relationship', 'combobox');
+    const second = rowWith('chases')();
     await user.clear(screen.getByDisplayValue('chases'));
     await user.keyboard('trails');
     await user.tab();
+    await gone(second);
     await onControl(rowWith('trails'), /^To: /, 'button');
+  });
+
+  it('still follows the change being written when a second pick is refused meanwhile', async () => {
+    const { api, relate } = await renderAlice();
+    relate.mockRestore();
+    const write = api.guideRelate.bind(api);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const slow = vi.spyOn(api, 'guideRelate').mockImplementation(async (...args) => {
+      await held;
+      return write(...args);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    const user = userEvent.setup();
+    const old = rowWith('follows')();
+    await user.clear(screen.getByDisplayValue('follows'));
+    await user.keyboard('chases');
+    await user.tab();
+    await user.keyboard('{Enter}');
+    await user.type(await screen.findByRole('combobox', { name: 'Search entries' }), 'hatter{Enter}');
+    // The picker has gone and the keyboard is back on the old row before the write lands.
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(within(old).getByRole('button', { name: /^To: / })));
+    release();
+    await gone(old);
+    await onControl(rowWith('chases'), /^To: /, 'button');
+    expect(slow).toHaveBeenCalledTimes(1);
   });
 });

@@ -44,7 +44,10 @@ test('Enter on changed words leaves the keyboard in the changed row’s box', as
   await editAlice(page);
   const box = page.getByRole('table', { name: 'Relationships' }).getByRole('combobox', { name: 'Relationship' }).first();
   await box.fill('trails after');
+  const old = (await box.elementHandle())!;
   await box.press('Enter');
+  // The old row's box shows the typed words too: wait for it to be replaced.
+  await expect.poll(() => old.evaluate((input) => input.isConnected)).toBe(false);
   await expect(page.locator('input:focus')).toHaveValue('trails after');
   await page.keyboard.press('Tab');
   await expect(page.locator(':focus')).toHaveAccessibleName(/^To: /);
