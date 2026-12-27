@@ -1,11 +1,13 @@
 import type { WordFx } from '../../../api/contracts/wordFx';
 import { SavedProjectChip } from '../../chapterTracks/SavedProjectChip';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { usePort } from '../../../ports/usePort';
 import type { DawCapabilities } from '../../../api/contracts/daw';
 import type { FindingsApi } from '../../../api/contracts/findings';
 import { gestureAriaShortcut, gestureKeys } from '../../../input/hints';
 import type { Keymap } from '../../../input/keymap';
+import { gestureFromKeyboardEvent, serializeGesture } from '../../../input/gestures';
+import { EDITABLE, ownsKeysByRole } from '../../../input/targets';
 import { useOwnToasts } from '../../../hooks/useErrorToast';
 import { overlay } from '../../../overlay/overlayService';
 import { retryAction } from '../../primitives/Toast';
@@ -566,12 +568,26 @@ export function EditingBody(props: EditingBodyProps) {
   const firstChipPid = [...underLines].find((pid) => (lines.byId.get(pid)?.takes.length ?? 0) > 0);
 
   const toggleOf = () => document.getElementById('drawertoggle');
-  // The drawer's X and a press on the dimmed text give the keyboard to its button, as Escape does (#4852).
-  const closeToToggle = () => {
+  // Beside the text, the drawer's X and a press on it give the keyboard to its button, as Escape does. Over the text `useDrawerKeyboard` gives it back
+  // to what had it when the drawer opened (the script, when a key opened it), so nothing moves it to the button first (#4852).
+  const closeDrawerByHand = () => {
     panels.drawer.close();
-    toggleOf()?.focus();
+    if (!compact) toggleOf()?.focus();
   };
-  const drawerEscape = escapeClosesPanel(panels.drawer.close, toggleOf);
+  const escapeOfDrawer = escapeClosesPanel(panels.drawer.close, () => (compact ? null : toggleOf()));
+  // A tab or a switch in the drawer keeps plain keys from the page. Over the text the drawer has the keyboard, so the timeline's own key still closes it (#4852).
+  const drawerKeys = (event: ReactKeyboardEvent<HTMLElement>) => {
+    const at = event.target;
+    if (compact && at instanceof Element && event.currentTarget.contains(at) && ownsKeysByRole(at) && !at.closest(EDITABLE)) {
+      const pressed = serializeGesture(gestureFromKeyboardEvent(event));
+      if (!event.repeat && keymap['editing.strip']?.some((bound) => bound.source === 'keyboard' && serializeGesture(bound) === pressed)) {
+        event.preventDefault();
+        showTimeline();
+        return;
+      }
+    }
+    escapeOfDrawer(event);
+  };
   const drawer = (
     <Drawer
       doc={doc}
@@ -580,11 +596,11 @@ export function EditingBody(props: EditingBodyProps) {
       tabs={offered}
       counts={{ cleanup: flagTotal(doc) + tabCounts.proposals, effects: effectsCount(read.effects), backups: tabCounts.backups }}
       onTab={panels.drawer.setWant}
-      onClose={closeToToggle}
+      onClose={closeDrawerByHand}
       flagKind={flagKind}
       onReview={review}
       strip={stripProps}
-      onKeyDown={drawerEscape}
+      onKeyDown={drawerKeys}
     />
   );
 
@@ -611,7 +627,7 @@ export function EditingBody(props: EditingBodyProps) {
     <div ref={root} className="flex min-h-0 flex-1 flex-col">
       {chapterLink.dialog}
       <div className="min-h-0 flex-1 pb-3 [&>div]:h-full">
-        <DrawerLayout open={drawerOpen} onClose={closeToToggle} drawer={drawer}>
+        <DrawerLayout open={drawerOpen} onClose={closeDrawerByHand} drawer={drawer}>
           <div className="flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto rounded-[10px] border border-[var(--border)] bg-[var(--surface)]">
             <EditingHeader
               stepper={props.stepper}
@@ -626,7 +642,7 @@ export function EditingBody(props: EditingBodyProps) {
               stripFits={stripFits}
               drawerOpen={drawerOpen}
               onDrawer={panels.drawer.toggle}
-              onDrawerKeyDown={drawerOpen ? drawerEscape : undefined}
+              onDrawerKeyDown={drawerOpen ? drawerKeys : undefined}
               dawTools
               checkRecording={checkRecording}
               checkReason={checkRecordingsReason(read.audio)}

@@ -65,6 +65,44 @@ test('beside the text, Tab leaves Editing’s drawer as before', async ({ page }
   expect(seen.some((where) => where.startsWith('outside'))).toBe(true);
 });
 
+/** Over the text, the drawer opened with a key from the script gives the keyboard back to the script, so Space stays Play. */
+async function scriptAt1100(page: Page): Promise<void> {
+  await openDrawer(page, 1100);
+  await page
+    .locator('[data-drawer-slot]')
+    .getByRole('button', { name: /^Close/ })
+    .click();
+  await page.locator('[data-script]').focus();
+}
+
+for (const key of ['s', 'Control+Shift+C']) {
+  for (const by of ['Escape', 'its X', 'the dimmed text'] as const) {
+    test(`opened with ${key} from the script, closing with ${by} gives the keyboard back to the script`, async ({ page }) => {
+      await scriptAt1100(page);
+      await page.keyboard.press(key);
+      await expect.poll(() => focusIn(page, '[data-drawer-slot]')).toBe('inside');
+      if (by === 'Escape') await page.keyboard.press('Escape');
+      else if (by === 'its X')
+        await page
+          .locator('[data-drawer-slot]')
+          .getByRole('button', { name: /^Close/ })
+          .click();
+      else await page.locator('[data-scrim]').click({ position: { x: 20, y: 200 } });
+      await expect(page.locator('[data-drawer-slot]')).toHaveCount(0);
+      await expect(page.locator('[data-script]')).toBeFocused();
+    });
+  }
+}
+
+test('S, then S again from inside the drawer, closes the timeline', async ({ page }) => {
+  await scriptAt1100(page);
+  await page.keyboard.press('s');
+  await expect.poll(() => focusIn(page, '[data-drawer-slot]')).toBe('inside');
+  await page.keyboard.press('s');
+  await expect(page.locator('[data-drawer-slot]')).toHaveCount(0);
+  await expect(page.locator('[data-script]')).toBeFocused();
+});
+
 test('widening the window with Editing’s drawer open moves no focus', async ({ page }) => {
   await openDrawer(page, 1100);
   await expect.poll(() => focusIn(page, '[data-drawer-slot]')).toBe('inside');

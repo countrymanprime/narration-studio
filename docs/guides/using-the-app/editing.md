@@ -449,7 +449,9 @@ the DAW moves anything.
 The drawer button (Ctrl+Shift+C) opens the drawer beside the text, or over it on a narrower window. **Esc** closes it,
 from the text once nothing is selected or from the drawer itself, and leaves focus on the button when it was pressed inside the drawer.
 The drawer's close button and a press on the dimmed text put focus on that button too. Where the drawer is over the text, it takes
-the keyboard as it opens and `Tab` goes round inside it until you close it.
+the keyboard as it opens and `Tab` goes round inside it until you close it. Closing it then (**Esc**, its close button, a press on
+the dimmed text, or **S** for the timeline) puts you back where you were when it opened: in the script if a key opened it, on the
+button if you pressed the button.
 
 ### Cleaning up
 

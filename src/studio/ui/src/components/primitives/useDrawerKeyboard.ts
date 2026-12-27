@@ -48,7 +48,7 @@ export function useDrawerKeyboard({
       opener.current = null;
       // An opener that has gone (a row of the jump menu that opened the panel) hands the keyboard to the text (#4625).
       const give = () => {
-        if (back && isDrawn(back)) back.focus();
+        if (back && isDrawn(back)) back.focus({ preventScroll: true });
         else latest.current.fallback()?.focus({ preventScroll: true });
       };
       if (document.activeElement === document.body || document.activeElement?.closest('[data-panel]')) give();
@@ -64,10 +64,10 @@ export function useDrawerKeyboard({
         ask.cancel();
       };
     }
-    // Only the drawer opening or closing comes here: a change of width alone moves nothing.
-    if (!latest.current.overText && !latest.current.besideTextToo) return;
     wasOpen.current = true;
     if (!opener.current && document.activeElement instanceof HTMLElement && document.activeElement !== document.body) opener.current = document.activeElement;
+    // Only the drawer opening or closing comes here: a change of width alone moves nothing.
+    if (!latest.current.overText && !latest.current.besideTextToo) return;
     // Unless the keyboard is in the drawer already (a look-up put it on its heading), or the narrator has gone on meanwhile.
     const ask = askFocus();
     const timer = setTimeout(() => {
