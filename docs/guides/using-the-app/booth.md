@@ -117,9 +117,9 @@ takes the whole width.
 The footer has one **Record** button with **Record options** attached to its side (the caret that opens a choice for what the button does, the
 microphone in use and two sliders). The take's timer follows it, and in a chapter that records on voice folders the
 [voice control](#recording-each-voice-on-its-own-track) sits to its left. A level bar and the room tone of that microphone are at the
-right, then the keys the Booth answers, drawn from your keymap. When Record cannot start, a sentence between the controls and
-the level bar says why; in a window narrower than 1024 pixels it moves to its own line under **Record**, and the level bar stays on
-Record's line. When the text cannot follow your voice, **Record options** wears a dot and its hint says the reason; if the
+right, then the keys the Booth answers, drawn from your keymap. In a window 1024 pixels wide or wider, when Record cannot start a
+sentence between the controls and the level bar says why, with **Check again** beside it; a narrower window draws no sentence and
+says it as a message, so no row is added. When the text cannot follow your voice, **Record options** wears a dot and its hint says the reason (a long one is cut short); if the
 listening failed, a message says it too. Neither moves the text you are reading.
 
 The room tone is the level of the room when nobody speaks. The app measures it whenever it listens to the microphone: during a
@@ -175,7 +175,9 @@ Audacity cannot record from the Booth yet. The built-in recorder has no edit cur
 
 Once a take has stopped, a message offers **Check recordings** for the chapter, which opens [the same check](production.md#checking-a-chapters-recording) the other pages run. It is only an offer: it goes after ten seconds, nothing is checked until you press **Check** in the dialog, and it is not shown while a take is recording or when the DAW cannot check.
 
-When Record cannot start, it looks off and the footer says why, but you can still press it: the press opens the dialog that
+When Record cannot start, it looks off and the footer says why (in a window 1024 px wide or wider, with **Check again** beside
+it), and a message says it with **Check again** (below 1024 px the message is the only words, so no row is added under the
+text). You can still press Record: the press opens the dialog that
 fixes the problem, or, when there is nothing to fix from the Booth, a message that says why with **Check again**. Nothing
 records, and the app does not start listening or play the start tone first. A refusal the DAW gives at the press (a full disk,
 REAPER not confirming in time) is a message with **Check again** too.
@@ -225,7 +227,7 @@ caret back brightens those words again.
 
 ![Booth - six seconds into a take: the words before the caret are dimmed one by one and the text follows the voice](../../images/ui/booth-following.webp)
 
-A chip on the top bar names a chapter with no track, or another project open, and opens its dialog again. While it is up the
+A chip on the top bar names a chapter with no track, or another project open, and opens its dialog again. Narrower than 1280 px the chip is a dot, and hovering or focusing it says its words. While it is up the
 footer does not repeat the reason, and the setup chip on the top bar warns too (**REAPER · no track**, **REAPER · several tracks**, **REAPER · track missing**, **REAPER · other project**, **REAPER · not connected**, **REAPER · not armed** when no track is armed to record on, **REAPER · recording elsewhere** while REAPER records a take the Booth does not follow (another track is armed, several are, none is, or the Booth could not read which; the tooltip says which), or **not running** for a DAW that is not running):
 
 - **Not linked to a track.** The chapter has no track in the DAW project, or several (the chip then reads **Linked to several tracks**), or the track it was linked to is no longer in the project (**Track missing**, as in the audio engine panel; **Folder missing** and **Linked to several folders** in a Voice folders project, where every word says folder). The dialog opens by itself the first
@@ -713,7 +715,8 @@ recorded to the end, goes straight to those choices. After **Stop reading**, the
 text for the next start. **Full app** (or Esc twice) brings the Booth back on the same chapter. **Pickups** in the panel shows
 the [Pickups](pickups.md) list: how many are left and the one you last jumped to. The note at the playhead has its place at the
 foot of the panel and is coming later. A window that could not be pinned, a listening that failed and a lookup of where you stopped
-that failed are messages (the last with **Retry**), so nothing above the script moves; **Play** that cannot start is off and its
+that failed are messages (the last with **Retry**), so nothing above the script moves. A chapter whose text could not be read
+says **The text was not read.** in the script's box, with **Retry**, and **Play** is off until it is read; **Play** that cannot start is off and its
 hint says why. On the credits, a chip says how many tokens have no value and opens them in Settings. The script's box has a frame and fades at its foot while there is more to scroll. The
 script is set in the same reader column as the Script and the Booth, at the Column width you chose in Settings › Reader text. The
 chapter's name above the script reads "Chapter 3: Title", the same way as everywhere else in the app. While its chapters are being
@@ -756,7 +759,7 @@ If the stop does not go through, the question stays open with the DAW's sentence
 
 | What you see                                                                                                                                                                                                                                    | What it means and what to do                                                                                                                                                                                                                                                                                       |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Record looks off and the footer says why                                                                                                                                                                                                        | Press it anyway: it opens the dialog that fixes the problem, or a message with **Check again**. Nothing records.                                                                                                                                                                                                   |
+| Record looks off and a message, or the footer, says why                                                                                                                                                                                         | Press it anyway: it opens the dialog that fixes the problem, or a message with **Check again**. In a window narrower than 1024 px the footer draws no sentence, so no row is added under the text. Nothing records.                                                                                                |
 | **Not linked to a track**, **Linked to several tracks** or **Track missing** (**Folder missing** and **Linked to several folders** in a Voice folders project)                                                                                  | The chapter has no track in the DAW project, several, or one the project no longer has (**Can't tell** or **Checking the tracks…** while REAPER's list cannot be checked; see [the audio engine panel](navigation.md#the-audio-engine-panel)). **Link track** or **Create a new track** ([Recording](#recording)). |
 | **REAPER is not connected.** (a toast; the dialog has the same title)                                                                                                                                                                           | REAPER is closed or its bridge has not answered. **Open in REAPER and connect** starts it on the linked project. With no project linked yet, **Link project file…** is the main button and links one.                                                                                                              |
 | **REAPER has a different project open**                                                                                                                                                                                                         | **Link the open project**, or open the linked project in REAPER and press **Check again**. **DAW settings** shows which file is linked.                                                                                                                                                                            |

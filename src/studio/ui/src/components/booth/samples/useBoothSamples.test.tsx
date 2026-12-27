@@ -280,6 +280,20 @@ describe('the guards', () => {
     expect(toasts()).toEqual([]);
   });
 
+  // #4045: Check again answers with the age as it is now, not the age the refusal had.
+  it('Check again says the sentence with the current age', async () => {
+    const { result } = mount({ recorder: { unknown: true, checkedAt: Date.now() - 18_000, checkAgain: vi.fn() } });
+    await loaded(result);
+    act(() => result.current.playPrimary('Queen of Hearts'));
+    const action = overlay.getSnapshot().toasts[0]!.action!;
+    vi.setSystemTime(Date.now() + 7_000);
+    act(() => {
+      overlay.dismissToast(overlay.getSnapshot().toasts[0]!.id);
+      action.onAction();
+    });
+    expect(toasts()).toEqual(["Can't tell whether a take is recording (last heard 25 s ago)."]);
+  });
+
   it('says it was not heard yet when it never was', () => {
     expect(cantTellSentence(null, 5_000)).toBe("Can't tell whether a take is recording (not heard yet).");
     expect(cantTellSentence(4_000, 5_000)).toBe("Can't tell whether a take is recording (last heard 1 s ago).");

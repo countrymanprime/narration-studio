@@ -150,3 +150,81 @@ for (const c of [
     await expect.soft(page.getByRole('button', { name: /^Recording setup: REAPER, other project/ })).toBeVisible();
   });
 }
+
+// Below 1280 px the chip is a dot: its words are its hint, under the pointer and on keyboard focus (#4045).
+test('the notice chip says its words on hover and on focus while it is a dot', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/?mockDawMismatch=1');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  const dialog = page.getByRole('dialog', { name: 'REAPER has a different project open' });
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  const chip = page.locator('#brec-setup button');
+  const hint = page.getByRole('tooltip').filter({ hasText: 'REAPER has another project open' });
+  await page.mouse.move(0, 0);
+  await chip.hover();
+  await expect(hint).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(hint).toBeHidden();
+  await chip.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(chip).toBeFocused();
+  await expect(hint).toBeVisible();
+});
+
+// A refused Record says one thing, the refusal, and not also that the text cannot follow (#4045).
+test('a refused Record start raises one message', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/?mockNoDevices=1');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  await page.getByRole('button', { name: 'Record', exact: true }).click();
+  const region = page.locator('[data-toast-region]');
+  await expect(region.getByText(/^Recording did not start/).first()).toBeVisible();
+  await page.waitForTimeout(1000);
+  await expect(region.getByText(/cannot follow your voice/)).toHaveCount(0);
+  await expect(region.getByText(/\d+ more/i)).toHaveCount(0);
+});
+
+// The Companion's refused Pause is said again on the next press, and a text that was not read is said in the script box (#4045).
+test('the Companion says a second refused Pause, and an unread text', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as Record<string, unknown>).__NARRATION_MOCK_OVERRIDES__ = {
+      teleprompterPause: () => Promise.reject(new Error('no teleprompter session is running')),
+    };
+  });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  await page.keyboard.press('Control+Alt+KeyC');
+  await page.getByRole('button', { name: 'Play' }).click();
+  const said = page.locator('[data-toast-region]').getByText(/no teleprompter session is running/);
+  for (let press = 0; press < 2; press++) {
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await expect(said.first()).toBeVisible();
+    await page.locator('[data-toast-region]').getByRole('button', { name: 'Dismiss' }).first().click();
+    await expect(said).toHaveCount(0);
+  }
+});
+
+test('the Companion says an unread chapter text in the script box, with Retry and Play off', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as Record<string, unknown>).__NARRATION_MOCK_OVERRIDES__ = {
+      manuscriptParagraphs: () => Promise.reject(new Error('the database is locked')),
+    };
+  });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await page.keyboard.press('Control+Alt+KeyC');
+  const script = page.locator('#companion-script');
+  await expect(script.getByText('The text was not read.')).toBeVisible();
+  await expect(script.getByRole('button', { name: 'Retry' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Play' })).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByText('Checking where you stopped')).toHaveCount(0);
+});

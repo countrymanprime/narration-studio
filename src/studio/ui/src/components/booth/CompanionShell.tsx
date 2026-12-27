@@ -7,7 +7,9 @@ import { apiErrorMessage } from '../../api/errorMessage';
 import type { DawTransport } from '../../api/contracts/daw';
 import { useDawState } from '../../daw/useDawSession';
 import { useCommand } from '../../input/useCommand';
-import { useErrorToast } from '../../hooks/useErrorToast';
+import { TOAST_ERROR_MAX_CHARS, useErrorToast } from '../../hooks/useErrorToast';
+import { shortened } from '../../visibleText';
+import { UnreadLine } from '../layout/UnreadLine';
 import { Button } from '../primitives/Button';
 import { useWholeWindow } from './companion/useWholeWindow';
 import { CompactShell } from '../primitives/CompactShell';
@@ -132,18 +134,23 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
   useEffect(() => () => clearTimeout(escapeTimer.current), []);
 
   useErrorToast(windowError && `The window was not pinned beside your DAW: ${windowError}`);
-  const failed = t.error || (t.host.phase === 'error' ? t.host.message.trim() || 'the listening session ended with an error.' : '');
+  // A text that could not be read is said as itself, not as the listening's failure (the session keeps both in `error`).
+  const textFailed = t.textError !== undefined;
+  const textUnread = t.rows.length === 0 && (textFailed || (chapterId !== undefined && !chapterId.startsWith('credits') && t.paragraphs === undefined));
+  useErrorToast(textFailed ? `The chapter’s text was not read: ${t.textError}` : null, () => void t.retryText());
+  const failed = textFailed ? '' : t.error || (t.host.phase === 'error' ? t.host.message.trim() || 'the listening session ended with an error.' : '');
   const sayFailureAgain = useErrorToast(failed && `The text cannot follow your voice: ${failed}`);
 
   const listening = t.active && !t.paused;
   // Why Play is off, on the button itself: a press on it is the keyboard's way to the reason.
-  const playOff =
-    t.host.phase === 'starting'
+  const playOff = textFailed
+    ? 'The chapter’s text was not read.'
+    : t.host.phase === 'starting'
       ? 'Reading is starting.'
       : t.host.phase === 'stopping'
         ? 'Reading is stopping.'
         : !t.active && !t.canStart
-          ? (listeningProblem(t) ?? (t.startReason || 'Reading cannot start yet.'))
+          ? shortened(listeningProblem(t) ?? (t.startReason || 'Reading cannot start yet.'), TOAST_ERROR_MAX_CHARS)
           : undefined;
   const onPlayPause = () => {
     // A start that fails with the same words as the last one is said again.
@@ -240,7 +247,11 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
                 aria-label="Script text, scrollable"
                 className="max-h-[12rem] overflow-y-auto [mask-image:linear-gradient(to_bottom,black_calc(100%-1.25rem),transparent)] focus:outline-none"
               >
-                <ReadAlongView session={t} follow={follow} marks={marks} onOpenMark={onOpenMark} hideKey dense />
+                {textUnread ? (
+                  <UnreadLine failed={textFailed} reading="Reading the chapter’s text…" unread="The text was not read." retry={t.retryText} />
+                ) : (
+                  <ReadAlongView session={t} follow={follow} marks={marks} onOpenMark={onOpenMark} hideKey dense />
+                )}
               </div>
             </div>
           </InsetCard>

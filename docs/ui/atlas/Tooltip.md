@@ -26,12 +26,14 @@ Storybook title: `Primitives/Tooltip`. Source: `src/components/primitives/Toolti
 - `src/App.tsx`
 - `src/components/booth/ReaderText.tsx`
 - `src/components/booth/bookmarks/BookmarkRibbons.tsx`
+- `src/components/booth/frame/BoothFooter.tsx`
 - `src/components/booth/page/CreditsWarning.tsx`
 - `src/components/booth/reading/BoothText.tsx`
 - `src/components/booth/reading/SpeakerChip.tsx`
 - `src/components/booth/resume/RecordedThroughChip.tsx`
 - `src/components/booth/voices/VoiceControl.tsx`
 - `src/components/chapterTracks/SavedProjectChip.tsx`
+- `src/components/connection/ConnectionIndicator.tsx`
 - `src/components/editing/bar/SelectionActionButton.tsx`
 - `src/components/editing/page/EditingHeader.tsx`
 - `src/components/editing/ribbon/RibbonControls.tsx`

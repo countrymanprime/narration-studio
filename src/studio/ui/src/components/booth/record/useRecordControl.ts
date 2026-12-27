@@ -161,7 +161,7 @@ export type RecordControlState = {
 };
 
 /** The sentence for a DAW that has gone quiet: what the Booth can and cannot tell, and the way out. */
-function cantTell(daw: DawKind | undefined, checkedAt: number | null, now: number): string {
+export function cantTell(daw: DawKind | undefined, checkedAt: number | null, now: number): string {
   const heard = checkedAt === null ? 'not heard yet' : `last heard ${Math.max(0, Math.round((now - checkedAt) / 1000))} s ago`;
   return `Can't tell whether ${recorderName(daw)} is ready (${heard}). Press Check again.`;
 }
@@ -1454,7 +1454,7 @@ export function useRecordControl({
         const what = starting ? 'Record did not start' : 'Stop did not go through';
         const sentence = `${what}: ${apiErrorMessage(error)
           .trim()
-          .replace(/[.!?]+$/, '')}. Check ${recorderName(capabilitiesRef.current?.daw)} before pressing again.`;
+          .replace(/[.!?]+$/, '')}. Check ${recorderName(capabilitiesRef.current?.daw)} first.`;
         setRefused({ chapterId, sentence });
         block({ cause: 'failed', reason: sentence });
       } finally {

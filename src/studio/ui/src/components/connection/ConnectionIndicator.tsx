@@ -1,4 +1,5 @@
 import { HeaderChip } from '../primitives/HeaderChip';
+import { TooltipTarget } from '../primitives/Tooltip';
 
 /**
  * The quiet mark that stands where the red banner stood: a neutral chip with the condition in a few words, which reopens the dialog that
@@ -19,17 +20,21 @@ export function ConnectionIndicator({
   /** Only the dot below 1280 px, the words kept as its name: for a bar with no room to grow (the Booth's, where the setup chip says them too). */
   compact?: boolean;
 }) {
+  const chip = (
+    <HeaderChip
+      short={compact}
+      dot={muted ? 'var(--text-muted)' : 'var(--warn)'}
+      onClick={onOpen}
+      // A chip that can be a bare dot says its words on hover and focus instead.
+      title={compact ? undefined : 'Show what is wrong and how to fix it'}
+      aria-label={`${label}. Show details`}
+    >
+      {compact ? <span className="max-xl:sr-only">{label}</span> : label}
+    </HeaderChip>
+  );
   return (
     <span id={id} className="inline-flex flex-none">
-      <HeaderChip
-        short={compact}
-        dot={muted ? 'var(--text-muted)' : 'var(--warn)'}
-        onClick={onOpen}
-        title="Show what is wrong and how to fix it"
-        aria-label={`${label}. Show details`}
-      >
-        {compact ? <span className="max-xl:sr-only">{label}</span> : label}
-      </HeaderChip>
+      {compact ? <TooltipTarget text={label}>{chip}</TooltipTarget> : chip}
     </span>
   );
 }

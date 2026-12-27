@@ -330,13 +330,19 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
     };
   }, [api, migrateLegacyDevice]);
 
-  // The chapter whose text could not be read, with why; `retryText` asks again.
+  const [recordAsked, setRecordAsked] = useState(false);
+
+  // The chapter whose text could not be read, with why; `retryText` asks again and answers once that read has.
   const [unread, setUnread] = useState<{ chapterId: string; message: string }>();
   const [textAttempt, setTextAttempt] = useState(0);
+  const textAnswered = useRef<() => void>(undefined);
   const retryText = useCallback(() => {
     setUnread(undefined);
     setError('');
     setTextAttempt((n) => n + 1);
+    return new Promise<void>((resolve) => {
+      textAnswered.current = resolve;
+    });
   }, []);
   useEffect(() => {
     if (!chapterId) return;
@@ -348,7 +354,8 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
         if (!live) return;
         setError(errorText(reason));
         setUnread({ chapterId, message: errorText(reason) });
-      });
+      })
+      .finally(() => textAnswered.current?.());
     return () => {
       live = false;
     };
@@ -372,8 +379,10 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
    * Starts listening. The host answers once the session is listening, or fails when it could not start; `ok` says which, `reason` is why not.
    * `coldRead` starts a cold read; `startWord`, when given, is where it begins instead of the one `setStartWord` chose (null is the top).
    */
-  const start = async (options: { coldRead?: boolean; startWord?: number | null } = {}): Promise<{ ok: boolean; reason: string }> => {
+  const start = async (options: { coldRead?: boolean; startWord?: number | null; forRecord?: boolean } = {}): Promise<{ ok: boolean; reason: string }> => {
     setError('');
+    // A Record press says its own refusal ("Recording did not start"), so the page says no second message about listening for it.
+    setRecordAsked(Boolean(options.forRecord));
     setStopFailed(false);
     endedSince.current = false;
     starts.current += 1;
@@ -398,6 +407,7 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
         setPrompt(result);
         return { ok: false, reason: 'the speech model is not downloaded' };
       }
+      setRecordAsked(false);
       return { ok: true, reason: '' };
     } catch (reason) {
       const text = errorText(reason);
@@ -622,12 +632,22 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
   }, [stopHost]);
   // Pause (true) or resume (false) a running session's listening without ending it: the phase stays `running`, so `active` and every "is a session running" check stay as they are; only
   // `host.paused` changes. Flags are kept on Stop only (docs/architecture/findings-contract.md unchanged).
-  const pause = (paused: boolean) => void api.teleprompterPause(paused).catch((reason) => setError(errorText(reason)));
+  // Both clear the last error before they ask, so a refusal with the same words as the last one is said again.
+  const pause = (paused: boolean) => {
+    setError('');
+    void api.teleprompterPause(paused).catch((reason) => setError(errorText(reason)));
+  };
   // Moves a running tracker straight to a chosen script word ("Start here" / "Go back to here", wired to a word click through
   // `ReaderText`'s `onSeek`). `useCallback` keeps this a stable
   // reference across renders: `ReaderText` passes it into a `memo`-wrapped per-row component, and a fresh closure every
   // render would defeat that row-level memoization (see `ReaderText.tsx`).
-  const seek = useCallback((word: number) => void api.teleprompterSeek(word).catch((reason) => setError(errorText(reason))), [api]);
+  const seek = useCallback(
+    (word: number) => {
+      setError('');
+      void api.teleprompterSeek(word).catch((reason) => setError(errorText(reason)));
+    },
+    [api],
+  );
 
   const closeModelPrompt = () => {
     // A choice that asked for a download and was closed without one is put back, so the app never holds an engine it cannot run.
@@ -780,6 +800,7 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
     paragraphs,
     textError,
     retryText,
+    recordAsked,
     rows,
     cursor,
     active,

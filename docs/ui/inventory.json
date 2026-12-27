@@ -1644,6 +1644,7 @@
       ],
       "consumers": [
         "src/components/booth/CompanionShell.tsx",
+        "src/components/booth/frame/BoothFooter.tsx",
         "src/components/booth/frame/BoothTop.tsx",
         "src/components/booth/frame/LevelsMenu.tsx",
         "src/components/booth/pickups/PickupSession.tsx",
@@ -4501,12 +4502,14 @@
         "src/App.tsx",
         "src/components/booth/ReaderText.tsx",
         "src/components/booth/bookmarks/BookmarkRibbons.tsx",
+        "src/components/booth/frame/BoothFooter.tsx",
         "src/components/booth/page/CreditsWarning.tsx",
         "src/components/booth/reading/BoothText.tsx",
         "src/components/booth/reading/SpeakerChip.tsx",
         "src/components/booth/resume/RecordedThroughChip.tsx",
         "src/components/booth/voices/VoiceControl.tsx",
         "src/components/chapterTracks/SavedProjectChip.tsx",
+        "src/components/connection/ConnectionIndicator.tsx",
         "src/components/editing/bar/SelectionActionButton.tsx",
         "src/components/editing/page/EditingHeader.tsx",
         "src/components/editing/ribbon/RibbonControls.tsx",
@@ -4638,6 +4641,7 @@
         "Unread"
       ],
       "consumers": [
+        "src/components/booth/CompanionShell.tsx",
         "src/components/booth/ResumePrompt.tsx",
         "src/components/settings/CreditsPanel.tsx",
         "src/components/settings/DeliveryProfilesPanel.tsx",

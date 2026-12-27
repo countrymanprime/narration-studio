@@ -9,7 +9,7 @@ import { useVoiceSamples } from '../../voicesamples/useVoiceSamples';
 import { NARRATION_CHARACTER_ID } from '../../../api/contracts/character';
 import { usePort } from '../../../ports/usePort';
 import { prefetchSample, releasePrefetched } from '../../voicesamples/samplePlayerStore';
-import { cantTellSentence, NARRATION_SPEAKER, noSampleSentence, PAUSE_GRACE_MS, SAMPLES_UNREAD } from './boothSamples';
+import { CANT_TELL_START, cantTellSentence, NARRATION_SPEAKER, noSampleSentence, PAUSE_GRACE_MS, SAMPLES_UNREAD } from './boothSamples';
 
 export type BoothSamplesOptions = {
   /** The Story Bible's characters: a speaker label is a character's canonical name. */
@@ -71,7 +71,7 @@ export function useBoothSamples(options: BoothSamplesOptions): BoothSamples {
   const { characters, inChapter, recording, recorder, listening } = options;
   const { read, refresh } = useVoiceSamples();
   // Held back while a take records, so it covers no line being read.
-  useErrorToast(read.status === 'failed' && !recording ? `The voice samples were not read: ${read.message}` : null, () => void refresh());
+  useErrorToast(read.status === 'failed' ? `The voice samples were not read: ${read.message}` : null, () => void refresh(), recording);
   const list = read.status === 'ready' ? read.samples : read.status === 'failed' ? read.samples : undefined;
   const player = useSamplePlayer({
     guard: {
@@ -86,7 +86,9 @@ export function useBoothSamples(options: BoothSamplesOptions): BoothSamples {
   const say = (text: string, tone?: 'error') => {
     const { recording: takes, recorder: now, notify } = live.current;
     if (takes || !now.unknown) return tone ? notify(text, tone) : notify(text);
-    overlay.toast(text, {
+    // The "can't tell" sentence carries an age: it is written again at each say, so Check again answers with the age as it is now.
+    const current = text.startsWith(CANT_TELL_START) ? cantTellSentence(now.checkedAt, Date.now()) : text;
+    overlay.toast(current, {
       tone,
       topic: cantTellTopic,
       action: {

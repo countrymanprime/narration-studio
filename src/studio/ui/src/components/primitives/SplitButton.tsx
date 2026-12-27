@@ -2,6 +2,8 @@ import type { ComponentPropsWithRef, ReactNode } from 'react';
 import { Icon } from './Icon';
 import { PendingSpinner } from './PendingSpinner';
 import { TooltipTarget } from './Tooltip';
+import { shortened } from '../../visibleText';
+import { TOAST_ERROR_MAX_CHARS as HINT_MAX_CHARS } from '../../hooks/useErrorToast';
 
 // One control made of joined parts: a main action and a side button that opens a menu or popover (the Booth's Record and its Levels, where the
 // side menu also picks whether the main action records or reads cold). It owns its look like `Button` does, so a page composes the
@@ -69,7 +71,7 @@ export function SplitMain({
       {children}
     </button>
   );
-  return hint ? <TooltipTarget text={hint}>{button}</TooltipTarget> : button;
+  return hint ? <TooltipTarget text={shortened(hint, HINT_MAX_CHARS)}>{button}</TooltipTarget> : button;
 }
 
 /**
@@ -87,7 +89,7 @@ export function SplitSide({
 }: Omit<PartProps, 'aria-label' | 'title'> & { label: string; tone?: 'primary' | 'cold'; badge?: boolean; hint?: string }) {
   return (
     // `hint` says what the dot means; the button's name stays `label`.
-    <TooltipTarget text={hint ? `${label}. ${hint}` : label}>
+    <TooltipTarget text={hint ? `${label}. ${shortened(hint, HINT_MAX_CHARS)}` : label}>
       <button type={type} aria-label={label} className={`${PART} relative px-2! ${TONES[tone]} ${DISABLED} ${className}`} {...rest}>
         <Icon name="openMenu" />
         {badge ? <span aria-hidden className="absolute top-1 right-1 size-2 rounded-full bg-[var(--warn)] ring-2 ring-[var(--surface)]" /> : null}

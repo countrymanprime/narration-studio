@@ -24,6 +24,7 @@ function baseSession(overrides: Partial<TeleprompterSession> = {}): Teleprompter
     paused: false,
     textError: undefined,
     retryText: vi.fn(),
+    recordAsked: false,
     modelMissing: false,
     stopFailed: false,
     stopRetry: 'idle',
@@ -361,5 +362,18 @@ describe('CompanionShell', () => {
     expect(behind.hasAttribute('aria-hidden')).toBe(false);
     expect(behind.hasAttribute('inert')).toBe(false);
     behind.remove();
+  });
+  // #4045: with no text to show the box says what failed and offers Retry; Play is off with that reason, and the listening is not blamed.
+  it('a chapter text that was not read says so in the script box, with Retry, and keeps Play off', async () => {
+    const retryText = vi.fn(async () => {});
+    renderCompanion({ session: baseSession({ textError: 'the database is locked', error: 'the database is locked', retryText }), chapterId: 'c1' });
+    expect(screen.getByText('The text was not read.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Play' }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Play' }).getAttribute('aria-description')).toBe('The chapter’s text was not read.');
+    const said = overlay.getSnapshot().toasts.map((toast) => toast.text);
+    expect(said).toContain('The chapter’s text was not read: the database is locked');
+    expect(said.filter((text) => text.includes('follow your voice'))).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(retryText).toHaveBeenCalledTimes(1);
   });
 });

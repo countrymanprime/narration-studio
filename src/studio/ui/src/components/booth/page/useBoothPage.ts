@@ -847,7 +847,7 @@ export function useBoothPage(options: BoothPageOptions) {
             if (owed) pressClaim.current = claim = claimListening();
             const listening = await limited(
               'listening',
-              latest.current.session.start(endedColdRead ? { startWord: from } : undefined).then((answer) => {
+              latest.current.session.start({ ...(endedColdRead ? { startWord: from } : {}), forRecord: true }).then((answer) => {
                 if (stoppedEarly && !answer.ok) {
                   unclaimListening(claim);
                   if (mounted.current && current()) sayStoppedUnheard(answer.reason);

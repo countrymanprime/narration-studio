@@ -101,8 +101,9 @@ export function CompanionHost({ source, projectName, entities = NO_ENTITIES, typ
     () => (chapter ? recordedStart({ chapter, paragraphs, spans: session.session.script?.spans, recorded: recordedThrough }) : null),
     [chapter, paragraphs, session.session.script, recordedThrough],
   );
+  // With no text there is no place to resume at: the script box says what failed.
   const header: ReactNode =
-    source.kind === 'chapter' ? (
+    session.textError !== undefined ? undefined : source.kind === 'chapter' ? (
       <ResumePrompt
         chapterId={source.chapter.id}
         model={session.model}

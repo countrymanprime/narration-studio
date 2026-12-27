@@ -256,6 +256,24 @@ export const ERROR_STATES: ErrorState[] = [
       if (failing) await page.locator('#blisten-why').filter({ hasText: 'No microphone found' }).waitFor({ state: 'attached' });
     },
     // The dot is the lasting mark, over the side button; the level bar with no microphone to draw is the meter's own state.
-    slot: '#blevels > span, .order-2.ml-auto',
+    slot: '#blevels > span, .order-3.ml-auto',
+  },
+  {
+    // The DAW going quiet is a message with Check again, and from 1024 px a sentence in the controls' own row: no row is added at any width.
+    name: 'booth / the DAW has gone quiet',
+    failing: { dawCapabilities: 'The audio engine did not answer.' },
+    failFrom: 'after-open',
+    widths: [1440, 960, 360],
+    open: async (page) => {
+      await goToPage(page, 'Booth');
+      await page.getByRole('button', { name: 'Record', exact: true }).waitFor();
+    },
+    provoke: async (page) => {
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    },
+    ready: async (page, failing) => {
+      if (failing) await page.locator('#brec-why').filter({ hasText: 'is ready' }).waitFor({ state: 'attached' });
+    },
+    slot: '[data-record-why]',
   },
 ];

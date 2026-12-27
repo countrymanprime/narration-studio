@@ -5,7 +5,9 @@ import { CHAPTER_PICKER_OR_ROW } from '../releaseFocusToPage';
 import { ariaKeyShortcuts, takeKeyChords } from '../../../input/hints';
 import { EditorKeysContext } from '../../../input/editorKeys';
 import { editorPlace } from '../reading/editorPlace';
-import { isolatedIfRtl } from '../../../visibleText';
+import { isolatedIfRtl, shortened } from '../../../visibleText';
+import { TOAST_ERROR_MAX_CHARS, useOwnToasts } from '../../../hooks/useErrorToast';
+import { cantTell } from '../record/useRecordControl';
 import { coldReadNoVoice, useBoothVoices, VOICE_CONTROL_ID } from '../voices/useBoothVoices';
 import { createdSentence, destinationFor } from '../../engine/destination';
 import { useVoiceLayout } from '../../engine/voiceLayout';
@@ -1050,12 +1052,13 @@ function BoothSession({
     if (noticeUp && !byEnter) return setRecordAsks((n) => n + 1);
     const link = noticeUp && linkProblem;
     overlay.dismissTopic(PRESS_NOTE_TOPIC);
+    overlay.dismissTopic(whyToasts.topic);
     // The same sentence the dialog says for this kind of broken link.
     const waits = block.cause === 'several_tracks' ? dest.recordWaitsSeveral : block.cause === 'track_missing' ? dest.recordWaitsMissing : dest.recordWaits;
     overlay.toast(link && !control.unchecked ? waits(dialogChapterName(recordName)) : block.reason, {
       tone: 'error',
       topic: PRESS_TOPIC,
-      action: noticeUp ? { label: 'Show details', onAction: () => setRecordAsks((n) => n + 1) } : { label: 'Check again', onAction: control.checkAgain },
+      action: noticeUp ? { label: 'Show details', onAction: () => setRecordAsks((n) => n + 1) } : { label: 'Check again', onAction: checkWhyAgain },
     });
   };
   // The message about the link is for before the take: once one starts it would only cover the text.
@@ -1128,6 +1131,38 @@ function BoothSession({
         : dest.footerNoLink(recordName)
       : control.reason;
   const footerWhy = coldMode ? '' : recordWhy;
+  // While a notice is up its chip names the problem and its dialog says the rest, and a press's own sentence is said by its message (#3322).
+  const quietWhy = noticeShown || control.told;
+  // Why Record is off is also a message with Check again when it arises: below 1024 px the footer draws no sentence, and the message goes after a while.
+  const whyNow = useRef({ control, why: footerWhy });
+  whyNow.current = { control, why: footerWhy };
+  const whyToasts = useOwnToasts();
+  const sayWhy = useCallback(() => {
+    const { control: now, why } = whyNow.current;
+    if (!why) return;
+    // Written at each say: the "can't tell" sentence carries how long ago the DAW was heard.
+    const text = now.readFailed ? cantTell(now.capabilities?.daw, now.checkedAt, Date.now()) : why;
+    overlay.toast(shortened(text, TOAST_ERROR_MAX_CHARS), {
+      tone: 'error',
+      topic: whyToasts.topic,
+      action: {
+        label: 'Check again',
+        onAction: () => {
+          whyNow.current.control.checkAgain();
+          sayWhy();
+        },
+      },
+    });
+  }, [overlay, whyToasts]);
+  const checkWhyAgain = () => {
+    control.checkAgain();
+    sayWhy();
+  };
+  const saidWhy = control.recording || quietWhy ? '' : footerWhy.replace(/\d+ s ago/, '');
+  useEffect(() => {
+    if (saidWhy) sayWhy();
+    else overlay.dismissTopic(whyToasts.topic);
+  }, [saidWhy, sayWhy, overlay, whyToasts]);
   const roomTone = useRoomTone(measurements, session.device);
   // The app's own recorder is what records (the project chose it, or no DAW is linked): the microphone is chosen here, not in a DAW.
   const standalone = capabilities?.daw === 'none' || recordsInApp(capabilities?.daw);
@@ -1365,13 +1400,14 @@ function BoothSession({
             seconds={page.seconds}
             recording={control.recording}
             why={footerWhy || undefined}
-            // While a notice is up its chip names the problem and its dialog says the rest: the footer does not show it a third time. A press's own sentence
-            // (a refusal, a limit) is said by its message, so the footer does not repeat it (#3322).
-            quietWhy={noticeShown || control.told}
+            quietWhy={quietWhy}
+            onCheckAgain={checkWhyAgain}
             // A text that could not be read says so in its own place; the footer's line is about listening.
             listenWhy={listenWhy}
             listenFailed={
-              !!listenWhy && (!!session.error || session.host.phase === 'error' || (!!session.modelMissing && !session.prompt && control.recording))
+              !!listenWhy &&
+              !session.recordAsked &&
+              (!!session.error || session.host.phase === 'error' || (!!session.modelMissing && !session.prompt && control.recording))
             }
             mic={{
               engine: standalone ? 'builtin' : 'daw',
