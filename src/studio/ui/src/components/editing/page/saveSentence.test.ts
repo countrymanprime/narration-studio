@@ -39,3 +39,11 @@ describe('what Ctrl+S says', () => {
     expect(saveSentence([], { ok: true }, 'REAPER', ['Your reply is not sent yet.']).text).toBe('Saved the project in REAPER. Your reply is not sent yet.');
   });
 });
+
+it('says a form saved in part was saved and what of it was not, with no word of the project’s success (#3447)', () => {
+  const form = { name: '“Hatter”', problem: 'a cue’s speaker was not: The file is in use.', partly: true as const };
+  expect(saveSentence([form], { ok: true }, 'REAPER', [])).toEqual({
+    text: '“Hatter” was saved, but a cue’s speaker was not: The file is in use.',
+    failed: true,
+  });
+});

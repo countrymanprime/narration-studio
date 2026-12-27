@@ -545,6 +545,14 @@ describe('golden payloads written by the Go host and the Python sidecars', () =>
     expect([unlinked.outcome, unlinked.reason]).toEqual([golden.no_link.outcome, golden.no_link.reason]);
   });
 
+  it('answers a start from the end in the recording shape', async () => {
+    const api = createMockApi({}, { daw: {} });
+    const [chapter] = await ownChapters(api);
+    const started = await api.readAloudRecordStartAtEnd(chapter.id);
+    expectMatches(readAloudRecordingSchema, started, 'mock record start at the end');
+    expect(started.outcome).toBe('started');
+  });
+
   it("every mock REAPER input answer passes the schema, preselects only a listed microphone, and matches the host's golden", async () => {
     const golden = z.record(z.string(), teleprompterReaperInputSchema).parse(readGolden('teleprompter-reaper-inputs.json'));
     for (const seed of MOCK_REAPER_INPUT_SEEDS) {
@@ -5139,6 +5147,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'readAloudReaperState',
       'readAloudRecordStart',
       'readAloudRecordStartAt',
+      'readAloudRecordStartAtEnd',
       'readAloudRecordStop',
       'teleprompterReaperInput',
       'updateStatus',

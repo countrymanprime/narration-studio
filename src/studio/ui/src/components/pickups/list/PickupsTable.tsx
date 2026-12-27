@@ -16,7 +16,7 @@ import { KindChip } from '../../primitives/KindChip';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { statusLabel, statusTone } from '../../../kinds/statusTone';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableSpacer } from '../../primitives/Table';
-import { useRowWindow, type RowSizes } from '../../../hooks/rowWindow';
+import { useRowWindow, type RowSizes, scrollerOf } from '../../../hooks/rowWindow';
 import { AddPickup, useAddPickup } from './AddPickup';
 import { pickupTime, groupByChapter, inScope, sourceLabel, sourceTitle, pickupKind, typeLabel, ALL_SCOPE, type ChapterRef } from './pickupRows';
 import { reasonSentence } from '../../../api/errorMessage';
@@ -78,6 +78,77 @@ export type OriginalPlayer = {
 const WAITING = 'The line is recorded here. The DAW did not take the change yet; it is written to the pickup marker the next time the DAW answers.';
 /** A control inside a row has its own key handling; the row's keys are for the row itself. */
 const OWN_KEYS = 'button, a, input, textarea, select, [role="checkbox"]';
+
+/** Where a navigation key goes from a line: so many lines on, past either end, or a page. Null for another key. */
+function lineStep(event: KeyboardEvent): number | 'page-up' | 'page-down' | null {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
+  switch (event.key) {
+    case 'ArrowUp':
+      return -1;
+    case 'ArrowDown':
+      return 1;
+    case 'PageUp':
+      return 'page-up';
+    case 'PageDown':
+      return 'page-down';
+    case 'Home':
+      return -Infinity;
+    case 'End':
+      return Infinity;
+    default:
+      return null;
+  }
+}
+
+/** Whether the whole of `row` is within the scroll area it is read in. */
+function whollyInSight(row: Element): boolean {
+  const area = scrollerOf(row);
+  const { top, bottom } = area instanceof Window ? { top: 0, bottom: area.innerHeight } : area.getBoundingClientRect();
+  const at = row.getBoundingClientRect();
+  return at.top >= top - 1 && at.bottom <= bottom + 1;
+}
+
+/**
+ * The line a page key goes to: the first after (or before) `from` that is not wholly in sight, so no line is passed over unread (#4386). Past the
+ * ends, the last or first line. A line that is not drawn is out of sight.
+ */
+function pageTo(order: readonly string[], from: number, by: 1 | -1, rowOf: (id: string) => Element | null | undefined): number {
+  for (let at = from + by; at >= 0 && at < order.length; at += by) {
+    const row = rowOf(order[at]!);
+    if (!row || !whollyInSight(row)) return at;
+  }
+  return by > 0 ? order.length - 1 : 0;
+}
+
+/** Where a line that is moved to is put: the least scroll that shows it, or, after a page key, the top of the list's space or as low as it goes. */
+type Place = 'nearest' | 'top' | 'low';
+
+/**
+ * Brings the line's Show where, the row under it, into view too; when both do not fit, the line's top wins. Its text is read after it is drawn and it
+ * grows then, so this follows it until the narrator leaves the line or scrolls. Returns the way to stop.
+ */
+function showWithWhere(row: HTMLElement): (() => void) | undefined {
+  const under = row.nextElementSibling;
+  if (!under?.matches('[data-window-key^="where:"]')) return undefined;
+  const show = () => {
+    under.scrollIntoView?.({ block: 'nearest' });
+    row.scrollIntoView?.({ block: 'nearest' });
+  };
+  show();
+  if (typeof ResizeObserver === 'undefined') return undefined;
+  const watch = new ResizeObserver(() => (document.activeElement === row ? show() : stop()));
+  const stop = () => {
+    watch.disconnect();
+    window.removeEventListener('wheel', stop, true);
+    window.removeEventListener('pointerdown', stop, true);
+    row.removeEventListener('focusout', stop);
+  };
+  window.addEventListener('wheel', stop, true);
+  window.addEventListener('pointerdown', stop, true);
+  row.addEventListener('focusout', stop);
+  watch.observe(under);
+  return stop;
+}
 
 /** The toast topic of a removal with no Undo; one within `REMOVED_RUN_MS` of the last counts with it (the toast lasts five seconds). */
 const REMOVED_TOPIC = 'pickups:removed';
@@ -233,9 +304,21 @@ export function PickupsTable({
     const row = target ? rowOf(target) : null;
     if (!row) return;
     row.focus();
+    followed.current?.();
+    if (place.current === 'top') row.scrollIntoView?.({ block: 'start' });
+    else if (place.current === 'low') (row.nextElementSibling ?? row).scrollIntoView?.({ block: 'end' });
+    followed.current = showUnder.current ? showWithWhere(row) : undefined;
     setTarget(null);
   }, [target, drawn, lines, order]);
-  const goTo = (id: string) => {
+  /* Stops following the Show where of the line last moved to. */
+  const followed = useRef<() => void>(undefined);
+  useEffect(() => () => followed.current?.(), []);
+  /* Whether the line being moved to shows what opens under it: not after a removal, which must not move the next Remove from under the pointer. */
+  const showUnder = useRef(true);
+  const place = useRef<Place>('nearest');
+  const goTo = (id: string, show = true, at: Place = 'nearest') => {
+    showUnder.current = show;
+    place.current = at;
     setSelected(id);
     setTarget(id);
   };
@@ -332,7 +415,7 @@ export function PickupsTable({
         );
       }
       requestAnimationFrame(() => {
-        if (nextId && latestOrder.current.includes(nextId)) goTo(nextId);
+        if (nextId && latestOrder.current.includes(nextId)) goTo(nextId, false);
         else region.current?.focus();
       });
     });
@@ -368,12 +451,18 @@ export function PickupsTable({
     ...(onFine ? { onFine: fine } : {}),
   });
 
-  /* Up and Down move between lines; Space includes or leaves out; Enter opens the line in the Booth. */
+  /* Up, Down, Home, End and the Page keys move between lines, the selection with them; Space includes or leaves out; Enter opens the line in the Booth. */
   const rowKey = (event: KeyboardEvent<HTMLTableRowElement>, pickup: PickupItem) => {
+    // Any key on the line ends the following of the last move's Show where: a move below starts its own.
+    followed.current?.();
     if ((event.target as Element).closest(OWN_KEYS)) return;
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    const step = lineStep(event);
+    if (step !== null) {
       event.preventDefault();
-      goTo(order[clamp(order.indexOf(pickup.id) + (event.key === 'ArrowDown' ? 1 : -1), 0, order.length - 1)]!);
+      const from = order.indexOf(pickup.id);
+      if (step === 'page-down') goTo(order[pageTo(order, from, 1, rowOf)]!, true, 'top');
+      else if (step === 'page-up') goTo(order[pageTo(order, from, -1, rowOf)]!, true, 'low');
+      else goTo(order[clamp(from + step, 0, order.length - 1)]!);
     } else if (event.key === ' ') {
       event.preventDefault();
       if (!pickup.done) {

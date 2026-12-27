@@ -1,10 +1,16 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, fireEvent, render as renderBare } from '@testing-library/react';
 import { CommandRouter, CommandScope } from '../../input/router';
 import { defaultKeymap, type Keymap } from '../../input/keymap';
 import { press, useProofKeys } from './useProofKeys';
+import type { ReactElement, ReactNode } from 'react';
+import { ApiProvider } from '../../api/ApiContext';
+import { createMockApi } from '../../api/mockApi';
 
+// The hook reads the narrator's keys for the jump menu's rows.
+const render = (ui: ReactElement, options?: { container?: HTMLElement }) =>
+  renderBare(ui, { ...options, wrapper: ({ children }: { children: ReactNode }) => <ApiProvider api={createMockApi()}>{children}</ApiProvider> });
 afterEach(() => {
   cleanup();
   document.body.innerHTML = '';

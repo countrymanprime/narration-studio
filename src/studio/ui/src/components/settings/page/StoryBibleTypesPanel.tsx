@@ -9,6 +9,7 @@ import { kindSwatch } from '../../storybible/entryList';
 import { typeHueColour } from '../../../kinds/entityColour';
 import { Checkbox } from '../../primitives/Checkbox';
 import { ColourField, type ColourChoice } from '../../primitives/ColourField';
+import { UnreadLine } from '../../layout/UnreadLine';
 import { IconButton } from '../../primitives/IconButton';
 import { Panel } from '../../primitives/Panel';
 import { Swatch, type SwatchColour } from '../../primitives/Swatch';
@@ -48,7 +49,7 @@ export type StoryBibleTypesViewProps = {
   /** An empty name, refused before it reaches the host. */
   onRefuse: (message: string) => void;
   /** Reads the types again after a failed read. */
-  onRetry?: () => void;
+  onRetry?: () => unknown;
 };
 
 function TypeRow({
@@ -237,11 +238,7 @@ export function StoryBibleTypesList({
             ))}
           </ul>
         ) : (
-          // As tall as the Retry button whether it is there or not, so a failed read moves nothing.
-          <div className="flex min-h-8 items-center gap-2">
-            <span className="text-sm text-[var(--text-muted)]">{error ? 'No types to show.' : 'Reading the Story Bible types…'}</span>
-            {error && onRetry && <IconButton action="retry" size="sm" onClick={onRetry} />}
-          </div>
+          <UnreadLine failed={Boolean(error)} reading="Reading the Story Bible types…" unread="No types to show." retry={() => Promise.resolve(onRetry?.())} />
         )}
         {types && (
           <div className="flex items-center gap-3 pl-6">
@@ -306,16 +303,16 @@ export function useStoryBibleTypes(): StoryBibleTypesViewProps {
     [port],
   );
 
-  const readAgain = useRef<() => void>(undefined);
+  const readAgain = useRef<() => Promise<unknown>>(undefined);
   useEffect(() => {
     let live = true;
-    const start = () =>
-      void read(() => live).then(
+    const start = (): Promise<unknown> =>
+      read(() => live).then(
         () => live && clear(),
-        (failure: unknown) => live && say(`The Story Bible types could not be read: ${apiErrorMessage(failure)}`, start),
+        (failure: unknown) => live && say(`The Story Bible types could not be read: ${apiErrorMessage(failure)}`, () => void start()),
       );
     readAgain.current = start;
-    start();
+    void start();
     return () => {
       live = false;
       // The toast goes with the panel: its Retry would read for a list that is gone.

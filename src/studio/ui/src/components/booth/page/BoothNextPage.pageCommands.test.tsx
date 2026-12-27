@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // What the Booth offers the jump menu under "On this page": its chapters, the transport, and a pickup session's steps.
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -174,6 +174,14 @@ describe('Booth page commands', () => {
     await waitFor(() => expect(item('pickups.next').disabledReason).toBeUndefined());
     await run('pickups.next');
     await waitFor(() => expect(address).toContain('chapter=c2'));
+  });
+
+  it('offers Record from the end only while a start is marked (#3320)', async () => {
+    renderPage();
+    await ready();
+    expect(items('Transport').map((i) => i.id)).not.toContain('transport.recordFromEnd');
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'ArrowDown', code: 'ArrowDown' }));
+    await waitFor(() => expect(item('transport.recordFromEnd').label).toBe('Record from the end'));
   });
 
   it('leaves-the-Booth-from-the-menu', async () => {

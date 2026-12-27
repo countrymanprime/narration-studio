@@ -1,4 +1,4 @@
-import { createContext, useContext, useRef, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useRef, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useToastClearance } from '../../hooks/useToastClearance';
 import { KeyAlternatives, KeyChord } from './KeyCap';
@@ -22,6 +22,32 @@ export interface KeyHintItem {
   offReason?: string;
   /** The hint is listed first, in the document and on the screen, so it keeps the first row when the strip wraps (the Booth's Exit). */
   pin?: boolean;
+  /**
+   * What stands in this hint's place while the keyboard is on a control of that kind (its `data-key-strip`), whose own keys these are (#4833):
+   * other keys and words, or `null` for nothing. A hint with no `keys` of its own is drawn only while something stands in its place.
+   */
+  held?: Partial<Record<KeyStrip, { keys: string[]; label: string } | null>>;
+}
+
+/** A control that takes keys the strip otherwise gives to the page: Proof's window, one of its handles, a handle of Editing's range. */
+export type KeyStrip = 'window' | 'window-edge' | 'range-edge';
+
+const onFocusMove = (changed: () => void) => {
+  document.addEventListener('focusin', changed);
+  document.addEventListener('focusout', changed);
+  return () => {
+    document.removeEventListener('focusin', changed);
+    document.removeEventListener('focusout', changed);
+  };
+};
+const keyStrip = () => document.activeElement?.getAttribute('data-key-strip') as KeyStrip | null | undefined;
+
+/** The hint as it reads now: itself, or what stands in its place for the control that has the keyboard. */
+function asHeld(hint: KeyHintItem, strip: KeyStrip | null | undefined): KeyHintItem[] {
+  const held = strip ? hint.held?.[strip] : undefined;
+  if (held === null) return [];
+  if (held) return [{ label: held.label, keys: held.keys, id: hint.id }];
+  return hint.keys.length > 0 ? [hint] : [];
 }
 
 // The standard footer of key reminders (rule 3): a row of small hints along the bottom of the page, in the shell's page
@@ -39,6 +65,8 @@ export function KeyHints({ hints, id, children }: { hints: KeyHintItem[]; id?: s
   const ref = useRef<HTMLDivElement>(null);
   // In the shell's page footer it is a bar along the bottom of the window; the registration tells what is fixed over its edge (alignment audit XED-25).
   useToastClearance(footer ? ref : NOT_IN_SHELL);
+  const strip = useSyncExternalStore(onFocusMove, keyStrip, () => null);
+  const now = hints.flatMap((hint) => asHeld(hint, strip));
   const bar = (
     <div
       ref={ref}
@@ -47,7 +75,7 @@ export function KeyHints({ hints, id, children }: { hints: KeyHintItem[]; id?: s
       aria-label="Keyboard shortcuts"
       className={`${footer ? SHELL_FOOTER : ''} flex flex-wrap items-center justify-start gap-x-4 gap-y-1 border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--text)_5%,var(--bg))] px-4 py-2 font-['IBM_Plex_Sans',ui-sans-serif,sans-serif] text-xs leading-snug text-[var(--text-muted)]`}
     >
-      {[...hints.filter((hint) => hint.pin), ...hints.filter((hint) => !hint.pin)].map((hint) => (
+      {[...now.filter((hint) => hint.pin), ...now.filter((hint) => !hint.pin)].map((hint) => (
         <span
           key={hint.label}
           id={hint.id}

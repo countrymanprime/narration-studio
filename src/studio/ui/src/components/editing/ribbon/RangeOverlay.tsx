@@ -47,6 +47,7 @@ export function RangeOverlay({
         aria-valuenow={Math.round(here * 1000) / 1000}
         aria-valuetext={`${edge === 'start' ? 'Start' : 'End'} ${clock(here, { full: true })}, range ${label}`}
         data-handle={edge}
+        data-key-strip="range-edge"
         data-offscreen={off || undefined}
         className={`absolute top-0 h-full w-1.5 cursor-ew-resize touch-none bg-[var(--accent)] opacity-70 hover:opacity-100 focus-visible:opacity-100 ${edge === 'start' ? 'rounded-l' : 'rounded-r'} ${off ? 'opacity-30' : ''}`}
         // The start handle hangs left of its edge and the end handle right of it; at the paragraph's own ends they slide in rather than out of the box.

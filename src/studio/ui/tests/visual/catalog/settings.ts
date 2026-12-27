@@ -331,7 +331,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'models-error',
     description:
-      'Settings, Models & downloads when the list cannot be read (?mockAssetsList=fails): the error toast "The list of models could not be read." with the reason and Retry, and Retry and Open the folder under the heading',
+      'Settings, Models & downloads when the list cannot be read (?mockAssetsList=fails): the error toast "The list of models could not be read:" with the reason and Retry, and Retry and Open the folder under the heading',
     ...REFLOW,
   },
   {

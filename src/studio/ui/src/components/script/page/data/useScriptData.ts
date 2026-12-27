@@ -34,7 +34,8 @@ export type ReadView<T> = {
   value: T | undefined;
   /** The host's sentence when the read failed; empty otherwise. */
   message: string;
-  retry: () => void;
+  /** Reads again; may answer when the read settles. */
+  retry: () => unknown;
 };
 
 type ScriptHost = { data: ScriptData; view: ScriptView };
@@ -99,7 +100,7 @@ function useData<T>(data: ScriptData, pick: (state: ScriptDataState) => T): T {
   return useSyncExternalStore(data.subscribe, () => pick(data.getState()));
 }
 
-const view = <T>(loaded: Loadable<T> | undefined, retry: () => void): ReadView<T> => ({
+const view = <T>(loaded: Loadable<T> | undefined, retry: () => unknown): ReadView<T> => ({
   status: loaded?.status ?? 'loading',
   value: loaded?.value,
   message: loaded?.status === 'error' ? loaded.message : '',
@@ -161,7 +162,7 @@ export function useMarks(): MarksView {
   const { data } = useScriptHost();
   const loaded = useData(data, (state) => state.marks);
   useEffect(() => data.ensure('marks'), [data]);
-  const retry = useCallback(() => void data.load('marks'), [data]);
+  const retry = useCallback(() => data.load('marks'), [data]);
   return useMemo(() => {
     const types = loaded?.value?.types ?? NO_TYPES;
     const marks = loaded?.value?.marks ?? NO_MARKS;

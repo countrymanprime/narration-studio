@@ -96,7 +96,7 @@ when nothing is there; on a narrow window the folded category button reads **Sea
 
 **Record with** chooses where this project's takes are recorded: **REAPER**, **Audacity** or the **Built-in
 recorder** (see [Choose REAPER](#choose-reaper)). The choice is saved with the project. A refused choice (no project open,
-a take running, or the built-in recorder not available) says why under the radios, and the choice stays where it was. An option that cannot record yet, such as Audacity, says so under its radio, and the **?** beside it adds that choosing it still switches the project to it.
+a take running, or the built-in recorder not available) says why in a message, and the choice stays where it was. An option that cannot record yet, such as Audacity, says so under its radio, and the **?** beside it adds that choosing it still switches the project to it.
 While REAPER or Audacity is linked, choosing the **Built-in recorder** first asks **Stop recording with REAPER?** (or
 Audacity): new takes would go to the project's own folder, takes already in the DAW stay there and the Booth, Editing and
 Proof stop reading them, and the link is kept, so choosing the DAW again brings them back. **Keep REAPER** leaves the
@@ -104,10 +104,10 @@ project as it was. Use it only when the DAW cannot be used at all; the **?** bes
 
 ![Settings - Recording: the confirm before a project linked to REAPER switches to the built-in recorder](../../images/ui/settings-recording-builtin-confirm.webp)
 
-Under it, **Connection** says what the app can reach right now, with **Test connection**; after a test it says when it last checked ("Last checked 12 s ago").
+Under it, **Connection** says what the app can reach right now, with **Test connection**; what a test finds comes up as a message ("Connected. Answered in 40 ms.", or "No answer from REAPER."), and a choice or link that is refused says first what was not changed.
 
 You set nothing up in REAPER. The app puts its bridge in REAPER's Scripts folder by itself, and REAPER starts it each
-time it opens; the **?** beside **Record with** says so, and the card says what stopped it when something did. When a project linked to REAPER opens and
+time it opens; the **?** beside **Record with** says so, and when something stopped it a message says what, and the card shows a **Bridge problem** badge with a **?** that keeps the sentence. When a project linked to REAPER opens and
 REAPER is not running, the app opens REAPER on the linked project: **Connection** reads **Starting REAPER** with how
 long ago it opened, until REAPER answers. If you close REAPER later the app does not reopen it; **Start REAPER** does, and it turns on the launcher first, as **Open in REAPER and
 connect** does on the Booth.
@@ -381,7 +381,7 @@ credits rows on [Production](production.md#the-credits).
 **Retail sample** is the stretch of the book you pick for the retailer's sample (from the book's text, so the opening and closing credits are not offered): up to 5 minutes, from
 anywhere in the book. Choose the chapter and line it **starts in** and **ends in** (the line numbers the
 [Script](script.md) reader shows) and **Save sample**. The panel says where it runs ("Chapter 3: A Caucus-Race and a Long Tale, lines 1 to 3", naming a chapter once) and how long it
-is at about 155 words a minute; a range longer than 5 minutes is refused with its length, and the sample
+is at about 155 words a minute; a range longer than 5 minutes is refused with a message that gives its length, and the sample
 you had is kept. **Clear sample** removes it. The sample is a marker in the Script page's reader only: it adds
 no time to the estimate, since it is read again from the finished chapter. It is kept with the project, so
 replacing the manuscript keeps it; if its lines are gone, the panel says so and you pick it again.
@@ -481,6 +481,9 @@ If the app will not start after an update and the program file is missing from i
 - While the settings are read, the pane shows grey blocks under its title and says **Reading your settings…**.
 - If the settings file cannot be read, a message says **Your settings could not be read** and the controls are disabled until **Retry** works; a **Settings not read** badge (its **?** says why) and a **Retry** button stay beside the search box.
 - If a change cannot be saved, a message names the setting and says why; the previous value is still in use.
+- If a row cannot read what it shows (how the project records, the delivery profiles, the credits summary, the retail sample, whether a Merriam-Webster key is saved), a message says why with **Retry**, and the row keeps a line saying there is nothing to show, with its own **Retry**; once that read answers, the keyboard moves to what appeared. If only the saved retail sample cannot be read, the chapter and line choices are still offered. A change the app could not make says first what did not happen ("The retail sample was not saved: …").
+- If an action in a row is refused (a key not saved or removed, a project file not linked, the dictionary not removed), a message says which did not happen and why. A failed dictionary download keeps **Download failed** with a **?** that says why.
+- A models folder the app cannot use shows a message and a **Folder problem** badge beside **Change location…**; a problem with the delivery profiles (custom ones that could not be read, a chosen one that is gone, old limits that could not be moved) shows **Profile problem** beside **Default profile for new projects**, or under it in a narrow window. The **?** beside each says what is wrong.
 - If the list of downloads cannot be read, a message says so with **Retry**; your downloads are not touched.
 - If moving the models folder fails or you cancel it, your models are still in the folder they were in. The dialog says why; choose another folder, or free some space, and try again. If the new folder is on a disk that is later unplugged, the models read as not downloaded until it is back.
 

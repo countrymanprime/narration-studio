@@ -472,6 +472,12 @@ const oneDecimal = (seconds: number): string => seconds.toFixed(1);
 const measuresText = (measures: number): string => plural(measures, 'measure');
 
 /**
+ * The menu scrolls in a short window: a note opened under its last row is brought into view, with the line and button it belongs to, or only its
+ * first line would show. Where both do not fit, the button's row stays at the top.
+ */
+const showInView = (node: HTMLElement | null) => node?.closest('section')?.scrollIntoView?.({ block: 'nearest' });
+
+/**
  * The DAW's own pre-roll (#2251 item 11): the one the Booth punches with, so the app shows it rather than a number of its own that could disagree. It
  * is read, never set: one short line with its state and length, and an "i" that opens, inside the menu, what it does and where to change it in the
  * DAW. The note is a disclosure, not a popup: a popup portalled out of the menu would sit outside its dialog.
@@ -499,9 +505,11 @@ function DawPrerollRow({ dawName }: { dawName: string }) {
         </CollapsibleTrigger>
       </span>
       <CollapsiblePanel className="text-xs text-[var(--text-muted)]">
-        {`${dawName}’s own pre-roll, the lead-in a punch uses. One measure is ${oneDecimal(preroll.measureSeconds)} s at the edit cursor. `}
-        {`On, ${dawName} plays from the bar line ${length} or more before the word, then records from the word. Off, a punch records from the word with no lead-in. `}
-        {`Change it in ${dawName}, for every project: “Pre-roll: Toggle pre-roll on record” turns it on or off.`}
+        <span ref={showInView} className="block">
+          {`${dawName}’s own pre-roll, the lead-in a punch uses. One measure is ${oneDecimal(preroll.measureSeconds)} s at the edit cursor. `}
+          {`On, ${dawName} plays from the bar line ${length} or more before the word, then records from the word. Off, a punch records from the word with no lead-in. `}
+          {`Change it in ${dawName}, for every project: “Pre-roll: Toggle pre-roll on record” turns it on or off.`}
+        </span>
       </CollapsiblePanel>
     </Collapsible>
   );

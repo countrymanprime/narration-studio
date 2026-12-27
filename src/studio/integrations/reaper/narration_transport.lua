@@ -857,6 +857,11 @@ local function folder_end(folder, skip)
 end
 
 local function record_start(session_dir, state, run_id, guid_text, start_rule, folder_text, skip_text, release_loop)
+  -- end_only and chapter_end_only are Record from the end: the narrator asked for the end, so a cursor left on the last stop does not count.
+  local end_only = start_rule == 'end_only' or start_rule == 'chapter_end_only'
+  if end_only then
+    start_rule = start_rule == 'end_only' and 'end' or 'chapter_end'
+  end
   if start_rule ~= '' and start_rule ~= 'end' and start_rule ~= 'chapter_end' then
     event(session_dir, 'ERROR', run_id, 'Unknown start rule: ' .. start_rule .. '.')
     return
@@ -934,7 +939,7 @@ local function record_start(session_dir, state, run_id, guid_text, start_rule, f
       end
       return false
     end
-    local here = stopped_here()
+    local here = not end_only and stopped_here()
     if not here then
       reaper.SetEditCurPos(folder and math.max(folder_end(folder, guid_set(skip_text)), track_end(target)) or track_end(target), true, false)
     end

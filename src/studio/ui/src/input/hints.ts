@@ -1,4 +1,5 @@
-import type { KeyHintItem } from '../components/primitives/KeyHints';
+import type { KeyHintItem, KeyStrip } from '../components/primitives/KeyHints';
+import { sliderStep } from './sliderStep';
 import type { CommandId } from './commands.catalog';
 import { serializeGesture, type Gesture } from './gestures';
 import type { Keymap } from './keymap';
@@ -14,6 +15,8 @@ const NAMED_CODES: Record<string, string> = {
   BracketLeft: '[',
   BracketRight: ']',
   Slash: '/',
+  Comma: ',',
+  Period: '.',
   Equal: '=',
   Minus: '-',
   NumpadAdd: 'Num +',
@@ -108,6 +111,10 @@ export type FooterSpec = readonly {
   pin?: true;
   /** The hint is drawn struck through while the first of these conditions that is active holds, with its reason as the tooltip. */
   off?: readonly { when: FooterCondition; reason: string | ((dawName: string) => string) }[];
+  /** What stands here while a slider has the keyboard (`KeyHintItem.held`): these caps and words, whatever the command's keys are. */
+  held?: KeyHintItem['held'];
+  /** While one of these has the keyboard, the hint shows the first keys of its commands that the slider does not take, or nothing. */
+  besideSlider?: readonly KeyStrip[];
 }[];
 
 /** A hint that is not a key ("Right-click"), drawn right after the hint of the command it names. */
@@ -154,8 +161,14 @@ export const FOOTER_SPECS: Record<FooterSurface, FooterSpec> = {
     { id: 'booth.exit', label: 'Exit to Script', pickupLabel: 'Exit to Pickups', pin: true },
   ],
   proof: [
-    { id: 'proof.note.prev', with: ['proof.note.next'], label: 'Notes' },
-    { id: 'proof.chapter.prev', with: ['proof.chapter.next'], label: 'Chapter' },
+    { id: 'proof.note.prev', with: ['proof.note.next'], label: 'Notes', besideSlider: ['window', 'window-edge'] },
+    {
+      id: 'proof.chapter.prev',
+      with: ['proof.chapter.next'],
+      label: 'Chapter',
+      // The arrows are the slider's there, also when Chapter has other keys (#4833).
+      held: { window: { keys: ['←', '→'], label: 'Window' }, 'window-edge': { keys: ['←', '→'], label: 'Edge' } },
+    },
     { id: 'proof.note.hear', label: 'Hear' },
     { id: 'proof.decide.pickup', label: 'Pickup' },
     { id: 'proof.decide.edit', label: 'Edit' },
@@ -174,6 +187,24 @@ const FOOTER_EXTRAS: Record<FooterSurface, FooterExtra> = {
 /** The non-key hints of one footer (a right-click is not a bindable gesture, so it is no catalogue row). The shortcut sheet draws each beside the command it follows. */
 export function nonKeyHints(surface: FooterSurface): FooterExtra {
   return FOOTER_EXTRAS[surface];
+}
+
+/** Whether a focused slider takes this gesture for itself, so the page never sees it. */
+const sliderTakes = (gesture: Gesture): boolean =>
+  gesture.source === 'keyboard' &&
+  sliderStep({
+    key: gesture.code,
+    shiftKey: gesture.modifiers.includes('Shift'),
+    altKey: gesture.modifiers.includes('Alt'),
+    ctrlKey: gesture.modifiers.includes('Ctrl'),
+    metaKey: gesture.modifiers.includes('Meta'),
+  }) !== null;
+
+/** `held` for a hint beside a slider: the commands' first keys that still reach the page there, Previous then Next as everywhere, or `null` when one has none left. */
+function besideSliderHeld(keymap: Keymap, ids: readonly CommandId[], strips: readonly KeyStrip[], label: string): KeyHintItem['held'] {
+  const left = ids.map((id) => keymap[id]?.find((gesture) => !sliderTakes(gesture)));
+  const stands = left.every(Boolean) ? { keys: chordKeys(left as Gesture[]), label } : null;
+  return Object.fromEntries(strips.map((strip) => [strip, stands]));
 }
 
 /** The caps of commands drawn as one chord. A key that carries the same modifiers as the one before is drawn without them ("Alt [ ]", not "Alt [ Alt ]"). */
@@ -202,9 +233,12 @@ export function footerHints(
   dawName = 'the DAW',
 ): KeyHintItem[] {
   const hints: KeyHintItem[] = [];
-  for (const { id, with: more = [], label, coldLabel, pickupLabel, when, off, every, pin } of spec) {
+  for (const { id, with: more = [], label, coldLabel, pickupLabel, when, off, every, pin, held: fixed, besideSlider } of spec) {
     if (when && !active.has(when)) continue;
     const gestures = [id, ...more].map((commandId) => keymap[commandId]?.[0]);
+    const held = besideSlider ? besideSliderHeld(keymap, [id, ...more], besideSlider, label) : fixed;
+    // A command with no key still has a place for what stands there while a slider has the keyboard.
+    if (held && !gestures.every((gesture) => gesture)) hints.push({ keys: [], label, id: `hint-${id}`, held });
     if (gestures.every((gesture) => gesture)) {
       const struck = off?.find((each) => active.has(each.when));
       hints.push({
@@ -213,6 +247,7 @@ export function footerHints(
         label: (active.has('coldRead') && coldLabel) || (active.has('pickupSession') && pickupLabel) || label,
         id: `hint-${id}`,
         ...(pin ? { pin: true } : {}),
+        ...(held ? { held } : {}),
         ...(struck ? { off: true, offReason: typeof struck.reason === 'function' ? struck.reason(dawName) : struck.reason } : {}),
       });
     }

@@ -50,6 +50,8 @@ export interface ErrorState {
    * `after-open` state the spec has already waited for every failing method's call to settle.
    */
   ready: (page: Page, failing: boolean) => Promise<void>;
+  /** The window widths to compare at, when not the spec's own. */
+  widths?: number[];
   /** The error's own slot: it and what is in it may change. Elements with role status or alert, toasts and fixed layers are never measured. */
   slot?: string;
   /** While set, the spec expects `neighbour`, an element outside the error, to move by at least a pixel; `pr` is the #4045 pull request that stops it. */
@@ -116,6 +118,96 @@ export const ERROR_STATES: ErrorState[] = [
           .getByText(/The settings file is read-only\./)
           .waitFor();
       else await page.locator('[data-row="app.notify"]').waitFor();
+    },
+  },
+  {
+    // A key the host does not save is a toast: no line under the box or the row.
+    name: 'settings / the dictionary key is not saved',
+    failing: { pronunciationOnlineKeySet: 'The key could not be written.' },
+    failFrom: 'start',
+    open: async (page) => {
+      await openSettings(page, 'Voice & pronunciation');
+      await openAdvanced(page);
+      await showSettingsRow(page, 'voice.mwKey');
+      await page.getByLabel('Merriam-Webster key', { exact: true }).fill('0b5c1a3e-7d2f-4e6a-9c8b-2f1e0d9c8b7a');
+    },
+    provoke: async (page) => {
+      await page.getByRole('button', { name: 'Save key' }).click();
+    },
+    provokeOnlyFailing: true,
+    ready: async (page, failing) => {
+      if (failing)
+        await page
+          .locator('[data-toast-stack]')
+          .getByText(/The key was not saved/)
+          .waitFor();
+    },
+  },
+  {
+    // A retail sample the host does not save is a toast: the buttons stay where they were.
+    name: 'settings / the retail sample is not saved',
+    failing: { saveCreditsRetailSample: 'The sample could not be written.' },
+    failFrom: 'start',
+    open: async (page) => {
+      await openSettings(page, 'Project');
+      await showSettingsRow(page, 'project.credits');
+      await page.getByRole('button', { name: 'Edit credits…' }).click();
+      await page.getByRole('combobox', { name: 'Sample starts in' }).waitFor();
+      await page.getByRole('button', { name: 'Save sample' }).scrollIntoViewIfNeeded();
+    },
+    provoke: async (page) => {
+      await page.getByRole('button', { name: 'Save sample' }).click();
+    },
+    provokeOnlyFailing: true,
+    ready: async (page, failing) => {
+      if (failing)
+        await page
+          .locator('[data-toast-stack]')
+          .getByText(/The sample could not be written/)
+          .waitFor();
+    },
+  },
+  {
+    // A refused "Record with" is a toast: the radios and the connection card stay where they were.
+    name: 'settings / the recording choice is refused',
+    failing: { dawChoose: 'The project file is read-only.' },
+    failFrom: 'start',
+    open: async (page) => {
+      await openSettings(page, 'Recording & DAW');
+      await page.getByRole('radio', { name: /^Audacity/ }).waitFor();
+    },
+    provoke: async (page) => {
+      await page.getByRole('radio', { name: /^Audacity/ }).click();
+    },
+    provokeOnlyFailing: true,
+    ready: async (page, failing) => {
+      if (failing)
+        await page
+          .locator('[data-toast-stack]')
+          .getByText(/The project file is read-only/)
+          .waitFor();
+    },
+  },
+  {
+    // What a connection test finds is a toast: the card and its buttons stay under the pointer, so a second press is the same press.
+    name: 'settings / a connection test answers',
+    widths: [1100, 360],
+    failing: {},
+    failFrom: 'start',
+    open: async (page) => {
+      await openSettings(page, 'Recording & DAW');
+      await page.getByRole('button', { name: 'Test connection' }).scrollIntoViewIfNeeded();
+    },
+    provoke: async (page) => {
+      await page.getByRole('button', { name: 'Test connection' }).click();
+    },
+    provokeOnlyFailing: true,
+    ready: async (page, failing) => {
+      if (failing)
+        await page
+          .locator('[data-toast-stack]')
+          .getByText(/^Connected\. Answered in/)
+          .waitFor();
     },
   },
   {

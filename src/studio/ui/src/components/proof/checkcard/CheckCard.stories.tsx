@@ -131,3 +131,13 @@ export const StaleSave: Story = {
     await expect((await within(canvasElement).findByRole('alert')).textContent).toContain('saved again since this check');
   },
 };
+
+// Before the chapter's check is read: no "Not checked", no "—" for counts not yet in, and nothing at all for the first 150 ms.
+export const Reading: Story = {
+  parameters: { api: createMockApi({ ...host(stored('current')), coverageResult: () => new Promise<CoverageResult>(() => {}) }) },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findAllByText('Reading…');
+    await expect(state(canvasElement)).toBe('reading');
+    await expect(within(canvasElement).queryByText(/Not checked/)).toBeNull();
+  },
+};
