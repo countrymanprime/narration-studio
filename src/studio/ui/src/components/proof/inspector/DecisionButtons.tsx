@@ -53,7 +53,8 @@ export function DecisionButtons({
             id={`proof-decide-${decision.fix ?? decision.status}`}
             variant="secondary"
             size="lg"
-            className={`justify-between ${pressed ? 'outline-2 outline-offset-1 outline-[var(--accent)]' : ''}`}
+            // A rebound chord can be wider than the room beside the name: the caps then go under it, and wrap among themselves (#4845).
+            className={`flex-wrap justify-between ${pressed ? 'outline-2 outline-offset-1 outline-[var(--accent)]' : ''}`}
             aria-pressed={pressed}
             disabled={disabled}
             disabledReason={offReason}
@@ -61,7 +62,11 @@ export function DecisionButtons({
             onClick={() => onDecide(decision.status, decision.fix)}
           >
             {decision.label}
-            {gesture && <KeyChord keys={gestureKeys(gesture)} />}
+            {gesture && (
+              <span className="flex max-w-full min-w-0 [&>span]:flex-wrap">
+                <KeyChord keys={gestureKeys(gesture)} />
+              </span>
+            )}
           </Button>
         );
       })}
