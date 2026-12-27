@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { lastInputWasKeyboard } from '../components/primitives/inputModality';
 import { askFocus } from './focusIsLost';
 
 /** What a press is meant to click: not a slider, a text field, a list's option or anything meant to be dragged. */
@@ -18,20 +19,18 @@ export function useGiveBackUnclickedPress(): void {
       if (!control || event.button !== 0 || control.matches(KEEPS)) return;
       const before = document.activeElement;
       const open = control.getAttribute('aria-expanded') === 'true';
-      // Whether the narrator has done something else meanwhile, which leaves the keyboard where it is.
-      let moved = false;
-      const elsewhere = () => (moved = true);
-      const click = () => (moved = true);
+      let clicked = false;
+      const click = () => (clicked = true);
       const end = () => {
         document.removeEventListener('pointerup', end, true);
         document.removeEventListener('pointercancel', end, true);
         // After the click, which follows the release in the same task.
         window.setTimeout(() => {
           control.removeEventListener('click', click);
-          document.removeEventListener('keydown', elsewhere, true);
           // A menu that opened as the button was pressed has done its job.
           const opened = !open && control.getAttribute('aria-expanded') === 'true';
-          if (moved || opened || document.activeElement !== control) return;
+          // A key pressed during the hold leaves the keyboard where it is: the narrator has gone on.
+          if (clicked || opened || lastInputWasKeyboard() || document.activeElement !== control) return;
           if (before instanceof HTMLElement && before.isConnected && before !== document.body) {
             const ask = askFocus();
             ask.give(() => before);
@@ -42,7 +41,6 @@ export function useGiveBackUnclickedPress(): void {
         });
       };
       control.addEventListener('click', click);
-      document.addEventListener('keydown', elsewhere, true);
       document.addEventListener('pointerup', end, true);
       document.addEventListener('pointercancel', end, true);
     };
