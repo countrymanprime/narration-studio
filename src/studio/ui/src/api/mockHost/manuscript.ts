@@ -168,6 +168,7 @@ export function createManuscriptMock(
       return wireClone(importJob);
     },
     manuscriptImportCommit: async (_jobId, { confirmedReset }) => {
+      if (initial.importHangs) return new Promise<never>(() => {});
       // Like the host (`manuscript/service.go`): a project that already holds a manuscript answers the first commit with
       // `requiresReset` and writes nothing until the narrator confirms the replace.
       if ((!initial.noManuscript || initial.unseenManuscript || imported) && !confirmedReset) {

@@ -2,6 +2,7 @@ package manuscript
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"desktop/internal/brand"
@@ -57,6 +58,36 @@ func TestDerivedPathsAreAllAnnounced(t *testing.T) {
 	for path := range got {
 		if _, listed := want[path]; !listed {
 			t.Errorf("%s is cleared by a replace: say it in REPLACE_CLEARS if the sentence does not cover it, then list it here", path)
+		}
+	}
+}
+
+func TestClearOnlyPathsAreAllAnnounced(t *testing.T) {
+	project := t.TempDir()
+	folder := brand.ProjectFolder + "/"
+	want := map[string]string{
+		folder + "voice-samples":                 "your voice samples",
+		folder + "user-dictionary.json":          "your dictionary",
+		folder + "user-dictionary.json.previous": "your dictionary",
+		folder + "prep/markup.json":              "marks",
+		folder + "manuscript":                    "the manuscript",
+	}
+	got := map[string]bool{}
+	for _, path := range slices.Concat(clearOnlyGroups(project)...) {
+		relative, err := filepath.Rel(project, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[filepath.ToSlash(relative)] = true
+	}
+	for path, said := range want {
+		if !got[path] {
+			t.Errorf("%s (%s) is no longer cleared: check the sentence and this list", path, said)
+		}
+	}
+	for path := range got {
+		if _, listed := want[path]; !listed {
+			t.Errorf("%s is removed by Clear: say it in CLEAR_DATA_SAYS if the sentence does not cover it, then list it here", path)
 		}
 	}
 }

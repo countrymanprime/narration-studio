@@ -30,8 +30,12 @@ const SCAN_ADDED = /^([1-9]\d*) suggestions? added/;
 const BUILD_TO_CHECK = /[1-9]\d* names? to check under Needs review/;
 
 /** What the app says when a host job ends, or nothing when the narrator does not need telling (they cancelled it, or its dialog or page says so). */
-export function toastForJobEnd(event: JobEnded, pathname?: string): { text: string; tone: ToastTone; follow?: JobEndFollow; durationMs?: number } | undefined {
-  if (event.outcome === 'cancelled' || SHOWN_BY_THEIR_DIALOG.has(event.kind)) return undefined;
+export function toastForJobEnd(
+  event: JobEnded,
+  pathname?: string,
+  leftItsDialog = false,
+): { text: string; tone: ToastTone; follow?: JobEndFollow; durationMs?: number } | undefined {
+  if (event.outcome === 'cancelled' || (SHOWN_BY_THEIR_DIALOG.has(event.kind) && !leftItsDialog)) return undefined;
   if (event.outcome === 'error' && pathname !== undefined && SHOWN_ON_THEIR_PAGE[event.kind] === pathname) return undefined;
   if (event.outcome === 'error') return { text: event.message || 'A background task failed.', tone: 'error' };
   const text = event.message || 'A background task finished.';

@@ -403,6 +403,27 @@ describe('Dialog is a real modal', () => {
     expect(onEscape).toHaveBeenCalledOnce();
   });
 
+  it('holds Close and Escape off, with the reason, while closeHeld says why, and gives them back', async () => {
+    const onClose = vi.fn();
+    const dialog = (closeHeld: string) => (
+      <Dialog dismissOnOutsidePress={false} title="Importing" onClose={onClose} closeHeld={closeHeld} actions={<Button variant="primary">Import</Button>}>
+        <p>Body</p>
+      </Dialog>
+    );
+    const { rerender } = render(dialog('The import has started'));
+    const close = screen.getByRole('button', { name: 'Close' });
+    expect(close.getAttribute('aria-disabled')).toBe('true');
+    expect(close.getAttribute('aria-description')).toBe('The import has started');
+    fireEvent.click(close);
+    fireEvent.keyDown(close, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    rerender(dialog(''));
+    expect(screen.getByRole('button', { name: 'Close' })).toBe(close);
+    fireEvent.click(close);
+    fireEvent.keyDown(close, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
   it('ignores Escape when escapeCloses is false, but the header Close button still works', async () => {
     const onClose = vi.fn();
     const user = userEvent.setup();

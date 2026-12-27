@@ -4,6 +4,7 @@ import { OWN_STEP } from './components/editing/ownStep';
 import { logUi } from './api/uiLog';
 import { appExtension } from './appExtension';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, useContext } from 'react';
+import { useGiveBackUnclickedPress } from './hooks/useGiveBackUnclickedPress';
 import { useWindowClose } from './hooks/useWindowClose';
 import { askFocus } from './hooks/focusIsLost';
 import { focusPageMain } from './components/primitives/focusReturn';
@@ -75,6 +76,7 @@ import { ScriptPage } from './components/script/page/ScriptPage';
 import { creditsKindOfId } from './components/credits/creditsEntries';
 import { NeedManuscript } from './components/layout/NeedManuscript';
 import { NeedManuscriptImport } from './components/layout/NeedManuscriptImport';
+import { endImport } from './components/production/leftImport';
 import { registerCommandProvider } from './input/commandProviders';
 import { ProjectPicker } from './components/project/ProjectPicker';
 import { Guide } from './components/storybible/Guide';
@@ -444,6 +446,8 @@ function AppRoutes() {
   const dawSession = useDawSession();
   // The DAW's toast keeps its memory right while no page that says it is mounted (#4060).
   useDawAwayTracker();
+  // A press dragged off any button gives the keyboard back (#4891).
+  useGiveBackUnclickedPress();
   useStopAppAudioOnRecording();
   const navigate = useNavigate();
   const location = useLocation();
@@ -868,7 +872,13 @@ function AppRoutes() {
   useEffect(() => {
     if (!hasBootstrap) return;
     return api.subscribeJobEnded((event) => {
-      const announcement = toastForJobEnd(event, pathnameRef.current);
+      // An import the narrator closed before it answered (#4940): its end is said here, once, and the pages read the new manuscript.
+      const left = event.kind === 'manuscript_import' ? endImport(event) : undefined;
+      if (left) {
+        if (event.outcome === 'success') left.onImported();
+        void refreshBootstrap();
+      }
+      const announcement = toastForJobEnd(event, pathnameRef.current, Boolean(left));
       if (announcement) {
         if (shouldQueueJobEndAnnouncement(announcement, boothRecordingRef.current)) queuedAnnouncements.current.push(announcement);
         else announce(announcement);
@@ -878,7 +888,7 @@ function AppRoutes() {
         void api.systemNotify(event.kind, title, body);
       }
     });
-  }, [api, hasBootstrap, setNotice, announce]);
+  }, [api, hasBootstrap, setNotice, announce, refreshBootstrap]);
   useEffect(() => {
     if (boothRecording || queuedAnnouncements.current.length === 0) return;
     const queued = queuedAnnouncements.current;

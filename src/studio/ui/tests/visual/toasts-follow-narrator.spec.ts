@@ -209,7 +209,25 @@ test('the Booth: what is read during a take is drawn when it ends, and nothing m
   await expect(page.locator('[data-speaker-chip]')).toHaveCount(0);
   await page.keyboard.press('Space');
   await page.getByRole('button', { name: /^Stop$/ }).waitFor();
-  const text = () => page.locator('[data-booth-text]').evaluate((el) => [el.textContent, el.scrollHeight, el.querySelectorAll('[data-word][style]').length]);
+  // What is drawn, and where the paragraphs in view stand. Not the text's scroll height: a paragraph far from the view holds an estimated height until it is
+  // painted (`content-visibility`), so the height changes with no read drawn.
+  const text = () =>
+    page.locator('[data-booth-text]').evaluate((el) => {
+      const view = el.getBoundingClientRect();
+      const inView = [...el.querySelectorAll('[data-paragraph]')].flatMap((paragraph) => {
+        const box = paragraph.getBoundingClientRect();
+        return box.bottom > view.top && box.top < view.bottom ? [[paragraph.getAttribute('data-paragraph'), box.x, box.y, box.width, box.height]] : [];
+      });
+      return [el.textContent, el.querySelectorAll('[data-word][style]').length, el.querySelectorAll('[data-speaker-chip]').length, inView];
+    });
+  // The take's start brings the reading into place: measured once it stands still.
+  await expect
+    .poll(async () => {
+      const first = JSON.stringify(await text());
+      await page.waitForTimeout(250);
+      return JSON.stringify(await text()) === first;
+    })
+    .toBe(true);
   const before = await text();
   await page.evaluate(() => ((window as unknown as Record<string, unknown>).__READS_WORK__ = true));
   await page.locator('[data-toast-region]').getByRole('button', { name: 'Retry' }).click();
