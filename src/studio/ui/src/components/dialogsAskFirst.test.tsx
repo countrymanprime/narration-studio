@@ -5,17 +5,17 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
-import { createMockApi } from '../../api/mockApi';
-import { castOf } from '../../components/booth/voices/whoIsIn';
-import { WhoIsInDialog } from '../../components/booth/voices/WhoIsInDialog';
-import { ChapterTagsDialog } from '../../components/engine/ChapterTagsDialog';
-import { RenderConfigDialog } from '../../components/engine/RenderConfigDialog';
-import { MasteringApprovalDialog } from '../../components/master/MasteringApprovalDialog';
-import { MarksDialog } from '../../components/script/page/tools/select/MarksDialog';
-import { Host } from '../../components/script/page/tools/select/harness';
-import { closeLayerForBack } from '../../input/takeKeys';
-import { OverlayHost } from '../../overlay/OverlayHost';
-import { overlay } from '../../overlay/overlayService';
+import { createMockApi } from '../api/mockApi';
+import { castOf } from './booth/voices/whoIsIn';
+import { WhoIsInDialog } from './booth/voices/WhoIsInDialog';
+import { ChapterTagsDialog } from './engine/ChapterTagsDialog';
+import { RenderConfigDialog } from './engine/RenderConfigDialog';
+import { MasteringApprovalDialog } from './master/MasteringApprovalDialog';
+import { MarksDialog } from './script/page/tools/select/MarksDialog';
+import { Host } from './script/page/tools/select/harness';
+import { closeLayerForBack } from '../input/takeKeys';
+import { OverlayHost } from '../overlay/OverlayHost';
+import { overlay } from '../overlay/overlayService';
 
 afterEach(() => {
   act(() => overlay.dismissDialogs());
