@@ -89,6 +89,7 @@ Storybook title: `Primitives/Tooltip`. Source: `src/components/primitives/Toolti
 - `src/components/settings/ScopedSetting.tsx`
 - `src/components/settings/models/ModelsFolder.tsx`
 - `src/components/settings/page/StoryBibleTypesPanel.tsx`
+- `src/components/settings/row/SettingRowView.tsx`
 - `src/components/stages/StageEvidence.tsx`
 - `src/components/storybible/GuideDetail.tsx`
 - `src/components/storybible/PropertiesSection.tsx`

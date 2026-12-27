@@ -40,9 +40,7 @@ Storybook title: `Primitives/InsetCard`. Source: `src/components/primitives/Inse
 - `src/components/settings/controls/AppearanceBodies.tsx`
 - `src/components/settings/controls/CreditsBody.tsx`
 - `src/components/settings/controls/EngineBody.tsx`
-- `src/components/settings/page/ModelsPane.tsx`
 - `src/components/settings/page/ReaderTextPanel.tsx`
-- `src/components/settings/page/SettingsPage.tsx`
 - `src/components/stages/StageEvidence.tsx`
 - `src/components/storybible/DialogueCueAttribution.tsx`
 - `src/components/storybible/VoiceReferencesSection.tsx`
