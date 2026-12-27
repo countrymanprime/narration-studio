@@ -14,6 +14,8 @@ const NAMED_CODES: Record<string, string> = {
   BracketLeft: '[',
   BracketRight: ']',
   Slash: '/',
+  Comma: ',',
+  Period: '.',
   Equal: '=',
   Minus: '-',
   NumpadAdd: 'Num +',

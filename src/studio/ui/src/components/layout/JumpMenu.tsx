@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { providedCommands } from '../../input/commandProviders';
 import { COMMAND_CATALOG, type CommandDescriptor, type CommandId } from '../../input/commands.catalog';
-import type { Gesture } from '../../input/gestures';
+import { gestureKeys } from '../../input/hints';
 import type { Keymap } from '../../input/keymap';
 import { currentPageContext, type PageItem } from '../../input/pageCommands';
 import { commandsFor } from '../../input/surfaces';
@@ -14,15 +14,6 @@ import { TextField } from '../primitives/TextField';
 import { useJumpSearch, type SearchFailure } from './useJumpSearch';
 import { COMMANDS_HEADING, PAGE_HEADING, hitEntries, pageEntries, pageGroupRows, pageHeading, rankEntries, type Entry, type GroupRef } from './jumpMenuModel';
 import { plural } from '../../plural';
-
-// A resolved gesture's `code` is the physical key, so this reads "Slash" where the key cap should say "/".
-const NAMED_CODES: Record<string, string> = { Equal: '=', Minus: '-', BracketLeft: '[', BracketRight: ']', Slash: '/', Comma: ',', Period: '.' };
-function gestureKeys(gesture: Gesture | undefined): string[] | undefined {
-  if (!gesture) return undefined;
-  if (gesture.source !== 'keyboard') return [gesture.code];
-  const code = gesture.code.replace(/^(Key|Digit)/, '');
-  return [...gesture.modifiers, NAMED_CODES[code] ?? code];
-}
 
 type JumpMenuProps = {
   /** The narrator's gestures, so a catalogue row draws the key it is really bound to. */
@@ -142,7 +133,7 @@ function JumpMenu({
         groupName: row.group ?? 'Commands',
         title: row.label,
         hint: row.hint,
-        keys: gestureKeys(keymap[row.id]?.[0]),
+        keys: keymap[row.id]?.[0] && gestureKeys(keymap[row.id]![0]!),
         source: 'command',
         // Settings has its own command beside "Go to Settings"; it is the one a typed "settings" means. It is last in the side navigation.
         page: row.id === 'nav.settings' ? { name: 'Settings', order: Number.MAX_SAFE_INTEGER } : undefined,
