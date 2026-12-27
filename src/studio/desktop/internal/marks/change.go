@@ -90,8 +90,8 @@ func (s *Service) Restore(mark Mark) (Resolved, error) {
 
 // RestoreType puts a removed mark type back at index in the narrator's list, with the marks that were removed with it, ids,
 // replies, times and status included: the inverse of a SaveTypes that removed it (#4531). removed is each mark as the narrator
-// saw it then. It is all or nothing: refused, with nothing written, when the type or one of the marks is there again, its name
-// has been taken, or the text under a mark that fitted has changed since.
+// saw it then. It is all or nothing: refused, with nothing written, when the type or one of the marks is there again, a limit
+// is reached, or the text under a mark that fitted has changed since. Another type of the same name is no refusal: saving allows it.
 func (s *Service) RestoreType(markType MarkType, index int, removed []Resolved) (Marks, error) {
 	none := Marks{Types: []MarkType{}, Marks: []Resolved{}}
 	if s.config.Project == "" {
