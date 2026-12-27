@@ -376,7 +376,7 @@ export const settingsDrivers: Record<string, Driver> = {
   },
   'models-remove-confirm': async (page) => {
     await openModels(page);
-    // An asset no setting is stuck on: Small is the only Whisper model, so its Remove is off (models-remove-refused).
+    // An asset no setting is stuck on: Small is the only transcription model, so its Remove is off (models-remove-refused).
     await page
       .locator('[data-asset^="dictionary/"]')
       .getByRole('button', { name: /^Remove / })
