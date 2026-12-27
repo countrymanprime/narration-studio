@@ -121,7 +121,7 @@ export function InspectorActions({
       <span className="flex-1" />
       {decided && (
         // The row's icon buttons' height (alignment audit XPF-14).
-        <Button variant="secondary" disabled={inert} onClick={onReopen}>
+        <Button variant="secondary" disabled={inert} onClick={onReopen} data-reopen="">
           Reopen
         </Button>
       )}

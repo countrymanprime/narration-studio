@@ -294,6 +294,7 @@ export function RibbonView({
       {...(choose
         ? {
             'data-ribbon-surface': '',
+            'data-key-strip': 'waveform',
             role: 'group',
             tabIndex: 0,
             'aria-label': 'Waveform',

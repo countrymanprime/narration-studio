@@ -8,6 +8,7 @@ import { Kbd } from '../../primitives/Kbd';
 import { ProgressBar } from '../../primitives/ProgressBar';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { sampleLength, clipProblem } from '../../storybible/voicesamples/voiceSampleModel';
+import { SAMPLES_UNREAD } from '../samples/boothSamples';
 import { useBoothSamplesContext } from '../samples/BoothSamplesContext';
 import type { BoothSamples } from '../samples/useBoothSamples';
 import type { ChapterVoice } from './nearby';
@@ -25,15 +26,9 @@ export function VoicesInChapter({ voices, voiceKeys, notRead }: { voices: readon
   const samples = useBoothSamplesContext();
   return (
     <SideSection title={IN_CHAPTER}>
-      {samples?.cantTell ? <CantTell samples={samples} /> : null}
       {samples?.listeningPaused ? (
         <p role="status" className="m-0 flex flex-wrap items-center gap-2" data-listening-paused>
           <StatusBadge tone="neutral" label="Listening paused while a voice sample plays" />
-        </p>
-      ) : null}
-      {samples?.readProblem ? (
-        <p role="alert" className="m-0" style={{ color: 'var(--danger-text)' }}>
-          {`Couldn't read the voice samples. ${samples.readProblem}`}
         </p>
       ) : null}
       {voices.length ? (
@@ -46,18 +41,6 @@ export function VoicesInChapter({ voices, voiceKeys, notRead }: { voices: readon
         <div className={DIM_CLASS}>{notRead ? NAMES_NOT_READ[notRead] : 'No one is named in this chapter yet.'}</div>
       )}
     </SideSection>
-  );
-}
-
-/** The DAW has gone quiet: the Booth cannot tell whether a take is recording, says so, and offers a fresh read. */
-function CantTell({ samples }: { samples: BoothSamples }) {
-  return (
-    <div className="flex flex-wrap items-center gap-2 text-[var(--text-muted)]" data-cant-tell>
-      <span>{samples.refusal}</span>
-      <Button variant="link" onClick={samples.checkAgain}>
-        Check again
-      </Button>
-    </div>
   );
 }
 
@@ -81,6 +64,7 @@ function VoiceRow({ voice, samples, voiceKeys }: { voice: ChapterVoice; samples:
   const mine = samples?.loaded ? samples.samplesOf(voice.name) : [];
   const primary = samples?.primaryOf(voice.name);
   const playing = Boolean(primary && samples && samples.statusOf(primary.id) !== 'idle');
+  const noClip = samples?.refusal ?? (samples?.unread ? SAMPLES_UNREAD : NO_SAMPLE_NOTE);
   return (
     <>
       <div className="flex items-center gap-2">
@@ -120,12 +104,7 @@ function VoiceRow({ voice, samples, voiceKeys }: { voice: ChapterVoice; samples:
           </IconButton>
         ) : (
           // The mock draws the clip button on every voice; with no sample it is off and says where to make one.
-          <IconButton
-            action="hear"
-            size="sm"
-            disabledReason={samples?.refusal ?? NO_SAMPLE_NOTE}
-            onGatedPress={() => samples?.say(samples.refusal ?? NO_SAMPLE_NOTE)}
-          />
+          <IconButton action="hear" size="sm" disabledReason={noClip} onGatedPress={() => samples?.say(noClip)} />
         )}
       </div>
       {mine.length > 0 ? (

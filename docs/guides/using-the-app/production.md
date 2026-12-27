@@ -120,6 +120,10 @@ A ✓ in **Record** beside **Not linked** is not a contradiction: the tick is th
 on a chapter that has no track, or keep it after unlinking the track. Nothing measures that chapter's audio until you link a track
 in its track panel, and the Record cell's tip says so.
 
+A ✓ in **Record** can also stand beside a recording that stops short, for example at paragraph 14 (58%): the tick is still the
+chapter's stage, and the cell's tip and name say both. This is said only when the reach was measured, by a recording check or by
+the Booth's takes, not from the track's length.
+
 **Record**, **Edit** and **Proof** follow the chapter's stage, which you set (the row's status, or **Confirm** on its
 [readiness](#stage-readiness)); the app does not move a stage on by itself. They show a check mark (✓) for a stage done, a half
 circle for the stage under way and a dash for one not started. Record is the one exception: once the chapter's track has audio, or the app knows part of it is recorded,

@@ -44,6 +44,22 @@ describe('useErrorToast', () => {
     expect(toastTexts()).toEqual([]);
   });
 
+  // #4045: a take holds the toast back; one the narrator has had is not raised again after every take.
+  it('held takes the toast down, does not raise it again, and raises one that arose while held', () => {
+    const { rerender } = renderHook(({ message, held }) => useErrorToast(message, undefined, { held }), {
+      initialProps: { message: 'Samples not read.' as string | null, held: false },
+    });
+    act(() => overlay.dismissToast(overlay.getSnapshot().toasts[0]!.id));
+    rerender({ message: 'Samples not read.', held: true });
+    rerender({ message: 'Samples not read.', held: false });
+    expect(toastTexts()).toEqual([]);
+    rerender({ message: 'Other failure.', held: true });
+    expect(toastTexts()).toEqual([]);
+    rerender({ message: 'Other failure.', held: false });
+    expect(toastTexts()).toEqual(['Other failure.']);
+    act(() => overlay.dismissToast(overlay.getSnapshot().toasts[0]!.id));
+  });
+
   it('says it again when the caller asks, and nothing with no message', () => {
     const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
     const { result, rerender } = renderHook(({ message }) => useErrorToast(message), { initialProps: { message: 'Could not read.' } });

@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useErrorToast } from '../../../hooks/useErrorToast';
+import { overlay } from '../../../overlay/overlayService';
 import type { GuideEntity } from '../../../api/contracts/storyBible';
 import type { VoiceSample } from '../../../api/contracts/voiceSamples';
 import { NOT_WHILE_RECORDING, type SamplePlayerStatus } from '../../voicesamples/samplePlayerStore';
@@ -7,7 +9,7 @@ import { useVoiceSamples } from '../../voicesamples/useVoiceSamples';
 import { NARRATION_CHARACTER_ID } from '../../../api/contracts/character';
 import { usePort } from '../../../ports/usePort';
 import { prefetchSample, releasePrefetched } from '../../voicesamples/samplePlayerStore';
-import { cantTellSentence, NARRATION_SPEAKER, noSampleSentence, PAUSE_GRACE_MS } from './boothSamples';
+import { CANT_TELL_START, cantTellSentence, NARRATION_SPEAKER, noSampleSentence, PAUSE_GRACE_MS, SAMPLES_UNREAD } from './boothSamples';
 
 export type BoothSamplesOptions = {
   /** The Story Bible's characters: a speaker label is a character's canonical name. */
@@ -29,8 +31,8 @@ export type BoothSamplesOptions = {
 export type BoothSamples = {
   /** The list has been asked for and answered (or failed); until then no speaker has a sample and nothing is refused. */
   loaded: boolean;
-  /** What a failed read said, when the last read failed; the last list that was read stays. */
-  readProblem: string | undefined;
+  /** The list was never read (the toast says why); a list read before a failed read stays, and this is false. */
+  unread: boolean;
   inChapter: ReadonlySet<string>;
   /** The other names of each character, which typing in a speaker list finds. */
   aliases?: ReadonlyMap<string, readonly string[]>;
@@ -40,9 +42,6 @@ export type BoothSamples = {
   primaryOf: (speaker: string) => VoiceSample | undefined;
   /** Why a sample cannot play now (a take is recording, or the DAW cannot be heard), or undefined. */
   refusal: string | undefined;
-  /** True when `refusal` is about the DAW having gone quiet, which the narrator can check again. */
-  cantTell: boolean;
-  checkAgain: () => void;
   /** Plays a sample (pausing a listening session first), or says why it cannot. A press on the one playing restarts it. */
   play: (sample: VoiceSample, speaker: string) => void;
   playPrimary: (speaker: string) => void;
@@ -70,7 +69,9 @@ export type BoothSamples = {
  */
 export function useBoothSamples(options: BoothSamplesOptions): BoothSamples {
   const { characters, inChapter, recording, recorder, listening } = options;
-  const { read } = useVoiceSamples();
+  const { read, refresh } = useVoiceSamples();
+  // Held back while a take records, so it covers no line being read.
+  useErrorToast(read.status === 'failed' ? `The voice samples were not read: ${read.message}` : null, () => void refresh(), { held: recording });
   const list = read.status === 'ready' ? read.samples : read.status === 'failed' ? read.samples : undefined;
   const player = useSamplePlayer({
     guard: {
@@ -78,11 +79,36 @@ export function useBoothSamples(options: BoothSamplesOptions): BoothSamples {
       ...(options.recordingWhy ? { recordingWhy: options.recordingWhy } : {}),
       ...(recorder.unknown ? { cantTell: cantTellSentence(recorder.checkedAt, Date.now()) } : {}),
     },
-    notify: options.notify,
+    notify: (text, tone) => say(text, tone),
   });
-  const live = useRef({ ...options, player });
+  const cantTellTopic = `cant-tell:${useId()}`;
+  // A refusal because the DAW has gone quiet offers a fresh read; the press says it again until the DAW answers.
+  const say = (text: string, tone?: 'error') => {
+    const { recording: takes, recorder: now, notify } = live.current;
+    if (takes || !now.unknown) return tone ? notify(text, tone) : notify(text);
+    // The "can't tell" sentence carries an age: it is written again at each say, so Check again answers with the age as it is now.
+    const current = text.startsWith(CANT_TELL_START) ? cantTellSentence(now.checkedAt, Date.now()) : text;
+    overlay.toast(current, {
+      tone,
+      topic: cantTellTopic,
+      action: {
+        label: 'Check again',
+        onAction: () => {
+          live.current.recorder.checkAgain();
+          say(text, tone);
+        },
+      },
+    });
+  };
+  const unknown = recorder.unknown;
   useEffect(() => {
-    live.current = { ...options, player };
+    if (!unknown) return;
+    return () => overlay.dismissTopic(cantTellTopic);
+  }, [unknown, cantTellTopic]);
+  const unread = read.status === 'failed' && !read.samples;
+  const live = useRef({ ...options, player, unread });
+  useEffect(() => {
+    live.current = { ...options, player, unread };
   });
 
   const idOf = useMemo(() => {
@@ -180,7 +206,7 @@ export function useBoothSamples(options: BoothSamplesOptions): BoothSamples {
   const toggleSpeaker = useCallback(
     (speaker: string) => {
       const sample = primaryOf(speaker);
-      if (!sample) return live.current.notify(noSampleSentence(speaker));
+      if (!sample) return live.current.notify(live.current.unread ? SAMPLES_UNREAD : noSampleSentence(speaker));
       if (live.current.player.isActive(sample.id) || waitingRef.current === sample.id) return stop();
       play(sample, speaker);
     },
@@ -240,19 +266,17 @@ export function useBoothSamples(options: BoothSamplesOptions): BoothSamples {
   const aliases = useMemo(() => new Map(characters.map((entity) => [entity.canonical_name, entity.aliases.map((alias) => alias.text)])), [characters]);
   return {
     loaded: read.status !== 'loading',
-    readProblem: read.status === 'failed' ? read.message : undefined,
+    unread,
     inChapter,
     aliases,
     samplesOf,
     primaryOf,
     refusal,
-    cantTell: !recording && recorder.unknown,
-    checkAgain: recorder.checkAgain,
     play,
     playPrimary,
     toggleSpeaker,
     stop,
-    say: (text) => live.current.notify(text),
+    say,
     activeId,
     statusOf: (id) => (waiting === id ? 'loading' : player.isActive(id) ? player.status : 'idle'),
     progressOf: (id) => (player.isActive(id) ? player.progress : 0),

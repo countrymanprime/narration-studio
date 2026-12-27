@@ -95,6 +95,17 @@ export function ChapterStepper({
   const items: Chapter[] = [...(allowAll ? [{ id: ALL_CHAPTERS, name: 'All chapters' }] : []), ...named];
 
   const group = useRef<HTMLDivElement>(null);
+  /* Home and End are this control's while it has the keyboard: the page does not scroll away from under it (#4386). Heard on the window, after the
+     app's keys have had the press: a command bound to one of them, the number pad's with Num Lock off too, still runs, and only the scroll is left
+     to stop. */
+  useEffect(() => {
+    const keep = (event: KeyboardEvent) => {
+      if ((event.key !== 'Home' && event.key !== 'End') || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (group.current?.contains(event.target as Node)) event.preventDefault();
+    };
+    window.addEventListener('keydown', keep);
+    return () => window.removeEventListener('keydown', keep);
+  }, []);
   // The value as last drawn; undefined on a page that is only opening, which says nothing.
   const shown = useRef<string | undefined>(undefined);
   const latest = useRef(value);

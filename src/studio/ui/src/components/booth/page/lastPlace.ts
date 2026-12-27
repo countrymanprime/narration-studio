@@ -39,8 +39,37 @@ function mergedChapterPlaces(entries: LegacyEntry[]): string {
 
 const tookKey = (projectFolder: string, chapterId: string): string => projectStorageKey(`booth.took.${chapterId}`, projectFolder);
 
-/** A take began in this chapter. The host's "nothing recorded" can be a read from before it, so for this run of the app the chapter is not one. */
+const chosenKey = (projectFolder: string, chapterId: string): string => projectStorageKey(`booth.chosen.${chapterId}`, projectFolder);
+
+/** A start the narrator chose, with its paragraph's words then: an edit to them drops the choice (resume/resumeStart.ts). */
+export type ChosenStart = ChapterPlace & { paragraph: string };
+
+/**
+ * The word the narrator chose to start at in a chapter with nothing recorded, kept for this run of the app so it is still chosen after they
+ * leave the Booth (#3858); null lets it go. Where something is recorded the chapter opens where the recording ends, so nothing is kept there.
+ */
+export function keepChosenStart(projectFolder: string, chapterId: string, place: ChosenStart | null): void {
+  try {
+    if (place) window.sessionStorage.setItem(chosenKey(projectFolder, chapterId), JSON.stringify(place));
+    else window.sessionStorage.removeItem(chosenKey(projectFolder, chapterId));
+  } catch {
+    // Blocked storage keeps no place either: the chapter then opens as the recording and the kept place say.
+  }
+}
+
+export function chosenStartOf(projectFolder: string, chapterId: string): ChosenStart | null {
+  try {
+    const kept = parseObject(window.sessionStorage.getItem(chosenKey(projectFolder, chapterId)));
+    const { paragraphId, word, paragraph } = kept ?? {};
+    return typeof paragraphId === 'string' && typeof word === 'number' && typeof paragraph === 'string' ? { paragraphId, word, paragraph } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A take began in this chapter. The host's "nothing recorded" can be a read from before it, so for this run of the app the chapter is not one, and a chosen start is used up. */
 export function noteTake(projectFolder: string, chapterId: string): void {
+  keepChosenStart(projectFolder, chapterId, null);
   try {
     window.sessionStorage.setItem(tookKey(projectFolder, chapterId), '1');
   } catch {

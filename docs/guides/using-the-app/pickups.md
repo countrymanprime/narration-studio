@@ -57,6 +57,11 @@ title ("Chapter 3: A Caucus-Race and a Long Tale"). The lines are grouped by cha
 - **Open in Booth at this line** (Enter on a selected line), **Show in REAPER** (**Show in Audacity** with Audacity: the same button as on Editing, Proof and Production), which selects the note the line came from in your DAW and puts the edit cursor on its spot, **Mark recorded** (or **Mark open again**) and, set apart after a
   rule, **Remove from pickups**. With the built-in recorder there is no DAW, so **Show in** is not drawn. Otherwise it is off, with its reason in the hint, while the DAW cannot move to a place or when the line did not come from a note (a line you added by hand has no recording to show).
 
+As a long list scrolls, the card's head (the chapter stepper and its buttons) and the column headings stay at the top of
+the page, and the headings say where you are, "Line 412 of 1,700": the selected line while it is on screen, else the first
+line on screen. In a window too narrow for column headings, or a very short one, they scroll away with the list. While the
+chapter stepper has the keyboard, Home and End do not scroll the page.
+
 On a very wide window the page stays one centred column about 1,500 px wide, the same width as Master & QC and Delivery, so a line's
 status and buttons stay beside its words instead of at the far edge of the screen.
 
@@ -83,7 +88,7 @@ says **Can't tell**, with why, instead of saying the track is gone (see
 [the audio engine panel](navigation.md#the-audio-engine-panel)).
 
 Right-click a line for the same actions (**Hear the original in context** too), **Open this chapter in Script**, **Fine, not
-a pickup** and **Go to the note in Proof** for a line that came from a note. Up and Down move between lines, Page Up and Page Down to the first line not wholly in sight that way (so no line is passed over), and Home and End to the first and last line; the selection moves with them, and the list scrolls so the line and what opens under it are in view. Press the open line again, or **Esc** on it, to close what is under it; the keyboard stays on the line, and Up and Down go on from there. A line that did not come from a note has **Fine, not a pickup** and **Go to the note in Proof** dimmed, and each says why. When you change chapter, the selected line stays on screen if the new list holds it; otherwise nothing is selected and the list starts at its top. When you come back from the Booth with the browser's Back button after
+a pickup** and **Go to the note in Proof** for a line that came from a note. Up and Down move between lines, Page Up and Page Down to the first line not wholly in sight that way (so no line is passed over), and Home and End to the first and last line; the selection moves with them, and the list scrolls so the line and what opens under it are in view. Press the open line again, or **Esc** on it, to close what is under it; the keyboard stays on the line, and Up and Down go on from there. A line that did not come from a note has **Fine, not a pickup** and **Go to the note in Proof** dimmed, and each says why. When you change chapter, the selected line stays on screen if the new list holds it; otherwise nothing is selected and the list starts at its top. When you come back from the Booth with **Esc** or the browser's Back button after
 opening one line, that line is selected again and has the focus, on the chapter you were viewing. After **Open N in Booth** the focus is on that button.
 
 A line is recorded once its pickup marker in the DAW says so: the marker is the record of what is done, and marking a

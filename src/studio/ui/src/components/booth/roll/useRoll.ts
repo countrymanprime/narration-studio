@@ -355,7 +355,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
         if (plan.kind === 'refused') {
           // A punch the DAW cannot do must not leave the narrator unable to record at all: the chosen start is let go, the take starts at the end of
           // what is recorded, and the sentence says why.
-          actionsRef.current.notify(`${plan.reason} Recording from the end of what is already there instead.`);
+          actionsRef.current.notify(`${plan.reason} Recording from the end of what is already there instead.`, PRESS_NOTE_TOPIC);
           actionsRef.current.clearStart?.();
           return await actionsRef.current.beginTake();
         }

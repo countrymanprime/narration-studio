@@ -273,7 +273,7 @@ export const boothDrivers: Record<string, Driver> = {
     await dialog.getByRole('button', { name: 'Create a new folder' }).waitFor();
     await dialog.getByRole('group', { name: 'Tracks in the new folder' }).waitFor();
   },
-  // Closed with its X: the chip above the footer and the footer's sentence say what Record waits for; a press of Record reopens the dialog.
+  // Closed with its X: the chip on the top bar and the footer's sentence say what Record waits for; a press of Record reopens the dialog.
   'record-unlinked-closed': async (page) => {
     await openBooth(page, UNLINKED);
     const dialog = page.getByRole('dialog', { name: /is not linked to a track$/ });

@@ -18,7 +18,7 @@ import { useBoothStoryBible } from './useBoothStoryBible';
 
 const CREDITS_KINDS: readonly CreditsKind[] = ['opening', 'closing'];
 
-type SourceChapter = Pick<ManuscriptChapter, 'id' | 'title' | 'subtitle'>;
+type SourceChapter = Pick<ManuscriptChapter, 'id' | 'title' | 'subtitle' | 'recordedSeconds'>;
 
 /** What the Booth reads now: a chapter, or a credits chapter, which has no paragraphs and reads the rendered credits text instead. */
 export type BoothSource =

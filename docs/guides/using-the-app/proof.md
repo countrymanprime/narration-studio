@@ -219,7 +219,7 @@ The Inspector shows:
   misread stays a pickup until you press **Fix in edit** again;
 - **Notes on this finding**, the conversation about the spot (see [Notes on a finding](#notes-on-a-finding)).
 
-A decision is saved at once and the next note is selected. After a mouse press (a decision, **Reopen**, **Undo**, **Previous** or **Next note**, a chapter from the list) the keyboard goes to the selected note's row, so **Space** plays that note; a press made with the keyboard leaves focus where it is, and from a note row it moves with the selection. A message says what was saved, with **Undo** to put the
+A decision is saved at once and the next note is selected. After a mouse press (a decision, **Reopen**, **Undo**, **Previous** or **Next note**, a chapter from the list) the keyboard goes to the selected note's row, so **Space** plays that note; a press made with the keyboard leaves focus where it is, and from a note row it moves with the selection. When the keyboard is not on a row, a screen reader is told which note is current now ("Next note: misread, 00:00:31.900."), or that it was the last one or that none are left. After **Reopen** with the keyboard it goes to **Hear it**. **Previous note** and **Next note** stay in place at the ends, off with the reason. A press you drag off a button does nothing and leaves the keyboard where it was. A message says what was saved, with **Undo** to put the
 note back as it was; a note with no time is named by the words it marks, or its type ("White Rabbit · Defer"), and there is one such message at a time, so its **Undo** is for the newest decision. The message floats over the page and moves clear of the decision buttons and every other button, beside the notes or above the buttons when the panel sits under the notes on a narrower window. `F6` moves focus to the message, so its **Undo** is one key away, and after it focus is back on the button you came from. The four decision buttons stay at the bottom of the panel while you scroll the evidence and the takes above them, so a decision is always one click or key away. The decision is also in the app's undo history, so Ctrl+Z, **Undo the last change** in the jump menu and the
 [undo history](navigation.md) take it back too, as "Decision “Fine as read” at 00:00:12.400"; from another chapter, the undo opens the note's own chapter and selects the note. **Fine as read** says you heard it and the line stays as it was read: the note is cleared, and it is no longer a pickup. **Reopen** puts a decided note back
 to review, and you stay on that note while the list still shows it (with the **Decided** chip on, it leaves the list and another note is selected).
@@ -325,7 +325,7 @@ why.
 | Ctrl+F                  | Search this page in the jump menu, the notes included                     |
 | Ctrl+Z                  | Undo the last change, a decision included                                 |
 
-The footer lists them, Ctrl+Z as Undo, and you can change them in [Settings](settings.md). The decision buttons, the chapter arrows' hints and the jump menu's **Next chapter** and **Previous chapter** rows show your keys too; a command with no key shows none. A key too wide to fit beside a decision button's name is not drawn on it: the button's hint says it.
+The footer lists them, Ctrl+Z as Undo, and you can change them in [Settings](settings.md). The notes list moves by your keys too (hold one to walk on), and a pair with one key taken away still shows the other. The decision buttons, the chapter arrows' hints and the jump menu's **Next chapter** and **Previous chapter** rows show your keys too; a command with no key shows none. A key too wide to fit beside a decision button's name is not drawn on it: the button's hint says it.
 
 Choosing between takes is on [Editing](editing.md), not here.
 
@@ -418,7 +418,8 @@ with **Cancel** to stop it.
 When it finishes, a summary reads "N discrepancies in \<chapter>", with how many more are in other chapters.
 **Export N markers** adds a take marker in REAPER for each discrepancy not already marked, the same
 marker [Add marker in the DAW](#going-to-a-note-in-the-daw) adds for one accepted note, so the two never
-mark a spot twice; when it is off, the reason is beside it. **New comparison** starts over. **Review last run**, at the
+mark a spot twice; when it is off, the reason is beside it. While a comparison is being started, or the markers are being exported, the button you pressed spins and a second press does
+nothing. **New comparison** starts over. **Review last run**, at the
 bottom of the setup beside the take's name, audio items and time, reopens the last completed comparison; Export markers is
 off while you review it. The steps across the card's header (Setup, Running, Results) show where the run is; they are not
 buttons.
@@ -435,7 +436,7 @@ Leaving the chapter view while a run is under way or showing results resets the 
 
 Below the compare run, the Preview panel suggests up to three five-minute excerpts from the manuscript
 — one per chapter — so you don't have to scan the whole book to find a stretch worth listening to or
-sharing. Each candidate lists its chapter, paragraph range, estimated length and word count, alongside
+sharing. Each candidate lists its chapter, paragraph range, estimated length (at the same pace as [Production](production.md)) and word count, alongside
 the reasons it was chosen (a mix of narration and dialogue, the Story Bible characters it touches, hard
 words, starting and ending on a paragraph boundary); a reason every candidate shares is said once under the table.
 A candidate that falls short of the target length even using the whole chapter says so on its own line under it, in

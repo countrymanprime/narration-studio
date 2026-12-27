@@ -33,20 +33,11 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   {
     file: 'components/booth/ResumePrompt.tsx',
-    text: 'Checking where REAPER and your last reading are… You can press Play now to start from the top.',
-    class: 'state',
-  },
-  {
-    file: 'components/booth/ResumePrompt.tsx',
     text: 'Finding where you stopped listens to the end of your recording with the … Whisper model, which is not downloaded yet. Until then reading starts from the top.',
     class: 'state',
   },
   { file: 'components/booth/ResumePrompt.tsx', text: 'This chapter is recorded to the end. Play reads from the top.', class: 'state' },
-  {
-    file: 'components/booth/UnresolvedCreditsWarning.tsx',
-    text: 'will show as written, in brackets. You can still start reading; fill them in under Settings &gt; … first so the recording says the right thing.',
-    class: 'state',
-  },
+  { file: 'components/booth/ResumePrompt.tsx', text: 'Not checked: the text was not read.', class: 'state' },
   {
     file: 'components/booth/frame/LevelsMenu.tsx',
     text: 'Seconds before the word that “Punch from here” starts, for every project. Also in Settings.',
@@ -409,7 +400,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   { file: 'components/schedule/SchedulePage.tsx', text: "Couldn't read the schedule again: …. This is what was read ….", class: 'error' },
   {
     file: 'components/schedule/WorkedOut.tsx',
-    text: 'Finished audio is words ÷ …. Recording takes …, editing … and proofing … the finished hours. Your pace is an estimate, not measured from your sessions: it assumes ….',
+    text: 'Finished audio is words ÷ …. Recording takes …, editing … and proofing … the finished hours. Your pace is an estimate, not measured from your sessions: it assumes …. Pickups counts … minutes for each open one, not its measured length. Every line is rounded down to the minute, so together they can come to a little less than Work left.',
     class: 'overlay',
   },
   { file: 'components/script/page/rail/threads/ThreadsPanel.tsx', text: 'No notes in this chapter yet. Select text and choose Mark.', class: 'empty' },

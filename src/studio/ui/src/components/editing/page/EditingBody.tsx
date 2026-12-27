@@ -1,11 +1,13 @@
 import type { WordFx } from '../../../api/contracts/wordFx';
 import { SavedProjectChip } from '../../chapterTracks/SavedProjectChip';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { usePort } from '../../../ports/usePort';
 import type { DawCapabilities } from '../../../api/contracts/daw';
 import type { FindingsApi } from '../../../api/contracts/findings';
 import { gestureAriaShortcut, gestureKeys } from '../../../input/hints';
 import type { Keymap } from '../../../input/keymap';
+import { gestureFromKeyboardEvent, serializeGesture } from '../../../input/gestures';
+import { EDITABLE, ownsKeysByRole } from '../../../input/targets';
 import { useOwnToasts } from '../../../hooks/useErrorToast';
 import { overlay } from '../../../overlay/overlayService';
 import { retryAction } from '../../primitives/Toast';
@@ -81,6 +83,7 @@ import { registerSelectionAction } from '../bar/selectionActions';
 import { SelectionActionButton } from '../bar/SelectionActionButton';
 import { useShowInDawTakeControl } from '../takes/useShowInDaw';
 import { escapeClosesPanel } from '../../primitives/focusReturn';
+import { useDrawerKeyboard } from '../../primitives/useDrawerKeyboard';
 import { IconButton } from '../../primitives/IconButton';
 import { registerTakeControl } from '../takes/takeControls';
 import { InHost, rowOf } from './InHost';
@@ -327,6 +330,15 @@ export function EditingBody(props: EditingBodyProps) {
   const undoShortcut = undoGesture ? gestureAriaShortcut(undoGesture) : undefined;
   const cut = useCutWords({ journal, chapterId, chapterName, cuts: read.cuts, locator, onCuts: props.onCuts, undoKeys, undoShortcut });
   const placeCursor = useCallback((key: string) => dispatch({ type: 'place', key }), [dispatch]);
+  // Over the text the drawer takes the keyboard and keeps Tab inside, as the Script's do; beside the text it is part of the page (#4852).
+  const drawerSlot = () => document.querySelector<HTMLElement>('[data-drawer-slot]');
+  const keepTab = useDrawerKeyboard({
+    drawer: panels.drawer.open ? 'drawer' : null,
+    overText: compact,
+    panel: drawerSlot,
+    first: '[role="tab"][aria-selected="true"]',
+    fallback: () => document.getElementById('drawertoggle'),
+  });
   const onRemoving = useFocusAfterFxRemoval(read.effects, state, placeCursor, compact && panels.drawer.open);
   const fx = useFxWords({ journal, chapterId, chapterName, effects: read.effects, cuts: read.cuts, locator, onEffects: props.onEffects, onRemoving });
   const accept = useAcceptWords({ journal, chapterId, doc, onChange: props.onAccepted });
@@ -555,7 +567,26 @@ export function EditingBody(props: EditingBodyProps) {
   const firstChipPid = [...underLines].find((pid) => (lines.byId.get(pid)?.takes.length ?? 0) > 0);
 
   const toggleOf = () => document.getElementById('drawertoggle');
-  const drawerEscape = escapeClosesPanel(panels.drawer.close, toggleOf);
+  // Beside the text, the drawer's X and a press on it give the keyboard to its button, as Escape does. Over the text `useDrawerKeyboard` gives it back
+  // to what had it when the drawer opened (the script, when a key opened it), so nothing moves it to the button first (#4852).
+  const closeDrawerByHand = () => {
+    panels.drawer.close();
+    if (!compact) toggleOf()?.focus();
+  };
+  const escapeOfDrawer = escapeClosesPanel(panels.drawer.close, () => (compact ? null : toggleOf()));
+  // A tab or a switch in the drawer keeps plain keys from the page. Over the text the drawer has the keyboard, so the timeline's own key still closes it (#4852).
+  const drawerKeys = (event: ReactKeyboardEvent<HTMLElement>) => {
+    const at = event.target;
+    if (compact && at instanceof Element && event.currentTarget.contains(at) && ownsKeysByRole(at) && !at.closest(EDITABLE)) {
+      const pressed = serializeGesture(gestureFromKeyboardEvent(event));
+      if (!event.repeat && keymap['editing.strip']?.some((bound) => bound.source === 'keyboard' && serializeGesture(bound) === pressed)) {
+        event.preventDefault();
+        showTimeline();
+        return;
+      }
+    }
+    escapeOfDrawer(event);
+  };
   const drawer = (
     <Drawer
       doc={doc}
@@ -564,11 +595,11 @@ export function EditingBody(props: EditingBodyProps) {
       tabs={offered}
       counts={{ cleanup: flagTotal(doc) + tabCounts.proposals, effects: effectsCount(read.effects), backups: tabCounts.backups }}
       onTab={panels.drawer.setWant}
-      onClose={panels.drawer.close}
+      onClose={closeDrawerByHand}
       flagKind={flagKind}
       onReview={review}
       strip={stripProps}
-      onKeyDown={drawerEscape}
+      onKeyDown={drawerKeys}
     />
   );
 
@@ -595,7 +626,7 @@ export function EditingBody(props: EditingBodyProps) {
     <div ref={root} className="flex min-h-0 flex-1 flex-col">
       {chapterLink.dialog}
       <div className="min-h-0 flex-1 pb-3 [&>div]:h-full">
-        <DrawerLayout open={drawerOpen} onClose={closeDrawer} drawer={drawer}>
+        <DrawerLayout open={drawerOpen} onClose={closeDrawerByHand} drawer={drawer} onKeyDown={keepTab}>
           <div className="flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto rounded-[10px] border border-[var(--border)] bg-[var(--surface)]">
             <EditingHeader
               stepper={props.stepper}
@@ -610,7 +641,7 @@ export function EditingBody(props: EditingBodyProps) {
               stripFits={stripFits}
               drawerOpen={drawerOpen}
               onDrawer={panels.drawer.toggle}
-              onDrawerKeyDown={drawerOpen ? drawerEscape : undefined}
+              onDrawerKeyDown={drawerOpen ? drawerKeys : undefined}
               dawTools
               checkRecording={checkRecording}
               checkReason={checkRecordingsReason(read.audio)}

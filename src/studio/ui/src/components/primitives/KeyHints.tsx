@@ -29,8 +29,8 @@ export interface KeyHintItem {
   held?: Partial<Record<KeyStrip, { keys: string[]; label: string } | null>>;
 }
 
-/** A control that takes keys the strip otherwise gives to the page: Proof's window, one of its handles, a handle of Editing's range. */
-export type KeyStrip = 'window' | 'window-edge' | 'range-edge';
+/** A control that takes keys the strip otherwise gives to the page: Proof's window, one of its handles, Editing's waveform, a handle of its range. */
+export type KeyStrip = 'window' | 'window-edge' | 'waveform' | 'range-edge';
 
 const onFocusMove = (changed: () => void) => {
   document.addEventListener('focusin', changed);

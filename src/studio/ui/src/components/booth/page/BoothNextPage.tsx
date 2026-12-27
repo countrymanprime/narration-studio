@@ -5,7 +5,10 @@ import { CHAPTER_PICKER_OR_ROW } from '../releaseFocusToPage';
 import { ariaKeyShortcuts, takeKeyChords } from '../../../input/hints';
 import { EditorKeysContext } from '../../../input/editorKeys';
 import { editorPlace } from '../reading/editorPlace';
-import { isolatedIfRtl } from '../../../visibleText';
+import { isolatedIfRtl, shortened } from '../../../visibleText';
+import { TOAST_ERROR_MAX_CHARS, useOwnToasts } from '../../../hooks/useErrorToast';
+import { cantTell } from '../record/useRecordControl';
+import { checkedText } from '../../primitives/CheckedStamp';
 import { coldReadNoVoice, useBoothVoices, VOICE_CONTROL_ID } from '../voices/useBoothVoices';
 import { createdSentence, destinationFor } from '../../engine/destination';
 import { useVoiceLayout } from '../../engine/voiceLayout';
@@ -32,7 +35,7 @@ import { BoothSamplesProvider } from '../samples/BoothSamplesContext';
 import { useBoothSamples } from '../samples/useBoothSamples';
 import type { MeasurementsPort } from '../../../ports/measurements';
 import { usePort } from '../../../ports/usePort';
-import { recorderName, recordsInApp } from '../../../studio/dawNames';
+import { recorderName, recorderNameCapital, recordsInApp } from '../../../studio/dawNames';
 import { dawShortName, useJournal } from '../../../studio/StudioProvider';
 import { ContextMenuHost } from '../../layout/ContextMenuHost';
 import { useOneToast, type ToastAction } from '../../primitives/Toast';
@@ -59,7 +62,7 @@ import { BoothText } from '../reading/BoothText';
 import { UNKNOWN_SPEAKER, wordCount } from '../reading/boothUnits';
 import { calledOffStopping, subscribeCalledOff } from '../record/calledOffStart';
 import { RecordControl } from '../record/RecordControl';
-import { RecordSetup } from '../record/RecordSetup';
+import { NoticeSlot, RecordSetup } from '../record/RecordSetup';
 import { ChapterLinkNotice, type Created } from '../record/ChapterLinkNotice';
 import { ChapterLinkDialog } from '../../connection/ChapterLinkDialog';
 import { usePrefetchMatch } from '../../connection/usePrefetchMatch';
@@ -113,7 +116,7 @@ import { useBoothSpeakers } from './useBoothSpeakers';
 import { useChapterNavigation } from './useChapterNavigation';
 import { useChapterResume } from './useChapterResume';
 import { RecordedThroughChip } from '../resume/RecordedThroughChip';
-import { recordedAtDetail, recordedThroughLabel } from '../../../recordedThrough';
+import { recordedAtDetail, recordedThroughLabel, hasAudio } from '../../../recordedThrough';
 import { useBoothFind } from './useBoothFind';
 import { useBoothPageCommands } from './useBoothPageCommands';
 import { cueSpeakerEntries } from '../../manuscript/dialogueCues.selectors';
@@ -603,6 +606,8 @@ function BoothSession({
     listeningReady: () => listeningReady.current,
     projectFolder,
     recordId,
+    // Audio on the track counts too: the host names no end for a take that reached no further than the title.
+    hasRecording: chapter ? data.recorded[chapter.id] !== undefined || hasAudio(chapter.recordedSeconds) : false,
     title,
     credits: source.kind === 'credits',
     paragraphs,
@@ -744,6 +749,7 @@ function BoothSession({
     returnTo,
     explicit: !!from || pickupIds.length > 0,
     recordedThrough,
+    hasAudio: hasAudio(chapter?.recordedSeconds),
     nothingRecorded: chapter ? data.nothingRecorded.has(chapter.id) && !tookThisRun(projectFolder, chapter.id) : false,
     position: page.position,
     listening: session.active,
@@ -751,6 +757,7 @@ function BoothSession({
     recordedStale: data.recordedStale,
     forgetRecordedStale: data.forgetRecordedStale,
     seek: page.seek,
+    choose: page.choose,
     place: page.place,
     setOpened: page.setOpened,
     onReturned,
@@ -1044,6 +1051,8 @@ function BoothSession({
   // Record switched off, the DAW not connected, another project open), or a message with Check again for the rest. `asked` counts the presses
   // the notices answer, so each one reopens its dialog.
   const [recordAsks, setRecordAsks] = useState(0);
+  // The top bar's place for the chip of a setup notice.
+  const [noticeSlot, setNoticeSlot] = useState<HTMLElement | null>(null);
   const recordName = pickerChapters.find((item) => item.id === pickerValue)?.name ?? title;
   const linkProblem =
     !control.recording && (control.gate?.cause === 'no_track' || control.gate?.cause === 'several_tracks' || control.gate?.cause === 'track_missing');
@@ -1074,12 +1083,13 @@ function BoothSession({
     if (noticeUp && !byEnter) return setRecordAsks((n) => n + 1);
     const link = noticeUp && linkProblem;
     overlay.dismissTopic(PRESS_NOTE_TOPIC);
+    overlay.dismissTopic(whyToasts.topic);
     // The same sentence the dialog says for this kind of broken link.
     const waits = block.cause === 'several_tracks' ? dest.recordWaitsSeveral : block.cause === 'track_missing' ? dest.recordWaitsMissing : dest.recordWaits;
     overlay.toast(link && !control.unchecked ? waits(dialogChapterName(recordName)) : block.reason, {
       tone: 'error',
       topic: PRESS_TOPIC,
-      action: noticeUp ? { label: 'Show details', onAction: () => setRecordAsks((n) => n + 1) } : { label: 'Check again', onAction: control.checkAgain },
+      action: noticeUp ? { label: 'Show details', onAction: () => setRecordAsks((n) => n + 1) } : { label: 'Check again', onAction: checkWhyAgain },
     });
   };
   // The message about the link is for before the take: once one starts it would only cover the text.
@@ -1152,6 +1162,61 @@ function BoothSession({
         : dest.footerNoLink(recordName)
       : control.reason;
   const footerWhy = coldMode ? '' : recordWhy;
+  // While a notice is up its chip names the problem and its dialog says the rest, and a press's own sentence is said by its message (#3322).
+  const quietWhy = noticeShown || control.told;
+  // Why Record is off is also a message with Check again when it arises: below 1024 px the footer draws no sentence, and the message goes after a while.
+  const whyNow = useRef({ control, why: footerWhy, noticed: noticeShown });
+  whyNow.current = { control, why: footerWhy, noticed: noticeShown };
+  const whyToasts = useOwnToasts();
+  const [checking, setChecking] = useState(false);
+  const sayWhy = useCallback(
+    (answer?: string, pending = false) => {
+      const { control: now, why } = whyNow.current;
+      if (!why && !answer) return overlay.dismissTopic(whyToasts.topic);
+      // Written at each say: the "can't tell" sentence carries how long ago the DAW was heard.
+      const text = now.readFailed ? cantTell(now.capabilities?.daw, now.checkedAt, Date.now()) : why;
+      overlay.toast(answer ?? shortened(text, TOAST_ERROR_MAX_CHARS), {
+        tone: 'error',
+        topic: whyToasts.topic,
+        // Nothing to press while the check is out: a press would do nothing.
+        action: pending ? undefined : { label: 'Check again', onAction: () => checkRef.current() },
+      });
+    },
+    [overlay, whyToasts],
+  );
+  // A check that finds the same thing still answers: "Checking…" at once, then when it was checked (the whole reason would not fit beside it in two
+  // lines). A reason with an age, or a new one, is said instead: it is its own answer.
+  const checkRef = useRef(() => {});
+  const checkOut = useRef(false);
+  const checks = useRef(0);
+  checkRef.current = () => {
+    if (checkOut.current) return;
+    checkOut.current = true;
+    setChecking(true);
+    const before = whyNow.current.why;
+    sayWhy('Checking…', true);
+    void whyNow.current.control.checkAnswered().then((outcome) => {
+      checkOut.current = false;
+      setChecking(false);
+      const { control: now, why, noticed } = whyNow.current;
+      // A check that ends in a notice, or in a take, leaves it to them: a message here would say it twice, and outlive it.
+      if (now.recording || noticed) return overlay.dismissTopic(whyToasts.topic);
+      if (outcome === 'late') return sayWhy(`${recorderNameCapital(now.capabilities?.daw)} has not answered yet.`);
+      // A DAW that could not be heard at all has its own sentence, with its age.
+      if (now.readFailed) return sayWhy();
+      if (outcome === 'failed') return sayWhy('Not everything could be read.');
+      sayWhy(why === before ? `${checkedText(Date.now(), ++checks.current)}. Nothing has changed.` : undefined);
+    });
+  };
+  const checkWhyAgain = () => checkRef.current();
+  const saidWhy = control.recording || quietWhy ? '' : footerWhy.replace(/\d+ s ago/, '');
+  useEffect(() => {
+    // While a check is out the message says so, whatever the reads answered so far: the answer says what came of them.
+    if (checkOut.current) return;
+    if (saidWhy) sayWhy();
+    else overlay.dismissTopic(whyToasts.topic);
+    // A take's start runs this too: after a refused press there is no sentence to go, only a check's answer.
+  }, [saidWhy, control.recording, sayWhy, overlay, whyToasts]);
   const roomTone = useRoomTone(measurements, session.device);
   // The app's own recorder is what records (the project chose it, or no DAW is linked): the microphone is chosen here, not in a DAW.
   const standalone = capabilities?.daw === 'none' || recordsInApp(capabilities?.daw);
@@ -1180,6 +1245,9 @@ function BoothSession({
           ? `${isolatedIfRtl(listening.device)} was not found. Choose another microphone in Record options, then press Record.`
           : null;
 
+  // A text that could not be read says so in its own place; this is about listening.
+  const listenWhy = textFailed ? undefined : listeningProblem({ ...session, modelNotInstalled: modelState === 'missing', recording: control.recording });
+
   return (
     <CommandScope kind="booth">
       {/* The shell gives the Booth the whole window and none of its chrome, its context menu included: the page hosts its own. */}
@@ -1192,6 +1260,7 @@ function BoothSession({
           <div data-booth-side-keep="">
             <BoothTop
               checkSlot={checkSlot}
+              noticeSlot={setNoticeSlot}
               project={projectName}
               chapter={
                 // The chapter cannot change during a take: the stepper is off while one runs and its tips say so. The Booth binds no key to it.
@@ -1268,8 +1337,7 @@ function BoothSession({
           </div>
           <BoothSamplesProvider value={samples}>
             <div className="relative flex min-h-0 flex-1">
-              {/* The text column holds the setup notices in a row under the text, so the side panel beside it runs down to the footer. */}
-              <div className="grid min-w-0 flex-1 grid-rows-[minmax(0,1fr)_auto]">
+              <div className="grid min-w-0 flex-1 grid-rows-[minmax(0,1fr)]">
                 {textFailed ? (
                   <BoothGutter>
                     <LoadErrorPanel title="The chapter’s text could not be read" message={session.textError ?? ''} retry={session.retryText} />
@@ -1333,7 +1401,7 @@ function BoothSession({
                     }
                   />
                 )}
-                <div>
+                <NoticeSlot.Provider value={noticeSlot}>
                   {linkProblem && capabilities ? (
                     <ChapterLinkNotice
                       key={recordId}
@@ -1362,7 +1430,7 @@ function BoothSession({
                       onChanged={control.refresh}
                     />
                   ) : null}
-                </div>
+                </NoticeSlot.Provider>
               </div>
               {/* The panel's sections are h3s; this keeps the outline h1, h2, h3. */}
               <h2 className="sr-only">Side panel</h2>
@@ -1400,11 +1468,16 @@ function BoothSession({
             seconds={page.seconds}
             recording={control.recording}
             why={footerWhy || undefined}
-            // While a notice is up its chip names the problem and its dialog says the rest: the footer does not show it a third time. A press's own sentence
-            // (a refusal, a limit) is said by its message, so the footer does not repeat it (#3322).
-            quietWhy={noticeShown || control.told}
+            quietWhy={quietWhy}
+            onCheckAgain={checkWhyAgain}
+            checking={checking}
             // A text that could not be read says so in its own place; the footer's line is about listening.
-            listenWhy={textFailed ? undefined : listeningProblem({ ...session, modelNotInstalled: modelState === 'missing', recording: control.recording })}
+            listenWhy={listenWhy}
+            listenFailed={
+              !!listenWhy &&
+              !session.recordAsked &&
+              (!!session.error || session.host.phase === 'error' || (!!session.modelMissing && !session.prompt && control.recording))
+            }
             mic={{
               engine: standalone ? 'builtin' : 'daw',
               // The built-in recorder's own meter: only when it is what records, not for a project with no recorder at all.

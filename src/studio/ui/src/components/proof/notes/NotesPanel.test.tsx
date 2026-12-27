@@ -202,16 +202,11 @@ describe('sources-line-names-the-analyzers', () => {
 });
 
 describe('selection-and-keys', () => {
-  it('moves with the arrows and J/K, selects with Enter, keeps one row in the tab order', async () => {
+  // The note keys are the page's commands, with the narrator's own keys (`ProofPage.test.tsx`, #4857).
+  it('selects with a press and with Enter, keeps one row in the tab order', async () => {
     render(<Harness />);
     expect(dataRows().filter((r) => r.tabIndex === 0)).toHaveLength(1);
     await userEvent.click(dataRows()[0]);
-    expect(dataRows()[0].getAttribute('aria-selected')).toBe('true');
-    await userEvent.keyboard('{ArrowDown}');
-    expect(dataRows()[1].getAttribute('aria-selected')).toBe('true');
-    await userEvent.keyboard('j');
-    expect(dataRows()[2].getAttribute('aria-selected')).toBe('true');
-    await userEvent.keyboard('k{ArrowUp}');
     expect(dataRows()[0].getAttribute('aria-selected')).toBe('true');
     expect(dataRows().filter((r) => r.tabIndex === 0)).toEqual([dataRows()[0]]);
     dataRows()[3].focus();

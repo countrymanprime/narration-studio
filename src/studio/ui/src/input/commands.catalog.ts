@@ -290,6 +290,8 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     group: 'Editing',
     surfaces: ['help', 'settings'],
   },
+  // No default key: it is rare, and in the jump menu and the waveform's menu (#4844).
+  { id: 'editing.range.make', label: 'Make a range of the selected words', scope: 'page', defaults: [], group: 'Editing', surfaces: ['settings'] },
   {
     id: 'editing.menu',
     label: 'Open the menu of the cursor word',
@@ -435,6 +437,7 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     scope: 'page',
     defaults: [key('ArrowDown'), key('KeyJ')],
     shadows: ['workspace.paragraph.next'],
+    repeats: true,
     group: 'Proof',
     surfaces: ['help', 'settings'],
   },
@@ -444,6 +447,7 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     scope: 'page',
     defaults: [key('ArrowUp'), key('KeyK')],
     shadows: ['workspace.paragraph.prev'],
+    repeats: true,
     group: 'Proof',
     surfaces: ['help', 'settings'],
   },

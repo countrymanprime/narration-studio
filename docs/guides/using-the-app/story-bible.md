@@ -85,7 +85,7 @@ A relationship written from the other entry's side ("The gardeners serve Queen o
 In edit mode a row changes in place:
 
 - Type in the relationship box, or pick one of the suggestions (loves, hates, lives in and so on), and press Enter or leave the box. An emptied box goes back to what it was.
-- Press the entry's name to open the picker, a small window titled for the relationship ("Related entry for “follows”"): type to search by name or alias (it lists up to 50), press Enter to take the first match or press a row. The current one is marked; Esc, the close button or a press outside closes it without a change.
+- Press the entry's name to open the picker, a small window titled for the relationship ("Related entry for “follows”"): type to search by name or alias (it lists up to 50), move the highlight with the up and down arrows and press Enter to take it, or press a row. Picking an entry, or changing the words, leaves you on the same box or button of the changed row. The current one is marked; Esc, the close button or a press outside closes it without a change.
 - The trash beside the entry removes the row. The **+** below the table adds a blank row; nothing is saved until it has both a relationship and an entry, and its trash drops it.
 
 A change is saved at once, like the other edits to names and relationships, not with Save. It is written as the new relationship and then the old one is removed.
@@ -282,7 +282,7 @@ A row says what is wrong with it:
 | **Audio file missing** or **Audio file changed** | The sample's audio in the project's <!-- brand:identity.projectFolder -->narration-studio<!-- /brand -->/voice-samples folder is gone or is not the file that was saved. It cannot play. | **Check again** reads the folder again. Then **Mark again in Editing** (offered while the words are as they were), or delete it: after **Edit** on the entry, or from **Voice data** on any entry, a locked one too. |
 | "Couldn't read the voice samples." | The host could not read the list. The last list that was read stays. | **Check again**, which then shows when it last read the list (**Checked 3:42:07 PM**), even if nothing changed. |
 
-Renaming a voice sample opens a dialog that asks **Discard your changes to the voice sample?** before it closes with something typed and not saved. An entry with none says "No voice samples yet" with **Open Editing**; its **?** tells how to mark one (in Editing, select words you voiced well and press V). **Check again** beside the heading looks at every sample's file
+Renaming a voice sample opens a dialog that asks **Discard your changes to the voice sample?** before it closes with something typed and not saved. An entry with none says "No voice samples yet" with **Open Editing**, which opens the first chapter the character appears in (where Editing was left, if the entry is in none); its **?** tells how to mark one (in Editing, select words you voiced well and press V). **Check again** beside the heading looks at every sample's file
 again. The list also follows the project by itself: a sample marked in Editing, or deleted from another window, appears or goes without
 you doing anything.
 

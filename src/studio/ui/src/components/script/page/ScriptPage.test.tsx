@@ -24,7 +24,7 @@ import { TooltipProvider } from '../../primitives/Tooltip';
 import type { ScriptViewState } from './data/scriptView';
 import { useScriptView } from './data/useScriptData';
 import { saveReaderPosition } from './reader/readerPosition';
-import { DRAWER_FOCUS_DELAY_MS } from './layout/useDrawerFocus';
+import { DRAWER_FOCUS_DELAY_MS } from '../../primitives/useDrawerKeyboard';
 import { ScriptPage, type ScriptPageProps } from './ScriptPage';
 import { chaptersOf } from '../../../api/chaptersOf';
 import { installTestClock } from '../../../test/fakeClock';

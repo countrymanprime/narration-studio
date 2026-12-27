@@ -512,7 +512,10 @@ describe('useRoll', () => {
     it('a punch the DAW cannot do says why, forgets the chosen start and takes from the end', async () => {
       const { hook, actions } = setup(SETUPS.reaperOff, { recording: false, punchAt: 1 });
       await act(() => hook.result.current.startTake());
-      expect(actions.notify).toHaveBeenCalledWith(`${SETUPS.reaperOff.capabilities.punch.message} Recording from the end of what is already there instead.`);
+      expect(actions.notify).toHaveBeenCalledWith(
+        `${SETUPS.reaperOff.capabilities.punch.message} Recording from the end of what is already there instead.`,
+        PRESS_NOTE_TOPIC,
+      );
       expect(actions.clearStart).toHaveBeenCalledTimes(1);
       expect(actions.beginTake).toHaveBeenCalledWith();
     });

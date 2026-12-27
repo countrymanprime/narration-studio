@@ -96,13 +96,6 @@ const PAIRS: PairSpec[] = [
     'var(--review-soft)',
   ),
   text('warn', 'the warn text in Settings and the Teleprompter status: the text-safe warn colour', 'var(--warn-text)', PAGE_SURFACES),
-  text(
-    'warn-on-tint',
-    'UnresolvedCreditsWarning: warn text on its 10% warn tint over the surface',
-    'var(--warn-text)',
-    ['surface'],
-    'color-mix(in srgb, var(--warn) 10%, var(--surface))',
-  ),
   text('warn-on-accent-soft', 'SKIPPED word in the inline diff: warn text on accent-soft', 'var(--warn-text)', ['surface-2'], 'var(--accent-soft)'),
   text('info', 'the text-safe info colour on the page', 'var(--info-text)', PAGE_SURFACES),
   text('ok', 'a rule met on Master & QC: the text-safe ok colour', 'var(--ok-text)', PAGE_SURFACES),
