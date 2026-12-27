@@ -1,7 +1,7 @@
 import { CHECK_RECORDINGS_LABEL } from '../recordingcheck/CheckRecordingsButton';
 import type { ReactNode } from 'react';
 import { EnginePanelLink } from '../engine/EnginePanelContext';
-import { chapterName, context } from '../../chapterName';
+import { headingName } from '../../chapterHeading';
 import type { StageChapterRecommendation, StageEvidence as Evidence, StageSignal } from '../../types';
 import { Button } from '../primitives/Button';
 import { InsetCard } from '../primitives/InsetCard';
@@ -55,7 +55,7 @@ type Props = {
 export function StageEvidence(props: Props) {
   const { open, chapter, recommendation, onClose, status } = props;
   return (
-    <SlideOver open={open} title={chapterName(chapter ?? { title: recommendation?.title ?? '' }, context('Stage suggestion'))} onClose={onClose}>
+    <SlideOver open={open} title="Stage suggestion" subtitle={headingName(chapter ?? { title: recommendation?.title ?? '' })} onClose={onClose}>
       {status && <div className="mb-4 border-b border-[var(--border)] pb-4">{status}</div>}
       {recommendation && chapter ? <EvidenceBody {...props} chapter={chapter} recommendation={recommendation} /> : <Unread {...props} />}
     </SlideOver>

@@ -53,6 +53,7 @@ function mount(
     search,
     hereFor,
     takeChapterId,
+    micAfter = 0,
   }: {
     alreadyRecording?: boolean;
     sameProject?: boolean;
@@ -61,6 +62,8 @@ function mount(
     search?: string;
     hereFor?: string;
     takeChapterId?: string;
+    /** How late `teleprompterDevices` answers (ms): the microphone is still being read when the take starts. */
+    micAfter?: number;
   } = {},
 ) {
   const armRefusal = 'REAPER is recording. Stop recording first.';
@@ -128,7 +131,8 @@ function mount(
     const answer = (api[name] as (...args: unknown[]) => unknown).bind(api);
     Object.assign(api, {
       [name]: (...args: unknown[]) => {
-        const out = answer(...args);
+        const out =
+          micAfter && name === 'teleprompterDevices' ? new Promise((resolve) => setTimeout(resolve, micAfter)).then(() => answer(...args)) : answer(...args);
         reads.set(name, out);
         return out;
       },
@@ -481,5 +485,12 @@ describe('a take started in the DAW', () => {
     await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 50))));
     expect(dawGoToChapter).not.toHaveBeenCalled();
     expect(screen.queryByText(/Stop recording first/)).toBeNull();
+  });
+
+  it('a take that started before the microphone was read is listened to once it answers (#4430)', async () => {
+    const { teleprompterStart } = mount('recording_here', { alreadyRecording: true, micAfter: 400 });
+    await stopShown();
+    expect(teleprompterStart).not.toHaveBeenCalled();
+    await waitFor(() => expect(teleprompterStart).toHaveBeenCalledTimes(1), { timeout: 3000 });
   });
 });

@@ -13,11 +13,15 @@ Storybook title: `Primitives/SectionLabel`. Source: `src/components/primitives/S
 
 ## Used by
 
+- `src/components/booth/frame/LevelsMenu.tsx`
+- `src/components/booth/side/SideSection.tsx`
+- `src/components/booth/suspected/SuspectedLines.tsx`
 - `src/components/booth/voices/WhoIsInDialog.tsx`
 - `src/components/chapterTracks/NewChapterTracks.tsx`
 - `src/components/delivery/page/OutputPanel.tsx`
 - `src/components/delivery/profile/FormatRows.tsx`
 - `src/components/delivery/profile/ProfileCard.tsx`
+- `src/components/editing/EditingCheckPanel.tsx`
 - `src/components/editing/backups/BackupsInspector.tsx`
 - `src/components/editing/cleanup/CleanupInspector.tsx`
 - `src/components/editing/effects/AddEffect.tsx`
@@ -27,6 +31,7 @@ Storybook title: `Primitives/SectionLabel`. Source: `src/components/primitives/S
 - `src/components/editing/effects/EffectsList.tsx`
 - `src/components/editing/effects/OnWords.tsx`
 - `src/components/editing/effects/ProjectFx.tsx`
+- `src/components/editing/output/OutputControls.tsx`
 - `src/components/editing/range/common/Facts.tsx`
 - `src/components/editing/range/common/Strips.tsx`
 - `src/components/editing/range/cut/CutDialog.tsx`
@@ -49,18 +54,23 @@ Storybook title: `Primitives/SectionLabel`. Source: `src/components/primitives/S
 - `src/components/production/ImportReview.tsx`
 - `src/components/production/RecordingCheckReport.tsx`
 - `src/components/production/readiness/ReadinessPanel.tsx`
+- `src/components/production/report/ReportDialog.tsx`
+- `src/components/production/target/TargetPopover.tsx`
 - `src/components/project/ProjectPicker.tsx`
 - `src/components/proof/CompareRun.tsx`
 - `src/components/proof/NativeTakesPanel.tsx`
 - `src/components/proof/ProofChapterPage.tsx`
 - `src/components/proof/ProofPage.tsx`
 - `src/components/proof/around/SurroundingText.tsx`
+- `src/components/proof/checkcard/CheckCard.tsx`
 - `src/components/proof/inspector/EvidenceChangedBanner.tsx`
 - `src/components/proof/inspector/FindingThread.tsx`
 - `src/components/proof/inspector/Inspector.tsx`
 - `src/components/proof/spot/SpotTakes.tsx`
+- `src/components/recordingcheck/CheckRecordingsDialog.tsx`
 - `src/components/script/page/chapters/ChapterCard.tsx`
 - `src/components/script/page/chapters/CreditsSection.tsx`
+- `src/components/script/page/layout/RailPanel.tsx`
 - `src/components/script/page/rail/InThisChapter.tsx`
 - `src/components/script/page/rail/RailOptionRow.tsx`
 - `src/components/script/page/rail/bible/BiblePanel.tsx`

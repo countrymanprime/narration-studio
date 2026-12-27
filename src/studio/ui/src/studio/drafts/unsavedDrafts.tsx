@@ -87,7 +87,12 @@ export type StayingSave = { name: string; problem?: string; since?: () => boolea
 export type StayingSaves = { saves: readonly Promise<StayingSave>[]; notYet: readonly string[] };
 
 /** Text kept for something not on screen: what it is called, the way back to it, and the editor's own record of it. */
-export type KeptText = { name: string; open: () => void; text: unknown };
+type KeptText = {
+  name: string;
+  open: () => void;
+  text: unknown;
+  /** A Proof decision note (#4810): the question counts these rather than naming them. */ kind?: 'note';
+};
 
 /** The topic of the message that says a save failed and offers the text back: it goes when the kept text is put back, saved or dropped. */
 export const keptTopic = (key: string) => `kept-text:${key}`;
@@ -171,6 +176,58 @@ const toHeld = ({ label, brief, kind, many, needs, save }: UnsavedDraft): HeldDr
 
 const DraftsContext = createContext<Registry | undefined>(undefined);
 
+// The kept text itself: one store for the session, outside the React tree, so it holds across pages and for an editor drawn without the provider.
+const keptTexts = new Map<string, KeptText>();
+const keptCounts = new Map<string, number>();
+let keptProject = '';
+
+/** Forgets all kept text: for tests. */
+export function forgetKeptText(): void {
+  keptTexts.clear();
+  keptCounts.clear();
+  keptProject = '';
+}
+
+/** `changed` runs when what is kept comes or goes. New text under a key already kept is stored quietly, so a box can keep what is typed on every keystroke. */
+function keptStore(changed: () => void): Kept {
+  const here = () => [...keptTexts].filter(([key]) => key.startsWith(`${keptProject}\n`));
+  const remove = (key: string) => {
+    if (keptTexts.delete(key)) changed();
+  };
+  return {
+    keyFor: (id) => `${keptProject}\n${id}`,
+    savedCount: (key) => keptCounts.get(key) ?? 0,
+    keep: (key, entry, since) => {
+      if ((keptCounts.get(key) ?? 0) !== since) return;
+      const had = keptTexts.has(key);
+      keptTexts.set(key, entry);
+      if (!had) changed();
+    },
+    kept: (key) => keptTexts.get(key),
+    keptAll: () => here().map(([, entry]) => entry),
+    keptKeys: () => here().map(([key]) => key),
+    dropKept: (named) => {
+      for (const [key, entry] of keptTexts) {
+        if (!named.includes(entry)) continue;
+        overlay.dismissTopic(keptTopic(key));
+        remove(key);
+      }
+    },
+    forget: (key, stillNews) => {
+      if (!stillNews) overlay.dismissTopic(keptTopic(key));
+      remove(key);
+    },
+    saved: (key) => {
+      keptCounts.set(key, (keptCounts.get(key) ?? 0) + 1);
+      overlay.dismissTopic(keptTopic(key));
+      remove(key);
+    },
+    setProject: (folder) => {
+      keptProject = folder;
+    },
+  };
+}
+
 /** Mounted once, above the routes. */
 export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
   // Each entry reads the editor's latest props (see `useUnsavedDraft`), so `dirty` is as of its last render and not of the last effect.
@@ -181,45 +238,7 @@ export function UnsavedDraftsProvider({ children }: { children: ReactNode }) {
   const saving = useRef<Promise<SaveResult> | null>(null);
   // Bumped on every join and leave (an editor's `dirty` changing is a join), so the shell re-renders when what is held changes and a question open over it can notice.
   const [version, setVersion] = useState(0);
-  const texts = useRef(new Map<string, KeptText>());
-  const savedCounts = useRef(new Map<string, number>());
-  const project = useRef('');
-  const keptHere = useCallback(() => [...texts.current].filter(([key]) => key.startsWith(`${project.current}\n`)), []);
-  const kept = useMemo(
-    (): Kept => ({
-      keyFor: (id) => `${project.current}\n${id}`,
-      savedCount: (key) => savedCounts.current.get(key) ?? 0,
-      keep: (key, entry, since) => {
-        if ((savedCounts.current.get(key) ?? 0) !== since) return;
-        texts.current.set(key, entry);
-        setVersion((current) => current + 1);
-      },
-      kept: (key) => texts.current.get(key),
-      keptAll: () => keptHere().map(([, entry]) => entry),
-      keptKeys: () => keptHere().map(([key]) => key),
-      dropKept: (named) => {
-        for (const [key, entry] of texts.current) {
-          if (!named.includes(entry)) continue;
-          texts.current.delete(key);
-          overlay.dismissTopic(keptTopic(key));
-        }
-        setVersion((current) => current + 1);
-      },
-      forget: (key, stillNews) => {
-        if (!stillNews) overlay.dismissTopic(keptTopic(key));
-        if (texts.current.delete(key)) setVersion((current) => current + 1);
-      },
-      saved: (key) => {
-        savedCounts.current.set(key, (savedCounts.current.get(key) ?? 0) + 1);
-        overlay.dismissTopic(keptTopic(key));
-        if (texts.current.delete(key)) setVersion((current) => current + 1);
-      },
-      setProject: (folder) => {
-        project.current = folder;
-      },
-    }),
-    [keptHere],
-  );
+  const kept = useMemo(() => keptStore(() => setVersion((current) => current + 1)), []);
   const heldNow = useCallback(
     (): HeldDraft[] =>
       [...drafts.current.values()]
@@ -380,11 +399,13 @@ export function useUnsavedDraft(id: string, draft: UnsavedDraft): void {
 }
 
 /** For the app shell: what is held now, the one Save and the one Discard that reach every holder, and the hooks it plugs its guarded moves into. */
-export function useUnsavedDrafts(): Pick<Registry, keyof Kept | 'heldNow' | 'save' | 'saveStaying' | 'asked' | 'stayed' | 'discard' | 'setShell'> {
+export function useUnsavedDrafts(): Pick<Registry, keyof Kept | 'go' | 'heldNow' | 'save' | 'saveStaying' | 'asked' | 'stayed' | 'discard' | 'setShell'> {
   const registry = useContext(DraftsContext);
   return useMemo(
     () =>
       registry ?? {
+        ...keptStore(() => {}),
+        go: () => false,
         heldNow: () => [],
         save: async () => ({ saved: true, failed: [], kept: [], late: [] }),
         asked: () => {},
@@ -392,16 +413,6 @@ export function useUnsavedDrafts(): Pick<Registry, keyof Kept | 'heldNow' | 'sav
         saveStaying: () => ({ saves: [], notYet: [] }),
         discard: () => ({ failed: [] }),
         setShell: () => {},
-        keyFor: (id) => id,
-        savedCount: () => 0,
-        keep: () => {},
-        kept: () => undefined,
-        keptAll: () => [],
-        keptKeys: () => [],
-        dropKept: () => {},
-        forget: () => {},
-        saved: () => {},
-        setProject: () => {},
       },
     [registry],
   );

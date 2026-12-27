@@ -46,6 +46,7 @@ Storybook title: `Primitives/Field`. Source: `src/components/primitives/Field.ts
 - `src/components/project/NewProjectDialog.tsx`
 - `src/components/proof/inspector/FindingThread.tsx`
 - `src/components/proof/inspector/Inspector.tsx`
+- `src/components/recordingcheck/RunOptions.tsx`
 - `src/components/schedule/MilestoneDialog.tsx`
 - `src/components/script/page/tools/select/MarkComposer.tsx`
 - `src/components/settings/CreditsPanel.tsx`
