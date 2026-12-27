@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { findToast } from '../../../fixtures/toasts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { ApiProvider } from '../../../api/ApiContext';
@@ -229,7 +230,10 @@ describe('Models folder', () => {
     const base = createMockApi();
     const assetsList = vi.fn(async () => ({ ...(await base.assetsList()), folderNote: 'The models folder cannot be found. Reconnect its disk.' }));
     await renderModels({}, { assetsList });
-    await waitFor(() => expect(within(row()).getByRole('status').textContent).toContain('cannot be found'));
+    await findToast('cannot be found');
+    // The badge keeps it after the toast has gone.
+    expect(within(row()).getByText('Folder problem')).toBeTruthy();
+    expect(within(row()).getByRole('button', { name: 'What is wrong with the models folder' })).toBeTruthy();
   });
 
   it('closing the folder dialog without a choice starts nothing', async () => {

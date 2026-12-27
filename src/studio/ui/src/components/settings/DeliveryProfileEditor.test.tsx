@@ -78,3 +78,20 @@ describe('Enter in a field of the profile (#3495)', () => {
     expect(onSave).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('A refused save of the profile', () => {
+  it('is brought into view at the bottom of the scrolling dialog, each time it is refused', () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const editor = (pending: boolean, error?: string) => (
+      <DeliveryProfileEditor profile={{ ...MOCK_ACX, builtIn: false }} base={MOCK_ACX} pending={pending} error={error} onCancel={vi.fn()} onSave={vi.fn()} />
+    );
+    const refused = 'The profile was not saved: read-only.';
+    const view = render(editor(false));
+    view.rerender(editor(false, refused));
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+    view.rerender(editor(true, refused));
+    view.rerender(editor(false, refused));
+    expect(scroll).toHaveBeenCalledTimes(2);
+  });
+});

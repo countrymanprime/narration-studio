@@ -77,6 +77,11 @@ export function DeliveryProfileEditor({
     if (typed && !(await confirmDiscard('your profile edit'))) return;
     onCancel();
   };
+  // A refused save says why at the bottom of the scrolling dialog, so it is brought into view.
+  const refusal = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error && !pending) refusal.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [error, pending]);
   const fileRules = profile.rules.filter((rule) => rule.scope === 'file');
   const baseRule = (id: string) => base?.rules.find((rule) => rule.id === id);
   const platform = base?.platform ?? 'Base';
@@ -229,7 +234,7 @@ export function DeliveryProfileEditor({
           {base ? base.name : 'the profile'}. A copy cannot add a kind of rule the app does not check.
         </p>
         {error && (
-          <p role="alert" className="text-sm" style={{ color: 'var(--danger-text)' }}>
+          <p ref={refusal} role="alert" className="text-sm" style={{ color: 'var(--danger-text)' }}>
             {error}
           </p>
         )}

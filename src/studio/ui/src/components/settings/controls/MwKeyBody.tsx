@@ -5,9 +5,21 @@ import { usePort } from '../../../ports/usePort';
 import { Button } from '../../primitives/Button';
 import { HelpButton } from '../../primitives/HelpButton';
 import { Field } from '../../primitives/Field';
+import { UnreadLine } from '../../layout/UnreadLine';
+import { overlay } from '../../../overlay/overlayService';
+import { useErrorToast } from '../../../hooks/useErrorToast';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { useSettingsHost } from '../row/SettingsHost';
 import { announceKeyChanged, useMwKeyStatus, useNetwork } from './mwKeyStatus';
+
+const FAILED = {
+  save: 'The key was not saved',
+  remove: 'The key was not removed',
+  test: 'The key could not be tested',
+  signup: 'The sign-up page did not open',
+};
+
+const ACTION_TOPIC = 'mw-key-action';
 
 /**
  * The body of "Merriam-Webster key": the narrator's own key for online lookups. It goes to the host once and never comes back; this only ever
@@ -20,18 +32,23 @@ export function MwKeyBody() {
   const network = useNetwork();
   const { status, error: readError, reload } = useMwKeyStatus();
   const [draft, setDraft] = useState('');
-  const [error, setError] = useState<string>();
+  // A refused save marks the box until the key is changed.
+  const [refused, setRefused] = useState(false);
+  const sayUnread = useErrorToast(!status && readError ? `The key’s state could not be read: ${readError}` : '', () => void reload());
   const [result, setResult] = useState('');
   const [busy, setBusy] = useState<'save' | 'remove' | 'test' | 'signup'>();
 
   const run = async (what: NonNullable<typeof busy>, action: () => Promise<void>): Promise<boolean> => {
     setBusy(what);
-    setError(undefined);
+    overlay.dismissTopic(ACTION_TOPIC);
+    setRefused(false);
     try {
       await action();
       return true;
     } catch (failure) {
-      setError(apiErrorMessage(failure));
+      setRefused(what === 'save');
+      // Raised here and not by the page, so a refusal that lands after the narrator left is still told.
+      overlay.toast(`${FAILED[what]}: ${apiErrorMessage(failure)}`, { tone: 'error', topic: ACTION_TOPIC });
       return false;
     } finally {
       setBusy(undefined);
@@ -63,15 +80,13 @@ export function MwKeyBody() {
     });
 
   if (!status) {
-    return readError ? (
-      <p role="alert" className="text-[0.8125rem] text-[var(--danger-text)]">
-        The key’s state could not be read: {readError}{' '}
-        <Button variant="link" size="sm" onClick={reload}>
-          Retry
-        </Button>
-      </p>
-    ) : (
-      <p className="text-[0.8125rem] text-[var(--text-muted)]">Reading the key’s state…</p>
+    return (
+      <UnreadLine
+        failed={Boolean(readError)}
+        reading="Reading the key’s state…"
+        unread="The key’s state is not known."
+        retry={() => reload().then(sayUnread)}
+      />
     );
   }
   return (
@@ -95,7 +110,10 @@ export function MwKeyBody() {
             <Field
               label="Merriam-Webster key"
               value={draft}
-              onChange={setDraft}
+              onChange={(value) => {
+                setDraft(value);
+                setRefused(false);
+              }}
               secret
               onEnter={() => {
                 // As the Save key button: off with an empty box, and here it says why.
@@ -103,7 +121,7 @@ export function MwKeyBody() {
                 else if (busy === undefined) void save();
               }}
               placeholder="Paste your key here"
-              error={error}
+              invalid={refused}
               readOnly={busy !== undefined}
             />
           </div>
@@ -120,11 +138,6 @@ export function MwKeyBody() {
             Get a free key
           </Button>
         </div>
-      )}
-      {status.present && error && (
-        <p role="alert" className="text-[0.8125rem] text-[var(--danger-text)]">
-          {error}
-        </p>
       )}
       <span className="flex items-center gap-2">
         <span role="status" className="text-[0.8125rem] text-[var(--text-muted)]">

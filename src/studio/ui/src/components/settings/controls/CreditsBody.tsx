@@ -3,6 +3,8 @@ import { usePort } from '../../../ports/usePort';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import type { CreditsRenderResult, CreditTemplate, RetailSample } from '../../../types';
 import { Button } from '../../primitives/Button';
+import { UnreadLine } from '../../layout/UnreadLine';
+import { useErrorToast } from '../../../hooks/useErrorToast';
 import { InsetCard } from '../../primitives/InsetCard';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { useGuardedAction } from '../../../studio/drafts/unsavedDrafts';
@@ -93,6 +95,7 @@ export function CreditsRowBody() {
   useEffect(() => {
     if (!editing) void read();
   }, [editing, read, narrator?.name]);
+  const sayUnread = useErrorToast(problem ? `The credits summary could not be read: ${problem}` : '', () => void read());
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-2">
@@ -111,12 +114,7 @@ export function CreditsRowBody() {
               </div>
             </div>
           ) : (
-            !problem && <span className="text-[var(--text-muted)]">Reading the credits…</span>
-          )}
-          {problem && (
-            <p role="alert" className="m-0 text-[var(--danger-text)]">
-              {problem}
-            </p>
+            <UnreadLine failed={Boolean(problem)} reading="Reading the credits…" unread="No credits summary to show." retry={() => read().then(sayUnread)} />
           )}
         </>
       )}
