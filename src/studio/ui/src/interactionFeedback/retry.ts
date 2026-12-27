@@ -339,6 +339,9 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   ),
   'src/playback/appAudio.ts#1': no("The app's audio was stopped because the DAW records: playing again would be refused until the take is stopped."),
   'src/playback/appAudio.ts#2': no('A play refused because the DAW records: a Retry would be refused the same way until the take is stopped.'),
+  'src/components/proof/inspector/Inspector.tsx#1': no(
+    'A decision or Reopen that was not saved (#4892): the decision buttons and Reopen stay in the Note panel and are the retry, and where the evidence moved the narrator reads it first.',
+  ),
   'src/components/proof/inspector/HearIt.tsx#1': yes(
     "Hear it's clip could not be played in the app: Retry plays the note again (the conditional toast that says why a play did not happen, with the same Retry, is raised by a different call the scanner does not list).",
   ),
