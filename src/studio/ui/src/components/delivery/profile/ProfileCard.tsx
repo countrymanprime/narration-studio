@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
+import { profileStandIn } from '../../master/profileStandIn';
 import { activeProfile } from '../../master/fileLength';
 import { usePort } from '../../../ports/usePort';
 import type { DeliveryProfile, DeliveryProfilesState } from '../../../types';
@@ -54,6 +55,7 @@ export function ProfileCard({
   const working = useRef(false);
   const menu = useRef<HTMLSelectElement>(null);
   const profile = state && activeProfile(state);
+  const standIn = profileStandIn(state?.notice, profile);
   useEffect(() => {
     if (profile) onProfile?.(profile, limitsOf(profile));
   }, [profile, onProfile]);
@@ -167,7 +169,7 @@ export function ProfileCard({
         )}
         {(error || state.notice) && (
           <p role={error ? 'alert' : 'status'} className="text-sm" style={{ color: error ? 'var(--danger-text)' : 'var(--warn-text)' }}>
-            {error ?? state.notice}
+            {error ?? (standIn?.cause === 'gone' ? standIn.sentence : state.notice)}
           </p>
         )}
       </div>

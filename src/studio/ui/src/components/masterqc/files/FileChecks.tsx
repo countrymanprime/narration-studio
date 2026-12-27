@@ -1,3 +1,5 @@
+import { focusWhatCameIn } from '../../layout/focusWhatCameIn';
+import { useBusyUntilAnswered } from '../../layout/useBusyUntilAnswered';
 import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
 import { Panel } from '../../primitives/Panel';
@@ -5,7 +7,10 @@ import { statusTone } from '../../../kinds/statusTone';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import type { FileActions } from './FileActions';
 import type { FileRow } from './rows';
-import { useDawGates, type Gate } from './useDawGates';
+import type { DawGates, Gate } from './useDawGates';
+
+/** After a Check again that works the keyboard goes to the first of the file's two actions, which it has just switched on. */
+const focusActions = focusWhatCameIn({ within: '[data-file-actions]' });
 
 const off = (gate: Gate): string | undefined => (gate.ok ? undefined : gate.reason);
 
@@ -15,8 +20,19 @@ const off = (gate: Gate): string | undefined => (gate.ok ? undefined : gate.reas
  * not mastered says so, and so does a chapter with no file (`row` undefined, `chapterLabel` its name). The two actions follow
  * the DAW's capabilities: off with the capability's own sentence, and named for the DAW the report names.
  */
-export function FileChecks({ row, chapterLabel, actions }: { row: FileRow | undefined; chapterLabel?: string; actions: FileActions }) {
-  const gates = useDawGates();
+export function FileChecks({
+  row,
+  chapterLabel,
+  actions,
+  gates,
+}: {
+  row: FileRow | undefined;
+  chapterLabel?: string;
+  actions: FileActions;
+  /** What the DAW lets the files do, the page's one read of it. */
+  gates: DawGates;
+}) {
+  const again = useBusyUntilAnswered(gates.checkAgain);
   const label = row?.name ?? chapterLabel ?? '';
   const failing = row?.checks.some((check) => !check.passed) ?? false;
   const heading = !row || row.waiting ? 'Not mastered' : failing ? 'Why it fails' : 'Checks';
@@ -25,7 +41,7 @@ export function FileChecks({ row, chapterLabel, actions }: { row: FileRow | unde
     <Panel
       title={`${label} · ${heading}`}
       actions={
-        <div className="flex items-center gap-2">
+        <div data-file-actions className="flex items-center gap-2">
           {row && !row.waiting && (
             <IconButton action="play" label="Play the quietest 5 s" disabledReason={off(gates.play)} onClick={() => actions.onPlayQuietest(row.id)} />
           )}
@@ -38,7 +54,7 @@ export function FileChecks({ row, chapterLabel, actions }: { row: FileRow | unde
       {gates.readProblem && (
         <p role="status" className="mb-2 flex flex-wrap items-center gap-2 text-sm text-[var(--text-muted)]">
           <span>{gates.readProblem}</span>
-          <Button variant="ghost" size="sm" onClick={gates.checkAgain}>
+          <Button ref={focusActions} variant="ghost" size="sm" pending={again.busy} onClick={again.run}>
             Check again
           </Button>
         </p>

@@ -52,7 +52,13 @@ const CASES: Case[] = [
     toasts: 2,
     action: 'Retry',
     open: async (page) => {
-      await page.goto('/?mockChapters=fails&mockProfileRead=fails');
+      // Two cards, each with a message of its own: the reads of one card share one (#3850).
+      await page.addInitScript(() => {
+        (window as unknown as Record<string, unknown>).__NARRATION_MOCK_OVERRIDES__ = {
+          masteringProviders: () => Promise.reject(new Error('The project could not be read.')),
+        };
+      });
+      await page.goto('/?mockProfileRead=fails');
       await settlePage(page);
       await goToPage(page, 'Master & QC');
       // Both errors show in the stack, each with Retry (#4227).
