@@ -1,5 +1,5 @@
 import { isolatedIfRtl } from '../../visibleText';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
 import type { DeliveryProfile, DeliveryProfileEdit, DeliveryProfileRef, DeliveryProfilesState } from '../../types';
@@ -14,6 +14,7 @@ import { useErrorToast } from '../../hooks/useErrorToast';
 import { overlay } from '../../overlay/overlayService';
 import { deliveryProfileKey, deliveryProfileTitle } from '../master/deliveryProfile';
 import { DeliveryProfileEditor } from './DeliveryProfileEditor';
+import { handFocusAfterPress, isSecondClick } from '../primitives/echoGuard';
 import { UnreadLine } from '../layout/UnreadLine';
 import { plural } from '../../plural';
 import { SaveTimeout, withinSaveLimit } from '../../studio/drafts/unsavedDrafts';
@@ -358,6 +359,12 @@ export function CustomProfileList({ ctl }: { ctl: DeliveryProfilesController }) 
     const rows = box.current?.querySelectorAll<HTMLElement>('[data-profile-delete]');
     return rows?.[deletedAt.current] ?? rows?.[deletedAt.current - 1] ?? box.current?.querySelector<HTMLElement>('[data-profile-duplicate]') ?? null;
   };
+  // Duplicate keeps the keyboard while it works, so the second press of a double press would make a second copy.
+  const duplicateOnce = (event: MouseEvent<HTMLButtonElement>, profile: DeliveryProfile) => {
+    if (isSecondClick(event)) return;
+    handFocusAfterPress(event.currentTarget);
+    void ctl.duplicate(profile, false);
+  };
   if (!state) return <ProfilesGate ctl={ctl} />;
   const custom = state.profiles.filter((profile) => !profile.builtIn);
   const builtIns = state.profiles.filter((profile) => profile.builtIn);
@@ -384,7 +391,7 @@ export function CustomProfileList({ ctl }: { ctl: DeliveryProfilesController }) 
                     size="sm"
                     pending={ctl.running === deliveryProfileKey(profile)}
                     disabled={busy}
-                    onClick={() => void ctl.duplicate(profile, false)}
+                    onClick={(event) => duplicateOnce(event, profile)}
                   />
                   <IconButton action="edit" label={`Edit ${profile.name}`} size="sm" disabled={busy} onClick={() => ctl.edit(profile)} />
                   <IconButton
@@ -416,7 +423,7 @@ export function CustomProfileList({ ctl }: { ctl: DeliveryProfilesController }) 
             size="sm"
             pending={ctl.running === deliveryProfileKey(profile)}
             disabled={busy}
-            onClick={() => void ctl.duplicate(profile, false)}
+            onClick={(event) => duplicateOnce(event, profile)}
           >
             Duplicate {profile.name}
           </Button>

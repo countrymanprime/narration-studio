@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { overlay } from '../../overlay/overlayService';
 import { findToast } from '../../fixtures/toasts';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
@@ -207,6 +208,29 @@ describe('the delivery profile editor over a save that never answers', () => {
     waiting[0]!(stale);
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(screen.getByText('Tighter peak')).toBeTruthy();
+  });
+});
+
+describe('a double press on Duplicate (#4864)', () => {
+  it('makes one copy, though the button keeps the keyboard', async () => {
+    const api = createMockApi({}, { deliveryProfile: 'custom' });
+    const spy = vi.spyOn(api, 'deliveryDuplicateProfile');
+    render(
+      <ApiProvider api={api}>
+        <UnsavedDraftsProvider>
+          <TooltipProvider>
+            <Harness notify={vi.fn()} />
+          </TooltipProvider>
+        </UnsavedDraftsProvider>
+      </ApiProvider>,
+    );
+    const button = (await screen.findAllByRole('button', { name: /^Duplicate / })).at(-1)!;
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(button.getAttribute('aria-busy')).not.toBe('true'));
+    await userEvent.keyboard('{Enter}');
+    fireEvent.click(button, { detail: 2 });
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 });
 
