@@ -46,6 +46,22 @@ describe('undo of a removed name', () => {
     expect(await undo()).toMatchObject({ ok: false, refusal: { code: 'already-undone' } });
   });
 
+  it('lets the step go once the entry is deleted', async () => {
+    const { api, entity, undo } = await removeFirstName();
+    await api.guideDelete(entity.id);
+    expect(await undo()).toMatchObject({ ok: false, refusal: { reason: expect.stringContaining('was not put back') } });
+    expect(await undo()).toMatchObject({ ok: false, refusal: { code: 'already-undone' } });
+  });
+
+  it('keeps the step while another entry has the name', async () => {
+    const { api, before, entity, name, undo } = await removeFirstName();
+    const other = before.find((row) => row.id !== entity.id)!;
+    await api.guideEdit(other.id, { aliases: name });
+    const refused = { ok: false, refusal: { code: 'host_refused', reason: `“${name}” was not put back: another entry has that name now.` } };
+    expect(await undo()).toMatchObject(refused);
+    expect(await undo()).toMatchObject(refused);
+  });
+
   it('keeps the step when the refusal can be put right', async () => {
     const { api, name, undo } = await removeFirstName();
     vi.spyOn(api, 'guideAliasRestore').mockRejectedValue(new Error('This entity is locked. Unlock it before editing.'));

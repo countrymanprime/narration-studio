@@ -63,6 +63,14 @@ func TestRestoreAliasChangesNothingWhenItNoLongerFits(t *testing.T) {
 		"the name is there again": {func(t *testing.T, s *Service) {
 			writeStart(t, s, aliasBible(strings.Replace(threeNames, `"text": "Jenny"`, `"text": "The Sparrow"`, 1)))
 		}, "it is already in the list"},
+		"another entry has the name": {func(t *testing.T, s *Service) {
+			writeStart(t, s, `{"schema_version": 2, "entities": [`+threeNames+`, {"id": "entity-2", "canonical_name": "the sparrow", "aliases": []}]}`)
+			dropSparrow(t, s)
+		}, "another entry has that name now"},
+		"the entry is called that now": {func(t *testing.T, s *Service) {
+			writeStart(t, s, aliasBible(strings.Replace(threeNames, `"canonical_name": "Wren"`, `"canonical_name": "The Sparrow"`, 1)))
+			dropSparrow(t, s)
+		}, "it is the entry's own name now"},
 		"the entry is locked": {func(t *testing.T, s *Service) {
 			writeStart(t, s, aliasBible(strings.Replace(threeNames, `"category"`, `"locked": true, "category"`, 1)))
 		}, "locked"},
@@ -98,6 +106,42 @@ func TestRemoveAliasRefusesANameTheEntryDoesNotHave(t *testing.T) {
 	}
 }
 
+// A rebuilt Service (the project's DAW changed) still restores; another project's does not.
+func TestRestoreAliasOutlivesTheServiceButNotTheProject(t *testing.T) {
+	s, before, removed := removedSparrow(t)
+	other := hostEditService(t)
+	if _, err := other.RestoreAlias(removed.UndoID); err == nil {
+		t.Error("another project restored it")
+	}
+	again := New(s.project, s.python, s.backend, s.settings, s.sidecars)
+	if _, err := again.RestoreAlias(removed.UndoID); err != nil {
+		t.Fatal(err)
+	}
+	if got := entryOf(t, again, "entity-1"); !reflect.DeepEqual(got, before) {
+		t.Errorf("restored = %v", got)
+	}
+}
+
+// Of two names that differ only in case, the one pressed goes, and it comes back beside the other.
+func TestRemoveAliasTakesTheExactNameOfTwo(t *testing.T) {
+	s := hostEditService(t)
+	writeStart(t, s, aliasBible(`{"id": "entity-1", "canonical_name": "Wren", "aliases": [{"text": "Jenny"}, {"text": "jenny"}]}`))
+	before := entryOf(t, s, "entity-1")
+	removed, err := s.RemoveAlias("entity-1", "jenny")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left := entryOf(t, s, "entity-1")["aliases"].([]any); left[0].(map[string]any)["text"] != "Jenny" {
+		t.Fatalf("left = %v", left)
+	}
+	if _, err := s.RestoreAlias(removed.UndoID); err != nil {
+		t.Fatal(err)
+	}
+	if got := entryOf(t, s, "entity-1")["aliases"]; !reflect.DeepEqual(got, before["aliases"]) {
+		t.Errorf("restored = %v", got)
+	}
+}
+
 // The answer GuideAliasRemove sends the page, as the wire contract pins it.
 func TestRemovedAliasMatchesTheContractFile(t *testing.T) {
 	s := hostEditService(t)
@@ -108,4 +152,12 @@ func TestRemovedAliasMatchesTheContractFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	contractfile.Check(t, "guide-alias-remove", removed)
+}
+
+// dropSparrow takes the removed name out of a file written from threeNames, as the removal had left it.
+func dropSparrow(t *testing.T, s *Service) {
+	t.Helper()
+	if _, err := s.RemoveAlias("entity-1", "the Sparrow"); err != nil {
+		t.Fatal(err)
+	}
 }

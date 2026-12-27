@@ -836,10 +836,12 @@ export function GuideDetail({
           } catch (error) {
             const why = apiErrorMessage(error);
             const reason = `“${isolatedIfRtl(name)}” was not put back: ${why}${/[.!?]$/.test(why) ? '' : '.'}`;
-            // Added again since: this step can never run. Anything else the narrator can put right.
-            const list = await api.guideEntities().catch(() => []);
-            const there = list.find((row) => row.id === id)?.aliases.some((alias) => alias.text.toLowerCase() === name.toLowerCase());
-            return there ? goneForGood(reason) : refuse(reason);
+            // Added again since, or the entry deleted: this step can never run. Anything else the narrator can put right, and a failed
+            // read keeps the step.
+            const list = await api.guideEntities().catch(() => undefined);
+            const row = list?.find((other) => other.id === id);
+            const never = list !== undefined && (!row || row.aliases.some((alias) => alias.text.toLowerCase() === name.toLowerCase()));
+            return never ? goneForGood(reason) : refuse(reason);
           }
         },
       });

@@ -184,7 +184,13 @@ export function createStoryBibleMock(
       const entity = s.entities.find((row) => row.id === id);
       if (!kept) throw new Error('that removal is not kept any more');
       if (!entity) throw new Error('Entity not found.');
-      if (entity.aliases.some((alias) => alias.text.toLowerCase() === kept.alias.text.toLowerCase())) throw new Error('it is already in the list');
+      const wanted = kept.alias.text.toLowerCase();
+      const is = (text: string) => text.toLowerCase() === wanted;
+      if (entity.aliases.some((alias) => is(alias.text))) throw new Error('it is already in the list');
+      if (is(entity.canonical_name)) throw new Error("it is the entry's own name now");
+      if (s.entities.some((other) => other.id !== id && (is(other.canonical_name) || other.aliases.some((alias) => is(alias.text))))) {
+        throw new Error('another entry has that name now');
+      }
       updateEntity(id, (row) => ({ ...row, aliases: [...row.aliases.slice(0, kept.index), kept.alias, ...row.aliases.slice(kept.index)] }));
       removedNames.delete(undoId);
     },
