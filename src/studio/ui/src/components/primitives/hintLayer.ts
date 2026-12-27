@@ -13,15 +13,23 @@ export function rememberHintHost(popup: Element | null, host: Element | null, no
   if (popup && host) hints.set(popup, { host, note });
 }
 
-/** Whether a hint showing now is the one Escape is meant for inside `dialog`: a note or a focused control's hint in it, or a hint whose owner is not known. */
-export function hintOwnsEscape(dialog: Element | null): boolean {
+function hintShowing(dialog: Element | null, takes: (hint: Hint) => boolean): boolean {
   for (const popup of document.querySelectorAll(HINT_POPUP_SELECTOR)) {
     const hint = hints.get(popup);
     if (!hint) return true;
-    if (dialog && !dialog.contains(hint.host)) continue;
-    if (hint.note || hint.host.contains(document.activeElement)) return true;
+    if ((!dialog || dialog.contains(hint.host)) && takes(hint)) return true;
   }
   return false;
+}
+
+/** Whether a hint showing now is the one Escape is meant for inside `dialog`: a note or a focused control's hint in it, or a hint whose owner is not known. */
+export function hintOwnsEscape(dialog: Element | null): boolean {
+  return hintShowing(dialog, (hint) => hint.note || hint.host.contains(document.activeElement));
+}
+
+/** Whether any hint on something inside `panel` is showing, however it was brought up: the Booth's side drawer gives each of those the first Escape (#4787). */
+export function hintShowingIn(panel: Element | null): boolean {
+  return hintShowing(panel, () => true);
 }
 
 // Everything a hint looks like: one place, so a tooltip and an info-icon popup cannot drift apart.

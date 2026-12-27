@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { HINT_POPUP_ATTRIBUTE, hintOwnsEscape, rememberHintHost } from './hintLayer';
+import { HINT_POPUP_ATTRIBUTE, hintOwnsEscape, hintShowingIn, rememberHintHost } from './hintLayer';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -63,5 +63,13 @@ describe('hintOwnsEscape', () => {
     inside.focus();
     hint(inside);
     expect(hintOwnsEscape(dialog)).toBe(true);
+  });
+
+  it('hintShowingIn counts a hint a resting mouse brought, and not one behind the panel (#4787)', () => {
+    document.body.append(dialog, outside);
+    hint(outside);
+    expect(hintShowingIn(dialog)).toBe(false);
+    hint(inside);
+    expect(hintShowingIn(dialog)).toBe(true);
   });
 });
