@@ -1,6 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { askFocus } from '../../hooks/focusIsLost';
-import { aDialogIsOpen } from './dialogClosed';
 import { isDrawn } from './focusReturn';
 import { tabbables } from './tabbables';
 
@@ -10,14 +9,14 @@ export const DRAWER_FOCUS_DELAY_MS = 220;
 /**
  * The keyboard for a drawer drawn inside a page (the Script's chapter list and rail, Editing's drawer). Opening one moves focus into it once it has slid
  * in, and closing it gives focus back to what had it when it opened, unless focus has moved somewhere else on purpose. While it lies over the text
- * (`overText`) Tab stays inside it, also from focus on nothing, which is where a press on an empty place in it leaves the keyboard (#4852).
+ * (`overText`) Tab stays inside it. The drawer's own element takes a `tabIndex` of -1, so a press on an empty place in it leaves the keyboard on the
+ * drawer and not on nothing, where this handler would never hear the next Tab (#4852).
  */
 export function useDrawerKeyboard({
   drawer,
   overText,
   besideTextToo = false,
   panel,
-  within,
   first,
   fallback,
 }: {
@@ -28,17 +27,15 @@ export function useDrawerKeyboard({
   besideTextToo?: boolean;
   /** The open drawer's element. */
   panel: () => HTMLElement | null;
-  /** The element that holds the text and the drawer: Tab from anywhere in it stays in the drawer, and a dialog or menu portaled out of it keeps its own. */
-  within: () => HTMLElement | null;
   /** The selector of what takes focus as the drawer opens. */
   first: string;
   /** Where focus goes on close when what had it at open is gone. */
   fallback: () => HTMLElement | null;
-}): void {
+}): (event: KeyboardEvent<HTMLElement>) => void {
   const opener = useRef<HTMLElement | null>(null);
   const wasOpen = useRef(false);
-  const latest = useRef({ overText, besideTextToo, panel, within, first, fallback });
-  latest.current = { overText, besideTextToo, panel, within, first, fallback };
+  const latest = useRef({ overText, besideTextToo, panel, first, fallback });
+  latest.current = { overText, besideTextToo, panel, first, fallback };
   useEffect(() => {
     if (!drawer) {
       // Only a drawer that was open has focus to give back: nothing is moved when the page first draws.
@@ -81,26 +78,18 @@ export function useDrawerKeyboard({
     };
   }, [drawer]);
 
-  const trap = Boolean(drawer) && overText;
-  useEffect(() => {
-    if (!trap) return;
-    const keepTab = (event: KeyboardEvent) => {
-      if (event.key !== 'Tab' || event.defaultPrevented) return;
-      const open = latest.current.panel();
-      const at = event.target as Element;
-      const nowhere = at === document.body || at.tagName === 'MAIN';
-      if (!open || (!nowhere && !latest.current.within()?.contains(at))) return;
-      // From nothing under a dialog, a slide-over or the navigation drawer, Tab is theirs.
-      if (nowhere && (aDialogIsOpen() || document.querySelector('[role="alertdialog"], [data-slide-over], [data-nav-drawer-backdrop]'))) return;
-      const inside = tabbables(open);
-      if (!inside.length) return;
-      const side = event.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
-      // From outside the drawer, or with no next control in it (its last one, or a heading past it).
-      if (open.contains(at) && inside.some((el) => el !== at && at.compareDocumentPosition(el) & side)) return;
-      event.preventDefault();
-      (event.shiftKey ? inside[inside.length - 1]! : inside[0]!).focus();
-    };
-    document.addEventListener('keydown', keepTab);
-    return () => document.removeEventListener('keydown', keepTab);
-  }, [trap]);
+  // The handler for `within`'s `onKeyDown`. A dialog or menu portaled out of it reaches it through React and is left its own Tab.
+  return (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== 'Tab' || event.defaultPrevented || !drawer || !overText) return;
+    const open = panel();
+    const at = event.target as Element;
+    if (!open || !event.currentTarget.contains(at)) return;
+    const inside = tabbables(open);
+    if (!inside.length) return;
+    const side = event.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+    // From outside the drawer, or with no next control in it (its last one, or a heading past it).
+    if (open.contains(at) && at !== open && inside.some((el) => el !== at && at.compareDocumentPosition(el) & side)) return;
+    event.preventDefault();
+    (event.shiftKey ? inside[inside.length - 1]! : inside[0]!).focus();
+  };
 }

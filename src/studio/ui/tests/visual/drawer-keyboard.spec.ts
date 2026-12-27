@@ -48,8 +48,10 @@ test('over the text, Editing’s drawer takes the keyboard and keeps Tab inside,
     expect(await focusIn(page, '[data-drawer-slot]')).toBe('inside');
   }
   await page.locator('[data-drawer-slot]').click({ position: { x: 4, y: 300 } });
+  // The press leaves the keyboard on the drawer itself, not on nothing.
+  await expect.poll(() => focusIn(page, '[data-drawer-slot]')).toBe('inside');
   for (const key of ['Tab', 'Shift+Tab']) {
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.locator('[data-drawer-slot]').click({ position: { x: 4, y: 300 } });
     await page.keyboard.press(key);
     expect(await focusIn(page, '[data-drawer-slot]')).toBe('inside');
   }
@@ -124,7 +126,6 @@ for (const name of ['chapters', 'rail'] as const) {
     const panel = page.locator(`[data-panel="${name}"]`);
     await expect.poll(() => focusIn(page, `[data-panel="${name}"]`)).toBe('inside');
     await panel.click({ position: { x: 3, y: 3 } });
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await page.keyboard.press('Tab');
     expect(await focusIn(page, `[data-panel="${name}"]`)).toBe('inside');
   });

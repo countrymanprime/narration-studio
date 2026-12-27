@@ -332,11 +332,10 @@ export function EditingBody(props: EditingBodyProps) {
   const placeCursor = useCallback((key: string) => dispatch({ type: 'place', key }), [dispatch]);
   // Over the text the drawer takes the keyboard and keeps Tab inside, as the Script's do; beside the text it is part of the page (#4852).
   const drawerSlot = () => document.querySelector<HTMLElement>('[data-drawer-slot]');
-  useDrawerKeyboard({
+  const keepTab = useDrawerKeyboard({
     drawer: panels.drawer.open ? 'drawer' : null,
     overText: compact,
     panel: drawerSlot,
-    within: () => drawerSlot()?.parentElement ?? null,
     first: '[role="tab"][aria-selected="true"]',
     fallback: () => document.getElementById('drawertoggle'),
   });
@@ -627,7 +626,7 @@ export function EditingBody(props: EditingBodyProps) {
     <div ref={root} className="flex min-h-0 flex-1 flex-col">
       {chapterLink.dialog}
       <div className="min-h-0 flex-1 pb-3 [&>div]:h-full">
-        <DrawerLayout open={drawerOpen} onClose={closeDrawerByHand} drawer={drawer}>
+        <DrawerLayout open={drawerOpen} onClose={closeDrawerByHand} drawer={drawer} onKeyDown={keepTab}>
           <div className="flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto rounded-[10px] border border-[var(--border)] bg-[var(--surface)]">
             <EditingHeader
               stepper={props.stepper}

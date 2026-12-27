@@ -44,12 +44,11 @@ export function ScriptColumns({
   const columns = useRef<HTMLDivElement>(null);
   const layout = useLayoutClass();
   // A drawer over the text keeps Tab inside it, as the slide-overs do; as a column it is part of the page and Tab passes through.
-  useDrawerKeyboard({
+  const keepTab = useDrawerKeyboard({
     drawer,
     overText: drawer === 'ch' ? layout.narrow : drawer === 'rail' && layout.medium,
     besideTextToo: true,
     panel: () => (drawer === 'ch' ? chapterPanel : railPanel).current,
-    within: () => columns.current,
     // What takes focus in each drawer: the chapter list's tab stop, or the rail's selected tab.
     first: drawer === 'ch' ? 'ul button[tabindex="0"]' : '[role="tab"][aria-selected="true"]',
     fallback: () => columns.current?.querySelector<HTMLElement>('#reader [role="region"]') ?? null,
@@ -85,6 +84,7 @@ export function ScriptColumns({
       ref={columns}
       data-script-columns=""
       data-drawer={drawer ?? undefined}
+      onKeyDown={keepTab}
       className="relative grid h-full min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-4 overflow-x-clip min-[1180px]:grid-cols-[240px_minmax(0,1fr)] min-[1281px]:grid-cols-[240px_minmax(0,1fr)_380px]"
     >
       {drawer && (
@@ -99,10 +99,11 @@ export function ScriptColumns({
       <div
         ref={chapterPanel}
         data-panel="chapters"
+        tabIndex={-1}
         // A drawer that is shut is gone while it still slides out: it takes no press, and a double click's second one presses nothing behind it (#4650).
         inert={layout.narrow && drawer !== 'ch'}
         onKeyDown={escape(chapterPanel, 'ch')}
-        className={`flex min-h-0 flex-col ${CHAPTER_DRAWER} ${drawer === 'ch' ? '' : CHAPTER_CLOSED}`}
+        className={`flex min-h-0 flex-col ${CHAPTER_DRAWER} outline-none ${drawer === 'ch' ? '' : CHAPTER_CLOSED}`}
       >
         {chapters}
       </div>
@@ -110,9 +111,10 @@ export function ScriptColumns({
       <div
         ref={railPanel}
         data-panel="rail"
+        tabIndex={-1}
         inert={layout.medium && drawer !== 'rail'}
         onKeyDown={escape(railPanel, 'rail')}
-        className={`flex min-h-0 flex-col ${RAIL_DRAWER} ${drawer === 'rail' ? '' : RAIL_CLOSED}`}
+        className={`flex min-h-0 flex-col ${RAIL_DRAWER} outline-none ${drawer === 'rail' ? '' : RAIL_CLOSED}`}
       >
         {rail}
       </div>
