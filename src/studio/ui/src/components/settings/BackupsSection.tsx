@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DawCapabilities } from '../../api/contracts/daw';
-import { describeApiError } from '../../api/errorMessage';
+import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
 import { useDawCapabilities } from '../../hooks/useDawCapabilities';
+import { useErrorToast } from '../../hooks/useErrorToast';
+import { overlay } from '../../overlay/overlayService';
 import { usePort } from '../../ports/usePort';
 import type { Scope, ScopedSettingField } from '../../types';
 import { IconButton } from '../primitives/IconButton';
+import { retryAction } from '../primitives/Toast';
 import { numberProblem } from './numberSetting';
 import { ScopedSetting } from './ScopedSetting';
 import { keepFocusOnRemoval } from '../layout/keepFocusOnRemoval';
@@ -15,6 +18,8 @@ const TOOL = 'DAW';
 const WINDOW_KEY = 'backups.window_seconds';
 const RETENTION_KEY = 'backups.retention_days';
 const KEYS = [WINDOW_KEY, RETENTION_KEY];
+/** One toast topic for a refused save, so a newer answer replaces the older one. */
+const SAVE_TOPIC = 'backups-save';
 
 /** One backups setting at the layer in force: the project's override when it has one, else Global. */
 export type BackupsRow = { field: ScopedSettingField; scope: Scope };
@@ -53,30 +58,32 @@ export type BackupsViewProps = {
   onChange: (key: string, value: string) => void;
   onCommit: (key: string) => void;
   onClearOverride: (key: string) => void;
-  /** Why the last save was refused, in the host's words. */
-  saveError?: string;
 };
 
 /**
- * The Backups section as drawn: the heading, then the load error with Retry, the capability's sentence, or the help and the two
- * rows. Props only, so the stories can show every state.
+ * The Backups section as drawn: the capability's sentence, or the help and the two rows. A read that failed is told in a toast; the rows
+ * already read stay, and with none Retry stands in their place. Props only, so the stories can show every state.
  */
-export function BackupsView({ daw, reason, loadError, onRetry, rows, drafts, onChange, onCommit, onClearOverride, saveError }: BackupsViewProps) {
+export function BackupsView({ daw, reason, loadError, onRetry, rows, drafts, onChange, onCommit, onClearOverride }: BackupsViewProps) {
+  const sayAgain = useErrorToast(loadError ? `The backups settings could not be read: ${loadError}.` : '', onRetry);
   const row = (key: string) => rows.find((candidate) => candidate.field.key === key);
   const windowRow = row(WINDOW_KEY);
   const retention = row(RETENTION_KEY);
   return (
     // The Settings row above already carries the heading ("Audacity backups"), so the section is named, not headed again.
     <section aria-label="Backups" className="space-y-2 pt-3">
-      {loadError ? (
-        <div
-          className="flex flex-wrap items-center gap-3 rounded-md p-3"
-          role="alert"
-          style={{ background: 'var(--review-soft)', color: 'var(--danger-text)' }}
-        >
-          <span>The backups settings could not be read: {loadError}.</span>
-          {onRetry && <IconButton action="retry" ref={keepFocusOnRemoval} type="button" onClick={onRetry} />}
-        </div>
+      {loadError && rows.length === 0 ? (
+        onRetry && (
+          <IconButton
+            action="retry"
+            ref={keepFocusOnRemoval}
+            type="button"
+            onClick={() => {
+              onRetry();
+              sayAgain();
+            }}
+          />
+        )
       ) : reason ? (
         <p style={{ color: 'var(--text-muted)' }}>{reason}</p>
       ) : (
@@ -104,11 +111,6 @@ export function BackupsView({ daw, reason, loadError, onRetry, rows, drafts, onC
               />
             </div>
           ))}
-          {saveError && (
-            <p role="alert" style={{ color: 'var(--danger-text)' }}>
-              The change was not saved: {saveError}.
-            </p>
-          )}
         </>
       )}
     </section>
@@ -148,7 +150,6 @@ export function BackupsSection() {
   }, []);
   const [settingsError, setSettingsError] = useState('');
   const [settingsRead, setSettingsRead] = useState(0);
-  const [saveError, setSaveError] = useState('');
   // The settings are read only while the report calls for it; an error from a read the report no longer calls for is not shown (the capability's own
   // sentence stands in for the rows), and Retry would have nothing to read.
   const reads = Boolean(caps && hasBackups(caps) && caps.capabilities['backups']?.available);
@@ -171,20 +172,54 @@ export function BackupsSection() {
     };
   }, [reads, caps, readSettings, settingsRead]);
 
+  const saveAgain = useRef<(scope: Scope, values: Record<string, string | null>) => Promise<void>>(async () => {});
+  // Which save of each key went out last: the Retry of an earlier one does nothing, so it cannot write an older value over a newer one.
+  const sent = useRef<Record<string, number>>({});
+  const sends = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      overlay.dismissTopic(SAVE_TOPIC);
+    };
+  }, []);
   const save = useCallback(
     async (scope: Scope, values: Record<string, string | null>) => {
+      const mine = ++sends.current;
+      for (const key in values) sent.current[key] = mine;
+      // The same save again, with what the box holds now; a cleared override stays cleared.
+      const again = () => {
+        if (!mounted.current || Object.keys(values).some((key) => sent.current[key] !== mine)) return;
+        const held = latestDrafts.current;
+        const now = Object.entries(values).map(([key, value]) => [key, value !== null && held[key] !== undefined ? held[key] || null : value] as const);
+        const unsaveable = now.some(([key, value]) => {
+          const row = latestRows.current.find((candidate) => candidate.field.key === key);
+          return row !== undefined && value !== null && isNotANumber(row, value);
+        });
+        if (!unsaveable) void saveAgain.current(scope, Object.fromEntries(now));
+      };
       try {
         await system.saveSettings(TOOL, scope, values);
-        setSaveError('');
+        overlay.dismissTopic(SAVE_TOPIC);
         await readSettings();
         // Only what was saved leaves the form: what is being typed in the other box stays.
         holdDrafts(Object.fromEntries(Object.entries(latestDrafts.current).filter(([key]) => !(key in values))));
       } catch (error) {
-        setSaveError(describeApiError(error));
+        // Saving again is safe, and the box keeps what was typed. A section that is gone says it with no Retry.
+        overlay.toast(`The change was not saved: ${apiErrorMessage(error)}.`, {
+          tone: 'error',
+          topic: SAVE_TOPIC,
+          action: mounted.current ? retryAction(again) : undefined,
+        });
       }
     },
     [readSettings, system, holdDrafts],
   );
+
+  saveAgain.current = save;
+  const latestRows = useRef(rows);
+  latestRows.current = rows;
 
   const commit = (key: string) => {
     const row = rows.find((candidate) => candidate.field.key === key);
@@ -216,7 +251,6 @@ export function BackupsSection() {
       onChange={(key, value) => holdDrafts({ ...latestDrafts.current, [key]: value })}
       onCommit={commit}
       onClearOverride={(key) => void save('project', { [key]: null })}
-      saveError={saveError}
     />
   );
 }

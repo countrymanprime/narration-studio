@@ -195,6 +195,7 @@ export function WhoIsInDialog({ ask, voices, narratorOff = false, cast, onAdd, o
 
   return (
     <Dialog
+      backStays
       title={title}
       size="form"
       dismissOnOutsidePress={false}

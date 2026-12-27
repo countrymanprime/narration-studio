@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
+import { clearToasts, findToast } from '../../../fixtures/toasts';
 import { StudioProvider } from '../../../studio/StudioProvider';
 import type { NarrationApi } from '../../../types';
 import { TooltipProvider } from '../../primitives/Tooltip';
@@ -59,5 +60,27 @@ describe('Settings Marks panel (SN-M95)', () => {
     await userEvent.tab();
     await waitFor(() => expect(save).toHaveBeenCalled());
     await waitFor(() => expect(within(panel()).getByText(/^Retake/)).toBeTruthy());
+  });
+});
+
+describe('Settings Marks panel, a read that fails', () => {
+  it('says a Retry that fails the same way again', async () => {
+    const api = createMockApi();
+    api.marksList = async () => {
+      throw new Error('the marks file is damaged');
+    };
+    render(
+      <ApiProvider api={api}>
+        <StudioProvider>
+          <TooltipProvider>
+            <MarksPanel />
+          </TooltipProvider>
+        </StudioProvider>
+      </ApiProvider>,
+    );
+    await findToast('The mark types could not be read');
+    clearToasts();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await findToast('The mark types could not be read');
   });
 });

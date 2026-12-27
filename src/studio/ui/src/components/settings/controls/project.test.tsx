@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { findToast } from '../../../fixtures/toasts';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -287,7 +288,7 @@ describe('Settings: Project', () => {
       const rename = vi.spyOn(api, 'guideTypeRename');
       await userEvent.clear(nameField('Place'));
       await userEvent.tab();
-      expect(await within(types()).findByText('Give the type a new name.')).toBeTruthy();
+      await findToast('Give the type a new name.');
       expect(rename).not.toHaveBeenCalled();
       expect(nameField('Place').value).toBe('Place');
       await userEvent.clear(nameField('Place'));
@@ -319,7 +320,7 @@ describe('Settings: Project', () => {
       const api = await openTypes();
       const add = vi.spyOn(api, 'guideTypeAdd');
       await userEvent.click(within(types()).getByRole('button', { name: 'Add type' }));
-      expect(await within(types()).findByText('Give the type a new name.')).toBeTruthy();
+      await findToast('Give the type a new name.');
       expect(add).not.toHaveBeenCalled();
     });
 

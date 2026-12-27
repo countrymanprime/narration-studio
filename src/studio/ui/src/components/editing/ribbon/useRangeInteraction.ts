@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { sliderStep } from '../../../input/sliderStep';
 import type { DocItem } from '../model';
 import {
   dragCreate,
@@ -195,18 +196,14 @@ export function useRangeInteraction({ surface, t0, view, bounds, words, range, o
     handle: (edge) => ({
       ...pointer((e) => begin(e, { kind: 'edge', edge })),
       onKeyDown: (event) => {
-        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        const step = sliderStep(event);
+        if (!step) return;
         // The page's own arrows step the word cursor; these are for the edge.
         event.preventDefault();
         event.stopPropagation();
         if (!shown) return;
-        const dir = event.key === 'ArrowRight' ? 1 : -1;
-        commit(
-          event.altKey
-            ? moveEdge(shown, edge, stepBoundary(edges, shown[edge], dir), bounds)
-            : nudgeEdge(shown, edge, dir, nudgeStep(view.view.len, event.shiftKey), bounds),
-          'keys',
-        );
+        const by = step.toEnd ? bounds.end - bounds.start : nudgeStep(view.view.len, step.big);
+        commit(event.altKey ? moveEdge(shown, edge, stepBoundary(edges, shown[edge], step.dir), bounds) : nudgeEdge(shown, edge, step.dir, by, bounds), 'keys');
       },
       onFocus: () => shown && view.reveal(shown[edge] - t0),
     }),

@@ -22,13 +22,22 @@ function Layer({ entry }: { entry: DialogEntry }) {
   // `ignoreEnterAfterMs`: no Enter or Space for that long after the question appears, so the second press of a double Enter on the row that raised it cannot
   // answer it unread (#3349). A click and Escape are not held back.
   const enterArmed = useArmed(entry.kind === 'confirm' ? entry.spec.ignoreEnterAfterMs : undefined);
+  const pressArmed = useArmed(entry.kind === 'confirm' ? entry.spec.holdPressesMs : undefined);
   if (entry.kind === 'confirm') {
-    const { title, body, confirmLabel, confirmVariant, cancelLabel, safeDefault, stopsTake, keyHint, returnFocus } = entry.spec;
+    const { title, body, confirmLabel, confirmVariant, cancelLabel, safeDefault, stopsTake, keyHint, returnFocus, focusQuestion, reserve } = entry.spec;
     return (
       <ConfirmDialog
         title={title}
         body={
-          keyHint ? (
+          reserve ? (
+            // Both in one grid cell: the unseen words keep the height, so the buttons stay where the narrator's hand is.
+            <span className="grid">
+              <span className="[grid-area:1/1]">{body}</span>
+              <span aria-hidden="true" className="invisible [grid-area:1/1]">
+                {reserve.body}
+              </span>
+            </span>
+          ) : keyHint ? (
             <>
               {body}
               <span className="sr-only"> {keyHint.spoken}</span>
@@ -40,12 +49,13 @@ function Layer({ entry }: { entry: DialogEntry }) {
         confirmLabel={confirmLabel}
         confirmVariant={confirmVariant}
         cancelLabel={cancelLabel}
-        focusCancel={safeDefault && !stopsTake}
+        focusCancel={safeDefault && !stopsTake && !focusQuestion}
         takeKey={stopsTake ? 'act' : undefined}
         cancelKey={stopsTake ? 'Esc' : undefined}
         stayOnBody={safeDefault}
         returnFocus={returnFocus}
-        holdEnter={!enterArmed}
+        holdEnter={!enterArmed || !pressArmed}
+        holdClicks={!pressArmed}
         confirm={() => {
           if (armed) entry.answer(true);
         }}
@@ -54,6 +64,10 @@ function Layer({ entry }: { entry: DialogEntry }) {
         {keyHint ? (
           <div aria-hidden="true">
             <KeyHint keys={keyHint.keys} also={keyHint.also} action={keyHint.action} />
+          </div>
+        ) : reserve?.keyHint ? (
+          <div aria-hidden="true" className="invisible">
+            <KeyHint keys={reserve.keyHint.keys} also={reserve.keyHint.also} action={reserve.keyHint.action} />
           </div>
         ) : null}
       </ConfirmDialog>
@@ -66,13 +80,14 @@ function Layer({ entry }: { entry: DialogEntry }) {
         {content}
       </SlideOver>
     );
-  const { title, headerless, size, dismissOnOutsidePress, returnFocus, beforeClose } = entry.spec;
+  const { title, headerless, size, dismissOnOutsidePress, returnFocus, beforeClose, backStays } = entry.spec;
   return (
     <Dialog
       title={title}
       headerless={headerless}
       size={size}
       dismissOnOutsidePress={dismissOnOutsidePress}
+      backStays={backStays}
       returnFocus={returnFocus}
       onClose={beforeClose ? () => void Promise.resolve(beforeClose()).then((closes) => closes && entry.close()) : entry.close}
       actions={null}

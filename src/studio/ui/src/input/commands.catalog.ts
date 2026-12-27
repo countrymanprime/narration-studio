@@ -76,6 +76,9 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     defaults: [key('ArrowLeft', ['Alt']), key('BrowserBack'), key('BracketLeft', ['Mod'])],
     group: 'Go to',
     surfaces: ['jumpMenu', 'help', 'settings'],
+    // Over a popup they close it (`closeLayerForBack`, #4771): claimed ahead of it, since a dialog or menu keeps the arrow keys to itself.
+    throughLayers: true,
+    beatsFocus: true,
   },
   {
     id: 'nav.forward',
@@ -84,6 +87,9 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     defaults: [key('ArrowRight', ['Alt']), key('BrowserForward'), key('BracketRight', ['Mod'])],
     group: 'Go to',
     surfaces: ['jumpMenu', 'help', 'settings'],
+    // Over a popup they close it (`closeLayerForBack`, #4771): claimed ahead of it, since a dialog or menu keeps the arrow keys to itself.
+    throughLayers: true,
+    beatsFocus: true,
   },
   // Settings from anywhere (the VS Code binding); the page offers Back to where the narrator was.
   {

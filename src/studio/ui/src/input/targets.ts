@@ -28,6 +28,12 @@ export const KEY_WIDGET_ROLES = new Set([
   'treeitem',
 ]);
 
+/** A slider by role (the waveform's and the range's handles), or the design system's `Slider`, whose own field is a range input. */
+const SLIDER = '[role="slider"], input[type="range"]';
+/** The keys a slider uses. Every other plain key with one focused is the page's, Space included (#4762): it plays or decides as from anywhere else. */
+export const SLIDER_KEYS: ReadonlySet<string> = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
+export const isSlider = (target: EventTarget | null): boolean => target instanceof Element && target.matches(SLIDER);
+
 /**
  * Whether the element's own role makes it a widget that keeps the keys. A read-only textbox holds no text to edit, so its arrows,
  * Delete and Space are the page's: the Editing script is one (`role="textbox" aria-readonly="true"`, so a screen reader reads it as text).
@@ -43,10 +49,11 @@ export function ownsKeysByRole(element: Element): boolean {
  * The router (`router.tsx`) applies this only to a gesture with no modifier held (Solution Detail, "Router"); a
  * modified gesture like Alt+ArrowLeft reaches its command regardless of target, matching `App.tsx`'s nav shortcuts
  * today. This is the same check the old Booth control bar's `isWidgetTarget` and `useFollowCursor`'s `isScrollKey`
- * made by hand.
+ * made by hand. With the key's `code`, a slider owns only its `SLIDER_KEYS`.
  */
-export function isGuardedTarget(target: EventTarget | null): boolean {
+export function isGuardedTarget(target: EventTarget | null, code?: string): boolean {
   if (!(target instanceof Element)) return false;
+  if (code !== undefined && isSlider(target)) return SLIDER_KEYS.has(code);
   if (target.closest(EDITABLE) || target.closest(SPACE_ACTIVATES) || target.closest(OWNS_KEYS)) return true;
   return ownsKeysByRole(target);
 }
@@ -82,6 +89,15 @@ export function keyLayerOpen(root: ParentNode = document): boolean {
   // Every keydown asks this of the whole page, a chapter of 300,000 nodes included. A selector list is searched part by part (in jsdom each part walks the whole
   // tree, #4191), so one broad search finds the few candidates and `matches` sorts them.
   return Array.from(root.querySelectorAll(KEY_LAYER_CANDIDATES)).some((layer) => layer.matches(KEY_LAYER) && !layer.closest(GONE));
+}
+
+/** The popup on top of those that own the keyboard, or null: they are portaled, so a later one in the document is above. */
+export function topKeyLayer(root: ParentNode = document): Element | null {
+  return (
+    Array.from(root.querySelectorAll(KEY_LAYER_CANDIDATES))
+      .filter((layer) => layer.matches(KEY_LAYER) && !layer.closest(GONE))
+      .pop() ?? null
+  );
 }
 
 /** What a keydown met when it began, before anything it triggered could close a popup: whether a popup that has not begun closing owns the keys, and whether its target is inside one that has. */

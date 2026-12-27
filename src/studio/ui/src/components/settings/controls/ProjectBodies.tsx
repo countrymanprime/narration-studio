@@ -44,6 +44,7 @@ export function MarksRowBody() {
         <MarksList
           types={marks.value ? marks.types : undefined}
           error={marks.status === 'error' ? `The mark types could not be read: ${marks.message}` : undefined}
+          onRetry={retry}
         />
         <IconButton action="edit" label="Edit marks…" disabled={!marks.value} onClick={() => setEditing(true)} />
       </div>

@@ -44,6 +44,7 @@ export function RenderConfigDialog({ onClose, onCreateRegions }: { onClose: () =
 
   return (
     <Dialog
+      backStays
       dismissOnOutsidePress={false}
       title="Prepare chapter render"
       onClose={running ? undefined : onClose}
