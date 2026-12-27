@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
+import { findToast } from '../../fixtures/toasts';
 import { createMockApi } from '../../api/mockApi';
 import { WIRE_ENTITIES } from '../../api/mockFixtures';
 import { CommandRouter } from '../../input/router';
@@ -70,35 +71,12 @@ describe('a failed read says so, with a way forward', () => {
   it('a reload failing keeps the rows on screen and is a toast sentence', async () => {
     const api = createMockApi();
     const reload = endStoryBibleJob(api);
-    const notify = mount(api);
+    mount(api);
     await screen.findAllByText('Alice');
     vi.spyOn(api, 'guideEntities').mockRejectedValue(new Error('The Story Bible file is locked by another program.'));
     reload();
-    await vi.waitFor(() => expect(rowNames().length).toBeGreaterThan(0));
-    expect(notify).not.toHaveBeenCalledWith(expect.stringContaining('Error: Error'), 'error');
-  });
-
-  // Issue #2919: reading the entries changes nothing, so the toast of a failed reload carries Retry, which reads them again.
-  it('a reload failing offers Retry in its toast, which reads the entries again', async () => {
-    const api = createMockApi();
-    const reload = endStoryBibleJob(api);
-    const notify = mount(api);
-    await screen.findAllByText('Alice');
-    const read = vi.spyOn(api, 'guideEntities').mockRejectedValueOnce(new Error('The Story Bible file is locked by another program.'));
-    reload();
-    await vi.waitFor(() =>
-      expect(notify).toHaveBeenCalledWith(
-        expect.stringContaining('locked by another program'),
-        'error',
-        expect.objectContaining({ label: 'Retry' }),
-        undefined,
-        undefined,
-        expect.any(String),
-      ),
-    );
-    const failed = notify.mock.calls.find((call) => call[1] === 'error')!;
-    failed[2].onAction();
-    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    await findToast('The Story Bible entries could not be read: The Story Bible file is locked by another program.');
+    expect(rowNames().length).toBeGreaterThan(0);
   });
 
   it('the types failing says so in the list panel, keeps the entries, and Retry reads the types again', async () => {
@@ -111,7 +89,7 @@ describe('a failed read says so, with a way forward', () => {
     expect(rowNames()).toContain('Alice');
     expect(await screen.findByText(/Could not read which entries can speak/)).toBeTruthy();
     types.mockRestore();
-    await userEvent.click(within(note.closest('[role="status"]') as HTMLElement).getByRole('button', { name: 'Retry' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Read again what could not be read' }));
     await vi.waitFor(() => expect(screen.queryByText(/Could not read the entry types/)).toBeNull());
   });
 
@@ -120,9 +98,9 @@ describe('a failed read says so, with a way forward', () => {
     const chapters = vi.spyOn(api, 'manuscriptChapters').mockRejectedValue(new Error('no answer'));
     mount(api);
     await screen.findAllByText('Alice');
-    const note = await screen.findByText(/Could not read the chapters/);
+    await screen.findByText(/Could not read the chapters/);
     chapters.mockRestore();
-    await userEvent.click(within(note.closest('[role="status"]') as HTMLElement).getByRole('button', { name: 'Retry' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Read again what could not be read' }));
     await vi.waitFor(() => expect(screen.queryByText(/Could not read the chapters/)).toBeNull());
   });
 });

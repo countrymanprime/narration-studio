@@ -47,7 +47,7 @@ import { createEditCutsMock } from './editCutsMock';
 import { createReplaceAudioMock } from './replaceAudioMock';
 import { createWordFxMock } from './wordFxMock';
 import { createEditStacksMock } from './editStacksMock';
-import { createMockState, type MockApiSeed } from './mockHost/state';
+import { createMockState, type MockApiSeed, type MockBibleRead } from './mockHost/state';
 import { createUpdateMock } from './mockHost/update';
 import { createProjectMock } from './mockHost/project';
 import { createSettingsMock } from './mockHost/settings';
@@ -427,6 +427,27 @@ export function createMockApi(
     storyBible.bindings.guideDialogueCuesIn = async () => {
       throw new Error('The dialogue cues could not be read from this project.');
     };
+  const refuse = <A extends unknown[], T>(read: MockBibleRead, reason: string, call: (...args: A) => Promise<T>, first = 0) => {
+    let asked = 0;
+    return async (...args: A): Promise<T> => {
+      if (++asked > first && initial.bibleReads?.includes(read)) throw new Error(reason);
+      return call(...args);
+    };
+  };
+  storyBible.bindings.guideEntities = refuse('entries', 'the Story Bible is unavailable', storyBible.bindings.guideEntities, 1);
+  const NO_FILE = 'The suggestions file could not be opened.';
+  extraction.extractionList = refuse('suggestions', NO_FILE, extraction.extractionList);
+  extraction.extractionAccept = refuse('suggestions', NO_FILE, extraction.extractionAccept);
+  extraction.extractionReject = refuse('suggestions', NO_FILE, extraction.extractionReject);
+  extraction.extractionReview = refuse('suggestions', NO_FILE, extraction.extractionReview);
+  extraction.extractionReopen = refuse('suggestions', NO_FILE, extraction.extractionReopen);
+  extraction.extractionImportPreview = refuse('suggestions', NO_FILE, extraction.extractionImportPreview);
+  extraction.extractionImportCommit = refuse('suggestions', NO_FILE, extraction.extractionImportCommit);
+  extraction.extractionImportUndo = refuse('suggestions', NO_FILE, extraction.extractionImportUndo);
+  // These three read no file in the host, so only a lost answer fails them.
+  extraction.extractionSources = refuse('sources', 'The app did not answer.', extraction.extractionSources);
+  extraction.extractionScanState = refuse('scan', 'The app did not answer.', extraction.extractionScanState);
+  extraction.extractionImportPrompt = refuse('prompts', 'The app did not answer.', extraction.extractionImportPrompt);
   if (initial.guideSave === 'fails')
     storyBible.bindings.guideEdit = async () => {
       await new Promise((resolve) => setTimeout(resolve, 1_500));

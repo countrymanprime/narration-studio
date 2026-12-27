@@ -144,9 +144,9 @@ type KeptEntry = { draft: Draft; base: Draft };
 const BUSY_REASON = 'Another change is still saving.';
 const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** The Story Bible's types, read again whenever the entries are (a reload after a change); none until read or when the read fails,
+/** The Story Bible's types, read again whenever the entries are (a reload after a change) or the page's own list of them, so the page's Retry covers this read; none until read or when the read fails,
  * so nothing speaks then, and `failed` says so for the entry to show. */
-function useGuideTypes(entities: readonly GuideEntity[]): { types: GuideType[]; failed: boolean; checkAgain: () => void } {
+function useGuideTypes(entities: readonly GuideEntity[], pageTypes?: readonly GuideType[]): { types: GuideType[]; failed: boolean; checkAgain: () => void } {
   const storyBible = usePort('storyBible');
   const [types, setTypes] = useState<GuideType[]>(NO_TYPES);
   const [failed, setFailed] = useState(false);
@@ -168,7 +168,7 @@ function useGuideTypes(entities: readonly GuideEntity[]): { types: GuideType[]; 
     return () => {
       current = false;
     };
-  }, [storyBible, entities, nonce]);
+  }, [storyBible, entities, pageTypes, nonce]);
   return { types, failed, checkAgain: () => setNonce((n) => n + 1) };
 }
 
@@ -299,6 +299,7 @@ export function GuideDetail({
   toVerify = 0,
   chapters = NO_CHAPTERS,
   suggested,
+  pageTypes,
   command,
   onCommandTaken,
   keptNewKey,
@@ -327,6 +328,8 @@ export function GuideDetail({
   chapters?: readonly ChapterRef[];
   /** The entry's accepted claims and the suggestions to verify (the mock's EntryEditor), built by the page that holds the suggestion list. */
   suggested?: ReactNode;
+  /** The types as the page last read them. */
+  pageTypes?: readonly GuideType[];
   /** A command from the entry list's right-click menu for this entry: Mark reviewed runs the button's own action, Delete opens its confirm. */
   command?: EntryCommand;
   /** The command has been taken, so the page can drop it. */
@@ -339,7 +342,7 @@ export function GuideDetail({
   const aliasRemoval = useRowRemoval();
   const api = useApi();
   const journal = useJournalOrOwn();
-  const { types, failed: typesFailed, checkAgain: checkTypesAgain } = useGuideTypes(entities);
+  const { types, failed: typesFailed, checkAgain: checkTypesAgain } = useGuideTypes(entities, pageTypes);
   const speaks = entity ? canSpeak(types, entity.category) : false;
   /** The dot beside a category: its type's colour (a Needs Review or Draft entry is amber), the same as its chip and its list swatch. */
   const dotOf = (category: string): string => `var(${entryColour(types, category).line})`;
