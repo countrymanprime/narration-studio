@@ -83,7 +83,7 @@ const DURATIONS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'components/proof/CompareRun.tsx': { 'clock(state.elapsed) x2': 'the elapsed time of a comparison' },
   'components/proof/checkcard/cardSelectors.ts': {
     'clock(seconds)': 'the recorded length',
-    'clock(Math.round((wordCount / WPH) * 3600))': "the script's estimate",
+    'clock(Math.round((wordCount / wph) * 3600))': "the script's estimate",
   },
   'components/proof/deliveryFindingFormat.ts': { 'clock(value)': "a file's duration in a delivery finding" },
 };
