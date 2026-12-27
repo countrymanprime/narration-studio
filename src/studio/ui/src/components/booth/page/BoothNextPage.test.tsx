@@ -4107,3 +4107,52 @@ describe('a chosen start the lookup refuses (#3320)', () => {
     expect(page.daw.recordStart).toHaveBeenCalledWith('c1', undefined);
   });
 });
+
+describe('Record from the end that starts no take (#3320)', () => {
+  it('keeps the mark, so the next press asks about that word again', async () => {
+    const boothPunchTarget = vi.fn(async () => ({ outcome: 'refused' as const, reason: 'stale' as const, message: 'Out of date.' }));
+    const daw = dawFor('reaper');
+    const page = renderPage({
+      daw: { ...daw, recordStart: async () => ({ ok: false, changed: false, message: 'No track is armed.', undoSteps: 0 }) },
+      api: { boothPunchTarget } as Partial<NarrationApi>,
+    });
+    await ready();
+    await press('ArrowDown');
+    const word = current();
+    await space();
+    const toast = () => page.overlay.getSnapshot().toasts.find((each) => each.action?.label === 'Record from the end');
+    await waitFor(() => expect(toast()).toBeTruthy());
+    skipStartGuard();
+    await act(async () => void toast()!.action!.onAction());
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
+    await settle();
+    await settle();
+    expect(current()).toBe(word);
+    skipStartGuard();
+    await space();
+    await waitFor(() => expect(boothPunchTarget).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('Record from the end where only the reading place is known (#3320)', () => {
+  it('leaves the text where it is: where the narrator stopped reading is not where the recording ends', async () => {
+    const teleprompterLocate = async () =>
+      ({
+        ...LOCATED,
+        verdict: { kind: 'prompter_only', start: null, daw: null, prompter: { word: 30, number: 31, sentence: null, confident: true }, tokens: 34 },
+      }) as never;
+    const boothPunchTarget = async () => ({ outcome: 'refused' as const, reason: 'stale' as const, message: 'Out of date.' });
+    const page = renderPage({ api: { boothPunchTarget, teleprompterLocate } as Partial<NarrationApi> });
+    await ready();
+    await settle();
+    await press('ArrowDown');
+    const word = current();
+    await space();
+    const toast = () => page.overlay.getSnapshot().toasts.find((each) => each.action?.label === 'Record from the end');
+    await waitFor(() => expect(toast()).toBeTruthy());
+    skipStartGuard();
+    await act(async () => void toast()!.action!.onAction());
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
+    expect(current()).toBe(word);
+  });
+});

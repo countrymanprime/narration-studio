@@ -284,6 +284,8 @@ export function useBoothPage(options: BoothPageOptions) {
   // What ends a press without a take (a refusal, a lookup that failed or ran out) is one message that stays until dismissed or its 20 s are up (`PRESS_TOPIC`: a newer one replaces it),
   // and the press's notes ("Starting from ¶ 3") go with it (`PRESS_NOTE_TOPIC`).
   const recordFromEndRef = useRef<() => void>(() => {});
+  // True for the one press of Record from the end: the chosen start is not read.
+  const ignoreStart = useRef(false);
   const pressRefusal = useCallback(
     (sentence: string, offerEnd?: boolean) => {
       overlay.dismissTopic(PRESS_NOTE_TOPIC);
@@ -633,8 +635,10 @@ export function useBoothPage(options: BoothPageOptions) {
   const result = located?.id === recordId ? located.result : null;
   const recordedEnd = result && 'recordedEnd' in result ? (result.recordedEnd?.projectTime ?? 0) : 0;
   const resume = resumeOfferFor({ spans, recording, kept, result, opened });
-  const resumeRef = useRef(resume);
-  resumeRef.current = resume;
+  // Where the DAW's audio ends, when the host's lookup says: its own answer only (a source other than the Booth's reading place).
+  const fromAudio = resumeOfferFor({ spans, recording, result });
+  const endOfAudioRef = useRef<{ paragraphId: string; word: number } | null>(null);
+  endOfAudioRef.current = fromAudio.kind === 'offer' && fromAudio.offer.source !== 'booth' ? fromAudio.offer : null;
   // The passage map's run follows the take.
   const writer = usePassageMapWriter({
     chapterId: recordId,
@@ -1020,7 +1024,7 @@ export function useBoothPage(options: BoothPageOptions) {
       phraseCount: units.length,
       phrase: at.cur,
       punchAt: movedTo,
-      chosen: () => movedRef.current,
+      chosen: () => (ignoreStart.current ? null : movedRef.current),
       paragraphOf: (phrase) => bodyParagraphIndex(paragraphs, units[phrase]?.paragraphIndex ?? 0),
       punchTarget: (phrase) => {
         // The word the narrator chose, in its paragraph: the take records exactly there, not at the start of its sentence. The word is asked for alone, so
@@ -1971,21 +1975,27 @@ export function useBoothPage(options: BoothPageOptions) {
   );
   // A Retry on a message that outlived the Booth does nothing: it must not start a take on a page nobody is looking at.
   retryTake.current = () => (mounted.current ? toggleTake() : Promise.resolve());
-  // Record from the end (a refused start's button, and the jump menu while a start is marked): the chosen start is let go, the text goes to where the
-  // recording ends when that is known, so the line on screen is the one to read, and the take starts, in the one press.
-  const recordFromEnd = useCallback(() => {
+  // Record from the end (a refused start's button, and the jump menu while a start is marked): this one press ignores the chosen start, so the take
+  // goes on from the end of the audio. The text goes there only when the DAW's audio says where that is: where the narrator stopped, or left the
+  // chapter, is not it. The mark itself is let go by the take starting, so a press that starts none keeps it, and the text goes back to it.
+  const recordFromEnd = useCallback(async () => {
     if (!mounted.current || latest.current.recording || moveBlocked()) return;
     overlay.dismissTopic(PRESS_TOPIC);
-    const offer = resumeRef.current.kind === 'offer' ? resumeRef.current.offer : null;
-    const { paragraphs: text, units: phrases } = latest.current;
-    const unit = offer && unitAtPosition(text, phrases, { paragraphId: offer.paragraphId, word: offer.word });
-    flushSync(() => {
-      setMovedTo(null);
-      if (unit) moveReading(unit, false);
-    });
-    void toggleTake();
-  }, [moveBlocked, overlay, setMovedTo, moveReading, toggleTake]);
-  recordFromEndRef.current = recordFromEnd;
+    const offer = endOfAudioRef.current;
+    const { paragraphs: text, units: phrases, at: back } = latest.current;
+    const end = offer && unitAtPosition(text, phrases, { paragraphId: offer.paragraphId, word: offer.word });
+    ignoreStart.current = true;
+    if (end) flushSync(() => moveTo(end));
+    try {
+      await toggleTake();
+    } finally {
+      ignoreStart.current = false;
+    }
+    // What the press did to the take is drawn by the next task.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (end && mounted.current && !latest.current.recording && movedRef.current !== null) moveTo(back);
+  }, [moveBlocked, overlay, moveTo, toggleTake]);
+  recordFromEndRef.current = () => void recordFromEnd();
   // The jump menu's cold read: it picks the Cold read mode and starts one (or stops the one that listens), so the button says what is happening.
   const coldReadFromJump = useCallback(async () => {
     const now = latest.current;
@@ -2204,7 +2214,7 @@ export function useBoothPage(options: BoothPageOptions) {
     /** R: roll again from the chosen phrase, or the current one; says why when no take runs. */
     punchAndRoll,
     /** Record from the end, while a start is marked and no take runs; else undefined. */
-    recordFromEnd: movedTo !== null && !recording ? recordFromEnd : undefined,
+    recordFromEnd: movedTo !== null && !recording ? () => void recordFromEnd() : undefined,
     /** Moves the reading one phrase on or back, as the Down and Up keys do. */
     movePhrase: (direction: 1 | -1) => moveReading(direction === 1 ? nextPhrase(latest.current.units, latest.current.at) : backPhrase(latest.current.at)),
   };
