@@ -44,21 +44,40 @@ for (const size of [
     await awayAndBack(page, '00:00:12.400');
   });
 
-  test(`Back, to a kept place that does not show the note, shows the note (${at})`, async ({ page }) => {
+  test(`Back returns the page exactly as it was left, the note out of view too (${at})`, async ({ page }) => {
     await allChapters(page, size);
     await rows(page).filter({ hasText: '00:00:12.400' }).click();
     await expect(page).toHaveURL(/chapter=chapter-1/);
-    // The place left behind: the top of the page, which at this size does not reach the note.
     await scroller(page).evaluate((element) => (element.scrollTop = 0));
     await goToPage(page, 'Pickups');
     await page.goBack();
-    const chosen = rows(page).filter({ hasText: '00:00:12.400' });
-    await expect(chosen).toHaveAttribute('aria-current', 'true');
-    await expect(chosen).toBeInViewport();
-    // Past the time the kept place is held for: it stays.
-    await page.waitForTimeout(2300);
-    await expect(chosen).toBeInViewport();
+    await expect(rows(page).filter({ hasText: '00:00:12.400' })).toHaveAttribute('aria-current', 'true');
+    await page.waitForTimeout(600);
+    expect(await scroller(page).evaluate((element) => element.scrollTop)).toBe(0);
   });
+
+  for (const way of ['stepped to', 'clicked'] as const) {
+    test(`a note ${way} in a chapter opened from Production is still selected on coming back (${at})`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await page.goto('/');
+      await settlePage(page);
+      await page
+        .getByRole('row', { name: /Down the Rabbit-Hole/ })
+        .first()
+        .click({ button: 'right' });
+      await page.getByRole('menuitem', { name: /Open Proof/ }).click();
+      await expect(rows(page)).toHaveCount(4);
+      if (way === 'clicked') await rows(page).nth(2).click();
+      else {
+        await page.locator('main').focus();
+        await page.keyboard.press('j');
+        await page.keyboard.press('j');
+      }
+      await expect(rows(page).nth(2)).toHaveAttribute('aria-current', 'true');
+      const time = (await rows(page).nth(2).innerText()).match(/\d\d:\d\d:\d\d\.\d{3}/)![0];
+      await awayAndBack(page, time);
+    });
+  }
 
   test(`Back, to a kept place that shows the note, moves nothing (${at})`, async ({ page }) => {
     await allChapters(page, size);
