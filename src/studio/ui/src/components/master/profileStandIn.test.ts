@@ -21,6 +21,10 @@ describe('profileStandIn: why another profile judges the files (delivery_profile
   it('names a custom profile by its own name, and says nothing for another notice or none', () => {
     expect(profileStandIn(GONE, { ...acx, builtIn: false, name: 'My house' })?.sentence).toContain('so My house is used.');
     expect(profileStandIn('Your old Global delivery limits could not be moved into a profile: denied.', acx)).toBeUndefined();
+    // The project's own choice still judges: only the old limits' move failed, on the profiles file.
+    expect(
+      profileStandIn('Your old Global delivery limits could not be moved into a profile: your delivery profiles file could not be read.', acx),
+    ).toBeUndefined();
     expect(profileStandIn(undefined, acx)).toBeUndefined();
   });
 });

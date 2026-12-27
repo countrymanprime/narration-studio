@@ -152,10 +152,10 @@ it('several failed reads are one message, which names the last one left, and its
 });
 
 it('a profile the host could not read, so it judges by another, is said and read again with the measurement (delivery_profiles.go)', async () => {
-  const why = 'Your custom delivery profiles could not be read (the file is damaged).';
+  const why = 'The project manifest could not be read, so the Global default profile judges it: the file is damaged.';
   let damaged = true;
   mount(ALL_PASS, { measureState: async () => (damaged ? { ...jobOf(ALL_PASS), profileNotice: why } : jobOf(ALL_PASS, { ...noRules, platform: 'Other' })) });
-  await findToast(why);
+  await findToast('This project’s delivery profile could not be read, so ACX is used.');
   damaged = false;
   await userEvent.click(await again(files()));
   await waitFor(() => expect(within(files()).queryByRole('button', { name: READ_AGAIN })).toBeNull());
@@ -167,7 +167,7 @@ it('a profile the host could not read, with the last check unread too: one press
   const why = 'Your custom delivery profiles could not be read (the file is damaged).';
   const measureState = vi.fn<NarrationApi['measureState']>(async () => ({ ...jobOf(ALL_PASS), profileNotice: why }));
   mount(ALL_PASS, { measureState });
-  await findToast(why);
+  await findToast('Your custom delivery profiles could not be read, so ACX is used.');
   measureState.mockRejectedValue(new Error('the disk is asleep'));
   await act(async () => void window.dispatchEvent(new Event('focus')));
   await findToast(/^Parts of Master & QC/);
@@ -252,7 +252,7 @@ it.each([
   const chip = await screen.findByTitle(hint);
   expect(chip.textContent).toBe('ACX');
   expect(chip.style.color).toBe('var(--warn-text)');
-  const toast = await findToast(retry ? /could not be read/ : hint);
+  const toast = await findToast(hint);
   expect(toastTexts()).toHaveLength(1);
   expect(toast.action?.label).toBe(retry ? 'Retry' : undefined);
   expect(!!within(files()).queryByRole('button', { name: READ_AGAIN })).toBe(retry);

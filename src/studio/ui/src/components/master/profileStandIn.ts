@@ -11,7 +11,8 @@ export function profileStandIn(notice: string | undefined, inUse: DeliveryProfil
   const used = `so ${isolatedIfRtl(inUse.builtIn ? inUse.platform : inUse.name)} is used.`;
   if (/custom delivery profiles could not be read/i.test(notice))
     return { cause: 'unreadable', sentence: `Your custom delivery profiles could not be read, ${used}` };
-  if (/could not be read/i.test(notice)) return { cause: 'unreadable', sentence: `This project’s delivery profile could not be read, ${used}` };
+  if (/project manifest could not be read/i.test(notice))
+    return { cause: 'unreadable', sentence: `This project’s delivery profile could not be read, ${used}` };
   if (/no longer there/i.test(notice)) return { cause: 'gone', sentence: `This project’s delivery profile is no longer there, ${used}` };
   return undefined;
 }

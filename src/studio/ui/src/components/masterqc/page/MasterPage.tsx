@@ -218,7 +218,12 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
   // Every read of the files card that failed: what it says, and its own Retry (#3850).
   const profileWhy = profileReadFailed ? profileProblem : unreadProfile;
   const reads = [
-    { why: profileWhy, said: profileWhy && sayOnce('The delivery profile could not be read', profileWhy), again: profileAgain },
+    // The host's notice, when it is the reason, is said as the chip says it: which profile is used instead.
+    {
+      why: profileWhy,
+      said: profileWhy && (profileReadFailed ? sayOnce('The delivery profile could not be read', profileWhy) : standIn?.sentence),
+      again: profileAgain,
+    },
     { why: chaptersProblem, said: `The chapters could not be read, so the files keep their file names: ${chaptersProblem}`, again: chaptersAgain },
     { why: run.jobError, said: run.running ? undefined : `The last check could not be read: ${run.jobError}`, again: measurementAgain },
     { why: openLines ? undefined : pickupsProblem, said: `The pickups could not be read: ${pickupsProblem}`, again: pickupsAgain },
