@@ -63,11 +63,39 @@ test('Editing: a waveform arrow held and then dragged off keeps the keyboard', a
   await expect(arrow).toBeFocused();
 });
 
-test('Editing: a menu button pressed and dragged off leaves its menu, or the page, with the keyboard', async ({ page }) => {
+test('Editing: a menu button pressed and dragged off has done its job, and keeps the keyboard', async ({ page }) => {
   await open(page, '/editing/chapter-1');
   const button = page.getByRole('button', { name: /^DAW tools/ });
-  await dragOff(page, button);
-  await expect(button).not.toBeFocused();
+  // Let go well clear of the menu: a release on one of its rows picks it.
+  const box = (await button.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(page.getByRole('menu')).toHaveCount(1);
+  await page.mouse.move(box.x - 150, box.y + 200, { steps: 4 });
+  await page.mouse.up();
+  // Its menu opened as it was pressed and closes on the release: the keyboard settles back on the button (ruling point 4).
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(button).toBeFocused();
+});
+
+const settingsSearch = (page: Page) => page.getByLabel('Search settings');
+
+test('Settings: the words of a radio pressed and dragged off give the keyboard back', async ({ page }) => {
+  await open(page, '/settings');
+  await settingsSearch(page).focus();
+  const words = page
+    .locator('label')
+    .filter({ hasText: /^Audacity/ })
+    .first();
+  await dragOff(page, words);
+  await expect(settingsSearch(page)).toBeFocused();
+});
+
+test('Settings: a section summary pressed and dragged off gives the keyboard back', async ({ page }) => {
+  await open(page, '/settings?mockDaw=Audacity');
+  await settingsSearch(page).focus();
+  await dragOff(page, page.locator('summary', { hasText: 'Set up Audacity' }).first());
+  await expect(settingsSearch(page)).toBeFocused();
 });
 
 test('dragging off and back before letting go is a click', async ({ page }) => {

@@ -104,6 +104,40 @@ describe('useGiveBackUnclickedPress', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  it.each([
+    ['for its box', '<label for="box" id="words-of">Words</label><input type="checkbox" id="box" />'],
+    ['around its radio', '<label id="words-of"><input type="radio" />Words</label>'],
+    ['around a switch', '<label id="words-of"><span role="switch" tabindex="0"></span>Words</label>'],
+  ])('gives the keyboard back after a press on a label %s', (_case, html) => {
+    document.body.insertAdjacentHTML('beforeend', `<div id="holder" tabindex="-1">${html}</div>`);
+    at('field').focus();
+    pointer('pointerdown', at('words-of'));
+    // The browser takes the keyboard to what holds the label.
+    at('holder').focus();
+    pointer('pointerup', document.body);
+    vi.runAllTimers();
+    expect(document.activeElement).toBe(at('field'));
+  });
+
+  it('leaves the keyboard with the page after a label press that began with nothing focused', () => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="holder" tabindex="-1"><label id="words-of"><input type="checkbox" />Words</label></div>');
+    pointer('pointerdown', at('words-of'));
+    at('holder').focus();
+    pointer('pointerup', document.body);
+    vi.runAllTimers();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('leaves a label that is a field’s caption alone', () => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="holder" tabindex="-1"><label for="field" id="words-of">Name</label></div>');
+    at('other').focus();
+    pointer('pointerdown', at('words-of'));
+    at('holder').focus();
+    pointer('pointerup', document.body);
+    vi.runAllTimers();
+    expect(document.activeElement).toBe(at('holder'));
+  });
+
   it('keeps a button that had the keyboard before the press', () => {
     at('moving').focus();
     press('moving');
