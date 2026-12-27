@@ -108,7 +108,7 @@ describe('the Backups tab', () => {
     await flush();
     const [first, second] = rows();
     expect(first!.textContent).toContain('Roll at ¶ 3');
-    expect(first!.textContent).toContain('00:01:20.000–00:05:31.000');
+    expect(first!.textContent).toContain('00:01:20.000 to\u00a000:05:31.000');
     expect(first!.textContent).toContain('Oct 12');
     expect(first!.textContent).toContain('Kept');
     expect(second!.textContent).toContain('Delete words');

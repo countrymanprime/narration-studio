@@ -8,7 +8,7 @@ import { PeaksCanvas } from './PeaksCanvas';
 import type { PeaksSegment } from './peaksJoin';
 import { clusterPins, earliestInView, type Band, type Pin, clusterName, nextInCluster } from './pins';
 import { centreWindow, edgeStep, followSecond, MIN_WINDOW, nudgeWindow, resizeWindow, stepLength, zoomWindow, type TimeWindow } from './windowMath';
-import { clock } from '../../../clock';
+import { clock, clockRange, clockRangeShown } from '../../../clock';
 import { sliderStep } from '../../../input/sliderStep';
 import { noteTime } from '../findingFormat';
 import { plural } from '../../../plural';
@@ -252,7 +252,7 @@ export function WaveformWindow({
   };
   const clusters = clusterPins(pins, win.start, win.len, width);
   const x = (sec: number): number => ((sec - win.start) / win.len) * 100;
-  const label = `Chapter waveform, ${at(win.start)} to ${at(end)}, ${plural(noteCount, 'note')} in this chapter`;
+  const label = `Chapter waveform, ${clockRange(win.start, end, { full: true })}, ${plural(noteCount, 'note')} in this chapter`;
 
   return (
     <div className="flex flex-col gap-2">
@@ -262,7 +262,7 @@ export function WaveformWindow({
             under the times where the line is too narrow. The zoom buttons stay where they are. */}
         <span className={`flex min-w-0 flex-1 items-center gap-2 ${chosen ? 'min-[1180px]:flex-wrap' : 'flex-wrap'}`}>
           <span className={`font-mono text-[var(--text)] ${chosen ? 'whitespace-nowrap' : ''}`} data-window-label>
-            {at(win.start)}–{at(end)}
+            {clockRangeShown(win.start, end, { full: true })}
           </span>
           {selected && away ? (
             <TooltipTarget text={backName} className="flex-none">
@@ -312,7 +312,7 @@ export function WaveformWindow({
           aria-valuemin={0}
           aria-valuemax={Math.round(Math.max(0, total - win.len))}
           aria-valuenow={Math.round(win.start)}
-          aria-valuetext={`Showing ${at(win.start)} to ${at(end)}`}
+          aria-valuetext={`Showing ${clockRange(win.start, end, { full: true })}`}
           className="absolute top-0 h-full cursor-grab rounded border-2 border-[var(--accent)] bg-[var(--accent-soft)] opacity-50 focus-visible:opacity-90"
           style={{ left: `${(win.start / total) * 100}%`, width: `${Math.max(0.8, (win.len / total) * 100)}%` }}
           onKeyDown={onWindowKey}

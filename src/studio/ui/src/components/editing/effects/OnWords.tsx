@@ -1,7 +1,7 @@
 import type { WordFx } from '../../../api/contracts/wordFx';
 import { IconButton } from '../../primitives/IconButton';
 import { SectionLabel } from '../../primitives/SectionLabel';
-import { clock } from '../../../clock';
+import { clockRangeShown } from '../../../clock';
 import type { CutSpan } from '../model';
 import { fxSpan } from '../range/fx/fxCommand';
 import { useRowRemoval } from '../../../hooks/useRowRemoval';
@@ -32,7 +32,7 @@ export function OnWords({
                 {f.chainName}
                 <br />
                 <span className="text-[length:var(--font-size-sm)] text-[var(--text-muted)]">
-                  “{f.text}” · {clock(at.start, { full: true })}–{clock(at.end, { full: true })}
+                  “{f.text}” · {clockRangeShown(at.start, at.end, { full: true })}
                   {f.stale ? ' · the words changed' : ''}
                 </span>
               </span>

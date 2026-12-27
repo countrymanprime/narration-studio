@@ -2,7 +2,7 @@ import type { WordFx } from '../../../api/contracts/wordFx';
 import { Button } from '../../primitives/Button';
 import { SectionLabel } from '../../primitives/SectionLabel';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../primitives/Table';
-import { clock } from '../../../clock';
+import { clockRangeShown } from '../../../clock';
 import type { CutSpan } from '../model';
 import { fxSpan } from '../range/fx/fxCommand';
 import { fmtPct, shareOf } from './effectsMath';
@@ -53,7 +53,7 @@ export function EffectsList({
                   >
                     <TableCell numeric align="left">
                       <Button variant="link" data-fxr={f.id} aria-pressed={f.id === selectedId} onClick={() => onSelect(f.id)}>
-                        {clock(at.start, { full: true })}–{clock(at.end, { full: true })}
+                        {clockRangeShown(at.start, at.end, { full: true })}
                       </Button>
                     </TableCell>
                     <TableCell>

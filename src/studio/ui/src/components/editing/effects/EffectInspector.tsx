@@ -3,7 +3,7 @@ import type { WordFx } from '../../../api/contracts/wordFx';
 import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
 import { SectionLabel } from '../../primitives/SectionLabel';
-import { clock } from '../../../clock';
+import { clockRangeShown } from '../../../clock';
 import type { CutSpan } from '../model';
 import { fxSpan } from '../range/fx/fxCommand';
 import { EffectSettings, OffControls, useEffectHost } from './EffectSettings';
@@ -74,9 +74,7 @@ export function EffectInspector({
       {/* The chain is the heading above, so it is not a fact again. */}
       <dl className="m-0 grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
         <Fact name="Words">“{fx.text}”</Fact>
-        <Fact name="Time">
-          {clock(at.start, { full: true })}–{clock(at.end, { full: true })}
-        </Fact>
+        <Fact name="Time">{clockRangeShown(at.start, at.end, { full: true })}</Fact>
         <Fact name="Covers">{fx.stale ? 'nothing: the words changed' : `${fmtPct(shareOf(fx, cuts, total))} of this chapter`}</Fact>
         <Fact name="From">{fx.source}</Fact>
       </dl>

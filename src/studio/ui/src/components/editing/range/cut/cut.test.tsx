@@ -245,7 +245,7 @@ describe('Delete words and audio', () => {
     await flush();
     await select('p-1:0', 'p-1:1');
     act(() => cut.remove());
-    await waitFor(() => expect(dialogText('data-cut-range')).toBe('00:00:00.650 to 00:00:01.250 · 0.6 s'));
+    await waitFor(() => expect(dialogText('data-cut-range')).toBe('00:00:00.650 to\u00a000:00:01.250 · 0.6 s'));
     expect(dialogText('data-cut-words')).toBe('Alice was');
     expect(dialog().querySelectorAll('[data-cut-strips] svg')).toHaveLength(2);
     expect(dialogText('data-cut-in')).toBe('Chapter 1 · track “Chapter 1”');

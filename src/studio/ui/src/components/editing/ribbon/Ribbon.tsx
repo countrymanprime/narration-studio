@@ -17,7 +17,7 @@ import { useRibbonView } from './useRibbonView';
 import { useScrollGestures } from './useScrollGestures';
 import { useWaveSwell } from './useWaveSwell';
 import { placeholderColumns } from './waveSwell';
-import { clock } from '../../../clock';
+import { clock, clockRangeShown } from '../../../clock';
 
 /** The waveform's own height (CSS pixels): the lane, not the peaks in it. */
 const HEIGHT = 56;
@@ -322,7 +322,7 @@ export function RibbonView({
           <div data-ribbon-head className="flex items-baseline gap-2 px-3 pt-1.5 text-xs text-[var(--text-muted)]">
             <span className="font-mono font-semibold text-[var(--text)]">{head.take ?? '—'}</span>
             <span>
-              {head.take ? 'active take' : 'recording'} · {clock(layout.t0, { full: true })} to {clock(layout.t1, { full: true })}
+              {head.take ? 'active take' : 'recording'} · {clockRangeShown(layout.t0, layout.t1, { full: true })}
             </span>
           </div>
         ) : null}
