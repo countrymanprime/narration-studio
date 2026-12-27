@@ -219,10 +219,9 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
   // The host's notice, when it is the reason, is said as the chip says it: which profile is used instead.
   const profileWhy = profileReadFailed ? profileProblem : unreadProfile && standIn?.sentence;
   const reads = [
-    // The host's notice, when it is the reason, is said as the chip says it: which profile is used instead.
     {
       why: profileWhy,
-      said: profileWhy && (profileReadFailed ? sayOnce('The delivery profile could not be read', profileWhy) : standIn?.sentence),
+      said: profileReadFailed && profileWhy ? sayOnce('The delivery profile could not be read', profileWhy) : profileWhy,
       again: profileAgain,
     },
     { why: chaptersProblem, said: `The chapters could not be read, so the files keep their file names: ${chaptersProblem}`, again: chaptersAgain },
