@@ -234,10 +234,9 @@ export function useSaveMarkTypes(reload: () => void): (types: MarkType[], remove
           }
           const index = before.types.indexOf(removed);
           const its = before.marks.filter((mark) => mark.type === removed.key);
-          const name = isolatedIfRtl(removed.name);
           const withMarks = its.length > 0 ? ` and ${plural(its.length, 'mark')}` : '';
           const done = await journal.act<MarkType[]>({
-            label: `Removed the mark type “${name}”${withMarks}`,
+            label: `Removed the mark type “${isolatedIfRtl(removed.name)}”${withMarks}`,
             touches: ['marks'],
             run: async () => {
               try {
@@ -256,7 +255,7 @@ export function useSaveMarkTypes(reload: () => void): (types: MarkType[], remove
                   return { ok: true, value: null };
                 } catch (error) {
                   const why = apiErrorMessage(error);
-                  const reason = `“${name}” was not put back: ${why}${/[.!?]$/.test(why) ? '' : '.'}`;
+                  const reason = `“${isolatedIfRtl(removed.name)}” was not put back: ${why}${/[.!?]$/.test(why) ? '' : '.'}`;
                   if (await cannotReturn(marks, removed, its)) return goneForGood(reason);
                   return { ok: false, refusal: { code: 'host_refused', reason } };
                 }
@@ -266,7 +265,7 @@ export function useSaveMarkTypes(reload: () => void): (types: MarkType[], remove
           if (!done.ok) return refused(new Error(done.refusal.reason));
           const entry = done.value.id;
           overlay.toastUndo(
-            `Removed “${name}”${withMarks}.`,
+            `Removed “${isolatedIfRtl(removed.name)}”${withMarks}.`,
             async () => {
               const undone = await journal.undo(entry);
               return undone.ok ? { ok: true as const } : undone;
