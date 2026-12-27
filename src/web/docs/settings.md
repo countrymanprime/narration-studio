@@ -27,7 +27,7 @@ The Booth shows the steps to load the REAPER launcher when Record is waiting for
 
 ## Download models
 
-1. Open **Models & downloads**. It lists everything the app can keep on this computer, such as the Whisper models and the preview voice.
+1. Open **Models & downloads**. It lists everything the app can keep on this computer, such as the transcription models and the preview voice.
 2. Press **Download** on a row, or **Download the recommended set** when nothing is downloaded yet.
 3. Choose which model is used in the category that uses it: the **Transcription model** and the Booth's **Live model** are under **Speech to text**.
 

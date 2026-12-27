@@ -7,7 +7,7 @@
   "chapterId": "c-0001",
   "engine": {
     "id": "whisper:small",
-    "name": "Whisper small"
+    "name": "small"
   },
   "extras": [
     {

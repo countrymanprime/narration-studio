@@ -24,10 +24,10 @@ const workspace: WorkspaceAlignmentResult = {
   tokens: [],
   extras: [],
   items: [],
-  engine: { id: 'whisper:small', name: 'Whisper small' },
+  engine: { id: 'whisper:small', name: 'small' },
 };
 const readOf = (words: HeardWord[]): ChapterRead => {
-  const answer: HeardAnswer = { heard: { engine: { id: 'whisper:small', name: 'Whisper small' }, words } };
+  const answer: HeardAnswer = { heard: { engine: { id: 'whisper:small', name: 'small' }, words } };
   return { workspace, answer, cuts: [], effects: [], accepted: [], items: [], itemsRead: { kind: 'known' }, place: 'track', audio: { kind: 'ready' } };
 };
 

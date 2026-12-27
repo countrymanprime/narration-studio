@@ -248,12 +248,12 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
         ask.status === 'asset_required'
           ? {
               title: 'Download the transcription model?',
-              body: `The ${ask.model.displayName} model is needed to transcribe these recordings. It is not bundled with the app and will be stored in your per-user asset cache.`,
+              body: `The ${ask.model.displayName} model is needed to transcribe these recordings. It is downloaded once and kept on this computer.`,
               confirmLabel: 'Download model',
             }
           : {
               title: 'Download the larger model?',
-              body: `The ${ask.model.displayName} model looks again at what the first model (${firstLabel}) reports missing or unsure. It is not bundled with the app and will be stored in your per-user asset cache.`,
+              body: `The ${ask.model.displayName} model looks again at what the first model (${firstLabel}) reports missing or unsure. It is downloaded once and kept on this computer.`,
               confirmLabel: 'Download model',
               alternative: {
                 label: `Check with ${firstLabel} only`,

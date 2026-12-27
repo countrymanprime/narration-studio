@@ -256,7 +256,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'models-checking',
     description:
-      'Settings, Models & downloads after Check the files on the Whisper model, with a host that has not answered yet (?mockAssetsVerify=hangs): Checking the files in its row and the check button spinning, Remove hidden until it ends',
+      'Settings, Models & downloads after Check the files on a transcription model, with a host that has not answered yet (?mockAssetsVerify=hangs): Checking the files in its row and the check button spinning, Remove hidden until it ends',
     // Driven per viewport so the scrolled-to row is in frame at each width.
     reloadPerViewport: true,
     ...REFLOW,
@@ -265,7 +265,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'models-long-name',
     description:
-      'Settings, Models & downloads with a Whisper model whose name is long (?mockAssetNames=long): the name wraps in its cell and Check the files and Remove stay on the name line, inside the row at 390 px',
+      'Settings, Models & downloads with a transcription model whose name is long (?mockAssetNames=long): the name wraps in its cell and Check the files and Remove stay on the name line, inside the row at 390 px',
     // Driven per viewport so the scrolled-to row is in frame at each width.
     reloadPerViewport: true,
     ...REFLOW,

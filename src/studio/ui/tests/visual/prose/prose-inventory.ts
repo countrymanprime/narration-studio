@@ -33,7 +33,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   {
     file: 'components/booth/ResumePrompt.tsx',
-    text: 'Finding where you stopped listens to the end of your recording with the … Whisper model, which is not downloaded yet. Until then reading starts from the top.',
+    text: 'Finding where you stopped listens to the end of your recording with the … transcription model, which is not downloaded yet. Until then reading starts from the top.',
     class: 'state',
   },
   { file: 'components/booth/ResumePrompt.tsx', text: 'This chapter is recorded to the end. Play reads from the top.', class: 'state' },

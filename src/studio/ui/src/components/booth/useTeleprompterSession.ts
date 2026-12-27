@@ -25,7 +25,7 @@ export type ModelPrompt = Extract<TeleprompterStartResult, { status: 'asset_requ
 type SessionAction = { kind: 'event'; event: TeleprompterEvent } | { kind: 'hydrate'; state: TeleprompterState } | { kind: 'reset' };
 
 /** The live engines by name. Which of them this computer offers is the host's `Teleprompter.engine` choices. */
-export const ENGINE_LABELS: Record<TeleprompterEngine, string> = { whisper: 'Whisper', moonshine: 'Moonshine' };
+const ENGINE_LABELS: Record<TeleprompterEngine, string> = { whisper: 'Whisper', moonshine: 'Moonshine' };
 const ENGINE_CAPTIONS: Record<TeleprompterEngine, string> = {
   whisper: 'OpenAI Whisper, run on this computer - the default',
   moonshine: 'Moonshine, a streaming engine run on this computer',
@@ -405,7 +405,7 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
         installedModels.current.delete(`${engine}/${model}`);
         modelInstall.reset();
         setPrompt(result);
-        return { ok: false, reason: 'the speech model is not downloaded' };
+        return { ok: false, reason: 'the live model is not downloaded' };
       }
       setRecordAsked(false);
       return { ok: true, reason: '' };
