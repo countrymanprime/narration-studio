@@ -193,6 +193,7 @@ import {
   guideDialogueCuesSchema,
   speakerAttributionSchema,
   guideEntitiesSchema,
+  guideAliasRemoveResultSchema,
   guideMergeResultSchema,
   guidePreviewSchema,
   guideTypesChangedSchema,
@@ -1131,6 +1132,23 @@ describe('answers of the mock client for the manuscript, Story Bible and project
     expect(await api.guideDialogueCues()).toEqual([]);
     expect((await api.voiceSamplesList()).totals.count).toBe(samples);
     expect(await api.guideDeleteAll()).toEqual({ entries: 0, suggestions: 0 });
+  });
+
+  it('a removed name answers its undo id, and the undo puts it back where it was or refuses with the reason', async () => {
+    const golden = parseWire(guideAliasRemoveResultSchema, readGolden('guide-alias-remove.json'), ctx('guide alias remove'));
+    expect(golden.undoId).toMatch(/^[0-9a-f]{16}$/);
+    const api = createMockApi();
+    const entry = (await api.guideEntities()).find((entity) => entity.aliases.length > 0)!;
+    const name = entry.aliases[0]!.text;
+    const before = await api.guideEntities();
+    const removed = await api.guideAliasRemove(entry.id, name);
+    expectMatches(guideAliasRemoveResultSchema, removed, 'mock guide alias remove');
+    await api.guideAliasRestore(entry.id, removed.undoId);
+    expect(await api.guideEntities()).toEqual(before);
+    await expect(api.guideAliasRestore(entry.id, removed.undoId)).rejects.toThrow('not kept');
+    const again = await api.guideAliasRemove(entry.id, name);
+    await api.guideEdit(entry.id, { aliases: name });
+    await expect(api.guideAliasRestore(entry.id, again.undoId)).rejects.toThrow('it is already in the list');
   });
 
   it('the Story Bible merge answers its undo id, and the undo gives both entries back or refuses with the reason', async () => {
@@ -4926,6 +4944,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'readerState',
       'guideEntities',
       'guideCreate',
+      'guideAliasRemove',
       'guideMerge',
       'guideDeleteAll',
       'guidePreview',
@@ -5187,6 +5206,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'guidePronounceUser',
       'guidePronunciationUseAlternate',
       'guideUnmerge',
+      'guideAliasRestore',
       'guideDelete',
       'guideRelate',
       'guideUnrelate',

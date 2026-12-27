@@ -106,6 +106,9 @@ export function createStoryBibleMock(
   };
   let mergeCount = 0;
   let mergeUndo: Array<{ undoId: string; sourceId: string; targetId: string; before: GuideEntity[]; after: GuideEntity[] }> = [];
+  // Like the host (`guide.Service.RemoveAlias`): each removed name is kept with its place until it is put back.
+  const removedNames = new Map<string, { id: string; index: number; alias: GuideEntity['aliases'][number] }>();
+  let removedCount = 0;
   const updateEntity = (id: string, change: (entity: GuideEntity) => GuideEntity) => {
     s.entities = s.entities.map((entity) => (entity.id === id ? change(entity) : entity));
   };
@@ -166,6 +169,24 @@ export function createStoryBibleMock(
                     },
                 ),
       }));
+    },
+    guideAliasRemove: async (id, text) => {
+      const entity = s.entities.find((row) => row.id === id);
+      const index = entity?.aliases.findIndex((alias) => alias.text.toLowerCase() === text.toLowerCase()) ?? -1;
+      if (!entity || index < 0) throw new Error('Alias not found.');
+      const undoId = (++removedCount).toString(16).padStart(16, '0');
+      removedNames.set(undoId, { id, index, alias: entity.aliases[index]! });
+      updateEntity(id, (row) => ({ ...row, aliases: row.aliases.filter((_, at) => at !== index) }));
+      return { undoId };
+    },
+    guideAliasRestore: async (id, undoId) => {
+      const kept = removedNames.get(undoId);
+      const entity = s.entities.find((row) => row.id === id);
+      if (!kept) throw new Error('that removal is not kept any more');
+      if (!entity) throw new Error('Entity not found.');
+      if (entity.aliases.some((alias) => alias.text.toLowerCase() === kept.alias.text.toLowerCase())) throw new Error('it is already in the list');
+      updateEntity(id, (row) => ({ ...row, aliases: [...row.aliases.slice(0, kept.index), kept.alias, ...row.aliases.slice(kept.index)] }));
+      removedNames.delete(undoId);
     },
     guideSetLocked: async (id, locked) => updateEntity(id, (entity) => ({ ...entity, locked })),
     guideRescan: async (id) =>

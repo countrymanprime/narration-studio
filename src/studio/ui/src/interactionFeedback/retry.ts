@@ -527,12 +527,13 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/storybible/GuideDetail.tsx#3': yes(
     'An equal action: a change that failed after the narrator left the entry offers Open, which goes back to it, where the control is pressed again.',
   ),
-  'src/components/storybible/GuideDetail.tsx#4': no(ED),
-  'src/components/storybible/GuideDetail.tsx#5': yes(
+  'src/components/storybible/GuideDetail.tsx#4': no(DS),
+  'src/components/storybible/GuideDetail.tsx#5': no(ED),
+  'src/components/storybible/GuideDetail.tsx#6': yes(
     'An equal action: Open brings back the form of the new entry that was not created, with its name, where its category is chosen again.',
   ),
-  'src/components/storybible/GuideDetail.tsx#6': no(DS),
   'src/components/storybible/GuideDetail.tsx#7': no(DS),
+  'src/components/storybible/GuideDetail.tsx#8': no(DS),
   'src/components/storybible/PropertiesSection.tsx#1': no(RF),
   'src/components/storybible/VoiceDataPanel.tsx#1': no(DS),
   'src/components/storybible/VoiceDataPanel.tsx#2': no(DS),
