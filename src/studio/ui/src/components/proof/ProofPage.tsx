@@ -1,4 +1,5 @@
 import { askFocus, focusIsLost } from '../../hooks/focusIsLost';
+import { useOwnToasts } from '../../hooks/useErrorToast';
 import { lastPressWasPointer } from '../primitives/inputModality';
 import { pagePlace } from '../primitives/focusReturn';
 import { useGiveBackUnclickedPress } from '../../hooks/useGiveBackUnclickedPress';
@@ -166,6 +167,10 @@ export function ProofPage({
   // The notes in hand, with the chapter (or All chapters) they were read for: another chapter's are never listed, selected or decided (#4821, #4822).
   const [inHand, setInHand] = useState<{ scope: string; findings: Finding[] }>({ scope: '', findings: [] });
   const [failedScope, setFailedScope] = useState<string>();
+  // The chapters' and the notes' failed reads share one: its Retry reads both.
+  const ownToasts = useOwnToasts();
+  const linkedToasts = useOwnToasts();
+  const noteToasts = useOwnToasts();
   const [failure, setFailure] = useState<string>();
   const [summary, setSummary] = useState<FindingsSummary>();
   const [sort, setSort] = useState<NoteSort>('time');
@@ -211,6 +216,8 @@ export function ProofPage({
   // A mouse press that moves to another note gives the keyboard to that note's row, so the next Space plays the note rather than pressing the
   // button again (#4858). A press made with the keyboard leaves it where it is. The page does not scroll for it, and no ring is drawn.
   const movedByPointer = useRef(false);
+  // Set as a note key moves the selection from inside the list, which then keeps the keyboard.
+  const keyMoved = useRef(false);
   useGiveBackUnclickedPress(MOVING_CONTROLS);
   // The note the selection is about to move to and which way, said once it has, when the keyboard is not on its row.
   const saying = useRef<{ to: string; way: 'Next' | 'Previous' } | null>(null);
@@ -218,8 +225,10 @@ export function ProofPage({
   const acted = useRef(false);
   const reopening = useRef<string | null>(null);
   /** Notes which way the move to `to` goes, as it is made, so it is said once the selection is there. */
-  const saidOnArrival = useCallback((to: string, way: 'Next' | 'Previous') => {
+  const saidOnArrival = useCallback((to: string, way: 'Next' | 'Previous', inList = false) => {
     saying.current = { to, way };
+    // The list takes the keyboard with a key pressed in it (`NotesPanel`).
+    keyMoved.current = inList;
     return to;
   }, []);
   const toSelectedRow = useCallback(() => {
@@ -294,10 +303,13 @@ export function ProofPage({
     const again = () => {
       readChapters('afterWrite')
         .then((list) => setChapters(list.filter(isNarration)))
-        .catch((error: unknown) => overlay.toast(describeApiError(error), { tone: 'error', action: retryAction(again) }));
+        .catch(
+          (error: unknown) =>
+            linkedToasts.alive.current && overlay.toast(describeApiError(error), { tone: 'error', topic: linkedToasts.topic, action: retryAction(again) }),
+        );
     };
     again();
-  }, [readChapters, overlay]);
+  }, [readChapters, overlay, linkedToasts]);
   const fallback = lastReadOrFirstTextChapter(chapters, current);
 
   useEffect(() => {
@@ -313,13 +325,14 @@ export function ProofPage({
       })
       .catch((error: unknown) => {
         if (!live) return;
-        if (read.current.chapters) overlay.toast(describeApiError(error), { tone: 'error', action: retryAction(() => setAttempt((n) => n + 1)) });
+        if (read.current.chapters)
+          overlay.toast(describeApiError(error), { tone: 'error', topic: ownToasts.topic, action: retryAction(() => setAttempt((n) => n + 1)) });
         else setChaptersProblem(describeApiError(error));
       });
     return () => {
       live = false;
     };
-  }, [readChapters, hasManuscript, overlay, attempt]);
+  }, [readChapters, hasManuscript, overlay, attempt, ownToasts]);
 
   // The list this page read follows the shared one from then on (#4720): a save in the DAW, a link made elsewhere or a finished take changes what a
   // chapter has recorded. Only the list: the chapter shown, the note, the filter and the typed text stay.
@@ -363,13 +376,14 @@ export function ProofPage({
         if (!live) return;
         setFailedScope(all ? ALL_CHAPTERS : scope);
         setFailure(describeApiError(error));
-        if (read.current.notes) overlay.toast(describeApiError(error), { tone: 'error', action: retryAction(() => setAttempt((n) => n + 1)) });
+        if (read.current.notes)
+          overlay.toast(describeApiError(error), { tone: 'error', topic: ownToasts.topic, action: retryAction(() => setAttempt((n) => n + 1)) });
         else setNotesProblem(describeApiError(error));
       });
     return () => {
       live = false;
     };
-  }, [findingsApi, hasManuscript, sort, scope, all, reload, overlay, attempt]);
+  }, [findingsApi, hasManuscript, sort, scope, all, reload, overlay, attempt, ownToasts]);
 
   const chosenScope = useRef(scope);
   chosenScope.current = scope;
@@ -502,12 +516,12 @@ export function ProofPage({
     },
     [toSelectedRow],
   );
-  // A note key says where it went when the keyboard is not on a row (#4867).
+  // A note key pressed in the list takes the keyboard with it; one pressed elsewhere says where it went (#4867). Both only when the move goes ahead.
   const pickByKey = useCallback(
-    (id: string) => {
+    (id: string, inList: boolean) => {
       if (id === selectedRef.current) return;
       const way = orderRef.current.indexOf(id) > orderRef.current.indexOf(selectedRef.current ?? '') ? 'Next' : 'Previous';
-      guarded(() => select(saidOnArrival(id, way)));
+      guarded(() => select(saidOnArrival(id, way, inList)));
     },
     [guarded, select, saidOnArrival],
   );
@@ -940,6 +954,7 @@ export function ProofPage({
           >
             <NotesPanel
               pinned={pinned}
+              keyMoved={keyMoved}
               findings={findings}
               reading={reading ? (failedScope === scope ? 'failed' : 'reading') : undefined}
               onRetry={() => setAttempt((n) => n + 1)}
@@ -994,6 +1009,7 @@ export function ProofPage({
                 order={order}
                 onSelect={pickNote}
                 onChanged={changed}
+                pageToasts={noteToasts}
                 decisionGuard={{ lastId: decidedId, window: decisionWindow }}
                 onMoving={moving}
                 onOpenScript={goToScript}

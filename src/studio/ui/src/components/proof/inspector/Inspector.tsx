@@ -1,3 +1,4 @@
+import type { useOwnToasts } from '../../../hooks/useErrorToast';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { QuietWindow } from '../../../quietWindow';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
@@ -100,6 +101,7 @@ export function Inspector({
   typeControl,
   decisionGuard,
   onMoving,
+  pageToasts,
 }: {
   finding: Finding;
   api: InspectorHostApi;
@@ -119,6 +121,8 @@ export function Inspector({
   decisionGuard?: { lastId: { current: string }; window: QuietWindow };
   /** A press that moves to another note, or means to (a decision, Reopen, Previous and Next note), before it does. The page says where the keyboard goes. */
   onMoving?: (move: InspectorMove) => void;
+  /** The page's own toasts, for a failure that outlives this note's Inspector. */
+  pageToasts?: ReturnType<typeof useOwnToasts>;
 }) {
   const evidence = useShownEvidence({ api, finding, order, onSelect, onChanged });
   const [outcome, setOutcome] = useState<{ message: string; failed: boolean }>();
@@ -196,6 +200,7 @@ export function Inspector({
           onOpenBooth={onOpenBooth}
           onReopen={() => void decide('unreviewed')}
           onNoteRead={(next) => onChanged(next, false)}
+          pageToasts={pageToasts}
         />
       </div>
       <div

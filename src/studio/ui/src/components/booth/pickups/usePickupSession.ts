@@ -3,6 +3,7 @@ import type { PickupItem, PickupList } from '../../../api/contracts/pickups';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { useCommand } from '../../../input/useCommand';
 import { useOverlay } from '../../../overlay/OverlayProvider';
+import { useOwnToasts } from '../../../hooks/useErrorToast';
 import { retryAction } from '../../primitives/Toast';
 import { NOT_WHILE_RECORDING } from '../../voicesamples/samplePlayerStore';
 import { HELD_TOPIC } from '../record/useRecordControl';
@@ -84,6 +85,7 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
   const [list, setList] = useState<readonly PickupItem[]>([]);
   const [picked, setPicked] = useState<string | null>(initialAt);
   const [attempt, setAttempt] = useState(0);
+  const ownToasts = useOwnToasts();
 
   // Opening the Booth on a session reads the list again, so a pickup done in the DAW is done here and a reopened one is open here.
   useEffect(() => {
@@ -93,11 +95,14 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
       .pickupsList()
       .then((answer) => live && setList(answer.pickups))
       // Reading the list changes nothing, so Retry reads it again (issue #2919).
-      .catch((reason) => live && overlay.toast(apiErrorMessage(reason), { tone: 'error', action: retryAction(() => setAttempt((n) => n + 1)) }));
+      .catch(
+        (reason) =>
+          live && overlay.toast(apiErrorMessage(reason), { tone: 'error', topic: ownToasts.topic, action: retryAction(() => setAttempt((n) => n + 1)) }),
+      );
     return () => {
       live = false;
     };
-  }, [pickups, overlay, active, key, attempt]);
+  }, [pickups, overlay, active, key, attempt, ownToasts]);
 
   // An Undo can come from the toast of a session already left ("Stop and open"): this one reads the list again when it changes.
   useEffect(() => (active ? onPickupListChanged(() => setAttempt((n) => n + 1)) : undefined), [active]);

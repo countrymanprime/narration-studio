@@ -85,7 +85,7 @@ size and the strip scrolls sideways, with a shadow on the side that has more; **
 A chapter shows its **Recording check** card and its recording:
 
 - The card says whether the chapter's check is current, stale (and what changed since), running or not done yet; how much
-  is recorded against the script's estimate; and what the check counted, against the script and in the audio. **Check
+  is recorded against the script's estimate (worked out at the same pace as [Production](production.md): the standard rate, or your own once you choose it there); and what the check counted, against the script and in the audio. **Check
   recordings** runs it (with **Stop checking** while it runs). Under **Last check** it says what the last check found and when. While the chapter's check is still being read, the card says **Reading…** and shows no counts. It is off, with the reason, when the chapter has no recording or
   no text, or the DAW is not reachable. A chapter with no measured recording shows no check result, only why (no track
   linked, more than one, the linked track not in the saved project, or no saved project; a Voice folders project says folder
@@ -325,7 +325,7 @@ why.
 | Ctrl+F                  | Search this page in the jump menu, the notes included                     |
 | Ctrl+Z                  | Undo the last change, a decision included                                 |
 
-The footer lists them, Ctrl+Z as Undo, and you can change them in [Settings](settings.md). The decision buttons, the chapter arrows' hints and the jump menu's **Next chapter** and **Previous chapter** rows show your keys too; a command with no key shows none. A key too wide to fit beside a decision button's name is not drawn on it: the button's hint says it.
+The footer lists them, Ctrl+Z as Undo, and you can change them in [Settings](settings.md). The notes list moves by your keys too (hold one to walk on), and a pair with one key taken away still shows the other. The decision buttons, the chapter arrows' hints and the jump menu's **Next chapter** and **Previous chapter** rows show your keys too; a command with no key shows none. A key too wide to fit beside a decision button's name is not drawn on it: the button's hint says it.
 
 Choosing between takes is on [Editing](editing.md), not here.
 

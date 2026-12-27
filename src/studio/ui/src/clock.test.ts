@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clock, clockTenths } from './clock';
+import { clock, clockTenths, clockRange, clockRangeShown } from './clock';
 
 describe('clock', () => {
   it('writes m:ss, and h:mm:ss from an hour', () => {
@@ -163,4 +163,12 @@ describe('hms', () => {
     [Number.POSITIVE_INFINITY, '00:00:00'],
   ])('%s s reads %s', (seconds, text) => expect(clock(seconds, { hms: true })).toBe(text));
   it('is capped at a billion seconds like full', () => expect(clock(1e12, { hms: true })).toBe(clock(1e9, { hms: true })));
+});
+
+// #3696: one way to write a range, "to", seen and spoken.
+describe('a range', () => {
+  it('reads "A to B", and on screen breaks before "to", never after it', () => {
+    expect(clockRange(398.68, 458.68, { full: true })).toBe('00:06:38.680 to 00:07:38.680');
+    expect(clockRangeShown(398.68, 458.68, { full: true })).toBe('00:06:38.680 to\u00a000:07:38.680');
+  });
 });

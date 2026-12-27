@@ -114,16 +114,17 @@ function Harness({
   );
 }
 
-const label = () => document.querySelector('[data-window-label]')!.textContent;
+// Drawn with a no-break space after "to"; read here as written.
+const label = () => document.querySelector('[data-window-label]')!.textContent!.replace(/\u00a0/g, ' ');
 
 describe('WaveformWindow', () => {
   it('centres the window on a selected note outside it and leaves one inside', () => {
     render(<Harness />);
     fireEvent.click(screen.getByRole('button', { name: 'Note a' }));
-    expect(label()).toBe('00:00:00.000–00:01:00.000');
+    expect(label()).toBe('00:00:00.000 to 00:01:00.000');
     cleanup();
     render(<Harness initialSel="b" />);
-    expect(label()).toBe('00:06:10.000–00:07:10.000');
+    expect(label()).toBe('00:06:10.000 to 00:07:10.000');
   });
 
   it('selects the earliest note in view when the window moves off the selection', () => {
@@ -138,7 +139,7 @@ describe('WaveformWindow', () => {
     const onPin = vi.fn();
     render(<Harness initial={{ start: 0, len: 60 }} initialSel="a" pins={[pin('a', 12), pin('b', 32)]} onPin={onPin} />);
     fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
-    expect(label()).toBe('00:00:00.000–00:00:30.000');
+    expect(label()).toBe('00:00:00.000 to 00:00:30.000');
     fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
     expect(onPin).not.toHaveBeenCalled();
   });
@@ -161,12 +162,12 @@ describe('WaveformWindow', () => {
     const zin = screen.getByRole('button', { name: 'Zoom in' });
     expect(zin.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(out);
-    expect(label()).toBe('00:00:00.000–00:01:00.000');
+    expect(label()).toBe('00:00:00.000 to 00:01:00.000');
     fireEvent.click(out);
-    expect(label()).toBe('00:00:00.000–00:01:30.000');
+    expect(label()).toBe('00:00:00.000 to 00:01:30.000');
     expect(out.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(zin);
-    expect(label()).toBe('00:00:15.000–00:01:15.000');
+    expect(label()).toBe('00:00:15.000 to 00:01:15.000');
   });
 
   it('drags the window keeping the grabbed spot, centres on an outside click, resizes by its handles and nudges by keys', () => {
@@ -177,10 +178,10 @@ describe('WaveformWindow', () => {
     fireEvent.pointerDown(overview, { clientX: 140, button: 0 });
     fireEvent.pointerMove(overview, { clientX: 240 });
     fireEvent.pointerUp(overview);
-    expect(label()).toBe('00:03:20.000–00:05:00.000');
+    expect(label()).toBe('00:03:20.000 to 00:05:00.000');
     fireEvent.pointerDown(overview, { clientX: 600, button: 0 });
     fireEvent.pointerUp(overview);
-    expect(label()).toBe('00:09:10.000–00:10:50.000');
+    expect(label()).toBe('00:09:10.000 to 00:10:50.000');
 
     const start = screen.getByRole('slider', { name: 'Window start' });
     const end = screen.getByRole('slider', { name: 'Window end' });

@@ -27,7 +27,7 @@ export function press(...names: string[]): void {
 const BROUGHT_INTO_VIEW = 'Note brought into view. Press the key again to mark it.';
 const SELECTED_FIRST = 'Note selected. Press the key again to mark it.';
 
-/** The notes panel steps its own rows while focus is in it; the page's keys step only from elsewhere, so a key never moves twice. */
+/** Whether the keyboard is in the notes list, which then goes to the row a note key moved to. */
 const inNotes = (target: EventTarget | null) => target instanceof Element && target.closest('section[aria-label="Notes"]') !== null;
 
 /**
@@ -45,7 +45,8 @@ export function useProofKeys({
 }: {
   order: readonly string[];
   selectedId: string | null;
-  select: (id: string) => void;
+  /** `inList`: the key was pressed in the notes list, which the keyboard then stays with. */
+  select: (id: string, inList: boolean) => void;
   step: (direction: -1 | 1) => void;
   allChapters: boolean;
   toAllChapters: () => void;
@@ -60,7 +61,7 @@ export function useProofKeys({
     if (selectedId !== null && !order.includes(selectedId)) {
       const first = order[0];
       if (first === undefined) return;
-      select(first);
+      select(first, false);
       setSelectedFirst(first);
       requestAnimationFrame(() => document.querySelector('section[aria-label="Notes"] tr[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' }));
       return;
@@ -76,10 +77,11 @@ export function useProofKeys({
     press(name);
   };
   const move = (delta: -1 | 1, target: EventTarget | null) => {
-    if (inNotes(target) || order.length === 0) return;
+    if (order.length === 0) return;
     const at = selectedId === null ? -1 : order.indexOf(selectedId);
     const next = order[at < 0 ? (delta > 0 ? 0 : order.length - 1) : clamp(at + delta, 0, order.length - 1)];
-    if (next !== undefined) select(next);
+    if (next === undefined) return;
+    select(next, inNotes(target));
   };
   useCommand('proof.note.next', ({ target }) => move(1, target));
   useCommand('proof.note.prev', ({ target }) => move(-1, target));

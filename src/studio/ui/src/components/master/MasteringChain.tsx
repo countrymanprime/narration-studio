@@ -5,6 +5,8 @@ import type { MasteringProvider, MasteringProviders } from '../../api/contracts/
 import { useErrorToast } from '../../hooks/useErrorToast';
 import { overlay } from '../../overlay/overlayService';
 import { HelpButton } from '../primitives/HelpButton';
+import { keepFocusOnRemoval } from '../layout/keepFocusOnRemoval';
+import { IconButton } from '../primitives/IconButton';
 import { Panel } from '../primitives/Panel';
 import { RadioGroup } from '../primitives/RadioGroup';
 import { Badge } from '../primitives/StatusBadge';
@@ -131,7 +133,7 @@ export function MasteringChain({
   /** Reads the chains again: the failed read's toast offers it as Retry (issue #2919). */
   retry?: () => void;
 }) {
-  useErrorToast(problem && `The mastering chain could not be read: ${problem}`, retry);
+  const sayUnread = useErrorToast(problem && `The mastering chain could not be read: ${problem}`, retry);
   useErrorToast(saveProblem);
   const row = providers?.providers.find((candidate) => candidate.name === providers.effective);
   return (
@@ -140,12 +142,25 @@ export function MasteringChain({
     <Panel
       title="Mastering chain"
       actions={
-        row && (
-          <HelpButton label="About the mastering chain">
-            {
-              "One chain masters the whole book, for every platform. Master with chooses it: the built-in chain brings each file to the platform's RMS window and peak limit; your DAW's FX chain or an Audacity macro runs your own steps, and asks your approval before each export."
-            }
-          </HelpButton>
+        problem && retry ? (
+          <IconButton
+            ref={keepFocusOnRemoval}
+            action="retry"
+            size="sm"
+            label="Read the mastering chain again"
+            onClick={() => {
+              retry();
+              sayUnread();
+            }}
+          />
+        ) : (
+          row && (
+            <HelpButton label="About the mastering chain">
+              {
+                "One chain masters the whole book, for every platform. Master with chooses it: the built-in chain brings each file to the platform's RMS window and peak limit; your DAW's FX chain or an Audacity macro runs your own steps, and asks your approval before each export."
+              }
+            </HelpButton>
+          )
         )
       }
     >

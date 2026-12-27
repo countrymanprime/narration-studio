@@ -3,7 +3,7 @@ import type { DawBackup } from '../../../api/contracts/daw';
 import { IconButton } from '../../primitives/IconButton';
 import { NumberInput } from '../../primitives/NumberInput';
 import { SectionLabel } from '../../primitives/SectionLabel';
-import { clock } from '../../../clock';
+import { clock, clockRangeShown } from '../../../clock';
 import { BACKUPS_TEXT, dayOf } from './backupsText';
 import type { BackupsGate } from './useBackups';
 import type { BackupSettingsState } from './useBackupSettings';
@@ -86,7 +86,7 @@ export function BackupsInspector({
             <Fact name="What">{backup.label ?? ''}</Fact>
             <Fact name="Covers">
               <span className={MONO}>
-                {clock(backup.start, { full: true })}–{clock(backup.end, { full: true })} of {clock(total)}
+                {clockRangeShown(backup.start, backup.end, { full: true })} of {clock(total)}
               </span>
             </Fact>
             <Fact name="Made">

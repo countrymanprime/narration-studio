@@ -75,7 +75,9 @@ Storybook title: `Primitives/IconButton`. Source: `src/components/primitives/Ico
 - `src/components/layout/LoadError.tsx`
 - `src/components/layout/RunningMark.tsx`
 - `src/components/layout/UnreadLine.tsx`
+- `src/components/master/DiagnosticsSection.tsx`
 - `src/components/master/MasterToSpecPanel.tsx`
+- `src/components/master/MasteringChain.tsx`
 - `src/components/masterqc/files/FileChecks.tsx`
 - `src/components/masterqc/files/FilesTable.tsx`
 - `src/components/masterqc/page/MasterPage.tsx`
@@ -162,6 +164,7 @@ Storybook title: `Primitives/IconButton`. Source: `src/components/primitives/Ico
 - `src/components/storybible/PropertiesSection.tsx`
 - `src/components/storybible/Relationships.tsx`
 - `src/components/storybible/SortMenu.tsx`
+- `src/components/storybible/source/NamePronunciation.tsx`
 - `src/components/storybible/source/PronunciationCandidates.tsx`
 - `src/components/storybible/suggested/import/ImportDialog.tsx`
 - `src/components/storybible/suggested/panel/ScanStatus.tsx`

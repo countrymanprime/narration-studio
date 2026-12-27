@@ -1,4 +1,4 @@
-import { isolatedIfRtl } from '../../../visibleText';
+import { isolatedIfRtl, shortened } from '../../../visibleText';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { overlay } from '../../../overlay/overlayService';
 import type { ChapterRead } from './chapterSource';
@@ -7,7 +7,7 @@ import type { ChapterRead } from './chapterSource';
 export const REREAD_GIVES_UP_MS = 30_000;
 const MAX_NAME = 60;
 /** A chapter name in a sentence: cut so a hostile or huge title cannot make the toast cover the header. */
-const nameIn = (name: string): string => (name.length > MAX_NAME ? `${name.slice(0, MAX_NAME - 1)}…` : name);
+const nameIn = (name: string): string => shortened(name, MAX_NAME);
 
 /**
  * **Read again** with an answer. The press starts the read (`onReread`), the button shows it pending until the page's read changes, and when

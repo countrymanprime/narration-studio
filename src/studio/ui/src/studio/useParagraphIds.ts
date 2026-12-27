@@ -17,7 +17,8 @@ type HeldIds = {
   /** `ids` only while nothing has changed since they were read: for deciding where a link goes or whether a line exists. */
   upToDate: ParagraphIds | undefined;
   error: Error | undefined;
-  retry: () => void;
+  /** Reads the ids again; settles once the read has answered, failed or not. */
+  retry: () => Promise<unknown>;
 };
 
 /**
@@ -31,8 +32,8 @@ export function useParagraphIds(enabled = true): HeldIds {
   const { value, error } = useKeyed<ParagraphIds>('paragraphIds', enabled ? PARAGRAPH_IDS_KEY : undefined, read);
   const stale = store?.keyed('paragraphIds').isStale(PARAGRAPH_IDS_KEY) ?? false;
   const retry = useCallback(
-    () =>
-      void store
+    async () =>
+      store
         ?.keyed('paragraphIds')
         .ensure(PARAGRAPH_IDS_KEY)
         .catch(() => undefined),

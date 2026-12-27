@@ -126,6 +126,7 @@ import { historyAllowsCut, historyHoldsMove, isOtherProject, pageBoundaryKey, ty
 import { trace, traceId } from './api/tracing';
 import { DESKTOP_HOST_API_VERSION } from './hostApi';
 import { isWireError } from './api/wire/WireError';
+import { shortened } from './visibleText';
 import { apiErrorMessage, describeApiError } from './api/errorMessage';
 import { useCommand } from './input/useCommand';
 import { useSaveShortcut } from './components/editing/page/useSaveInDaw';
@@ -260,7 +261,7 @@ const SAVE_SLOW_TOPIC = 'save-slow';
 const notSaved = (error: unknown): string => {
   const why = isWireError(error) || error instanceof Error ? apiErrorMessage(error).trim() : typeof error === 'string' ? error.trim() : '';
   // A long reason would push the toast over the question's buttons and cut off the sentence after it: it is cut here, and the sentence that follows is always kept.
-  const short = why.length > MAX_REASON ? `${why.slice(0, MAX_REASON - 1).trimEnd()}…` : why;
+  const short = shortened(why, MAX_REASON);
   // A message that already ends in punctuation is not given a full stop as well.
   return short ? `Not saved: ${short}${/[.!?…]$/.test(short) ? '' : '.'}` : 'Not saved.';
 };

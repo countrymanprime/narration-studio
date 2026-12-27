@@ -77,8 +77,8 @@ export type ScriptData = {
   loadCues(chapterIds?: readonly string[]): Promise<void>;
   /** Reads a chapter's cues unless they are held or asked for; the chapters asked in one tick share one call. */
   ensureCues(chapterId: string): void;
-  /** Reads again every read that failed: the lists, the chapters' paragraphs, and the cues of the chapters whose read failed in one call. */
-  retryFailed(): void;
+  /** Reads again every read that failed: the lists, the chapters' paragraphs, and the cues of the chapters whose read failed in one call. Settles once each has answered. */
+  retryFailed(): Promise<unknown>;
   /** Wires the host's job and project events while a page reads; returns the stop function. Counted, so several readers share one wiring. */
   start(): () => void;
 };
@@ -303,9 +303,11 @@ export function createScriptData(ports: ScriptPorts): ScriptData {
     },
     retryFailed() {
       const { paragraphs, cues } = state;
-      LISTS.filter((list) => state[list]?.status === 'error').forEach((list) => void load(list));
-      failedIn(paragraphs).forEach((chapterId) => void loadParagraphs(chapterId));
-      void loadCues(failedIn(cues));
+      return Promise.all([
+        ...LISTS.filter((list) => state[list]?.status === 'error').map((list) => load(list)),
+        ...failedIn(paragraphs).map(loadParagraphs),
+        loadCues(failedIn(cues)),
+      ]);
     },
     start() {
       if (started++ === 0) {

@@ -27,7 +27,6 @@ import {
   type NoteSort,
   type NoteWindow,
 } from './noteRows';
-import { clamp } from '../../../clamp';
 
 const FIGURE_SPACE = ' ';
 
@@ -36,9 +35,6 @@ function SourcesLine({ rows }: { rows: readonly NoteRow[] }) {
   if (rows.length === 0) return null;
   return <p className="px-4 py-1.5 text-xs text-[var(--text-muted)]">Sources: {sourcesText(rows)}</p>;
 }
-
-const isTyping = (target: EventTarget | null): boolean =>
-  target instanceof HTMLElement && (target.matches('input, textarea, select') || target.isContentEditable);
 
 /** How long typing in Find in notes must pause before the selection follows the list. */
 const FIND_PAUSE_MS = 300;
@@ -65,6 +61,7 @@ export function NotesPanel({
   lead,
   actions,
   pinned,
+  keyMoved,
   reading,
   onRetry,
   failure,
@@ -92,6 +89,8 @@ export function NotesPanel({
   actions?: ReactNode;
   /** The note whose waveform pin was just pressed (`NotesTable`). */
   pinned?: RefObject<string | null>;
+  /** Set by the page when one of its note keys moved the selection with the keyboard in this list: the focus then goes with it. */
+  keyMoved?: RefObject<boolean>;
   /** The notes of what is on screen are not in: being read, or the read failed. The list keeps its frame and names no note. */
   reading?: 'reading' | 'failed';
   /** Reads the notes again after a failed read. */
@@ -106,7 +105,6 @@ export function NotesPanel({
   const [query, setQuery] = useState('');
   const root = useRef<HTMLElement>(null);
   const frame = useRef<HTMLDivElement>(null);
-  const focusOnSelect = useRef(false);
   // Whether a note row last held focus: a selection the page moves (the step after a decision) then brings focus along, and one made while
   // focus is on the Inspector, the sort box or the find field leaves it there.
   const rowFocused = useRef(false);
@@ -223,39 +221,22 @@ export function NotesPanel({
   }, []);
   useSearchSource(useMemo(() => notesSource(() => latest.current.base, findFromMenu), [findFromMenu]));
 
-  const move = (step: 1 | -1) => {
-    if (walk.length === 0) return;
-    const at = walk.findIndex((r) => r.id === selectedId);
-    const next = walk[clamp(at < 0 ? (step > 0 ? 0 : walk.length - 1) : at + step, 0, walk.length - 1)];
-    focusOnSelect.current = true;
-    onSelect(next.id);
-  };
-  const onKeyDown = (event: React.KeyboardEvent) => {
-    if (isTyping(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
-    const key = event.key.toLowerCase();
-    if (key === 'arrowdown' || key === 'j') move(1);
-    else if (key === 'arrowup' || key === 'k') move(-1);
-    else return;
-    event.preventDefault();
-  };
-
   // A key move brings the selected row's focus with it, so the tab-order row and the focus never disagree.
   useEffect(() => {
-    const keyMove = focusOnSelect.current;
-    focusOnSelect.current = false;
+    const keyMove = keyMoved?.current && root.current?.contains(document.activeElement);
+    if (keyMoved) keyMoved.current = false;
     // The row is followed from a message too (its Undo selects the note again), never from anywhere else the narrator has gone meanwhile.
     const at = document.activeElement;
     const followed = rowFocused.current && (focusIsLost() || at?.closest('[data-toast-region]') || root.current?.contains(at));
     if (!keyMove && !followed) return;
     root.current?.querySelector<HTMLElement>('tr[aria-selected="true"]')?.focus();
-  }, [selectedId]);
+  }, [selectedId, keyMoved]);
 
   return (
     <section
       ref={root}
       aria-label="Notes"
       style={reading ? { minHeight: height.current || undefined } : undefined}
-      onKeyDown={onKeyDown}
       onFocus={(event) => (rowFocused.current = event.target instanceof HTMLTableRowElement)}
       onBlur={(event) => {
         // Focus going to another row keeps it, and so does a visit to a message, which gives it back; going anywhere else (or out of the window) lets it go.

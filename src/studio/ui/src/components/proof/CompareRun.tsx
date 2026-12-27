@@ -1,3 +1,4 @@
+import { useOwnToasts } from '../../hooks/useErrorToast';
 import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -171,6 +172,7 @@ export function CompareRun({
 
   // Reading the saved hints changes nothing, so a failed read is an error toast with Retry (issue #2919).
   const [hintsAttempt, setHintsAttempt] = useState(0);
+  const ownToasts = useOwnToasts();
   useEffect(() => {
     let active = true;
     (async () => {
@@ -185,13 +187,16 @@ export function CompareRun({
             `The saved vocabulary hints could not be loaded: ${errorText(error)}. Hints you add now will replace them.`,
             'error',
             retryAction(() => setHintsAttempt((n) => n + 1)),
+            undefined,
+            undefined,
+            ownToasts.topic,
           );
       }
     })();
     return () => {
       active = false;
     };
-  }, [api, notify, hintsAttempt]);
+  }, [api, notify, hintsAttempt, ownToasts]);
   useEffect(() => {
     (async () => {
       try {

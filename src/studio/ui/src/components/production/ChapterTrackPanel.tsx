@@ -26,7 +26,7 @@ import type { Notify } from '../primitives/Toast';
 import { chapterTrackButtonState, followLiveTracks, hasSeveralLinks, noShowableTrackReason, showableTrackGuid } from './chapterTrackButtonState';
 import { RemoveFromRecordingDialog } from './RemoveFromRecordingDialog';
 import { useTrackPlayback } from '../engine/useTrackPlayback';
-import { clock } from '../../clock';
+import { clock, clockRangeShown } from '../../clock';
 import { plural } from '../../plural';
 import { trackName } from '../tracks/trackName';
 
@@ -199,7 +199,7 @@ export function ChapterTrackPanel({
               </SectionLabel>
               {!link.notSaved && <Fact label="Items" value={`${trackSummary.playableCount} playable of ${trackSummary.itemCount}`} />}
               {trackSummary.missingSourceCount > 0 && <Fact label="Missing sources" value={String(trackSummary.missingSourceCount)} />}
-              {trackSummary.span && <Fact label="Span" value={`${clock(trackSummary.span.start)} to ${clock(trackSummary.span.end)}`} />}
+              {trackSummary.span && <Fact label="Span" value={clockRangeShown(trackSummary.span.start, trackSummary.span.end)} />}
               {link.track && (
                 <Fact
                   label="Found through"
