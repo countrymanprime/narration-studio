@@ -278,6 +278,22 @@ describe('stack and un-stack', () => {
   });
 });
 
+describe('a second press on the confirm (#3318)', () => {
+  beforeEach(() => log.modes.set('c:chapter-1', 'stack'));
+
+  it('asks the DAW once: the dialog is gone before a second press can reach it', async () => {
+    mount(chapterLines());
+    await flush();
+    fireEvent.click(chapterStack());
+    const confirm = screen.getByRole('button', { name: 'Stack takes' });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await flush();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(dawCalls).toEqual(['stack p-1,p-2 shift=-30']);
+  });
+});
+
 describe('a kept take', () => {
   it('a-kept-take-blocks-stacking: both actions are disabled with "A take is kept" and are offered again when the keep is undone', async () => {
     log.modes.set('c:chapter-1', 'stack');
