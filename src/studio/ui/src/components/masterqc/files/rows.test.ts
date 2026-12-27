@@ -21,6 +21,12 @@ describe('buildChapterRows: one row per chapter and the retail sample, measured 
     expect(rows[2]!.waiting).toBe('No file measured yet');
   });
 
+  it('gives each failed check the stage that puts it right, and a passing one none (#3792)', () => {
+    const checks = buildChapterRows([failingTwo('Chapter 04.wav')], profile, chapters)[3]!.checks;
+    expect(checks.filter((check) => !check.passed).map((check) => check.fix?.owner)).not.toContain(undefined);
+    expect(checks.filter((check) => check.passed && check.fix)).toEqual([]);
+  });
+
   it('puts a chapter’s measured file on its row, in the chapter’s place, and keeps the others waiting', () => {
     const file = failingTwo('Chapter 04.wav');
     const rows = buildChapterRows([passing('Chapter 01.wav'), file], profile, chapters, { [chapters[3]!.id]: 2 });

@@ -189,6 +189,13 @@ describe('Master & QC files', () => {
     expect(onSelected).toHaveBeenLastCalledWith(waiting().path);
   });
 
+  it('says under each failed check which stage puts it right, and nothing under a passing one (#3792)', () => {
+    mount({ files: [failingTwo()], selected: failingTwo().path });
+    const lines = screen.getAllByRole('listitem').filter((item) => item.querySelector('strong') !== null);
+    expect(lines.map((item) => item.querySelector('strong')!.textContent)).toEqual(['Recording.', 'Editing.']);
+    for (const line of lines) expect(line.textContent).toContain('Fail');
+  });
+
   it('says a message several rows share once, in the card, and keeps a message of its own in its row (R4MS1-6, R3MS-3)', () => {
     const stopped = (name: string): MeasureFileResult => ({ ...waiting(name), status: 'cancelled' });
     const broke = { ...waiting('Chapter 05.wav'), status: 'failed' as const, error: 'not a RIFF/WAVE file' };
