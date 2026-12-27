@@ -86,7 +86,7 @@ export function BackupsInspector({
             <Fact name="What">{backup.label ?? ''}</Fact>
             <Fact name="Covers">
               <span className={MONO}>
-                {clockRangeShown(backup.start, backup.end, { full: true })} of {clock(total)}
+                {clockRangeShown(backup.start, backup.end, { full: true })} of {clock(total, { full: true })}
               </span>
             </Fact>
             <Fact name="Made">

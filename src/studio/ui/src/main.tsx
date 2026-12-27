@@ -135,6 +135,8 @@ const mockCreditsMissing = mockParams.has('mockCreditsMissing');
 // `?mockNoManuscript=1` boots a project with no manuscript imported yet, so
 // Home shows its manuscript-not-found banner and Proofing/Story Bible are locked.
 const mockNoManuscript = mockParams.has('mockNoManuscript');
+// `&mockUnseenManuscript=1` with it: the host has a manuscript after all, so Import is answered with the reset question.
+const mockUnseenManuscript = mockParams.has('mockUnseenManuscript');
 // `?mockPickupList=unreadable|loading` makes every read of the Pickups list fail, to see the page's reason and Retry without a host, or never answer, to see it loading.
 const mockPickupList = (['unreadable', 'loading'] as const).find((seed) => seed === mockParams.get('mockPickupList'));
 // `?mockPickupChapters=many` spreads the sample open pickups over every chapter (one each), so Production's Next up names several chapters (#4304).
@@ -147,7 +149,7 @@ const mockManuscriptCandidate = mockParams.has('mockManuscriptCandidate');
 // plus four of the owner's chapter-heading shapes - source capitals
 // with a subtitle, no subtitle, a long subtitle, and a title already ending in a colon - so a chapter's name reads
 // the same way everywhere it is drawn.
-const mockManuscriptMixed = mockParams.get('mockManuscript') === 'mixed';
+const mockManuscript = (['mixed', 'long'] as const).find((seed) => seed === mockParams.get('mockManuscript'));
 // `?mockTeleprompter=listening|waiting|done|flagged` boots the teleprompter already part-way
 // through the first chapter, as a session the host kept running (`flagged`: further in, with suspected flags raised; `checked`: the same, after the
 // confirmation pass confirmed the first and cleared the last);
@@ -607,6 +609,7 @@ const mockInitial = {
   ...(mockHoldEdits ? { holdEdits: true } : {}),
   ...(mockInvalidPayload ? { invalidPayload: mockInvalidPayload } : {}),
   ...(mockNoManuscript ? { noManuscript: true } : {}),
+  ...(mockUnseenManuscript ? { unseenManuscript: true } : {}),
   ...(mockPickupList ? { pickupList: mockPickupList } : {}),
   ...(mockPickupChapters ? { pickupChapters: 'many' as const } : {}),
   ...(mockNoDaw ? { dawFileLinked: false } : {}),
@@ -662,7 +665,7 @@ const mockInitial = {
   ...(mockEmptyTracks ? { emptyTracks: true } : {}),
   ...(mockNestedChapters ? { nestedChapters: true } : {}),
   ...(mockManuscriptCandidate ? { manuscriptCandidate: { path: 'C:/Projects/Alice-in-Wonderland/manuscript.docx', name: 'manuscript.docx' } } : {}),
-  ...(mockManuscriptMixed ? { mockManuscript: 'mixed' as const } : {}),
+  ...(mockManuscript ? { mockManuscript } : {}),
   ...(chapterLink === 'missing'
     ? {
         chapterTrackMappings: [

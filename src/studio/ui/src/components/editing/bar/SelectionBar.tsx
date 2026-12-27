@@ -61,10 +61,12 @@ export function SelectionBar({
           onClick={playback.toggle}
         />
         <IconButton action="nextWord" repeats onClick={() => playback.skip(1)} />
-        {/* The position (12 characters in `full`) and the chapter's length: where the row is too narrow (a small window) the length drops under the position, never cut off. */}
-        <span className="ml-1.5 min-w-0 font-['IBM_Plex_Mono',ui-monospace,monospace] text-[15px] font-medium">
+        {/* The position (12 characters in `full`) and the chapter's length: where the row is too narrow (a small window) the length drops under the position, never cut off. From 60 to 72 rem of bar it sits under the position in any case, so the summary beside the transport keeps the bar's height (#3696). */}
+        <span className="ml-1.5 min-w-0 font-['IBM_Plex_Mono',ui-monospace,monospace] text-[15px] font-medium @min-[60rem]/bar:@max-[72rem]/bar:leading-[1.125rem]">
           <span className="whitespace-nowrap">{clock(at, { full: true })}</span>{' '}
-          <span className="whitespace-nowrap text-[var(--text-muted)]">/ {clock(end)}</span>
+          <span className="text-[length:var(--font-size-label)] whitespace-nowrap text-[var(--text-muted)] @min-[60rem]/bar:@max-[72rem]/bar:block @min-[60rem]/bar:@max-[72rem]/bar:leading-3.5">
+            / {clock(end, { full: true })}
+          </span>
         </span>
       </div>
       {output}

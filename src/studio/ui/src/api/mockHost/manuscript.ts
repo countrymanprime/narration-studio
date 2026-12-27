@@ -101,6 +101,9 @@ export function createManuscriptMock(
       s.chapters = mixed.chapters;
       s.paragraphs = mixed.paragraphs;
     }
+    // `?mockManuscript=long`: the second chapter is longer than one delivery file may be (#3788), 134 minutes at the standard pace.
+    if (initial.mockManuscript === 'long')
+      s.chapters = s.chapters.map((chapter, at) => (at === 1 ? { ...chapter, wordCount: 20_800, status: 'not_started' } : chapter));
     if (initial.removedChapter) {
       const last = [...s.chapters].reverse().find((chapter) => (chapter.contentKind ?? 'narration') === 'narration');
       if (last) {
@@ -167,7 +170,7 @@ export function createManuscriptMock(
     manuscriptImportCommit: async (_jobId, { confirmedReset }) => {
       // Like the host (`manuscript/service.go`): a project that already holds a manuscript answers the first commit with
       // `requiresReset` and writes nothing until the narrator confirms the replace.
-      if ((!initial.noManuscript || imported) && !confirmedReset) {
+      if ((!initial.noManuscript || initial.unseenManuscript || imported) && !confirmedReset) {
         importJob = {
           ...importJob,
           phase: 'ready',

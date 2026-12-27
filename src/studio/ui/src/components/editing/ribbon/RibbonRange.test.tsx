@@ -586,7 +586,26 @@ describe('states', () => {
     act(() => state.dispatch({ type: 'place', key: 'p-1:0' }));
     await waitFor(() => expect(screen.getByText(/No audio to draw/)).toBeTruthy());
     expect(document.querySelector('[data-ribbon-surface]')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull();
+    // The zoom buttons keep their place, off with the reason, and no range is said (#3696).
+    for (const name of ['Zoom in', 'Zoom out']) {
+      const zoom = screen.getByRole('button', { name });
+      expect(zoom.getAttribute('aria-disabled')).toBe('true');
+    }
+    expect(document.querySelector('[data-view-label]')).toBeNull();
+  });
+
+  it('says a waveform that could not be read in one sentence, with no "No audio to draw" before it', async () => {
+    const api = { ...createMockApi(), workspacePeaks: () => Promise.reject(new Error('')) };
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Probe />
+          <WaveDock chapterId="chapter-1" clocks={sameClock([0])} take={null} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    act(() => state.dispatch({ type: 'place', key: 'p-1:0' }));
+    await waitFor(() => expect(screen.getByText('The waveform could not be read.')).toBeTruthy());
   });
 
   it('makes no range from outside the waveform when it has none to draw, and gives the lane’s reason (#4844)', async () => {

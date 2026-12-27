@@ -107,7 +107,7 @@ narration chapters only: a chapter removed from recording, and reference materia
 
 The pipeline has one row per narration chapter. The cells are one stop in the Tab order (the scroll area and the two column-info marks in the header come before them): Tab enters them on the cell you last used, the arrow keys move between cells (Left and Right along a row, Up and Down in a column), Home and End go to the ends of a row, and the next Tab leaves it. A book of more than 150 chapters draws only the rows near the window, one row height each with the name held to two lines (the full name is in its tip), so a book of thousands of chapters opens in seconds; scrolling draws the rest, and the browser's find-in-page only finds rows that are drawn. In a narrow window the stages scroll sideways under the chapter names, which stay in view, with a shadow on the side that has more. **Rec.** is the audio
 on the chapter's confirmed track in the saved project (`1h 12m`, or `<0h 01m` for under a minute), and **Est.** beside it (`1h 20m`; `<0h 01m` for a chapter of a few words, like Opening credits) is the
-chapter's finished length estimated from its words. Every column header is centred; the chapter names under Chapter are left aligned. When Rec. has no length, it says why: **None yet** (linked, nothing recorded),
+chapter's finished length estimated from its words. An **Est.** in the warning colour is longer than one file may be under your [delivery profile](delivery.md), for a chapter still to be recorded; its tip says the limit. Every column header is centred; the chapter names under Chapter are left aligned. When Rec. has no length, it says why: **None yet** (linked, nothing recorded),
 **Not linked** (no track is linked to the chapter: link one in the chapter's track panel), **Several tracks** (keep one in the track
 panel), **Not saved yet** (the linked track is in REAPER but the project has not been saved since: save it to keep the track), **Can't tell** or **Checking the tracks…** (REAPER's list could not be checked yet and the saved project does not have the linked track; see [the audio engine panel](navigation.md#the-audio-engine-panel)), **Track missing** (the linked track is no longer in the project; in a Voice folders project these words say **Several folders** and **Folder missing**), **No project** (no saved project could be read) or **Not
 read**. The Rec. cell's tip and its name for a screen reader also say how far the
@@ -345,6 +345,10 @@ turn it off and a title that was wrapped onto two lines is joined back together,
 file a line such as an epigraph goes back into the chapter's text so it is narrated.
 
 ![Import manuscript, step 2 of 2: the import options above one accordion of chapters, character suggestions and repairs, with a sample of the selected chapter below](../../images/ui/production-import-confirm.webp)
+
+If you press **Import** and it turns out the project already has a manuscript the page did not know about, the app asks **Replace the
+manuscript?** before anything changes, with the keyboard on **Keep the current manuscript**. **Replace and reset** clears the Story Bible,
+notes, bookmarks, statuses and saved comparison results for good.
 
 **Chapters** lists every chapter the importer found in two columns, each with a switch to the left of
 its name. Switch a chapter off to leave it out of the recording. The chapter's subtitle sits under its

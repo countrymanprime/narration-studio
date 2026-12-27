@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { useManuscriptImport } from './ManuscriptImport';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import type { MockImportKind } from '../../api/mockImportPreview';
+import { OverlayProvider } from '../../overlay/OverlayProvider';
+import { createOverlayService } from '../../overlay/overlayService';
 import type { Bootstrap, NarrationApi } from '../../types';
 
 afterEach(cleanup);
@@ -22,20 +25,36 @@ function ImportHarness(props: Parameters<typeof useManuscriptImport>[0]) {
   );
 }
 
+const service = createOverlayService();
+function Harness({ api, data, gone = false }: { api: NarrationApi; data: Bootstrap; gone?: boolean }) {
+  return (
+    <MemoryRouter>
+      <ApiProvider api={api}>
+        <OverlayProvider service={service}>
+          {gone ? null : <ImportHarness data={data} go={() => {}} notify={() => {}} refreshBootstrap={async () => {}} />}
+        </OverlayProvider>
+      </ApiProvider>
+    </MemoryRouter>
+  );
+}
+
 // The import with the mock host, at the point the narrator has chosen a manuscript and the host has answered with its preview.
 // `prepare` runs before the file is chosen, so a test can spy on the host's answers (the mock keeps its job in its own closure).
 async function openReview(
   prepare: (api: NarrationApi) => void = () => {},
   importPreview: MockImportKind = 'docx',
   notify: (text: string, tone?: 'info' | 'error', action?: { label: string; onAction: () => void }) => void = () => {},
+  unseenManuscript = false,
 ) {
-  const api = createMockApi({}, { noManuscript: true, importPreview });
+  const api = createMockApi({}, { noManuscript: true, importPreview, unseenManuscript });
   prepare(api);
   const data: Bootstrap = await api.bootstrap();
   render(
     <MemoryRouter>
       <ApiProvider api={api}>
-        <ImportHarness data={data} go={() => {}} notify={notify} refreshBootstrap={async () => {}} />
+        <OverlayProvider service={createOverlayService()}>
+          <ImportHarness data={data} go={() => {}} notify={notify} refreshBootstrap={async () => {}} />
+        </OverlayProvider>
       </ApiProvider>
     </MemoryRouter>,
   );
@@ -719,5 +738,111 @@ describe('a second press while the host has not answered (#3318)', () => {
     await waitFor(() => expect(confirm.getAttribute('aria-busy')).toBe('true'));
     fireEvent.click(confirm);
     expect(begin).toHaveBeenCalledOnce();
+  });
+});
+
+// The page thought there was no manuscript and the host has one: the answer to Import asks for a reset (#4922).
+describe('a reset the narrator was not told of', () => {
+  async function pressImport() {
+    let commit = vi.fn();
+    const { dialog } = await openReview(
+      (api) => void (commit = vi.spyOn(api, 'manuscriptImportCommit')),
+      'docx',
+      () => {},
+      true,
+    );
+    const confirm = dialog.getByRole('button', { name: 'Import' });
+    confirm.focus();
+    await userEvent.keyboard('{Enter}');
+    const question = within(await screen.findByRole('alertdialog', { name: 'Replace the manuscript?' }));
+    return { commit, confirm, question };
+  }
+
+  it('asks in a question of its own, with the keyboard on keeping things, and leaves the review’s button as it was', async () => {
+    const { commit, confirm, question } = await pressImport();
+    expect(question.getByText(/This project already has a manuscript\..*This cannot be undone\./)).toBeTruthy();
+    expect(document.activeElement).toBe(question.getByRole('button', { name: 'Keep the current manuscript' }));
+    expect(confirm.textContent).toBe('Import');
+    expect(commit).toHaveBeenCalledOnce();
+    expect(commit.mock.calls[0]?.[1].confirmedReset).toBe(false);
+  });
+
+  it.each([0, 200, 600])('a second Enter %d ms later resets nothing', async (wait) => {
+    const { commit } = await pressImport();
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    await userEvent.keyboard('{Enter}');
+    expect(commit.mock.calls.filter((call) => call[1].confirmedReset)).toHaveLength(0);
+  });
+
+  it('keeping the manuscript goes back to the review, where Import asks again', async () => {
+    const { commit, confirm, question } = await pressImport();
+    await userEvent.click(question.getByRole('button', { name: 'Keep the current manuscript' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog', { name: 'Replace the manuscript?' })).toBeNull());
+    expect(document.activeElement).toBe(confirm);
+    await userEvent.click(confirm);
+    expect(await screen.findByRole('alertdialog', { name: 'Replace the manuscript?' })).toBeTruthy();
+    expect(commit.mock.calls.filter((call) => call[1].confirmedReset)).toHaveLength(0);
+  });
+
+  it('a refresh that finds the manuscript leaves the review as it was, so Enter after keeping it resets nothing', async () => {
+    const api = createMockApi({}, { noManuscript: true, importPreview: 'docx', unseenManuscript: true });
+    const commit = vi.spyOn(api, 'manuscriptImportCommit');
+    const data: Bootstrap = await api.bootstrap();
+    const view = render(<Harness api={api} data={data} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Import manuscript' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose a file…' }));
+    const review = within(await screen.findByRole('alertdialog', { name: /^Import Alice\./ }));
+    const confirm = review.getByRole('button', { name: 'Import' });
+    fireEvent.click(confirm);
+    const question = within(await screen.findByRole('alertdialog', { name: 'Replace the manuscript?' }));
+    view.rerender(<Harness api={api} data={{ ...data, manuscript: { id: 'found', importedAt: '2026-10-01T00:00:00Z' } as Bootstrap['manuscript'] }} />);
+    fireEvent.click(question.getByRole('button', { name: 'Keep the current manuscript' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog', { name: 'Replace the manuscript?' })).toBeNull());
+    expect(confirm.textContent).toBe('Import');
+    fireEvent.click(confirm);
+    await waitFor(() => expect(commit).toHaveBeenCalledTimes(2));
+    expect(commit.mock.calls.filter((call) => call[1].confirmedReset)).toHaveLength(0);
+  });
+
+  it('the question goes when its page does, and nothing is reset', async () => {
+    const api = createMockApi({}, { noManuscript: true, importPreview: 'docx', unseenManuscript: true });
+    const commit = vi.spyOn(api, 'manuscriptImportCommit');
+    const data: Bootstrap = await api.bootstrap();
+    const view = render(<Harness api={api} data={data} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Import manuscript' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose a file…' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog', { name: /^Import Alice\./ })).getByRole('button', { name: 'Import' }));
+    await screen.findByRole('alertdialog', { name: 'Replace the manuscript?' });
+    view.rerender(<Harness api={api} data={data} gone />);
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(commit.mock.calls.filter((call) => call[1].confirmedReset)).toHaveLength(0);
+  });
+
+  it('a page that left while the host was still answering asks nothing', async () => {
+    const api = createMockApi({}, { noManuscript: true, importPreview: 'docx', unseenManuscript: true });
+    const real = api.manuscriptImportCommit;
+    let answer = () => {};
+    const commit = vi.spyOn(api, 'manuscriptImportCommit').mockImplementation(async (id, options) => {
+      await new Promise<void>((resolve) => (answer = resolve));
+      return real(id, options);
+    });
+    const data: Bootstrap = await api.bootstrap();
+    const view = render(<Harness api={api} data={data} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Import manuscript' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose a file…' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog', { name: /^Import Alice\./ })).getByRole('button', { name: 'Import' }));
+    view.rerender(<Harness api={api} data={data} gone />);
+    await act(async () => answer());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(commit).toHaveBeenCalledOnce();
+  });
+
+  it('confirming the question resets once', async () => {
+    const { commit, question } = await pressImport();
+    const reset = question.getByRole('button', { name: 'Replace and reset' });
+    fireEvent.click(reset);
+    fireEvent.click(reset);
+    await waitFor(() => expect(commit.mock.calls.filter((call) => call[1].confirmedReset)).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   });
 });
