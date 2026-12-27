@@ -154,6 +154,22 @@ describe('the shared chapter-track state', () => {
     expect(seen.current?.stale).toBe(false);
   });
 
+  it('the tracks message’s Retry reads the tracks again while a links read is still out (#3850)', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    api.chapterTrackMapList = () => new Promise(() => {});
+    const tracks = vi.fn(async () => Promise.reject(new Error('REAPER is busy')));
+    api.tracksLive = tracks;
+    const { notify } = mount(api);
+    const said = () => notify.mock.calls.filter((call) => call[2]).at(-1)![2];
+    await waitFor(() => expect(notify).toHaveBeenCalled());
+    await act(async () => said().onAction());
+    await waitFor(() => expect(tracks.mock.calls.length).toBeGreaterThan(1));
+    const before = tracks.mock.calls.length;
+    // At once, not after the hook's own next timed read.
+    await act(async () => said().onAction());
+    expect(tracks.mock.calls.length).toBe(before + 1);
+  });
+
   // #4303: a slow read is not an error. The host can be busy at launch; the page waits and says nothing.
   it('a links read that answers after 12 s raises no toast, and the answer applies when it comes', async () => {
     vi.useFakeTimers();

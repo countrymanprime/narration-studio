@@ -77,7 +77,7 @@ type Load = { status: 'loading' } | { status: 'ready'; overview: ProductionOverv
 
 /** After a Retry that worked the keyboard is on the first control of what it is about, in the same card. */
 const focusNextUp = focusWhatCameIn({ within: 'ol' });
-const focusPipeline = focusWhatCameIn({ within: 'table' });
+const focusPipeline = focusWhatCameIn({ within: 'tbody' });
 
 /** Proof on one chapter's notes (`?chapter=`), or on all of them. */
 const proofAt = (chapterId?: string) => addressPath({ page: 'proof', chapter: chapterId });

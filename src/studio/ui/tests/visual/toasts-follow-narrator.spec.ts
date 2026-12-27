@@ -249,7 +249,7 @@ test('Production at 960: after a Retry that works the keyboard is on the first c
   await expect(page.getByRole('list', { name: 'Next up' }).getByRole('button').first()).toBeFocused();
   await links.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('table', { name: 'Chapter pipeline' }).getByRole('button').first()).toBeFocused();
+  await expect(page.getByRole('table', { name: 'Chapter pipeline' }).locator('tbody').locator('a[href], button').first()).toBeFocused();
 });
 
 // A Retry that says the same message keeps its button: the mouse must not leave the keyboard on it, where it would hold the toast for good (#4295).

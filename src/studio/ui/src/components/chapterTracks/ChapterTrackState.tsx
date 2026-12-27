@@ -253,11 +253,17 @@ export function ChapterTrackStateProvider({
     }),
     [freshness],
   );
+  // The tracks' own message joins the links' read; while that one is out (it can take a minute) the tracks are still read again (#3850).
+  const refreshTracksRef = useRef<() => void>(() => {});
+  const readLinksAgain = linksAgain.run;
+  const retryFromTracks = useCallback(() => {
+    if (!readLinksAgain()) refreshTracksRef.current();
+  }, [readLinksAgain]);
   const live = useLiveTracks({
     enabled: reading,
     readKey: folderKey(projectFolder),
     notify,
-    onRetry: linksAgain.run,
+    onRetry: retryFromTracks,
     gate: liveGate,
     seedRevision: seed?.tracks?.revision,
   });
@@ -274,6 +280,7 @@ export function ChapterTrackStateProvider({
   const [saved, setSaved] = useState<TracksProject>();
   const [savedAsk, setSavedAsk] = useState(0);
   const refreshLive = live.refresh;
+  refreshTracksRef.current = refreshLive;
   const recheckLive = live.recheck;
   const rereadLive = live.reread;
   // Whether the last links read failed: a run of failed reads is one toast, and a failed read marks everything shown as from `readAt`.
