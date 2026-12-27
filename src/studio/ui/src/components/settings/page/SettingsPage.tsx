@@ -370,7 +370,7 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
 
   const back = cameFrom ? (
     <Button variant="secondary" size="sm" id="settings-back" onClick={() => (goBack ?? go)(cameFrom)}>
-      <Icon name="previous" /> Back to {hasProject ? pageNameOf(cameFrom) : 'project picker'}
+      <Icon name="back" /> Back to {hasProject ? pageNameOf(cameFrom) : 'project picker'}
     </Button>
   ) : null;
 

@@ -383,6 +383,16 @@ if (typeof window !== 'undefined') {
   });
 }
 
+/** How many Backs lead to the page before Settings, when that page is at `address`; 0 when it is not, or is not known (a reload). */
+const stepsBackTo = (address: string): number => {
+  const path = address.split(/[?#]/)[0];
+  for (let at = historyIdx() - 1; at >= 0; at -= 1) {
+    const before = popGuard.paths[at];
+    if (before !== '/settings') return before === path ? historyIdx() - at : 0;
+  }
+  return 0;
+};
+
 /** The project folder as the window already holds it when the host names the same folder in another spelling, so nothing keyed or compared by the folder sees a change (#4099). */
 function keepFolderSpelling(current: Bootstrap | undefined, next: Bootstrap): Bootstrap {
   return current && current.projectFolder !== next.projectFolder && isSameProject(current.projectFolder, next.projectFolder)
@@ -1735,7 +1745,12 @@ function AppRoutes() {
     onLinkDawFile: () => void linkDawFile(),
     go: guardedNavigate,
     // "Back to <page>" returns to where the narrator came from: it is not a choice of that page's chapter, so it writes none.
-    goBack: (next: string) => guardedMove(next, { write: false }),
+    goBack: (next: string) => {
+      // The entry Settings was opened from is gone back to, so its page is as the browser's Back leaves it (#4273). A held edit asks first, by the move below.
+      const steps = pageHolds() ? 0 : stepsBackTo(next);
+      if (steps > 0) window.history.go(-steps);
+      else guardedMove(next, { write: false });
+    },
     refreshBootstrap,
     initialCategory: SETTINGS_HASHES[routedLocation.location.hash],
   };

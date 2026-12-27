@@ -41,3 +41,49 @@ for (const [width, height] of [
     await expect(page).toHaveURL(/\/master/);
   });
 }
+
+test('Settings’ Back to the page returns to the place left, as the browser’s Back does', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/master');
+  await settlePage(page);
+  await scroll(page, 300);
+  const left = await scroll(page);
+  expect(left).toBeGreaterThan(0);
+  await page.keyboard.press('Control+,');
+  // Off the narrow rail, which opens over the page under a resting pointer.
+  await page.mouse.move(600, 300);
+  await page.getByRole('button', { name: 'Back to Master & QC' }).click();
+  await expect(page).toHaveURL(/\/master/);
+  await expect.poll(() => scroll(page)).toBe(left);
+});
+
+test('Back to Proof holds the place while the page fills', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/proof');
+  await settlePage(page);
+  await page.getByRole('table').first().getByRole('row').nth(3).click();
+  await scroll(page, 757);
+  const left = await scroll(page);
+  expect(left).toBeGreaterThan(0);
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Schedule' }).click();
+  await expect(page).toHaveURL(/\/schedule/);
+  await page.goBack();
+  await settlePage(page);
+  // Past the time the place is held for: where the page stands then is where it stays.
+  await page.waitForTimeout(2500);
+  expect(await scroll(page)).toBe(left);
+});
+
+test('a chapter chosen in the jump menu takes the keyboard to its row', async ({ page }) => {
+  await page.goto('/master');
+  await settlePage(page);
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('chapter 2');
+  await page.keyboard.press('Enter');
+  const chosen = page.locator('table[aria-label="Per-file checks"] tr[aria-selected="true"]');
+  await expect(chosen).toBeFocused();
+  const before = await chosen.textContent();
+  await page.keyboard.press('ArrowDown');
+  await expect(chosen).toBeFocused();
+  expect(await chosen.textContent()).not.toBe(before);
+});

@@ -54,26 +54,31 @@ describe('PageScroll', () => {
     expect(scroller.scrollTop).toBe(300);
   });
 
-  it('waits for a page that is not yet tall enough, and gives up once something else has scrolled', async () => {
-    const first = mount();
-    first.scrollTo(600);
-    first.go('master', { key: 'b', popped: false });
-    first.room(100);
-    first.go('production', { key: 'a', popped: true });
-    expect(first.scroller.scrollTop).toBe(100);
-    first.room(2000);
-    await act(async () => first.go('production', { key: 'a', popped: true }, 5));
-    expect(first.scroller.scrollTop).toBe(600);
+  it('puts a page that is not yet tall enough back once it has grown', async () => {
+    const { scroller, scrollTo, go, room } = mount();
+    scrollTo(600);
+    go('master', { key: 'b', popped: false });
+    room(100);
+    go('production', { key: 'a', popped: true });
+    expect(scroller.scrollTop).toBe(100);
+    room(2000);
+    await frame();
+    expect(scroller.scrollTop).toBe(600);
+  });
 
-    cleanup();
-    const second = mount();
-    second.scrollTo(600);
-    second.go('master', { key: 'b', popped: false });
-    second.room(100);
-    second.go('production', { key: 'a', popped: true });
-    second.scrollTo(40);
-    second.room(2000);
-    await act(async () => second.go('production', { key: 'a', popped: true }, 5));
-    expect(second.scroller.scrollTop).toBe(40);
+  const frame = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+
+  it('holds the place while the page moves on, until the narrator takes over', async () => {
+    const { scroller, scrollTo, go } = mount();
+    scrollTo(600);
+    go('master', { key: 'b', popped: false });
+    go('production', { key: 'a', popped: true });
+    scrollTo(794);
+    await frame();
+    expect(scroller.scrollTop).toBe(600);
+    window.dispatchEvent(new Event('wheel'));
+    scrollTo(40);
+    await frame();
+    expect(scroller.scrollTop).toBe(40);
   });
 });
