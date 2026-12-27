@@ -377,3 +377,28 @@ describe('running a check decides nothing', () => {
     expect(calls.review).not.toHaveBeenCalled();
   });
 });
+
+// #4831: a check not yet read is not a chapter that was never checked.
+describe('while the check is being read', () => {
+  const unread = (coverageResult: () => Promise<CoverageResult>) =>
+    render(
+      <ApiProvider api={createMockApi({ coverageResult })}>
+        <CheckCard chapter={chapter()} />
+      </ApiProvider>,
+    );
+
+  it('says nothing for a moment, then "Reading…", and never "Not checked" or a "—" count', async () => {
+    unread(() => new Promise(() => {}));
+    expect(card().getAttribute('data-check-state')).toBe('reading');
+    expect(within(card()).queryByText(/Reading|Not checked/)).toBeNull();
+    expect(await within(card()).findAllByText('Reading…')).toHaveLength(2);
+    expect(within(card()).queryByText(/Not checked/)).toBeNull();
+    expect([...card().querySelectorAll('[data-count] b')].map((count) => count.textContent!.trim())).toEqual(Array(6).fill(''));
+  });
+
+  it('says why a read failed, and neither "Reading…" nor "Not checked"', async () => {
+    unread(() => Promise.reject(new Error('The check file is busy.')));
+    expect(await within(card()).findByRole('alert')).toBeTruthy();
+    expect(within(card()).queryByText(/Reading|Not checked/)).toBeNull();
+  });
+});
