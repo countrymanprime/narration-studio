@@ -61,18 +61,6 @@ test('Proof: type in Add a note, click a zoom button, type on: the text goes on 
   await expect(note).toHaveValue('hello');
 });
 
-test('Editing: click Zoom in, then Tab goes on from it', async ({ page }) => {
-  await open(page, '/editing/chapter-1');
-  const zoom = page.getByRole('button', { name: 'Zoom in', exact: true }).first();
-  await zoom.focus();
-  await page.keyboard.press('Tab');
-  const next = await focused(page);
-  await zoom.click();
-  expect(await after(page)).toBe('page');
-  await page.keyboard.press('Tab');
-  expect(await focused(page)).toBe(next);
-});
-
 for (const to of ['Editing', 'Proof'] as const) {
   test(`${to}: arriving by the navigation leaves the keyboard on the page`, async ({ page }) => {
     await open(page, '/');
@@ -178,4 +166,33 @@ test('Editing: Play the selection goes with its bar, and the keyboard goes back 
   await play.click();
   await expect(play).toHaveCount(0);
   expect(await after(page)).toBe(before);
+});
+
+const where = (page: Page) =>
+  page
+    .evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent?.trim().slice(0, 40))
+    // The chapter list is named for the chapter on screen.
+    .then((name) => name?.replace(/^Chapter: .*/, 'Chapter list'));
+
+for (const name of ['Next chapter', 'Scroll the waveform forward', 'Zoom in'] as const) {
+  test(`Editing: click ${name}, then Tab goes on from it`, async ({ page }) => {
+    await open(page, '/editing/chapter-1');
+    const button = page.getByRole('button', { name, exact: true }).first();
+    await button.focus();
+    await page.keyboard.press('Tab');
+    const next = await where(page);
+    await button.click();
+    expect(await after(page)).toBe('page');
+    await page.keyboard.press('Tab');
+    expect(await where(page)).toBe(next);
+  });
+}
+
+test('Proof: from an empty Add a note, click Next chapter, press Space: it plays and no list opens', async ({ page }) => {
+  await open(page, '/proof?chapter=chapter-1');
+  await page.getByRole('textbox', { name: 'Add a note' }).click();
+  await page.getByRole('button', { name: 'Next chapter', exact: true }).click();
+  expect(await after(page)).toBe('page');
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('menu')).toHaveCount(0);
 });

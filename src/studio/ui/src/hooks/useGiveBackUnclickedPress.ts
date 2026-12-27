@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { onTab } from '../input/onTab';
 import { lastInputWasKeyboard } from '../components/primitives/inputModality';
 import { askFocus, focusIsLost } from './focusIsLost';
 
@@ -63,6 +64,13 @@ export function useGiveBackUnclickedPress(): void {
     const focused = (event: FocusEvent) => {
       if (event.target !== clickedAway) clickedAway = null;
     };
+    // Tab goes on from the clicked button. The browser forgets the place when what a press did moved the button or drew it again.
+    const stopTab = onTab(() => {
+      if (!clickedAway || !focusIsLost()) return;
+      const label = clickedAway.getAttribute('aria-label');
+      const again = clickedAway.isConnected || !label ? clickedAway : document.querySelector(`main [aria-label="${CSS.escape(label)}"]`);
+      if (again instanceof HTMLElement && again.isConnected) again.focus({ preventScroll: true });
+    });
     const down = (event: PointerEvent) => {
       const press = ++latest;
       clickedAway = null;
@@ -101,6 +109,8 @@ export function useGiveBackUnclickedPress(): void {
           const ask = askFocus();
           ask.give(() => before);
           ask.cancel();
+          // What it went back to can go with what the press did (a note's box, at a chapter step): the keyboard is still the page's then.
+          clickedAway = control;
         }
         if (document.activeElement === control) control.blur();
       };
@@ -159,6 +169,7 @@ export function useGiveBackUnclickedPress(): void {
     document.addEventListener('pointerdown', down, true);
     document.addEventListener('focusin', focused, true);
     return () => {
+      stopTab();
       document.removeEventListener('focusin', focused, true);
       clickedAway = null;
       document.removeEventListener('pointerdown', down, true);

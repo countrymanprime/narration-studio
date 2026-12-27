@@ -250,6 +250,23 @@ describe('useGiveBackUnclickedPress, after a click where Space plays', () => {
     }
   });
 
+  it('lets Tab go on from the clicked button', () => {
+    noDialog();
+    press('tool');
+    expect(document.activeElement).toBe(document.body);
+    at('tool').dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Tab' }));
+    expect(document.activeElement).toBe(at('tool'));
+  });
+
+  it('keeps the keyboard with the page when the box it went back to goes away', () => {
+    noDialog();
+    at('field').focus();
+    press('tool');
+    at('field').remove();
+    at('script').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    expect(clickGivesThePageTheKeyboard()).toBe(true);
+  });
+
   it('gives it back when the button went with what it did', () => {
     noDialog();
     at('script').focus();
