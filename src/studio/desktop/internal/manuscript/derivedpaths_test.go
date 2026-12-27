@@ -19,7 +19,7 @@ func TestDerivedPathsAreAllAnnounced(t *testing.T) {
 	}
 	want := map[string]string{
 		"ManuscriptGuide":                            "the Story Bible",
-		"TranscriptCompare":                          "comparison results",
+		"TranscriptCompare":                          "comparison results, vocabulary hints, words treated as the same",
 		".narration-last-comparison.json":            "comparison results",
 		"narration-studio/manuscript-notes.json":     "notes",
 		"narration-studio/bookmarks.json":            "bookmarks",

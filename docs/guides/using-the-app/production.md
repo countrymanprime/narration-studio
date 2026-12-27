@@ -347,7 +347,7 @@ file a line such as an epigraph goes back into the chapter's text so it is narra
 
 If you press **Import** and it turns out the project already has a manuscript the page did not know about, the app asks **Replace the
 manuscript?** before anything changes, with the keyboard on **Keep the current manuscript**. **Replace and reset** clears everything made from the old manuscript: the Story Bible and its voice references, notes, bookmarks,
-marks, script prep, the pickup list, statuses, editing records, recording checks, Proof findings, comparison results, which rendered file
+marks, script prep, the pickup list, statuses, editing records, recording checks, Proof findings, comparison results, vocabulary hints, words treated as the same, which rendered file
 each chapter uses, and the links to chapter tracks. The audio in REAPER and your rendered files are not changed. It cannot be undone.
 
 **Chapters** lists every chapter the importer found in two columns, each with a switch to the left of
