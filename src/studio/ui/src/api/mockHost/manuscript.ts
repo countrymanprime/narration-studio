@@ -101,6 +101,9 @@ export function createManuscriptMock(
       s.chapters = mixed.chapters;
       s.paragraphs = mixed.paragraphs;
     }
+    // `?mockManuscript=long`: the second chapter is longer than one delivery file may be (#3788), 134 minutes at the standard pace.
+    if (initial.mockManuscript === 'long')
+      s.chapters = s.chapters.map((chapter, at) => (at === 1 ? { ...chapter, wordCount: 20_800, status: 'not_started' } : chapter));
     if (initial.removedChapter) {
       const last = [...s.chapters].reverse().find((chapter) => (chapter.contentKind ?? 'narration') === 'narration');
       if (last) {

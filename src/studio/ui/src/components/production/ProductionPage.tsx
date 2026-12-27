@@ -28,6 +28,7 @@ import { isNarrationChapter } from '../../chapterKinds';
 import { recordedPercent, recordedShare } from '../../recordedThrough';
 import { chapterLengthsOf } from '../../recordedThrough';
 import { effectiveWph, paceChapters, useRateBasis } from '../schedule/useEffectiveWph';
+import { useFileLengthLimit } from '../master/fileLength';
 import { useVoiceLayout } from '../engine/voiceLayout';
 import { calc, scheduleChapters } from '../schedule/progress';
 import { useRefreshOnFocus } from '../stages/useRefreshOnFocus';
@@ -229,6 +230,7 @@ export function ProductionPage({
   );
   const wph = effectiveWph(rateBasis, paceChapters(composed?.chapters ?? []), chapterLengthsOf(shared.chapters));
   const pipelineSources = usePipelineSources(found, manuscriptKey);
+  const lengthLimit = useFileLengthLimit();
   const timer = useStageTimer(production, read);
 
   const overview = found ? composed : undefined;
@@ -381,6 +383,7 @@ export function ProductionPage({
       proof: proofSource,
       master: masterSource,
       wph,
+      lengthLimit,
       layout,
       pickups: pickupsByChapter,
       notSaved: new Set((trackLinkRows ?? []).filter((entry) => entry.notSaved).map((entry) => entry.chapterId)),
@@ -397,7 +400,7 @@ export function ProductionPage({
         }),
       ),
     });
-  }, [openLines, narrated, pipelineRows, trackLinkRows, linksPending, linksUnread, syncRows, proofSource, masterSource, prepSource, wph, layout]);
+  }, [openLines, narrated, pipelineRows, trackLinkRows, linksPending, linksUnread, syncRows, proofSource, masterSource, prepSource, wph, layout, lengthLimit]);
 
   const record = canRecord(caps);
   const narrationIds = new Set(narrated.map((c) => c.id));
