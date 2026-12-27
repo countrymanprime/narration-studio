@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
+import { overlay } from '../../../overlay/overlayService';
 import { defaultKeymap } from '../../../input/keymap';
 import type { NarrationApi, TeleprompterEvent } from '../../../types';
 import { TEXT_PREFS_STORAGE_KEY } from '../../script/page/tools/text/readerText';
@@ -422,6 +423,26 @@ describe('the record bar is voice, then one split button', () => {
   it('marks Levels when listening has a problem', () => {
     footer(api(), { listenWhy: 'No microphone found' });
     expect(screen.getByRole('button', { name: 'Record options' }).querySelector('span[aria-hidden]')).not.toBeNull();
+  });
+
+  it('says why the text cannot follow on the Record options button and to a screen reader, and draws no sentence in the footer', async () => {
+    footer(api(), { listenWhy: 'Choose a microphone.' });
+    const options = screen.getByRole('button', { name: 'Record options' });
+    const note = document.getElementById('blisten-why')!;
+    expect(note.classList.contains('sr-only')).toBe(true);
+    expect(note.getAttribute('role')).toBe('status');
+    act(() => options.focus());
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Record options. Choose a microphone.');
+    // A standing condition is not news: no toast for it.
+    expect(overlay.getSnapshot().toasts).toEqual([]);
+  });
+
+  it('says a listening failure as a toast as well, once, and takes it down when it clears', async () => {
+    const a = api();
+    const view = footer(a, { listenWhy: 'The text cannot follow your voice: unplugged.', listenFailed: true });
+    await waitFor(() => expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toEqual(['The text cannot follow your voice: unplugged.']));
+    expect(document.getElementById('blisten-why')!.getAttribute('role')).toBeNull();
+    view.unmount();
   });
 
   it('chooses what the main button does at the top of the Levels menu, and locks the choice while a cold read runs', async () => {

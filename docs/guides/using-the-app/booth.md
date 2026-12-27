@@ -117,9 +117,10 @@ takes the whole width.
 The footer has one **Record** button with **Record options** attached to its side (the caret that opens a choice for what the button does, the
 microphone in use and two sliders). The take's timer follows it, and in a chapter that records on voice folders the
 [voice control](#recording-each-voice-on-its-own-track) sits to its left. A level bar and the room tone of that microphone are at the
-right, then the keys the Booth answers, drawn from your keymap. One sentence at a time sits
-between the controls and the level bar: why the text cannot follow your voice, or else why Record cannot start. In a window
-narrower than 1024 pixels the sentence moves to its own line under **Record**; the level bar stays on Record's line.
+right, then the keys the Booth answers, drawn from your keymap. In a window 1024 pixels wide or wider, when Record cannot start a
+sentence between the controls and the level bar says why, with **Check again** beside it; a narrower window draws no sentence and
+says it as a message, so no row is added. When the text cannot follow your voice, **Record options** wears a dot and its hint says the reason (a long one is cut short); if the
+listening failed, a message says it too. Neither moves the text you are reading.
 
 The room tone is the level of the room when nobody speaks. The app measures it whenever it listens to the microphone: during a
 take, and for as long as the Booth shows, with **Record options** closed or open. The level bar beside it follows the microphone the same way. Once it has heard five seconds, it takes the quietest tenth of the last twenty seconds,
@@ -174,7 +175,9 @@ Audacity cannot record from the Booth yet. The built-in recorder has no edit cur
 
 Once a take has stopped, a message offers **Check recordings** for the chapter, which opens [the same check](production.md#checking-a-chapters-recording) the other pages run. It is only an offer: it goes after ten seconds, nothing is checked until you press **Check** in the dialog, and it is not shown while a take is recording or when the DAW cannot check.
 
-When Record cannot start, it looks off and the footer says why, but you can still press it: the press opens the dialog that
+When Record cannot start, it looks off and the footer says why (in a window 1024 px wide or wider, with **Check again** beside
+it), and a message says it with **Check again** (below 1024 px the message is the only words, so no row is added under the
+text). **Check again** answers once REAPER has been read again, even when nothing has changed, with when it was checked; if something could not be read, or has not answered after 20 seconds, it says so instead. You can still press Record: the press opens the dialog that
 fixes the problem, or, when there is nothing to fix from the Booth, a message that says why with **Check again**. Nothing
 records, and the app does not start listening or play the start tone first. A refusal the DAW gives at the press (a full disk,
 REAPER not confirming in time) is a message with **Check again** too.
@@ -224,7 +227,7 @@ caret back brightens those words again.
 
 ![Booth - six seconds into a take: the words before the caret are dimmed one by one and the text follows the voice](../../images/ui/booth-following.webp)
 
-A chip under the text, above the footer, names each problem the Booth can fix and opens its dialog again. While it is up the
+A chip on the top bar names a chapter with no track, or another project open, and opens its dialog again. Narrower than 1280 px the chip is a dot, and hovering or focusing it says its words. While it is up the
 footer does not repeat the reason, and the setup chip on the top bar warns too (**REAPER · no track**, **REAPER · several tracks**, **REAPER · track missing**, **REAPER · other project**, **REAPER · not connected**, **REAPER · not armed** when no track is armed to record on, **REAPER · recording elsewhere** while REAPER records a take the Booth does not follow (another track is armed, several are, none is, or the Booth could not read which; the tooltip says which), or **not running** for a DAW that is not running):
 
 - **Not linked to a track.** The chapter has no track in the DAW project, or several (the chip then reads **Linked to several tracks**), or the track it was linked to is no longer in the project (**Track missing**, as in the audio engine panel; **Folder missing** and **Linked to several folders** in a Voice folders project, where every word says folder). The dialog opens by itself the first
@@ -254,7 +257,7 @@ footer does not repeat the reason, and the setup chip on the top bar warns too (
 
   ![Booth - the Chapter 1 is not linked to a track dialog, with the project's tracks, Link track, Create a new track and Check again](../../images/ui/booth-record-unlinked.webp)
 
-  ![Booth - the dialog closed: the Not linked to a track chip under the text, which reopens it](../../images/ui/booth-record-unlinked-closed.webp)
+  ![Booth - the dialog closed: the Not linked to a track chip on the top bar, which reopens it](../../images/ui/booth-record-unlinked-closed.webp)
 
 - **REAPER is not connected.** (the toast and the dialog's title say the same, whether REAPER is closed or has stopped answering). The app records in REAPER through its bridge, a small script
   that runs inside REAPER. You load nothing: the app puts the bridge in REAPER's Scripts folder by itself, and REAPER starts it
@@ -426,12 +429,12 @@ room tone) uses one microphone:
   which cannot report its input), the Booth listens to the microphone you chose in **Record options**, else the first one this computer lists,
   and **Record options** says why with a list to choose from.
 
-![Booth with no microphone listed: the footer says the text cannot follow the voice](../../images/ui/booth-no-mic.webp)
+![Booth with no microphone listed: Record options wears a dot because the text cannot follow the voice](../../images/ui/booth-no-mic.webp)
 
-If the speech model is not downloaded yet, the footer says so before you press Record ("The text cannot follow your voice yet"),
+If the speech model is not downloaded yet, **Record options** says so in its hint before you press Record ("The text cannot follow your voice yet"),
 and the first take asks to download it, says how large it is and where it goes, and
 downloads nothing until you press **Download model**. The question opens on **Cancel**, so Enter or Space declines it; Tab to **Download model**, or click it, to download. While the text cannot follow (no microphone listed, or the listening failed
-to start), the footer says why. Listening starts at the same time as the DAW, so REAPER's pre-roll plays while the speech model loads instead of after it. A take is not kept with the text unable to follow, unless you stopped it or the listening hung: if listening fails to start, the Booth stops the recording, takes back anything it recorded, and says why. With REAPER's pre-roll on, the failure comes inside the pre-roll and nothing was recorded. With it off, the first second or so of a take is recorded before the text can follow it. A start that hangs is different: while REAPER records, the take is never taken back for it. After about 10 seconds the Booth says "The text is not following yet. REAPER is still recording.", and when it gives up on the listening it says "The take is kept, but the text will not follow it." With the app's own recorder nothing records until the text can follow, so the first sentence stops at "yet". The built-in recorder has no pre-roll, so it starts once listening has. A second press while a take is starting starts nothing more. **Stop** pressed while listening is still starting stops the DAW at once, and a take you stopped is kept, never taken back: **Record** is ready again at once, without waiting for the listening; if listening comes up afterwards it is let go and nothing is said; if it fails within about 5 seconds and you have not pressed Record again, the Booth says "The take you stopped is kept, but the text could not follow your voice during it." and the take stays in the DAW.
+to start), **Record options** says why in its hint, and a failed listening is a message too. Listening starts at the same time as the DAW, so REAPER's pre-roll plays while the speech model loads instead of after it. A take is not kept with the text unable to follow, unless you stopped it or the listening hung: if listening fails to start, the Booth stops the recording, takes back anything it recorded, and says why. With REAPER's pre-roll on, the failure comes inside the pre-roll and nothing was recorded. With it off, the first second or so of a take is recorded before the text can follow it. A start that hangs is different: while REAPER records, the take is never taken back for it. After about 10 seconds the Booth says "The text is not following yet. REAPER is still recording.", and when it gives up on the listening it says "The take is kept, but the text will not follow it." With the app's own recorder nothing records until the text can follow, so the first sentence stops at "yet". The built-in recorder has no pre-roll, so it starts once listening has. A second press while a take is starting starts nothing more. **Stop** pressed while listening is still starting stops the DAW at once, and a take you stopped is kept, never taken back: **Record** is ready again at once, without waiting for the listening; if listening comes up afterwards it is let go and nothing is said; if it fails within about 5 seconds and you have not pressed Record again, the Booth says "The take you stopped is kept, but the text could not follow your voice during it." and the take stays in the DAW.
 
 ![Booth - Record pressed with the live engine's model not installed: the take runs and the Booth asks about the model](../../images/ui/booth-model-required.webp)
 
@@ -595,12 +598,15 @@ at a time, and playing another stops the first. While the text is following your
 pause, starts the sound about a third of a second later, and takes the pause back a third of a second after the sample ends or is stopped, with the note
 **Listening paused while a voice sample plays**. A session you paused yourself stays paused. If you press Resume while a sample plays, the Booth leaves it resumed.
 
+If the voice samples cannot be read, a message says so with **Retry** (held back while a take records), and a voice's button
+says they were not read.
+
 A sample is refused, with a sentence, in two cases:
 
-| Shown                                                                                | What it means                                                                                                                                      | What to do                                 |
-| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| "Not while recording. Stop the take first."                                          | A take is recording, and a sample through your speakers would be heard by the microphone. The play buttons are off; their hint and a press say so. | Stop the take.                             |
-| "Can't tell whether a take is recording (last heard 12 s ago)." with **Check again** | The DAW has gone quiet, so the Booth cannot tell whether it is recording.                                                                          | Press **Check again**, or look in the DAW. |
+| Shown                                                                                            | What it means                                                                                                                                      | What to do                                 |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| "Not while recording. Stop the take first."                                                      | A take is recording, and a sample through your speakers would be heard by the microphone. The play buttons are off; their hint and a press say so. | Stop the take.                             |
+| "Can't tell whether a take is recording (last heard 12 s ago)." on a press, with **Check again** | The DAW has gone quiet, so the Booth cannot tell whether it is recording. The play buttons are off.                                                | Press **Check again**, or look in the DAW. |
 
 A sample whose audio file is missing is listed with **Audio file missing** and does not play; the Story Bible says what to do. If a sample cannot be loaded, it
 stops with a message.
@@ -708,7 +714,11 @@ different start (the choices below), and **Start from the top** reads from the b
 recorded to the end, goes straight to those choices. After **Stop reading**, the "Where you stopped" choices come back above the
 text for the next start. **Full app** (or Esc twice) brings the Booth back on the same chapter. **Pickups** in the panel shows
 the [Pickups](pickups.md) list: how many are left and the one you last jumped to. The note at the playhead has its place at the
-foot of the panel and is coming later. The script's box has a frame and fades at its foot while there is more to scroll. The
+foot of the panel and is coming later. A window that could not be pinned, a listening that failed and a lookup of where you stopped
+that failed are messages (the last with **Retry**), so nothing above the script moves. A chapter whose text could not be read
+says **The text was not read.** in the script's box, with **Retry**, and **Play** is off until it is read (the
+**Where you stopped** card stays, saying it was not checked); **Play** that cannot start is off and its
+hint says why. On the credits, a chip says how many tokens have no value and opens them in Settings. The script's box has a frame and fades at its foot while there is more to scroll. The
 script is set in the same reader column as the Script and the Booth, at the Column width you chose in Settings › Reader text. The
 chapter's name above the script reads "Chapter 3: Title", the same way as everywhere else in the app. While its chapters are being
 read, the panel shows its title and grey blocks, and if the credits you asked for have no text it opens the Booth instead. Under **Companion** at its top is the name of the open book.
@@ -750,7 +760,7 @@ If the stop does not go through, the question stays open with the DAW's sentence
 
 | What you see                                                                                                                                                                                                                                    | What it means and what to do                                                                                                                                                                                                                                                                                       |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Record looks off and the footer says why                                                                                                                                                                                                        | Press it anyway: it opens the dialog that fixes the problem, or a message with **Check again**. Nothing records.                                                                                                                                                                                                   |
+| Record looks off and a message, or the footer, says why                                                                                                                                                                                         | Press it anyway: it opens the dialog that fixes the problem, or a message with **Check again**. In a window narrower than 1024 px the footer draws no sentence, so no row is added under the text. Nothing records.                                                                                                |
 | **Not linked to a track**, **Linked to several tracks** or **Track missing** (**Folder missing** and **Linked to several folders** in a Voice folders project)                                                                                  | The chapter has no track in the DAW project, several, or one the project no longer has (**Can't tell** or **Checking the tracks…** while REAPER's list cannot be checked; see [the audio engine panel](navigation.md#the-audio-engine-panel)). **Link track** or **Create a new track** ([Recording](#recording)). |
 | **REAPER is not connected.** (a toast; the dialog has the same title)                                                                                                                                                                           | REAPER is closed or its bridge has not answered. **Open in REAPER and connect** starts it on the linked project. With no project linked yet, **Link project file…** is the main button and links one.                                                                                                              |
 | **REAPER has a different project open**                                                                                                                                                                                                         | **Link the open project**, or open the linked project in REAPER and press **Check again**. **DAW settings** shows which file is linked.                                                                                                                                                                            |

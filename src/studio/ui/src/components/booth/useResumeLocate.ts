@@ -33,12 +33,13 @@ export function useResumeLocate(chapterId: string, model: string, enabled = true
   enabledRef.current = enabled;
   const locate = useCallback(
     (trackGuid?: string) => {
-      if (!enabledRef.current) return;
+      if (!enabledRef.current) return Promise.resolve();
       const id = ++latest.current;
       trackRef.current = trackGuid;
       setState({ kind: 'loading' });
       const options = { model: modelRef.current, ...(trackGuid ? { trackGuid } : {}) };
-      void api
+      // The promise settles with the read, so a Retry stays busy until then.
+      return api
         .teleprompterLocate(chapterId, options)
         .then((result) => id === latest.current && setState({ kind: 'answered', result }))
         .catch((reason) => id === latest.current && setState({ kind: 'failed', message: apiErrorMessage(reason) }));
@@ -47,7 +48,7 @@ export function useResumeLocate(chapterId: string, model: string, enabled = true
   );
 
   useEffect(() => {
-    locate();
+    void locate();
     return () => {
       latest.current += 1;
     };
@@ -60,7 +61,7 @@ export function useResumeLocate(chapterId: string, model: string, enabled = true
     cancel: (jobId) => api.whisperInstallCancel(jobId),
     onSuccess: () => {
       setAsking(false);
-      locate(trackRef.current);
+      void locate(trackRef.current);
     },
   });
 

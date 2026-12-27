@@ -17,11 +17,16 @@ export const DECISIONS = { pickup: 'Needs pickup', edit: 'Fix in edit', waive: '
  * Several names find a toggle under whichever label it has now (Hear it, or Stop hearing it).
  */
 export function press(...names: string[]): void {
+  const button = inspectorButton(...names);
+  if (button && !button.disabled) button.click();
+}
+
+/** The Inspector's button whose text or label starts with one of `names`. */
+export function inspectorButton(...names: string[]): HTMLButtonElement | undefined {
   const inspector = document.querySelector('aside[aria-label="Note"]');
-  const button = [...(inspector?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) =>
+  return [...(inspector?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) =>
     names.some((name) => b.getAttribute('aria-label')?.startsWith(name) || b.textContent?.startsWith(name)),
   );
-  if (button && !button.disabled) button.click();
 }
 
 const BROUGHT_INTO_VIEW = 'Note brought into view. Press the key again to mark it.';

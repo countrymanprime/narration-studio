@@ -8,8 +8,8 @@
 //   huge                                   not tested: a character has at most 20 samples; the list scrolls with the panel
 //   loading                                'before the list is read nothing is said about samples'
 //   refused (recording)                    'the play controls are off with the refusal as their reason'
-//   refused (cannot tell)                  'when the DAW cannot be heard the section says so and Check again asks the page for a fresh read'
-//   failed (the read)                      'a failed read is an alert and the voices still show'
+//   refused (cannot tell)                  'when the DAW cannot be heard nothing is added to the section: the play controls are off with the reason' (the toast with Check again is samples/useBoothSamples.test.tsx)
+//   failed (the read)                      'a list that was never read draws no line: a voice says the samples were not read, not that there are none'
 //   stale (changed clip)                   'a sample whose clip is missing is listed with why, and a press does nothing'
 //   playing                                'the voice that is playing shows Stop and its progress'
 //   listening paused                       'says listening is paused while a sample plays'
@@ -54,13 +54,11 @@ const VOICES = [
 function stand(over: Partial<BoothSamples> = {}): BoothSamples {
   return {
     loaded: true,
-    readProblem: undefined,
+    unread: false,
     inChapter: new Set(),
     samplesOf: (name) => BY_NAME[name] ?? [],
     primaryOf: (name) => BY_NAME[name]?.find((s) => s.primary),
     refusal: undefined,
-    cantTell: false,
-    checkAgain: vi.fn(),
     play: vi.fn(),
     playPrimary: vi.fn(),
     toggleSpeaker: vi.fn(),
@@ -146,17 +144,19 @@ describe('In this chapter, with voice samples', () => {
     expect(samples.play).toHaveBeenCalledTimes(1);
   });
 
-  it('when the DAW cannot be heard the section says so and Check again asks the page for a fresh read', async () => {
-    const samples = setup(stand({ cantTell: true, refusal: "Can't tell whether a take is recording (last heard 12 s ago)." }))!;
-    expect(screen.getByText("Can't tell whether a take is recording (last heard 12 s ago).")).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
-    expect(samples.checkAgain).toHaveBeenCalledTimes(1);
+  it('when the DAW cannot be heard nothing is added to the section: the play controls are off with the reason', () => {
+    const why = "Can't tell whether a take is recording (last heard 12 s ago).";
+    setup(stand({ refusal: why }));
+    expect(screen.queryByText(why)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Play primary voice sample for The Queen of Hearts' }).getAttribute('aria-disabled')).toBe('true');
   });
 
-  it('a failed read is an alert and the voices still show', () => {
-    setup(stand({ readProblem: 'the project is busy' }));
-    expect(screen.getByRole('alert').textContent).toBe("Couldn't read the voice samples. the project is busy");
+  it('a list that was never read draws no line: a voice says the samples were not read, not that there are none', async () => {
+    const samples = setup(stand({ unread: true, samplesOf: () => [], primaryOf: () => undefined }))!;
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText('Shrill, impatient.')).toBeTruthy();
+    await userEvent.click(screen.getAllByRole('button', { name: /hear/i })[0]!);
+    expect(samples.say).toHaveBeenCalledWith('The voice samples were not read.');
   });
 
   it('a sample whose clip is missing is listed with why, and a press does nothing', async () => {
