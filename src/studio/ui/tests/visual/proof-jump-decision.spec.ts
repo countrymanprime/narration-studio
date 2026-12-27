@@ -80,6 +80,16 @@ for (const size of [
     await expect(selected(page)).toBeFocused();
   });
 
+  test(`Save & continue says the note was added (${at})`, async ({ page }) => {
+    await proof(page, size);
+    await note(page).fill('Check the name.');
+    await fineFromTheMenu(page);
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Save & continue' }).click();
+    await expect(rows(page).nth(1)).toHaveAttribute('aria-current', 'true');
+    await expect(selected(page)).toBeFocused();
+    await expect(said(page, 'Note added.')).toHaveCount(1);
+  });
+
   test(`Keep editing goes back to the text box (${at})`, async ({ page }) => {
     await proof(page, size);
     await note(page).fill('Typed but not saved.');

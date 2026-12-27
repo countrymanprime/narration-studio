@@ -134,7 +134,11 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
     const sent = reply;
     const saved = await send({ op: 'add', who, text: sent });
     // Only what was sent is cleared: text typed while the save was in flight stays in the box (#3400 L6).
-    if (saved) setReply((now) => (now === sent ? '' : now));
+    if (saved) {
+      setReply((now) => (now === sent ? '' : now));
+      // Said for every way of saving it, "Save & continue" included (#4892).
+      overlay.announce('Note added.');
+    }
     return saved;
   };
   const saveReply = useSharedSave(saveReplyNow);
@@ -143,7 +147,6 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
   const movedToBox = useRef(false);
   const add = async (button: Element) => {
     if (!(await action.run('add', saveReply))) return;
-    overlay.announce('Note added.');
     if (!focusIsLost() && document.activeElement !== button) return;
     movedToBox.current = true;
     removal.ref.current?.querySelector<HTMLElement>('[data-row-add] textarea')?.focus();
