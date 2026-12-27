@@ -1997,9 +1997,9 @@ var fieldSchemas = map[string][]fieldSchema{
 		{"max_misread_run", "Longest misread still counted as read", "number", nil},
 		{"min_anchor_run", "Shortest match that counts as read", "number", nil},
 		{"background_checks", "Check changed chapters in the background", "bool", nil},
-		{"cascade_enabled", "Two-pass check (fast first pass, then re-check what's missing)", "bool", nil},
-		{"cascade_first_pass_model", "First-pass Whisper model", "choice", []string{"tiny", "small", "medium", "large-v3-turbo", "large-v3"}},
-		{"cascade_recheck_model", "Re-check Whisper model", "choice", []string{"tiny", "small", "medium", "large-v3-turbo", "large-v3"}},
+		{"cascade_enabled", "Look again with a larger model (a fast first model, then a larger one)", "bool", nil},
+		{"cascade_first_pass_model", "First model", "choice", []string{"tiny", "small", "medium", "large-v3-turbo", "large-v3"}},
+		{"cascade_recheck_model", "Larger model", "choice", []string{"tiny", "small", "medium", "large-v3-turbo", "large-v3"}},
 		// Also re-check passages whose words Whisper scored under this; 0 re-checks only what is missing.
 		{"cascade_unsure_below", "Also look again at words less certain than (0 = off)", "number", nil},
 		// With a score line set, the larger model re-checks each item's doubtful passages while the first pass is still on the next

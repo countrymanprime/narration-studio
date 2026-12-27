@@ -175,7 +175,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'speech-advanced',
     description:
-      'Settings, Speech to text with Advanced open: the Recording check rows (Two-pass check, First-pass model, Re-check model, Transcriptions at once, Recording check piece length) and, under Transcription, the Compare piece length',
+      'Settings, Speech to text with Advanced open: the Recording check rows (Look again with a larger model, First model, Larger model, Transcriptions at once, Recording check piece length) and, under Transcription, the Compare piece length',
     ...REFLOW,
     ...KEEPS_DESKTOP_SCROLL,
   },

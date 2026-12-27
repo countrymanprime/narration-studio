@@ -939,9 +939,9 @@ export const wireSettings = (): Record<string, ScopedSettingField[]> => ({
     bool('background_checks', 'Check changed chapters in the background', 'true'),
     // The model cascade's own three settings: off by default,
     // tiny for the first pass, large-v3-turbo for the re-check.
-    bool('cascade_enabled', "Two-pass check (fast first pass, then re-check what's missing)", 'false'),
-    choice('cascade_first_pass_model', 'First-pass Whisper model', ['tiny', 'small', 'medium', 'large-v3-turbo', 'large-v3'], 'tiny'),
-    choice('cascade_recheck_model', 'Re-check Whisper model', ['tiny', 'small', 'medium', 'large-v3-turbo', 'large-v3'], 'large-v3-turbo'),
+    bool('cascade_enabled', 'Look again with a larger model (a fast first model, then a larger one)', 'false'),
+    choice('cascade_first_pass_model', 'First model', ['tiny', 'small', 'medium', 'large-v3-turbo', 'large-v3'], 'tiny'),
+    choice('cascade_recheck_model', 'Larger model', ['tiny', 'small', 'medium', 'large-v3-turbo', 'large-v3'], 'large-v3-turbo'),
     // Also re-check passages Whisper scored under this, and how a long item is cut up.
     recordingCheck('cascade_unsure_below', 'Also look again at words less certain than (0 = off)', '0.5', {
       min: 0,

@@ -644,7 +644,7 @@
       "isSet": false,
       "key": "cascade_enabled",
       "kind": "bool",
-      "label": "Two-pass check (fast first pass, then re-check what's missing)",
+      "label": "Look again with a larger model (a fast first model, then a larger one)",
       "value": ""
     },
     {
@@ -660,7 +660,7 @@
       "isSet": false,
       "key": "cascade_first_pass_model",
       "kind": "choice",
-      "label": "First-pass Whisper model",
+      "label": "First model",
       "value": ""
     },
     {
@@ -676,7 +676,7 @@
       "isSet": false,
       "key": "cascade_recheck_model",
       "kind": "choice",
-      "label": "Re-check Whisper model",
+      "label": "Larger model",
       "value": ""
     },
     {
