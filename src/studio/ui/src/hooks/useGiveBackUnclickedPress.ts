@@ -18,15 +18,18 @@ export function useGiveBackUnclickedPress(): void {
       const control = event.target instanceof Element ? event.target.closest<HTMLElement>(CLICKED) : null;
       if (!control || event.button !== 0 || control.matches(KEEPS)) return;
       const before = document.activeElement;
+      // It has the keyboard already, so there is nothing to give back.
+      if (before === control) return;
       const open = control.getAttribute('aria-expanded') === 'true';
       let clicked = false;
-      const click = () => (clicked = true);
+      // Heard at the window, ahead of anything that stops a click on its way (a second press of a double click, ignored).
+      const click = (heard: Event) => (clicked ||= heard.target instanceof Node && control.contains(heard.target));
       const end = () => {
         document.removeEventListener('pointerup', end, true);
         document.removeEventListener('pointercancel', end, true);
         // After the click, which follows the release in the same task.
         window.setTimeout(() => {
-          control.removeEventListener('click', click);
+          window.removeEventListener('click', click, true);
           // A menu that opened as the button was pressed has done its job.
           const opened = !open && control.getAttribute('aria-expanded') === 'true';
           // A key pressed during the hold leaves the keyboard where it is: the narrator has gone on.
@@ -40,7 +43,7 @@ export function useGiveBackUnclickedPress(): void {
           if (document.activeElement === control) control.blur();
         });
       };
-      control.addEventListener('click', click);
+      window.addEventListener('click', click, true);
       document.addEventListener('pointerup', end, true);
       document.addEventListener('pointercancel', end, true);
     };

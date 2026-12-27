@@ -104,6 +104,21 @@ describe('useGiveBackUnclickedPress', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  it('keeps a button that had the keyboard before the press', () => {
+    at('moving').focus();
+    press('moving');
+    expect(document.activeElement).toBe(at('moving'));
+  });
+
+  it('counts a click that is stopped before it reaches the button', () => {
+    const stop = (event: Event) => event.stopPropagation();
+    document.addEventListener('click', stop, true);
+    at('field').focus();
+    press('moving', { click: true });
+    document.removeEventListener('click', stop, true);
+    expect(document.activeElement).toBe(at('moving'));
+  });
+
   it('ignores a press on nothing that is an element', () => {
     expect(() => pointer('pointerdown', document)).not.toThrow();
   });
