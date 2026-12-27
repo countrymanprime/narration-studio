@@ -65,7 +65,7 @@ export type RollActions = TakeControls & {
   logPunch: (punch: { paragraph: number; seconds: number }) => void;
   notify: (sentence: string, topic?: string) => void;
   /** Says why the press ended without a take (a refusal, a lookup that failed or ran out): one message that stays until dismissed or its 20 s are up and takes the press's notes away. */
-  refuse: (sentence: string) => void;
+  refuse: (sentence: string, offerEnd?: boolean) => void;
 };
 
 /** How long the Booth waits for the host to say where a passage was recorded (the host's own limit is shorter): then it says so and starts nothing. */
@@ -81,8 +81,8 @@ export const START_BUSY_MOVE = 'A take is already starting, so the reading stays
 
 const ROLL_PAUSE_MS = 700;
 
-/** Said by the press after a refused lookup, which records from the end of the audio though a word is still marked. */
-export const FROM_THE_END = 'Recording from the end of the chapter’s audio, not from the marked word.';
+/** The one button on a refused start (#3320): it lets the chosen start go and takes from where the recording ends. */
+export const RECORD_FROM_END = 'Record from the end';
 
 /**
  * Roll again and a punch-in over the DAW's roll. One plan (`rollPlan`) decides every path: a roll the DAW keeps as a
@@ -97,13 +97,8 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
   const asking = useRef(false);
   // The open question is about a press on this chapter: dropping the press closes it, so it never stands over another page (#3320).
   const questionOver = useRef(new AbortController());
-  // A refused lookup let the chosen start go while its word stays marked: the press that then records from the end says so (#3320).
-  const startLetGo = useRef(false);
   // The press waiting for the chapter's text, by its number; a dropped one no longer matches `latestStart`.
   const textWait = useRef<number | null>(null);
-  useEffect(() => {
-    if (session.recording) startLetGo.current = false;
-  }, [session.recording]);
   const hold = useRef(createTakeHold({ pause: () => actionsRef.current.pause(), resume: () => actionsRef.current.resume() }));
 
   const ask = useCallback(
@@ -308,10 +303,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
         }
         if (!go || outdated(wait)) return;
       }
-      // Another chosen start is a new choice; a plain press says it each time until a take runs, since a press can be refused.
-      if (at != null) startLetGo.current = false;
       if (at == null || at >= s.phraseCount) {
-        if (startLetGo.current && !s.recording) actionsRef.current.notify(FROM_THE_END, PRESS_NOTE_TOPIC);
         // A plain press is a press too: it joins another plain press (Space again), and a move to another phrase meanwhile is refused.
         if (s.recording) return actionsRef.current.beginTake();
         if (pressing.current) {
@@ -351,9 +343,9 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
           return await actionsRef.current.beginTake();
         }
         if (target.outcome !== 'found' || target.start === undefined) {
-          actionsRef.current.refuse(sentenceOr(target.message, NOT_KNOWN));
-          actionsRef.current.clearStart?.();
-          startLetGo.current = true;
+          // The chosen start stays, so the next press asks again: a take never records somewhere else than the marked word (#3320, #3858). A DAW that
+          // does not answer would refuse the take from the end too, so it is not offered there.
+          actionsRef.current.refuse(sentenceOr(target.message, NOT_KNOWN), target.reason !== 'no_daw');
           return;
         }
         const plan = rollPlan(s.capabilities);

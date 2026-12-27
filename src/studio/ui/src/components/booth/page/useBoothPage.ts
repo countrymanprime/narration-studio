@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { takeKeyChords } from '../../../input/hints';
 import { useUserKeymap } from '../../../input/useUserKeymap';
 import type { DawResult } from '../../../api/contracts/daw';
@@ -54,7 +55,7 @@ import { retryAction, TOAST_MAX_MS } from '../../primitives/Toast';
 import { CHECK_RECORDINGS_LABEL, useCheckRecordingsGate } from '../../recordingcheck/CheckRecordingsButton';
 import { openCheckRecordings } from '../../recordingcheck/openCheckRecordings';
 import { resumeOfferFor, type KeptResume, type OpenedResume } from '../resume/resumeOfferModel';
-import { START_BUSY_MOVE, useRoll } from '../roll/useRoll';
+import { START_BUSY_MOVE, useRoll, RECORD_FROM_END } from '../roll/useRoll';
 import { listeningSessionEpoch, type TeleprompterSession } from '../useTeleprompterSession';
 import { bodyParagraphIndex, estimatedSpans, positionAtOffset, positionInScript, scriptWordAt, suspectedFrom, wordRangeOf } from './readingSource';
 import type { BoothStart } from './boothQuery';
@@ -282,11 +283,16 @@ export function useBoothPage(options: BoothPageOptions) {
   const notify = useCallback((sentence: string, topic?: string) => overlay.toast(sentence, topic ? { topic } : undefined), [overlay]);
   // What ends a press without a take (a refusal, a lookup that failed or ran out) is one message that stays until dismissed or its 20 s are up (`PRESS_TOPIC`: a newer one replaces it),
   // and the press's notes ("Starting from ¶ 3") go with it (`PRESS_NOTE_TOPIC`).
+  const recordFromEndRef = useRef<() => void>(() => {});
   const pressRefusal = useCallback(
-    (sentence: string) => {
+    (sentence: string, offerEnd?: boolean) => {
       overlay.dismissTopic(PRESS_NOTE_TOPIC);
       // A host that refuses with no words still ends the press with a sentence: the toast service drops a blank one.
-      overlay.toast(sentenceOr(sentence, 'The press was refused, so no take was started.'), { tone: 'error', topic: PRESS_TOPIC });
+      overlay.toast(sentenceOr(sentence, 'The press was refused, so no take was started.'), {
+        tone: 'error',
+        topic: PRESS_TOPIC,
+        ...(offerEnd ? { action: { label: RECORD_FROM_END, onAction: () => recordFromEndRef.current() } } : {}),
+      });
     },
     [overlay],
   );
@@ -627,6 +633,8 @@ export function useBoothPage(options: BoothPageOptions) {
   const result = located?.id === recordId ? located.result : null;
   const recordedEnd = result && 'recordedEnd' in result ? (result.recordedEnd?.projectTime ?? 0) : 0;
   const resume = resumeOfferFor({ spans, recording, kept, result, opened });
+  const resumeRef = useRef(resume);
+  resumeRef.current = resume;
   // The passage map's run follows the take.
   const writer = usePassageMapWriter({
     chapterId: recordId,
@@ -1963,6 +1971,21 @@ export function useBoothPage(options: BoothPageOptions) {
   );
   // A Retry on a message that outlived the Booth does nothing: it must not start a take on a page nobody is looking at.
   retryTake.current = () => (mounted.current ? toggleTake() : Promise.resolve());
+  // Record from the end (a refused start's button, and the jump menu while a start is marked): the chosen start is let go, the text goes to where the
+  // recording ends when that is known, so the line on screen is the one to read, and the take starts, in the one press.
+  const recordFromEnd = useCallback(() => {
+    if (!mounted.current || latest.current.recording || moveBlocked()) return;
+    overlay.dismissTopic(PRESS_TOPIC);
+    const offer = resumeRef.current.kind === 'offer' ? resumeRef.current.offer : null;
+    const { paragraphs: text, units: phrases } = latest.current;
+    const unit = offer && unitAtPosition(text, phrases, { paragraphId: offer.paragraphId, word: offer.word });
+    flushSync(() => {
+      setMovedTo(null);
+      if (unit) moveReading(unit, false);
+    });
+    void toggleTake();
+  }, [moveBlocked, overlay, setMovedTo, moveReading, toggleTake]);
+  recordFromEndRef.current = recordFromEnd;
   // The jump menu's cold read: it picks the Cold read mode and starts one (or stops the one that listens), so the button says what is happening.
   const coldReadFromJump = useCallback(async () => {
     const now = latest.current;
@@ -2180,6 +2203,8 @@ export function useBoothPage(options: BoothPageOptions) {
     takeStarting,
     /** R: roll again from the chosen phrase, or the current one; says why when no take runs. */
     punchAndRoll,
+    /** Record from the end, while a start is marked and no take runs; else undefined. */
+    recordFromEnd: movedTo !== null && !recording ? recordFromEnd : undefined,
     /** Moves the reading one phrase on or back, as the Down and Up keys do. */
     movePhrase: (direction: 1 | -1) => moveReading(direction === 1 ? nextPhrase(latest.current.units, latest.current.at) : backPhrase(latest.current.at)),
   };

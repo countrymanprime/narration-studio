@@ -4074,3 +4074,36 @@ describe('a refusal is said once (#3322)', () => {
     expect(page.overlay.getSnapshot().toasts.map((t) => t.text)).toEqual(['Disk full.']);
   });
 });
+
+describe('a chosen start the lookup refuses (#3320)', () => {
+  const refused = 'The recording or the text has changed since the chapter was last checked.';
+  const toasts = (page: ReturnType<typeof renderPage>) => page.overlay.getSnapshot().toasts.filter((toast) => toast.text === refused);
+  const chosen = async () => {
+    const page = renderPage({ api: { boothPunchTarget: async () => ({ outcome: 'refused', reason: 'stale', message: refused }) } as Partial<NarrationApi> });
+    await ready();
+    await press('ArrowDown');
+    const word = current();
+    await space();
+    await waitFor(() => expect(toasts(page)).toHaveLength(1));
+    return { page, word };
+  };
+
+  it('stays marked: a second press asks again, with one message and no take', async () => {
+    const { page, word } = await chosen();
+    await space();
+    await settle();
+    expect(page.daw.recordStart).not.toHaveBeenCalled();
+    expect(current()).toBe(word);
+    expect(toasts(page)).toHaveLength(1);
+  });
+
+  it('starts one take from the end with the message’s button', async () => {
+    const { page } = await chosen();
+    const action = toasts(page)[0].action!;
+    expect(action.label).toBe('Record from the end');
+    skipStartGuard();
+    await act(async () => void action.onAction());
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
+    expect(page.daw.recordStart).toHaveBeenCalledWith('c1', undefined);
+  });
+});
