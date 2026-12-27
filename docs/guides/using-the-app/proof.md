@@ -418,7 +418,8 @@ with **Cancel** to stop it.
 When it finishes, a summary reads "N discrepancies in \<chapter>", with how many more are in other chapters.
 **Export N markers** adds a take marker in REAPER for each discrepancy not already marked, the same
 marker [Add marker in the DAW](#going-to-a-note-in-the-daw) adds for one accepted note, so the two never
-mark a spot twice; when it is off, the reason is beside it. **New comparison** starts over. **Review last run**, at the
+mark a spot twice; when it is off, the reason is beside it. While a comparison is being started, or the markers are being exported, the button you pressed spins and a second press does
+nothing. **New comparison** starts over. **Review last run**, at the
 bottom of the setup beside the take's name, audio items and time, reopens the last completed comparison; Export markers is
 off while you review it. The steps across the card's header (Setup, Running, Results) show where the run is; they are not
 buttons.
