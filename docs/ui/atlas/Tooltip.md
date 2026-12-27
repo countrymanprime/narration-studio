@@ -53,6 +53,8 @@ Storybook title: `Primitives/Tooltip`. Source: `src/components/primitives/Toolti
 - `src/components/master/DiagnosticsSection.tsx`
 - `src/components/master/MasteringApprovalDialog.tsx`
 - `src/components/master/MasteringChain.tsx`
+- `src/components/pickups/list/PickupsTable.tsx`
+- `src/components/pickups/list/SessionPanel.tsx`
 - `src/components/primitives/ActivityPanel.tsx`
 - `src/components/primitives/Button.tsx`
 - `src/components/primitives/CapabilityGate.tsx`
