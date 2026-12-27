@@ -7,6 +7,8 @@ import { openCheckRecordings } from './openCheckRecordings';
 
 /** The label every Check recordings control carries (#2833); the dialog it opens is titled the same. */
 export const CHECK_RECORDINGS_LABEL = 'Check recordings';
+/** The other words a narrator types for the check in the jump menu (#4090 item 6). */
+export const CHECK_RECORDINGS_KEYWORDS: readonly string[] = ['recheck', 'transcribe'];
 
 /**
  * The one answer to "can a recording check start now": the DAW's `review` capability, in its own sentence. A read that has not come back, or failed, is said.
