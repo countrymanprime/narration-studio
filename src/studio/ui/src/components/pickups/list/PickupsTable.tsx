@@ -10,7 +10,7 @@ import { LoadingRegion, Skeleton } from '../../primitives/Skeleton';
 import { Heading } from '../../primitives/Heading';
 import { CheckRecordingsButton } from '../../recordingcheck/CheckRecordingsButton';
 import { IconButton } from '../../primitives/IconButton';
-import { ECHO_WINDOW_MS } from '../../primitives/echoGuard';
+import { ECHO_WINDOW_MS, pressAgeMs } from '../../primitives/echoGuard';
 import { PANEL_FRAME_CLASS, PANEL_HEADER_CLASS } from '../../primitives/panelStyles';
 import { Popover } from '../../primitives/Popover';
 import { KindChip } from '../../primitives/KindChip';
@@ -513,14 +513,16 @@ export function PickupsTable({
   const pressRemove = (pickup: PickupItem, event: MouseEvent<HTMLButtonElement>) => {
     const button = event.currentTarget;
     if (event.detail > 0) return remove(pickup, event);
+    // When the key was pressed, not when a busy page got to it.
+    const pressed = Date.now() - pressAgeMs();
     if (whollyInSight(button)) {
-      if (shown.current?.id !== pickup.id || Date.now() - shown.current.at >= ECHO_WINDOW_MS) remove(pickup, event);
+      if (shown.current?.id !== pickup.id || pressed - shown.current.at >= ECHO_WINDOW_MS) remove(pickup, event);
       return;
     }
     // The whole line, so all of it is read; then the button, which a line taller than the list would leave out.
     button.closest('tr')?.scrollIntoView?.({ block: 'nearest' });
     button.scrollIntoView?.({ block: 'nearest' });
-    shown.current = { id: pickup.id, at: Date.now() };
+    shown.current = { id: pickup.id, at: pressed };
     overlay.announce(`${lineOf(pickup)} is in view now. Press Remove again to take it off the list.`);
   };
 
@@ -565,6 +567,8 @@ export function PickupsTable({
       setClosed(true);
       return;
     }
+    // A box a button opened is drawn elsewhere, and its keys reach here through React: they are its own.
+    if (!event.currentTarget.contains(event.target as Node)) return;
     const step = lineStep(event);
     if (step === null && (event.target as Element).closest(OWN_KEYS)) return;
     if (step !== null) {
