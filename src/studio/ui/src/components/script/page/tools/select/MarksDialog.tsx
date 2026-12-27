@@ -82,6 +82,14 @@ export function MarksDialog({ saveMarkTypes, onClose }: { saveMarkTypes: SaveMar
   const typed = useRef(new Map<string, string>());
   // A Save from the question that the host has not answered.
   const saving = useRef(false);
+  // A late answer to that Save must not close a dialog opened since.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const keepTyped = (fromHost: MarkType[]): MarkType[] =>
     fromHost.map((row) => {
       const name = typed.current.get(row.key);
@@ -138,7 +146,7 @@ export function MarksDialog({ saveMarkTypes, onClose }: { saveMarkTypes: SaveMar
     const names = [...typed.current];
     saving.current = true;
     const kept = await commit(types).finally(() => (saving.current = false));
-    if (kept && typed.current.size === 0) return onClose();
+    if (kept && typed.current.size === 0 && mounted.current) return onClose();
     if (kept) return;
     // The host refused (it has said why): the name stays in its box, unless more was typed meanwhile.
     for (const [key, name] of names) if (!typed.current.has(key)) typed.current.set(key, name);

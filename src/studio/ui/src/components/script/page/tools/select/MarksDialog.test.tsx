@@ -190,6 +190,17 @@ describe('define-marks-edits-the-types', () => {
     await waitFor(() => expect(name.value).toBe('Stress'));
   });
 
+  it('a late answer to a Save does not close the dialog opened since (#4826)', async () => {
+    const { answer } = await renameAndEscape(await openDialog());
+    let keep!: () => void;
+    save.mockImplementationOnce((types) => new Promise((resolve) => (keep = () => resolve({ types } as never))));
+    await answer('Save');
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Define marks…' }));
+    await act(async () => keep());
+    expect(screen.getByRole('dialog', { name: 'Define how you mark up' })).toBeTruthy();
+  });
+
   it('Done closes while a Save the host never answers is waiting (#4826)', async () => {
     const { answer } = await renameAndEscape(await openDialog());
     save.mockImplementationOnce(() => new Promise(() => {}));
