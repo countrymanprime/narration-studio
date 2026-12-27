@@ -27,6 +27,8 @@ export type BoothSideData = {
   chapterId: string;
   reference: BoothReference | null;
   voices: readonly ChapterVoice[];
+  /** The names could not be read, so an empty list does not say there are none. */
+  namesUnread?: boolean;
   comingUp: readonly ComingUpWord[];
   numbers: SessionNumbersData;
   flags: readonly SuspectedFlag[];

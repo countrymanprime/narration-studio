@@ -2,6 +2,7 @@ import { useEffect, useState, type MouseEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faRotate } from '@fortawesome/free-solid-svg-icons';
 import { Button } from '../primitives/Button';
+import { keepFocusOnRemoval } from './keepFocusOnRemoval';
 import { Disclosure } from '../primitives/Disclosure';
 import { IconButton } from '../primitives/IconButton';
 import { Heading } from '../primitives/Heading';
@@ -38,6 +39,7 @@ export function LoadErrorPanel({
   exit,
   title = 'This page could not be loaded',
   framed = true,
+  busy,
 }: {
   message: string;
   details?: string;
@@ -47,6 +49,8 @@ export function LoadErrorPanel({
   title?: string;
   /** False inside a card that already draws a border, so two borders do not stand edge to edge. */
   framed?: boolean;
+  /** Given, the panel stays while Retry reads (true) instead of giving way to a skeleton, and the button keeps the focus (`useBusyUntilAnswered`). */
+  busy?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   // The panel says the sentence in place, so an error toast saying the same one (raised by the page the narrator came from, which read the
@@ -69,7 +73,12 @@ export function LoadErrorPanel({
         </Disclosure>
       )}
       <div className="mt-4 flex flex-wrap gap-2">
-        <Button variant="primary" onClick={retryAndKeepFocus(retry)}>
+        <Button
+          variant="primary"
+          ref={busy === undefined ? undefined : keepFocusOnRemoval}
+          pending={busy}
+          onClick={busy === undefined ? retryAndKeepFocus(retry) : retry}
+        >
           <FontAwesomeIcon icon={faRotate} />
           Retry
         </Button>
@@ -105,23 +114,29 @@ function CopyDetails({ text }: { text: string }) {
  */
 export function LoadError({
   title,
+  what,
   message,
   details,
   retry,
   exit,
+  busy,
 }: {
   title: string;
+  /** The panel's own title, when it can say what could not be read. */
+  what?: string;
   message: string;
   details?: string;
   retry: () => void;
   exit?: LoadErrorExit;
+  /** As `LoadErrorPanel`'s. */
+  busy?: boolean;
 }) {
   return (
     // At the page gutter like the loaded page, so the title does not jump between the loading, failed and loaded frames (alignment audit cause J),
     // and at the loaded page's size: Production's title is the hero one (XPR2-42).
     <div className="max-w-3xl space-y-4">
       <Heading title={title} size={HERO_TITLES.has(title) ? 'hero' : 'page'} />
-      <LoadErrorPanel message={message} details={details} retry={retry} exit={exit} />
+      <LoadErrorPanel title={what} message={message} details={details} retry={retry} exit={exit} busy={busy} />
     </div>
   );
 }
