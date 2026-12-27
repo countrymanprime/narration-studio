@@ -3,7 +3,6 @@ package manuscript
 import (
 	"crypto/rand"
 	"crypto/sha256"
-	"desktop/internal/brand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -17,6 +16,7 @@ import (
 	"time"
 
 	"desktop/internal/bookmarks"
+	"desktop/internal/brand"
 	"desktop/internal/chaptersync"
 	"desktop/internal/character"
 	"desktop/internal/coverage"
@@ -56,6 +56,9 @@ type ImportJob struct {
 	started       time.Time
 	ended         time.Time
 	busy          bool
+	// Replaced is a commit over a manuscript the project already had; Changed, one that has cleared or written something.
+	Replaced bool `json:"-"`
+	Changed  bool `json:"-"`
 	// writing is a commit in progress, from its start until its end has been reported, whatever Phase says: Cancel does not stop it.
 	writing bool
 }
@@ -250,9 +253,19 @@ func (s *Service) report(job *ImportJob, percent int, message string) {
 	job.Logs = append(job.Logs, message)
 }
 
+// changing records that the commit has touched the project: a failure from here on stopped part way.
+func (s *Service) changing(job *ImportJob) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	job.Changed = true
+}
+
 func (s *Service) fail(job *ImportJob, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if job.Phase == "cancelled" { // a preview cancelled while it was read; a commit cannot be cancelled
+		return
+	}
 	job.Phase, job.Error, job.Message = "error", err.Error(), err.Error()
 	job.Logs = append(job.Logs, "Failed: "+err.Error())
 	job.ended = time.Now()
@@ -331,6 +344,10 @@ func (s *Service) runPreview(job *ImportJob, heading int) {
 	preview := previewPayload(draft)
 	s.report(job, 99, fmt.Sprintf("Preview ready: %d paragraphs, %d chapters, %d character suggestions", len(draft.Paragraphs), len(draft.ChapterTitles), len(draft.CharacterCandidates)))
 	s.mu.Lock()
+	if job.Phase == "cancelled" {
+		s.mu.Unlock()
+		return
+	}
 	job.Draft = &draft
 	job.Preview = preview
 	job.Phase = "ready"
@@ -404,12 +421,23 @@ func (s *Service) beginCommit(id string, confirmedReset bool) (*ImportJob, error
 	if job.busy {
 		return nil, fmt.Errorf("this manuscript import is still working")
 	}
-	if _, err := os.Stat(target); err == nil && !confirmedReset {
+	if job.Phase == "cancelled" {
+		return nil, fmt.Errorf("this manuscript import was cancelled")
+	}
+	// One commit at a time: two would share the staged manuscript, and one could clear what the other had just written.
+	for _, other := range s.jobs {
+		if other.writing && other.busy {
+			return nil, fmt.Errorf("another manuscript import is still writing")
+		}
+	}
+	_, statErr := os.Stat(target)
+	if statErr == nil && !confirmedReset {
 		job.RequiresReset = true
 		job.Message = "Replacing a manuscript clears its derived review data. Confirm to continue."
 		return nil, nil
 	}
 	job.busy, job.writing, job.Phase, job.Percent, job.Error = true, true, "committing", 0, ""
+	job.Replaced, job.Changed = statErr == nil, false
 	job.started, job.ended = time.Now(), time.Time{}
 	return job, nil
 }
@@ -435,6 +463,14 @@ func (s *Service) runCommit(job *ImportJob, confirmedReset bool, choices Choices
 		s.fail(job, err)
 		return
 	}
+	// Everything that can fail is done first: a file that has gone, a full disk or a refused write leaves the project as it was (#4952).
+	report := func(percent int, message string) { s.report(job, percent, message) }
+	next, err := stage(project, job.Source, draft, choices.SectionKinds, report)
+	if err != nil {
+		s.fail(job, err)
+		return
+	}
+	defer next.discard()
 	var carry evidence.CarryOver
 	if confirmedReset {
 		// The old links name chapter ids the re-import renumbers, so they are
@@ -442,19 +478,20 @@ func (s *Service) runCommit(job *ImportJob, confirmedReset bool, choices Choices
 		// (and the auto-links the narrator undid) for chapter sync to re-link by
 		// title.
 		carry = evidence.ReadCarryOver(project)
-		s.report(job, 8, "Clearing derived data: Story Bible, notes, bookmarks, chapter statuses and proofing results")
+		s.report(job, 75, "Clearing everything made from the old manuscript")
+		s.changing(job)
 		if err := resetDerived(project); err != nil {
 			s.fail(job, err)
 			return
 		}
 	}
-	report := func(percent int, message string) { s.report(job, percent, message) }
-	canonical, encoded, err := commit(project, job.Source, draft, choices.SectionKinds, report)
-	if err != nil {
+	if err := next.activate(); err != nil {
 		s.fail(job, err)
 		return
 	}
-	s.put(encoded)
+	canonical := next.canonical
+	s.changing(job)
+	s.put(next.encoded)
 	if documentID, _ := canonical["documentId"].(string); documentID != "" {
 		// Losing the carry only means linking again by hand, so it never fails the import.
 		_ = evidence.NewMappingStore(project).Carry(documentID, carry)
@@ -474,6 +511,8 @@ func (s *Service) runCommit(job *ImportJob, confirmedReset bool, choices Choices
 	s.mu.Unlock()
 }
 
+// Cancel drops an import that has not begun to write; a cancelled job is never committed. While a commit runs, and after one
+// that succeeded, it is refused, so that no page can claim to have stopped it (#4940).
 func (s *Service) Cancel(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -481,77 +520,113 @@ func (s *Service) Cancel(id string) error {
 	if job == nil {
 		return fmt.Errorf("unknown manuscript import")
 	}
+	if job.writing || job.Phase == "success" {
+		//nolint:staticcheck // a whole sentence the narrator reads, as the designer wrote it
+		return errors.New("This import is already writing to the project, so it cannot be stopped.")
+	}
 	job.Phase = "cancelled"
 	job.Message = "Manuscript import cancelled."
 	return nil
 }
 
-// commit writes the draft as the narrator corrected it (runCommit has applied the subtitle choices), each section as the kind chosen.
-// It returns the canonical manuscript and the bytes of manuscript.json it wrote.
-func commit(project, source string, draft importer.Draft, kinds map[string]string, report func(percent int, message string)) (map[string]any, []byte, error) {
+// stagedSuffix names a manuscript that is built and on disk beside manuscript.json, not yet in its place.
+const stagedSuffix = ".next"
+
+// stagedImport is an import that is ready to replace the manuscript: the copy of its source in the project and the new
+// manuscript.json beside the old one. activate puts it in place; discard, after it or instead of it, removes what was not used.
+type stagedImport struct {
+	canonical       map[string]any
+	encoded         []byte
+	target, sources string
+	activated       bool
+}
+
+func (s *stagedImport) activate() error {
+	if err := persist.Rename(s.target+stagedSuffix, s.target); err != nil {
+		return fmt.Errorf("could not put the new manuscript in place: %w", err)
+	}
+	s.activated = true
+	return nil
+}
+
+func (s *stagedImport) discard() {
+	if s.activated {
+		return
+	}
+	// Best effort: the import has already failed with its own reason, and the next one writes over the staged file.
+	_ = os.Remove(s.target + stagedSuffix)
+	_ = os.RemoveAll(s.sources)
+}
+
+// stage copies the source into the project and writes the draft as the narrator corrected it (runCommit has applied the subtitle
+// choices), each section as the kind chosen, beside manuscript.json. A failure leaves the project as it was.
+func stage(project, source string, draft importer.Draft, kinds map[string]string, report func(percent int, message string)) (_ *stagedImport, err error) {
 	if report == nil {
 		report = func(int, string) {}
 	}
 	if project == "" {
-		return nil, nil, fmt.Errorf("no project folder to store the manuscript in")
+		return nil, fmt.Errorf("no project folder to store the manuscript in")
 	}
 	name := filepath.Base(source)
 	info, err := os.Stat(source)
 	if err != nil {
-		return nil, nil, fmt.Errorf("could not open the selected manuscript: %w", err)
+		return nil, fmt.Errorf("could not open the selected manuscript: %w", err)
 	}
 	if info.IsDir() {
-		return nil, nil, fmt.Errorf("the selected manuscript %s is a folder, not a file", name)
+		return nil, fmt.Errorf("the selected manuscript %s is a folder, not a file", name)
 	}
 	input, err := os.Open(source)
 	if err != nil {
-		return nil, nil, fmt.Errorf("could not open the selected manuscript: %w", err)
+		return nil, fmt.Errorf("could not open the selected manuscript: %w", err)
 	}
 	defer func() { _ = input.Close() }() // read-only source
 	report(15, fmt.Sprintf("Copying %s (%d KB) into the project and computing its checksum", name, info.Size()/1024))
 	sourceDir := filepath.Join(project, brand.ProjectFolder, "manuscript", "sources", newID())
+	defer func() {
+		if err != nil {
+			_ = os.RemoveAll(sourceDir) // nothing uses the copy of an import that failed
+		}
+	}()
 	if err := os.MkdirAll(sourceDir, 0o755); err != nil {
-		return nil, nil, fmt.Errorf("could not create manuscript storage: %w", err)
+		return nil, fmt.Errorf("could not create manuscript storage: %w", err)
 	}
 	stored := filepath.Join(sourceDir, name)
 	output, err := os.OpenFile(stored, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
-		_ = os.Remove(sourceDir) // nothing was stored; do not leave the empty folder
-		return nil, nil, fmt.Errorf("could not store the selected manuscript: %w", err)
+		return nil, fmt.Errorf("could not store the selected manuscript: %w", err)
 	}
 	digest := sha256.New()
 	if _, err = io.Copy(io.MultiWriter(output, digest), input); err != nil {
 		_ = output.Close() // the copy already failed; report that error
-		_ = os.RemoveAll(sourceDir)
-		return nil, nil, fmt.Errorf("could not store the selected manuscript: %w", err)
+		return nil, fmt.Errorf("could not store the selected manuscript: %w", err)
 	}
 	if err = output.Close(); err != nil {
-		return nil, nil, fmt.Errorf("could not store the selected manuscript: %w", err)
+		return nil, fmt.Errorf("could not store the selected manuscript: %w", err)
 	}
 	relative, err := filepath.Rel(project, stored)
 	if err != nil {
-		return nil, nil, fmt.Errorf("could not locate project-owned manuscript storage: %w", err)
+		return nil, fmt.Errorf("could not locate project-owned manuscript storage: %w", err)
 	}
 	checksum := hex.EncodeToString(digest.Sum(nil))
 	report(40, fmt.Sprintf("Stored the original file (sha256 %s…)", checksum[:12]))
 	report(50, fmt.Sprintf("Building the canonical manuscript: %d paragraphs", len(draft.Paragraphs)))
 	canonical, err := canonicalize(draft, name, filepath.ToSlash(relative), checksum, kinds)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	report(70, "Writing manuscript.json")
 	target := filepath.Join(project, brand.ProjectFolder, "manuscript", "manuscript.json")
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	encoded, err := json.MarshalIndent(canonical, "", "  ")
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	if err := persist.WriteFile(target, encoded, 0o600); err != nil {
-		return nil, nil, err
+	if err := persist.WriteFile(target+stagedSuffix, encoded, 0o600); err != nil {
+		return nil, fmt.Errorf("could not write the new manuscript: %w", err)
 	}
-	return canonical, encoded, nil
+	return &stagedImport{canonical: canonical, encoded: encoded, target: target, sources: sourceDir}, nil
 }
 
 func canonicalize(draft importer.Draft, name, storedPath, sha string, kinds map[string]string) (map[string]any, error) {
@@ -664,22 +739,46 @@ func sourceMetadataFields(metadata *importer.SourceMetadata) map[string]any {
 	return fields
 }
 
+// derivedPaths is what a replace or a Clear removes: everything made from the manuscript. The narrator is told of it in one
+// sentence (the UI's REPLACE_CLEARS), so a path added here is set against those words first (TestDerivedPathsAreAllAnnounced).
+func derivedPaths(project string) []string {
+	return []string{filepath.Join(project, "ManuscriptGuide"), filepath.Join(project, "TranscriptCompare"), filepath.Join(project, brand.ProjectFolder, "manuscript-notes.json"), filepath.Join(project, ".narration-last-comparison.json"), filepath.Join(project, filepath.FromSlash(findings.Dir)), evidence.LedgerDir(project), evidence.CacheDir(project), evidence.MappingFile(project), chaptersync.File(project), coverage.Dir(project), stages.DecisionsFile(project), character.Dir(project), proofing.Dir(project), preview.PinFile(project), editing.ChoiceDir(project), editlog.AcceptedFile(project), editlog.CutsFile(project), editlog.WordFxFile(project), editlog.StacksFile(project), editlog.ReplacementsFile(project), bookmarks.File(project), gapreview.File(project), pickuplist.File(project), passagemap.File(project), marks.File(project), scriptprep.File(project), scriptprep.BackupFile(project)}
+}
+
+// removeAll is os.RemoveAll, a variable so that a test can make a clear fail half way on every platform (#4952).
+var removeAll = os.RemoveAll
+
 func resetDerived(project string) error {
 	defer persist.Advance()
 	// Findings are anchored to manuscript chapter and paragraph ids, so a
 	// replace or Clear that invalidates those ids clears findings too.
-	paths := []string{filepath.Join(project, "ManuscriptGuide"), filepath.Join(project, "TranscriptCompare"), filepath.Join(project, brand.ProjectFolder, "manuscript-notes.json"), filepath.Join(project, ".narration-last-comparison.json"), filepath.Join(project, filepath.FromSlash(findings.Dir)), evidence.LedgerDir(project), evidence.CacheDir(project), evidence.MappingFile(project), chaptersync.File(project), coverage.Dir(project), stages.DecisionsFile(project), character.Dir(project), proofing.Dir(project), preview.PinFile(project), editing.ChoiceDir(project), editlog.AcceptedFile(project), editlog.CutsFile(project), editlog.WordFxFile(project), editlog.StacksFile(project), editlog.ReplacementsFile(project), bookmarks.File(project), gapreview.File(project), pickuplist.File(project), passagemap.File(project), marks.File(project), scriptprep.File(project), scriptprep.BackupFile(project)}
+	paths := derivedPaths(project)
 	backups, err := scriptprep.BackupFiles(project)
 	if err != nil {
 		return fmt.Errorf("could not clear project data: %w", err)
 	}
 	for _, path := range append(paths, backups...) {
-		if err := errors.Join(os.RemoveAll(path), os.RemoveAll(path+persist.PreviousSuffix)); err != nil {
+		if err := errors.Join(removeAll(path), removeAll(path+persist.PreviousSuffix)); err != nil {
 			return fmt.Errorf("could not clear project data: %w", err)
 		}
 	}
 	return nil
 }
+
+// clearOnlyGroups is what Clear project data removes beyond derivedPaths; the narrator is told of it too (the UI's CLEAR_DATA_SAYS,
+// TestClearOnlyPathsAreAllAnnounced). Voice samples are the narrator's own audio and survive a replace, so only Clear removes them
+// (docs/reference/data-files.md, Retention terms: Cleared on Clear). The user dictionary is how the narrator decided to say words, which
+// a new manuscript does not undo. The old script markup file (prep/markup.json) is no longer read since marks replaced it; an explicit
+// clear still removes it. The manuscript goes last, so a clear that failed part way can be run again.
+func clearOnlyGroups(project string) [][]string {
+	return [][]string{
+		{voicesample.Dir(project)},
+		{userdictionary.File(project), userdictionary.File(project) + persist.PreviousSuffix},
+		{filepath.Join(project, brand.ProjectFolder, "prep", "markup.json")},
+		{filepath.Join(project, brand.ProjectFolder, "manuscript")},
+	}
+}
+
 func (s *Service) Clear() error {
 	s.mu.Lock()
 	project := s.project
@@ -691,19 +790,15 @@ func (s *Service) Clear() error {
 		return err
 	}
 	defer persist.Advance()
-	// Voice samples are the narrator's own audio and survive a manuscript replace, so resetDerived leaves them; Clear project data
-	// is the one action that removes them (docs/reference/data-files.md, Retention terms: Cleared on Clear).
-	if err := os.RemoveAll(voicesample.Dir(project)); err != nil {
-		return fmt.Errorf("could not clear project data: %w", err)
+	// A group's paths are all attempted before its failure ends the clear (the dictionary and its previous copy).
+	for _, group := range clearOnlyGroups(project) {
+		var failed error
+		for _, path := range group {
+			failed = errors.Join(failed, os.RemoveAll(path))
+		}
+		if failed != nil {
+			return fmt.Errorf("could not clear project data: %w", failed)
+		}
 	}
-	// The user dictionary is how the narrator decided to say words, which a new manuscript does not undo; Clear removes it.
-	if err := errors.Join(os.RemoveAll(userdictionary.File(project)), os.RemoveAll(userdictionary.File(project)+persist.PreviousSuffix)); err != nil {
-		return fmt.Errorf("could not clear project data: %w", err)
-	}
-	// The old script markup file (prep/markup.json) is no longer read since marks replaced it; an explicit clear still
-	// removes it with the rest of the project's data.
-	if err := os.RemoveAll(filepath.Join(project, brand.ProjectFolder, "prep", "markup.json")); err != nil {
-		return fmt.Errorf("could not clear project data: %w", err)
-	}
-	return os.RemoveAll(filepath.Join(project, brand.ProjectFolder, "manuscript"))
+	return nil
 }

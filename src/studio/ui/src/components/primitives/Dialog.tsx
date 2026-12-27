@@ -18,6 +18,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { createPortal } from 'react-dom';
 import { hintOwnsEscape } from './hintLayer';
 import { IconButton } from './IconButton';
+import { TooltipTarget } from './Tooltip';
 import { OVERLAY_TITLE_CLASS } from './panelStyles';
 import { LAYER_OVER_PANEL, POPOVER_POPUP_SELECTOR } from './Popover';
 import { routeTabAcrossToasts, useToastsClearOfModal } from './Toast';
@@ -57,17 +58,28 @@ export function DialogActions({ children }: { children: ReactNode }) {
 }
 
 /** A dialog's header row: the title and, when it can be closed, Close. Exported for a `headerless` dialog whose own panel draws it (the status report). */
-export function DialogHeader({ onClose, className = '', children }: { onClose?: () => void; className?: string; children: ReactNode }) {
+export function DialogHeader({
+  onClose,
+  closeHeld,
+  className = '',
+  children,
+}: {
+  onClose?: () => void;
+  closeHeld?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const close = onClose && (
+    <IconButton label="Close" data-dialog-close disabledReason={closeHeld} onClick={onClose}>
+      <FontAwesomeIcon icon={faXmark} />
+    </IconButton>
+  );
   return (
     <div
       className={`flex min-h-[3.75rem] flex-none items-center justify-between gap-3 border-b border-[var(--border)] ${INSET} ${className} py-[0.85rem] [@media(max-height:260px)]:py-1! [@media(max-height:400px)]:min-h-0 [@media(max-height:400px)]:py-1.5`}
     >
       {children}
-      {onClose && (
-        <IconButton label="Close" data-dialog-close onClick={onClose}>
-          <FontAwesomeIcon icon={faXmark} />
-        </IconButton>
-      )}
+      {close && closeHeld !== undefined ? <TooltipTarget text={closeHeld}>{close}</TooltipTarget> : close}
     </div>
   );
 }
@@ -81,6 +93,9 @@ type DialogProps = {
   // false: Escape is ignored even though there is an `onClose`. For a dialog whose close would abort work in flight (a
   // running download): the header button and Cancel are the deliberate ways out, a stray key is not.
   escapeCloses?: boolean;
+  // Why Close and Escape are off for now: Close stays where it is, switched off, with this as its hint. A dialog that is only sometimes
+  // held passes '' while it is not, so Close is not drawn again (and keeps the keyboard) when the reason comes and goes.
+  closeHeld?: string;
   // The width, from one scale (DIALOG_WIDTHS), never wider than the window less 1rem a side, and at most 80dvh tall (less where that would reach within 4.75rem of the bottom edge; below 300 px the cap ramps up to the whole window, which it reaches at 261 px; see `DIALOG_MAX_HEIGHT`): 'confirm' (a question
   // and its answers, the default for an alert), 'form' (a few fields, the default otherwise), 'palette' (the jump menu), 'wide' (a table
   // or a list of rows with controls). 'full' fills the viewport with a fixed 1rem margin on every side and scrolls its body, for a surface
@@ -192,11 +207,22 @@ function openerAtMount(title: string): HTMLElement | null {
 // Dialogs are mounted conditionally (`{open && <Dialog />}`), so `open` is always true here and the parent's unmount is
 // the close; no exit animation exists to wait for.
 
+/**
+ * The popups matching `selector` that are over `dialog`: inside it, or drawn after it in the page. One behind it (the popover the dialog was opened from,
+ * or one still fading out as the dialog opens) takes neither the dialog's Escape nor its backdrop press (#3503).
+ */
+function layersOver(dialog: Element, selector: string): Element[] {
+  return [...document.querySelectorAll(selector)].filter(
+    (layer) => dialog.contains(layer) || (dialog.compareDocumentPosition(layer) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+  );
+}
+
 export function Dialog({
   title,
   onClose,
   onEscape,
   escapeCloses = true,
+  closeHeld,
   description,
   variant = 'dialog',
   size,
@@ -233,10 +259,8 @@ export function Dialog({
   useEffect(() => {
     const note = () => {
       const own = popupRef.current;
-      // Only a layer drawn after this dialog is over it: the popover a dialog was opened from lies under it.
-      pressBeganOverLayer.current = [...document.querySelectorAll(LAYER_OVER_PANEL)].some(
-        (layer) => own !== null && !own.contains(layer) && (own.compareDocumentPosition(layer) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
-      );
+      // A layer inside the dialog (the jump menu's list) is part of it: a press on the backdrop is still the dialog's.
+      pressBeganOverLayer.current = own !== null && layersOver(own, LAYER_OVER_PANEL).some((layer) => !own.contains(layer));
     };
     // The note belongs to one press, so a later click with no pointerdown (assistive technology's) is judged afresh.
     const drop = () => window.setTimeout(() => (pressBeganOverLayer.current = false), 0);
@@ -282,7 +306,7 @@ export function Dialog({
   const raisedBy = useRef(keyJustPressed(opener));
   // Opened by a control inside another dialog (a jump menu result), as against by a page key after one closed: only the former takes the closing one's place.
   const [openedFromDialog] = useState(() => Boolean(opener?.closest('[role=dialog], [role=alertdialog]')));
-  const dismiss = escapeCloses ? (onClose ?? onEscape) : undefined;
+  const dismiss = escapeCloses && !closeHeld ? (onClose ?? onEscape) : undefined;
   const width = size ?? (variant === 'alert' ? 'confirm' : 'form');
   const top = (placement ?? 'top') === 'top';
   // While a dialog is open one toast shows at a time, placed off the dialog's controls and its action row, and the page's bottom bars behind the scrim do not lift it.
@@ -458,9 +482,16 @@ export function Dialog({
           details.allowPropagation();
           return;
         }
-        // Escape belongs to a hint or a Popover that is showing (a tooltip, a device picker, a settings panel inside the
-        // dialog), and to a handler that already took it.
-        if (!dismiss || details.event.defaultPrevented || hintOwnsEscape(popupRef.current) || document.querySelector(POPOVER_POPUP_SELECTOR)) details.cancel();
+        // Escape belongs to a Popover that is showing (a device picker, a settings panel inside the dialog), and to a handler that
+        // already took it. It closes a hint first only when the keyboard is on its control, or the note was opened from an info
+        // icon. A hint that shows because the mouse rests there goes with the dialog (#3502).
+        if (
+          !dismiss ||
+          details.event.defaultPrevented ||
+          hintOwnsEscape(popupRef.current) ||
+          (popupRef.current !== null && layersOver(popupRef.current, POPOVER_POPUP_SELECTOR).length > 0)
+        )
+          details.cancel();
         else dismiss();
       }}
     >
@@ -549,7 +580,7 @@ export function Dialog({
             {headerless ? (
               <Parts.Title className="sr-only">{title}</Parts.Title>
             ) : (
-              <DialogHeader onClose={onClose} className={edgeGutter}>
+              <DialogHeader onClose={onClose} closeHeld={closeHeld} className={edgeGutter}>
                 <Parts.Title title={title} className={`flex-1 ${OVERLAY_TITLE_CLASS} line-clamp-3`}>
                   {title}
                 </Parts.Title>

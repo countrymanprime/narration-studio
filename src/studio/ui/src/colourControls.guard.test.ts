@@ -4,6 +4,7 @@ import { join, relative, sep } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { freeNames } from './components/primitives/ColourField';
+import { mayHold } from './test/firstLook';
 
 // Class guard for #3680: a colour is chosen with `ColourField` (components/primitives/ColourField.tsx) and nowhere else, so a narrator
 // picks from swatches or a picker and a hex box, never from a list of colour names, and every hex box settles the same way. The scan
@@ -59,8 +60,20 @@ function attributeText(attribute: ts.JsxAttribute, file: ts.SourceFile): string 
 
 const isColourString = (node: ts.Node | undefined): boolean => Boolean(node && ts.isStringLiteralLike(node) && node.text === 'color');
 
+/* A first look at the text (`test/firstLook.ts`). Each rule's line is what a file must hold for that rule to find anything in it, so a change to a
+   rule in `scan` changes its line here. */
+const A_NAME_LIST = new RegExp(String.raw`\b(?:${NAME_LISTS.join('|')})\b`);
+function couldOffend(source: string, inPrimitives: boolean): boolean {
+  // Quoted: a comment cannot stand inside a string.
+  const picker = mayHold(source, /(["'`])color\1/);
+  const names = mayHold(source, A_NAME_LIST) && (mayHold(source, SAYS_COLOUR) || mayHold(source, USES_A_COLOUR_SET));
+  const swatch = !inPrimitives && mayHold(source, TOKEN_AT_RUN_TIME);
+  return picker || names || swatch;
+}
+
 /** Every hand-built colour control in `source`. `inPrimitives` turns the swatch rule off: a primitive may fill itself from a token. */
 function scan(source: string, { inPrimitives = false, fileName = 'probe.tsx' } = {}): Finding[] {
+  if (!couldOffend(source, inPrimitives)) return [];
   const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const found: Finding[] = [];
   const add = (kind: Kind, node: ts.Node) => found.push({ kind, line: file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1 });
@@ -144,6 +157,8 @@ describe('a colour is chosen with ColourField (#3680)', () => {
       expect(kinds('const a = <input type="color" />;')).toEqual(['picker']);
       expect(kinds("const props = { label: 'Tint', type: 'color' };")).toEqual(['picker']);
       expect(kinds('const props = { \'type\': "color" };')).toEqual(['picker']);
+      expect(kinds(String.raw`const props = { type: 'col\u006Fr' };`)).toEqual(['picker']);
+      expect(kinds(String.raw`const a = <input type={'\x63olor'} />;`)).toEqual(['picker']);
     });
 
     it('names: a list of colour names, by its label or by what its options are built from', () => {
@@ -160,6 +175,8 @@ describe('a colour is chosen with ColourField (#3680)', () => {
       expect(kinds('const a = <Select label="Hue" value={v} options={COLOUR_OPTIONS} onChange={set} />;')).toEqual(['names']);
       expect(kinds('const a = <Select label="Hue" options={Object.entries(COLOUR_LABELS).map(asOption)} />;')).toEqual(['names']);
       expect(kinds('const a = <Select label="Hue" options={Array.from({ length: SPEAKER_COLOR_COUNT }, asOption)} />;')).toEqual(['names']);
+      expect(kinds('const a = < /* a */ Select label="Colour" />;')).toEqual(['names']);
+      expect(kinds(String.raw`const a = <Select label={'Col\u006Fur'} />;`)).toEqual(['names']);
       expect(kinds('const a = (\n  <Select label="Colour" options={opts}>\n    <span />\n  </Select>\n);')).toEqual(['names']);
     });
 

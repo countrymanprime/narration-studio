@@ -24,10 +24,10 @@ The dialog is built to the mock's import flow (`src/pages/production/ImportFlow.
 | "Items need review" pill | "N repairs" pill, shown only when the importer repaired something | The app has no other "needs review" measure. |
 | One "Subtitle detected" banner for one heading | One **Subtitles** checkbox in Import options for the whole book | There is no per-chapter choice; the commit still sends the sections whose subtitle is off (`subtitleOverrides`). |
 | "Review character suggestions after import" checkbox | A list of the suggested names as switches in two columns, each with the number of times its first name appears in the story (`appearances`, counted by the host), with Select all and Select none | The narrator chooses which names become Story Bible entries before they exist. |
-| Cancel in the header, Back in the footer | Close in the header, Back and the import in the footer, and **Close when the import finishes** (`General.close_import_when_done`) | One secondary action per step. Escape and the header X cancel. |
+| Cancel in the header, Back in the footer | Close in the header, Back and the import in the footer, and **Close when the import finishes** (`General.close_import_when_done`) | One secondary action per step. Escape and the header X cancel, until **Import** is pressed: the host refuses to cancel a commit, so they are off until it answers (#4940). |
 | None | The Markdown heading level, "Build the Story Bible after import" (not drawn: nothing passes it) and the Repairs list | App-only behaviour with no mock equivalent, kept ([Importing the manuscript](../guides/using-the-app/production.md#importing-the-manuscript)). |
 
-**Replace.** The mock's replace flow ends with a step "What this changes in your project" that keeps marks and notes on unchanged text. The real replace clears the Story Bible, notes, bookmarks, statuses and saved comparison results (`requiresReset`), so the app keeps its warning in the review dialog and its **Replace and reset** button. Owner decision, 2026-10-18.
+**Replace.** The mock's replace flow ends with a step "What this changes in your project" that keeps marks and notes on unchanged text. The real replace clears everything made from the manuscript (`requiresReset`; the app's sentence is `REPLACE_CLEARS`), so the app keeps its warning in the review dialog and its **Replace and reset** button. Owner decision, 2026-10-18.
 
 ## What the dialog shows
 

@@ -266,6 +266,13 @@
     "caption": "Import manuscript, step 2 of 2: the import options above one accordion of chapters, character suggestions and repairs, with a sample of the selected chapter below"
   },
   {
+    "page": "production",
+    "state": "import-review-overdue",
+    "viewport": "desktop",
+    "docName": "production-import-overdue",
+    "caption": "The import review 10 seconds after Import with no answer: a line says it is taking longer than it should, the Close button is on and Back is off"
+  },
+  {
     "page": "proof-chapter",
     "state": "compare-hints-chips",
     "viewport": "desktop",
@@ -291,7 +298,7 @@
     "state": "compare-setup-alt",
     "viewport": "desktop",
     "docName": "proof-chapter-compare-setup-alt",
-    "caption": "Proof chapter view - a different model, chunk length, and worker count selected"
+    "caption": "Proof chapter view - a different model, piece length, and number at once selected"
   },
   {
     "page": "proof-chapter",

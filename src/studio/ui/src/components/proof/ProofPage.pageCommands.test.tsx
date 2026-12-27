@@ -165,6 +165,13 @@ describe('proof-page-commands', () => {
     act(() => void openJumpMenu({ service, keymap: defaultKeymap(COMMAND_CATALOG, false), runCommand: () => {} }));
     expect(await screen.findByRole('option', { name: /^Chapters\d+ ›/ })).toBeTruthy();
     expect(screen.getByRole('option', { name: /^Selected note4 ›/ })).toBeTruthy();
-    await userEvent.setup().keyboard('{Escape}');
+    // The check answers to the other words a narrator types for it (#4090 item 6).
+    const user = userEvent.setup();
+    for (const word of ['recheck', 'transcribe']) {
+      await user.clear(screen.getByRole('combobox'));
+      await user.type(screen.getByRole('combobox'), word);
+      expect(await screen.findByRole('option', { name: /Check recordings/ })).toBeTruthy();
+    }
+    await user.keyboard('{Escape}');
   });
 });

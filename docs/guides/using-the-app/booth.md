@@ -90,7 +90,7 @@ heading line.
 
 The text fills the middle, fading into the page at the top and bottom edges, with speaker chips beside the lines a character speaks, Story Bible names tinted and the words you
 marked on [Script](script.md) drawn in their mark's colour and the line style you chose for it (a tint, a box, or a solid, double,
-dotted or wavy underline), as they are on Script; a mark's note shows under its paragraph with a bar in the mark's colour. A
+dotted or wavy underline), as they are on Script; a mark's note shows under its paragraph with a bar in the mark's colour, a **Query for author** note included. Where several marks and names share a word, one keeps its tint (your highlight before a Story Bible name) and each of up to two more draws its own line under the word; with more than that, the paragraph says how many are not drawn ("+1 mark"). Lines never change the line spacing. A
 speaker chip takes its character's colour; a suggested speaker's chip is dashed until you confirm it, and a quote nobody is
 matched to has a grey dashed **?** chip, by the same rule as on [Script](script.md). The chip's menu lists the entries whose
 type speaks. A Story Bible name is tinted in its type's colour here, in the side panel's Reference chip and in the **In this

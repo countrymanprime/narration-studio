@@ -73,7 +73,8 @@ const OUTLIVES_ITS_PAGE: Record<string, string> = {
   'src/components/chapterTracks/ChapterTrackState.tsx#1': SHELL_READ,
   'src/components/chapterTracks/ChapterTrackState.tsx#2': SHELL_READ,
   'src/components/chapterTracks/ChapterTrackState.tsx#3': SHELL_READ,
-  'src/components/editing/EditingCheckPanel.tsx#1': 'A check that did not start, not a read of the page.',
+  'src/components/editing/EditingCheckPanel.tsx#1': 'A save that failed after its panel closed: the Retry is what outlives it, on purpose.',
+  'src/components/editing/EditingCheckPanel.tsx#2': 'A check that did not start, not a read of the page.',
   'src/components/engine/useVoiceTracks.ts#1': SHELL_READ,
   'src/components/production/ManuscriptImport.tsx#1': A_WRITE,
   'src/components/production/ProductionPage.tsx#2': A_WRITE,
@@ -83,7 +84,6 @@ const OUTLIVES_ITS_PAGE: Record<string, string> = {
   'src/components/script/scriptPageHost.ts#1': A_WRITE,
   'src/components/storybible/GuideDetail.tsx#3': A_WRITE,
   'src/components/storybible/GuideDetail.tsx#5': A_WRITE,
-  'src/components/storybible/suggested/panel/useSuggestions.ts#1': "Each read hands it the topic of that read's own toasts.",
   'src/main.tsx#1': "The mock build's test hook.",
   'src/main.tsx#3': "The mock build's test hook.",
 };

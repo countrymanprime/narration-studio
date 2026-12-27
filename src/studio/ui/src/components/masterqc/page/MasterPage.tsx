@@ -216,7 +216,8 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
   const { texts: checkedTexts, failure: textsProblem, readAgain: readTexts } = useTextMatches(chapters, run.files);
   const textsAgain = useBusyUntilAnswered(readTexts);
   // Every read of the files card that failed: what it says, and its own Retry (#3850).
-  const profileWhy = profileReadFailed ? profileProblem : unreadProfile;
+  // The host's notice, when it is the reason, is said as the chip says it: which profile is used instead.
+  const profileWhy = profileReadFailed ? profileProblem : unreadProfile && standIn?.sentence;
   const reads = [
     // The host's notice, when it is the reason, is said as the chip says it: which profile is used instead.
     {

@@ -387,15 +387,9 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   {
     file: 'components/recordingcheck/RunOptions.tsx',
-    text: 'Only the passages that are missing or that Whisper was unsure of are transcribed a second time.',
-    class: 'overlay',
-  },
-  {
-    file: 'components/recordingcheck/RunOptions.tsx',
     text: 'Chapters share the processors and the memory, so more chapters at once means fewer transcriptions for each.',
     class: 'overlay',
   },
-  { file: 'components/recordingcheck/RunOptions.tsx', text: 'Automatic: plan it from the processors, the free memory and the model', class: 'overlay' },
   { file: 'components/schedule/MilestoneTable.tsx', text: 'No other milestones yet. Add one with +.', class: 'empty' },
   { file: 'components/schedule/SchedulePage.tsx', text: "Couldn't read the schedule again: …. This is what was read ….", class: 'error' },
   {
@@ -491,6 +485,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   { file: 'components/stages/StageEvidence.tsx', text: 'Based on the saved REAPER project, file modified … …. Read ….', class: 'state' },
   { file: 'components/storybible/AppearsIn.tsx', text: 'Not listed yet. Build the Story Bible again to list the chapters.', class: 'empty' },
+  { file: 'components/storybible/Guide.tsx', text: 'No entries yet. Add one, or scan the manuscript from More actions.', class: 'empty' },
   {
     file: 'components/storybible/Guide.tsx',
     text: 'This link points to an entry that is not in the Story Bible. It may have been deleted or merged since the link was made.',
@@ -646,10 +641,10 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     text: 'A chapter counts as recorded when each paragraph has at least … of its words read and no more than … in a row are missing.',
     class: 'state',
   },
-  { file: 'components/settings/RecordingCheckSummary.tsx', text: 'The two-pass check is off: every check runs the Proof model above alone.', class: 'state' },
+  { file: 'components/settings/RecordingCheckSummary.tsx', text: 'Looking again is off: every check uses the transcription model above.', class: 'state' },
   {
     file: 'components/settings/RecordingCheckSummary.tsx',
-    text: 'The two-pass check is on: a fast first pass with …, then anything it reports missing is re-checked with ….',
+    text: 'Looking again is on: … transcribes first, then … looks again at what is missing.',
     class: 'state',
   },
   { file: 'components/settings/RetailSamplePanel.tsx', text: 'The saved sample cannot be shown: ….', class: 'error' },

@@ -234,8 +234,11 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/editing/CleanupAction.tsx#1': no(BT),
   'src/components/editing/CleanupAction.tsx#2': no(BT),
   'src/components/editing/CleanupAction.tsx#3': no(ED),
-  'src/components/editing/EditingCheckPanel.tsx#1': yes('Starting the editing check again runs the same check; it only reads.'),
-  'src/components/editing/EditingCheckPanel.tsx#2': no(DS),
+  'src/components/editing/EditingCheckPanel.tsx#1': yes(
+    'A source choice that fails after the panel closed: saving the same value again is safe, and the chips are no longer on screen.',
+  ),
+  'src/components/editing/EditingCheckPanel.tsx#2': yes('Starting the editing check again runs the same check; it only reads.'),
+  'src/components/editing/EditingCheckPanel.tsx#3': no(DS),
   'src/components/editing/backups/useBackups.ts#1': yes("Reading the DAW's table of backups changes nothing; Retry reads it again (new in this change)."),
   'src/components/editing/backups/useBackups.ts#2': no(RF),
   'src/components/editing/cleanup/CleanupTab.tsx#1': no(RF),
@@ -382,6 +385,8 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/production/ManuscriptImport.tsx#6': no(DS),
   'src/components/production/ManuscriptImport.tsx#7': no(DS),
   'src/components/production/ManuscriptImport.tsx#8': no(DS),
+  'src/components/production/ManuscriptImport.tsx#9': no(DS),
+  'src/components/production/ManuscriptImport.tsx#10': no(DS),
   'src/components/production/ProductionPage.tsx#1': yes('A read of the pickup list; Retry reads it again.'),
   'src/components/production/ProductionPage.tsx#2': yes('Setting the same credits status again writes the same value; Retry sets it again.'),
   'src/components/production/ProductionPage.tsx#3': yes('A read of the credits; Retry reads them again.'),
@@ -519,7 +524,9 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/settings/row/OpenLogFolderButton.tsx#2': no(BT),
   'src/components/stages/useStageRecommendations.ts#1': no(RF),
   'src/components/stages/useStageRecommendations.ts#2': no(ED),
-  'src/components/storybible/Guide.tsx#1': yes('The Story Bible entries read changes nothing; Retry reads them again.'),
+  'src/components/storybible/useToldRead.ts#1': yes(
+    'A read of the entries, the suggestions, their sources, the scan state or the import prompts changes nothing; Retry reads it again.',
+  ),
   'src/components/storybible/useBulkDelete.tsx#1': no(
     'The toast names how many went and why the first refusal; the ticks are cleared and the list re-read, so pressing Delete on what is left is the retry.',
   ),
@@ -543,13 +550,8 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/storybible/suggested/import/ImportDialog.tsx#1': na(NA),
   'src/components/storybible/suggested/import/ImportDialog.tsx#2': na(NA),
   'src/components/storybible/suggested/import/ImportDialog.tsx#3': no(DS),
-  'src/components/storybible/suggested/import/useImportPrompts.ts#1': yes(
-    'The import prompts are a read the dialog needs: Retry reads them again (new in this change).',
-  ),
   'src/components/storybible/suggested/panel/ScanStatus.tsx#1': no(JM),
-  'src/components/storybible/suggested/panel/useSuggestions.ts#1': yes(
-    'The suggestions list, sources and scan state reads change nothing; Retry makes the same read again.',
-  ),
+  'src/components/storybible/suggested/panel/useSuggestions.ts#1': no(RC),
   'src/components/storybible/suggested/row/useSuggestionDecisions.ts#1': no(RF),
   'src/components/storybible/suggested/scan/useStartScan.tsx#1': na(NA),
   'src/components/storybible/suggested/scan/useStartScan.tsx#2': no(SE),

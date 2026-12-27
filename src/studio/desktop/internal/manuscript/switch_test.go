@@ -88,7 +88,8 @@ func TestClearRemovesTheManuscriptSoLoadFails(t *testing.T) {
 	}
 }
 
-// The commit writes, and then the host's post step writes the Story Bible (#60). Cancel stops neither, so it must not open the switch.
+// The commit writes, and then the host's post step writes the Story Bible (#60). Cancel is refused during both (#4940) and must not
+// open the switch.
 func TestCanSwitchProjectWaitsForACommitEvenACancelledOne(t *testing.T) {
 	project := t.TempDir()
 	service := New(project)
@@ -103,8 +104,8 @@ func TestCanSwitchProjectWaitsForACommitEvenACancelledOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-entered
-	if err := service.Cancel(job.ID); err != nil {
-		t.Fatal(err)
+	if err := service.Cancel(job.ID); err == nil {
+		t.Fatal("a commit that is writing must refuse to be cancelled")
 	}
 	if service.CanSwitchProject() {
 		t.Error("a commit still writing must hold the switch off")

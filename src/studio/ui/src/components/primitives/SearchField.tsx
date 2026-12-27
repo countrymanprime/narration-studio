@@ -62,7 +62,8 @@ export function SearchField({
         }}
         {...combobox}
         data-search-field
-        style={{ ...(value ? { paddingRight: '2.25rem' } : {}), ...(leadingIcon ? { paddingLeft: '2.25rem' } : {}) }}
+        // A placeholder too long for a narrow box ends in an ellipsis, not in half a letter.
+        style={{ textOverflow: 'ellipsis', ...(value ? { paddingRight: '2.25rem' } : {}), ...(leadingIcon ? { paddingLeft: '2.25rem' } : {}) }}
       />
       {leadingIcon && (
         <span data-search-icon className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--text-muted)]">

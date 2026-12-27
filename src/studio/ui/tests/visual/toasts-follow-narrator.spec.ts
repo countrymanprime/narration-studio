@@ -421,6 +421,111 @@ test('Master & QC: a profile the host could not read, so it judges by the defaul
   await expect(page.getByRole('button', { name: READ_AGAIN })).toBeVisible();
 });
 
+// The Story Bible's reads: one Retry in the entries panel, before Filter and Sort, for whichever could not be read.
+for (const read of ['extractionList', 'extractionSources', 'extractionScanState'] as const) {
+  test(`Story Bible, ${read}: the Retry outlasts the message, keeps the keyboard and moves no button (#3850)`, async ({ page }) => {
+    await refuseSlowly(page, read);
+    await page.goto('/story-bible');
+    const button = page.getByRole('region', { name: 'Entries' }).getByRole('button', { name: READ_AGAIN });
+    await expect(button).toBeVisible();
+    await expect(drawn(page, /could not be read from this project/)).toBeVisible();
+    await expect(drawn(page, /could not be read from this project/)).toHaveCount(0, { timeout: 25_000 });
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(button).toHaveAttribute('aria-busy', 'true');
+    await expect(button).toBeFocused();
+    await expect(button).not.toHaveAttribute('aria-busy', 'true');
+    await expect(button).toBeFocused();
+    await expect(drawn(page, /could not be read from this project/)).toBeVisible();
+
+    await settlePage(page);
+    for (const width of [960, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(button).toBeInViewport({ ratio: 1 });
+      const places = (without: boolean) =>
+        button.evaluate((el, without) => {
+          el.style.display = without ? 'none' : '';
+          const boxes = [...document.querySelectorAll('main button, main a, main tr')]
+            .filter((other) => other !== el)
+            .map((other) => {
+              const { x, y, width, height } = other.getBoundingClientRect();
+              return [other.getAttribute('aria-label') ?? other.textContent, x, y, width, height].join(' ');
+            });
+          el.style.display = '';
+          return boxes;
+        }, without);
+      expect(await places(false)).toEqual(await places(true));
+    }
+  });
+}
+
+test('Story Bible at 960: with every read failed there is one Retry, and once they work the keyboard is on the first row (#3850)', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, Record<string, () => Promise<unknown>> | boolean>;
+    w.__FAILING__ = true;
+    const read = (name: string) => () =>
+      w.__FAILING__ ? Promise.reject(new Error('It could not be read.')) : (w.__NARRATION_MOCK_BASE__ as Record<string, () => Promise<unknown>>)[name]!();
+    w.__NARRATION_MOCK_OVERRIDES__ = Object.fromEntries(
+      ['extractionList', 'extractionSources', 'extractionScanState', 'guideTypes'].map((name) => [name, read(name)]),
+    );
+  });
+  await page.goto('/story-bible');
+  const entries = page.getByRole('region', { name: 'Entries' });
+  const button = entries.getByRole('button', { name: READ_AGAIN });
+  await expect(button).toBeVisible();
+  await expect(entries.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  await expect(drawn(page, 'Parts of the Story Bible could not be read: It could not be read.')).toHaveCount(1);
+  await expect(drawn(page, /could not be read/)).toHaveCount(1);
+  expect(await page.getByRole('textbox', { name: 'Search entries' }).evaluate((el) => getComputedStyle(el).textOverflow)).toBe('ellipsis');
+  await page.evaluate(() => ((window as unknown as Record<string, boolean>).__FAILING__ = false));
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await expect(button).toHaveCount(0);
+  await expect(entries.locator('tbody :focus')).toHaveCount(1);
+  await expect(drawn(page, /could not be read/)).toHaveCount(0);
+});
+
+test('Story Bible, a later read of the entries fails: the rows stay, and so does the Retry (#3850)', async ({ page }) => {
+  await page.goto('/story-bible?mockBibleReads=entries');
+  const entries = page.getByRole('region', { name: 'Entries' });
+  await expect(entries.getByRole('row').nth(1)).toBeVisible();
+  await entries.locator('[data-entry-id]').filter({ hasText: 'White Rabbit' }).first().click();
+  // A decision on a suggestion reads the entries again.
+  await page.getByRole('button', { name: 'Reject this suggestion', exact: true }).first().click();
+  await expect(drawn(page, 'The Story Bible entries could not be read: the Story Bible is unavailable')).toBeVisible();
+  await expect(entries.getByRole('button', { name: READ_AGAIN })).toBeVisible();
+  await expect(entries.getByRole('row').nth(1)).toBeVisible();
+});
+
+for (const width of [960, 1440]) {
+  test(`Import entries at ${width}: the prompts' Retry moves no button and keeps the keyboard (#3850)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await refuseSlowly(page, 'extractionImportPrompt');
+    await page.goto('/story-bible');
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Import entries' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Import entries' });
+    const places = async () => {
+      const boxes = [];
+      for (const name of ['Choose a file…', 'Copy prompt', 'Show example']) boxes.push(await dialog.getByRole('button', { name }).boundingBox());
+      return boxes;
+    };
+    await settlePage(page);
+    // By its label, which still finds it while the test hides it.
+    const button = dialog.getByLabel('Read the prompt and the example again');
+    await expect(button).toBeVisible();
+    const after = await places();
+    await button.evaluate((el) => (el.style.display = 'none'));
+    expect(await places()).toEqual(after);
+    await button.evaluate((el) => (el.style.display = ''));
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(button).toHaveAttribute('aria-busy', 'true');
+    await expect(button).not.toHaveAttribute('aria-busy', 'true');
+    await expect(button).toBeFocused();
+  });
+}
 // A Retry that says the same message keeps its button: the mouse must not leave the keyboard on it, where it would hold the toast for good (#4295).
 test('a mouse press on Retry that fails again leaves no focus on the toast', async ({ page }) => {
   await page.goto('/script?mockCuesRead=fails');

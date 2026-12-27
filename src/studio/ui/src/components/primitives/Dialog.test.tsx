@@ -335,6 +335,36 @@ describe('Dialog is a real modal', () => {
     under.remove();
   });
 
+  // #3503: a popover behind the dialog, or one fading out as it opens, is not the one Escape is meant for.
+  it('closes on Escape with a popover under it, and not with one over it', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const popup = () => {
+      const element = document.createElement('div');
+      element.setAttribute('data-popover-popup', '');
+      return element;
+    };
+    const under = popup();
+    document.body.prepend(under);
+    render(
+      <main>
+        <Dialog title="Palette" dismissOnOutsidePress={false} actions={null} onClose={onClose}>
+          <p>Body</p>
+        </Dialog>
+      </main>,
+    );
+    await screen.findByRole('dialog', { name: 'Palette' });
+    const over = popup();
+    document.body.append(over);
+    await user.keyboard('{Escape}');
+    expect(onClose).not.toHaveBeenCalled();
+    over.remove();
+    await outwaitEcho();
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    under.remove();
+  });
+
   it('does not close on a press inside the popup when it opts in to outside dismissal', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
@@ -371,6 +401,27 @@ describe('Dialog is a real modal', () => {
     expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
     await user.keyboard('{Escape}');
     expect(onEscape).toHaveBeenCalledOnce();
+  });
+
+  it('holds Close and Escape off, with the reason, while closeHeld says why, and gives them back', async () => {
+    const onClose = vi.fn();
+    const dialog = (closeHeld: string) => (
+      <Dialog dismissOnOutsidePress={false} title="Importing" onClose={onClose} closeHeld={closeHeld} actions={<Button variant="primary">Import</Button>}>
+        <p>Body</p>
+      </Dialog>
+    );
+    const { rerender } = render(dialog('The import has started'));
+    const close = screen.getByRole('button', { name: 'Close' });
+    expect(close.getAttribute('aria-disabled')).toBe('true');
+    expect(close.getAttribute('aria-description')).toBe('The import has started');
+    fireEvent.click(close);
+    fireEvent.keyDown(close, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    rerender(dialog(''));
+    expect(screen.getByRole('button', { name: 'Close' })).toBe(close);
+    fireEvent.click(close);
+    fireEvent.keyDown(close, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 
   it('ignores Escape when escapeCloses is false, but the header Close button still works', async () => {

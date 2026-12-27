@@ -54,6 +54,9 @@ import type { VoiceSamplesSeed } from '../voiceSamplesMock';
 // manuscriptCandidate boots a project with no imported manuscript but a
 // manuscript file waiting in its folder (Home offers to import it).
 // teleprompter boots with a session already part-way through the first chapter.
+export const MOCK_BIBLE_READS = ['entries', 'suggestions', 'sources', 'scan', 'prompts'] as const;
+export type MockBibleRead = (typeof MOCK_BIBLE_READS)[number];
+
 export type MockApiSeed = {
   projectFolder?: string;
   tracksCandidates?: string[];
@@ -76,6 +79,8 @@ export type MockApiSeed = {
   noManuscript?: boolean;
   /** With `noManuscript`: the host holds one the page has not heard of, so the first commit asks for a reset (#4922). */
   unseenManuscript?: boolean;
+  /** `?mockImportHangs=1`: the host never answers the import's commit, for the review while it waits (#4940). */
+  importHangs?: boolean;
   /** The Pickups list cannot be read: every read is refused with a reason (`unreadable`), or never answers (`loading`). */
   pickupList?: 'unreadable' | 'loading';
   /** The sample open pickups are spread over every chapter, one each, so Next up has several chapters to name (`?mockPickupChapters=many`, #4304). */
@@ -155,6 +160,11 @@ export type MockApiSeed = {
   cuesRead?: 'fails';
   /** The credit template library cannot be read, so the chapter list holds no credits either (creditschapters.go). */
   creditsRead?: 'fails';
+  /**
+   * `?mockBibleReads=`: the Story Bible's reads that fail. `entries` fails every read of the entries after the first. `suggestions` is a suggestions
+   * file that cannot be read, which refuses everything the host does with that file (extraction/store).
+   */
+  bibleReads?: readonly MockBibleRead[];
   /** `?mockGuideSave=fails`: an entry's Save is refused a moment after it is pressed, so a failure can land once the narrator has moved on. */
   guideSave?: 'fails';
   /** `?mockSettings=`: how the settings file behaves (see `MockSettingsSeed`). */

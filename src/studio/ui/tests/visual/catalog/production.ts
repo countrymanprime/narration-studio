@@ -131,6 +131,18 @@ export const productionStates: StateEntry[] = [
   { page: 'production', state: 'import-activity-log', description: 'Production, manuscript import finished with its live activity log populated' },
   {
     page: 'production',
+    state: 'import-review-waiting',
+    description:
+      'Production, Import pressed and the host silent (?mockNoManuscript=1&mockImportHangs=1): the review with Back and Close switched off and the import button busy',
+  },
+  {
+    page: 'production',
+    state: 'import-review-overdue',
+    description: 'Production, the same after 10 s without an answer: the line saying it is taking longer, Close on again and Back still off',
+    reloadPerViewport: true,
+  },
+  {
+    page: 'production',
     state: 'import-confirm',
     description:
       'Production, import manuscript confirm dialog with format/paragraph/chapter preview (reached via Settings > Manuscript, "Replace manuscript…", since a manuscript is already loaded)',
@@ -280,7 +292,7 @@ export const productionStates: StateEntry[] = [
     page: 'production',
     state: 'recording-check-model-required',
     description:
-      "Production, Check recordings started with a speech model that is not installed (?mockAssets=missing): the first-use download question with the model's facts, over the dialog, never a silent download",
+      "Production, Check recordings started with a transcription model that is not installed (?mockAssets=missing): the first-use download question with the model's facts, over the dialog, never a silent download",
   },
   {
     page: 'production',
