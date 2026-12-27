@@ -1439,10 +1439,17 @@ describe('the notes of the chapter just left', () => {
   it('keep an undone note chosen while its own chapter is read again', async () => {
     const api = createMockApi();
     const list = api.findingsList.bind(api);
+    // One gate for every read: the undo starts several, and under load one can start after the URL has moved. Keeping only the last read's release left
+    // an earlier or a later one held for ever, so the note never showed.
     let hold = false;
-    let answer = () => {};
+    let held = 0;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
     vi.spyOn(api, 'findingsList').mockImplementation(async (query) => {
-      if (hold && query?.chapterId === 'chapter-1') await new Promise<void>((resolve) => (answer = resolve));
+      if (hold && query?.chapterId === 'chapter-1') {
+        held += 1;
+        await gate;
+      }
       return list(query);
     });
     const user = userEvent.setup();
@@ -1458,7 +1465,8 @@ describe('the notes of the chapter just left', () => {
     hold = true;
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-1'));
-    await act(async () => answer());
+    await waitFor(() => expect(held).toBeGreaterThan(0));
+    await act(async () => release());
     await waitFor(() => expect(within(screen.getByRole('complementary', { name: 'Note' })).getByRole('heading', { level: 2 }).textContent).toBe(taken));
   });
 
