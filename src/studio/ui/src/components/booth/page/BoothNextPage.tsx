@@ -35,7 +35,7 @@ import { BoothSamplesProvider } from '../samples/BoothSamplesContext';
 import { useBoothSamples } from '../samples/useBoothSamples';
 import type { MeasurementsPort } from '../../../ports/measurements';
 import { usePort } from '../../../ports/usePort';
-import { recorderName, recordsInApp } from '../../../studio/dawNames';
+import { recorderName, recorderNameCapital, recordsInApp } from '../../../studio/dawNames';
 import { dawShortName, useJournal } from '../../../studio/StudioProvider';
 import { ContextMenuHost } from '../../layout/ContextMenuHost';
 import { useOneToast, type ToastAction } from '../../primitives/Toast';
@@ -1140,15 +1140,16 @@ function BoothSession({
   const whyToasts = useOwnToasts();
   const [checking, setChecking] = useState(false);
   const sayWhy = useCallback(
-    (answer?: string) => {
+    (answer?: string, pending = false) => {
       const { control: now, why } = whyNow.current;
-      if (!why) return overlay.dismissTopic(whyToasts.topic);
+      if (!why && !answer) return overlay.dismissTopic(whyToasts.topic);
       // Written at each say: the "can't tell" sentence carries how long ago the DAW was heard.
       const text = now.readFailed ? cantTell(now.capabilities?.daw, now.checkedAt, Date.now()) : why;
       overlay.toast(answer ?? shortened(text, TOAST_ERROR_MAX_CHARS), {
         tone: 'error',
         topic: whyToasts.topic,
-        action: { label: 'Check again', onAction: () => checkRef.current() },
+        // Nothing to press while the check is out: a press would do nothing.
+        action: pending ? undefined : { label: 'Check again', onAction: () => checkRef.current() },
       });
     },
     [overlay, whyToasts],
@@ -1163,19 +1164,25 @@ function BoothSession({
     checkOut.current = true;
     setChecking(true);
     const before = whyNow.current.why;
-    sayWhy('Checking…');
-    void whyNow.current.control.checkAnswered().then(() => {
+    sayWhy('Checking…', true);
+    void whyNow.current.control.checkAnswered().then((outcome) => {
       checkOut.current = false;
       setChecking(false);
       const { control: now, why } = whyNow.current;
-      sayWhy(!now.readFailed && why === before ? `${checkedText(Date.now(), ++checks.current)}. Nothing has changed.` : undefined);
+      if (outcome === 'late') return sayWhy(`${recorderNameCapital(now.capabilities?.daw)} has not answered yet.`);
+      // A DAW that could not be heard at all has its own sentence, with its age.
+      if (now.readFailed) return sayWhy();
+      if (outcome === 'failed') return sayWhy('Not everything could be read, so this was not confirmed.');
+      sayWhy(why === before ? `${checkedText(Date.now(), ++checks.current)}. Nothing has changed.` : undefined);
     });
   };
   const checkWhyAgain = () => checkRef.current();
   const saidWhy = control.recording || quietWhy ? '' : footerWhy.replace(/\d+ s ago/, '');
   useEffect(() => {
-    if (saidWhy && !checkOut.current) sayWhy();
-    else if (!saidWhy) overlay.dismissTopic(whyToasts.topic);
+    // While a check is out the message says so, whatever the reads answered so far: the answer says what came of them.
+    if (checkOut.current) return;
+    if (saidWhy) sayWhy();
+    else overlay.dismissTopic(whyToasts.topic);
   }, [saidWhy, sayWhy, overlay, whyToasts]);
   const roomTone = useRoomTone(measurements, session.device);
   // The app's own recorder is what records (the project chose it, or no DAW is linked): the microphone is chosen here, not in a DAW.

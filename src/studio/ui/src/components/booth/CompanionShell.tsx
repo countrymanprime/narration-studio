@@ -263,7 +263,7 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
                 role="group"
                 aria-label="Script text, scrollable"
                 // The fade says there is more to scroll; the unread line is all there is, and the fade would cover it.
-                className={`max-h-[12rem] overflow-y-auto focus:outline-none ${textUnread ? '' : '[mask-image:linear-gradient(to_bottom,black_calc(100%-1.25rem),transparent)]'}`}
+                className={`max-h-[12rem] overflow-y-auto focus:outline-none ${textUnread ? 'p-1' : '[mask-image:linear-gradient(to_bottom,black_calc(100%-1.25rem),transparent)]'}`}
               >
                 {textUnread ? (
                   <UnreadLine failed={textFailed} reading="Reading the chapter’s text…" unread="The text was not read." retry={retryText} />

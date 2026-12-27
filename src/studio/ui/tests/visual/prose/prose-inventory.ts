@@ -37,6 +37,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
     class: 'state',
   },
   { file: 'components/booth/ResumePrompt.tsx', text: 'This chapter is recorded to the end. Play reads from the top.', class: 'state' },
+  { file: 'components/booth/ResumePrompt.tsx', text: 'Not checked: the text was not read.', class: 'state' },
   {
     file: 'components/booth/frame/LevelsMenu.tsx',
     text: 'Seconds before the word that “Punch from here” starts, for every project. Also in Settings.',

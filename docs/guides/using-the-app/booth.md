@@ -177,7 +177,7 @@ Once a take has stopped, a message offers **Check recordings** for the chapter, 
 
 When Record cannot start, it looks off and the footer says why (in a window 1024 px wide or wider, with **Check again** beside
 it), and a message says it with **Check again** (below 1024 px the message is the only words, so no row is added under the
-text). **Check again** answers even when nothing has changed, with when it was checked. You can still press Record: the press opens the dialog that
+text). **Check again** answers once REAPER has been read again, even when nothing has changed, with when it was checked; if something could not be read, or has not answered after 20 seconds, it says so instead. You can still press Record: the press opens the dialog that
 fixes the problem, or, when there is nothing to fix from the Booth, a message that says why with **Check again**. Nothing
 records, and the app does not start listening or play the start tone first. A refusal the DAW gives at the press (a full disk,
 REAPER not confirming in time) is a message with **Check again** too.

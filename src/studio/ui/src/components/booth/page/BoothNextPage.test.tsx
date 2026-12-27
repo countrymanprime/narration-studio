@@ -2054,10 +2054,56 @@ describe('the text follows the voice: the listening microphone and the model', (
       page.overlay.dismissToast(before.id);
       before.action!.onAction();
     });
+    // While the check is out the message has nothing to press.
+    const pending = page.overlay.getSnapshot().toasts.find((toast) => toast.text === 'Checking…');
+    expect(pending).toBeTruthy();
+    expect(pending!.action).toBeUndefined();
     await waitFor(() => expect(said()).toHaveLength(1));
     now.mockRestore();
     expect(said()[0]!.text).not.toBe(before.text);
     expect(read.mock.calls.length).toBeGreaterThan(asks);
+  });
+
+  it('while a check is out: the button is busy, a second press asks nothing, and the message says Checking until the answer', async () => {
+    const page = renderPage();
+    await ready();
+    const answering = page.daw.capabilities;
+    page.daw.capabilities = vi.fn(async () => {
+      throw new Error('gone');
+    });
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    const texts = () => page.overlay.getSnapshot().toasts.map((toast) => toast.text);
+    await waitFor(() => expect(texts().join(' ')).toContain("Can't tell whether REAPER is ready"));
+    const action = page.overlay.getSnapshot().toasts.find((toast) => toast.action?.label === 'Check again')!.action!;
+    // The DAW answers again, and its project read is held.
+    const read = vi.fn(answering);
+    page.daw.capabilities = read;
+    const project = page.daw.projectState;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    page.daw.projectState = async () => held.then(project);
+    await act(async () => action.onAction());
+    await act(async () => action.onAction());
+    expect(read).toHaveBeenCalledTimes(1);
+    // The capability read has answered and cleared the reason: the message still says the check is out.
+    expect(texts()).toContain('Checking…');
+    await act(async () => release());
+    await waitFor(() => expect(texts()).not.toContain('Checking…'));
+  });
+
+  it('the footer’s Check again is busy while its check is out', async () => {
+    const page = renderPage();
+    await ready();
+    page.daw.capabilities = vi.fn(async () => {
+      throw new Error('gone');
+    });
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    const button = () => document.querySelector('[data-record-why] button')!;
+    await waitFor(() => expect(button()).toBeTruthy());
+    page.daw.projectState = () => new Promise(() => {});
+    await act(async () => void fireEvent.click(button()));
+    expect(button().getAttribute('aria-busy')).toBe('true');
+    expect(page.overlay.getSnapshot().toasts.map((toast) => toast.text)).toContain('Checking…');
   });
 
   it('a session that fails to start stops the recording it began alongside, takes it back, and says so in the footer', async () => {

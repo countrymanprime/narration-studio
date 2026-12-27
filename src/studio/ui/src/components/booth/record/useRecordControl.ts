@@ -140,8 +140,11 @@ export type RecordControlState = {
   refresh: () => void;
   /** The visible Check again: a fresh read now, whatever a timer or an event last said. */
   checkAgain: () => void;
-  /** `checkAgain`, for a caller that says what came of it: answers once that read has, and the page has drawn what it said. */
-  checkAnswered: () => Promise<void>;
+  /**
+   * `checkAgain`, for a caller that says what came of it: answers once every read a reason for Record can come from (capabilities, project
+   * state, link facts, the chapter's lane) has answered and the page has drawn what they said.
+   */
+  checkAnswered: () => Promise<CheckOutcome>;
   /** When (ms since the epoch) the DAW last answered, by a read or an event; null until it has. */
   checkedAt: number | null;
   /** What the DAW last answered about this chapter (`readAloudReaperState`), or null before the first answer, after a failed read, and for a setup that reads no tracks. */
@@ -161,6 +164,12 @@ export type RecordControlState = {
   /** True once the link facts have been read (or failed to be): until then nothing is concluded about whether a project file is linked. */
   factsLoaded: boolean;
 };
+
+/** `read`: every read answered. `failed`: one of them could not be made. `late`: they had not all answered after `CHECK_ANSWER_MS`. */
+export type CheckOutcome = 'read' | 'failed' | 'late';
+
+/** How long a Check again waits for its reads before it says they have not answered. */
+export const CHECK_ANSWER_MS = 20_000;
 
 /** The sentence for a DAW that has gone quiet: what the Booth can and cannot tell, and the way out. */
 export function cantTell(daw: DawKind | undefined, checkedAt: number | null, now: number): string {
@@ -545,6 +554,10 @@ export function useRecordControl({
   // Read on open, on refresh() and checkAgain(), when the window is focused again, and on a timer while Record cannot start or the last read
   // failed; kept current by daw_capabilities_changed. An event that arrives while a read is out wins: that read is dropped as stale.
   const [reads, setReads] = useState(0);
+  // A Check again that waits to be answered: the reads it started, gathered by the effects that send them. The timer and the window's focus
+  // ask nothing meanwhile, so a read slower than their pace is not replaced by the next before it can be heard.
+  const asking = useRef<Promise<unknown>[] | null>(null);
+  const checkOut = useRef(false);
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
   const [readFailed, setReadFailed] = useState(false);
   const events = useRef(0);
@@ -622,8 +635,9 @@ export function useRecordControl({
   useEffect(() => {
     let current = true;
     const heard = events.current;
-    daw
-      .capabilities()
+    const sent = daw.capabilities();
+    asking.current?.push(sent);
+    sent
       .then((c) => {
         if (!current || heard !== events.current) return;
         reachableRef.current = c.reachable;
@@ -638,27 +652,12 @@ export function useRecordControl({
         if (!current || heard !== events.current) return;
         reachableRef.current = false;
         setReadFailed(true);
-      })
-      .finally(() => current && setReadsAnswered((n) => n + 1));
+      });
     return () => {
       current = false;
     };
   }, [daw, reads]);
   const refresh = useCallback(() => setReads((n) => n + 1), []);
-  // A Check again that is waiting for its read: answered after the render that draws what the read said.
-  const [readsAnswered, setReadsAnswered] = useState(0);
-  const waiting = useRef<(() => void)[]>([]);
-  useEffect(() => {
-    for (const answered of waiting.current.splice(0)) answered();
-  }, [readsAnswered]);
-  const checkAnswered = useCallback(
-    () =>
-      new Promise<void>((resolve) => {
-        waiting.current.push(resolve);
-        refresh();
-      }),
-    [refresh],
-  );
 
   // The link facts the setup steps and the wrong-project refusal read, re-read with every capability read and when the DAW's reachability changes.
   const [link, setLink] = useState<{ facts: RecordSetupFacts; open: OpenProject; failed: boolean; loaded: boolean }>({
@@ -671,7 +670,7 @@ export function useRecordControl({
   useEffect(() => {
     let live = true;
     const mine = ++readSeq.current;
-    system
+    const read = system
       .bootstrap()
       .then((data) => {
         if (!live) return;
@@ -693,7 +692,10 @@ export function useRecordControl({
         if (!live) return;
         setLinkSeq(mine);
         setLink((last) => ({ ...last, failed: true, loaded: true }));
+        // What a waiting Check again reads as a read that could not be made.
+        return { status: 'unavailable' };
       });
+    asking.current?.push(read);
     return () => {
       live = false;
     };
@@ -866,6 +868,7 @@ export function useRecordControl({
   useEffect(() => {
     let since = 0;
     const again = () => {
+      if (checkOut.current) return;
       since = 0;
       listChanged.current = false;
       setReads((n) => n + 1);
@@ -1049,8 +1052,9 @@ export function useRecordControl({
   // Read with every capability read too (focus, Check again, the timer), so what the DAW last saved is never older than the window's last focus.
   useEffect(() => {
     let current = true;
-    daw
-      .projectState()
+    const sent = daw.projectState();
+    asking.current?.push(sent);
+    sent
       // A failed read keeps the last answer: the saved time is a note beside the take, and the notice about a quiet DAW is the capability read's.
       .then((state) => {
         if (!current) return;
@@ -1081,7 +1085,11 @@ export function useRecordControl({
     }
     const mine = ++readSeq.current;
     return askLane(
-      () => teleprompter.readAloudReaperState(chapterId),
+      () => {
+        const read = teleprompter.readAloudReaperState(chapterId);
+        asking.current?.push(read);
+        return read;
+      },
       (state) => {
         setMatchSeq(mine);
         // A failed read leaves the tracks unknown, as before the first read: Record then says what the host says at the press.
@@ -1091,6 +1099,51 @@ export function useRecordControl({
       },
     );
   }, [teleprompter, chapterId, readsTracks, reads, recording, askLane]);
+
+  // Declared after every effect that reads, so the reads of this `reads` are all gathered by now. An answer can start another read (the link facts
+  // when the DAW's reachability changes), so it waits until no more are gathered. It is given after the render that draws them.
+  const [drawn, setDrawn] = useState<{ outcome: CheckOutcome; resolve: (outcome: CheckOutcome) => void }>();
+  const waiting = useRef<(outcome: CheckOutcome) => void>(undefined);
+  useEffect(() => {
+    const sent = asking.current;
+    const resolve = waiting.current;
+    if (!sent || !resolve) return;
+    waiting.current = undefined;
+    let done = false;
+    const give = (outcome: CheckOutcome) => {
+      if (done) return;
+      done = true;
+      clearTimeout(late);
+      setDrawn({ outcome, resolve });
+    };
+    const late = setTimeout(() => give('late'), CHECK_ANSWER_MS);
+    void (async () => {
+      let results: PromiseSettledResult<unknown>[] = [];
+      while (results.length < sent.length) {
+        results = await Promise.allSettled(sent);
+        await new Promise((next) => setTimeout(next));
+      }
+      // The host answers a lane it gave up on as `unavailable`, not as a failed call.
+      const failed = results.some((r) => r.status === 'rejected' || (r.value as { status?: string } | undefined)?.status === 'unavailable');
+      give(failed ? 'failed' : 'read');
+    })();
+  }, [reads]);
+  useEffect(() => {
+    if (!drawn) return;
+    asking.current = null;
+    checkOut.current = false;
+    drawn.resolve(drawn.outcome);
+  }, [drawn]);
+  const checkAnswered = useCallback(
+    () =>
+      new Promise<CheckOutcome>((resolve) => {
+        waiting.current = resolve;
+        asking.current = [];
+        checkOut.current = true;
+        refresh();
+      }),
+    [refresh],
+  );
 
   // The DAW reports a take this app did not start (the narrator pressed Record there): a second start would fight it, so Record says so first.
   const base: ChapterRecordState = match?.chapterId === chapterId ? match : { tracks: 'unread', message: '' };
