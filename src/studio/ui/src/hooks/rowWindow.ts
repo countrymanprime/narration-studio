@@ -162,7 +162,10 @@ export function useRowWindow(count: number, keep: number, sizes?: RowSizes) {
       else scrolling.scrollTop += moved;
     }
     if (toEnd.current && !isWindow(scrolling) && scrolling.scrollTop + scrolling.clientHeight < scrolling.scrollHeight - 1) {
-      scrolling.scrollTop = scrolling.scrollHeight;
+      // Not where the end would take the focused row off the top: its own top wins (a last line with more under it than the window holds, #4386).
+      const focused = body.contains(document.activeElement) ? document.activeElement!.closest('tr') : null;
+      const down = scrolling.scrollHeight - scrolling.clientHeight - scrolling.scrollTop;
+      if (!focused || focused.getBoundingClientRect().top - down >= scrolling.getBoundingClientRect().top) scrolling.scrollTop = scrolling.scrollHeight;
     }
     anchor.current = anchorIn(body, scrolling);
     if (box) box.style.minHeight = `${box.offsetHeight}px`;
