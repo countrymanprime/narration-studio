@@ -54,7 +54,7 @@ export function createInstallMock<Extra extends Pick<AssetInstallJob, 'kind' | '
   const download = (done: number): Steps => ({
     id: current?.id ?? '',
     phase: 'downloading',
-    message: `Downloading and verifying the approved ${noun}…`,
+    message: 'Downloading and checking the approved file…',
     percent: Math.floor((done / total) * 99),
     bytesDone: done,
     bytesTotal: total,

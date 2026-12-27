@@ -501,14 +501,14 @@ async function openWithLateModelCheck(page: Page, answerAfterMs = 60_000): Promi
   await showChapterTop(page);
   await arm(page);
 }
-const installQuestion = (page: Page) => page.getByRole('dialog', { name: /Download local/ });
+const installQuestion = (page: Page) => page.getByRole('dialog', { name: /Download the (live|transcription) model/ });
 /** Whether the install question was on screen at any moment since it was watched (one that opens and is closed again at once is seen too). */
 const watchInstallQuestion = (page: Page) =>
   page.evaluate(() => {
     const w = window as unknown as { __sawInstall: boolean };
     w.__sawInstall = false;
     new MutationObserver(() => {
-      if (/Download local/.test(document.body.innerText)) w.__sawInstall = true;
+      if (/Download the (live|transcription) model/.test(document.body.innerText)) w.__sawInstall = true;
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
   });
 const sawInstallQuestion = (page: Page) => page.evaluate(() => (window as unknown as { __sawInstall: boolean }).__sawInstall);

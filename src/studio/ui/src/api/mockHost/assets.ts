@@ -126,7 +126,7 @@ export function createAssetsMock(initial: MockApiSeed) {
   if (initial.assets === 'installing' || initial.assets === 'checking') void voiceInstall.start();
   const modelInstall = createInstallMock({
     total: 483546902 + 2370 + 2203239 + 459861,
-    noun: 'Whisper model',
+    noun: 'transcription model',
     extra: { kind: 'whisper', assetId: 'small' },
     // The Local assets seeds hold the voice download and nothing else: the Whisper model is repaired and reinstalled to the end.
     seed: localAssetsSeed ? undefined : initial.assets,
@@ -305,7 +305,7 @@ export function createAssetsMock(initial: MockApiSeed) {
       return other ? { ...(await other.install.cancel(jobId)), voiceId: other.voice.id } : { ...(await voiceInstall.cancel(jobId)), voiceId: mockVoice.id };
     },
     whisperInstall: async (modelId) => {
-      if (modelId !== mockWhisperModel.id) throw new Error('Unknown approved Whisper model.');
+      if (modelId !== mockWhisperModel.id) throw new Error('Unknown approved transcription model.');
       return { ...(await modelInstall.start()), modelId };
     },
     whisperInstallState: async (jobId) => ({ ...(await modelInstall.state(jobId)), modelId: mockWhisperModel.id }),
@@ -347,7 +347,7 @@ export function createAssetsMock(initial: MockApiSeed) {
         spacyInstalled ? 'installed' : 'not_installed',
         languageModelInstall.activeId(),
       );
-      const model = item('whisper', 'Whisper model', mockWhisperModel, whisperState(), modelInstall.activeId());
+      const model = item('whisper', 'Transcription model', mockWhisperModel, whisperState(), modelInstall.activeId());
       const dictionary = {
         ...item('dictionary', 'Dictionary', { ...MOCK_DICTIONARY, downloadSize: MOCK_DICTIONARY_DOWNLOAD_SIZE }, dictionaryState, dictionaryInstall.activeId()),
         diskSize: MOCK_DICTIONARY_DISK_SIZE,

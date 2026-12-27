@@ -1942,7 +1942,7 @@ var fieldSchemas = map[string][]fieldSchema{
 	},
 	"Piper":             {{"tts_provider", "TTS provider", "choice", []string{ttsport.Piper}}, {"tts_voice_id", "Preview voice", "choice", []string{"en_US-ljspeech-high"}}},
 	"Updates":           {{"check_on_startup", "Check for updates on startup", "bool", nil}, {"channel", "Update channel", "choice", []string{"candidates", "stable"}}},
-	"TranscriptCompare": {{"model_size", "Default Whisper model", "choice", []string{"tiny", "small", "medium", "large-v3-turbo", "large-v3"}}, {"chunk_seconds", "Default chunk length", "choice", []string{"30", "60", "300", "600"}}, {"color_misread", "Misread marker color", "color", nil}, {"color_skipped", "Skipped marker color", "color", nil}, {"color_extra", "Extra marker color", "color", nil}},
+	"TranscriptCompare": {{"model_size", "Transcription model", "choice", []string{"tiny", "small", "medium", "large-v3-turbo", "large-v3"}}, {"chunk_seconds", "Default chunk length", "choice", []string{"30", "60", "300", "600"}}, {"color_misread", "Misread marker color", "color", nil}, {"color_skipped", "Skipped marker color", "color", nil}, {"color_extra", "Extra marker color", "color", nil}},
 	// Global scope only: the device, engine and model are machine facts (hardware and CPU wired to this computer),
 	// not a per-project preference. The chosen capture device is validated only as free text - the sidecar's own open
 	// call is what proves a device name is real; the "text" kind already accepts any string, including empty (unset).
@@ -2364,10 +2364,10 @@ func (h *Host) cancelTtsInstall(id string) (map[string]any, error) {
 func (h *Host) startWhisperInstall(modelID string) (map[string]any, error) {
 	registry := h.registry()
 	if registry.whisper == nil {
-		return nil, registry.catalogUnavailable("Whisper")
+		return nil, registry.catalogUnavailable("transcription model")
 	}
 	if _, ok := registry.whisper.Model(modelID); !ok {
-		return nil, fmt.Errorf("the selected Whisper model is not in the approved catalog")
+		return nil, fmt.Errorf("the selected transcription model is not in the approved catalog")
 	}
 	snapshot, err := h.startAssetInstall(installKindWhisper, modelID)
 	if err != nil {
@@ -2376,14 +2376,14 @@ func (h *Host) startWhisperInstall(modelID string) (map[string]any, error) {
 	return legacyInstall(snapshot), nil
 }
 func (h *Host) whisperInstallState(id string) (map[string]any, error) {
-	job, err := h.installJobByID(id, "Whisper")
+	job, err := h.installJobByID(id, "transcription model")
 	if err != nil {
 		return nil, err
 	}
 	return legacyInstall(snapshotInstall(job)), nil
 }
 func (h *Host) cancelWhisperInstall(id string) (map[string]any, error) {
-	job, err := h.installJobByID(id, "Whisper")
+	job, err := h.installJobByID(id, "transcription model")
 	if err != nil {
 		return nil, err
 	}

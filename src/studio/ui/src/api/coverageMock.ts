@@ -588,10 +588,10 @@ export function createCoverageMock(deps: Deps): CoverageApi & {
     },
     coverageStart: async (chapterId, options?: CoverageStartOptions) => {
       if (options?.model && !enginesFor(deps).engines.some((engine) => engine.id === options.model)) {
-        throw new Error('the selected Whisper model is not in the approved catalog');
+        throw new Error('the selected transcription model is not in the approved catalog');
       }
       if (options?.recheckModel && !enginesFor(deps).engines.some((engine) => engine.id === options.recheckModel)) {
-        throw new Error('the selected re-check Whisper model is not in the approved catalog');
+        throw new Error('the selected larger model is not in the approved catalog');
       }
       if (deps.seed?.refusal) return refuse(deps.seed.refusal);
       const required = deps.assetRequired();

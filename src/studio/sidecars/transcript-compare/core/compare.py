@@ -224,9 +224,9 @@ def transcribe(audio_array, model_size, language, device="cpu", progress_path=No
     # without it, only a bare model_size falls back to that legacy download
     # path, kept for direct/manual CLI use outside the desktop host.
     if model_dir:
-        write_progress(progress_path, "LOAD", 15, f"Loading Whisper model '{model_size}'...")
+        write_progress(progress_path, "LOAD", 15, f"Loading the transcription model '{model_size}'...")
     else:
-        write_progress(progress_path, "LOAD", 15, f"Loading Whisper model '{model_size}' (first use may download it)...")
+        write_progress(progress_path, "LOAD", 15, f"Loading the transcription model '{model_size}' (first use may download it)...")
 
     def on_progress(done_seconds, total_seconds):
         check_cancelled(progress_path)

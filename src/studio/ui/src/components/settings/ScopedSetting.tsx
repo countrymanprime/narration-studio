@@ -45,7 +45,7 @@ const TOOLTIP: Record<string, string> = {
   spacy_model: 'Controls Story Bible detection quality and build speed.',
   default_pronunciation_source:
     'Which source a new name’s pronunciation tries first, at build time and when you add an alias. Automatic still falls back through the others if the preferred one has nothing for the name. This never changes a pronunciation already generated, and it is separate from Generate/Replace in the Story Bible entry itself, which always lets you pick explicitly.',
-  model_size: 'Default Whisper model for new comparisons.',
+  model_size: 'The transcription model new comparisons start with.',
   'TranscriptCompare.chunk_seconds':
     'How long a piece a Proof compare run transcribes at a time. A run starts with this and can change it for itself. The recording check has its own length.',
   'RecordingCoverage.chunk_seconds':

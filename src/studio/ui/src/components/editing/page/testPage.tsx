@@ -62,7 +62,7 @@ function alignmentOf(chapterId: string, heard: boolean): WorkspaceAlignmentResul
   const base = { chapterId, reasons: [], needsAlignAgain: false, extras: [], items: [] };
   // A credits chapter's text is its rendered template as one paragraph, `<chapterId>-p0`, with no heading and nothing heard.
   if (chapterId.startsWith('credits-')) return { ...base, state: 'never', paragraphs: [{ id: `${chapterId}-p0`, text: CREDITS_TEXT }], tokens: [] };
-  if (chapterId !== 'c1') return { ...base, state: 'current', paragraphs: [], tokens: [], engine: { id: 'whisper:small', name: 'Whisper small' } };
+  if (chapterId !== 'c1') return { ...base, state: 'current', paragraphs: [], tokens: [], engine: { id: 'whisper:small', name: 'small' } };
   if (!heard) return { ...base, state: 'never', paragraphs: PARAS, tokens: [] };
   let i = 0;
   let at = 1;
@@ -101,7 +101,7 @@ function alignmentOf(chapterId: string, heard: boolean): WorkspaceAlignmentResul
       },
     ],
     items: [{ index: 0, itemGuid: ITEM_GUID, live: true, sourceStart: 0, playRate: 1, position: 0, length: 12 }],
-    engine: { id: 'whisper:small', name: 'Whisper small' },
+    engine: { id: 'whisper:small', name: 'small' },
   };
 }
 

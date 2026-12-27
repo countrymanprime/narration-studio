@@ -272,7 +272,7 @@ func TestViewCarriesTheEngine(t *testing.T) {
 	aligned := p.service(&fakeSidecar{results: alignedResults})
 	run(t, aligned, testRequest())
 	view := alignmentOf(t, aligned)
-	if view.Engine == nil || *view.Engine != (AlignmentEngine{ID: "whisper:small", Name: "Whisper small"}) {
+	if view.Engine == nil || *view.Engine != (AlignmentEngine{ID: "whisper:small", Name: "small"}) {
 		t.Fatalf("engine = %+v", view.Engine)
 	}
 	raw, _ := json.Marshal(never)
