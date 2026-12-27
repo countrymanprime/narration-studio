@@ -85,7 +85,7 @@ export function useBoothData(target: BoothChapterTarget | null, kept: LastPlace 
   // How far each chapter is recorded, read with the chapters and read again after a take (`refreshRecorded`), so a chapter the narrator
   // comes back to opens where the take they just made ends; the chapters themselves are not replaced, so nothing on the page re-renders.
   // Each entry is the chapter's `recordedThrough` AND whether its track holds audio, from the same read (`RecordedAt`): a refresh replaces the pairs together.
-  const [recordedAt, setRecorded] = useState<Record<string, RecordedAt>>({});
+  const [recordedAt, setRecorded] = useState<Record<string, BoothRecordedAt>>({});
   const recorded = useMemo<Record<string, RecordedThrough>>(
     () => Object.fromEntries(Object.entries(recordedAt).map(([id, at]) => [id, at.through])),
     [recordedAt],
@@ -253,12 +253,15 @@ export function useBoothData(target: BoothChapterTarget | null, kept: LastPlace 
 const nothingOf = (chapters: readonly ManuscriptChapter[]): ReadonlySet<string> =>
   new Set(chapters.filter((chapter) => chapter.nothingRecorded).map((chapter) => chapter.id));
 
+/** The pair every page prints, with the saved track's seconds, which a remembered start is checked against. */
+type BoothRecordedAt = RecordedAt & { seconds?: number };
+
 /** Each chapter's `recordedThrough` with its audio flag, by id, from one read; a chapter with none is left out. */
-function recordedOf(chapters: readonly ManuscriptChapter[]): Record<string, RecordedAt> {
+function recordedOf(chapters: readonly ManuscriptChapter[]): Record<string, BoothRecordedAt> {
   return Object.fromEntries(
     chapters.flatMap((chapter) => {
       const at = recordedAtOf(chapter);
-      return at ? [[chapter.id, at]] : [];
+      return at ? [[chapter.id, { ...at, seconds: chapter.recordedSeconds }]] : [];
     }),
   );
 }

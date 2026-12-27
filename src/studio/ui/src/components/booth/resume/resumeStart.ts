@@ -1,6 +1,6 @@
 import type { RecordedThrough } from '../../../api/contracts/manuscript';
 import type { ReadingParagraph } from '../reading/boothUnits';
-import { throughMark, type ChapterPlace, type ChosenStart } from '../page/lastPlace';
+import type { ChapterPlace, ChosenStart } from '../page/lastPlace';
 import type { OpenedResume } from './resumeOfferModel';
 import { clamp } from '../../../clamp';
 
@@ -46,13 +46,14 @@ export function resumeStart(args: {
   kept?: ChapterPlace | null;
   /** The word the narrator chose to start at, not recorded from yet. */
   chosen?: ChosenStart | null;
+  /** The chapter's recording as it is now (`recordingMark`). */
+  mark?: string;
   /** The host is sure the chapter has no recording (`nothingRecorded`); false when it has one or cannot say. */
   nothingRecorded?: boolean;
 }): ResumeStart {
-  const { paragraphs, explicit, recorded, kept, chosen, nothingRecorded } = args;
+  const { paragraphs, explicit, recorded, kept, chosen, mark = '', nothingRecorded } = args;
   if (explicit) return { place: null, reason: 'explicit' };
-  const unchanged =
-    chosen && chosen.through === throughMark(recorded) && paragraphs.some((item) => item.id === chosen.paragraphId && item.text === chosen.paragraph);
+  const unchanged = chosen && chosen.through === mark && paragraphs.some((item) => item.id === chosen.paragraphId && item.text === chosen.paragraph);
   if (unchanged) return { place: { paragraphId: chosen.paragraphId, word: chosen.word }, reason: 'chosen' };
   if (recorded && !recorded.complete) {
     const last = within(paragraphs, recorded);

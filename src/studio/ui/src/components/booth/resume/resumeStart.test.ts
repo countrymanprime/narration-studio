@@ -58,10 +58,12 @@ describe('where the Booth opens a chapter', () => {
     const chosen = { paragraphId: 'p3', word: 2, paragraph: PARAGRAPHS[2]!.text, through: '' };
     const want = { place: { paragraphId: 'p3', word: 2 }, reason: 'chosen' };
     expect(resumeStart({ paragraphs: PARAGRAPHS, chosen, nothingRecorded: true })).toEqual(want);
-    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen: { ...chosen, through: 'p2:3' }, recorded: through() })).toEqual(want);
+    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen: { ...chosen, through: 'p2:3:60' }, mark: 'p2:3:60', recorded: through() })).toEqual(want);
     expect(resumeStart({ paragraphs: PARAGRAPHS, chosen, explicit: true }).reason).toBe('explicit');
     // The recording moved since (a take made in the DAW), or the words did: the choice is dropped, so nothing is punched over by it.
-    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen, recorded: through() }).reason).toBe('recorded');
+    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen, mark: 'p2:3:60', recorded: through() }).reason).toBe('recorded');
+    // The end stands but the track holds more audio: a retake made in the DAW.
+    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen: { ...chosen, through: 'p2:3:60' }, mark: 'p2:3:75', recorded: through() }).reason).toBe('recorded');
     expect(resumeStart({ paragraphs: PARAGRAPHS, chosen: { ...chosen, paragraph: 'Other words.' }, recorded: undefined }).reason).toBe('start');
     expect(resumeStart({ paragraphs: PARAGRAPHS, chosen: { ...chosen, paragraphId: 'gone' } }).reason).toBe('start');
   });

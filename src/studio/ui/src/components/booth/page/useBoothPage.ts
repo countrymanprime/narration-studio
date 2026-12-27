@@ -62,7 +62,7 @@ import { bodyParagraphIndex, estimatedSpans, positionAtOffset, positionInScript,
 import type { BoothStart } from './boothQuery';
 import { timerText } from '../frame/progressLine';
 import { useTakeClock } from './useTakeClock';
-import { keepChosenStart, noteTake, throughMark, type ChapterPlace } from './lastPlace';
+import { keepChosenStart, noteTake, type ChapterPlace } from './lastPlace';
 import { loadColdMode, saveColdMode } from './coldMode';
 import {
   claimListening,
@@ -144,8 +144,8 @@ export type BoothPageOptions = {
   projectFolder?: string;
   /** The id the take, the passage map and the resume offer use: the chapter's, or `credits-<kind>`. */
   recordId: string;
-  /** Where the chapter's recording ends, when something says: a chosen start is remembered against it. */
-  recordedThrough?: ChapterPlace;
+  /** The chapter's recording as it is now (`recordingMark`): a chosen start is remembered against it. */
+  recordingMark?: string;
   title: string;
   credits: boolean;
   paragraphs: readonly ReadingParagraph[];
@@ -235,13 +235,13 @@ let leftSession: { epoch: number; chapter: string } | null = null;
 export function useBoothPage(options: BoothPageOptions) {
   const { listeningReady, chapterOpening, leavingBooth, coldReadEnded: ended } = options;
   const { recordId, title, credits, paragraphs, session, daw, guard, overlay, from, navigate, exitTo, projectFolder = '' } = options;
-  const throughRef = useRef('');
-  throughRef.current = throughMark(options.recordedThrough);
+  const markRef = useRef('');
+  markRef.current = options.recordingMark ?? '';
   /** Keeps the start the narrator chose (null lets it go), with the paragraph and the recording's end it was chosen against (#3858). */
   const rememberStart = useCallback(
     (place: ChapterPlace | null) => {
       const paragraph = place && latest.current.paragraphs.find((item) => item.id === place.paragraphId);
-      keepChosenStart(projectFolder, recordId, place && paragraph ? { ...place, paragraph: paragraph.text, through: throughRef.current } : null);
+      keepChosenStart(projectFolder, recordId, place && paragraph ? { ...place, paragraph: paragraph.text, through: markRef.current } : null);
     },
     [projectFolder, recordId],
   );

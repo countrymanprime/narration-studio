@@ -47,8 +47,9 @@ const chosenKey = (projectFolder: string, chapterId: string): string => projectS
  */
 export type ChosenStart = ChapterPlace & { paragraph: string; through: string };
 
-/** Where the recording ends, as one comparable value; empty when nothing says. */
-export const throughMark = (through: ChapterPlace | undefined): string => (through ? `${through.paragraphId}:${through.word}` : '');
+/** What the chapter's recording is, as one comparable value (where it ends and how much audio the saved track holds); empty when nothing says any of it is recorded. */
+export const recordingMark = (at: { through: ChapterPlace; seconds?: number } | undefined): string =>
+  at ? `${at.through.paragraphId}:${at.through.word}:${at.seconds ?? ''}` : '';
 
 /**
  * The word the narrator chose to start at and has not recorded from yet, kept for this run of the app so it is still chosen after they leave
