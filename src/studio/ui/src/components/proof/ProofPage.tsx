@@ -192,6 +192,8 @@ export function ProofPage({
   // The pickups list, for the open pickups no note stands for: while one is open the head never reads 100.
   const [pickups, setPickups] = useState<readonly PickupItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(params.get('finding') ?? recallSelection(projectFolder, params.get('chapter') ?? ALL_CHAPTERS));
+  // The page opened on a note it remembered: its row is brought into view once, if the page does not already show it (#4909).
+  const cameBack = useRef(!params.has('finding') && selectedId !== null);
   const [current, setCurrent] = useState(() => loadSharedChapter(projectFolder));
   const [win, setWin] = useState<TimeWindow>({ start: 0, len: FIRST_WINDOW });
   // The latest selection, set as it happens: the right-click menu reads it in the same event that selected the row.
@@ -267,6 +269,7 @@ export function ProofPage({
   // the address (replacing the entry, as the Booth does) and nothing is written; one the book no longer has opens All chapters and is left kept (never erased from a list that may not
   // be this project's). An address that names a chapter is shown and writes nothing: only the narrator's own pick or step does (`choose`).
   const navigationType = useNavigationType();
+  const arrivedBy = useRef(navigationType);
   const locationKey = useLocation().key;
   const [restored, setRestored] = useState(false);
   // The chapter the restore is moving to, held until the address shows it so All chapters is never drawn first (the skeleton stays up).
@@ -284,7 +287,9 @@ export function ProofPage({
     const kept = loadSharedChapter(projectFolder);
     if (!kept) return;
     if (chapters.some((c) => c.id === kept)) {
-      setSelectedId(recallSelection(projectFolder, kept));
+      const remembered = recallSelection(projectFolder, kept);
+      cameBack.current = remembered !== null;
+      setSelectedId(remembered);
       setLanding(kept);
       setParams({ chapter: kept }, { replace: true });
     }
@@ -778,15 +783,28 @@ export function ProofPage({
     requestAnimationFrame(() => inspectorPanel.current?.scrollIntoView?.({ block: 'start' }));
   }, [selectedId, chapter?.id]);
 
+  useEffect(() => {
+    // Back and Forward return the page to exactly where it was (#4900), so only another way of arriving brings the note into view.
+    if (arrivedBy.current === 'POP' || !cameBack.current || !shows || reading || selectedId === null) return;
+    const timer = window.setTimeout(() => {
+      const row = document.querySelector<HTMLElement>(SELECTED_ROW);
+      if (!row) return;
+      cameBack.current = false;
+      row.scrollIntoView?.({ block: 'nearest' });
+    }, SAID_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [shows, reading, selectedId, findings]);
+
   // The control that had focus can leave the page with the chapter view (Escape to All chapters, the chapter step, the jump menu, Back), which
   // drops focus to <body>: once the view has changed, an empty focus goes to the chapter picker. A focus that is somewhere (a control that
   // stays, a question about leaving the chapter) is left alone.
-  const view = all ? ALL_CHAPTERS : (chapter?.id ?? '');
+  // Nothing until the page is drawn: the chapter it opens on is not a view the narrator left, and coming back leaves the keyboard on the page (#4909).
+  const view = !shows ? '' : all ? ALL_CHAPTERS : (chapter?.id ?? '');
   const shownView = useRef(view);
   useEffect(() => {
     const before = shownView.current;
     shownView.current = view;
-    // `''` is the chapter list still loading (a cold load of a chapter link), not a view the narrator left.
+    // `''` is a page not drawn yet (the chapter list still loading, the kept chapter being restored), not a view the narrator left.
     if (before === '' || before === view) return;
     const picker = () => document.querySelector<HTMLElement>('[data-chapter-picker]');
     if (document.activeElement === document.body || document.activeElement === null) picker()?.focus();
@@ -1074,6 +1092,8 @@ export function ProofPage({
                   if (open && all && note && chapterOf(note)) {
                     // The note pressed is asked for: its chapter opens with it in view (#4673).
                     setPressed(id);
+                    // The narrator's choice is that chapter's note too, so coming back to the chapter shows it (#4909).
+                    rememberSelection(projectFolder, chapterOf(note), id);
                     choose(chapterOf(note));
                   }
                 });
