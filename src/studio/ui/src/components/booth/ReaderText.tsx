@@ -5,7 +5,7 @@ import { kindMarkStyle } from '../../kinds/markStyle';
 import { kindDef, type KindId } from '../../kinds/kindMap';
 import type { EntityColour } from '../../kinds/entityColour';
 import { Highlight } from '../primitives/Highlight';
-import { planTints, type TintRank } from '../primitives/tintStack';
+import { planTints, underlineOffsets, type TintRank } from '../primitives/tintStack';
 import { KindMark } from '../primitives/KindMark';
 import { SpeakerTag } from '../primitives/SpeakerTag';
 import { TooltipTarget } from '../primitives/Tooltip';
@@ -121,7 +121,8 @@ function renderMarkedSegment(
   const innermost = layers.length - 1;
   const { paints, plainText, shared } = planTints(layers.map((mark) => tintRank(mark.value)));
   // Each mark's line takes a step past the ones inside it, so no line hides another (#4394).
-  const lines = layers.map((mark) => Boolean(kindDef(markKind(mark.value).kind).mark));
+  const shapes = layers.map((mark) => kindDef(markKind(mark.value).kind).mark?.shape);
+  const offsets = underlineOffsets(shapes.map((shape) => (shape === 'wavy' || shape === 'double' || shape === 'thin' || shape === 'dotted' ? shape : null)));
   // A flag's fill is solid: over a name or a note it would hide them, so it keeps its line and gives the fill up.
   const covers = (layer: number) => layers[layer].value.kind === 'flag' && layers.slice(0, layer).some((mark) => mark.value.kind !== 'flag');
   const wrap = (child: ReactNode, mark: ReaderMark, layer: number): ReactNode => {
@@ -136,7 +137,8 @@ function renderMarkedSegment(
         description={hint}
         onActivate={control ? () => onOpenMark?.(mark) : undefined}
         tint={paints[layer] && !covers(layer)}
-        over={lines.slice(layer + 1).filter(Boolean).length}
+        over={shapes.slice(layer + 1).filter(Boolean).length}
+        offset={offsets[layer]}
         plainText={plainText || (colour?.hue === 'faint' && shared)}
       >
         {child}

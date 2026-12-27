@@ -5,7 +5,7 @@ import { kindChipColors, kindDef, type KindId } from '../../../../kinds/kindMap'
 import { kindMarkStyle } from '../../../../kinds/markStyle';
 import { composeLayers, type Layer, type PhraseLayer } from './layers';
 import { markStyle } from './markStyles';
-import { boxWidth, planTints, underlineOffset, type TintRank } from '../../../primitives/tintStack';
+import { boxWidth, planTints, underlineOffsets, type TintRank } from '../../../primitives/tintStack';
 import { CHANGE_HIGHLIGHT_CLASSES } from '../../../primitives/changeHighlight';
 import { HIT_AREA } from '../../../primitives/hitArea';
 
@@ -82,11 +82,11 @@ const lineOf = (layer: Layer, paints: boolean): 'underline' | 'box' | 'bar' | nu
   return layer.style === 'box' ? 'box' : 'underline';
 };
 
-/** `underlines` and `boxes` are those already drawn inside this layer; `over` counts every line inside it, which a bar has to clear. */
-type Stack = { paints: boolean; plainText: boolean; faintPlain: boolean; underlines: number; boxes: number; over: number };
+/** `offset` is this layer's underline's place; `boxes` those drawn inside it, and `over` counts every line inside it, which a bar has to clear. */
+type Stack = { paints: boolean; plainText: boolean; faintPlain: boolean; offset: number | undefined; boxes: number; over: number };
 
 function wrap(layer: Layer, node: ReactNode, activeMarkId: string | null | undefined, stack: Stack): ReactNode {
-  const { paints, plainText, faintPlain, underlines, boxes, over } = stack;
+  const { paints, plainText, faintPlain, offset, boxes, over } = stack;
   switch (layer.kind) {
     case 'phrase':
       return (
@@ -115,7 +115,7 @@ function wrap(layer: Layer, node: ReactNode, activeMarkId: string | null | undef
           className={activeMarkId === layer.id ? 'rounded-sm ring-2 ring-[var(--focus)]' : undefined}
           // A highlight with no room for its tint is drawn as an underline, so the mark does not vanish.
           style={markStyle(layer.colour, layer.style === 'highlight' && !paints ? 'underline' : layer.style, {
-            offset: underlineOffset(underlines),
+            offset,
             width: boxWidth(boxes),
           })}
         >
@@ -169,15 +169,19 @@ export const Para = memo(function Para({
           let node: ReactNode = piece.text;
           const { paints, plainText, shared } = planTints(piece.layers.map(tintRank), flash);
           // From the innermost layer out: each line takes the next step past those inside it.
-          const taken = { underlines: 0, boxes: 0, over: 0 };
+          const taken = { boxes: 0, over: 0 };
+          // A highlight drawn as a line is a plain underline.
+          const offsets = underlineOffsets(
+            piece.layers.map((layer, i) =>
+              lineOf(layer, paints[i]) === 'underline' && layer.kind === 'mark' ? (layer.style === 'highlight' ? 'underline' : layer.style) : null,
+            ),
+          );
           for (let i = piece.layers.length - 1; i >= 0; i--) {
             const layer = piece.layers[i];
-            node = wrap(layer, node, activeMarkId, { paints: paints[i], plainText, faintPlain: flash || shared, ...taken });
+            node = wrap(layer, node, activeMarkId, { paints: paints[i], plainText, faintPlain: flash || shared, offset: offsets[i], ...taken });
             const line = lineOf(layer, paints[i]);
             if (!line) continue;
             taken.over++;
-            // A double underline is two lines tall: the next one steps past both.
-            if (line === 'underline') taken.underlines += layer.kind === 'mark' && layer.style === 'double' ? 2 : 1;
             if (line === 'box') taken.boxes++;
           }
           return (

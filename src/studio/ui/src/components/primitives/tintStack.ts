@@ -34,8 +34,24 @@ export function planTints(layers: readonly (TintRank | null)[], lit = false): Ti
 
 // Lines on the same words would draw over each other, so each takes its own step and removing any mark changes what is drawn (#4394).
 
-/** How far under the text an underline goes when `taken` underlines are already there: a step each, and never into the next line of text. */
-export const underlineOffset = (taken: number): number => Math.min(3 + 3 * taken, 9);
+/**
+ * How far under the text each underline on the same words goes, in the order given (null for a layer that draws none). They are placed by
+ * style, the thin ones nearest the word, not by nesting: each steps past the whole of the one before it (a double or wavy line is twice as
+ * tall), and none goes into the next line of text.
+ */
+export function underlineOffsets(styles: readonly (string | null)[]): (number | undefined)[] {
+  const nearest = ['underline', 'thin', 'dotted', 'double', 'wavy'];
+  const lines = styles.flatMap((style, index) => (style ? [{ index, style }] : []));
+  // Between equals the inner layer (the later one) is nearer the word.
+  lines.sort((a, b) => nearest.indexOf(a.style) - nearest.indexOf(b.style) || b.index - a.index);
+  const offsets: (number | undefined)[] = styles.map(() => undefined);
+  let below = 0;
+  for (const { index, style } of lines) {
+    offsets[index] = Math.min(3 + below, 12);
+    below += style === 'double' || style === 'wavy' ? 6 : 3;
+  }
+  return offsets;
+}
 
 /** The height of a mark's bottom bar with `over` lines or boxes drawn inside it: each one makes it 2 px taller, so it shows above them. */
 export const barHeight = (over: number): number => Math.min(2 + 2 * over, 8);

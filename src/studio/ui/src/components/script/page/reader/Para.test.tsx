@@ -99,10 +99,36 @@ describe('Para', () => {
       expect(new Set(offsets).size).toBe(3);
     });
 
-    it('steps past both lines of a double underline', () => {
-      // Equal ranges nest by id, the first outermost: the double is drawn inside, the dotted line clears it.
-      const style = drawn([styled('a', 'dotted'), styled('b', 'double')]);
-      expect([style('[data-a="a"]').textUnderlineOffset, style('[data-a="b"]').textUnderlineOffset]).toEqual(['9px', '3px']);
+    // Underlines are placed by style, thin ones nearest the word, whichever was added first: 3 px past a thin one, 6 px past a double or wavy one.
+    it.each([
+      [
+        ['dotted', 'double'],
+        ['3px', '6px'],
+      ],
+      [
+        ['double', 'dotted'],
+        ['6px', '3px'],
+      ],
+      [
+        ['wavy', 'underline'],
+        ['6px', '3px'],
+      ],
+      [
+        ['double', 'wavy'],
+        ['3px', '9px'],
+      ],
+      [
+        ['underline', 'double', 'dotted'],
+        ['3px', '9px', '6px'],
+      ],
+      [
+        ['wavy', 'double', 'dotted'],
+        ['12px', '6px', '3px'],
+      ],
+    ] as const)('places %s by style', (styles, offsets) => {
+      const ids = ['a', 'b', 'c'];
+      const style = drawn(styles.map((name, i) => styled(ids[i]!, name)));
+      expect(styles.map((_, i) => style(`[data-a="${ids[i]}"]`).textUnderlineOffset)).toEqual(offsets);
     });
 
     it('gives a highlight that is drawn as a line its own step too', () => {
@@ -328,7 +354,7 @@ describe('tints that would add up to under 4.5:1 (#139)', () => {
     const layers = layersOf({ ...base, markTypes: [...highlight, TYPES[0]], marks });
     const { container } = render(<Para paragraph={para} layers={layers} findCurrent={-1} />);
     const offsets = ['c', 'd', 'e', 'f'].map((id) => container.querySelector<HTMLElement>(`[data-a="${id}"]`)!.style.textUnderlineOffset);
-    expect(offsets).toEqual(['9px', '9px', '9px', '6px']);
+    expect(offsets).toEqual(['12px', '12px', '9px', '6px']);
   });
 
   it.each([
