@@ -1,5 +1,5 @@
 import { useGuardedAction } from '../../../studio/drafts/unsavedDrafts';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react';
 import { usePageCommands } from '../../../input/pageCommands';
 import { useBrowserSettingsVersion } from '../../../browserSettings';
 import { useProjectDaw } from '../data/useProjectDaw';
@@ -93,6 +93,18 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
   const typed = pending ?? query;
   const [filter, setFilter] = useState<Filter>('all');
   const [navOpen, setNavOpen] = useState(false);
+  // Whether the category list stands beside the pane (the page's container query, 760 px): Back is at its top then, else in the header.
+  const [page, setPage] = useState<HTMLDivElement | null>(null);
+  const [beside, setBeside] = useState(false);
+  useLayoutEffect(() => {
+    if (!page) return;
+    const measure = () => setBeside(page.clientWidth > 760);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(page);
+    return () => observer.disconnect();
+  }, [page]);
   const [advanced, setAdvanced] = useState<Partial<Record<CategoryId, boolean>>>({});
   const [focusRow, setFocusRow] = useState<string | null>(target?.row ?? null);
   const [lit, setLit] = useState<string | null>(null);
@@ -356,6 +368,12 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
     );
   }
 
+  const back = cameFrom ? (
+    <Button variant="secondary" size="sm" id="settings-back" onClick={() => (goBack ?? go)(cameFrom)}>
+      <Icon name="back" /> Back to {hasProject ? pageNameOf(cameFrom) : 'project picker'}
+    </Button>
+  ) : null;
+
   return (
     <RowResetContext.Provider value={resets}>
       <SettingsNavProvider
@@ -368,14 +386,10 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
           },
         }}
       >
-        <div className="@container flex w-full flex-col gap-4" data-testid="settings-page">
+        <div ref={setPage} className="@container flex w-full flex-col gap-4" data-testid="settings-page">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Heading title="Settings" />
-            {cameFrom && (
-              <Button variant="secondary" size="sm" id="settings-back" onClick={() => (goBack ?? go)(cameFrom)}>
-                <Icon name="previous" /> Back to {hasProject ? pageNameOf(cameFrom) : 'project picker'}
-              </Button>
-            )}
+            {!beside && back}
             <span className="flex-1" />
             {/* The toast goes after a while; what is wrong, why and the way to read again stay here. */}
             {broken && (
@@ -436,6 +450,7 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
               onToggle={() => setNavOpen((current) => !current)}
               onPick={showCategory}
               changedIn={changedIn}
+              back={beside ? back : undefined}
             />
             <section aria-labelledby="settings-heading" id="settings-pane" className="flex min-w-0 scroll-mt-3 flex-col gap-4">
               {content}
