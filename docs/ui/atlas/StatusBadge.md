@@ -102,6 +102,7 @@ Storybook title: `Primitives/StatusBadge`. Source: `src/components/primitives/St
 - `src/components/script/page/rail/words/wordStatus.ts`
 - `src/components/settings/CreditsPanel.tsx`
 - `src/components/settings/KeyboardPanel.tsx`
+- `src/components/settings/UpdatesPanel.tsx`
 - `src/components/settings/analysis/ToolRow.tsx`
 - `src/components/settings/controls/CreditsBody.tsx`
 - `src/components/settings/controls/DefinitionsBody.tsx`
@@ -111,6 +112,7 @@ Storybook title: `Primitives/StatusBadge`. Source: `src/components/primitives/St
 - `src/components/settings/models/AssetRow.tsx`
 - `src/components/settings/page/CategoryNav.tsx`
 - `src/components/settings/page/MarksPanel.tsx`
+- `src/components/settings/page/SettingsPage.tsx`
 - `src/components/settings/row/AssetNote.tsx`
 - `src/components/settings/row/SettingRowView.tsx`
 - `src/components/stages/StageSuggestion.tsx`
