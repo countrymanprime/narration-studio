@@ -818,6 +818,25 @@ describe('a reset the narrator was not told of', () => {
     expect(commit.mock.calls.filter((call) => call[1].confirmedReset)).toHaveLength(0);
   });
 
+  it('a page that left while the host was still answering asks nothing', async () => {
+    const api = createMockApi({}, { noManuscript: true, importPreview: 'docx', unseenManuscript: true });
+    const real = api.manuscriptImportCommit;
+    let answer = () => {};
+    const commit = vi.spyOn(api, 'manuscriptImportCommit').mockImplementation(async (id, options) => {
+      await new Promise<void>((resolve) => (answer = resolve));
+      return real(id, options);
+    });
+    const data: Bootstrap = await api.bootstrap();
+    const view = render(<Harness api={api} data={data} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Import manuscript' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose a file…' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog', { name: /^Import Alice\./ })).getByRole('button', { name: 'Import' }));
+    view.rerender(<Harness api={api} data={data} gone />);
+    await act(async () => answer());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(commit).toHaveBeenCalledOnce();
+  });
+
   it('confirming the question resets once', async () => {
     const { commit, question } = await pressImport();
     const reset = question.getByRole('button', { name: 'Replace and reset' });

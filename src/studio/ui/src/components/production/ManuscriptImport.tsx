@@ -242,8 +242,17 @@ export function useManuscriptImport({
   };
   // The question goes with its review: when the page leaves or another file is chosen it is answered No.
   const question = useRef<AbortController>(undefined);
+  // A page that left while the first commit was still out raises no question at all.
+  const onPage = useRef(true);
+  useEffect(() => {
+    onPage.current = true;
+    return () => {
+      onPage.current = false;
+    };
+  }, []);
   useEffect(() => () => question.current?.abort(), [importJob?.id]);
   const askReset = async () => {
+    if (!onPage.current) return;
     question.current?.abort();
     question.current = new AbortController();
     const { signal } = question.current;
