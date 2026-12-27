@@ -60,3 +60,51 @@ test('a step that goes round into another chapter still says so once that chapte
   await page.waitForTimeout(1000);
   await expect(page.locator('[data-toast-region]').getByText('That was the last bookmark: back to the first.').first()).toBeVisible();
 });
+
+const back = 'That was the last bookmark: back to the first.';
+const on = 'That was the first bookmark: on to the last.';
+const pick = async (page: Page, name: RegExp) => {
+  await page.getByRole('button', { name: /^Chapter: / }).click();
+  await page.getByRole('menuitemradio', { name }).or(page.getByRole('menuitem', { name })).first().click();
+};
+
+/** The chapter's text is up. (Only Chapter 1 has a recording ribbon to wait for.) */
+const drawn = (page: Page) => page.locator('[data-booth-text] [data-current]').first().waitFor({ state: 'attached' });
+
+/** A second on, with the next chapter drawn, the sentence is still there. */
+async function stillSays(page: Page, sentence: string): Promise<void> {
+  await drawn(page);
+  await page.waitForTimeout(1000);
+  await expect(page.locator('[data-toast-region]').getByText(sentence).first()).toBeVisible();
+}
+
+test('going round says so from a line of text and from both credits', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  await bookmarkFirstLine(page);
+  await next(page);
+  await expect(chapter(page, 2)).toBeVisible();
+  await next(page);
+  await expect(chapter(page, 3)).toBeVisible();
+  await bookmarkFirstLine(page);
+  // On the bookmark in Chapter 3, the last: on goes round to Chapter 1, and back from there goes round again.
+  await page.keyboard.press('Alt+BracketRight');
+  await expect(chapter(page, 1)).toBeVisible();
+  await stillSays(page, back);
+  await page.keyboard.press('Alt+BracketLeft');
+  await expect(chapter(page, 3)).toBeVisible();
+  await stillSays(page, on);
+  for (const [credits, key, to, sentence] of [
+    [/Opening credits/i, 'Alt+BracketLeft', 3, on],
+    [/Closing credits/i, 'Alt+BracketRight', 1, back],
+  ] as const) {
+    await pick(page, credits);
+    await drawn(page);
+    await page.keyboard.press(key);
+    await expect(chapter(page, to)).toBeVisible();
+    await stillSays(page, sentence);
+  }
+});
