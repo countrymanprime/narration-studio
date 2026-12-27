@@ -262,4 +262,28 @@ describe('the Relationships table', () => {
     await onControl(rowWith('chases'), /^To: /, 'button');
     expect(slow).toHaveBeenCalledTimes(1);
   });
+
+  it('leaves the focus where the narrator moved it while a change was being written', async () => {
+    const { api, relate } = await renderAlice();
+    relate.mockRestore();
+    const write = api.guideRelate.bind(api);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    vi.spyOn(api, 'guideRelate').mockImplementation(async (...args) => {
+      await held;
+      return write(...args);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    const user = userEvent.setup();
+    const old = rowWith('follows')();
+    await user.clear(screen.getByDisplayValue('follows'));
+    await user.keyboard('chases{Enter}');
+    const name = screen.getByRole('textbox', { name: 'Name' });
+    await user.click(name);
+    release();
+    await gone(old);
+    // The write is over once Add is on again, so any focus move has happened by then.
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Add a relationship' }) as HTMLButtonElement).disabled).toBe(false));
+    expect(document.activeElement).toBe(name);
+  });
 });
