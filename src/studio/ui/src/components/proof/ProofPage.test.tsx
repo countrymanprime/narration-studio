@@ -1037,12 +1037,54 @@ describe('check-recordings-opens-from-proof', () => {
   });
 });
 
+describe('where the keyboard goes after a press (#4858)', () => {
+  const selectedRow = () => document.querySelector('section[aria-label="Notes"] tr[aria-selected="true"]');
+
+  it('goes to the selected note’s row when a decision pressed with the mouse is refused', async () => {
+    const api = createMockApi();
+    vi.spyOn(api, 'findingsReview').mockRejectedValue(new Error('the notes are locked'));
+    renderPage({ api });
+    await noteRows();
+    await userEvent.click(await screen.findByRole('button', { name: /^Defer/ }));
+    await screen.findByText(/Not saved: the notes are locked/);
+    expect(document.activeElement).toBe(selectedRow());
+  });
+
+  it('stays on the button for a press made with the keyboard', async () => {
+    const api = createMockApi();
+    vi.spyOn(api, 'findingsReview').mockRejectedValue(new Error('the notes are locked'));
+    renderPage({ api });
+    await noteRows();
+    const button = await screen.findByRole('button', { name: /^Defer/ });
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    await screen.findByText(/Not saved: the notes are locked/);
+    expect(document.activeElement).not.toBe(selectedRow());
+  });
+});
+
 describe('the jump menu on Proof', () => {
   it('offers the chapter steps while Proof is showing', async () => {
     renderPage();
     await noteRows();
     const steps = providedCommands().filter((command) => command.group === 'Proof');
     expect(steps.map((command) => command.label)).toEqual(['Next chapter', 'Previous chapter']);
+  });
+
+  it('draws the keys the steps have now, and none for a step with no key (#4845)', async () => {
+    const api = createMockApi();
+    await api.saveSettings('Keymap', 'global', {
+      overrides: JSON.stringify({ version: 1, bindings: { 'proof.chapter.next': ['KeyN'], 'proof.chapter.prev': [] } }),
+    });
+    renderPage({ api });
+    await noteRows();
+    const keys = () =>
+      providedCommands()
+        .filter((command) => command.group === 'Proof')
+        .map((command) => command.keys);
+    await waitFor(() => expect(keys()).toEqual([['N'], undefined]));
+    await userEvent.hover(screen.getByRole('button', { name: 'Next chapter' }));
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Next chapter (N)');
   });
 });
 
