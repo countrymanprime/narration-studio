@@ -45,14 +45,14 @@ describe('key-hints-footer', () => {
   });
 
   it('Enter names what it does in the state the page is in', () => {
-    expect(enterHintLabel({ takesOpen: true, onFlag: false })).toBe('Keep take');
-    expect(enterHintLabel({ takesOpen: true, onFlag: true })).toBe('Keep take');
-    expect(enterHintLabel({ takesOpen: false, onFlag: true })).toBe('Open flag card');
-    expect(enterHintLabel({ takesOpen: false, onFlag: false })).toBe('Keep take (T picks which)');
+    expect(enterHintLabel({ takesOpen: true, onFlag: false, takesKey: 'T' })).toBe('Keep take');
+    expect(enterHintLabel({ takesOpen: true, onFlag: true, takesKey: 'T' })).toBe('Keep take');
+    expect(enterHintLabel({ takesOpen: false, onFlag: true, takesKey: 'T' })).toBe('Open flag card');
+    expect(enterHintLabel({ takesOpen: false, onFlag: false, takesKey: 'T' })).toBe('Keep take (T picks which)');
     const label = (spec: Parameters<typeof editingKeyHints>[1]) => editingKeyHints(keymap, spec).find((h) => h.id === 'hint-editing.keep')?.label;
-    expect(label(EDITING_FOOTER_SPEC.map((h) => (h.id === 'editing.keep' ? { ...h, label: enterHintLabel({ takesOpen: false, onFlag: true }) } : h)))).toBe(
-      'Open flag card',
-    );
+    expect(
+      label(EDITING_FOOTER_SPEC.map((h) => (h.id === 'editing.keep' ? { ...h, label: enterHintLabel({ takesOpen: false, onFlag: true, takesKey: 'T' }) } : h))),
+    ).toBe('Open flag card');
   });
 });
 

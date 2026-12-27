@@ -19,6 +19,7 @@ const base = (): ShellCommandsInput => ({
   setZoom: vi.fn(),
   undoLabel: 'Mark chapter 3 as ready',
   undo: vi.fn(),
+  undoKey: 'Ctrl Z',
 });
 const find = (label: string) => providedCommands().find((command) => command.label === label);
 

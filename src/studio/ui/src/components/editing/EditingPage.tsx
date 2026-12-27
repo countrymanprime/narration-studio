@@ -250,7 +250,15 @@ function EditingLoaded({
   useCommand('editing.chapter.next', () => step(1), chapter !== undefined && !error);
   useCommand('editing.chapter.prev', () => step(-1), chapter !== undefined && !error);
   const { kept, slot: stepper } = useKeptBar(
-    chapter && !error ? <ChapterStepper chapters={list} value={chapter.id} stepKeys={['Alt+↑', 'Alt+↓']} onChange={choose} onStep={step} /> : null,
+    chapter && !error ? (
+      <ChapterStepper
+        chapters={list}
+        value={chapter.id}
+        stepKeys={[keymap['editing.chapter.prev']?.[0], keymap['editing.chapter.next']?.[0]]}
+        onChange={choose}
+        onStep={step}
+      />
+    ) : null,
   );
   const connection = useDawConnection({
     graceMs: dawConnectGraceMs,

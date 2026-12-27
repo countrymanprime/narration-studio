@@ -23,7 +23,7 @@ import { reviewFinding } from '../../studio/commands/reviewFinding';
 import { shownFindingNoteType, type Finding, type FindingNoteType, type FindingsSummary } from '../../api/contracts/findings';
 import type { PickupItem } from '../../api/contracts/pickups';
 import { describeApiError } from '../../api/errorMessage';
-import { footerHints, gestureKeys } from '../../input/hints';
+import { footerHints } from '../../input/hints';
 import { CommandScope } from '../../input/router';
 import { useUserKeymap } from '../../input/useUserKeymap';
 import { useOverlay } from '../../overlay/OverlayProvider';
@@ -158,8 +158,6 @@ export function ProofPage({
   const overlay = useOverlay();
   const journal = useJournal();
   const keymap = useUserKeymap();
-  // The key named in a chapter arrow's tip; empty when the command has none, and the tip then names only the arrow.
-  const stepKey = (command: 'proof.chapter.prev' | 'proof.chapter.next') => (keymap[command]?.[0] ? gestureKeys(keymap[command][0]).join('+') : '');
   const checkGate = useCheckRecordingsGate();
   const [params, setParams] = useSearchParams();
   const [chapters, setChapters] = useState<ChapterWithLines[]>([]);
@@ -963,7 +961,7 @@ export function ProofPage({
       })}
       value={chapter ? chapter.id : ALL_CHAPTERS}
       allowAll
-      stepKeys={[stepKey('proof.chapter.prev'), stepKey('proof.chapter.next')]}
+      stepKeys={[keymap['proof.chapter.prev']?.[0], keymap['proof.chapter.next']?.[0]]}
       onChange={chooseChapter}
       onStep={pickStep}
     />

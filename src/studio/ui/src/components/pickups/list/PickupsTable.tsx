@@ -1,3 +1,4 @@
+import { useUserKeymap } from '../../../input/useUserKeymap';
 import { type RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { ShowInDawButton } from '../../engine/ShowInDaw';
 import type { PickupItem } from '../../../api/contracts/pickups';
@@ -306,6 +307,7 @@ export function PickupsTable({
   /** What the page puts at the header's right edge for the DAW: its not-connected dialog (the state itself is a toast, #4060). */
   dawDialog?: ReactNode;
 }) {
+  const keymap = useUserKeymap();
   const overlay = useOverlay();
   const body = useRef<HTMLDivElement>(null);
   const region = useRef<HTMLElement>(null);
@@ -600,7 +602,14 @@ export function PickupsTable({
       <div data-pickup-title="" className={`${PANEL_HEADER_CLASS} ${STUCK_TITLE}`}>
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           <Heading title="Pickups" />
-          <ChapterStepper chapters={[...chapters]} value={scope} allowAll stepKeys={['Alt+↑', 'Alt+↓']} onChange={onScope} onStep={onStep} />
+          <ChapterStepper
+            chapters={[...chapters]}
+            value={scope}
+            allowAll
+            stepKeys={[keymap['editing.chapter.prev']?.[0], keymap['editing.chapter.next']?.[0]]}
+            onChange={onScope}
+            onStep={onStep}
+          />
         </div>
         {/* One group at the right edge: in a narrow card it wraps under the title as a whole, at the right, not under the title's start (XPK-8). */}
         <div className="ml-auto flex items-center gap-2">

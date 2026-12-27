@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { gesture } from '../../input/gestures';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +18,16 @@ const chapters = [
 function setup(props: Partial<React.ComponentProps<typeof ChapterStepper>> = {}) {
   const onChange = vi.fn();
   const onStep = vi.fn();
-  render(<ChapterStepper chapters={chapters} value="2" stepKeys={['←', '→']} onChange={onChange} onStep={onStep} {...props} />);
+  render(
+    <ChapterStepper
+      chapters={chapters}
+      value="2"
+      stepKeys={[gesture('keyboard', 'ArrowLeft'), gesture('keyboard', 'ArrowRight')]}
+      onChange={onChange}
+      onStep={onStep}
+      {...props}
+    />,
+  );
   return { onChange, onStep, user: userEvent.setup() };
 }
 
@@ -166,7 +176,7 @@ describe('ChapterStepper', () => {
   });
 
   it('names the keys in the arrows tips and shows none on the picker', async () => {
-    const { user } = setup({ stepKeys: ['Alt+↑', 'Alt+↓'] });
+    const { user } = setup({ stepKeys: [gesture('keyboard', 'ArrowUp', ['Alt']), gesture('keyboard', 'ArrowDown', ['Alt'])] });
     await user.hover(screen.getByRole('button', { name: 'Previous chapter' }));
     expect((await screen.findByRole('tooltip', undefined, { timeout: 2500 })).textContent).toBe('Previous chapter (Alt+↑)');
     expect(screen.getByRole('button', { name: /Change chapter/ }).textContent).not.toMatch(/Alt/);

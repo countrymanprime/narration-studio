@@ -1,3 +1,5 @@
+import { useCommandKey } from '../../../input/commandKey';
+import { tooltipWithKey } from '../../../icons.catalog';
 import type { KeyboardEventHandler, ReactNode } from 'react';
 import { Heading } from '../../primitives/Heading';
 import { IconButton } from '../../primitives/IconButton';
@@ -46,6 +48,7 @@ export function EditingHeader({
   checkRecording,
   checkReason,
 }: EditingHeaderProps) {
+  const drawerKey = useCommandKey('editing.drawer');
   return (
     <header className="@container/hd flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-3 pb-2">
       <Heading title="Editing" />
@@ -69,13 +72,13 @@ export function EditingHeader({
           />
         ) : null}
         {stripFits ? <StripToggle open={strip.open} onToggle={strip.toggle} /> : null}
-        <TooltipTarget text="Clean up and effects (Ctrl+Shift+C)">
+        <TooltipTarget text={tooltipWithKey('Clean up and effects', drawerKey.label)}>
           <IconButton
             action="cleanUpAndEffects"
             label="Clean up and effects"
             id="drawertoggle"
             aria-pressed={drawerOpen}
-            aria-keyshortcuts="Control+Shift+C"
+            aria-keyshortcuts={drawerKey.aria}
             onClick={onDrawer}
             onKeyDown={onDrawerKeyDown}
           />
