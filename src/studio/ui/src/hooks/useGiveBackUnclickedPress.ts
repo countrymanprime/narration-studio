@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { onTab } from '../input/onTab';
 import { lastInputWasKeyboard } from '../components/primitives/inputModality';
-import { askFocus, focusIsLost } from './focusIsLost';
+import { askFocus, focusIsLost, onNothing } from './focusIsLost';
 
 /** What a press is meant to click: not a slider, a text field, a list's option or anything meant to be dragged. */
 const CLICKED =
@@ -67,7 +67,7 @@ export function useGiveBackUnclickedPress(): void {
     };
     // Tab goes on from the clicked button. The browser forgets the place when what a press did moved the button or drew it again.
     const stopTab = onTab(() => {
-      if (!clickedAway || !focusIsLost()) return;
+      if (!clickedAway || !onNothing()) return;
       const label = clickedAway.getAttribute('aria-label');
       const again = clickedAway.isConnected || !label ? clickedAway : document.querySelector(`main [aria-label="${CSS.escape(label)}"]`);
       if (again instanceof HTMLElement && again.isConnected) again.focus({ preventScroll: true });

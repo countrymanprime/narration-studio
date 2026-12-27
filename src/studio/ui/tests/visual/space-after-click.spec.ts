@@ -209,8 +209,14 @@ for (const [from, name] of [
 ] as const) {
   test(`Proof: ${name} to a chapter with no notes leaves the page the keyboard, not the chapter list`, async ({ page }) => {
     await open(page, `/proof?chapter=chapter-${from}`);
-    await page.getByRole('button', { name, exact: true }).click();
+    const arrow = page.getByRole('button', { name, exact: true });
+    await arrow.click();
     await page.waitForTimeout(600);
     expect(await after(page)).toBe('page');
+    await page.keyboard.press('Tab');
+    const went = await where(page);
+    await arrow.focus();
+    await page.keyboard.press('Tab');
+    expect(went).toBe(await where(page));
   });
 }
