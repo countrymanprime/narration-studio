@@ -8,7 +8,8 @@ test.use({ viewport: { width: 1440, height: 900 } });
 
 const SENTENCE = 'Enter came just after a choice, so nothing started. Press again to record.';
 
-for (const gap of [0, 150, 400]) {
+// Short of the 500 ms hold by enough that a slow runner stays inside it. A press with no gap lands before the Booth hears its keys: the case below covers one on a drawn Booth.
+for (const gap of [150, 300]) {
   test(`a double Enter on the jump menu's Booth row, ${gap} ms apart, starts no take`, async ({ page }) => {
     await page.goto('/');
     await settlePage(page);
