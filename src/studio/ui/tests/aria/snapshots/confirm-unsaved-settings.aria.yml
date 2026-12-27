@@ -1,12 +1,12 @@
 - main:
-    - status
+  - status
 - status
 - alert
 - status
 - alertdialog "Unsaved changes":
-    - heading "Unsaved changes" [level=2]
-    - button "Close"
-    - paragraph: Save or discard changes before leaving Settings?
-    - button "Keep editing"
-    - button "Discard & continue"
-    - button "Save & continue"
+  - heading "Unsaved changes" [level=2]
+  - button "Close"
+  - paragraph: Save or discard changes before leaving Settings?
+  - button "Keep editing"
+  - button "Discard & continue"
+  - button "Save & continue"

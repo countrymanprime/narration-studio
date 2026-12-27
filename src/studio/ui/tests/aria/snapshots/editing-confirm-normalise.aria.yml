@@ -7,9 +7,9 @@
 - alert
 - status
 - alertdialog "Normalise?":
-    - heading "Normalise?" [level=2]
-    - button "Close"
-    - paragraph: /^Bring \d+ items? on this chapter's linked track to/
-    - paragraph: /one undo step in REAPER/
-    - button "Cancel"
-    - button "Normalise"
+  - heading "Normalise?" [level=2]
+  - button "Close"
+  - paragraph: /^Bring \d+ items? on this chapter's linked track to/
+  - paragraph: /one undo step in REAPER/
+  - button "Cancel"
+  - button "Normalise"
