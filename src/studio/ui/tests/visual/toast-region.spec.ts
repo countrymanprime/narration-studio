@@ -29,25 +29,22 @@ const CASES: Case[] = [
     name: 'production',
     toasts: 1,
     open: async (page) => {
-      await page.goto('/?mockProfileRead=fails');
+      await page.goto('/');
       await settlePage(page);
-      await goToPage(page, 'Master & QC');
-      await page.locator('[data-tone="error"]').first().waitFor();
       await goToPage(page, 'Production');
+      await raiseToast(page, 'The delivery profiles could not be read.');
     },
   },
   {
-    // A sticky error raised on Master & QC stays up when the narrator goes to the Booth, whose footer the region must rise above.
+    // A sticky error that no page owns, raised in the Booth, whose footer the region must rise above. A page's own error leaves with its page (#4045).
     name: 'booth-footer',
     toasts: 1,
     footer: true,
     open: async (page) => {
-      await page.goto('/?mockProfileRead=fails');
+      await page.goto('/');
       await settlePage(page);
-      await goToPage(page, 'Master & QC');
-      await page.locator('[data-tone="error"]').first().waitFor();
       await goToPage(page, 'Booth');
-      await page.locator('[data-tone="error"]').first().waitFor();
+      await raiseToast(page, 'The delivery profiles could not be read.');
     },
   },
   {
