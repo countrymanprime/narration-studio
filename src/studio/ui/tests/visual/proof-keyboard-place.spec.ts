@@ -120,13 +120,16 @@ for (const size of [
     await proof(page, size);
     await decision(page, 'Defer').focus();
     const heard = await listen(page);
-    // The page's clock stands while the key is held, so the repeats are as close as a held key's however long the machine takes over each: the app says a
-    // note once it has stood for 100 ms (`SAID_AFTER_MS`), and on a loaded runner two `down`s here can be further apart than that.
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    // The page's clock is the test's while the key is held, so the repeats are a held key's 33 ms apart however long the machine takes over each: the app
+    // says a note once it has stood for 100 ms (`SAID_AFTER_MS`), and on a loaded runner two `down`s here can be further apart than that.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000));
     // Each further `down` of a key already held is its repeat.
-    for (let press = 0; press < 3; press += 1) await page.keyboard.down('j');
+    for (let press = 0; press < 3; press += 1) {
+      await page.keyboard.down('j');
+      await expect(rows(page).nth(press + 1)).toHaveAttribute('aria-selected', 'true');
+      await page.clock.runFor(33);
+    }
     await page.keyboard.up('j');
-    await expect(rows(page).nth(3)).toHaveAttribute('aria-selected', 'true');
     await page.clock.runFor(1000);
     expect((await heard()).filter((text) => text.startsWith('Next note:'))).toHaveLength(1);
   });
