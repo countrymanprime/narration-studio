@@ -183,6 +183,13 @@
   },
   {
     "page": "proof",
+    "state": "decision-note-leave-confirm",
+    "viewport": "desktop",
+    "docName": "proof-decision-note-leave-confirm",
+    "caption": "Proof - switching project with a note typed for a decision and not saved asks Unsaved changes, with Keep editing and Discard & continue"
+  },
+  {
+    "page": "proof",
     "state": "compare-open",
     "viewport": "desktop",
     "docName": "proof-compare-panel",
