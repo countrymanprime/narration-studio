@@ -111,6 +111,31 @@ for (const size of [
     await expect(rows(page).first()).toBeFocused();
   });
 
+  for (const way of ['the jump menu', 'its button'] as const) {
+    test(`a decision from ${way} that is not saved says so where it is seen (${at})`, async ({ page }) => {
+      await page.addInitScript(() => {
+        (window as unknown as { __NARRATION_MOCK_OVERRIDES__: Record<string, unknown> }).__NARRATION_MOCK_OVERRIDES__ = {
+          findingsReview: async () => {
+            throw new Error('the database is locked');
+          },
+        };
+      });
+      await proof(page, size);
+      if (way === 'the jump menu') await fineFromTheMenu(page);
+      else {
+        await page.getByRole('button', { name: /^Fine as read/ }).focus();
+        await page.keyboard.press('Enter');
+      }
+      const message = page.getByText('Not saved: the database is locked');
+      // Once, in the floating message: the panel says nothing of it.
+      await expect(message.filter({ visible: true })).toHaveCount(1);
+      await expect(message.filter({ visible: true })).toBeInViewport();
+      await expect(page.locator('aside[aria-label="Note"]').getByText('Not saved:')).toHaveCount(0);
+      if (way === 'the jump menu') await expect(rows(page).first()).toBeFocused();
+      await expect(rows(page).first()).toContainText('To review');
+    });
+  }
+
   test(`Add note says it saved (${at})`, async ({ page }) => {
     await proof(page, size);
     await note(page).fill('Check the name.');
