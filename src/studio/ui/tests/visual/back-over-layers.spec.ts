@@ -258,3 +258,18 @@ test('Discard in Define how you mark up saves nothing, and Save keeps the name',
     await expect(name).toHaveValue(reads);
   }
 });
+
+// The question and the dialog must not go in the same pass, or the keyboard lands on the page (#4826).
+for (const choice of ['Discard', 'Save']) {
+  test(`${choice} in the Edit marks question gives the keyboard back to Edit marks…`, async ({ page }) => {
+    await page.goto('/');
+    await settlePage(page);
+    await settingsDrivers['marks-dialog']!(page);
+    const dialog = page.getByRole('dialog', { name: 'Define how you mark up' });
+    await dialog.getByLabel('Mark name').first().fill('Typed');
+    await page.keyboard.press('Escape');
+    await page.getByRole('alertdialog', { name: 'Unsaved changes' }).getByRole('button', { name: choice }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Edit marks…' })).toBeFocused();
+  });
+}

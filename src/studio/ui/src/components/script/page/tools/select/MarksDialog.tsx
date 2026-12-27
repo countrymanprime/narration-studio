@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MARK_COLOURS, MARK_STYLES, MARK_TYPE_NAME_MAX, type MarkColour, type MarkStyle, type MarkType } from '../../../../../api/contracts/marks';
+import { HANDS_BACK_MS } from '../../../../../studio/drafts/exitGuard';
 import { overlay } from '../../../../../overlay/overlayService';
 import { Button } from '../../../../primitives/Button';
 import { Checkbox } from '../../../../primitives/Checkbox';
@@ -141,11 +142,18 @@ export function MarksDialog({ saveMarkTypes, onClose }: { saveMarkTypes: SaveMar
     held.current = false;
     setAsking(false);
   };
+  // The question hands the keyboard back into the dialog before the dialog goes, so it lands on what opened it; closed in the same pass it lands on the page.
+  const handedBack = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, HANDS_BACK_MS));
+  const discard = (): void => {
+    // `held` stays, so the box that takes the keyboard back saves nothing on the way out.
+    setAsking(false);
+    void handedBack().then(() => mounted.current && onClose());
+  };
   const saveAndClose = async (): Promise<void> => {
     keepEditing();
     const names = [...typed.current];
     saving.current = true;
-    const kept = await commit(types).finally(() => (saving.current = false));
+    const [kept] = await Promise.all([commit(types).finally(() => (saving.current = false)), handedBack()]);
     if (kept && typed.current.size === 0 && mounted.current) return onClose();
     if (kept) return;
     // The host refused (it has said why): the name stays in its box, unless more was typed meanwhile.
@@ -264,7 +272,7 @@ export function MarksDialog({ saveMarkTypes, onClose }: { saveMarkTypes: SaveMar
           confirmLabel="Save"
           confirm={() => void saveAndClose()}
           dangerLabel="Discard"
-          danger={onClose}
+          danger={discard}
           cancelLabel="Keep editing"
           focusCancel
           cancel={keepEditing}

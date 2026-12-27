@@ -178,6 +178,13 @@ describe('define-marks-edits-the-types', () => {
     expect(await screen.findByRole('alertdialog', { name: 'Unsaved changes' })).toBeTruthy();
   });
 
+  it.each(['Discard', 'Save'])('%s from the question gives the keyboard back to what opened the dialog (#4826)', async (choice) => {
+    const { answer } = await renameAndEscape(await openDialog());
+    await answer(choice);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Define how you mark up' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Define marks…' })));
+  });
+
   it('a second Escape while Save is waiting keeps the dialog, so a refusal keeps the name (#4826)', async () => {
     const { name, answer } = await renameAndEscape(await openDialog());
     let refuse!: () => void;
