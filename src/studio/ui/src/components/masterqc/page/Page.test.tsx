@@ -181,16 +181,16 @@ describe('Master & QC page body', () => {
     await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 4: The Rabbit Sends in a Little Bill'));
     // The table's own opening pick is not the narrator's: it keeps nothing.
     expect(loadSharedChapter('/p')).toBe('');
-    await user.click(screen.getByRole('row', { name: /Chapter 2 — The Pool of Tears/ }));
+    await user.click(screen.getByRole('row', { name: /Chapter 2: The Pool of Tears/ }));
     expect(bar().getAttribute('aria-label')).toContain('Chapter 2: The Pool of Tears');
     expect(loadSharedChapter('/p')).toBe('chapter-2');
     // The arrow keys move between files, and the bar goes with them.
-    screen.getByRole('row', { name: /Chapter 2 — The Pool of Tears/ }).focus();
+    screen.getByRole('row', { name: /Chapter 2: The Pool of Tears/ }).focus();
     await user.keyboard('{ArrowDown}');
     expect(bar().getAttribute('aria-label')).toContain('Chapter 3');
     // The bar moves the file the other way; a chapter with no file reads Not mastered yet.
     await user.click(screen.getByRole('button', { name: 'Previous chapter' }));
-    expect(screen.getByRole('row', { name: /Chapter 2 — The Pool of Tears/ }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('row', { name: /Chapter 2: The Pool of Tears/ }).getAttribute('aria-selected')).toBe('true');
   });
 
   it('lists the opening credits first and the closing credits last in the table, and steps to them with the chapter bar', async () => {
@@ -206,10 +206,10 @@ describe('Master & QC page body', () => {
     expect(names[0]).toContain('Opening credits');
     expect(names.at(-2)).toContain('Closing credits');
     // The bar holds both: Previous from chapter 1 reaches the opening credits, Next from chapter 4 the closing credits.
-    await user.click(screen.getByRole('row', { name: /Chapter 1 — / }));
+    await user.click(screen.getByRole('row', { name: /Chapter 1: / }));
     await user.click(screen.getByRole('button', { name: 'Previous chapter' }));
     expect(bar().getAttribute('aria-label')).toContain('Opening credits');
-    await user.click(screen.getByRole('row', { name: /Chapter 4 — / }));
+    await user.click(screen.getByRole('row', { name: /Chapter 4: / }));
     await user.click(screen.getByRole('button', { name: 'Next chapter' }));
     expect(bar().getAttribute('aria-label')).toContain('Closing credits');
     expect(loadSharedChapter('/p')).toBe('credits-closing');
@@ -221,7 +221,7 @@ describe('Master & QC page body', () => {
     await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 4'));
     await user.click(screen.getByRole('button', { name: 'Previous chapter' }));
     await user.click(screen.getByRole('button', { name: 'Previous chapter' }));
-    expect(await screen.findByRole('heading', { name: 'Chapter 2 — The Pool of Tears · Not mastered' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Chapter 2: The Pool of Tears · Not mastered' })).toBeTruthy();
     expect(screen.getByText('No file measured yet.')).toBeTruthy();
   });
 
@@ -269,9 +269,9 @@ describe('Master & QC page body', () => {
         <MasterPage {...PROPS} onOpenDelivery={vi.fn()} openSettings={vi.fn()} />
       </PageHost>,
     );
-    const two = await screen.findByRole('row', { name: /Chapter 2 — The Pool of Tears/ });
+    const two = await screen.findByRole('row', { name: /Chapter 2: The Pool of Tears/ });
     expect(within(two).getByText('Waiting on 3 pickups · not mastered')).toBeTruthy();
-    expect(within(screen.getByRole('row', { name: /^Chapter 1 / })).getByText('Waiting on 1 pickup · not mastered')).toBeTruthy();
+    expect(within(screen.getByRole('row', { name: /^Chapter 1: / })).getByText('Waiting on 1 pickup · not mastered')).toBeTruthy();
   });
 
   it('draws the title, the chapter bar, the profile as a pill and one refresh icon in the table panel', async () => {
@@ -287,7 +287,7 @@ describe('Master & QC page body', () => {
 
   it('opens on the chapter a link names by its id when the chapter has a file', async () => {
     withChapters(TWO_FAIL, { focusFile: 'chapter-2' });
-    expect(await screen.findByRole('heading', { name: 'Chapter 2 — The Pool of Tears · Checks' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Chapter 2: The Pool of Tears · Checks' })).toBeTruthy();
   });
 
   it('asks for the manuscript first', () => {

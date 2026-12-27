@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { clearToasts, findToast } from '../../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { overlay } from '../../../overlay/overlayService';
@@ -282,6 +283,11 @@ describe('Settings: Models & downloads', () => {
     await renderModels({ seed: { assets: 'damaged' } });
     const small = await ready('whisper/small');
     expect(within(small).getByText('Needs repair')).toBeTruthy();
+    const why = within(small).getByRole('button', { name: /^Why .* needs repair$/ });
+    why.focus();
+    fireEvent.click(why);
+    expect(await screen.findByText('A file failed its check.')).toBeTruthy();
+    fireEvent.click(why);
     fireEvent.click(within(small).getByRole('button', { name: /^Repair/ }));
     await waitFor(() => expect(within(asset('whisper/small')).getByText('Installed · checked')).toBeTruthy(), SLOW);
   });
@@ -308,7 +314,7 @@ describe('Settings: Models & downloads', () => {
     await waitFor(() => expect(within(asset('whisper/small')).getByText('Not installed')).toBeTruthy());
     await waitFor(() => expect(save).toHaveBeenCalledWith('TranscriptCompare', 'project', { model_size: 'tiny' }));
     expect(save).toHaveBeenCalledWith('TranscriptCompare', 'global', { model_size: 'tiny' });
-    expect(await screen.findByText(/Transcription model now uses Tiny/)).toBeTruthy();
+    await findToast(/Transcription model now uses Tiny/);
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
@@ -379,7 +385,7 @@ describe('Settings: Models & downloads', () => {
     expect(dialog.textContent).not.toContain('switches to');
     vi.spyOn(api, 'assetsRemove').mockRejectedValueOnce(new Error('The file is open in another program.'));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('The file is open in another program.');
+    await findToast('The file is open in another program.');
   });
 
   it('with nothing downloaded it offers the recommended set', async () => {
@@ -403,12 +409,22 @@ describe('Settings: Models & downloads', () => {
     const base = createMockApi();
     const assetsList = vi.fn(base.assetsList).mockRejectedValueOnce(new Error('The folder did not answer.'));
     await renderModels({ overrides: { assetsList } });
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('The list of models could not be read.');
-    expect(alert.textContent).toContain('The folder did not answer.');
-    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    const toast = await findToast('The list of models could not be read.');
+    expect(toast.text).toContain('The folder did not answer.');
+    expect(toast.action?.label).toBe('Retry');
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await ready('whisper/small');
-    expect(screen.queryByText('The list of models could not be read.')).toBeNull();
+  });
+
+  it('keeps a line once the toast has gone, and says a Retry that fails the same way again', async () => {
+    const assetsList = vi.fn().mockRejectedValue(new Error('The folder did not answer.'));
+    await renderModels({ overrides: { assetsList } });
+    await findToast('The list of models could not be read.');
+    clearToasts();
+    expect(screen.getByText('No models to show.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await findToast('The list of models could not be read.');
   });
   it('opens the asset folder from the Models folder row and says when the host refuses', async () => {
     const assetsOpenFolder = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('No file manager.'));
@@ -420,12 +436,12 @@ describe('Settings: Models & downloads', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining('The folder could not be opened: No file manager.'), { tone: 'error' }));
   });
 
-  it('opens the asset folder from the load-error banner', async () => {
+  it('opens the asset folder from the frame of a list that cannot be read', async () => {
     const base = createMockApi();
     const assetsList = vi.fn(base.assetsList).mockRejectedValueOnce(new Error('The folder did not answer.'));
     const assetsOpenFolder = vi.fn().mockResolvedValue(undefined);
     await renderModels({ overrides: { assetsList, assetsOpenFolder } });
-    fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Open the folder' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open the folder' }));
     await waitFor(() => expect(assetsOpenFolder).toHaveBeenCalledTimes(1));
   });
 });

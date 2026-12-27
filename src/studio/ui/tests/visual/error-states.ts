@@ -41,6 +41,11 @@ export interface ErrorState {
   /** What makes the failing call happen after `open` (a save, a read again), run in both states; none when opening is enough. */
   provoke?: (page: Page) => Promise<void>;
   /**
+   * Runs `provoke` in the failing drawing alone, so the page after a refused action is compared with the page before it: an action the host
+   * takes changes the page (a value, a badge), which would be read as the error's doing.
+   */
+  provokeOnlyFailing?: boolean;
+  /**
    * Waits for the state to be drawn: in the failing run, for the error to show; in the run that answers, for what the answer draws. For an
    * `after-open` state the spec has already waited for every failing method's call to settle.
    */
@@ -56,8 +61,7 @@ const READ_FAILURE = 'The project did not answer.';
 
 export const ERROR_STATES: ErrorState[] = [
   {
-    // WorkerPlanNote keeps a slot three lines tall (frontend-primitives rule 7's fixed slot), but the plan the mock answers takes four lines at
-    // 1440 and 1100, so the row is one line shorter when the plan cannot be worked out. Found by this spec; the slot is in a Settings row.
+    // WorkerPlanNote keeps a slot four lines tall (frontend-primitives rule 7's fixed slot): the plan the mock answers takes four at 1440 and 1100.
     name: 'settings / worker plan cannot be worked out',
     failing: { coverageWorkerPlan: WORKER_PLAN_FAILURE },
     failFrom: 'start',
@@ -71,7 +75,6 @@ export const ERROR_STATES: ErrorState[] = [
       await (failing ? note.filter({ hasText: WORKER_PLAN_FAILURE }) : note.filter({ hasNotText: 'Working out' })).waitFor();
     },
     slot: '[data-live="workerPlan"]',
-    expectShift: { pr: 'PR 2', neighbour: '[data-row="stt.chunk"]' },
   },
   {
     // A delivery profile that cannot be read is a toast with Retry; the page keeps its frame and judges against the neutral profile.
@@ -91,8 +94,8 @@ export const ERROR_STATES: ErrorState[] = [
     },
   },
   {
-    // The row's error line under the control is drawn only once a save fails, and the page adds its "cannot be saved" card (audit: SettingRowView:335,
-    // SettingsPage:402). The same switch, pane and row as the catalog's settings 'save-failed' (drivers/settings.ts).
+    // A refused save is a toast: the row draws no line and the page no card, so the page is as it was before the press. The same switch, pane and row
+    // as the catalog's settings 'save-failed' (drivers/settings.ts).
     name: 'settings / a save is refused',
     failQuery: '?mockSettings=save-fails',
     failFrom: 'start',
@@ -103,12 +106,15 @@ export const ERROR_STATES: ErrorState[] = [
     provoke: async (page) => {
       await page.getByRole('switch', { name: /Tell me when a long task finishes/ }).click();
     },
+    provokeOnlyFailing: true,
     ready: async (page, failing) => {
-      const row = page.locator('[data-row="app.notify"]');
-      // Saved, the row marks the value as changed from the default; refused, it says why.
-      await (failing ? row.getByText('The settings file is read-only.') : row.getByText('Changed', { exact: true })).waitFor();
+      if (failing)
+        await page
+          .locator('[data-toast-stack]')
+          .getByText(/The settings file is read-only\./)
+          .waitFor();
+      else await page.locator('[data-row="app.notify"]').waitFor();
     },
-    expectShift: { pr: 'PR 2', neighbour: '[data-row="app.importClose"]' },
   },
   {
     // A read again that fails keeps the list and puts a strip above it (audit: PickupsTable:352).

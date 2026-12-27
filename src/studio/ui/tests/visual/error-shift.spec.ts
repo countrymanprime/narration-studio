@@ -105,7 +105,7 @@ async function draw(page: Page, state: ErrorState, failing: boolean): Promise<{ 
   await state.open(page);
   if (failing && state.failFrom === 'after-open') await page.evaluate(() => ((window as unknown as Record<string, unknown>).__ERROR_SHIFT_FAILING__ = true));
   const before = await startedCalls(page);
-  await state.provoke?.(page);
+  if (failing || !state.provokeOnlyFailing) await state.provoke?.(page);
   // The call the state provokes (not one the page made while opening) has answered or failed before the page is read, in both drawings.
   if (state.failFrom === 'after-open') await expect.poll(() => provokedCallSettled(page, before), { message: 'the provoked call never settled' }).toBe(true);
   await state.ready(page, failing);

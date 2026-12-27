@@ -10,6 +10,23 @@ import { tabInsideTrap } from './tabInsideTrap';
 
 afterEach(cleanup);
 
+// #4361: a panel's name over the chapter it is about. The accessible name holds both, and the header keeps the top bar's height.
+describe('SlideOver with a subtitle', () => {
+  it('names the panel and the heading with both, one line each in the fixed header', () => {
+    render(
+      <SlideOver open title="Editing check" subtitle="Chapter 1: Down the Rabbit-Hole" onClose={() => undefined}>
+        <p>body</p>
+      </SlideOver>,
+    );
+    const name = 'Editing check: Chapter 1: Down the Rabbit-Hole';
+    expect(screen.getByRole('dialog', { name })).toBeTruthy();
+    const heading = screen.getByRole('heading', { name });
+    expect(heading.getAttribute('title')).toBe(name);
+    expect(heading.parentElement!.className.split(' ')).toContain('h-13');
+    expect([...heading.querySelectorAll('.truncate')].map((line) => line.textContent)).toEqual(['Editing check:', 'Chapter 1: Down the Rabbit-Hole']);
+  });
+});
+
 function Harness({ onClose = () => undefined }: { onClose?: () => void }) {
   const [open, setOpen] = useState(false);
   return (

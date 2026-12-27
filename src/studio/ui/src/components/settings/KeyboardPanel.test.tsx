@@ -188,6 +188,8 @@ describe('KeyboardPanel', () => {
     expect(group.getByRole('status').textContent).not.toMatch(/Also used by/);
     // ArrowRight is held by three page rows (Booth, Proof's prep state and its chapter step): Replace takes it from all of them, and the line says so.
     expect(group.getByRole('status').textContent).toContain('Move it here takes it from "Next word"');
+    // The press is the decision: the line has said what it takes, and no question follows.
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(group.getByRole('status').textContent).toContain('left with no key.');
     expect(group.queryByRole('button', { name: 'Add' })).toBeNull();
     expect(group.queryByRole('button', { name: 'Remove all keys' })).toBeNull();
@@ -588,6 +590,7 @@ describe('KeyboardPanel', () => {
     const group = await openRecorderFor('Record or stop');
     keydown({ code: 'KeyR' });
     fireEvent.click(group.getByRole('button', { name: 'Move it here' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     await waitFor(() => expect(saveSettings).toHaveBeenCalled());
     expect(bindingsOf(saveSettings)).toEqual({ 'reading.toggle': ['Space', 'Enter', 'NumpadEnter', 'KeyR'], 'booth.roll': [] });
     expect(notify).toHaveBeenCalledWith(

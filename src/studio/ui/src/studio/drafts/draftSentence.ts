@@ -1,5 +1,5 @@
-import { plural } from '../../plural';
-import { stripBidi } from '../../visibleText';
+import { plural, pluralWord } from '../../plural';
+import { isolatedIfRtl, stripBidi } from '../../visibleText';
 
 /**
  * What one holder says about itself: a specific singular `label` ("your edit of the note on “Alice”"), a nameless `brief` for when the label does not fit
@@ -147,4 +147,19 @@ export function saveVerdict(
 export function discardVerdict(outcome: { failed: readonly DraftLabel[] }): { proceed: boolean; message?: string } {
   if (outcome.failed.length === 0) return { proceed: true };
   return { proceed: false, message: `${capital(describeHeld(outcome.failed))} could not be discarded and is still here. The rest was discarded.` };
+}
+
+/** The question before text kept in memory is lost (#4540, #4810): entries by name (more than two, counted), Proof's decision notes counted. */
+export function keptSentence(held: readonly { name: string; kind?: 'note' }[]): string {
+  const entries = held.filter((text) => text.kind !== 'note');
+  const notes = held.length - entries.length;
+  const parts: string[] = [];
+  if (entries.length > 0)
+    parts.push(
+      `your changes to ${entries.length > 2 ? plural(entries.length, 'entry', 'entries') : entries.map((entry) => isolatedIfRtl(entry.name)).join(' and ')}`,
+    );
+  if (notes > 0) parts.push(`your ${pluralWord(notes, 'note')} on ${plural(notes, 'finding')}`);
+  const what = parts.join(' and ');
+  const one = entries.length === 0 && notes === 1;
+  return `${what[0]!.toUpperCase()}${what.slice(1)} ${one ? 'was' : 'were'} not saved. Discard ${one ? 'it' : 'them'} before leaving?`;
 }

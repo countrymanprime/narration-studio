@@ -229,16 +229,18 @@ export function Inspector({
             onDecide={(status, chosen) => void decide(status, chosen)}
           />
         </div>
-        <Field
-          label="Note with the decision (optional)"
-          placeholder="Note with the decision (optional)"
-          labelHidden
-          compact
-          textarea
-          value={evidence.note}
-          onChange={(value) => evidence.setNote([...value].slice(0, MAX_REVIEW_NOTE_LENGTH).join(''))}
-          hint={noteLength >= COUNTER_FROM ? `${noteLength} of ${MAX_REVIEW_NOTE_LENGTH}` : undefined}
-        />
+        <div data-decision-note={shown.id}>
+          <Field
+            label="Note with the decision (optional)"
+            placeholder="Note with the decision (optional)"
+            labelHidden
+            compact
+            textarea
+            value={evidence.note}
+            onChange={(value) => evidence.setNote([...value].slice(0, MAX_REVIEW_NOTE_LENGTH).join(''))}
+            hint={noteLength >= COUNTER_FROM ? `${noteLength} of ${MAX_REVIEW_NOTE_LENGTH}` : undefined}
+          />
+        </div>
         {outcome?.failed ? (
           <p role="alert" className="text-sm text-[var(--danger-text)]">
             {outcome.message}
