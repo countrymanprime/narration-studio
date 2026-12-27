@@ -82,7 +82,8 @@ export type UnsavedDraft = DraftLabel & {
 };
 
 /** What a form's Ctrl+S save came to: how the message names it, whether more has been typed since it was sent (`since`, asked each time the message is said), and why it was not saved ("it needs a name."). */
-export type StayingSave = { name: string; problem?: string; since?: () => boolean };
+/** `partly`: the form itself was saved and something beside it was not, which `problem` names ("a cue’s speaker was not: …"). */
+export type StayingSave = { name: string; problem?: string; partly?: true; since?: () => boolean };
 /** `saves`: one per form that is being saved where it stands. `notYet`: a sentence for each held draft that was left as it was. */
 export type StayingSaves = { saves: readonly Promise<StayingSave>[]; notYet: readonly string[] };
 

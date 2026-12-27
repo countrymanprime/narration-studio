@@ -706,6 +706,7 @@ export function GuideDetail({
   };
   // Ctrl+S (#4617): the same checks and the same values, but the editor stays open and the one message is the shortcut's.
   const saveEntryStaying = async (): Promise<StayingSave> => {
+    let partly = false;
     const name = `“${isolatedIfRtl(shortName(entity.canonical_name, 32))}”`;
     // Said by the name it has now: a rename is the one thing the old name would hide.
     const answered = (problem: string): StayingSave =>
@@ -714,7 +715,7 @@ export function GuideDetail({
             name: `“${isolatedIfRtl(shortName(draftNow.current.name.trim(), 32))}”`,
             since: () => JSON.stringify(valuesOf(draftNow.current, speaks)) !== lastSaved.current,
           }
-        : { name, problem };
+        : { name, problem, ...(partly ? { partly: true as const } : {}) };
     const out = sending.current;
     if (out) {
       const problem = await out.result;
@@ -739,7 +740,8 @@ export function GuideDetail({
           return '';
         } catch (error) {
           answer(false);
-          return error instanceof ChoicesNotSaved ? `the entry was saved, but ${error.part}: ${error.message}` : apiErrorMessage(error);
+          partly = error instanceof ChoicesNotSaved;
+          return error instanceof ChoicesNotSaved ? `${error.part}: ${error.message}` : apiErrorMessage(error);
         }
       })
       .then((problem) => problem ?? 'another change to this entry is still being saved.');
