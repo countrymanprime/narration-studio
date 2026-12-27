@@ -1,6 +1,7 @@
 package manuscript
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -118,14 +119,15 @@ func TestAReplaceThatCannotBeBuiltClearsNothing(t *testing.T) {
 func TestAClearThatFailsHalfWayKeepsTheOldManuscriptAndSaysSo(t *testing.T) {
 	project, service, job, _ := workedProject(t)
 	before, _ := os.ReadFile(manuscriptFile(project))
-	// A file where a folder belongs: what lies under it cannot be removed.
-	folder := filepath.Dir(evidence.CacheDir(project))
-	if err := os.RemoveAll(folder); err != nil {
-		t.Fatal(err)
+	// One path of the derived data refuses to go.
+	stuck := evidence.CacheDir(project)
+	removeAll = func(path string) error {
+		if path == stuck {
+			return errors.New("in use")
+		}
+		return os.RemoveAll(path)
 	}
-	if err := os.WriteFile(folder, []byte("in the way"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	t.Cleanup(func() { removeAll = os.RemoveAll })
 	got := replaceWith(t, service, job, Choices{})
 	if got.Phase != "error" || !got.Changed {
 		t.Fatalf("phase = %q changed = %v (%s)", got.Phase, got.Changed, got.Error)

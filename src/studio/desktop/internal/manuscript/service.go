@@ -745,6 +745,9 @@ func derivedPaths(project string) []string {
 	return []string{filepath.Join(project, "ManuscriptGuide"), filepath.Join(project, "TranscriptCompare"), filepath.Join(project, brand.ProjectFolder, "manuscript-notes.json"), filepath.Join(project, ".narration-last-comparison.json"), filepath.Join(project, filepath.FromSlash(findings.Dir)), evidence.LedgerDir(project), evidence.CacheDir(project), evidence.MappingFile(project), chaptersync.File(project), coverage.Dir(project), stages.DecisionsFile(project), character.Dir(project), proofing.Dir(project), preview.PinFile(project), editing.ChoiceDir(project), editlog.AcceptedFile(project), editlog.CutsFile(project), editlog.WordFxFile(project), editlog.StacksFile(project), editlog.ReplacementsFile(project), bookmarks.File(project), gapreview.File(project), pickuplist.File(project), passagemap.File(project), marks.File(project), scriptprep.File(project), scriptprep.BackupFile(project)}
 }
 
+// removeAll is os.RemoveAll, a variable so that a test can make a clear fail half way on every platform (#4952).
+var removeAll = os.RemoveAll
+
 func resetDerived(project string) error {
 	defer persist.Advance()
 	// Findings are anchored to manuscript chapter and paragraph ids, so a
@@ -755,7 +758,7 @@ func resetDerived(project string) error {
 		return fmt.Errorf("could not clear project data: %w", err)
 	}
 	for _, path := range append(paths, backups...) {
-		if err := errors.Join(os.RemoveAll(path), os.RemoveAll(path+persist.PreviousSuffix)); err != nil {
+		if err := errors.Join(removeAll(path), removeAll(path+persist.PreviousSuffix)); err != nil {
 			return fmt.Errorf("could not clear project data: %w", err)
 		}
 	}
