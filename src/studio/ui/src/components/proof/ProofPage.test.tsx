@@ -1044,6 +1044,22 @@ describe('the jump menu on Proof', () => {
     const steps = providedCommands().filter((command) => command.group === 'Proof');
     expect(steps.map((command) => command.label)).toEqual(['Next chapter', 'Previous chapter']);
   });
+
+  it('draws the keys the steps have now, and none for a step with no key (#4845)', async () => {
+    const api = createMockApi();
+    await api.saveSettings('Keymap', 'global', {
+      overrides: JSON.stringify({ version: 1, bindings: { 'proof.chapter.next': ['KeyN'], 'proof.chapter.prev': [] } }),
+    });
+    renderPage({ api });
+    await noteRows();
+    const keys = () =>
+      providedCommands()
+        .filter((command) => command.group === 'Proof')
+        .map((command) => command.keys);
+    await waitFor(() => expect(keys()).toEqual([['N'], undefined]));
+    await userEvent.hover(screen.getByRole('button', { name: 'Next chapter' }));
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Next chapter (N)');
+  });
 });
 
 // The loading state (definition-of-done.md state matrix): the title and one busy region while the chapters and the notes are first read, then the

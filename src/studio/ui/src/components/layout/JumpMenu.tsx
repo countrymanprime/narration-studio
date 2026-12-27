@@ -156,6 +156,7 @@ function JumpMenu({
         groupName: row.group,
         title: row.label,
         hint: row.hint,
+        keys: row.keys,
         source: 'command',
         disabledReason: row.disabledReason,
         sub: row.sub,

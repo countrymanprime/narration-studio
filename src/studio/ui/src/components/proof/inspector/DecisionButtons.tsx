@@ -1,17 +1,20 @@
 import type { FindingReviewStatus } from '../../../types';
 import { Button } from '../../primitives/Button';
-import { KeyCap } from '../../primitives/KeyCap';
+import { KeyChord } from '../../primitives/KeyCap';
+import type { CommandId } from '../../../input/commands.catalog';
+import { gestureKeys } from '../../../input/hints';
+import { useUserKeymap } from '../../../input/useUserKeymap';
 import type { FixKind } from '../resolution';
 
-const DECISIONS: ReadonlyArray<{ label: string; key: string; status: FindingReviewStatus; fix?: FixKind }> = [
-  { label: 'Needs pickup', key: 'P', status: 'accepted', fix: 'pickup' },
-  { label: 'Fix in edit', key: 'E', status: 'accepted', fix: 'edit' },
-  { label: 'Fine as read', key: 'W', status: 'dismissed' },
-  { label: 'Defer', key: 'D', status: 'deferred' },
+const DECISIONS: ReadonlyArray<{ label: string; command: CommandId; status: FindingReviewStatus; fix?: FixKind }> = [
+  { label: 'Needs pickup', command: 'proof.decide.pickup', status: 'accepted', fix: 'pickup' },
+  { label: 'Fix in edit', command: 'proof.decide.edit', status: 'accepted', fix: 'edit' },
+  { label: 'Fine as read', command: 'proof.decide.waive', status: 'dismissed' },
+  { label: 'Defer', command: 'proof.decide.defer', status: 'deferred' },
 ];
 
 /**
- * The rebuilt Inspector's decision group: Needs pickup, Fix in edit, Fine as read and Defer, each with its key cap. The stored status is
+ * The rebuilt Inspector's decision group: Needs pickup, Fix in edit, Fine as read and Defer, each with the cap of the first key its command has now (none when it has no key). The stored status is
  * the finding's own review status: both of the first two are `accepted`, and the one pressed is saved beside it as the fix (#4445), so
  * any of the four can be pressed on any note (the mock's group is a two-column grid of equal buttons). `fix` (from `fixKindOf`) says which
  * of the two is shown pressed.
@@ -37,10 +40,12 @@ export function DecisionButtons({
   pendingFix?: FixKind;
   onDecide: (status: FindingReviewStatus, fix?: FixKind) => void;
 }) {
+  const keymap = useUserKeymap();
   return (
     <div role="group" aria-label="Resolution" className="grid grid-cols-2 gap-2">
       {DECISIONS.map((decision) => {
         const pressed = status === decision.status && (decision.fix === undefined || decision.fix === fix);
+        const gesture = keymap[decision.command]?.[0];
         return (
           <Button
             key={decision.label}
@@ -56,7 +61,7 @@ export function DecisionButtons({
             onClick={() => onDecide(decision.status, decision.fix)}
           >
             {decision.label}
-            <KeyCap k={decision.key} />
+            {gesture && <KeyChord keys={gestureKeys(gesture)} />}
           </Button>
         );
       })}
