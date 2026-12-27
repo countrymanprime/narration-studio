@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, useLayoutEffect } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { gestureAriaShortcut, gestureKeys } from '../../input/hints';
 import { useUserKeymap } from '../../input/useUserKeymap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -6,6 +6,7 @@ import { faBars, faFileLines, faGear, faHouse, faWaveSquare } from '@fortawesome
 import { iconFor } from '../../icons.catalog';
 import { Icon } from '../primitives/Icon';
 import { ContextMenuHost } from './ContextMenuHost';
+import { PageScroll, type HistoryEntry } from './PageScroll';
 import type { ContextMenuItem } from '../primitives/ContextMenu';
 import { NavButton } from '../primitives/NavButton';
 import { NavDrawer } from '../primitives/NavDrawer';
@@ -142,22 +143,6 @@ function PageList({ pathname, children }: { pathname: string; children: ReactNod
   );
 }
 
-/**
- * A page opens at its top, not where the last one was scrolled to (#4273). Placed first in the shell's scroller, so it runs before anything on the
- * new page scrolls to a section or a chapter of its own. A move within a page (another chapter, a section of Settings) leaves the scroll alone.
- */
-function OpensAtTop({ page }: { page: string }) {
-  const mark = useRef<HTMLSpanElement>(null);
-  const shown = useRef(page);
-  useLayoutEffect(() => {
-    if (shown.current === page) return;
-    shown.current = page;
-    const scroller = mark.current?.parentElement;
-    if (scroller) scroller.scrollTop = 0;
-  }, [page]);
-  return <span ref={mark} hidden />;
-}
-
 export function AppShell({
   pathname,
   navigate,
@@ -179,6 +164,7 @@ export function AppShell({
   runningMark,
   theme,
   contextMenu,
+  historyEntry,
   children,
 }: {
   pathname: string;
@@ -216,6 +202,8 @@ export function AppShell({
   theme?: { dark: boolean; toggle: () => void };
   /** The menu on empty space in `<main>`, then the items every menu ends with (docs/architecture/studio-shell-and-registries.md#command-providers-and-go-to). */
   contextMenu?: { fallback: (target: Element) => ContextMenuItem[]; tail: ContextMenuItem[] };
+  /** The router's history entry, so Back and Forward find the page where it was left; without it a change of page only goes to the top. */
+  historyEntry?: HistoryEntry;
   children: ReactNode;
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -457,7 +445,7 @@ export function AppShell({
               fallback={contextMenu?.fallback}
               tail={contextMenu?.tail}
             >
-              <OpensAtTop page={pathname.split('/')[1] ?? ''} />
+              <PageScroll page={pathname.split('/')[1] ?? ''} entry={historyEntry} />
               {children}
             </ContextMenuHost>
           </PageFooterProvider>

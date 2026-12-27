@@ -60,7 +60,7 @@ sample, whether or not each has a file, so it is never empty. A row with no file
 pill and says what it waits on in place of its values: **Waiting on 3 pickups · not mastered** when the
 chapter has open pickups (the number the Pickups page lists), else **No file measured yet · not mastered**.
 What several rows have in common is said once, above the table, not on each row: **Nothing measured yet**
-before any check, then lines such as **12 rows marked Waiting: no file measured yet · not mastered.** or,
+before any check, then lines such as **12 rows marked Waiting: no file measured for them yet · not mastered.** or,
 after a check that stopped, **2 rows marked Not measured: the check stopped before these files**. A row
 whose reason is its own (its pickups, a file that could not be read) keeps it in the row.
 A row with a file shows its **Length**, **RMS**, **Peak**, **Noise floor** and the room

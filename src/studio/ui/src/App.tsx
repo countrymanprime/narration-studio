@@ -1924,6 +1924,7 @@ function AppRoutes() {
                 <VoiceLayoutContext.Provider value={dawKind === 'Audacity' ? 'flat' : null}>
                   <TooltipProvider>
                     <AppShell
+                      historyEntry={{ key: location.key, popped: navigationType === 'POP' }}
                       pathname={location.pathname}
                       navigate={guardedNavigate}
                       projectName={data.projectName}
