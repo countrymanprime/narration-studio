@@ -435,7 +435,14 @@ export function EditingCheckPanel({
         </div>
 
         {refusal && mappingRefusal && linkAsked && (
-          <Dialog title="This chapter can’t be checked yet" onClose={() => setLinkAsked(false)} dismissOnOutsidePress actions={null}>
+          <Dialog
+            title="This chapter can’t be checked yet"
+            onClose={() => setLinkAsked(false)}
+            dismissOnOutsidePress
+            actions={null}
+            // Its pointer to the engine panel closes the whole check: focus is then handed back where the panel would have handed it.
+            returnFocus={returnFocus}
+          >
             <div className="mt-3 space-y-3 text-sm">
               <p>{reasonSentence(refusal.message)}</p>
               {refusal.reason === 'multiple_tracks' ? (

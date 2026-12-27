@@ -18,7 +18,7 @@ import { TooltipProvider } from '../primitives/Tooltip';
 import { BackupsTab } from './backups/BackupsTab';
 import { CleanupTab } from './cleanup/CleanupTab';
 import { FINDINGS } from './cleanup/cleanupFixtures';
-import { tabLabel } from './drawer/drawerTabs';
+import { countSuffix } from './drawer/drawerTabs';
 import { EditingCheckPanel } from './EditingCheckPanel';
 import { AddEffect } from './effects/AddEffect';
 import { CoverageStrip } from './effects/CoverageStrip';
@@ -188,8 +188,8 @@ describe('the backups table that could not be read', () => {
   });
 
   it('gives its tab no count, not a count of none', () => {
-    expect(tabLabel('backups', 'Backups', null)).toBe('Backups');
-    expect(tabLabel('backups', 'Backups', 0)).toBe('Backups · 0');
+    expect(countSuffix('backups', null)).toBe('');
+    expect(countSuffix('backups', 0)).toBe('· 0');
   });
 });
 
