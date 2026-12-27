@@ -22,7 +22,7 @@ below; each line goes to the section that has the steps.
   **Built-in recorder** under **Record with** in the Recording & DAW category ([Choose REAPER](#choose-reaper)).
 - **Choose the microphone** the Booth listens to: **Microphone** in the Recording & DAW category. With a DAW it
   follows the DAW's own input and needs nothing set.
-- **Download a speech model, a voice or the Story Bible language model**: [Models and downloads](#models-and-downloads).
+- **Download a transcription model, a voice or the Story Bible language model**: [Models and downloads](#models-and-downloads).
   Nothing downloads until you press **Download**.
 - **Change the model that checks your recordings, or the one the Booth follows you with**:
   [Speech to text](#speech-to-text).

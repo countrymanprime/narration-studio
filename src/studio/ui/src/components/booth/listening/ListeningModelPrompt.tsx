@@ -13,7 +13,7 @@ export function ListeningModelPrompt({ session }: { session: Pick<TeleprompterSe
     <AssetInstallPrompt
       ask={{
         title: 'Download the live model?',
-        body: `The ${prompt.model.displayName} model follows your voice as you read. It is not bundled with the app and will be stored in your per-user asset cache.`,
+        body: `The ${prompt.model.displayName} model follows your voice as you read. It is downloaded once and kept on this computer.`,
         confirmLabel: 'Download model',
       }}
       workTitle="Downloading the live model"

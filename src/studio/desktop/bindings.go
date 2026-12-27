@@ -691,11 +691,11 @@ func (h *Host) liveModelDir(engine, modelID string) (string, map[string]any, err
 	if asrport.AssetKind(engine) == installKindMoonshine {
 		models := h.registry().moonshine
 		if models == nil {
-			return "", nil, h.registry().catalogUnavailable("Moonshine")
+			return "", nil, h.registry().catalogUnavailable("live model")
 		}
 		model, known := models.Model(modelID)
 		if !known {
-			return "", nil, fmt.Errorf("the selected Moonshine model is not in the approved catalog")
+			return "", nil, fmt.Errorf("the selected live model is not in the approved catalog")
 		}
 		dir, err := models.Dir(modelID)
 		if err != nil {
@@ -705,11 +705,11 @@ func (h *Host) liveModelDir(engine, modelID string) (string, map[string]any, err
 	}
 	models := h.registry().whisper
 	if models == nil {
-		return "", nil, h.registry().catalogUnavailable("transcription model")
+		return "", nil, h.registry().catalogUnavailable("live model")
 	}
 	model, known := models.Model(modelID)
 	if !known {
-		return "", nil, fmt.Errorf("the selected transcription model is not in the approved catalog")
+		return "", nil, fmt.Errorf("the selected live model is not in the approved catalog")
 	}
 	dir, err := models.Dir(modelID)
 	if err != nil {

@@ -129,7 +129,7 @@ export const BOOTH_TOAST_SENTENCES: readonly BoothToastSentence[] = [
     })),
   ),
   // The reasons the listening gives are the host's (`heard.reason`): these are the longest it is known to say; a longer one makes the toast scroll, with all of it reachable.
-  ...(['The microphone could not be opened', 'The speech model is not on this computer'] as const).flatMap((reason): BoothToastSentence[] => [
+  ...(['The microphone could not be opened', 'The live model is not on this computer'] as const).flatMap((reason): BoothToastSentence[] => [
     { button: 'retry', name: `Record did not start: ${reason} (nothing kept)`, text: listeningFailedSentence(reason, false) },
     { button: 'retry', name: `Record did not start: ${reason} (take kept)`, text: listeningFailedSentence(reason, true) },
   ]),

@@ -702,7 +702,7 @@ export function CompareRun({
         <AssetInstallPrompt
           ask={{
             title: 'Download the transcription model?',
-            body: `The ${whisperPrompt.model.displayName} model is needed to transcribe this comparison. It is not bundled with the app and will be stored in your per-user asset cache.`,
+            body: `The ${whisperPrompt.model.displayName} model is needed to transcribe this comparison. It is downloaded once and kept on this computer.`,
             confirmLabel: 'Download model',
           }}
           workTitle="Downloading the transcription model"

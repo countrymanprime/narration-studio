@@ -22,7 +22,7 @@ export function WhisperModelPrompt({
     <AssetInstallPrompt
       ask={{
         title: 'Download the transcription model?',
-        body: `The ${prompt.model.displayName} model ${purpose}. It is not bundled with the app and will be stored in your per-user asset cache.`,
+        body: `The ${prompt.model.displayName} model ${purpose}. It is downloaded once and kept on this computer.`,
         confirmLabel: 'Download model',
       }}
       workTitle="Downloading the transcription model"
