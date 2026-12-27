@@ -68,7 +68,7 @@ describe('journal commands that touch the DAW', () => {
   });
 
   it('each names its dawAction or says why it cannot be undone', () => {
-    const bad = sources(join(ROOT, 'src')).flatMap(commandsWithoutADawAction);
+    const bad = sources(join(ROOT, 'src')).flatMap((file) => commandsWithoutADawAction(file));
     expect(bad, 'a `daw` command with neither dawAction nor notUndoableReason is refused every time it is undone').toEqual([]);
   });
 });
