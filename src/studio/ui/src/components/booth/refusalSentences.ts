@@ -51,6 +51,7 @@ export const BOOTH_TOAST_SENTENCES: readonly BoothToastSentence[] = [
       text: elsewhereRefusal(daw, why)?.reason ?? '',
     })),
   ),
+  { button: 'checkAgain', name: 'a stop call that failed', text: 'Stop did not go through: REAPER did not answer. Check REAPER first.' },
   { button: 'retry', name: 'the listening did not stop (Retry)', text: LISTENING_STOP_FAILED },
   { button: 'plain', name: 'the listening may still be open', text: LISTENING_STILL_OPEN },
   { button: 'plain', name: 'the take lost the text', text: TAKE_UNFOLLOWED },

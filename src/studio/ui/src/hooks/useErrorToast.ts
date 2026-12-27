@@ -31,8 +31,9 @@ export function useOwnToasts(): { readonly topic: string; readonly alive: { curr
  * Returns "say it again": a try the narrator made in the page (Retry, Check now) that fails with the same words changes nothing for the effect
  * to see, so the caller calls this with the press, or once the try has answered; with no message by then, it says nothing.
  * The toast goes with the component that raised it, and nothing is raised after that: its Retry would act for a pane that is gone.
+ * `held` takes the toast down (a take is recording); one that was already said is not said again when it is let go.
  */
-export function useErrorToast(message: string | null | undefined, retry?: () => void): () => void {
+export function useErrorToast(message: string | null | undefined, retry?: () => void, held = false): () => void {
   const latest = useRef(retry);
   latest.current = retry;
   const retryable = retry !== undefined;
@@ -41,11 +42,21 @@ export function useErrorToast(message: string | null | undefined, retry?: () => 
   // Before the effect that raises: effects run again in this order.
   const { topic, alive } = useOwnToasts();
   const [asks, setAsks] = useState(0);
+  const said = useRef<string>(undefined);
+  const saidBeforeHold = useRef<string>(undefined);
   useEffect(() => {
     if (!message) {
+      said.current = saidBeforeHold.current = undefined;
       overlay.dismissTopic(topic);
       return;
     }
+    if (held) {
+      saidBeforeHold.current = said.current;
+      overlay.dismissTopic(topic);
+      return;
+    }
+    if (saidBeforeHold.current === message) return;
+    said.current = message;
     const text = shortened(message, TOAST_ERROR_MAX_CHARS);
     // A press on Retry takes the toast away, and a read that fails again with the same words changes nothing for the effect to see: the
     // toast is raised again with the press, and goes when the message clears (the read answered) or is replaced by a new one.
@@ -65,6 +76,9 @@ export function useErrorToast(message: string | null | undefined, retry?: () => 
       });
     };
     raise();
-  }, [message, retryable, topic, alive, asks]);
-  return useCallback(() => setAsks((count) => count + 1), []);
+  }, [message, retryable, held, topic, alive, asks]);
+  return useCallback(() => {
+    saidBeforeHold.current = undefined;
+    setAsks((count) => count + 1);
+  }, []);
 }

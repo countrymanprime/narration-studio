@@ -13,7 +13,7 @@ import { dialogChapterName } from '../../chapterTracks/useChapterLinkActions';
 export type Created = Extract<ChapterTrackCreateResult, { outcome: 'created' }>;
 
 /**
- * The Booth's chapter-not-linked notice: a chip above the footer and the dialog that links the chapter to a track or has the DAW add one.
+ * The Booth's chapter-not-linked notice: a chip in the top bar and the dialog that links the chapter to a track or has the DAW add one.
  * The dialog opens by itself the first time the chapter is seen unlinked (`useOpenOnce`), and again on a click or Space on Record, not Enter (#4339) (`asked` counts
  * them), so Record never just sits there with a sentence beside it.
  */
