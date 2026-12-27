@@ -12,7 +12,7 @@
 - alertdialog "Import Alice.docx · step 2 of 2":
   - heading "Import Alice.docx · step 2 of 2" [level=2]
   - button "Close"
-  - paragraph: This replaces the active manuscript and clears Story Bible, notes, bookmarks, statuses, and saved comparison results.
+  - paragraph: "This project has a manuscript. Importing this one replaces it and clears everything made from it: the Story Bible and its voice references, notes, bookmarks, marks, script prep, the pickup list, statuses, editing records, recording checks, Proof findings, comparison results, which rendered file each chapter uses, and the links to chapter tracks. The audio in REAPER and your rendered files are not changed. This cannot be undone."
   - text: 5 chapters 221 paragraphs 3 character suggestions
   - group "Import options":
     - text: Import options
