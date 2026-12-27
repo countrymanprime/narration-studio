@@ -1,0 +1,111 @@
+package guide
+
+import (
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+
+	"desktop/internal/contractfile"
+)
+
+// An entry with three names, the middle one carrying everything an alias can hold and a flag to look at it (#4531).
+const threeNames = `{"id": "entity-1", "canonical_name": "Wren", "category": "Character", "review_state": "needs review", "review": {"entry": false, "aliases": ["the Sparrow"]}, "occurrences": [], "occurrence_count": 1, "aliases": [{"text": "Jenny", "pronunciation": {}, "occurrences": []}, {"text": "the Sparrow", "pronunciation": {"ipa": "spæɹoʊ", "source": "manual", "note": "Two syllables."}, "occurrences": [{"chapter": "c1"}], "kept_by_a_newer_build": 3}, {"text": "Bird", "pronunciation": {}, "occurrences": []}]}`
+
+func aliasBible(entity string) string { return `{"schema_version": 2, "entities": [` + entity + `]}` }
+
+func entryOf(t *testing.T, s *Service, id string) map[string]any {
+	t.Helper()
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
+	document, err := s.documentForEdit()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, entity, err := findEntity(document, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return deepCopy(entity).(map[string]any)
+}
+
+func removedSparrow(t *testing.T) (s *Service, before map[string]any, removed RemovedAlias) {
+	t.Helper()
+	s = hostEditService(t)
+	writeStart(t, s, aliasBible(threeNames))
+	before = entryOf(t, s, "entity-1")
+	removed, err := s.RemoveAlias("entity-1", "the sparrow")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, before, removed
+}
+
+func TestRestoreAliasPutsTheNameBackWithEverythingItHad(t *testing.T) {
+	s, before, removed := removedSparrow(t)
+	after := entryOf(t, s, "entity-1")
+	if len(after["aliases"].([]any)) != 2 || after["review_state"] != "reviewed" {
+		t.Fatalf("after removal = %v", after)
+	}
+	if id, err := s.RestoreAlias(removed.UndoID); err != nil || id != "entity-1" {
+		t.Fatal(id, err)
+	}
+	if got := entryOf(t, s, "entity-1"); !reflect.DeepEqual(got, before) {
+		t.Errorf("restored = %v\nbefore = %v", got, before)
+	}
+}
+
+func TestRestoreAliasChangesNothingWhenItNoLongerFits(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(t *testing.T, s *Service)
+		says   string
+	}{
+		"the name is there again": {func(t *testing.T, s *Service) {
+			writeStart(t, s, aliasBible(strings.Replace(threeNames, `"text": "Jenny"`, `"text": "The Sparrow"`, 1)))
+		}, "it is already in the list"},
+		"the entry is locked": {func(t *testing.T, s *Service) {
+			writeStart(t, s, aliasBible(strings.Replace(threeNames, `"category"`, `"locked": true, "category"`, 1)))
+		}, "locked"},
+		"the entry is gone": {func(t *testing.T, s *Service) {
+			writeStart(t, s, aliasBible(strings.Replace(threeNames, `"entity-1"`, `"entity-9"`, 1)))
+		}, "Entity not found."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _, removed := removedSparrow(t)
+			c.change(t, s)
+			stored, err := os.ReadFile(s.guidePath())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.RestoreAlias(removed.UndoID); err == nil || !strings.Contains(err.Error(), c.says) {
+				t.Errorf("err = %v, want %q", err, c.says)
+			}
+			if now, _ := os.ReadFile(s.guidePath()); string(now) != string(stored) {
+				t.Error("a refused restore changed the file")
+			}
+		})
+	}
+}
+
+func TestRemoveAliasRefusesANameTheEntryDoesNotHave(t *testing.T) {
+	s := hostEditService(t)
+	writeStart(t, s, aliasBible(threeNames))
+	if _, err := s.RemoveAlias("entity-1", "nobody"); err == nil {
+		t.Error("removed a name that is not there")
+	}
+	if _, err := s.RestoreAlias("0123456789abcdef"); err == nil {
+		t.Error("restored an unknown removal")
+	}
+}
+
+// The answer GuideAliasRemove sends the page, as the wire contract pins it.
+func TestRemovedAliasMatchesTheContractFile(t *testing.T) {
+	s := hostEditService(t)
+	writeStart(t, s, aliasBible(threeNames))
+	s.undoIDs = func() string { return "0123456789abcdef" }
+	removed, err := s.RemoveAlias("entity-1", "Bird")
+	if err != nil {
+		t.Fatal(err)
+	}
+	contractfile.Check(t, "guide-alias-remove", removed)
+}
