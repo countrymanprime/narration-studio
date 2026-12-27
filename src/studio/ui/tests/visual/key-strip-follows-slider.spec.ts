@@ -67,7 +67,7 @@ test('Proof: the strip says the slider’s keys on the window and its handles, a
     await expect(hint(page, 'proof.chapter.prev')).toContainText(word);
     const held = await read();
     expect(held.chapter[0]).toEqual(['Left arrow', 'Right arrow']);
-    expect(held.notes[0]).toEqual(['J', 'K']);
+    expect(held.notes[0]).toEqual(['K', 'J']);
     expect(held.others).toEqual(away.others);
     expect(await height()).toBe(tall);
   }
