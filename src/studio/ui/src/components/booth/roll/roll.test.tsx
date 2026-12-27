@@ -9,7 +9,7 @@ import { createOverlayService } from '../../../overlay/overlayService';
 import { rollConfirmSpec } from './rollConfirm';
 import { rollPlan } from './rollPlan';
 import { createTakeHold } from './takeHold';
-import { LOOKUP_MS, START_BUSY, useRoll, FROM_THE_END, type RollSession } from './useRoll';
+import { LOOKUP_MS, START_BUSY, useRoll, type RollSession } from './useRoll';
 
 // The mock's setups: a roll REAPER keeps as a take, Audacity without backups (destructive), Audacity with backups (not).
 const withRoll = (base: DawCapabilities, punch: DawCapabilities['capabilities'][string]): DawCapabilities => ({
@@ -261,30 +261,21 @@ describe('useRoll', () => {
     expect(actions.beginTake).not.toHaveBeenCalled();
   });
 
-  it('a passage the host cannot find says why, forgets the start and starts nothing', async () => {
+  it('a passage the host cannot find says why, keeps the start and offers the end; a second press asks again (#3320)', async () => {
     const refused: BoothPunch = { outcome: 'refused', reason: 'stale', message: 'The recording has changed since it was last checked.' };
     const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1, punchTarget: async () => refused });
     await act(() => hook.result.current.startTake());
-    expect(actions.refuse).toHaveBeenCalledWith(refused.message);
-    expect(actions.clearStart).toHaveBeenCalledTimes(1);
+    await act(() => hook.result.current.startTake());
+    expect(actions.refuse).toHaveBeenNthCalledWith(2, refused.message, true);
+    expect(actions.clearStart).not.toHaveBeenCalled();
     expect(actions.beginTake).not.toHaveBeenCalled();
   });
 
-  it('a press after a refused lookup says it records from the end until a take runs (#3320)', async () => {
-    const refused: BoothPunch = { outcome: 'refused', reason: 'stale', message: 'The recording has changed.' };
-    const { hook, actions, session } = setup(SETUPS.reaper, { recording: false, punchAt: 1, punchTarget: async () => refused });
+  it('a DAW that does not answer offers no take from the end, which it would refuse too (#3320)', async () => {
+    const refused: BoothPunch = { outcome: 'refused', reason: 'no_daw', message: 'The audio engine is not answering.' };
+    const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1, punchTarget: async () => refused });
     await act(() => hook.result.current.startTake());
-    hook.rerender({ ...session, punchAt: null });
-    const said = () => actions.notify.mock.calls.filter(([sentence]) => sentence === FROM_THE_END).length;
-    // The first plain press starts no take (the DAW refuses it), so the one after it says so again.
-    await act(() => hook.result.current.startTake());
-    await act(() => hook.result.current.startTake());
-    expect(said()).toBe(2);
-    // A take ran, from the Booth or the DAW: the refusal is old news.
-    hook.rerender({ ...session, punchAt: null, recording: true });
-    hook.rerender({ ...session, punchAt: null, recording: false });
-    await act(() => hook.result.current.startTake());
-    expect(said()).toBe(2);
+    expect(actions.refuse).toHaveBeenCalledExactlyOnceWith(refused.message, false);
   });
 
   it('leaving closes the punch-in question (#3320)', async () => {
@@ -322,7 +313,7 @@ describe('useRoll', () => {
     const refused: BoothPunch = { outcome: 'refused', reason: 'stale', message };
     const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1, punchTarget: async () => refused });
     await act(() => hook.result.current.startTake());
-    expect(actions.refuse).toHaveBeenCalledExactlyOnceWith('Where this passage was recorded is not known, so no take was started.');
+    expect(actions.refuse).toHaveBeenCalledExactlyOnceWith('Where this passage was recorded is not known, so no take was started.', true);
     expect(actions.beginTake).not.toHaveBeenCalled();
   });
 
@@ -355,7 +346,7 @@ describe('useRoll', () => {
   it('a lookup that fails is a sentence and no take, never a guess', async () => {
     const { hook, actions } = setup(SETUPS.reaper, { recording: false, punchAt: 1, punchTarget: async () => Promise.reject(new Error('down')) });
     await act(() => hook.result.current.startTake());
-    expect(actions.refuse).toHaveBeenCalledWith(expect.stringContaining('could not be read'));
+    expect(actions.refuse).toHaveBeenCalledWith(expect.stringContaining('could not be read'), true);
     expect(actions.beginTake).not.toHaveBeenCalled();
   });
 
@@ -389,8 +380,8 @@ describe('useRoll', () => {
           await vi.advanceTimersByTimeAsync(LOOKUP_MS);
           await done;
         });
-        expect(actions.refuse).toHaveBeenCalledWith(expect.stringContaining('did not come back in time'));
-        expect(actions.clearStart).toHaveBeenCalledTimes(1);
+        expect(actions.refuse).toHaveBeenCalledWith(expect.stringContaining('could not be read in time'), true);
+        expect(actions.clearStart).not.toHaveBeenCalled();
         expect(actions.beginTake).not.toHaveBeenCalled();
       } finally {
         vi.useRealTimers();
@@ -409,7 +400,7 @@ describe('useRoll', () => {
           await vi.advanceTimersByTimeAsync(LOOKUP_MS);
           await done;
         });
-        expect(actions.refuse).toHaveBeenCalledWith(expect.stringContaining('did not come back in time'));
+        expect(actions.refuse).toHaveBeenCalledWith(expect.stringContaining('could not be read in time'), true);
         expect(actions.beginTake).not.toHaveBeenCalled();
       } finally {
         vi.useRealTimers();
@@ -653,7 +644,7 @@ describe('a start waits for the host: shown, joined, and dropped when the Booth 
         await vi.advanceTimersByTimeAsync(200);
       });
       // The first press ended with its sentence at the limit: the next one is a new press and asks the host again.
-      expect(actions.refuse).toHaveBeenCalledWith(expect.stringContaining('did not come back in time'));
+      expect(actions.refuse).toHaveBeenCalledWith(expect.stringContaining('could not be read in time'), true);
       act(() => void hook.result.current.startTake());
       expect(punchTarget).toHaveBeenCalledTimes(2);
     } finally {
@@ -1097,7 +1088,7 @@ describe('a press on a DAW that cannot punch (#3329)', () => {
       // Past a second limit nothing more happens: the lookup was asked once.
       await act(async () => void (await vi.advanceTimersByTimeAsync(LOOKUP_MS + 50)));
       expect(punchTarget).toHaveBeenCalledTimes(1);
-      expect(h.actions.refuse.mock.calls.filter((c) => String(c[0]).includes('did not come back in time'))).toHaveLength(1);
+      expect(h.actions.refuse.mock.calls.filter((c) => String(c[0]).includes('could not be read in time'))).toHaveLength(1);
       expect(h.actions.beginTake).not.toHaveBeenCalled();
       expect(h.hook.result.current.lookingUp).toBe(false);
     } finally {
@@ -1105,14 +1096,14 @@ describe('a press on a DAW that cannot punch (#3329)', () => {
     }
   });
 
-  it('a lookup the host refuses says why once, starts nothing and lets the start go', async () => {
+  it('a lookup the host refuses says why once, starts nothing and keeps the start', async () => {
     const refused: BoothPunch = { outcome: 'refused', reason: 'stale', message: 'The recording has changed since it was last checked.' };
     const punchTarget = vi.fn(async () => refused);
     const h = setup(noPunch, { recording: false, punchTarget });
     await act(() => markAndRecord(h.hook.result.current, 1));
     expect(punchTarget).toHaveBeenCalledTimes(1);
-    expect(h.actions.refuse).toHaveBeenCalledExactlyOnceWith(refused.message);
-    expect(h.actions.clearStart).toHaveBeenCalled();
+    expect(h.actions.refuse).toHaveBeenCalledExactlyOnceWith(refused.message, true);
+    expect(h.actions.clearStart).not.toHaveBeenCalled();
     expect(h.actions.beginTake).not.toHaveBeenCalled();
   });
 
@@ -1130,7 +1121,7 @@ describe('a press on a DAW that cannot punch (#3329)', () => {
       await act(() => pressed);
       expect(punchTarget).toHaveBeenCalledTimes(1);
       expect(h.actions.beginTake).not.toHaveBeenCalled();
-      expect(h.actions.refuse.mock.calls.filter((c) => String(c[0]).includes('did not come back in time'))).toHaveLength(1);
+      expect(h.actions.refuse.mock.calls.filter((c) => String(c[0]).includes('could not be read in time'))).toHaveLength(1);
       expect(h.hook.result.current.lookingUp).toBe(false);
     } finally {
       vi.useRealTimers();

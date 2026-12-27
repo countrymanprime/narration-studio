@@ -4,6 +4,7 @@ import { focusIsLost } from '../../../hooks/focusIsLost';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject, useLayoutEffect } from 'react';
 import type { Finding } from '../../../api/contracts/findings';
 import { useSearchSource } from '../../../registries/search';
+import { useSaidLate } from '../../../hooks/useSaidLate';
 import { IconButton } from '../../primitives/IconButton';
 import { Pill } from '../../primitives/Pill';
 import { SearchField } from '../../primitives/SearchField';
@@ -37,9 +38,6 @@ function SourcesLine({ rows }: { rows: readonly NoteRow[] }) {
 
 /** How long typing in Find in notes must pause before the selection follows the list. */
 const FIND_PAUSE_MS = 300;
-
-/** How long the list is an empty frame before it says it is reading. */
-const SAY_READING_MS = 150;
 
 /**
  * The queue panel of the rebuilt Proof page: "Notes · N of M", the chips with their counts, "In view" while the waveform window
@@ -145,14 +143,7 @@ export function NotesPanel({
   useLayoutEffect(() => {
     if (!reading) height.current = root.current?.offsetHeight ?? 0;
   });
-  // A read that takes a moment only says nothing, so the words do not flash past.
-  const [late, setLate] = useState(false);
-  useEffect(() => {
-    setLate(false);
-    if (reading !== 'reading') return;
-    const wait = setTimeout(() => setLate(true), SAY_READING_MS);
-    return () => clearTimeout(wait);
-  }, [reading, view]);
+  const late = useSaidLate(reading === 'reading', view);
   // "In view" keeps the selected note listed when a zoom takes the window past it (#4683): the Note panel still shows it, and a decision key must mark
   // the note the narrator sees there.
   const rows = useMemo(

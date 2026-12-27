@@ -3,6 +3,7 @@ import type { CommandId } from '../../../input/commands.catalog';
 import type { Keymap } from '../../../input/keymap';
 import { usePageCommands, type PageItem } from '../../../input/pageCommands';
 
+import { RECORD_FROM_END } from '../roll/useRoll';
 import { NOT_WHILE_RECORDING as WHILE_RECORDING } from '../../voicesamples/samplePlayerStore';
 
 export interface BoothCommands {
@@ -19,6 +20,8 @@ export interface BoothCommands {
   hasText: boolean;
   toggleTake: () => Promise<void>;
   punchAndRoll: () => void;
+  /** While a start is marked and no take runs: take from where the recording ends instead (#3320). Absent, no entry. */
+  recordFromEnd?: () => void;
   movePhrase: (direction: 1 | -1) => void;
   exit: () => void;
   /** A pickup session the address opened: its lines, and the step between them. */
@@ -46,6 +49,7 @@ export function useBoothPageCommands(page: BoothCommands): void {
       hasText,
       toggleTake,
       punchAndRoll,
+      recordFromEnd,
       movePhrase,
       exit,
       pickups,
@@ -80,6 +84,7 @@ export function useBoothPageCommands(page: BoothCommands): void {
         // Never off: a press that cannot start a take opens the dialog that fixes it (BoothNextPage's onRecordBlocked).
         run: () => void toggleTake(),
       },
+      ...(recordFromEnd ? [{ id: 'transport.recordFromEnd', label: RECORD_FROM_END, group: 'Transport', icon: 'record' as const, run: recordFromEnd }] : []),
       // Before a take Record is the press that starts one (#3858), so rolling again is offered only while a take runs.
       ...(recording
         ? [

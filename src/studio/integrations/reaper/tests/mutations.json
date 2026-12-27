@@ -1026,6 +1026,18 @@
     "replace": "  if start_rule == 'end' then\n    reaper.SetEditCurPos(track_end(find_track(guid_text) or reaper.GetTrack(0, 0)), true, false)\n  end\n  if recording() then\n    event(session_dir, 'ERROR', run_id, 'REAPER is already recording.')"
   },
   {
+    "name": "record_start end_only goes on from the last stop like end",
+    "file": "narration_transport.lua",
+    "find": "local here = not end_only and stopped_here()",
+    "replace": "local here = stopped_here()"
+  },
+  {
+    "name": "record_start chapter_end_only forgets the folder",
+    "file": "narration_transport.lua",
+    "find": "start_rule = start_rule == 'end_only' and 'end' or 'chapter_end'",
+    "replace": "start_rule = 'end'"
+  },
+  {
     "name": "record_start end uses the item start instead of its end",
     "file": "narration_transport.lua",
     "find": "reaper.GetMediaItemInfo_Value(item, 'D_POSITION') + reaper.GetMediaItemInfo_Value(item, 'D_LENGTH')",

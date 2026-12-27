@@ -26,8 +26,8 @@ export const rollTimeoutSentence = (daw: DawKind | undefined): string =>
 
 /** Where a passage was recorded is not known, could not be read, or did not come back in time: nothing was started. */
 export const NOT_KNOWN = 'Where this passage was recorded is not known, so no take was started.';
-export const LOOKUP_FAILED = 'Where this passage was recorded could not be read, so no take started. Choose the phrase again.';
-export const LOOKUP_SLOW = 'Where this passage was recorded did not come back in time. No take started; choose the phrase again.';
+export const LOOKUP_FAILED = 'The earlier recording could not be read.';
+export const LOOKUP_SLOW = 'The earlier recording could not be read in time.';
 
 /**
  * What the Booth says when the DAW answered that a take this app started has stopped: the narrator's own Stop there. The app's own

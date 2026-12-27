@@ -116,7 +116,7 @@ async function draw(page: Page, state: ErrorState, failing: boolean): Promise<{ 
 for (const state of ERROR_STATES) {
   if ((state.failing === undefined) === (state.failQuery === undefined) || (state.failQuery && state.failFrom !== 'start'))
     throw new Error(`${state.name}: give either \`failing\` or \`failQuery\` (which fails from the start)`);
-  for (const width of WIDTHS) {
+  for (const width of state.widths ?? WIDTHS) {
     test(`${state.name} / ${width}`, async ({ browser }) => {
       test.setTimeout(90_000);
       const drawings: Awaited<ReturnType<typeof draw>>[] = [];

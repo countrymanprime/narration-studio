@@ -176,7 +176,9 @@ test('Pickups / a long list follows End, Home, Page Down and a held arrow', asyn
   }
   expect(reached, 'every Page Down goes further').toEqual([...new Set(reached)].sort((a, b) => a - b));
 
-  await open.evaluate((row) => (row as HTMLElement).focus());
+  // The Page keys took the selection with them (#4386), so go back to the first line by key.
+  await page.keyboard.press('Home');
+  await expect(open).toBeFocused();
   await settle();
   for (let press = 0; press < 60; press++) await page.keyboard.press('ArrowDown', { delay: 5 });
   await settle();
@@ -264,3 +266,102 @@ test('Pickups / the docked session card stays where it started as a long list sc
   await page.waitForTimeout(400);
   expect((await panel.boundingBox())!.y).toBe(before.y);
 });
+
+// #4386: the keys that move a long way take the selection with them, and what opens under the selected line is on screen.
+for (const size of [
+  { width: 1440, height: 900 },
+  { width: 960, height: 600 },
+]) {
+  test(`Pickups / End, Home and the Page keys move the selection, with its Show where in view / ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await longList(page);
+    await page.goto('/');
+    await settlePage(page);
+    await goToPage(page, 'Pickups');
+    const row = (i: number) => page.locator(`tr[data-pk="you:long-${i}"]`);
+    await row(0).focus();
+    await page.keyboard.press('End');
+    await expect(row(LINES - 1)).toBeFocused();
+    await expect(row(LINES - 1)).toHaveAttribute('aria-selected', 'true');
+    await expect(row(LINES - 1).locator('xpath=following-sibling::tr[1]')).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Home');
+    await expect(row(0)).toBeFocused();
+    await expect(row(0)).toHaveAttribute('aria-selected', 'true');
+    // Down to the foot of the window: each line it stops on shows its Show where too.
+    for (let i = 1; i <= 8; i++) {
+      await page.keyboard.press('ArrowDown');
+      await expect(row(i)).toBeFocused();
+      await expect(row(i)).toBeInViewport({ ratio: 1 });
+      await expect(row(i).locator('xpath=following-sibling::tr[1]')).toBeInViewport({ ratio: 1 });
+    }
+  });
+}
+
+// Review of #4839: where the last line and what opens under it are taller than the window, the line's top wins; the list's hold on its end must not push it off.
+test('Pickups / End keeps the last line in view when its Show where is taller than the window', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 360 });
+  await longList(page);
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Pickups');
+  await page.locator('tr[data-pk="you:long-0"]').focus();
+  await page.keyboard.press('End');
+  const last = page.locator(`tr[data-pk="you:long-${LINES - 1}"]`);
+  await expect(last).toBeFocused();
+  // Past the read of the text under it, which makes it grow.
+  await page.waitForTimeout(800);
+  await settleFrames(page);
+  // Its top is the list's top, or below it: a scroll position is a whole number, so half a pixel may be rounded off.
+  const cut = await last.evaluate((row) => {
+    let area = row.parentElement!;
+    while (!(area.scrollHeight > area.clientHeight + 1000 && /auto|scroll/.test(getComputedStyle(area).overflowY))) area = area.parentElement!;
+    return area.getBoundingClientRect().top - row.getBoundingClientRect().top;
+  });
+  expect(cut).toBeLessThanOrEqual(1);
+});
+
+// #4386, the design review of #4839: paging shows every line. Each press goes on from what is in sight, so none is passed over.
+for (const size of [
+  { width: 1440, height: 900 },
+  { width: 960, height: 600 },
+]) {
+  test(`Pickups / Page Down and Page Up leave no line unseen / ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await longList(page);
+    await page.goto('/');
+    await settlePage(page);
+    await goToPage(page, 'Pickups');
+    const inSight = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('tr[data-pk]')].flatMap((row) => {
+          let area = row.parentElement;
+          while (area && !(area.scrollHeight > area.clientHeight + 1000 && /auto|scroll/.test(getComputedStyle(area).overflowY))) area = area.parentElement;
+          const { top, bottom } = area!.getBoundingClientRect();
+          const at = row.getBoundingClientRect();
+          return at.top >= top - 1 && at.bottom <= bottom + 1 ? [Number(row.dataset.pk!.split('-')[1])] : [];
+        }),
+      );
+    for (const [start, key] of [
+      [0, 'PageDown'],
+      [LINES - 1, 'PageUp'],
+    ] as const) {
+      // The line in the tab order: the selected one, which is kept drawn wherever the view is.
+      await page.locator('tr[data-pk][tabindex="0"]').focus();
+      await page.keyboard.press(start === 0 ? 'Home' : 'End');
+      await expect(page.locator(`tr[data-pk="you:long-${start}"]`)).toBeFocused();
+      await page.waitForTimeout(400);
+      const seen = new Set(await inSight());
+      for (let press = 0; press < 10; press++) {
+        await page.keyboard.press(key);
+        await expect(page.locator('tr[data-pk][aria-selected="true"]')).toBeFocused();
+        await page.waitForTimeout(400);
+        await settleFrames(page);
+        for (const line of await inSight()) seen.add(line);
+      }
+      const reached = [...seen].sort((a, b) => a - b);
+      const from = reached[0]!;
+      expect(reached, `every line between is seen with ${key}`).toEqual(Array.from({ length: reached.length }, (_, i) => from + i));
+      expect(reached.length, `${key} goes on`).toBeGreaterThan(10);
+    }
+  });
+}
