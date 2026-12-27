@@ -1,5 +1,5 @@
 import { askFocus, focusIsLost } from '../../hooks/focusIsLost';
-import { useLastPressWasPointer } from '../../input/useLastPressWasPointer';
+import { lastPressWasPointer } from '../primitives/inputModality';
 import { pagePlace } from '../primitives/focusReturn';
 import { retryAction } from '../primitives/Toast';
 import { tracksUnreadable } from '../chapterTracks/chapterLink';
@@ -203,12 +203,13 @@ export function ProofPage({
   useKeepFocusInside(inspectorPanel);
   // A mouse press that moves to another note gives the keyboard to that note's row, so the next Space plays the note rather than pressing the
   // button again (#4858). A press made with the keyboard leaves it where it is. The page does not scroll for it, and no ring is drawn.
-  const byPointer = useLastPressWasPointer();
+  const movedByPointer = useRef(false);
   const toSelectedRow = useCallback(() => {
-    if (!byPointer()) return;
+    movedByPointer.current = lastPressWasPointer();
+    if (!movedByPointer.current) return;
     const row = document.querySelector<HTMLElement>(SELECTED_ROW);
     (row ?? pagePlace())?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
-  }, [byPointer]);
+  }, []);
   const selectingForMenu = useRef(false);
 
   const scope = params.get('chapter') ?? ALL_CHAPTERS;
@@ -684,11 +685,9 @@ export function ProofPage({
       ask.cancel();
     };
   }, [view]);
-  // A chapter chosen from the list with the mouse: its selected note's row takes the keyboard once the chapter is read. The list hands the
-  // keyboard back to its own button as it closes, so this asks for a short while.
-  const chooseChapter = (next: string) => {
-    pickChapter(next);
-    if (!byPointer()) return;
+  // A chapter chosen from the list with the mouse: its selected note's row takes the keyboard once the chapter is read, after any question about typed
+  // text has been answered. The list and the question hand the keyboard back to the list's button as they close, so this asks for a short while.
+  const followToRow = (next: string) => {
     const ask = askFocus();
     let tries = 40;
     const give = () => {
@@ -702,6 +701,18 @@ export function ProofPage({
     };
     window.setTimeout(give, 50);
   };
+  const chooseChapter = (next: string) => {
+    const byPointer = lastPressWasPointer();
+    if (next === (all ? ALL_CHAPTERS : scope)) return byPointer ? followToRow(next) : undefined;
+    guarded(() => {
+      choose(next);
+      if (byPointer) followToRow(next);
+    });
+  };
+  // A decision or Reopen can take the last listed note out from under the keyboard ("To review", "Decided"): the page takes it, so its keys work.
+  useEffect(() => {
+    if (movedByPointer.current && order.length === 0 && focusIsLost()) pagePlace()?.focus({ preventScroll: true });
+  }, [order]);
   // A question or a menu that closes after the selection has moved hands the keyboard back to the row it was opened from, now another note's: it
   // goes on to the selected one (#4858), or Space would play the old note.
   useEffect(() => {

@@ -139,3 +139,48 @@ for (const way of ['the mouse', 'Enter']) {
     await spacePlays(page);
   });
 }
+
+const chooseFromList = async (page: Page, name: RegExp) => {
+  await page.locator('[data-chapter-picker]').click();
+  await page.getByRole('menuitemradio', { name }).click();
+};
+
+test('a chapter with no notes, chosen by mouse, gives the page the keyboard: Space does not reopen the list', async ({ page }) => {
+  await proof(page, { width: 1440, height: 900 });
+  await chooseFromList(page, /Opening credits/);
+  await expect(page.locator('main')).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('menuitemradio')).toHaveCount(0);
+});
+
+test('a chapter chosen by mouse that first asks about typed text ends on its selected note', async ({ page }) => {
+  await proof(page, { width: 1440, height: 900 });
+  await page.getByRole('textbox', { name: 'Add a note' }).fill('Say it slower');
+  await chooseFromList(page, /^Chapter 2/);
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: /Discard/ })
+    .click();
+  await expect(selected(page)).toBeFocused();
+});
+
+test('deferring the only note left to review gives the page the keyboard', async ({ page }) => {
+  await proof(page, { width: 1440, height: 900 });
+  await chooseFromList(page, /^Chapter 2/);
+  await page.getByRole('button', { name: /^Decided/ }).click();
+  await page.getByRole('button', { name: 'Reopen' }).click();
+  await expect(page.locator('main')).toBeFocused();
+});
+
+test('Next note by mouse with typed text ends on the new note after Discard', async ({ page }) => {
+  await proof(page, { width: 1440, height: 900 });
+  const before = await selected(page).innerText();
+  await page.getByRole('textbox', { name: 'Add a note' }).fill('Say it slower');
+  await page.getByRole('button', { name: 'Next note' }).click();
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: /Discard/ })
+    .click();
+  await expect.poll(() => selected(page).innerText()).not.toBe(before);
+  await expect(selected(page)).toBeFocused();
+});
