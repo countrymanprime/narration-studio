@@ -14,7 +14,7 @@ export function useImportPrompts(): { prompts: ImportPrompts; again: ReadAgain }
     ask: () => Promise.all(IMPORT_FORMATS.map((format) => port.extractionImportPrompt(format))),
     show: (all) => setPrompts(Object.fromEntries(all.map((p) => [p.format, p]))),
   });
-  useReadsMessage([again], 'the import', again.run);
+  const run = useReadsMessage([again], 'the import');
   useEffect(() => void read(), [read]);
-  return { prompts, again };
+  return { prompts, again: { ...again, run } };
 }

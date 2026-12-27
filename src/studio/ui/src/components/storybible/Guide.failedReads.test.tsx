@@ -64,6 +64,8 @@ async function page(methods: Read[], overrides: Partial<NarrationApi> = {}, stat
   );
   const ended = new Set<(event: never) => void>();
   const api = createMockApi({
+    // The entries are read from this host, so they are created there.
+    ...(methods.includes('guideEntities') ? { guideCreate: base.guideCreate } : {}),
     ...reads,
     subscribeJobEnded: (listener: never) => {
       ended.add(listener);
@@ -190,6 +192,44 @@ it('several failed reads share one Retry and one message, which is rewritten as 
   await host.settle('resolve');
   await waitFor(() => expect(button.isConnected).toBe(false));
   expect(errors()).toEqual([]);
+});
+
+it('a further failure is said again when the one message was closed and its sentence is the same', async () => {
+  let fail = (_: Error) => {};
+  await page([], {
+    extractionList: () => Promise.reject(new Error('the file is locked')),
+    extractionSources: () => Promise.reject(new Error('the file is locked')),
+    extractionScanState: () => new Promise((_, reject) => (fail = reject)),
+  });
+  await waitFor(() => expect(errors()).toEqual([PARTS]));
+  clearToasts();
+  await act(async () => fail(new Error('the file is locked')));
+  expect(errors()).toEqual([PARTS]);
+});
+
+it('one press is said once, when the last of its reads has answered', async () => {
+  const host = await page(['extractionList', 'extractionSources', 'extractionScanState']);
+  await waitFor(() => expect(errors()).toEqual([PARTS]));
+  clearToasts();
+  host.set('held');
+  await userEvent.click(await retry());
+  const toast = vi.spyOn(overlay, 'toast');
+  await host.settle('reject', ['extractionList']);
+  await host.settle('reject', ['extractionSources']);
+  expect(toast).not.toHaveBeenCalled();
+  await host.settle('reject', ['extractionScanState']);
+  await waitFor(() => expect(errors()).toEqual([PARTS]));
+  expect(toast).toHaveBeenCalledTimes(1);
+
+  // A message rewritten while the press was out is not said a second time for the press.
+  await userEvent.click(await retry());
+  toast.mockClear();
+  await host.settle('resolve', ['extractionList']);
+  await host.settle('resolve', ['extractionSources']);
+  await host.settle('reject', ['extractionScanState']);
+  await waitFor(() => expect(errors()).toEqual([READS[3]!.says]));
+  expect(toast.mock.calls.filter(([text]) => text === READS[3]!.says)).toHaveLength(1);
+  toast.mockRestore();
 });
 
 it('the one message gives the reason of the read that failed first', async () => {
@@ -394,5 +434,34 @@ describe('an entry asked for by a read that failed', () => {
     await host.endJob('story_bible');
     expect(heading('Alice')).not.toBeNull();
     expect(screen.queryByRole('alert', { name: 'Link not opened' })).toBeNull();
+  });
+
+  const create = async (name: string) => {
+    await userEvent.click(screen.getByRole('button', { name: 'Add entry' }));
+    const box = await screen.findByRole('textbox', { name: 'Name' });
+    await userEvent.clear(box);
+    await userEvent.type(box, name);
+    await userEvent.click(screen.getByRole('button', { name: 'Choose category' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Character/ }));
+  };
+
+  it('a new entry with a typed name opens, however soon the entries answer', async () => {
+    await page([]);
+    await create('Dormouse');
+    await waitFor(() => expect(rowOf('Dormouse')).toBeTruthy());
+    expect(heading('Dormouse')).not.toBeNull();
+  });
+
+  it('a new entry does not take away text typed in the open entry while the entries are read', async () => {
+    const host = await page(['guideEntities']);
+    host.set('works');
+    await host.endJob('story_bible');
+    host.set('held');
+    await create('Dormouse');
+    await waitFor(() => expect(heading('Alice')).not.toBeNull());
+    await type();
+    await host.settle('resolve');
+    await waitFor(() => expect(rowOf('Dormouse')).toBeTruthy());
+    expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Alice typed');
   });
 });

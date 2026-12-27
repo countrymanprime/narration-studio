@@ -153,20 +153,31 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
 
   // The entry to open once the entries are read: it outlasts a read that fails, so any Retry opens it, until the narrator opens a row or works in the open entry.
   const wanted = useRef<string>(undefined);
+  // It is a new entry whose panel is closing: the panel's own text, still held while it does, is saved and is not in the way.
+  const justCreated = useRef(false);
   // The first read failing leaves the page with nothing to show, so it gets an inline error and Retry; a later one keeps the rows on screen,
   // says so in a message and leaves a Retry in the list panel (#3850).
+  const forget = () => {
+    wanted.current = undefined;
+    justCreated.current = false;
+  };
   const entries = useToldRead({
     what: 'The Story Bible entries',
     ask: async () => {
       const want = wanted.current;
-      return { want, next: await api.guideEntities() };
+      try {
+        return { want, next: await api.guideEntities() };
+      } catch (error) {
+        justCreated.current = false;
+        throw error;
+      }
     },
     show: ({ want, next }) => {
       // Asked for before this read began and not answered since: only then does the read decide which entry is open.
       const asked = want === wanted.current ? want : undefined;
       // Text being typed in the open entry is worth more: a read, which may be nobody's press, neither drops it nor asks about it.
-      const selectId = asked !== selectedId && keptNow.current.heldNow().length > 0 ? undefined : asked;
-      if (want === wanted.current) wanted.current = undefined;
+      const selectId = asked !== selectedId && !justCreated.current && keptNow.current.heldNow().length > 0 ? undefined : asked;
+      if (want === wanted.current) forget();
       setEntriesRead(true);
       setRows(next);
       // Text kept for an entry that has gone (deleted, merged away, removed by a scan) has nowhere to go back to (#4540).
@@ -207,9 +218,11 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   useEffect(() => void readTheTypes(), [readTheTypes]);
   // One Retry for everything the list panel misses, and one message for what no notice in the panel says (#3850).
   const unread = [entries.again, found.again.list, found.again.sources, found.again.scan, typesRead.again, chaptersRead.again].filter((read) => read.unread);
-  const readAgain = () => unread.forEach((read) => read.run());
   // Before the entries were read once, their failure is the page's own.
-  useReadsMessage([...(entriesRead ? [entries.again] : []), found.again.list, found.again.sources, found.again.scan], 'the Story Bible', readAgain);
+  const readAgain = useReadsMessage([...(entriesRead ? [entries.again] : []), found.again.list, found.again.sources, found.again.scan], 'the Story Bible', [
+    typesRead.again,
+    chaptersRead.again,
+  ]);
   // A decision changes the list here at once, and an accepted suggestion can change an entry, so the entries are read again.
   const { changed } = found;
   // The entry a decision (or its Undo) changed is highlighted once in the list (changeHighlight.ts).
@@ -337,12 +350,12 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   const selectRow = (id?: string, after?: () => void) => {
     // The entry already open, with no new entry or loose suggestion in front of it, goes nowhere: nothing to ask about (a press on its own row, or its own Hear).
     if (id !== undefined && id === selectedId && !pendingNewEntity && !looseId) {
-      wanted.current = undefined;
+      forget();
       after?.();
       return;
     }
     guarded(() => {
-      wanted.current = undefined;
+      forget();
       setPendingNewEntity(undefined);
       setLooseId(null);
       setSelectedId(id);
@@ -529,7 +542,7 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
                       label="Read again what could not be read"
                       // Not while one of several is out: a press still reads the others.
                       pending={unread.every((read) => read.busy)}
-                      onClick={readAgain}
+                      onClick={() => void readAgain()}
                     />
                   )}
                   <FilterMenu types={types} counts={filterCounts} value={chosen} onChange={setFilter} />
@@ -605,9 +618,11 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
             className="flex min-h-0 min-w-0"
             onInputCapture={queue.typed}
             onClickCapture={(event) => {
-              // At work in the open entry since a read failed: the next one that works does not take it away.
-              if (entries.again.unread) wanted.current = undefined;
-              if (!pressIsClickThrough()) return queue.pressed(event);
+              if (!pressIsClickThrough()) {
+                // At work in the open entry since a read failed or a new entry was made: the read that works next does not take it away.
+                if (entries.again.unread || justCreated.current) forget();
+                return queue.pressed(event);
+              }
               event.preventDefault();
               event.stopPropagation();
             }}
@@ -636,6 +651,7 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
                 onOpenEntry={openFromMessage}
                 onCreatedNewDraft={(id) => {
                   setPendingNewEntity(undefined);
+                  justCreated.current = true;
                   void load(id);
                 }}
                 entities={rows}
