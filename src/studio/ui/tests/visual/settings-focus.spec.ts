@@ -1,6 +1,7 @@
 // The keyboard after a Settings action: a button whose work is out stays on the keyboard, and one that replaces itself hands it on (#4864).
 import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
+import { ECHO_WINDOW_MS } from '../../src/components/primitives/echoGuard';
 import { openAdvanced, openSettings } from './drivers/shared';
 
 test.use({ viewport: { width: 960, height: 400 } });
@@ -28,6 +29,8 @@ test('a refused Duplicate keeps the keyboard on the button, and Enter asks again
   const duplicate = page.getByRole('button', { name: /^Duplicate ACX/ });
   await duplicate.focus();
   for (const press of [1, 2]) {
+    // Duplicate drops the second press of a double press; the second one here is a press of its own.
+    if (press > 1) await page.waitForTimeout(ECHO_WINDOW_MS + 20);
     await page.keyboard.press('Enter');
     await expect(duplicate).toHaveAttribute('aria-busy', 'true');
     await expect(duplicate).toBeFocused();
