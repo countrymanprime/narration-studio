@@ -2,7 +2,7 @@ import { Button } from '../primitives/Button';
 import { Dialog } from '../primitives/Dialog';
 import { KeyAlternatives, KeyChord } from '../primitives/KeyCap';
 import type { CommandDescriptor } from '../../input/commands.catalog';
-import { gestureKeys, nonKeyHints, type FooterSurface } from '../../input/hints';
+import { codeLabel, gestureKeys, nonKeyHints, type FooterSurface } from '../../input/hints';
 import { CommandScope } from '../../input/router';
 import type { Scope } from '../../input/scopes';
 import { commandsFor } from '../../input/surfaces';
@@ -13,16 +13,43 @@ import { useUserKeymap } from '../../input/useUserKeymap';
 const SCOPE_ORDER: readonly Scope[] = ['global', 'page', 'booth', 'dialog'];
 // In the Booth its own rows lead (Record or stop is what the narrator opened the sheet for).
 // The pages whose commands carry their own group in the catalogue, by that group's label, and the path of the page that runs them (`pageOfPath`).
-const PAGE_OF_GROUP: Readonly<Record<string, string>> = { Editing: '/editing', Proof: '/proof', Script: '/script', 'Story Bible': '/story-bible' };
+const PAGE_OF_GROUP: Readonly<Record<string, string>> = {
+  Editing: '/editing',
+  Proof: '/proof',
+  Script: '/script',
+  'Story Bible': '/story-bible',
+};
+// The chapter keys sit in Editing's group (Settings lists them there) and run on every page with a chapter stepper (#4395).
+const CHAPTER_KEY_PAGES: readonly string[] = ['/editing', '/master', '/pickups', '/script'];
 /** Whether the sheet lists a row on a page: a page-scope row of a page's own group only there, the Booth's rows only on the Booth and its companion, every other row (global, Bookmarks, Go to) on every page. */
 export function rowShowsOn(command: CommandDescriptor, onPage: string): boolean {
   if (command.scope === 'booth') return onPage === '/booth' || onPage === '/companion';
   if (command.id === 'project.back') return onPage === '/';
+  if (command.id === 'editing.chapter.next' || command.id === 'editing.chapter.prev') return CHAPTER_KEY_PAGES.includes(onPage);
   return !(command.scope === 'page' && command.group && PAGE_OF_GROUP[command.group] !== undefined && PAGE_OF_GROUP[command.group] !== onPage);
 }
 
+// Keys a list handles itself, on the line that has the keyboard: not commands, so they cannot be changed in Settings. By the page that holds the list.
+const LIST_KEYS: Readonly<Record<string, { heading: string; rows: readonly { label: string; codes: readonly string[] }[] }>> = {
+  '/pickups': {
+    heading: 'On a line of the list',
+    rows: [
+      { label: 'Previous or next line', codes: ['ArrowUp', 'ArrowDown'] },
+      { label: 'A page of lines up or down', codes: ['PageUp', 'PageDown'] },
+      { label: 'First or last line', codes: ['Home', 'End'] },
+      { label: 'Include the line in the session, or leave it out', codes: ['Space'] },
+      { label: 'Open the line in the Booth', codes: ['Enter'] },
+      { label: 'Close what is open under the line', codes: ['Escape'] },
+    ],
+  },
+};
+
 const BOOTH_FIRST: readonly Scope[] = ['booth', 'global', 'page', 'dialog'];
 const SCOPE_LABEL: Record<Scope, string> = { global: 'Global', page: 'Page', booth: 'Booth', dialog: 'Dialog' };
+
+const HEADING_CLASS = 'mb-2 text-[0.75rem] font-semibold tracking-[0.04em] text-[var(--text-muted)] uppercase';
+const ROW_CLASS = 'flex flex-wrap items-center justify-between gap-x-4 gap-y-1';
+const KEYS_CLASS = 'flex flex-wrap items-center justify-end gap-x-0 gap-y-0.5 text-xs text-[var(--text-muted)]';
 
 const FOOTER_SURFACES: readonly FooterSurface[] = ['booth', 'proof'];
 
@@ -66,6 +93,7 @@ export function ShortcutSheet({
   const groups = groupByScope(shown);
   const order = onPage === '/booth' || onPage === '/companion' ? BOOTH_FIRST : SCOPE_ORDER;
   const extras = extrasByCommand();
+  const list = onPage === undefined ? undefined : LIST_KEYS[onPage];
 
   return (
     <CommandScope kind="dialog">
@@ -82,16 +110,31 @@ export function ShortcutSheet({
         }
       >
         <div className="flex flex-col gap-4">
+          {list && (
+            <section>
+              <h3 className={HEADING_CLASS}>{list.heading}</h3>
+              <ul className="flex flex-col gap-2">
+                {list.rows.map((row) => (
+                  <li key={row.label} className={ROW_CLASS}>
+                    <span>{row.label}</span>
+                    <span className={KEYS_CLASS}>
+                      <KeyAlternatives chords={row.codes.map((code) => [codeLabel(code)])} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {order
             .filter((scope) => groups[scope]?.length)
             .map((scope) => (
               <section key={scope}>
-                <h3 className="mb-2 text-[0.75rem] font-semibold tracking-[0.04em] text-[var(--text-muted)] uppercase">{SCOPE_LABEL[scope]}</h3>
+                <h3 className={HEADING_CLASS}>{SCOPE_LABEL[scope]}</h3>
                 <ul className="flex flex-col gap-2">
                   {groups[scope]!.map((command) => (
-                    <li key={command.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                    <li key={command.id} className={ROW_CLASS}>
                       <span>{command.label}</span>
-                      <span className="flex flex-wrap items-center justify-end gap-x-0 gap-y-0.5 text-xs text-[var(--text-muted)]">
+                      <span className={KEYS_CLASS}>
                         <KeyAlternatives chords={(keymap[command.id] ?? []).map(gestureKeys)} />
                       </span>
                       {(extras.get(command.id) ?? []).map((extra) => (
