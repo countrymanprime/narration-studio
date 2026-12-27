@@ -71,7 +71,7 @@ describe('the Transcriptions at once row (#2251)', () => {
   it('says what Automatic does and shows the host’s plan live', () => {
     expect(row.label).toBe('Transcriptions at once');
     expect(row.live).toBe('workerPlan');
-    for (const words of ['copy of the speech model', 'half this computer’s processors', 'free memory', 'A number you choose is kept'])
+    for (const words of ['copy of the transcription model', 'half this computer’s processors', 'free memory', 'A number you choose is kept'])
       expect(row.more).toContain(words);
   });
   it('is found by the words a narrator uses', () => {
