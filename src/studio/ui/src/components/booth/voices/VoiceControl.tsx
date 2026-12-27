@@ -90,6 +90,7 @@ function TriggerFace({ children }: { children: ReactNode }) {
  */
 function NoVoices({
   linkKind,
+  unchecked,
   missing,
   creating,
   onCreateTracks,
@@ -98,6 +99,7 @@ function NoVoices({
   openedByKey,
 }: {
   linkKind: BoothVoices['linkKind'];
+  unchecked: BoothVoices['unchecked'];
   /** The names of the chapter's characters with no track. */
   missing: readonly string[];
   creating: boolean;
@@ -107,7 +109,7 @@ function NoVoices({
   openedByKey?: () => boolean;
 }) {
   // The one sentence the voice keys say too (`destinationFor`), so the popup and a key never disagree about why.
-  const why = destinationFor('folders').noVoiceKeys(linkKind);
+  const why = destinationFor('folders').noVoiceKeys(linkKind, unchecked);
   // The tracks are still being read: nothing is missing yet, so the face is the busy button with the Engine panel's word for it, no warning, no list to open and so no
   // caret (#4303). Its reason is the hint every gated control carries (`TooltipTarget`), on hover and on focus.
   if (linkKind === 'unread')
@@ -188,6 +190,7 @@ export function VoiceControl({
   onUseFor,
   folders = false,
   linkKind = 'none',
+  unchecked = null,
   onCreateTracks,
   creating = false,
   openedByKey,
@@ -215,6 +218,7 @@ export function VoiceControl({
   folders?: boolean;
   /** What the chapter's link points at, which says why there is no voice. */
   linkKind?: BoothVoices['linkKind'];
+  unchecked?: BoothVoices['unchecked'];
   /** Creates the tracks the chapter's characters lack, or opens the link dialog when there is no folder to create them in. Offered whenever a character of the chapter has no track. */
   onCreateTracks?: () => void;
   /** The tracks are being made. */
@@ -315,6 +319,7 @@ export function VoiceControl({
     return folders ? (
       <NoVoices
         linkKind={linkKind}
+        unchecked={unchecked}
         missing={withoutNames}
         creating={creating}
         onCreateTracks={onCreateTracks}

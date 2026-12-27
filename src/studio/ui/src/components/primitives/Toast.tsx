@@ -487,6 +487,7 @@ function ToastItem({
   const origin = useRef<HTMLElement | null>(null);
   // A press (a click or a key on the toast's own buttons) hands focus on by itself (`settle`); a toast that goes any other way with focus inside it (the same message raised again, replacing it) hands it on here the same way (`handBackTargets`), so focus does not fall to <body> unless a dialog keeps everything else behind it.
   const pressed = useRef(false);
+  const answered = message.answer === true;
   // Which of the toast's own buttons has focus (its action's label, or 'Dismiss message'): the toast that replaces this one in place has the same control, and focus stays on that.
   const focusedButton = useRef<string | null>(null);
   useEffect(
@@ -498,19 +499,17 @@ function ToastItem({
         const active = document.activeElement;
         if (active && active !== document.body) return;
         // Only the toast that took this one's place (the same message raised again) has the same control: another toast's Dismiss is not where the narrator was (#4246).
-        const same =
-          name === null
-            ? null
-            : [...document.querySelectorAll<HTMLElement>(`[data-toast-region] [data-toast-replaces="${id}"] button`)].find(
-                (b) => (b.getAttribute('aria-label') ?? b.textContent) === name,
-              );
+        const next = [...document.querySelectorAll<HTMLElement>(`[data-toast-region] [data-toast-replaces="${id}"] button`)];
+        // From an undo's answer to the message of a newer change, the keyboard goes to that message's first button, its Undo (#4817).
+        const fromAnswer = answered && next[0] && !next[0].closest('[data-toast-answer]');
+        const same = name === null ? null : fromAnswer ? next[0] : next.find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name);
         if (same) same.focus();
         else focusFirst(handBackTargets(origin.current));
       }, 0);
       const cancel = () => window.clearTimeout(timer);
       owner.hold(cancel);
     },
-    [owner, id],
+    [owner, id, answered],
   );
   // `act` is the press's action, run once the watch for focus moving is up, so focus the action moves itself is seen by it.
   const settle = (always: boolean, act?: () => void, grace = always) => {
@@ -621,6 +620,7 @@ function ToastItem({
       data-tone={message.tone}
       data-toast-id={message.id}
       data-toast-replaces={message.replaces}
+      data-toast-answer={message.answer ? '' : undefined}
       data-toast-compact={compact ? '' : undefined}
       data-toast-place={place}
       style={{ height: `${compact ? TOAST_COMPACT_HEIGHT_REM : TOAST_HEIGHT_REM}rem` }}

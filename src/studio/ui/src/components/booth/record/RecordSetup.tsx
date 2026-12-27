@@ -98,12 +98,12 @@ function useBusy(): [boolean, (work: () => Promise<void>) => Promise<void>] {
 }
 
 /** Where a notice's chip stands: above the footer, beside nothing, and `useToastClearance` tells what is fixed over the edge where it ends. */
-export function NoticeChip({ id, label, onOpen }: { id: string; label: string; onOpen: () => void }) {
+export function NoticeChip({ id, label, onOpen, muted }: { id: string; label: string; onOpen: () => void; muted?: boolean }) {
   const bar = useRef<HTMLDivElement>(null);
   useToastClearance(bar);
   return (
     <div ref={bar} className="mx-[var(--page-gutter)] mb-2 flex">
-      <ConnectionIndicator id={id} label={label} onOpen={onOpen} />
+      <ConnectionIndicator id={id} label={label} onOpen={onOpen} muted={muted} />
     </div>
   );
 }

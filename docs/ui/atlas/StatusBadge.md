@@ -114,6 +114,7 @@ Storybook title: `Primitives/StatusBadge`. Source: `src/components/primitives/St
 - `src/components/settings/row/AssetNote.tsx`
 - `src/components/settings/row/SettingRowView.tsx`
 - `src/components/stages/StageSuggestion.tsx`
+- `src/components/storybible/EntryTable.tsx`
 - `src/components/storybible/FilterMenu.tsx`
 - `src/components/storybible/GuideDetail.tsx`
 - `src/components/storybible/Relationships.tsx`

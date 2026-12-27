@@ -81,7 +81,7 @@ for (const [width, height] of [
 
 test('1440: a press on a group of pins leaves the waveform where it was', async ({ page }) => {
   await openProof(page, 1440, 900);
-  // The selected note never joins a group, so a later one is selected and the two before it stand as one.
+  // The first two notes stand as one group at this zoom; a later one, far enough along to stand alone, is selected first.
   await page.locator('tbody tr[aria-selected]', { hasText: '00:00:31.900' }).click();
   for (let presses = 0; presses < 8; presses += 1) await page.getByRole('button', { name: 'Zoom out' }).click({ force: true });
   const group = page.locator('[data-cluster]').first();
@@ -93,9 +93,11 @@ test('1440: a press on a group of pins leaves the waveform where it was', async 
   const before = await scrolled(page);
   const at = (await group.boundingBox())!.y;
   await group.click();
-  await expect(page.locator('[data-pin][aria-pressed="true"]')).toHaveAccessibleName(/00:00:00\.000/);
+  // The group holds the note the press selected, and says which.
+  await expect(group).toHaveAttribute('aria-pressed', 'true');
+  await expect(group).toHaveAccessibleName(/00:00:00\.000 \(selected\)/);
   expect(await scrolled(page)).toBe(before);
-  expect((await page.locator('[data-pin][aria-pressed="true"]').boundingBox())!.y).toBe(at);
+  expect((await group.boundingBox())!.y).toBe(at);
 });
 
 test('960: a pin press answered with Keep editing is forgotten, and the next move to that note brings its row into view', async ({ page }) => {

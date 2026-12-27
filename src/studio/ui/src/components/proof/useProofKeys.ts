@@ -1,15 +1,13 @@
 import { useCallback, useState } from 'react';
 import { useCommandProvider } from '../../input/commandProviders';
 import { useCommand } from '../../input/useCommand';
+import { keyLayerOpen } from '../../input/targets';
 import { HEAR_LABEL, STOP_HEARING_LABEL } from './inspector/HearIt';
 import { clamp } from '../../clamp';
 import { onScreen } from '../../hooks/onScreen';
 
 /** The Inspector's decision buttons by name: a key presses the button, so the stale-evidence guard and the toast are the button's own. */
 export const DECISIONS = { pickup: 'Needs pickup', edit: 'Fix in edit', waive: 'Fine as read', defer: 'Defer' } as const;
-
-/** A dialog, menu or popover is showing: Escape is theirs. */
-const layerOpen = () => document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') !== null;
 
 /**
  * Presses the Inspector's control whose text or label starts with one of `names` ("Show in " for "Show in REAPER"), unless it is disabled. A control
@@ -93,7 +91,8 @@ export function useProofKeys({
   useCommand(
     'proof.escape',
     () => {
-      if (!layerOpen()) toAllChapters();
+      // A dialog, menu or popover that is showing has Escape; one already closing does not.
+      if (!keyLayerOpen()) toAllChapters();
     },
     !allChapters,
   );

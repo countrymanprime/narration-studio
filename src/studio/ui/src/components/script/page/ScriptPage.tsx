@@ -33,7 +33,7 @@ import { ScriptTitle } from './layout/ScriptTitle';
 import { PANEL_FRAME_CLASS } from '../../primitives/panelStyles';
 import type { Notify } from '../../primitives/Toast';
 import { outOfTabSight } from '../../primitives/tabbables';
-import { useBookmarkCommands } from '../bookmarks/model/useBookmarkCommands';
+import { BOOKMARK_STEP_TOPIC, useBookmarkCommands } from '../bookmarks/model/useBookmarkCommands';
 import { useBookmarks } from '../bookmarks/model/useBookmarks';
 import { focusIsLost, askFocus, type AskedFocus } from '../../../hooks/focusIsLost';
 import type { LineText, Spot } from '../bookmarks/model/selectors';
@@ -426,7 +426,7 @@ function ScriptWorkspace({
       if (spot) void bookmarkAt(spot);
     },
     stepFrom,
-    onNone: () => overlay.toast('No bookmarks yet.'),
+    onNone: (sentence) => overlay.toast(sentence, { topic: BOOKMARK_STEP_TOPIC }),
   });
   // Deleted from its editor or its menu, a bookmark takes its mark with it, and the keyboard with that: it goes to the line (#4640).
   // Read when a delete runs, so the handler stays one: the menu registered with it is not registered again at every draw.
