@@ -1,5 +1,6 @@
+import { isolatedIfRtl } from '../../visibleText';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { GuardedLink } from '../../studio/drafts/unsavedDrafts';
+import { GuardedLink, SaveTimeout, withinSaveLimit } from '../../studio/drafts/unsavedDrafts';
 import { EnginePanelLink } from '../engine/EnginePanelContext';
 import { headingName } from '../../chapterHeading';
 import { useApi } from '../../api/ApiContext';
@@ -204,6 +205,16 @@ export function EditingCheckPanel({
   // The document the links belong to comes from the shared chapter-track state, like the links the unmapped refusal offers (#3413).
   const trackState = useChapterTrackState({ enabled: true, tracks: false });
   const prevPhaseRef = useRef<EditingState['phase'] | undefined>(undefined);
+  // A save answers after the panel has gone: what it failed to do is said by name, since no line of the panel can (#4002).
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+  // The latest source choice asked for, so an answer that comes late does not undo a newer one.
+  const sourceAsked = useRef(0);
 
   const loadCandidates = useCallback(async () => {
     try {
@@ -237,22 +248,46 @@ export function EditingCheckPanel({
       });
   }, [loadCandidates, loadSignals, api, chapter.id]);
 
+  const sayNotSaved = (choice: EditingSourceChoice, reason: string) => {
+    if (open.current) setSourceChoiceError(reason);
+    else
+      notify(
+        `The source choice of ${isolatedIfRtl(headingName(chapter))} could not be saved: ${reason}`,
+        'error',
+        retryAction(() => switchSource(choice)),
+      );
+  };
   const switchSource = (choice: EditingSourceChoice) =>
     void action.run('source', async () => {
       setSourceChoiceError('');
+      const asked = (sourceAsked.current += 1);
+      const call = api.editingSetSourceChoice(chapter.id, choice);
       try {
-        setSourceChoice(await api.editingSetSourceChoice(chapter.id, choice));
+        setSourceChoice(await withinSaveLimit(call));
         await loadSignals();
       } catch (error) {
-        setSourceChoiceError(describeApiError(error));
+        sayNotSaved(choice, error instanceof SaveTimeout ? 'the app did not answer.' : describeApiError(error));
+        // Given up on, not stopped: if it lands after all, the chips say what is saved.
+        if (error instanceof SaveTimeout)
+          call.then(
+            (saved) => {
+              if (asked !== sourceAsked.current) return;
+              setSourceChoice(saved);
+              setSourceChoiceError('');
+              void loadSignals();
+            },
+            () => undefined,
+          );
       }
     });
 
   const thisChapterRunning = job?.phase === 'running' && job.chapterId === chapter.id;
   const otherRunning = job?.phase === 'running' && job.chapterId !== chapter.id;
 
+  // Another chapter's run is followed too, so "Check editing" comes back on when it ends (#4002).
+  const running = job?.phase === 'running';
   useEffect(() => {
-    if (!thisChapterRunning) return;
+    if (!running) return;
     let active = true;
     const timer = window.setInterval(() => {
       void api.editingState().then((next) => active && setJob(next));
@@ -261,7 +296,7 @@ export function EditingCheckPanel({
       active = false;
       window.clearInterval(timer);
     };
-  }, [api, thisChapterRunning]);
+  }, [api, running]);
 
   useEffect(() => {
     if (job?.chapterId !== chapter.id) return;
@@ -306,7 +341,8 @@ export function EditingCheckPanel({
     });
 
   const mappingRefusal = refusal && MAPPING_REFUSALS.has(refusal.reason);
-  const checked = job?.phase === 'complete' || job?.phase === 'cancelled' || job?.phase === 'failed';
+  // The last run's end says nothing of this chapter when it was another's.
+  const checked = job?.chapterId === chapter.id && (job.phase === 'complete' || job.phase === 'cancelled' || job.phase === 'failed');
   const stopped = job?.phase === 'cancelled' && job.chapterId === chapter.id;
 
   return (
@@ -331,8 +367,10 @@ export function EditingCheckPanel({
               disabledReason: action.isPending('source') ? SAVING_SOURCE : action.isBusy ? 'Another step is running…' : '',
             }))}
           />
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            {SOURCE_NOTE[sourceChoice]}
+          {/* The note keeps its room while the save says it is running over it, so nothing below moves. */}
+          <p className="grid text-xs" style={{ color: 'var(--text-muted)' }}>
+            <span className={`[grid-area:1/1] ${action.isPending('source') ? 'invisible' : ''}`}>{SOURCE_NOTE[sourceChoice]}</span>
+            {action.isPending('source') && <span className="[grid-area:1/1]">{SAVING_SOURCE}</span>}
           </p>
           {sourceChoiceError && (
             <p role="alert" style={{ color: 'var(--danger-text)' }}>

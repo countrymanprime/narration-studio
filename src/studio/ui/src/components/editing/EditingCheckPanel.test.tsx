@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +11,7 @@ import { EnginePanelProvider } from '../engine/EnginePanelContext';
 import { createMockApi } from '../../api/mockApi';
 import { WIRE_CHAPTERS, editingCandidateFor } from '../../api/mockFixtures';
 import { outwaitEcho } from '../primitives/outwaitEcho';
+import { SAVE_LIMIT_MS } from '../../studio/drafts/unsavedDrafts';
 
 afterEach(cleanup);
 
@@ -289,6 +290,79 @@ describe('EditingCheckPanel', () => {
       expect(check.getAttribute('aria-describedby') ?? check.closest('span')?.textContent ?? '').not.toBe('');
       finish('render');
       await waitFor(() => expect(check.getAttribute('aria-disabled')).toBeNull());
+    });
+
+    // #4002: a save that answers after the panel closed, or never.
+    it('a source choice that fails after the panel closed is still reported, by the chapter’s name, with a Retry', async () => {
+      const user = userEvent.setup();
+      const { api, notify } = renderPanel();
+      let fail: () => void = () => undefined;
+      vi.spyOn(api, 'editingSetSourceChoice').mockReturnValue(new Promise((_, reject) => (fail = () => reject(new Error('The file is locked.')))));
+      const dialog = await panel();
+      await user.click(await within(dialog).findByRole('button', { name: 'Rendered file' }));
+      cleanup();
+      fail();
+      await waitFor(() => expect(notify).toHaveBeenCalled());
+      const [text, tone, action] = notify.mock.calls[0]!;
+      expect(text).toContain(chapter.title);
+      expect(text).toContain('The file is locked.');
+      expect(tone).toBe('error');
+      expect(action?.label).toBe('Retry');
+    });
+
+    it('a source save that does not answer is given up with a message, and the chips come back', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+        const { api } = renderPanel();
+        vi.spyOn(api, 'editingSetSourceChoice').mockReturnValue(new Promise(() => undefined));
+        const dialog = await panel();
+        const chip = await within(dialog).findByRole('button', { name: 'Rendered file' });
+        await user.click(chip);
+        // Said to the chips' readers, and shown in the note's place.
+        expect(
+          within(dialog)
+            .getAllByText('Saving the source choice…')
+            .some((found) => !found.classList.contains('sr-only')),
+        ).toBe(true);
+        await act(() => vi.advanceTimersByTimeAsync(SAVE_LIMIT_MS));
+        expect(within(dialog).getByRole('alert').textContent).toContain('the app did not answer.');
+        expect(chip.getAttribute('aria-disabled')).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('Check editing comes back on when the other chapter’s check finishes', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        let phase: 'running' | 'complete' = 'running';
+        renderPanel({}, undefined, {
+          editingState: async () => ({
+            runId: 'other',
+            chapterId: 'some-other-chapter',
+            phase,
+            message: 'Checking item 1 of 4…',
+            percent: 25,
+            itemsDone: 1,
+            itemsTotal: 4,
+            cacheHits: 0,
+            decoded: 0,
+            failed: 0,
+          }),
+        });
+        const dialog = await panel();
+        const check = await within(dialog).findByRole('button', { name: /^Check (editing|again)$/ });
+        await waitFor(() => expect(check.getAttribute('aria-disabled')).toBe('true'));
+        check.focus();
+        phase = 'complete';
+        await act(() => vi.advanceTimersByTimeAsync(1_000));
+        await waitFor(() => expect(check.getAttribute('aria-disabled')).toBeNull());
+        expect(check.textContent).toBe('Check editing');
+        expect(document.activeElement).toBe(check);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('a source chip pressed while Check editing starts is off with a reason, never silently dropped', async () => {

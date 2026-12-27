@@ -233,8 +233,11 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/editing/CleanupAction.tsx#1': no(BT),
   'src/components/editing/CleanupAction.tsx#2': no(BT),
   'src/components/editing/CleanupAction.tsx#3': no(ED),
-  'src/components/editing/EditingCheckPanel.tsx#1': yes('Starting the editing check again runs the same check; it only reads.'),
-  'src/components/editing/EditingCheckPanel.tsx#2': no(DS),
+  'src/components/editing/EditingCheckPanel.tsx#1': yes(
+    'A source choice that fails after the panel closed: saving the same value again is safe, and the chips are no longer on screen.',
+  ),
+  'src/components/editing/EditingCheckPanel.tsx#2': yes('Starting the editing check again runs the same check; it only reads.'),
+  'src/components/editing/EditingCheckPanel.tsx#3': no(DS),
   'src/components/editing/backups/useBackups.ts#1': yes("Reading the DAW's table of backups changes nothing; Retry reads it again (new in this change)."),
   'src/components/editing/backups/useBackups.ts#2': no(RF),
   'src/components/editing/cleanup/CleanupTab.tsx#1': no(RF),
