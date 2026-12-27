@@ -1135,8 +1135,8 @@ function BoothSession({
   // While a notice is up its chip names the problem and its dialog says the rest, and a press's own sentence is said by its message (#3322).
   const quietWhy = noticeShown || control.told;
   // Why Record is off is also a message with Check again when it arises: below 1024 px the footer draws no sentence, and the message goes after a while.
-  const whyNow = useRef({ control, why: footerWhy });
-  whyNow.current = { control, why: footerWhy };
+  const whyNow = useRef({ control, why: footerWhy, quiet: quietWhy });
+  whyNow.current = { control, why: footerWhy, quiet: quietWhy };
   const whyToasts = useOwnToasts();
   const [checking, setChecking] = useState(false);
   const sayWhy = useCallback(
@@ -1168,11 +1168,13 @@ function BoothSession({
     void whyNow.current.control.checkAnswered().then((outcome) => {
       checkOut.current = false;
       setChecking(false);
-      const { control: now, why } = whyNow.current;
+      const { control: now, why, quiet } = whyNow.current;
+      // A check that ends in a notice, or in a take, leaves it to them: a message here would say it twice, and outlive it.
+      if (now.recording || quiet) return overlay.dismissTopic(whyToasts.topic);
       if (outcome === 'late') return sayWhy(`${recorderNameCapital(now.capabilities?.daw)} has not answered yet.`);
       // A DAW that could not be heard at all has its own sentence, with its age.
       if (now.readFailed) return sayWhy();
-      if (outcome === 'failed') return sayWhy('Not everything could be read, so this was not confirmed.');
+      if (outcome === 'failed') return sayWhy('Not everything could be read.');
       sayWhy(why === before ? `${checkedText(Date.now(), ++checks.current)}. Nothing has changed.` : undefined);
     });
   };

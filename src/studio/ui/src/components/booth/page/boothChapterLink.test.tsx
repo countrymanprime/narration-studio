@@ -560,6 +560,31 @@ describe('an unlinked chapter in the Booth', () => {
   );
 });
 
+describe('a check that ends in the link notice (#4045)', () => {
+  it('leaves it to the notice: no message stays beside it', async () => {
+    let link = READY;
+    let quiet = false;
+    const base = dawFor('reaper');
+    const capabilities = vi.fn(async () => {
+      if (quiet) throw new Error('gone');
+      return base.capabilities();
+    });
+    const { overlay } = renderUnlinked({ readAloudReaperState: async () => link } as Partial<NarrationApi>, 'flat', { capabilities });
+    await waitFor(() => expect(recordButton().getAttribute('aria-disabled')).toBeNull());
+    quiet = true;
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    const texts = () => overlay.getSnapshot().toasts.map((toast) => toast.text);
+    await waitFor(() => expect(texts().join(' ')).toContain("Can't tell whether REAPER is ready"));
+    const action = overlay.getSnapshot().toasts.find((toast) => toast.action?.label === 'Check again')!.action!;
+    // The DAW answers again, and the chapter now has no track: the chip and its dialog say so.
+    quiet = false;
+    link = UNLINKED;
+    await act(async () => action.onAction());
+    await screen.findByRole('dialog');
+    await waitFor(() => expect(texts()).toEqual([]));
+  });
+});
+
 describe('every other press that cannot start a take is said in front of the narrator', () => {
   it('a refusal at the press is a message with Check again, not only the footer', async () => {
     const sentence = 'REAPER did not confirm within 3 seconds. Nothing started.';
