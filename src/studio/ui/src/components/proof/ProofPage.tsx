@@ -191,6 +191,8 @@ export function ProofPage({
   // The pickups list, for the open pickups no note stands for: while one is open the head never reads 100.
   const [pickups, setPickups] = useState<readonly PickupItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(params.get('finding') ?? recallSelection(projectFolder, params.get('chapter') ?? ALL_CHAPTERS));
+  // The page opened on a note it remembered: its row is brought into view once, if the page does not already show it (#4909).
+  const cameBack = useRef(!params.has('finding') && selectedId !== null);
   const [current, setCurrent] = useState(() => loadSharedChapter(projectFolder));
   const [win, setWin] = useState<TimeWindow>({ start: 0, len: FIRST_WINDOW });
   // The latest selection, set as it happens: the right-click menu reads it in the same event that selected the row.
@@ -282,7 +284,9 @@ export function ProofPage({
     const kept = loadSharedChapter(projectFolder);
     if (!kept) return;
     if (chapters.some((c) => c.id === kept)) {
-      setSelectedId(recallSelection(projectFolder, kept));
+      const remembered = recallSelection(projectFolder, kept);
+      cameBack.current = remembered !== null;
+      setSelectedId(remembered);
       setLanding(kept);
       setParams({ chapter: kept }, { replace: true });
     }
@@ -440,6 +444,9 @@ export function ProofPage({
       selectedRef.current = id;
       setSelectedId(id);
       rememberSelection(projectFolder, scope, id);
+      // A note chosen in All chapters is its chapter's note too: a press on its row opens that chapter, and coming back shows it (#4909).
+      const chosen = scope === ALL_CHAPTERS ? listRef.current.find((f) => f.id === id) : undefined;
+      if (chosen) rememberSelection(projectFolder, chapterOf(chosen), id);
     },
     [projectFolder, scope],
   );
@@ -767,15 +774,28 @@ export function ProofPage({
     requestAnimationFrame(() => inspectorPanel.current?.scrollIntoView?.({ block: 'start' }));
   }, [selectedId, chapter?.id]);
 
+  useEffect(() => {
+    if (!cameBack.current || !shows || reading || selectedId === null) return;
+    // After a kept place has been put back (#4273): where that shows the note, nothing moves.
+    const timer = window.setTimeout(() => {
+      const row = document.querySelector<HTMLElement>(SELECTED_ROW);
+      if (!row) return;
+      cameBack.current = false;
+      row.scrollIntoView?.({ block: 'nearest' });
+    }, SAID_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [shows, reading, selectedId, findings]);
+
   // The control that had focus can leave the page with the chapter view (Escape to All chapters, the chapter step, the jump menu, Back), which
   // drops focus to <body>: once the view has changed, an empty focus goes to the chapter picker. A focus that is somewhere (a control that
   // stays, a question about leaving the chapter) is left alone.
-  const view = all ? ALL_CHAPTERS : (chapter?.id ?? '');
+  // Nothing until the page is drawn: the chapter it opens on is not a view the narrator left, and coming back leaves the keyboard on the page (#4909).
+  const view = !shows ? '' : all ? ALL_CHAPTERS : (chapter?.id ?? '');
   const shownView = useRef(view);
   useEffect(() => {
     const before = shownView.current;
     shownView.current = view;
-    // `''` is the chapter list still loading (a cold load of a chapter link), not a view the narrator left.
+    // `''` is a page not drawn yet (the chapter list still loading, the kept chapter being restored), not a view the narrator left.
     if (before === '' || before === view) return;
     const picker = () => document.querySelector<HTMLElement>('[data-chapter-picker]');
     if (document.activeElement === document.body || document.activeElement === null) picker()?.focus();
