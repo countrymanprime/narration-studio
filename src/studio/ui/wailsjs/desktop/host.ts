@@ -2757,6 +2757,14 @@ export function ReadAloudRecordStartAt(chapterID: string, at: number): $Cancella
     return $Call.ByID(3456773893, chapterID, at);
 }
 
+/**
+ * ReadAloudRecordStartAtEnd is ReadAloudRecordStart for "Record from the end": the take starts after the chapter's last item wherever the DAW's
+ * cursor stands, never where the last take stopped. The app's own recorder always records at the end of its audio.
+ */
+export function ReadAloudRecordStartAtEnd(chapterID: string): $CancellablePromise<string> {
+    return $Call.ByID(1733847946, chapterID);
+}
+
 export function ReadAloudRecordStop(): $CancellablePromise<string> {
     return $Call.ByID(3415830820);
 }

@@ -493,6 +493,10 @@ func actionError(event Event) error {
 	if len(event.Fields) > 2 && event.Fields[2] != "" {
 		message = event.Fields[2]
 	}
+	// A script older than a start rule names the rule it does not know.
+	if strings.HasPrefix(message, "Unknown start rule: ") {
+		return ErrScriptOutdated
+	}
 	switch message {
 	case "Unsupported workspace command":
 		return ErrScriptOutdated

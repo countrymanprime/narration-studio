@@ -720,6 +720,11 @@ export function createMockApi(
       if (answer.outcome === 'started') takeChapterId = chapterId;
       return answer;
     },
+    readAloudRecordStartAtEnd: async (chapterId) => {
+      const answer = await withAudacityFacts.readAloudRecordStartAtEnd(chapterId);
+      if (answer.outcome === 'started') takeChapterId = chapterId;
+      return answer;
+    },
     readAloudRecordStop: async () => {
       takeChapterId = undefined;
       return withAudacityFacts.readAloudRecordStop();

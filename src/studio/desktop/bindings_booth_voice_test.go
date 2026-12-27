@@ -391,6 +391,17 @@ func TestARecordStartInAVoiceFolderContinuesAfterTheWholeFolderNotTheVoice(t *te
 	}
 }
 
+func TestARecordStartFromTheEndOfAVoiceFolderNamesTheFolderAndItsOwnRule(t *testing.T) {
+	host, ids := newVoiceFolderHost(t, voicetracks.LayoutFolders)
+	fake := &fakeRecorder{}
+	if _, err := readAloudRecordStartFrom(context.Background(), host.services(), fake, nil, &fakeTrackStates{}, ids[0], nil, true); err != nil {
+		t.Fatal(err)
+	}
+	if fake.startOpts.Start != bridge.ChapterEndOnly || fake.startOpts.Folder != voiceFolderTrack {
+		t.Fatalf("start options %+v; want the chapter_end_only rule naming the chapter's folder", fake.startOpts)
+	}
+}
+
 func TestAPlainChapterTrackStillContinuesFromItsOwnEnd(t *testing.T) {
 	host, ids := newVoiceFolderHost(t, voicetracks.LayoutFolders)
 	linkChapter(t, host, ids[1], "{22222222-2222-4222-8222-222222222222}")

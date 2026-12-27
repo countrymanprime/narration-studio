@@ -4074,3 +4074,175 @@ describe('a refusal is said once (#3322)', () => {
     expect(page.overlay.getSnapshot().toasts.map((t) => t.text)).toEqual(['Disk full.']);
   });
 });
+
+describe('a chosen start the lookup refuses (#3320)', () => {
+  const refused = 'The recording or the text has changed since the chapter was last checked.';
+  const toasts = (page: ReturnType<typeof renderPage>) => page.overlay.getSnapshot().toasts.filter((toast) => toast.text === refused);
+  const chosen = async () => {
+    const page = renderPage({ api: { boothPunchTarget: async () => ({ outcome: 'refused', reason: 'stale', message: refused }) } as Partial<NarrationApi> });
+    await ready();
+    await press('ArrowDown');
+    const word = current();
+    await space();
+    await waitFor(() => expect(toasts(page)).toHaveLength(1));
+    return { page, word };
+  };
+
+  it('stays marked: a second press asks again, with one message and no take', async () => {
+    const { page, word } = await chosen();
+    await space();
+    await settle();
+    expect(page.daw.recordStart).not.toHaveBeenCalled();
+    expect(current()).toBe(word);
+    expect(toasts(page)).toHaveLength(1);
+  });
+
+  it('starts one take from the end with the message’s button', async () => {
+    const { page } = await chosen();
+    const action = toasts(page)[0].action!;
+    expect(action.label).toBe('Record from the end');
+    skipStartGuard();
+    await act(async () => void action.onAction());
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
+    expect(page.daw.recordStart).toHaveBeenCalledWith('c1', 'end');
+  });
+});
+
+describe('Record from the end that starts no take (#3320)', () => {
+  it('keeps the mark, so the next press asks about that word again', async () => {
+    const boothPunchTarget = vi.fn(async () => ({ outcome: 'refused' as const, reason: 'stale' as const, message: 'Out of date.' }));
+    const daw = dawFor('reaper');
+    const page = renderPage({
+      daw: { ...daw, recordStart: async () => ({ ok: false, changed: false, message: 'No track is armed.', undoSteps: 0 }) },
+      api: { boothPunchTarget } as Partial<NarrationApi>,
+    });
+    await ready();
+    await press('ArrowDown');
+    const word = current();
+    await space();
+    const toast = () => page.overlay.getSnapshot().toasts.find((each) => each.action?.label === 'Record from the end');
+    await waitFor(() => expect(toast()).toBeTruthy());
+    skipStartGuard();
+    await act(async () => void toast()!.action!.onAction());
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
+    await settle();
+    await settle();
+    expect(current()).toBe(word);
+    skipStartGuard();
+    await space();
+    await waitFor(() => expect(boothPunchTarget).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('Record from the end where only the reading place is known (#3320)', () => {
+  it('leaves the text where it is: where the narrator stopped reading is not where the recording ends', async () => {
+    const teleprompterLocate = async () =>
+      ({
+        ...LOCATED,
+        verdict: { kind: 'prompter_only', start: null, daw: null, prompter: { word: 30, number: 31, sentence: null, confident: true }, tokens: 34 },
+      }) as never;
+    const boothPunchTarget = async () => ({ outcome: 'refused' as const, reason: 'stale' as const, message: 'Out of date.' });
+    const page = renderPage({ api: { boothPunchTarget, teleprompterLocate } as Partial<NarrationApi> });
+    await ready();
+    await settle();
+    await press('ArrowDown');
+    const word = current();
+    await space();
+    const toast = () => page.overlay.getSnapshot().toasts.find((each) => each.action?.label === 'Record from the end');
+    await waitFor(() => expect(toast()).toBeTruthy());
+    skipStartGuard();
+    await act(async () => void toast()!.action!.onAction());
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
+    expect(current()).toBe(word);
+  });
+});
+
+describe('Record from the end goes where the chapter opened (#3320)', () => {
+  it('not to the resume line’s offer, when the recording ends where the chapter opened', async () => {
+    const boothPunchTarget = async () => ({ outcome: 'refused' as const, reason: 'stale' as const, message: 'Out of date.' });
+    const manuscriptChapters = async () => {
+      const list = await pageApi().manuscriptChapters();
+      return {
+        ...list,
+        chapters: list.chapters.map((chapter) => ({
+          ...chapter,
+          recordedThrough: { paragraphId: 'p1', word: 1, percent: 40, complete: false, source: 'daw' as const, confident: true },
+        })),
+      };
+    };
+    const page = renderPage({ api: { boothPunchTarget, manuscriptChapters } as unknown as Partial<NarrationApi> });
+    await ready();
+    await settle();
+    const opened = current();
+    await press('ArrowDown');
+    await space();
+    const toast = () => page.overlay.getSnapshot().toasts.find((each) => each.action?.label === 'Record from the end');
+    await waitFor(() => expect(toast()).toBeTruthy());
+    skipStartGuard();
+    await act(async () => void toast()!.action!.onAction());
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
+    expect(current()).toBe(opened);
+  });
+});
+
+describe('Record from the end after a take of this visit (#3320)', () => {
+  it('asks for the end, and does not take the text back to where that take stopped', async () => {
+    const boothPunchTarget = async () => ({ outcome: 'refused' as const, reason: 'stale' as const, message: 'Out of date.' });
+    const page = renderPage({ api: { boothPunchTarget } as Partial<NarrationApi> });
+    await record(page);
+    skipStartGuard();
+    await space();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Record$/ })).toBeTruthy());
+    await settle();
+    const stopped = current();
+    await press('ArrowDown');
+    await press('ArrowDown');
+    expect(current()).not.toBe(stopped);
+    skipStartGuard();
+    await space();
+    const toast = () => page.overlay.getSnapshot().toasts.find((each) => each.action?.label === 'Record from the end');
+    await waitFor(() => expect(toast()).toBeTruthy());
+    skipStartGuard();
+    await act(async () => void toast()!.action!.onAction());
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(2));
+    expect(page.daw.recordStart).toHaveBeenLastCalledWith('c1', 'end');
+    expect(current()).not.toBe(stopped);
+  });
+});
+
+describe('Record from the end with a known end of audio (#3320)', () => {
+  const press3320 = async (recordStart?: DawClient['recordStart']) => {
+    const boothPunchTarget = async () => ({ outcome: 'refused' as const, reason: 'stale' as const, message: 'Out of date.' });
+    const daw = dawFor('reaper');
+    const page = renderPage({
+      daw: recordStart ? { ...daw, recordStart } : daw,
+      api: { boothPunchTarget, teleprompterLocate: async () => LOCATED } as unknown as Partial<NarrationApi>,
+    });
+    await ready();
+    await settle();
+    // The reading opens at the top; the audio ends further on.
+    const top = current();
+    await press('ArrowDown');
+    const word = current();
+    await space();
+    const toast = () => page.overlay.getSnapshot().toasts.find((each) => each.action?.label === 'Record from the end');
+    await waitFor(() => expect(toast()).toBeTruthy());
+    skipStartGuard();
+    await act(async () => void toast()!.action!.onAction());
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
+    await settle();
+    await settle();
+    return { top, word };
+  };
+
+  it('leaves the text where the audio ends', async () => {
+    const { top, word } = await press3320();
+    expect(current()).not.toBe(word);
+    expect(current()).not.toBe(top);
+  });
+
+  it('puts the text back on the marked word when no take starts', async () => {
+    const { word } = await press3320(async () => ({ ok: false, changed: false, message: 'No track is armed.', undoSteps: 0 }));
+    expect(current()).toBe(word);
+  });
+});
