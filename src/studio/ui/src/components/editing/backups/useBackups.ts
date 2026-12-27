@@ -108,7 +108,7 @@ export function useBackups(journal: Pick<Journal, 'act'>, chapterId: string): Ba
       if (done.ok) {
         overlay.toast(restoredText(done.value.value.message, dawName));
       } else {
-        overlay.toast(done.refusal.reason, { tone: 'error' });
+        overlay.toast(`The backup was not put back: ${done.refusal.reason}`, { tone: 'error' });
         if (gate.ok) setMissing((m) => new Set(m).add(id));
       }
       setVersion((v) => v + 1);

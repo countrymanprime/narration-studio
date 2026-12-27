@@ -140,7 +140,7 @@ describe('the Backups tab', () => {
     await flush();
     await act(async () => void fireEvent.click(document.querySelector('[data-bkrestore]')!));
     await flush();
-    expect(toasts()).toContain(gone);
+    expect(toasts()).toContain(`The backup was not put back: ${gone}`);
     expect(rows()[0]!.textContent).toContain('Missing');
     expect(await journal.entries()).toHaveLength(1);
   });
