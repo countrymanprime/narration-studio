@@ -99,6 +99,19 @@ describe('Para', () => {
       expect(new Set(offsets).size).toBe(3);
     });
 
+    it('steps past both lines of a double underline', () => {
+      // Equal ranges nest by id, the first outermost: the double is drawn inside, the dotted line clears it.
+      const style = drawn([styled('a', 'dotted'), styled('b', 'double')]);
+      expect([style('[data-a="a"]').textUnderlineOffset, style('[data-a="b"]').textUnderlineOffset]).toEqual(['9px', '3px']);
+    });
+
+    it('gives a highlight that is drawn as a line its own step too', () => {
+      const style = drawn([styled('a', 'highlight'), styled('b', 'highlight'), styled('c', 'highlight'), styled('d', 'underline')]);
+      const lined = ['a', 'b', 'c', 'd'].filter((id) => style(`[data-a="${id}"]`).textDecorationLine === 'underline');
+      expect(lined).toHaveLength(2);
+      expect(new Set(lined.map((id) => style(`[data-a="${id}"]`).textUnderlineOffset)).size).toBe(2);
+    });
+
     it('widens a box around the box inside it', () => {
       const style = drawn([styled('a', 'box'), styled('b', 'box')]);
       expect([style('[data-a="a"]').boxShadow, style('[data-a="b"]').boxShadow].map((shadow) => /([\d.]+)px/.exec(shadow)![1]).sort()).toEqual(['1.5', '3']);

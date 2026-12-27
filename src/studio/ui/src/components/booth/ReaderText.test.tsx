@@ -298,3 +298,30 @@ describe('ReaderText skipped words under two marks (#139)', () => {
     expect(marks.map((mark) => mark.style.color)).toEqual(['var(--text)', 'var(--text)']);
   });
 });
+
+describe('ReaderText marks on the same words (#4394)', () => {
+  const misread = {
+    id: 'flag-1',
+    from: 0,
+    to: 1,
+    value: { kind: 'flag', flag: { id: 1, kind: 'misread', heard: 'Alas' } },
+  } as ReaderMark;
+  const draw = (marks: ReaderMark[]) => {
+    const { container } = render(<ReaderText rows={[row()]} cursor={-1} skipped={[]} follow={false} marks={new Map([['p1', marks]])} />);
+    return container;
+  };
+
+  it('makes a name’s bar taller than the lines drawn inside it', () => {
+    const container = draw([entityMark(0, 1), { ...noteMark(0, 1), id: 'z-note' }]);
+    expect(entries(container)[0]!.style.boxShadow).toContain('-4px');
+    expect(notes(container)[0]!.style.boxShadow).toContain('-2px');
+  });
+
+  it('takes a flag’s solid fill away over a name, so the name shows, and keeps its line', () => {
+    const alone = kindMarks(draw([misread]), 'misread')[0]!.style.background;
+    cleanup();
+    const over = kindMarks(draw([entityMark(0, 2), misread]), 'misread')[0]!.style;
+    expect(alone).not.toBe(over.background);
+    expect(over.textDecorationStyle).toBe('wavy');
+  });
+});

@@ -176,7 +176,8 @@ export const Para = memo(function Para({
             const line = lineOf(layer, paints[i]);
             if (!line) continue;
             taken.over++;
-            if (line === 'underline') taken.underlines++;
+            // A double underline is two lines tall: the next one steps past both.
+            if (line === 'underline') taken.underlines += layer.kind === 'mark' && layer.style === 'double' ? 2 : 1;
             if (line === 'box') taken.boxes++;
           }
           return (
