@@ -201,10 +201,11 @@ export function SetupChip({
       {/* A take runs somewhere else: the bar's REC pill says who records, so at the narrowest the chip is the name alone and the bar keeps one row (#4897).
           The words stay in the hint and the accessible name. */}
       {wordsMayGo ? (
-        <>
+        // One flex item of the chip, so its gap does not fall between the name and the words.
+        <span>
           {name}
           <span className="max-[1180px]:hidden">{` · ${stateWords}`}</span>
-        </>
+        </span>
       ) : stateWords ? (
         `${name} · ${stateWords}`
       ) : (
