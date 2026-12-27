@@ -390,7 +390,7 @@ export function createOverlayService(): OverlayService {
       });
     },
     // The same sentence twice running changes nothing on screen and would not be read again, so the second differs by a space a reader passes over.
-    announce: (text) => update({ announcement: snapshot.announcement === text ? `${text}\u00a0` : text }),
+    announce: (text) => update({ announcement: text && snapshot.announcement === text ? `${text}\u00a0` : text }),
     sayUndoRefused: (reason) => refused(reason),
     sayUndone: (what, entry, pressed) => {
       const kept = entry === undefined ? undefined : undoneSentences.get(entry);
