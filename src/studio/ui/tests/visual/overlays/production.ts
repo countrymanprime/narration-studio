@@ -30,6 +30,7 @@ export const productionCases: OverlayCase[] = [
   fromState('production', 'credits-setup-dialog'),
   fromState('production', 'import-confirm'),
   fromState('production', 'import-reset-question'),
+  fromState('production', 'import-review-overdue'),
   fromState('production', 'recording-check-never'),
   fromState('production', 'recording-check-model-required'),
   fromState('production', 'chapter-sync-consent'),

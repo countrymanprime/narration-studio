@@ -79,6 +79,8 @@ export type MockApiSeed = {
   noManuscript?: boolean;
   /** With `noManuscript`: the host holds one the page has not heard of, so the first commit asks for a reset (#4922). */
   unseenManuscript?: boolean;
+  /** `?mockImportHangs=1`: the host never answers the import's commit, for the review while it waits (#4940). */
+  importHangs?: boolean;
   /** The Pickups list cannot be read: every read is refused with a reason (`unreadable`), or never answers (`loading`). */
   pickupList?: 'unreadable' | 'loading';
   /** The sample open pickups are spread over every chapter, one each, so Next up has several chapters to name (`?mockPickupChapters=many`, #4304). */

@@ -19,6 +19,17 @@ import {
 } from './shared';
 import { statuses } from '../helpers/toastQuery';
 
+// A first import whose commit the host never answers, with Import pressed.
+async function openWaitingReview(page: Page) {
+  await page.goto('/?mockNoManuscript=1&mockImportHangs=1');
+  await settlePage(page);
+  await page.getByRole('button', { name: 'Import manuscript' }).first().click();
+  await page.getByRole('button', { name: 'Choose a file…' }).click();
+  const review = page.getByRole('alertdialog', { name: /^Import Alice\./ });
+  await review.getByRole('button', { name: 'Import', exact: true }).click();
+  return review;
+}
+
 const PIPELINE_ROWS = 'table[aria-label="Chapter pipeline"] tbody tr[data-chapter-id]';
 
 async function openManyChapters(page: Page): Promise<void> {
@@ -337,6 +348,16 @@ export const productionDrivers: Record<string, Driver> = {
       .getByRole('button', { name: 'Import', exact: true })
       .click();
     await confirmDialog(page, 'Replace the manuscript?').waitFor();
+  },
+  // The host has not answered Import: Back and Close are off (#4940), and after 10 s Close is on again with the line that says so.
+  'import-review-waiting': async (page) => {
+    await openWaitingReview(page);
+  },
+  'import-review-overdue': async (page) => {
+    await page.clock.install();
+    const review = await openWaitingReview(page);
+    await page.clock.runFor(10_000);
+    await review.getByText('This is taking longer than it should.', { exact: false }).waitFor();
   },
   'import-review-collapsed': async (page) => {
     const review = await openImportReview(page);

@@ -18,6 +18,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { createPortal } from 'react-dom';
 import { hintOwnsEscape } from './hintLayer';
 import { IconButton } from './IconButton';
+import { TooltipTarget } from './Tooltip';
 import { OVERLAY_TITLE_CLASS } from './panelStyles';
 import { LAYER_OVER_PANEL, POPOVER_POPUP_SELECTOR } from './Popover';
 import { routeTabAcrossToasts, useToastsClearOfModal } from './Toast';
@@ -57,17 +58,28 @@ export function DialogActions({ children }: { children: ReactNode }) {
 }
 
 /** A dialog's header row: the title and, when it can be closed, Close. Exported for a `headerless` dialog whose own panel draws it (the status report). */
-export function DialogHeader({ onClose, className = '', children }: { onClose?: () => void; className?: string; children: ReactNode }) {
+export function DialogHeader({
+  onClose,
+  closeHeld,
+  className = '',
+  children,
+}: {
+  onClose?: () => void;
+  closeHeld?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const close = onClose && (
+    <IconButton label="Close" data-dialog-close disabledReason={closeHeld} onClick={onClose}>
+      <FontAwesomeIcon icon={faXmark} />
+    </IconButton>
+  );
   return (
     <div
       className={`flex min-h-[3.75rem] flex-none items-center justify-between gap-3 border-b border-[var(--border)] ${INSET} ${className} py-[0.85rem] [@media(max-height:260px)]:py-1! [@media(max-height:400px)]:min-h-0 [@media(max-height:400px)]:py-1.5`}
     >
       {children}
-      {onClose && (
-        <IconButton label="Close" data-dialog-close onClick={onClose}>
-          <FontAwesomeIcon icon={faXmark} />
-        </IconButton>
-      )}
+      {close && closeHeld !== undefined ? <TooltipTarget text={closeHeld}>{close}</TooltipTarget> : close}
     </div>
   );
 }
@@ -81,6 +93,9 @@ type DialogProps = {
   // false: Escape is ignored even though there is an `onClose`. For a dialog whose close would abort work in flight (a
   // running download): the header button and Cancel are the deliberate ways out, a stray key is not.
   escapeCloses?: boolean;
+  // Why Close and Escape are off for now: Close stays where it is, switched off, with this as its hint. A dialog that is only sometimes
+  // held passes '' while it is not, so Close is not drawn again (and keeps the keyboard) when the reason comes and goes.
+  closeHeld?: string;
   // The width, from one scale (DIALOG_WIDTHS), never wider than the window less 1rem a side, and at most 80dvh tall (less where that would reach within 4.75rem of the bottom edge; below 300 px the cap ramps up to the whole window, which it reaches at 261 px; see `DIALOG_MAX_HEIGHT`): 'confirm' (a question
   // and its answers, the default for an alert), 'form' (a few fields, the default otherwise), 'palette' (the jump menu), 'wide' (a table
   // or a list of rows with controls). 'full' fills the viewport with a fixed 1rem margin on every side and scrolls its body, for a surface
@@ -207,6 +222,7 @@ export function Dialog({
   onClose,
   onEscape,
   escapeCloses = true,
+  closeHeld,
   description,
   variant = 'dialog',
   size,
@@ -290,7 +306,7 @@ export function Dialog({
   const raisedBy = useRef(keyJustPressed(opener));
   // Opened by a control inside another dialog (a jump menu result), as against by a page key after one closed: only the former takes the closing one's place.
   const [openedFromDialog] = useState(() => Boolean(opener?.closest('[role=dialog], [role=alertdialog]')));
-  const dismiss = escapeCloses ? (onClose ?? onEscape) : undefined;
+  const dismiss = escapeCloses && !closeHeld ? (onClose ?? onEscape) : undefined;
   const width = size ?? (variant === 'alert' ? 'confirm' : 'form');
   const top = (placement ?? 'top') === 'top';
   // While a dialog is open one toast shows at a time, placed off the dialog's controls and its action row, and the page's bottom bars behind the scrim do not lift it.
@@ -564,7 +580,7 @@ export function Dialog({
             {headerless ? (
               <Parts.Title className="sr-only">{title}</Parts.Title>
             ) : (
-              <DialogHeader onClose={onClose} className={edgeGutter}>
+              <DialogHeader onClose={onClose} closeHeld={closeHeld} className={edgeGutter}>
                 <Parts.Title title={title} className={`flex-1 ${OVERLAY_TITLE_CLASS} line-clamp-3`}>
                   {title}
                 </Parts.Title>
