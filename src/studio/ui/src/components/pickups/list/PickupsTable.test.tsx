@@ -260,6 +260,42 @@ describe('PickupsTable', () => {
     expect(document.activeElement).toBe(rows[0]);
   });
 
+  it('the line keys move between lines from a row’s buttons and box too, and Enter and Space stay the control’s (#4395)', async () => {
+    const user = userEvent.setup();
+    const { onOpenInBooth } = setup();
+    const first = document.querySelector<HTMLTableRowElement>('tr[data-window-key^="pickup:"]')!;
+    within(first)
+      .getByRole('button', { name: /^Mark recorded/ })
+      .focus();
+    await user.keyboard('{ArrowDown}');
+    const rows = () => [...document.querySelectorAll<HTMLTableRowElement>('tr[data-window-key^="pickup:"]')];
+    expect(document.activeElement).toBe(rows()[1]);
+    within(rows()[1]!).getByRole('checkbox').focus();
+    await user.keyboard('{ArrowUp}');
+    expect(document.activeElement).toBe(rows()[0]);
+    within(rows()[0]!)
+      .getByRole('button', { name: /^Open in Booth/ })
+      .focus();
+    await user.keyboard('{Enter}');
+    expect(onOpenInBooth).toHaveBeenCalledTimes(1);
+  });
+
+  it('a key press on a Remove that is out of sight shows it first, and the next removes (#4395)', async () => {
+    const user = userEvent.setup();
+    const { onRemove } = setup();
+    const button = screen.getAllByRole('button', { name: /^Remove from pickups/ })[0]!;
+    const shown = vi.fn();
+    button.scrollIntoView = shown;
+    const away = vi.spyOn(button, 'getBoundingClientRect').mockReturnValue({ top: 2000, bottom: 2036 } as DOMRect);
+    button.focus();
+    await user.keyboard('{Enter}');
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(shown).toHaveBeenCalled();
+    away.mockRestore();
+    await user.keyboard('{Enter}');
+    expect(onRemove).toHaveBeenCalledTimes(1);
+  });
+
   it('Space on a recorded row does nothing', async () => {
     const { onSetIncluded, user } = setup({ pickups: [DONE] });
     document.querySelector<HTMLElement>('tr[data-pk]')!.focus();
