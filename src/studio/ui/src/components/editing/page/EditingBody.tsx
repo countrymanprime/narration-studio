@@ -81,6 +81,7 @@ import { registerSelectionAction } from '../bar/selectionActions';
 import { SelectionActionButton } from '../bar/SelectionActionButton';
 import { useShowInDawTakeControl } from '../takes/useShowInDaw';
 import { escapeClosesPanel } from '../../primitives/focusReturn';
+import { useDrawerKeyboard } from '../../primitives/useDrawerKeyboard';
 import { IconButton } from '../../primitives/IconButton';
 import { registerTakeControl } from '../takes/takeControls';
 import { InHost, rowOf } from './InHost';
@@ -327,6 +328,16 @@ export function EditingBody(props: EditingBodyProps) {
   const undoShortcut = undoGesture ? gestureAriaShortcut(undoGesture) : undefined;
   const cut = useCutWords({ journal, chapterId, chapterName, cuts: read.cuts, locator, onCuts: props.onCuts, undoKeys, undoShortcut });
   const placeCursor = useCallback((key: string) => dispatch({ type: 'place', key }), [dispatch]);
+  // Over the text the drawer takes the keyboard and keeps Tab inside, as the Script's do; beside the text it is part of the page (#4852).
+  const drawerSlot = () => document.querySelector<HTMLElement>('[data-drawer-slot]');
+  useDrawerKeyboard({
+    drawer: compact && panels.drawer.open ? 'drawer' : null,
+    overText: true,
+    panel: drawerSlot,
+    within: () => drawerSlot()?.parentElement ?? null,
+    first: '[role="tab"][aria-selected="true"]',
+    fallback: () => document.getElementById('drawertoggle'),
+  });
   const onRemoving = useFocusAfterFxRemoval(read.effects, state, placeCursor, compact && panels.drawer.open);
   const fx = useFxWords({ journal, chapterId, chapterName, effects: read.effects, cuts: read.cuts, locator, onEffects: props.onEffects, onRemoving });
   const accept = useAcceptWords({ journal, chapterId, doc, onChange: props.onAccepted });
@@ -555,6 +566,11 @@ export function EditingBody(props: EditingBodyProps) {
   const firstChipPid = [...underLines].find((pid) => (lines.byId.get(pid)?.takes.length ?? 0) > 0);
 
   const toggleOf = () => document.getElementById('drawertoggle');
+  // The drawer's X and a press on the dimmed text give the keyboard to its button, as Escape does (#4852).
+  const closeToToggle = () => {
+    panels.drawer.close();
+    toggleOf()?.focus();
+  };
   const drawerEscape = escapeClosesPanel(panels.drawer.close, toggleOf);
   const drawer = (
     <Drawer
@@ -564,7 +580,7 @@ export function EditingBody(props: EditingBodyProps) {
       tabs={offered}
       counts={{ cleanup: flagTotal(doc) + tabCounts.proposals, effects: effectsCount(read.effects), backups: tabCounts.backups }}
       onTab={panels.drawer.setWant}
-      onClose={panels.drawer.close}
+      onClose={closeToToggle}
       flagKind={flagKind}
       onReview={review}
       strip={stripProps}
@@ -595,7 +611,7 @@ export function EditingBody(props: EditingBodyProps) {
     <div ref={root} className="flex min-h-0 flex-1 flex-col">
       {chapterLink.dialog}
       <div className="min-h-0 flex-1 pb-3 [&>div]:h-full">
-        <DrawerLayout open={drawerOpen} onClose={closeDrawer} drawer={drawer}>
+        <DrawerLayout open={drawerOpen} onClose={closeToToggle} drawer={drawer}>
           <div className="flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto rounded-[10px] border border-[var(--border)] bg-[var(--surface)]">
             <EditingHeader
               stepper={props.stepper}

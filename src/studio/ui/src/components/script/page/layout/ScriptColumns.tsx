@@ -9,8 +9,7 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import type { ScriptViewState } from '../data/scriptView';
 import { useLayoutClass } from '../../../../hooks/useLayoutClass';
-import { tabbables } from '../../../primitives/tabbables';
-import { useDrawerFocus } from './useDrawerFocus';
+import { useDrawerKeyboard } from '../../../primitives/useDrawerKeyboard';
 
 export type Drawer = ScriptViewState['drawer'];
 
@@ -42,24 +41,18 @@ export function ScriptColumns({
 }) {
   const chapterPanel = useRef<HTMLDivElement>(null);
   const railPanel = useRef<HTMLDivElement>(null);
-  useDrawerFocus(drawer, chapterPanel, railPanel);
+  const columns = useRef<HTMLDivElement>(null);
   const layout = useLayoutClass();
   // A drawer over the text keeps Tab inside it, as the slide-overs do; as a column it is part of the page and Tab passes through.
-  const overText = drawer === 'ch' ? layout.narrow : drawer === 'rail' && layout.medium;
-  const keepTab = (event: KeyboardEvent) => {
-    if (event.key !== 'Tab' || event.defaultPrevented || !drawer || !overText) return;
-    const panel = (drawer === 'ch' ? chapterPanel : railPanel).current;
-    const at = event.target as Element;
-    // A dialog, menu or popover drawn from the drawer (a portal, outside the columns in the document) keeps its own Tab.
-    if (!panel || !event.currentTarget.contains(at)) return;
-    const inside = tabbables(panel);
-    if (!inside.length) return;
-    const side = event.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
-    // From outside the drawer, or with no next control in it (its last one, or a heading past it).
-    if (panel.contains(at) && inside.some((el) => el !== at && at.compareDocumentPosition(el) & side)) return;
-    event.preventDefault();
-    (event.shiftKey ? inside[inside.length - 1] : inside[0]).focus();
-  };
+  useDrawerKeyboard({
+    drawer,
+    overText: drawer === 'ch' ? layout.narrow : drawer === 'rail' && layout.medium,
+    panel: () => (drawer === 'ch' ? chapterPanel : railPanel).current,
+    within: () => columns.current,
+    // What takes focus in each drawer: the chapter list's tab stop, or the rail's selected tab.
+    first: drawer === 'ch' ? 'ul button[tabindex="0"]' : '[role="tab"][aria-selected="true"]',
+    fallback: () => columns.current?.querySelector<HTMLElement>('#reader [role="region"]') ?? null,
+  });
   // A press outside the open drawer closes it: the scrim, the navigation rail, the header. Left alone: the panel itself, a menu or popover
   // drawn from inside it (a portal), and the button that toggles it (it is `aria-expanded` while the drawer is open and toggles on its own click).
   useEffect(() => {
@@ -88,9 +81,9 @@ export function ScriptColumns({
   };
   return (
     <div
+      ref={columns}
       data-script-columns=""
       data-drawer={drawer ?? undefined}
-      onKeyDown={keepTab}
       className="relative grid h-full min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-4 overflow-x-clip min-[1180px]:grid-cols-[240px_minmax(0,1fr)] min-[1281px]:grid-cols-[240px_minmax(0,1fr)_380px]"
     >
       {drawer && (
