@@ -449,11 +449,11 @@ describe('the-range-command-says-why-it-is-off', () => {
     expect(entry()?.disabledReason).toBe('Select words in the script first.');
     const dock = document.body.appendChild(document.createElement('section'));
     dock.id = 'wavedock';
-    dock.innerHTML = '<p data-ribbon-empty>No audio to draw. The host has no audio for this chapter.</p>';
+    dock.innerHTML = '<p data-ribbon-empty>No audio to draw. This chapter has no audio.</p>';
     act(() => page.dispatch({ type: 'select', anchor: marksDoc().items[0].key, head: marksDoc().items[1].key }));
-    expect(entry()?.disabledReason).toBe('No audio to draw. The host has no audio for this chapter.');
+    expect(entry()?.disabledReason).toBe('No audio to draw. This chapter has no audio.');
     act(() => entry()!.run());
-    expect(toast).toHaveBeenCalledWith('No audio to draw. The host has no audio for this chapter.');
+    expect(toast).toHaveBeenCalledWith('No audio to draw. This chapter has no audio.');
     expect(state().span ?? null).toBeNull();
     dock.remove();
   });

@@ -201,7 +201,7 @@ describe('the Backups tab', () => {
     await flush();
     fireEvent.click(rows()[0]!);
     await flush();
-    expect(screen.getByRole('region', { name: 'Backup settings' }).textContent).toContain('of 10:00');
+    expect(screen.getByRole('region', { name: 'Backup settings' }).textContent).toContain('of 00:10:00.000');
     const result = await axe.run(container);
     expect(result.violations.map((v) => v.id)).toEqual([]);
   });

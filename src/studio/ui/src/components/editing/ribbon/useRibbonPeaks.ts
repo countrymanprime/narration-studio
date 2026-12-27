@@ -5,6 +5,10 @@ import { useRingPrefetch } from '../../../hooks/useRingPrefetch';
 import { usePort } from '../../../ports/usePort';
 import { docSpan, placePeaks, type DocPeaks, type ItemClocks } from './docClock';
 
+/** Why the lane draws nothing, in the narrator's words (#3696): a line with no audio of its own, and a read that failed with nothing to say. */
+export const NO_LINE_AUDIO = 'This line has no audio in the chapter’s recording.';
+export const WAVEFORM_UNREAD = 'The waveform could not be read.';
+
 export type RibbonPeaks = { status: 'loading' } | { status: 'ready'; result: WorkspacePeaksResult } | { status: 'failed'; reason: string };
 
 type Shared = { promise: Promise<WorkspacePeaksResult>; result?: WorkspacePeaksResult; bytes: number; at: number };
@@ -235,13 +239,11 @@ export function useRibbonPeaks(chapterId: string | undefined): RibbonPeaks {
         if (retry) {
           setState((shown) => {
             if (shown.status === 'ready') later();
-            return shown.status === 'ready'
-              ? shown
-              : { status: 'failed', reason: e instanceof Error && e.message ? e.message : 'The host did not return the waveform.' };
+            return shown.status === 'ready' ? shown : { status: 'failed', reason: e instanceof Error && e.message ? e.message : WAVEFORM_UNREAD };
           });
           return;
         }
-        setState({ status: 'failed', reason: e instanceof Error && e.message ? e.message : 'The host did not return the waveform.' });
+        setState({ status: 'failed', reason: e instanceof Error && e.message ? e.message : WAVEFORM_UNREAD });
       },
     );
     return () => {
@@ -284,15 +286,15 @@ export function pickEntries(
     const drawn = own.filter(hasPeaks);
     if (drawn.length === 0) {
       if (own.some((e) => e.pending)) return { reason: READING, reading: true };
-      return { reason: own.find((e) => e.reason)?.reason ?? 'The host has no audio for this line.' };
+      return { reason: own.find((e) => e.reason)?.reason ?? NO_LINE_AUDIO };
     }
     const hits = drawn.flatMap(onClock).sort(byTime);
-    return hits.length ? { peaks: hits } : { reason: 'This line lies outside the audio the host read.' };
+    return hits.length ? { peaks: hits } : { reason: NO_LINE_AUDIO };
   }
   const withPeaks = state.result.items.filter(hasPeaks);
   const hits = withPeaks.flatMap(onClock).sort(byTime);
   if (hits.length) return { peaks: hits };
-  if (withPeaks.length) return { reason: 'This line lies outside the audio the host read.' };
+  if (withPeaks.length) return { reason: NO_LINE_AUDIO };
   if (state.result.items.some((e) => e.pending)) return { reason: READING, reading: true };
-  return { reason: state.result.items.find((e) => e.reason)?.reason ?? 'The host has no audio for this chapter.' };
+  return { reason: state.result.items.find((e) => e.reason)?.reason ?? 'This chapter has no audio.' };
 }
