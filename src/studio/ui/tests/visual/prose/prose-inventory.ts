@@ -396,15 +396,9 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   {
     file: 'components/recordingcheck/RunOptions.tsx',
-    text: 'Only the passages that are missing or that Whisper was unsure of are transcribed a second time.',
-    class: 'overlay',
-  },
-  {
-    file: 'components/recordingcheck/RunOptions.tsx',
     text: 'Chapters share the processors and the memory, so more chapters at once means fewer transcriptions for each.',
     class: 'overlay',
   },
-  { file: 'components/recordingcheck/RunOptions.tsx', text: 'Automatic: plan it from the processors, the free memory and the model', class: 'overlay' },
   { file: 'components/schedule/MilestoneTable.tsx', text: 'No other milestones yet. Add one with +.', class: 'empty' },
   { file: 'components/schedule/SchedulePage.tsx', text: "Couldn't read the schedule again: …. This is what was read ….", class: 'error' },
   {

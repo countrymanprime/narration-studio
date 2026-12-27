@@ -458,7 +458,7 @@ export const productionDrivers: Record<string, Driver> = {
     const second = dialog.getByRole('checkbox', { name: /^Look again with a larger model/ });
     if ((await second.getAttribute('aria-checked')) !== 'true') await second.click();
     await dialog.getByRole('button', { name: 'Check 1 chapter' }).click();
-    const ask = confirmDialog(page, 'Download the re-check model?');
+    const ask = confirmDialog(page, 'Download the larger model?');
     await ask.waitFor();
     await ask.getByRole('button', { name: / only$/ }).waitFor();
   },
