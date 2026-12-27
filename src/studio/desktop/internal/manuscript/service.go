@@ -263,6 +263,9 @@ func (s *Service) changing(job *ImportJob) {
 func (s *Service) fail(job *ImportJob, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if job.Phase == "cancelled" { // a preview cancelled while it was read; a commit cannot be cancelled
+		return
+	}
 	job.Phase, job.Error, job.Message = "error", err.Error(), err.Error()
 	job.Logs = append(job.Logs, "Failed: "+err.Error())
 	job.ended = time.Now()
@@ -495,8 +498,8 @@ func (s *Service) runCommit(job *ImportJob, confirmedReset bool, choices Choices
 	s.mu.Unlock()
 }
 
-// Cancel drops an import that has not begun to write; a cancelled job is never committed. Once a commit has started it is
-// refused, finished or not, so that no page can claim to have stopped it (#4940).
+// Cancel drops an import that has not begun to write; a cancelled job is never committed. While a commit runs, and after one
+// that succeeded, it is refused, so that no page can claim to have stopped it (#4940).
 func (s *Service) Cancel(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

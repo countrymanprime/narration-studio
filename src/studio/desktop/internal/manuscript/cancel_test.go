@@ -129,4 +129,9 @@ func TestACancelledPreviewStaysCancelled(t *testing.T) {
 	if state, _ := service.State(job.ID); state.Phase != "cancelled" {
 		t.Errorf("phase = %q, want cancelled", state.Phase)
 	}
+	// Nor does a read that then fails turn it into an error.
+	service.fail(claimed, fmt.Errorf("the file is gone"))
+	if state, _ := service.State(job.ID); state.Phase != "cancelled" {
+		t.Errorf("phase after a failed read = %q, want cancelled", state.Phase)
+	}
 }
