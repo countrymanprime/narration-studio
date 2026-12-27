@@ -1,5 +1,6 @@
 import { currentPageContext, type PageItem } from '../../input/pageCommands';
 // @vitest-environment jsdom
+import { STALE_DECISION_SENTENCE } from './inspector/useShownEvidence';
 import { resetOpenOnce } from '../connection/useOpenOnce';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -884,7 +885,9 @@ describe('proof-decisions-and-undo', () => {
     await user.clear(within(inspector).getByRole('textbox', { name: /Note with the decision/ }));
     await user.type(within(inspector).getByRole('textbox', { name: /Note with the decision/ }), 'kept');
     await user.click(within(inspector).getByRole('button', { name: /Defer/ }));
-    expect(await within(inspector).findByRole('alert')).toBeTruthy();
+    // Said in the floating message, not a line of the panel (#4892).
+    expect(await screen.findByText(STALE_DECISION_SENTENCE)).toBeTruthy();
+    expect(within(inspector).queryByText(STALE_DECISION_SENTENCE)).toBeNull();
     expect((within(inspector).getByRole('textbox', { name: /Note with the decision/ }) as HTMLTextAreaElement).value).toBe('kept');
   });
 
