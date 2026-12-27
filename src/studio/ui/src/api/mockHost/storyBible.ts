@@ -174,6 +174,7 @@ export function createStoryBibleMock(
       const entity = s.entities.find((row) => row.id === id);
       const index = entity?.aliases.findIndex((alias) => alias.text.toLowerCase() === text.toLowerCase()) ?? -1;
       if (!entity || index < 0) throw new Error('Alias not found.');
+      if (entity.locked) throw new Error('the entry is locked. Unlock it and try again.');
       const undoId = (++removedCount).toString(16).padStart(16, '0');
       removedNames.set(undoId, { id, index, alias: entity.aliases[index]! });
       updateEntity(id, (row) => ({ ...row, aliases: row.aliases.filter((_, at) => at !== index) }));
@@ -183,14 +184,14 @@ export function createStoryBibleMock(
       const kept = removedNames.get(undoId);
       const entity = s.entities.find((row) => row.id === id);
       if (!kept) throw new Error('that removal is not kept any more');
-      if (!entity) throw new Error('Entity not found.');
+      if (!entity) throw new Error('the entry is no longer in the Story Bible.');
+      if (entity.locked) throw new Error('the entry is locked. Unlock it and undo again.');
       const wanted = kept.alias.text.toLowerCase();
       const is = (text: string) => text.toLowerCase() === wanted;
       if (entity.aliases.some((alias) => is(alias.text))) throw new Error('it is already in the list');
-      if (is(entity.canonical_name)) throw new Error("it is the entry's own name now");
-      if (s.entities.some((other) => other.id !== id && (is(other.canonical_name) || other.aliases.some((alias) => is(alias.text))))) {
-        throw new Error('another entry has that name now');
-      }
+      if (is(entity.canonical_name)) throw new Error("it is this entry's own name now");
+      const holder = s.entities.find((other) => other.id !== id && (is(other.canonical_name) || other.aliases.some((alias) => is(alias.text))));
+      if (holder) throw new Error(`“${holder.canonical_name}” has that name now.`);
       updateEntity(id, (row) => ({ ...row, aliases: [...row.aliases.slice(0, kept.index), kept.alias, ...row.aliases.slice(kept.index)] }));
       removedNames.delete(undoId);
     },

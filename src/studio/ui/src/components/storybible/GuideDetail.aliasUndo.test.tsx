@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 // A removed name comes back with everything it had, by one Undo (#4531).
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useCallback, useEffect, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import { overlay } from '../../overlay/overlayService';
+import type { GuideEntity } from '../../types';
 import { GuideDetail } from './GuideDetail';
 
 afterEach(() => {
@@ -47,9 +49,9 @@ describe('undo of a removed name', () => {
   });
 
   it('lets the step go once the entry is deleted', async () => {
-    const { api, entity, undo } = await removeFirstName();
+    const { api, entity, name, undo } = await removeFirstName();
     await api.guideDelete(entity.id);
-    expect(await undo()).toMatchObject({ ok: false, refusal: { reason: expect.stringContaining('was not put back') } });
+    expect(await undo()).toMatchObject({ ok: false, refusal: { reason: `“${name}” was not put back: the entry is no longer in the Story Bible.` } });
     expect(await undo()).toMatchObject({ ok: false, refusal: { code: 'already-undone' } });
   });
 
@@ -57,15 +59,15 @@ describe('undo of a removed name', () => {
     const { api, before, entity, name, undo } = await removeFirstName();
     const other = before.find((row) => row.id !== entity.id)!;
     await api.guideEdit(other.id, { aliases: name });
-    const refused = { ok: false, refusal: { code: 'host_refused', reason: `“${name}” was not put back: another entry has that name now.` } };
+    const refused = { ok: false, refusal: { code: 'host_refused', reason: `“${name}” was not put back: “${other.canonical_name}” has that name now.` } };
     expect(await undo()).toMatchObject(refused);
     expect(await undo()).toMatchObject(refused);
   });
 
   it('keeps the step when the refusal can be put right', async () => {
     const { api, name, undo } = await removeFirstName();
-    vi.spyOn(api, 'guideAliasRestore').mockRejectedValue(new Error('This entity is locked. Unlock it before editing.'));
-    const refused = { ok: false, refusal: { code: 'host_refused', reason: `“${name}” was not put back: This entity is locked. Unlock it before editing.` } };
+    vi.spyOn(api, 'guideAliasRestore').mockRejectedValue(new Error('the entry is locked. Unlock it and undo again.'));
+    const refused = { ok: false, refusal: { code: 'host_refused', reason: `“${name}” was not put back: the entry is locked. Unlock it and undo again.` } };
     expect(await undo()).toMatchObject(refused);
     expect(await undo()).toMatchObject(refused);
   });
@@ -84,7 +86,39 @@ describe('undo of a removed name', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
     fireEvent.click(screen.getByRole('button', { name: `Remove alias ${entity.aliases[0]!.text}` }), { detail: 1 });
-    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('the file is in use'), 'error'));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(`“${entity.aliases[0]!.text}” was not removed: the file is in use`, 'error'));
     expect(offered).not.toHaveBeenCalled();
+  });
+
+  // Removed by keyboard, put back by Ctrl+Z: the rows after it are the same rows, so the focus and anything typed in them stay.
+  it('leaves the rows after it as they were when a name comes back', async () => {
+    const api = createMockApi();
+    const all = await api.guideEntities();
+    const entity = all.find((row) => row.aliases.length > 0)!;
+    await api.guideEdit(entity.id, { aliases: [...entity.aliases.map((alias) => alias.text), 'Second name'].join(';') });
+    const offered = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
+    function Page() {
+      const [entities, setEntities] = useState<GuideEntity[]>();
+      const reload = useCallback(async () => setEntities(await api.guideEntities()), []);
+      useEffect(() => void reload(), [reload]);
+      const current = entities?.find((row) => row.id === entity.id);
+      return current && <GuideDetail entity={current} entities={entities!} reload={reload} notify={vi.fn()} goToManuscript={vi.fn()} />;
+    }
+    render(
+      <ApiProvider api={api}>
+        <Page />
+      </ApiProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit this entry' }));
+    const first = entity.aliases[0]!.text;
+    fireEvent.click(screen.getByRole('button', { name: `Remove alias ${first}` }), { detail: 1 });
+    await waitFor(() => expect(offered).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.queryByRole('button', { name: `Remove alias ${first}` })).toBeNull());
+    const kept = screen.getByRole('button', { name: 'Remove alias Second name' });
+    kept.focus();
+    await act(async () => void (await offered.mock.calls[0]![1]()));
+    await screen.findByRole('button', { name: `Remove alias ${first}` });
+    expect(screen.getByRole('button', { name: 'Remove alias Second name' })).toBe(kept);
+    expect(document.activeElement).toBe(kept);
   });
 });

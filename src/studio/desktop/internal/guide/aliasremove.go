@@ -2,6 +2,7 @@ package guide
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 )
@@ -19,7 +20,8 @@ type removedAlias struct {
 	entity      string
 	index       int
 	alias       map[string]any
-	flagged     bool
+	flags       []string // every name flagged before the removal, in order
+	hasState    bool
 	reviewState any
 }
 
@@ -29,7 +31,10 @@ var removedAliases sync.Map
 
 // nameHolders counts who has a name, whatever its case: the entry's other names, its own name, and every other entry. A restore is
 // refused when a count has grown since the removal, so a name two places already shared still goes back.
-type nameHolders struct{ aliases, own, others int }
+type nameHolders struct {
+	aliases, own, others int
+	other                string // the own name of the last of the other entries, for the refusal
+}
 
 func holdersOf(document map[string]any, id, name string) nameHolders {
 	var held nameHolders
@@ -50,6 +55,7 @@ func holdersOf(document map[string]any, id, name string) nameHolders {
 		case entity["id"] != id:
 			if matches > 0 || is(entity["canonical_name"]) {
 				held.others++
+				held.other, _ = entity["canonical_name"].(string)
 			}
 		default:
 			held.aliases = matches
@@ -61,10 +67,15 @@ func holdersOf(document map[string]any, id, name string) nameHolders {
 	return held
 }
 
+// Each sentence follows the app's “name” was not put back: (or was not removed:). The app lets the step go for the first and for
+// errEntryGone and errRemovalGone, by these words (UI: NEVER_PUT_BACK).
 var (
-	errAliasThere = errors.New("it is already in the list")
-	errAliasOwn   = errors.New("it is the entry's own name now")
-	errAliasTaken = errors.New("another entry has that name now")
+	errAliasThere  = errors.New("it is already in the list")
+	errAliasOwn    = errors.New("it is this entry's own name now")
+	errEntryGone   = errors.New("the entry is no longer in the Story Bible.") //nolint:staticcheck // a sentence the narrator reads
+	errRemovalGone = errors.New("that removal is not kept any more")
+	errLockedPut   = errors.New("the entry is locked. Unlock it and undo again.") //nolint:staticcheck // a sentence the narrator reads
+	errLockedTake  = errors.New("the entry is locked. Unlock it and try again.")  //nolint:staticcheck // a sentence the narrator reads
 )
 
 // RemoveAlias takes the name off the entry, marking the entry reviewed as any edit does, and keeps it for RestoreAlias.
@@ -76,7 +87,7 @@ func (s *Service) RemoveAlias(id, text string) (RemovedAlias, error) {
 			return false, err
 		}
 		if truthy(entity["locked"]) {
-			return false, errEntityLocked
+			return false, errLockedTake
 		}
 		aliases := listOf(entity["aliases"])
 		index := aliasIndexOf(aliases, text)
@@ -86,7 +97,8 @@ func (s *Service) RemoveAlias(id, text string) (RemovedAlias, error) {
 		alias, _ := aliases[index].(map[string]any)
 		name, _ := alias["text"].(string)
 		_, flagged := entityReview(entity)
-		was = removedAlias{project: s.project, entity: id, index: index, alias: alias, flagged: slices.Contains(flagged, name), reviewState: entity["review_state"]}
+		state, hasState := entity["review_state"]
+		was = removedAlias{project: s.project, entity: id, index: index, alias: alias, flags: flagged, hasState: hasState, reviewState: state}
 		settleAliases(entity, slices.Delete(slices.Clone(aliases), index, index+1))
 		entity["review_state"] = "reviewed"
 		was.holders = holdersOf(document, id, name)
@@ -100,22 +112,22 @@ func (s *Service) RemoveAlias(id, text string) (RemovedAlias, error) {
 	return RemovedAlias{UndoID: undoID}, nil
 }
 
-// RestoreAlias puts a removed name back where it was, with everything it had, and answers its entry's id. It refuses, changing nothing,
-// when the entry is locked or has the name again.
+// RestoreAlias puts a removed name back where it was, with everything it had, and answers its entry's id. It refuses, changing
+// nothing, when the entry is gone or locked, or the name has since become one of its names, its own name or another entry's.
 func (s *Service) RestoreAlias(undoID string) (string, error) {
 	kept, ok := removedAliases.Load(undoID)
 	if !ok || kept.(removedAlias).project != s.project {
-		return "", errors.New("that removal is not kept any more")
+		return "", errRemovalGone
 	}
 	was := kept.(removedAlias)
 	name, _ := was.alias["text"].(string)
 	err := s.mutateInHost(func(document map[string]any) (bool, error) {
 		_, entity, err := findEntity(document, was.entity)
 		if err != nil {
-			return false, err
+			return false, errEntryGone
 		}
 		if truthy(entity["locked"]) {
-			return false, errEntityLocked
+			return false, errLockedPut
 		}
 		aliases := listOf(entity["aliases"])
 		switch now := holdersOf(document, was.entity, name); {
@@ -124,17 +136,33 @@ func (s *Service) RestoreAlias(undoID string) (string, error) {
 		case now.own > was.holders.own:
 			return false, errAliasOwn
 		case now.others > was.holders.others:
-			return false, errAliasTaken
+			return false, fmt.Errorf("“%s” has that name now.", now.other) //nolint:staticcheck // a sentence the narrator reads
 		}
 		entry, flagged := entityReview(entity)
 		entity["aliases"] = slices.Insert(slices.Clone(aliases), min(was.index, len(aliases)), deepCopy(was.alias))
 		entity["occurrence_count"] = occurrenceCount(entity)
-		if _, has := entity["review"]; has && was.flagged {
-			setReview(entity, entry, append(flagged, name))
+		if _, has := entity["review"]; has && slices.Contains(was.flags, name) {
+			// The flags go back in the order they were in; one raised since follows them.
+			ordered := []string{}
+			for _, text := range was.flags {
+				if text == name || slices.Contains(flagged, text) {
+					ordered = append(ordered, text)
+				}
+			}
+			for _, text := range flagged {
+				if !slices.Contains(ordered, text) {
+					ordered = append(ordered, text)
+				}
+			}
+			setReview(entity, entry, ordered)
 		}
 		// The removal marked the entry reviewed; it goes back to what it was unless something else has changed it since.
-		if entity["review_state"] == "reviewed" && was.reviewState != nil {
+		switch {
+		case entity["review_state"] != "reviewed":
+		case was.hasState:
 			entity["review_state"] = was.reviewState
+		default:
+			delete(entity, "review_state")
 		}
 		return true, nil
 	})

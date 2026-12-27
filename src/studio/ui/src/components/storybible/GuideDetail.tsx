@@ -1,6 +1,7 @@
 import { shortName } from '../../studio/drafts/draftSentence';
 import { confirmDiscard } from '../../studio/drafts/confirmDiscard';
 import { keptTopic, useGuardedNavigate, useSharedSave, type StayingSave, useUnsavedDraft, useUnsavedDrafts } from '../../studio/drafts/unsavedDrafts';
+import { NEVER_PUT_BACK } from '../../api/contracts/storyBible';
 import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
 import { goneForGood } from '../../studio/commands/renames';
 import { statusLabel, statusTone } from '../../kinds/statusTone';
@@ -825,7 +826,7 @@ export function GuideDetail({
           try {
             return { ok: true, value: (await api.guideAliasRemove(id, name)).undoId };
           } catch (error) {
-            return refuse(describeApiError(error));
+            return refuse(apiErrorMessage(error));
           }
         },
         undo: async (undoId) => {
@@ -836,17 +837,15 @@ export function GuideDetail({
           } catch (error) {
             const why = apiErrorMessage(error);
             const reason = `“${isolatedIfRtl(name)}” was not put back: ${why}${/[.!?]$/.test(why) ? '' : '.'}`;
-            // Added again since, or the entry deleted: this step can never run. Anything else the narrator can put right, and a failed
-            // read keeps the step.
-            const list = await api.guideEntities().catch(() => undefined);
-            const row = list?.find((other) => other.id === id);
-            const never = list !== undefined && (!row || row.aliases.some((alias) => alias.text.toLowerCase() === name.toLowerCase()));
-            return never ? goneForGood(reason) : refuse(reason);
+            return NEVER_PUT_BACK.includes(why) ? goneForGood(reason) : refuse(reason);
           }
         },
       });
       if (!done.ok) {
-        sayFailed(`The name “${isolatedIfRtl(name)}” of ${called} was not removed`, undefined, { reason: done.refusal.reason });
+        const why = done.refusal.reason;
+        const what = `“${isolatedIfRtl(name)}” was not removed`;
+        // With the entry open the message is the reason alone, so it says what failed itself; left behind, `sayFailed` puts it in front.
+        sayFailed(what, undefined, { reason: open.current ? `${what}: ${why}` : why });
         return;
       }
       const entry = done.value.id;
@@ -1400,7 +1399,8 @@ export function GuideDetail({
                     : undefined;
               const flagged = aliasIndex !== undefined && aliasFlagged(entity, name);
               return (
-                <li key={`${aliasIndex ?? 'entry'}:${name}`} className="col-span-full grid grid-cols-subgrid items-start">
+                // By name, not place: a name removed or put back above leaves this row, its focus and what is typed in it, as it was.
+                <li key={aliasIndex === undefined ? 'entry' : `alias:${name}`} className="col-span-full grid grid-cols-subgrid items-start">
                   <NamePronunciation
                     entityId={entity.id}
                     row={row}

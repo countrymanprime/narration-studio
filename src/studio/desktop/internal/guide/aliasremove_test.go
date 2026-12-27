@@ -66,17 +66,17 @@ func TestRestoreAliasChangesNothingWhenItNoLongerFits(t *testing.T) {
 		"another entry has the name": {func(t *testing.T, s *Service) {
 			writeStart(t, s, `{"schema_version": 2, "entities": [`+threeNames+`, {"id": "entity-2", "canonical_name": "the sparrow", "aliases": []}]}`)
 			dropSparrow(t, s)
-		}, "another entry has that name now"},
+		}, "“the sparrow” has that name now."},
 		"the entry is called that now": {func(t *testing.T, s *Service) {
 			writeStart(t, s, aliasBible(strings.Replace(threeNames, `"canonical_name": "Wren"`, `"canonical_name": "The Sparrow"`, 1)))
 			dropSparrow(t, s)
-		}, "it is the entry's own name now"},
+		}, "it is this entry's own name now"},
 		"the entry is locked": {func(t *testing.T, s *Service) {
 			writeStart(t, s, aliasBible(strings.Replace(threeNames, `"category"`, `"locked": true, "category"`, 1)))
-		}, "locked"},
+		}, "the entry is locked. Unlock it and undo again."},
 		"the entry is gone": {func(t *testing.T, s *Service) {
 			writeStart(t, s, aliasBible(strings.Replace(threeNames, `"entity-1"`, `"entity-9"`, 1)))
-		}, "Entity not found."},
+		}, "the entry is no longer in the Story Bible."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, _, removed := removedSparrow(t)
@@ -103,6 +103,23 @@ func TestRemoveAliasRefusesANameTheEntryDoesNotHave(t *testing.T) {
 	}
 	if _, err := s.RestoreAlias("0123456789abcdef"); err == nil {
 		t.Error("restored an unknown removal")
+	}
+}
+
+// Two flagged names keep their order, and an entry stored with no review state has none again.
+func TestRestoreAliasKeepsFlagOrderAndAMissingState(t *testing.T) {
+	s := hostEditService(t)
+	writeStart(t, s, aliasBible(`{"id": "entity-1", "canonical_name": "Wren", "review": {"entry": false, "aliases": ["the Sparrow", "Bird"]}, "occurrence_count": 0, "aliases": [{"text": "the Sparrow"}, {"text": "Bird"}]}`))
+	before := entryOf(t, s, "entity-1")
+	removed, err := s.RemoveAlias("entity-1", "the Sparrow")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RestoreAlias(removed.UndoID); err != nil {
+		t.Fatal(err)
+	}
+	if got := entryOf(t, s, "entity-1"); !reflect.DeepEqual(got, before) {
+		t.Errorf("restored = %v\nbefore = %v", got, before)
 	}
 }
 

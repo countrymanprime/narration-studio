@@ -78,7 +78,7 @@ entry already has is refused with a line saying so.
 
 An alias's **Remove** takes the name off at once. **Undo** in the message, Ctrl+Z or History puts it back where it was, with its
 pronunciation, its occurrences and its mark to review. If the entry has the name again, or was deleted, the app says so and takes the step out of History.
-If another entry has the name now, the entry is called by it, or the entry is locked, the step stays, so you can put that right and
+A refusal names the name and why. If another entry has the name now, the entry is called by it, or the entry is locked, the step stays, so you can put that right and
 undo again. Removals are kept until you close the app or open another project.
 
 ![Story Bible - a typed name another entry already has, with Merge into this entry](../../images/ui/storybible-name-clash.webp)
