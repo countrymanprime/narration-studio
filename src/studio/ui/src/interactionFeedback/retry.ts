@@ -210,6 +210,7 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/booth/suspected/useSuspectedPickups.ts#2': no(
     'Says the take is saved and that its lines are on Proof, where they are reviewed; the step runs once, from lines the app has let go of.',
   ),
+  'src/components/booth/page/useBoothStoryBible.ts#1': yes('Reading the Story Bible again changes nothing; Retry reads all of it that failed.'),
   'src/components/booth/voices/useBoothVoices.ts#1': yes(
     "The host's voice read changes nothing; Retry reads it again with the shared tracks (one toast for a run of failed reads).",
   ),
@@ -233,8 +234,11 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/editing/CleanupAction.tsx#1': no(BT),
   'src/components/editing/CleanupAction.tsx#2': no(BT),
   'src/components/editing/CleanupAction.tsx#3': no(ED),
-  'src/components/editing/EditingCheckPanel.tsx#1': yes('Starting the editing check again runs the same check; it only reads.'),
-  'src/components/editing/EditingCheckPanel.tsx#2': no(DS),
+  'src/components/editing/EditingCheckPanel.tsx#1': yes(
+    'A source choice that fails after the panel closed: saving the same value again is safe, and the chips are no longer on screen.',
+  ),
+  'src/components/editing/EditingCheckPanel.tsx#2': yes('Starting the editing check again runs the same check; it only reads.'),
+  'src/components/editing/EditingCheckPanel.tsx#3': no(DS),
   'src/components/editing/backups/useBackups.ts#1': yes("Reading the DAW's table of backups changes nothing; Retry reads it again (new in this change)."),
   'src/components/editing/backups/useBackups.ts#2': no(RF),
   'src/components/editing/cleanup/CleanupTab.tsx#1': no(RF),

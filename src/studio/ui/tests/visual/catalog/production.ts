@@ -147,6 +147,12 @@ export const productionStates: StateEntry[] = [
   },
   {
     page: 'production',
+    state: 'import-reset-question',
+    description:
+      'Production, the host holds a manuscript the page had not heard of (?mockNoManuscript=1&mockUnseenManuscript=1): the question that replaces it, over the review, with the keyboard on Keep the current manuscript',
+  },
+  {
+    page: 'production',
     state: 'import-review-collapsed',
     description: 'Production, import review with every group folded: the summary and one line per group say what was found',
   },
@@ -274,7 +280,7 @@ export const productionStates: StateEntry[] = [
     page: 'production',
     state: 'recording-check-model-required',
     description:
-      "Production, Check recordings started with a speech model that is not installed (?mockAssets=missing): the first-use download question with the model's facts, over the dialog, never a silent download",
+      "Production, Check recordings started with a transcription model that is not installed (?mockAssets=missing): the first-use download question with the model's facts, over the dialog, never a silent download",
   },
   {
     page: 'production',

@@ -302,9 +302,9 @@ export const CATALOG = {
   statusTrackMissing: figure(faPlugCircleExclamation, 'chapter linked to a track that is gone'),
   statusSeveral: figure(faPlugCirclePlus, 'chapter linked to several tracks'),
   // The recording check's activity panel: the figures it labels, drawn with `Icon`. Each figure shows its own hint as its tooltip.
-  chunksTranscribed: figure(faPuzzlePiece, 'chunks transcribed'),
+  chunksTranscribed: figure(faPuzzlePiece, 'pieces transcribed'),
   transcriptionsAtOnce: figure(faMicrochip, 'transcriptions at once'),
-  largerModelRecheck: figure(faCheckDouble, 'larger-model re-check'),
+  largerModelRecheck: figure(faCheckDouble, 'looked again by the larger model'),
 
   // State: outline is off, solid is on (audit rule 3).
   markDone: action(faCircleCheckRegular, 'mark done', 'Mark done'),

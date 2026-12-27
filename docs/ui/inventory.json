@@ -1081,6 +1081,7 @@
         "src/components/master/DeliveryProfilePanel.tsx",
         "src/components/production/ImportReview.tsx",
         "src/components/production/RecordingCheckReport.tsx",
+        "src/components/recordingcheck/RunOptions.tsx",
         "src/components/settings/page/CategoryPane.tsx",
         "src/components/storybible/source/NamePronunciation.tsx"
       ],
@@ -1649,6 +1650,7 @@
         "src/components/booth/frame/BoothFooter.tsx",
         "src/components/booth/frame/BoothTop.tsx",
         "src/components/booth/frame/LevelsMenu.tsx",
+        "src/components/booth/page/BoothNextPage.tsx",
         "src/components/booth/pickups/PickupSession.tsx",
         "src/components/booth/reading/SpeakerPickList.tsx",
         "src/components/booth/side/BoothSidePanel.tsx",

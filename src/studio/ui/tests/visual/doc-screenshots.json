@@ -291,7 +291,7 @@
     "state": "compare-setup-alt",
     "viewport": "desktop",
     "docName": "proof-chapter-compare-setup-alt",
-    "caption": "Proof chapter view - a different model, chunk length, and worker count selected"
+    "caption": "Proof chapter view - a different model, piece length, and number at once selected"
   },
   {
     "page": "proof-chapter",
@@ -446,6 +446,20 @@
     "viewport": "desktop",
     "docName": "booth-credits-missing",
     "caption": "Booth - the closing credits with no closing template: the panel that says so and offers Settings and the chapters"
+  },
+  {
+    "page": "booth",
+    "state": "credits-unread",
+    "viewport": "desktop",
+    "docName": "booth-credits-unread",
+    "caption": "Booth - credits that could not be read: the panel with the reason and Retry"
+  },
+  {
+    "page": "booth",
+    "state": "names-unread",
+    "viewport": "desktop",
+    "docName": "booth-names-unread",
+    "caption": "Booth - the Story Bible's names could not be read: the text without them, a message that says why, and the button in the top bar that reads them again"
   },
   {
     "page": "booth",

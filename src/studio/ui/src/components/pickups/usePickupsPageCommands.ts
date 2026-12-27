@@ -1,3 +1,4 @@
+import { CHECK_RECORDINGS_KEYWORDS } from '../recordingcheck/CheckRecordingsButton';
 import { usePageCommands, type PageItem } from '../../input/pageCommands';
 import { addMarkersLabel } from '../engine/AddMarkers';
 import type { PickupItem } from '../../api/contracts/pickups';
@@ -71,6 +72,7 @@ export function usePickupsPageCommands(page: {
         label: 'Check recordings',
         group: 'Actions',
         icon: 'checkRecordings',
+        keywords: CHECK_RECORDINGS_KEYWORDS,
         disabledReason: page.checkReason,
         run: () => page.onCheck([...page.chaptersToCheck]),
       },

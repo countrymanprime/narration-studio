@@ -15,3 +15,27 @@ test('master diagnostics: Tab and Shift+Tab from "About diagnostics" land on a c
     await expect(icon).not.toBeFocused();
   }
 });
+
+// #4002: a note left open by the mouse. Neither Tab from the icon nor Shift+Tab onto it may stop on the library's hidden focus guard.
+test('master diagnostics: a note opened by hover leaves no key on a hidden focus guard', async ({ page }) => {
+  await page.goto('/master');
+  await settlePage(page);
+  const icon = page.getByRole('button', { name: 'About diagnostics' });
+  const onGuard = () => page.evaluate(() => document.activeElement === document.body || !!document.activeElement?.hasAttribute('data-base-ui-focus-guard'));
+  const hoverNote = async () => {
+    await page.mouse.move(0, 0);
+    await icon.hover();
+    await page.locator('[data-hint-popup]').waitFor();
+  };
+  for (const key of ['Tab', 'Shift+Tab']) {
+    await hoverNote();
+    await icon.focus();
+    await page.keyboard.press(key);
+    expect(await onGuard(), `${key} from the icon stopped on a guard`).toBe(false);
+    await expect(icon).not.toBeFocused();
+  }
+  await hoverNote();
+  await page.getByRole('button', { name: /Choose files to check/ }).focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(icon).toBeFocused();
+});

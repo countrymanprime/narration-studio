@@ -3,6 +3,7 @@ import { useOwnToasts } from '../../hooks/useErrorToast';
 import { lastPressWasPointer } from '../primitives/inputModality';
 import { pagePlace } from '../primitives/focusReturn';
 import { LAST_NOTE_SENTENCE, movedToSentence, NO_NOTES_SENTENCE } from './notes/noteSaid';
+import { useSayOnKeyUp } from './notes/useSayOnKeyUp';
 import { HEAR_LABEL, STOP_HEARING_LABEL } from './inspector/HearIt';
 import type { InspectorMove } from './inspector/Inspector';
 import { retryAction } from '../primitives/Toast';
@@ -230,7 +231,8 @@ export function ProofPage({
   // Set as a note key moves the selection from inside the list, which then keeps the keyboard.
   const keyMoved = useRef(false);
   // The note the selection is about to move to and which way, said once it has, when the keyboard is not on its row.
-  const saying = useRef<{ to: string; way: 'Next' | 'Previous' } | null>(null);
+  const saying = useRef<{ to: string; way: 'Next' | 'Previous'; byKey?: boolean } | null>(null);
+  const { press: noteKeyDown, whenUp: whenKeyUp, drop: dropKeySaying } = useSayOnKeyUp();
   // The note a decision or Reopen was just made on, until it leaves the list: only its leaving can empty the list as that press's doing.
   const acted = useRef<string | null>(null);
   const reopening = useRef<string | null>(null);
@@ -238,8 +240,8 @@ export function ProofPage({
   const reopenedFrom = useRef<string | null>(null);
   const unlessMovedOn = useRef<AskedFocus | null>(null);
   /** Notes which way the move to `to` goes, as it is made, so it is said once the selection is there. */
-  const saidOnArrival = useCallback((to: string, way: 'Next' | 'Previous', inList = false) => {
-    saying.current = { to, way };
+  const saidOnArrival = useCallback((to: string, way: 'Next' | 'Previous', inList = false, byKey = false) => {
+    saying.current = { to, way, byKey };
     // The list takes the keyboard with a key pressed in it (`NotesPanel`).
     keyMoved.current = inList;
     return to;
@@ -544,12 +546,14 @@ export function ProofPage({
   );
   // A note key pressed in the list takes the keyboard with it; one pressed elsewhere says where it went (#4867). Both only when the move goes ahead.
   const pickByKey = useCallback(
-    (id: string, inList: boolean) => {
+    (id: string, inList: boolean, key?: string) => {
+      // Down from here until its keyup, even at the end of the list, where nothing moves.
+      if (key !== undefined) noteKeyDown(key);
       if (id === selectedRef.current) return;
       const way = orderRef.current.indexOf(id) > orderRef.current.indexOf(selectedRef.current ?? '') ? 'Next' : 'Previous';
-      guarded(() => select(saidOnArrival(id, way, inList)));
+      guarded(() => select(saidOnArrival(id, way, inList, key !== undefined)));
     },
-    [guarded, select, saidOnArrival],
+    [guarded, select, saidOnArrival, noteKeyDown],
   );
   // A pin press brings the note's row into view inside the list only, never the page (#4763).
   const pinned = useRef<string | null>(null);
@@ -674,22 +678,29 @@ export function ProofPage({
         const toRow = byMenu.current;
         if (after && next.review.status !== 'unreviewed')
           guarded(() => select(afterMenu(movedByPointer.current ? after : saidOnArrival(after, 'Next'), toRow)));
-        else if (toRow) toRowFromMenu.current();
-        else if (next.review.status !== 'unreviewed' && !movedByPointer.current)
-        // Said once the list has had the decision: where it took the note out and left none, the list says that instead.
-        {
-          const timer = window.setTimeout(() => orderRef.current.includes(next.id) && !onARow() && overlay.announce(LAST_NOTE_SENTENCE), SAID_AFTER_MS);
-          waiting.current.add(() => window.clearTimeout(timer));
+        else if (toRow || (next.review.status !== 'unreviewed' && !movedByPointer.current)) {
+          // A note key still down has this note waiting to be said: the decision's own word of it, or its row, takes that place.
+          dropKeySaying();
+          if (toRow) toRowFromMenu.current();
+          else {
+            // Said once the list has had the decision: where it took the note out and left none, the list says that instead.
+            const timer = window.setTimeout(() => orderRef.current.includes(next.id) && !onARow() && overlay.announce(LAST_NOTE_SENTENCE), SAID_AFTER_MS);
+            waiting.current.add(() => window.clearTimeout(timer));
+          }
         }
         // One message for decisions: the newest takes the place of the last, and its Undo takes back the newest.
         overlay.toastUndo(`${isolatedIfRtl(noteName(next))} · ${noteRow(next).resolution.label}`, () => journal.undo(entry), {
           entry,
           topic: 'proof-decision',
         });
-      } else if (decided && byMenu.current) toRowFromMenu.current(); // the decision the note already had: saved, with nothing to undo or step past
+      } else if (decided && byMenu.current) {
+        // The decision the note already had: saved, with nothing to undo or step past, so the row is what speaks.
+        dropKeySaying();
+        toRowFromMenu.current();
+      }
       announcePickupListChanged();
     },
-    [order, replace, select, overlay, journal, guarded, saidOnArrival, afterMenu],
+    [order, replace, select, overlay, journal, guarded, saidOnArrival, afterMenu, dropKeySaying],
   );
 
   const chapterNotes = useMemo(() => (chapter ? findings.filter((f) => chapterOf(f) === chapter.id) : []), [findings, chapter]);
@@ -849,10 +860,11 @@ export function ProofPage({
     const finding = said && said.to === selectedId ? listRef.current.find((f) => f.id === said.to) : undefined;
     if (!said || !finding || onARow()) return;
     const sentence = movedToSentence(said.way, finding);
-    // A held note key moves many times a second: only where it stops is said (#4871).
+    // A note key's move is said when the key comes up, so a held one says only where it stops (#4919).
+    if (said.byKey) return whenKeyUp(() => overlay.announce(sentence));
     const timer = window.setTimeout(() => overlay.announce(sentence), SAID_AFTER_MS);
     return () => window.clearTimeout(timer);
-  }, [selectedId, overlay]);
+  }, [selectedId, overlay, whenKeyUp]);
   // After Reopen with the keyboard the next thing to do is listen again: Hear it, by name; the note's row where Hear it is off (#4867).
   const reopened = selected && selected.review.status === 'unreviewed' ? selected.id : null;
   useEffect(() => {
