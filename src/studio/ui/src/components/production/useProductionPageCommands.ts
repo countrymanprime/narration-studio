@@ -1,3 +1,4 @@
+import { CHECK_RECORDINGS_KEYWORDS } from '../recordingcheck/CheckRecordingsButton';
 import { headingName } from '../../chapterHeading';
 import { usePageCommands, type PageItem } from '../../input/pageCommands';
 import type { ProductionChapter } from './composeOverview';
@@ -81,6 +82,7 @@ export function useProductionPageCommands(page: {
         group: 'Checks',
         hint: page.check.chapterIds.length > 0 ? `${page.check.chapterIds.length} to check` : undefined,
         icon: 'checkRecordings',
+        keywords: CHECK_RECORDINGS_KEYWORDS,
         disabledReason: checkReason,
         run: () => page.check.open([...page.check.chapterIds]),
       },

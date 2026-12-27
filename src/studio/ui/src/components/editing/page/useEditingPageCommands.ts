@@ -1,4 +1,4 @@
-import { CHECK_RECORDINGS_LABEL } from '../../recordingcheck/CheckRecordingsButton';
+import { CHECK_RECORDINGS_KEYWORDS, CHECK_RECORDINGS_LABEL } from '../../recordingcheck/CheckRecordingsButton';
 import { gestureKeys } from '../../../input/hints';
 import type { Keymap } from '../../../input/keymap';
 import type { CommandId } from '../../../input/commands.catalog';
@@ -97,6 +97,7 @@ export function useEditingActionCommands(page: EditingActionCommands): void {
         label: `${CHECK_RECORDINGS_LABEL} of this chapter`,
         group: 'Checks',
         icon: 'checkRecordings',
+        keywords: CHECK_RECORDINGS_KEYWORDS,
         disabledReason: checkRecording ? checkReason : 'The chapter list is still loading. Try again in a moment.',
         run: () => checkRecording?.(),
       },

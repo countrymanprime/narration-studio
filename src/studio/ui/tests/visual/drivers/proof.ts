@@ -43,7 +43,7 @@ async function checkHeld(page: Page, seed: 'hold' | 'hold-recheck' | 'hold-none'
   await dialog.getByText(/^Checking with /).waitFor();
   await dialog
     .getByRole('region', { name: 'Check activity' })
-    .getByLabel(/^Chunks: 8 of 8/)
+    .getByLabel(/^Pieces: 8 of 8/)
     .waitFor();
   await page.getByText('Checking the recording against the script…').waitFor({ state: 'attached' });
 }
@@ -254,7 +254,15 @@ export const proofDrivers: Record<string, Driver> = {
     await openProof(page, 'mockChapterLink=confirmed');
     await openChapter(page, 'Chapter 1');
     await page.getByRole('button', { name: 'Check recordings', exact: true }).click();
-    await page.getByRole('dialog').getByRole('combobox', { name: 'Chapters at once' }).waitFor();
+    await page.getByRole('dialog').getByRole('button', { name: 'Advanced' }).waitFor();
+  },
+  'check-recordings-advanced': async (page) => {
+    await openProof(page, 'mockChapterLink=confirmed');
+    await openChapter(page, 'Chapter 1');
+    await page.getByRole('button', { name: 'Check recordings', exact: true }).click();
+    const advanced = page.getByRole('dialog').getByRole('button', { name: 'Advanced' });
+    await advanced.click();
+    await page.getByRole('dialog').getByRole('combobox', { name: 'Chapters at once' }).scrollIntoViewIfNeeded();
   },
   'check-checking': async (page) => checkHeld(page, 'hold-recheck'),
   // The mock's check runs on its own to the end: the dialog then shows that chapter's result under the stopped activity box.

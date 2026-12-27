@@ -335,6 +335,36 @@ describe('Dialog is a real modal', () => {
     under.remove();
   });
 
+  // #3503: a popover behind the dialog, or one fading out as it opens, is not the one Escape is meant for.
+  it('closes on Escape with a popover under it, and not with one over it', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const popup = () => {
+      const element = document.createElement('div');
+      element.setAttribute('data-popover-popup', '');
+      return element;
+    };
+    const under = popup();
+    document.body.prepend(under);
+    render(
+      <main>
+        <Dialog title="Palette" dismissOnOutsidePress={false} actions={null} onClose={onClose}>
+          <p>Body</p>
+        </Dialog>
+      </main>,
+    );
+    await screen.findByRole('dialog', { name: 'Palette' });
+    const over = popup();
+    document.body.append(over);
+    await user.keyboard('{Escape}');
+    expect(onClose).not.toHaveBeenCalled();
+    over.remove();
+    await outwaitEcho();
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    under.remove();
+  });
+
   it('does not close on a press inside the popup when it opts in to outside dismissal', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();

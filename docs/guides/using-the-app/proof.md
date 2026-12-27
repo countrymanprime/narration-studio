@@ -59,7 +59,7 @@ arrows or the Left and Right keys. From All chapters, a step opens the project's
 for an estimate from the track's length, **Complete**), the same figure as the [Booth](booth.md#where-you-stopped) (a chapter with a recorded second on its track never reads 0%). The chapter is in the page's address (`/proof?chapter=<id>`), and Esc goes
 back to All chapters from any control, once anything that control has open (a tip, a list, a question) is closed; over a half-typed vocabulary term the first press adds it; with a reply or an edit of a note typed it asks first, and a note typed for a decision is kept with its finding. Each change of chapter is a step in the browser's history, so Back returns to the chapter or to All chapters you came from.
 
-Proof opens on the project's last chapter, the one every chapter page shares ([Editing](editing.md), the [Booth](booth.md), [Master & QC](master-and-qc.md), [Pickups](pickups.md)): leave for another page and come back (or restart) and it shows that chapter. A project with no chapter chosen yet shows All chapters.
+Proof opens on the project's last chapter, the one every chapter page shares ([Editing](editing.md), the [Booth](booth.md), [Master & QC](master-and-qc.md), [Pickups](pickups.md)): leave for another page and come back (or restart) and it shows that chapter. The note you chose there is still selected (until you close the app), however you chose it, the keyboard is on the page, so **Space** and the note keys work at once, and the note is brought into view. **Back** instead returns the page exactly as you left it. A project with no chapter chosen yet shows All chapters.
 
 - **All chapters holds.** If you chose All chapters, it opens on All chapters until you close the app, or until another page of the project has you pick or step to a chapter, or follow a link into a chapter page. Picking the chapter that is already kept counts. Merely opening a page, a typed or reloaded address, a Back or a Forward does not, and a link that names only a note is not a choice of All.
 - **Your choice of All chapters lasts while the app runs.** A reload or a relaunch opens on the last chapter.
@@ -219,7 +219,7 @@ The Inspector shows:
   misread stays a pickup until you press **Fix in edit** again;
 - **Notes on this finding**, the conversation about the spot (see [Notes on a finding](#notes-on-a-finding)).
 
-A decision is saved at once and the next note is selected. After a mouse press (a decision, **Reopen**, **Undo**, **Previous** or **Next note**, a chapter from the list) the keyboard goes to the selected note's row, so **Space** plays that note; a press made with the keyboard leaves focus where it is, and from a note row it moves with the selection. When the keyboard is not on a row, a screen reader is told which note is current now ("Next note: misread, 00:00:31.900."), or that it was the last one or that none are left. After **Reopen** with the keyboard it goes to **Hear it**. **Previous note** and **Next note** stay in place at the ends, off with the reason. A press you drag off a button does nothing and leaves the keyboard where it was. A decision picked in the jump menu, with the mouse or **Enter**, leaves the keyboard on the selected note's row. A decision or **Reopen** that is not saved says why in a message that floats over the page. A message says what was saved, with **Undo** to put the
+A decision is saved at once and the next note is selected. After a mouse press (a decision, **Reopen**, **Undo**, **Previous** or **Next note**, a chapter from the list) the keyboard goes to the selected note's row, so **Space** plays that note; a press made with the keyboard leaves focus where it is, and from a note row it moves with the selection. When the keyboard is not on a row, a screen reader is told which note is current now ("Next note: misread, 00:00:31.900."), or that it was the last one or that none are left. For a note key that is when the key comes up, so a held key says only the note it stops on. After **Reopen** with the keyboard it goes to **Hear it**. **Previous note** and **Next note** stay in place at the ends, off with the reason. A press you drag off a button does nothing and leaves the keyboard where it was. A decision picked in the jump menu, with the mouse or **Enter**, leaves the keyboard on the selected note's row. A decision or **Reopen** that is not saved says why in a message that floats over the page. A message says what was saved, with **Undo** to put the
 note back as it was; a note with no time is named by the words it marks, or its type ("White Rabbit · Defer"), and there is one such message at a time, so its **Undo** is for the newest decision. The message floats over the page and moves clear of the decision buttons and every other button, beside the notes or above the buttons when the panel sits under the notes on a narrower window. `F6` moves focus to the message, so its **Undo** is one key away, and after it focus is back on the button you came from. The four decision buttons stay at the bottom of the panel while you scroll the evidence and the takes above them, so a decision is always one click or key away. The decision is also in the app's undo history, so Ctrl+Z, **Undo the last change** in the jump menu and the
 [undo history](navigation.md) take it back too, as "Decision “Fine as read” at 00:00:12.400"; from another chapter, the undo opens the note's own chapter and selects the note. **Fine as read** says you heard it and the line stays as it was read: the note is cleared, and it is no longer a pickup. **Reopen** puts a decided note back
 to review, and you stay on that note while the list still shows it (with the **Decided** chip on, it leaves the list and another note is selected).
@@ -374,24 +374,24 @@ the DAW right now. **Check recordings** checks it again; when the dialog closes 
 ## Comparing the recording with the script
 
 **Compare the recording with the script**, on the chapter view and in Proof's Compare panel, transcribes the chapter's recording and
-compares it against this chapter's text. The Setup step picks the transcription model, chunk length,
-and number of parallel workers before starting a comparison.
+compares it against this chapter's text. The Setup step picks the transcription model, piece length,
+and number of transcriptions at once before starting a comparison.
 
 ![Proof chapter view - the compare run's setup before starting a comparison](../../images/ui/proof-chapter-compare-setup.webp)
 
-Model, chunk length, and worker count are independent selections — picking a slower, more
-accurate model can force other settings to adjust (here, workers dropped to 1 because the
+Model, piece length, and transcriptions at once are independent selections — picking a slower, more
+accurate model can force other settings to adjust (here, transcriptions at once dropped to 1 because the
 Large model doesn't support Auto).
 
-![Proof chapter view - a different model, chunk length, and worker count selected](../../images/ui/proof-chapter-compare-setup-alt.webp)
+![Proof chapter view - a different model, piece length, and number at once selected](../../images/ui/proof-chapter-compare-setup-alt.webp)
 
-**Jump to or run** (Ctrl+K) has **Open Compare options**, a dialog with this project's defaults for a run: the **chunk length** a run starts
+**Jump to or run** (Ctrl+K) has **Open Compare options**, a dialog with this project's defaults for a run: the **piece length** a run starts
 with and the colours of the three kinds of marker a comparison exports to REAPER (**misread**, **skipped** and **extra**,
 each a colour picker and a box of six hex digits). A colour you type is saved when you press Enter or leave the box, and text
 that is not six hex digits stays in the box with a red edge and is not saved; a hint on the box says what it takes. A change is saved at once for this project; a reset button (the undo icon, named **Reset** and the setting) appears on one this project
 changes and hands it back to the computer-wide value or the built-in default. Settings, **Compare marker colours** under Speech to text, has the same
-colours with a **Global** / **This project** switch, and **Compare chunk length** under Speech to text in Settings sets the
-computer-wide value. The setup starts on that chunk length, or on the longest the chosen model can take when it cannot take it. A stored length that is not one of the choices (30 s, 60 s, 300 s, 600 s) is not used: the setup starts on 60 s and a notice names the stored length as Settings does, "abc (invalid)" for one that is not a whole number. The transcription model is not here: it is the
+colours with a **Global** / **This project** switch, and **Compare piece length** under Speech to text in Settings sets the
+computer-wide value. The setup starts on that piece length, or on the longest the chosen model can take when it cannot take it. A stored length that is not one of the choices (30 s, 60 s, 300 s, 600 s) is not used: the setup starts on 60 s and a notice names the stored length as Settings does, "abc (invalid)" for one that is not a whole number. The transcription model is not here: it is the
 one default in Settings under Speech to text.
 
 ![Proof chapter view - the Compare options dialog opened from Jump to or run](../../images/ui/proof-chapter-options.webp)

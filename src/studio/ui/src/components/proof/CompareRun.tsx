@@ -55,15 +55,15 @@ const WORKER_LIMITS: Record<string, string[]> = {
 /** The host's TranscriptCompare settings that belong to a run: the chunk length it starts with and the colours its REAPER markers get. The model is chosen in Settings. */
 const COMPARE_OPTION_KEYS = ['chunk_seconds', 'color_misread', 'color_skipped', 'color_extra'] as const;
 
-/** The chunk lengths, in seconds, and their words: the ones Settings offers for Compare chunk length, so the two never name a length apart. */
+/** The chunk lengths, in seconds, and their words: the ones Settings offers for Compare piece length, so the two never name a length apart. */
 const CHUNK_ROW = rowOf('stt.compareChunk');
 const CHUNK_OPTIONS = Object.keys(CHUNK_ROW?.options ?? {});
 const chunkWord = (seconds: string) => choiceLabel(CHUNK_ROW, seconds);
 const LOG_VERBOSITY_OPTIONS = ['Quiet', 'Normal', 'Verbose'].map((mode) => ({ value: mode, label: mode }));
 const CHUNK_LIMIT_INDEX: Record<string, number> = { tiny: 3, small: 3, medium: 2, 'large-v3-turbo': 2, 'large-v3': 1 };
 const CHUNK_LENGTH_TOOLTIP = [
-  'Shorter chunks transcribe in parallel faster but can split a sentence across a boundary.',
-  'Longer chunks on a big model risk running out of memory, so the range is capped by the model you pick.',
+  'Shorter pieces transcribe in parallel faster but can split a sentence across a boundary.',
+  'Longer pieces on a big model risk running out of memory, so the range is capped by the model you pick.',
 ].join(' ');
 const modelLabel = (value: string) => MODEL_OPTIONS.find((option) => option.value === value)?.label ?? value;
 
@@ -153,7 +153,7 @@ export function CompareRun({
     onSuccess: async () => {
       const title = pendingChapterTitle;
       setWhisperPrompt(undefined);
-      notify('Whisper model installed.');
+      notify('Transcription model installed.');
       await start(title);
     },
   });
@@ -211,7 +211,7 @@ export function CompareRun({
         if (index >= 0) setChunkIndex(Math.min(index, allowed));
         else if (chunkSetting?.effectiveValue)
           notify(
-            `The chunk length in Settings, ${chunkWord(chunkSetting.effectiveValue)}, is not one this panel offers; starting on ${chunkWord(CHUNK_OPTIONS[1])}.`,
+            `The piece length in Settings, ${chunkWord(chunkSetting.effectiveValue)}, is not one this panel offers; starting on ${chunkWord(CHUNK_OPTIONS[1])}.`,
           );
       } catch {
         /* defaults remain usable */
@@ -225,13 +225,13 @@ export function CompareRun({
     if (!WORKER_LIMITS[value].includes(workers)) {
       const previous = workers;
       setWorkers(WORKER_LIMITS[value][0]);
-      notify(`Workers adjusted to ${WORKER_LIMITS[value][0]} — ${modelLabel(value)} doesn't support ${previous}.`);
+      notify(`Transcriptions at once adjusted to ${WORKER_LIMITS[value][0]} — ${modelLabel(value)} doesn't support ${previous}.`);
     }
     const maxIndex = CHUNK_LIMIT_INDEX[value];
     if (chunkIndex > maxIndex) {
       const previous = chunkWord(CHUNK_OPTIONS[chunkIndex]);
       setChunkIndex(maxIndex);
-      notify(`Chunk length adjusted to ${chunkWord(CHUNK_OPTIONS[maxIndex])} — ${modelLabel(value)} doesn't support ${previous}.`);
+      notify(`Piece length adjusted to ${chunkWord(CHUNK_OPTIONS[maxIndex])} — ${modelLabel(value)} doesn't support ${previous}.`);
     }
   };
 
@@ -470,11 +470,11 @@ export function CompareRun({
           <div className="flex flex-wrap gap-x-8 gap-y-4">
             <div className="max-w-full min-w-0">
               <span className="text-[0.82rem] font-medium text-[var(--text-muted)]">
-                Whisper model
+                Transcription model
                 <Tooltip text="Bigger models catch more misreads, but run slower and use more memory" />
               </span>
               <ToggleGroup
-                label="Whisper model"
+                label="Transcription model"
                 className="mt-1.5 flex-wrap gap-1.5"
                 value={model}
                 onChange={selectModel}
@@ -483,11 +483,11 @@ export function CompareRun({
             </div>
             <div className="max-w-full min-w-0">
               <span className="text-[0.82rem] font-medium text-[var(--text-muted)]">
-                Chunk length
+                Piece length
                 <Tooltip text={CHUNK_LENGTH_TOOLTIP} />
               </span>
               <ToggleGroup
-                label="Chunk length"
+                label="Piece length"
                 className="mt-1.5 flex-wrap gap-1.5"
                 value={CHUNK_OPTIONS[chunkIndex]}
                 onChange={(seconds) => setChunkIndex(CHUNK_OPTIONS.indexOf(seconds))}
@@ -501,11 +501,11 @@ export function CompareRun({
             </div>
             <div className="max-w-full min-w-0">
               <span className="text-[0.82rem] font-medium text-[var(--text-muted)]">
-                Parallel workers
-                <Tooltip text="Each worker loads its own copy of the model into memory" />
+                Transcriptions at once
+                <Tooltip text="Each transcription loads its own copy of the model into memory" />
               </span>
               <ToggleGroup
-                label="Parallel workers"
+                label="Transcriptions at once"
                 className="mt-1.5 flex-wrap gap-1.5"
                 value={workers}
                 onChange={setWorkers}
@@ -515,7 +515,7 @@ export function CompareRun({
                     value: option,
                     label: option,
                     disabled: !allowed,
-                    title: allowed ? undefined : `${modelLabel(model)} needs the full model in memory per worker — not available`,
+                    title: allowed ? undefined : `${modelLabel(model)} needs the full model in memory for each transcription — not available`,
                   };
                 })}
               />
@@ -524,7 +524,7 @@ export function CompareRun({
           <div>
             <span className="mb-1.5 block text-[0.82rem] font-medium text-[var(--text-muted)]">
               Vocabulary hints
-              <Tooltip text="Names and invented words Whisper may mis-hear, kept for this project" />
+              <Tooltip text="Names and invented words the transcription may mishear, kept for this project" />
             </span>
             <TagInput
               label="Vocabulary hints"
@@ -701,11 +701,11 @@ export function CompareRun({
       {whisperPrompt && (
         <AssetInstallPrompt
           ask={{
-            title: 'Download local Whisper model?',
-            body: `The ${whisperPrompt.model.displayName} Whisper model is needed to transcribe this comparison. It is not bundled with the app and will be stored in your per-user asset cache.`,
+            title: 'Download the transcription model?',
+            body: `The ${whisperPrompt.model.displayName} model is needed to transcribe this comparison. It is not bundled with the app and will be stored in your per-user asset cache.`,
             confirmLabel: 'Download model',
           }}
-          workTitle="Downloading Whisper model"
+          workTitle="Downloading the transcription model"
           install={whisperInstall}
           dismiss={closeWhisperPrompt}
         >

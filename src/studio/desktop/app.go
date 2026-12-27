@@ -1997,19 +1997,19 @@ var fieldSchemas = map[string][]fieldSchema{
 		{"max_misread_run", "Longest misread still counted as read", "number", nil},
 		{"min_anchor_run", "Shortest match that counts as read", "number", nil},
 		{"background_checks", "Check changed chapters in the background", "bool", nil},
-		{"cascade_enabled", "Two-pass check (fast first pass, then re-check what's missing)", "bool", nil},
-		{"cascade_first_pass_model", "First-pass Whisper model", "choice", []string{"tiny", "small", "medium", "large-v3-turbo", "large-v3"}},
-		{"cascade_recheck_model", "Re-check Whisper model", "choice", []string{"tiny", "small", "medium", "large-v3-turbo", "large-v3"}},
+		{"cascade_enabled", "Look again with a larger model (a fast first model, then a larger one)", "bool", nil},
+		{"cascade_first_pass_model", "First model", "choice", []string{"tiny", "small", "medium", "large-v3-turbo", "large-v3"}},
+		{"cascade_recheck_model", "Larger model", "choice", []string{"tiny", "small", "medium", "large-v3-turbo", "large-v3"}},
 		// Also re-check passages whose words Whisper scored under this; 0 re-checks only what is missing.
-		{"cascade_unsure_below", "Also re-check passages Whisper is unsure of (word score under; 0 = off)", "number", nil},
+		{"cascade_unsure_below", "Also look again at words less certain than (0 = off)", "number", nil},
 		// With a score line set, the larger model re-checks each item's doubtful passages while the first pass is still on the next
 		// items, in one process. Off runs the first pass over every item before the larger model starts.
-		{"cascade_pipeline", "Run the larger model alongside the first pass", "bool", nil},
+		{"cascade_pipeline", "Run the larger model alongside the first model", "bool", nil},
 		// How a long item is cut up and how many Whisper processes work on the pieces. They change how fast
 		// the same words are made, not which ones count, so changing one never makes a result stale.
 		{"parallel_workers", "Transcriptions at once (0 = Automatic: from the processors, the free memory and the model)", "number", nil},
-		{"chunk_seconds", "Chunk length in seconds (0 = each item whole)", "choice", []string{"0", "60", "120", "300", "600", "900"}},
-		{"chunk_overlap_seconds", "Crossover between neighbouring chunks", "number", nil},
+		{"chunk_seconds", "Piece length in seconds (0 = each item whole)", "choice", []string{"0", "60", "120", "300", "600", "900"}},
+		{"chunk_overlap_seconds", "Overlap between pieces", "number", nil},
 		// Chapters a Check recordings run checks at once; they share the processors.
 		{"parallel_chapters", "Chapters checked at once", "number", nil},
 		// The background check's own settings (coverage_background.go): the first-time notice's answer, its model pair and

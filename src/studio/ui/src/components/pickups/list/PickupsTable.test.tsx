@@ -11,6 +11,7 @@ import * as checkRecordings from '../../recordingcheck/openCheckRecordings';
 import { contextItemsFor } from '../../../registries/context';
 import { OverlayProvider } from '../../../overlay/OverlayProvider';
 import { createOverlayService, overlay } from '../../../overlay/overlayService';
+import * as echoGuard from '../../primitives/echoGuard';
 import { TooltipProvider } from '../../primitives/Tooltip';
 import { AUDIO, BY_HAND, CHAPTERS, DONE, EXTRA, MIXED, NO_SCORE, PROOF, SPEECH } from './pickupFixtures';
 import { PickupsTable } from './PickupsTable';
@@ -258,6 +259,94 @@ describe('PickupsTable', () => {
     expect(onOpenInBooth).toHaveBeenCalledWith([NO_SCORE]);
     await user.keyboard('{ArrowUp}{ArrowUp}');
     expect(document.activeElement).toBe(rows[0]);
+  });
+
+  it('the line keys move between lines from a row’s buttons and box too, and Enter and Space stay the control’s (#4395)', async () => {
+    const user = userEvent.setup();
+    const { onOpenInBooth } = setup();
+    const first = document.querySelector<HTMLTableRowElement>('tr[data-window-key^="pickup:"]')!;
+    within(first)
+      .getByRole('button', { name: /^Mark recorded/ })
+      .focus();
+    await user.keyboard('{ArrowDown}');
+    const rows = () => [...document.querySelectorAll<HTMLTableRowElement>('tr[data-window-key^="pickup:"]')];
+    expect(document.activeElement).toBe(rows()[1]);
+    within(rows()[1]!).getByRole('checkbox').focus();
+    await user.keyboard('{ArrowUp}');
+    expect(document.activeElement).toBe(rows()[0]);
+    within(rows()[0]!)
+      .getByRole('button', { name: /^Open in Booth/ })
+      .focus();
+    await user.keyboard('{Enter}');
+    expect(onOpenInBooth).toHaveBeenCalledTimes(1);
+  });
+
+  it('a key press on a Remove that is out of sight shows it first, and the next removes (#4395)', async () => {
+    const user = userEvent.setup();
+    const { onRemove, service } = setup();
+    const announce = vi.spyOn(service, 'announce');
+    const button = screen.getAllByRole('button', { name: /^Remove from pickups/ })[0]!;
+    const shown = vi.fn();
+    button.scrollIntoView = shown;
+    const away = vi.spyOn(button, 'getBoundingClientRect').mockReturnValue({ top: 2000, bottom: 2036 } as DOMRect);
+    button.focus();
+    await user.keyboard('{Enter}');
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(shown).toHaveBeenCalled();
+    expect(announce).toHaveBeenCalledWith(expect.stringMatching(/ is in view now\. Press Remove again to take it off the list\.$/));
+    away.mockRestore();
+    // The second of a double press comes before the narrator can have seen the line.
+    const at = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(at + 90);
+    await user.keyboard('{Enter}');
+    expect(onRemove).not.toHaveBeenCalled();
+    clock.mockReturnValue(at + 600);
+    await user.keyboard('{Enter}');
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    clock.mockRestore();
+  });
+
+  it('a pointer press on a Remove removes at once, whatever the box measures (#4395)', async () => {
+    const user = userEvent.setup();
+    const { onRemove } = setup();
+    const button = screen.getAllByRole('button', { name: /^Remove from pickups/ })[0]!;
+    vi.spyOn(button, 'getBoundingClientRect').mockReturnValue({ top: 2000, bottom: 2036 } as DOMRect);
+    await user.click(button);
+    expect(onRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('a second press made before a late page showed the line removes nothing (#4395)', async () => {
+    const user = userEvent.setup();
+    const { onRemove } = setup();
+    const button = screen.getAllByRole('button', { name: /^Remove from pickups/ })[0]!;
+    button.scrollIntoView = vi.fn();
+    const away = vi.spyOn(button, 'getBoundingClientRect').mockReturnValue({ top: 2000, bottom: 2036 } as DOMRect);
+    button.focus();
+    const at = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(at + 1500);
+    const age = vi.spyOn(echoGuard, 'pressAgeMs').mockReturnValue(1500);
+    // The first press, made at `at`, is handled 1.5 s late.
+    await user.keyboard('{Enter}');
+    away.mockRestore();
+    // The second was made 700 ms after the first, while the line was still out of sight.
+    age.mockReturnValue(800);
+    await user.keyboard('{Enter}');
+    expect(onRemove).not.toHaveBeenCalled();
+    clock.mockReturnValue(at + 2100);
+    age.mockReturnValue(0);
+    await user.keyboard('{Enter}');
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    clock.mockRestore();
+    age.mockRestore();
+  });
+
+  it('a repeat of a held Enter on a line opens nothing', () => {
+    const { onOpenInBooth } = setup();
+    const row = document.querySelector<HTMLTableRowElement>('tr[data-window-key^="pickup:"]')!;
+    fireEvent.keyDown(row, { key: 'Enter', repeat: true });
+    expect(onOpenInBooth).not.toHaveBeenCalled();
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(onOpenInBooth).toHaveBeenCalledTimes(1);
   });
 
   it('Space on a recorded row does nothing', async () => {

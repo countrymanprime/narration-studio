@@ -137,6 +137,7 @@ describe('pickups-page-commands', () => {
     const { unmount } = renderPage();
     await listed();
     await waitFor(() => expect(byId('check').disabledReason).toBeUndefined());
+    expect(byId('check').keywords).toEqual(['recheck', 'transcribe']);
     act(() => byId('check').run());
     expect(open).toHaveBeenCalledWith(['c2']);
     unmount();

@@ -2,7 +2,7 @@ import { headingName } from '../../chapterHeading';
 import { usePageCommands, type PageItem } from '../../input/pageCommands';
 import type { ManuscriptChapter } from '../../types';
 import { ALL_CHAPTERS } from '../primitives/ChapterStepper';
-import { CHECK_RECORDINGS_LABEL } from '../recordingcheck/CheckRecordingsButton';
+import { CHECK_RECORDINGS_KEYWORDS, CHECK_RECORDINGS_LABEL } from '../recordingcheck/CheckRecordingsButton';
 import { DECISIONS } from './useProofKeys';
 import { plural } from '../../plural';
 
@@ -74,6 +74,7 @@ export function useProofPageCommands(page: {
       label: shown ? `${CHECK_RECORDINGS_LABEL} of ${headingName(shown)}` : CHECK_RECORDINGS_LABEL,
       group: 'Checks',
       icon: 'checkRecordings',
+      keywords: CHECK_RECORDINGS_KEYWORDS,
       disabledReason: page.checkReason,
       run: () => page.onCheck(shown ? [shown.id] : []),
     });

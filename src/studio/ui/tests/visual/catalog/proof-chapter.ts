@@ -45,17 +45,18 @@ export const proofChapterStates: StateEntry[] = [
   {
     page: 'proof-chapter',
     state: 'compare-setup',
-    description: 'Proof chapter view, the compare run’s setup with its default model, chunk length and workers and the keyboard on Start comparison',
+    description:
+      'Proof chapter view, the compare run’s setup with its default model, piece length and transcriptions at once and the keyboard on Start comparison',
   },
   {
     page: 'proof-chapter',
     state: 'options-open',
-    description: 'Proof chapter view, the Compare options dialog opened from the jump menu: the chunk length and the three marker colours',
+    description: 'Proof chapter view, the Compare options dialog opened from the jump menu: the piece length and the three marker colours',
   },
   {
     page: 'proof-chapter',
     state: 'compare-setup-alt',
-    description: 'Proof chapter view, the compare run’s setup with the Large model picked, capping chunk length and workers',
+    description: 'Proof chapter view, the compare run’s setup with the Large model picked, capping piece length and transcriptions at once',
   },
   {
     page: 'proof-chapter',

@@ -25,7 +25,7 @@ for (const size of [
     const list = dialog.getByRole('list').first();
     expect(await list.evaluate((element) => getComputedStyle(element).overflowY), 'the chapter list is not a second scroller').toBe('visible');
     // One scroll area holds the whole form, and shows that it scrolls when it does.
-    const area = dialog.getByRole('combobox', { name: 'Chapters at once' }).locator('xpath=ancestor::div[contains(@class,"overflow-y-auto")][1]');
+    const area = dialog.getByRole('button', { name: 'Advanced' }).locator('xpath=ancestor::div[contains(@class,"overflow-y-auto")][1]');
     expect(await area.evaluate((element) => element.contains(document.querySelector('[role="dialog"] ul')))).toBe(true);
     const scroll = await area.evaluate((element) => ({ more: element.scrollHeight > element.clientHeight, cue: getComputedStyle(element).backgroundImage }));
     if (scroll.more) expect(scroll.cue, 'a cue that the form goes on below').toContain('gradient');
