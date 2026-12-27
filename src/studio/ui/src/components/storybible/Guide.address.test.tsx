@@ -41,7 +41,7 @@ function renderAt(url: string) {
   );
 }
 
-const openRow = () => entryRows().find((row) => row.getAttribute('aria-selected') === 'true');
+const openRow = () => entryRows().find((row) => row.getAttribute('aria-current') === 'true');
 const where = () => screen.getAllByTestId('where').at(-1)!.textContent;
 
 describe('arriving at #<entity id>', () => {

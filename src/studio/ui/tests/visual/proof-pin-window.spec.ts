@@ -19,7 +19,7 @@ async function openProof(page: Page, width: number, height: number): Promise<voi
   await page.goto('/');
   await settlePage(page);
   await goToPage(page, 'Proof');
-  await page.locator('tbody tr[aria-selected]', { hasText: '00:00:12.400' }).click();
+  await page.locator('tbody tr[data-row]', { hasText: '00:00:12.400' }).click();
   await expect(pins(page).first()).toBeVisible();
 }
 
@@ -53,7 +53,7 @@ for (const [width, height] of [
     test(`${width}: a window moved off a ${side} note has a button that brings it back`, async ({ page }) => {
       await openProof(page, width, height);
       // A later note has room before it for the window to move to.
-      if (side === 'later') await page.locator('tbody tr[aria-selected]', { hasText: '00:00:31.900' }).click();
+      if (side === 'later') await page.locator('tbody tr[data-row]', { hasText: '00:00:31.900' }).click();
       for (let presses = 0; presses < 6; presses += 1) await page.getByRole('button', { name: 'Zoom in' }).click({ force: true });
       await expect(back(page)).toHaveCount(0);
       const length = async () => {
@@ -82,7 +82,7 @@ for (const [width, height] of [
 test('1440: a press on a group of pins leaves the waveform where it was', async ({ page }) => {
   await openProof(page, 1440, 900);
   // The first two notes stand as one group at this zoom; a later one, far enough along to stand alone, is selected first.
-  await page.locator('tbody tr[aria-selected]', { hasText: '00:00:31.900' }).click();
+  await page.locator('tbody tr[data-row]', { hasText: '00:00:31.900' }).click();
   for (let presses = 0; presses < 8; presses += 1) await page.getByRole('button', { name: 'Zoom out' }).click({ force: true });
   const group = page.locator('[data-cluster]').first();
   // From the top of the page: at its end, a page made shorter by the next note (no takes to draw) is moved up by the browser.
@@ -115,7 +115,7 @@ test('960: a pin press answered with Keep editing is forgotten, and the next mov
   });
   await page.getByRole('heading', { level: 1 }).click();
   await page.keyboard.press('j');
-  const row = page.locator('tbody tr[aria-selected="true"]');
+  const row = page.locator('tbody tr[aria-current="true"]');
   await expect(row).toContainText('00:00:31.900');
   await expect(row).toBeInViewport();
 });

@@ -688,7 +688,7 @@ export function PickupsTable({
                     data-window-key={line.key}
                     aria-rowindex={rowIndex}
                     tabIndex={pickup.id === tabbable ? 0 : -1}
-                    aria-selected={pickup.id === selected && !closed}
+                    aria-current={(pickup.id === selected && !closed) || undefined}
                     onClick={(event) => {
                       if ((event.target as Element).closest(OWN_KEYS)) return;
                       // The second press closes the line; the second click of a double click is not one, nor is the end of a drag that selected text.

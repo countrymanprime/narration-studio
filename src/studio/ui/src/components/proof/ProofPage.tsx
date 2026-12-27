@@ -66,7 +66,7 @@ import { TakeLanes, takeLanesHeight } from './spot/TakeLanes';
 import { TakesBadge } from './spot/TakesBadge';
 import { useSpotTakes } from './spot/useSpotTakes';
 import { useChapterTimeline } from './useChapterTimeline';
-import { inspectorButton, useProofKeys } from './useProofKeys';
+import { inspectorButton, useProofKeys, press } from './useProofKeys';
 import { DecisionButtons } from './inspector/DecisionButtons';
 import { NOTES_UNREAD, READING_NOTES } from './notes/readingWords';
 import { useProofPageCommands } from './useProofPageCommands';
@@ -98,14 +98,14 @@ const noteName = (finding: Finding): string => {
 };
 
 /** The row of the selected note in the list. */
-const SELECTED_ROW = 'section[aria-label="Notes"] tr[aria-selected="true"]';
+const SELECTED_ROW = 'section[aria-label="Notes"] tr[aria-current="true"]';
 /** The panel's controls whose press moves to another note: one dragged off and let go gives the keyboard back. */
 const MOVING_CONTROLS =
   'aside[aria-label="Note"] :is([role="group"][aria-label="Resolution"], [role="group"][aria-label="Notes"]) button, aside[aria-label="Note"] [data-reopen]';
 /** Long enough for the list to have dropped a decided note. */
 const SAID_AFTER_MS = 100;
 const onARow = () => !!document.activeElement?.closest('section[aria-label="Notes"] tr');
-const OTHER_ROW = 'section[aria-label="Notes"] tr[data-row][aria-selected="false"]';
+const OTHER_ROW = 'section[aria-label="Notes"] tr[data-row]:not([aria-current])';
 
 /** A note as the page holds it: its review copied, so Undo knows the decision before, whatever the client does with the object it returned. */
 const held = (finding: Finding): Finding => ({ ...finding, review: { ...finding.review } });
@@ -215,6 +215,19 @@ export function ProofPage({
   const stacked = useLayoutClass().narrow;
   const revealInspector = useRef(false);
   useKeepFocusInside(inspectorPanel);
+  // A decision picked in the jump menu, by mouse or Enter, gives the keyboard to the selected note's row (#4892): `menuPick` while the menu presses
+  // the button, `byMenu` until the next press that moves.
+  const menuPick = useRef(false);
+  const byMenu = useRef(false);
+  const toRowFromMenu = useRef<() => void>(() => {});
+  // What a press left waiting on a timer, which no effect cleans up: stopped with the page, so nothing of it runs after.
+  const waiting = useRef(new Set<() => void>());
+  useEffect(() => {
+    const all = waiting.current;
+    return () => all.forEach((stop) => stop());
+  }, []);
+  // A "Not saved" message is on screen: the next saved decision takes it down (#4892).
+  const refusalSaid = useRef(false);
   // A mouse press that moves to another note gives the keyboard to that note's row, so the next Space plays the note rather than pressing the
   // button again (#4858). A press made with the keyboard leaves it where it is. The page does not scroll for it, and no ring is drawn.
   const movedByPointer = useRef(false);
@@ -237,8 +250,9 @@ export function ProofPage({
     return to;
   }, []);
   const toSelectedRow = useCallback(() => {
-    movedByPointer.current = lastPressWasPointer();
-    if (!movedByPointer.current) return;
+    // A menu pick is a scripted click, which reads as the keyboard; its row is given once the decision is saved.
+    movedByPointer.current = menuPick.current || lastPressWasPointer();
+    if (!movedByPointer.current || menuPick.current) return;
     const row = document.querySelector<HTMLElement>(SELECTED_ROW);
     (row ?? pagePlace())?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
   }, []);
@@ -511,6 +525,7 @@ export function ProofPage({
   const moving = useCallback(
     (move: InspectorMove) => {
       toSelectedRow();
+      byMenu.current = menuPick.current;
       if (move.kind === 'step') {
         const to = orderRef.current[orderRef.current.indexOf(selectedRef.current ?? '') + move.delta];
         if (to !== undefined && !movedByPointer.current) saying.current = { to, way: move.delta > 0 ? 'Next' : 'Previous' };
@@ -522,6 +537,7 @@ export function ProofPage({
       unlessMovedOn.current = askFocus({
         onMovedOn: () => {
           acted.current = null;
+          byMenu.current = false;
           reopening.current = null;
           reopenedFrom.current = null;
         },
@@ -635,6 +651,11 @@ export function ProofPage({
     () => ({ ...findingsApi, findingsReview: journalledReview, transcriptAddEquivalence: transcriptApi.transcriptAddEquivalence }),
     [findingsApi, journalledReview, transcriptApi],
   );
+  /** `id`, with the row asked for when the jump menu made the move: inside the guard, so after any question about typed text is answered. */
+  const afterMenu = useCallback((id: string, toRow: boolean) => {
+    if (toRow) toRowFromMenu.current();
+    return id;
+  }, []);
   // A saved decision moves to the next note and offers Undo: the journal entry's own undo.
   const changed = useCallback(
     (next: Finding, decided: boolean) => {
@@ -642,6 +663,10 @@ export function ProofPage({
       entryOf.current.delete(next.id);
       replace(next);
       setReload((n) => n + 1);
+      if (decided && refusalSaid.current) {
+        refusalSaid.current = false;
+        overlay.dismissTopic('proof-decision');
+      }
       if (decided && entry !== undefined) {
         const after = order[order.indexOf(next.id) + 1];
         // The decision is saved; stepping on would drop a note typed under this one, so that asks.
@@ -650,19 +675,26 @@ export function ProofPage({
         undone.current = null;
         // Reopen is work on the note on screen, so it stays there.
         // After a mouse press the keyboard is on the note's row, which says it.
-        if (after && next.review.status !== 'unreviewed') guarded(() => select(movedByPointer.current ? after : saidOnArrival(after, 'Next')));
+        // Read now: the press that answers a question about typed text is not the narrator moving on.
+        const toRow = byMenu.current;
+        if (after && next.review.status !== 'unreviewed')
+          guarded(() => select(afterMenu(movedByPointer.current ? after : saidOnArrival(after, 'Next'), toRow)));
+        else if (toRow) toRowFromMenu.current();
         else if (next.review.status !== 'unreviewed' && !movedByPointer.current)
-          // Said once the list has had the decision: where it took the note out and left none, the list says that instead.
-          window.setTimeout(() => orderRef.current.includes(next.id) && !onARow() && overlay.announce(LAST_NOTE_SENTENCE), SAID_AFTER_MS);
+        // Said once the list has had the decision: where it took the note out and left none, the list says that instead.
+        {
+          const timer = window.setTimeout(() => orderRef.current.includes(next.id) && !onARow() && overlay.announce(LAST_NOTE_SENTENCE), SAID_AFTER_MS);
+          waiting.current.add(() => window.clearTimeout(timer));
+        }
         // One message for decisions: the newest takes the place of the last, and its Undo takes back the newest.
         overlay.toastUndo(`${isolatedIfRtl(noteName(next))} · ${noteRow(next).resolution.label}`, () => journal.undo(entry), {
           entry,
           topic: 'proof-decision',
         });
-      }
+      } else if (decided && byMenu.current) toRowFromMenu.current(); // the decision the note already had: saved, with nothing to undo or step past
       announcePickupListChanged();
     },
-    [order, replace, select, overlay, journal, guarded, saidOnArrival],
+    [order, replace, select, overlay, journal, guarded, saidOnArrival, afterMenu],
   );
 
   const chapterNotes = useMemo(() => (chapter ? findings.filter((f) => chapterOf(f) === chapter.id) : []), [findings, chapter]);
@@ -762,19 +794,35 @@ export function ProofPage({
   }, [view]);
   // A chapter chosen from the list with the mouse: its selected note's row takes the keyboard once the chapter is read, after any question about typed
   // text has been answered. The list and the question hand the keyboard back to the list's button as they close, so this asks for a short while.
-  const followToRow = (next: string, from: (at: Element) => boolean = (at) => !!at.closest('[role="menu"], [data-chapter-picker]')) => {
+  const followToRow = (
+    next: string,
+    from: (at: Element) => boolean = (at) => !!at.closest('[role="menu"], [data-chapter-picker]'),
+    /** Brings the row into view, scrolled no further than needed. */
+    reveal = false,
+  ) => {
     const ask = askFocus();
     let tries = 40;
+    let timer = 0;
+    const stop = () => {
+      window.clearTimeout(timer);
+      ask.cancel();
+      waiting.current.delete(stop);
+    };
+    waiting.current.add(stop);
     const give = () => {
       if (scopeRef.current.scope === next && !readingRef.current)
-        // A chapter with no notes has no row: the page takes the keyboard, so its keys still work.
-        ask.give(() => document.querySelector<HTMLElement>(SELECTED_ROW) ?? pagePlace(), { also: from });
-      if (tries-- > 0) window.setTimeout(give, 50);
-      else ask.cancel();
+      // A chapter with no notes has no row: the page takes the keyboard, so its keys still work.
+      {
+        const given = ask.give(() => document.querySelector<HTMLElement>(SELECTED_ROW) ?? pagePlace(), { also: from });
+        if (reveal) given?.scrollIntoView?.({ block: 'nearest' });
+      }
+      if (tries-- > 0) timer = window.setTimeout(give, 50);
+      else stop();
     };
-    window.setTimeout(give, 50);
+    timer = window.setTimeout(give, 50);
     return next;
   };
+  toRowFromMenu.current = () => void followToRow(all ? ALL_CHAPTERS : scope, () => true, true);
   const chooseChapter = (next: string) => {
     const byPointer = lastPressWasPointer();
     // The row is asked for as the move is made, so after the question's own press.
@@ -793,7 +841,7 @@ export function ProofPage({
     acted.current = null;
     if (reading || order.length > 0 || was.length !== 1 || was[0] !== id) return;
     if (focusIsLost()) pagePlace()?.focus({ preventScroll: true });
-    if (!movedByPointer.current) overlay.announce(NO_NOTES_SENTENCE);
+    if (!movedByPointer.current || byMenu.current) overlay.announce(NO_NOTES_SENTENCE);
   }, [order, reading, overlay]);
   useEffect(() => {
     let said = saying.current;
@@ -863,10 +911,10 @@ export function ProofPage({
     choose: pickChapter,
     checkReason: checkGate,
     onCheck: (ids) => openCheckRecordings(ids),
-    // The menu closes and hands the keyboard to the button that opened it: the note's row takes it from there.
-    onPointerDecision: () => {
-      movedByPointer.current = true;
-      followToRow(all ? ALL_CHAPTERS : scope, () => true);
+    decide: (label) => {
+      menuPick.current = true;
+      press(label);
+      menuPick.current = false;
     },
   });
   useNoteContextMenu({
@@ -1047,6 +1095,10 @@ export function ProofPage({
                 pageToasts={noteToasts}
                 decisionGuard={{ lastId: decidedId, window: decisionWindow }}
                 onMoving={moving}
+                onRefused={() => {
+                  refusalSaid.current = true;
+                  if (byMenu.current) toRowFromMenu.current();
+                }}
                 onOpenScript={goToScript}
                 onOpenBooth={goToBooth}
                 onOpenEditing={(chapterId, findingId) => goToEditing(chapterId, findingId)}

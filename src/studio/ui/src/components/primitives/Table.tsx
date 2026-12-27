@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react';
 import type { CSSProperties, FocusEvent, KeyboardEvent, MouseEvent, ReactNode, Ref } from 'react';
 import { TABLE_CELL_CLASS, TABLE_EDGES, TABLE_FLUSH_EDGES, TABLE_HEADER_CLASS, TABLE_TEXT_CLASS, TABLE_TEXT_EDGES } from './tableStyles';
 import { Tooltip } from './Tooltip';
@@ -14,6 +15,7 @@ import { Tooltip } from './Tooltip';
 // `rowCount` is the number of rows when the caller draws only some of them (a windowed list); each drawn row then says its place with
 // `TableRow rowIndex`, counted from 1 with the header row as row 1.
 // `tree` makes it a `treegrid`: each `TableRow tree` row says its level, place and, on a folder, whether it is open.
+// `grid` makes it a `grid`, for a table whose rows are one tab stop moved by the arrow keys: a selected row says `aria-selected` there.
 // `columns` fixes the column widths, one CSS width per column in order (`'12rem'`, `'30%'`, `'auto'` for a column that takes what
 // is left): the table lays out from them (`table-fixed`), not from its content, so columns stay put between states and a long
 // cell wraps inside its own column instead of pushing the others.
@@ -23,6 +25,8 @@ import { Tooltip } from './Tooltip';
 // `textEdges` is for a table that reads as part of a padded card's form rather than a block of its own (a Story Bible entry's properties):
 // its first column starts and its last ends at the card's text edge, level with the labels and fields above it, instead of 10 px in
 // (alignment audit SBX-13). It has no effect with `flush`, which is at the card's edges already.
+const GridContext = createContext(false);
+
 export function Table({
   label,
   flush = false,
@@ -30,6 +34,7 @@ export function Table({
   rowCount,
   columns,
   tree = false,
+  grid = false,
   className = '',
   children,
 }: {
@@ -38,6 +43,8 @@ export function Table({
   textEdges?: boolean;
   /** The rows are a tree (`TableRow tree`): the table is a `treegrid` and its body takes the tree keys (`treeKeyHandler`). */
   tree?: boolean;
+  /** The rows are one tab stop the caller moves with the arrow keys: the table is a `grid`. */
+  grid?: boolean;
   rowCount?: number;
   columns?: readonly string[];
   className?: string;
@@ -45,7 +52,7 @@ export function Table({
 }) {
   return (
     <table
-      role={tree ? 'treegrid' : undefined}
+      role={tree ? 'treegrid' : grid ? 'grid' : undefined}
       aria-label={label}
       aria-rowcount={rowCount}
       className={`border-collapse ${TABLE_TEXT_CLASS} ${flush ? `-mx-[var(--panel-pad,1rem)] w-[calc(100%+2*var(--panel-pad,1rem))] ${TABLE_FLUSH_EDGES}` : `w-full ${textEdges ? TABLE_TEXT_EDGES : TABLE_EDGES}`} ${columns ? 'table-fixed' : ''} ${className}`}
@@ -57,7 +64,7 @@ export function Table({
           ))}
         </colgroup>
       )}
-      {children}
+      <GridContext.Provider value={grid}>{children}</GridContext.Provider>
     </table>
   );
 }
@@ -113,7 +120,7 @@ const ROW_EMPHASIS = { current: 'font-semibold', highlight: 'bg-[var(--row-selec
 
 // A row. With `onActivate` it is a control: it takes a tab stop, Enter or Space on the row activates it (a press on a button
 // or link inside it does not, by key or by pointer: that control acts on its own), the pointer shows it is pressable, and `selected` marks the
-// current one (`aria-selected`) and fills it with `--row-selected`; `tabStop={false}` takes it out of the tab order (the rows of a
+// current one (`aria-selected` in a `grid`; `aria-current` in a plain table, where `aria-selected` means nothing, #4892) and fills it with `--row-selected`; `tabStop={false}` takes it out of the tab order (the rows of a
 // `navigable` body share one stop and the arrow keys reach the rest). Without `onActivate` it is a plain row. `data-row` marks a pressable row for the
 // visual suite's drivers.
 type TreePlace = { id: string; level: number; posInSet: number; setSize: number; expanded?: boolean; active: boolean };
@@ -150,6 +157,7 @@ type TreeRowProps = RowShared & {
 
 export function TableRow(props: PlainRowProps | TreeRowProps) {
   const { emphasis, className = '', style, data, children } = props;
+  const grid = useContext(GridContext);
   const emphasisClass = emphasis ? ROW_EMPHASIS[emphasis] : '';
   if (props.tree) {
     const { tree } = props;
@@ -195,7 +203,8 @@ export function TableRow(props: PlainRowProps | TreeRowProps) {
       data-row=""
       aria-rowindex={rowIndex}
       tabIndex={tabStop ? 0 : -1}
-      aria-selected={selected}
+      aria-selected={grid ? selected : undefined}
+      aria-current={!grid && selected ? true : undefined}
       onClick={onClick}
       onKeyDown={onKeyDown}
       className={`cursor-pointer hover:*:bg-[var(--surface-2)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)] ${selected ? 'bg-[var(--row-selected)]' : ''} ${emphasisClass} ${className}`}

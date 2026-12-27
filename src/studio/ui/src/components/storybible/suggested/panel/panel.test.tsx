@@ -133,7 +133,7 @@ describe('loose-suggestions-list-above-the-entries', () => {
     });
     expect(document.querySelector('[data-suggested]')).toBeNull();
     await u.click(rows[0]);
-    expect(rows[0].getAttribute('aria-selected')).toBe('true');
+    expect(rows[0].getAttribute('aria-current')).toBe('true');
     expect(document.querySelector('[data-suggested] [data-sug]')).not.toBeNull();
   });
 });
