@@ -223,6 +223,20 @@ describe('each-row-shows-what-is-recorded-next-to-the-estimate', () => {
     expect(measured!.cells.record.tip).toBe('Recorded · 0h 10m recorded');
   });
 
+  // #3735: a done stage beside a recording that stops short reads as both, only when the reach was measured.
+  it('says both when the stage is done and the recording stops short, never from the track’s length estimate', () => {
+    const through = { paragraphId: 'p-14', paragraph: 14, word: 3, percent: 58, complete: false, source: 'booth', confident: true } as const;
+    const [short, whole, about, none] = rowsOf([
+      chapter('a', { status: 'finalized', recordedSeconds: 600, recordedThrough: through }),
+      chapter('b', { status: 'editing', recordedSeconds: 600, recordedThrough: { ...through, percent: 100, complete: true, source: 'proof' } }),
+      chapter('c', { status: 'editing', recordedSeconds: 600, recordedThrough: { ...through, source: 'daw', confident: false } }),
+      chapter('d', { status: 'editing', recordedSeconds: 600 }),
+    ]);
+    expect(short!.cells.record).toMatchObject({ kind: 'done', text: '✓', state: 'stage done, recorded through paragraph 14 (58%)' });
+    expect(short!.cells.record.tip).toBe('The chapter’s stage is Recorded · Recorded through ¶ 14 (58%) · 0h 10m recorded');
+    for (const row of [whole!, about!, none!]) expect(row.cells.record).toMatchObject({ state: 'done', tip: 'Recorded · 0h 10m recorded' });
+  });
+
   it('says in its tip and name how far the chapter is recorded (#2251): through which paragraph, to the end, or about for the track’s length', () => {
     const through = { paragraphId: 'p-12', paragraph: 12, word: 3, percent: 38, complete: false, source: 'booth', confident: true } as const;
     const [part, whole, about, unnumbered, unlinked] = rowsOf([

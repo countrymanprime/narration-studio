@@ -217,6 +217,14 @@ function recordCell(chapter: ProductionChapter, check: ChapterCheckStatus | unde
   // The tick is the chapter's stage. With no track linked (a stage set by hand, or kept after the link was removed) nothing measures it.
   const noTrack = chapter.recordedUnavailable === 'unlinked' && seconds === null;
   if (stageDone(chapter.status, 'rec')) {
+    // The stage can be done while the recording stops short: say both (#3735). Only for a reach that was measured (a check or followed takes):
+    // the estimate from the track's length would tell a quick reader's finished chapter it is not complete.
+    const reach = chapter.recordedThrough;
+    const short = reach?.confident && !reach.complete ? throughWords(chapter) : null;
+    if (short) {
+      const tip = withCheck(['The chapter’s stage is Recorded', short.tip, length].filter(Boolean).join(' · '));
+      return cell('record', 'booth', 'done', TICK, `stage done, ${short.label}`, tip);
+    }
     return done(
       'record',
       'booth',
