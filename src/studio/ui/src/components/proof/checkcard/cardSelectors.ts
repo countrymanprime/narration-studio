@@ -25,7 +25,7 @@ export const CARD_LABEL: Record<CardState, string> = {
   current: 'Up to date',
   stale: 'Out of date',
 };
-export const CARD_GLYPH: Record<CardState, string> = { reading: '…', none: '○', checking: '◐', current: '✓', stale: '▲' };
+export const CARD_GLYPH: Record<CardState, string> = { reading: '', none: '○', checking: '◐', current: '✓', stale: '▲' };
 
 export const STALE_TEXT: Record<StaleWhy, string> = {
   text: 'The text changed since this check: check again',

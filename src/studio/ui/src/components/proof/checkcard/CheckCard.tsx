@@ -280,7 +280,7 @@ export function CheckCard({
           // The one Check recordings (#2833): its label and its DAW gate are shared; the chapter's own reasons are this card's.
           <CheckRecordingsButton
             chapterIds={[chapterId]}
-            primary={state !== 'current' && state !== 'reading'}
+            primary={state !== 'current' && !unread}
             reason={whyNot || undefined}
             describedBy={whyNot ? 'check-why-not' : undefined}
           />
@@ -327,7 +327,7 @@ export function CheckCard({
         <div className="col-span-2 flex min-w-0 flex-col gap-0.5 text-sm sm:col-span-1">
           <span className={STAT_LABEL}>Last check</span>
           {/* Two lines' room, the usual answer's ("Checked against the script…", "As of last save…"), so what is below does not move when it comes. */}
-          <div className="flex min-h-11 min-w-0 flex-col gap-1 sm:justify-center">
+          <div className="flex min-h-11 min-w-0 flex-col gap-1">
             {late && <span className="text-[var(--text-muted)]">{CARD_LABEL.reading}</span>}
             {state === 'none' && !unread && <span>Not checked yet</span>}
             {state === 'checking' && run && (

@@ -400,5 +400,7 @@ describe('while the check is being read', () => {
     unread(() => Promise.reject(new Error('The check file is busy.')));
     expect(await within(card()).findByRole('alert')).toBeTruthy();
     expect(within(card()).queryByText(/Reading|Not checked/)).toBeNull();
+    // Outlined: a check is not the thing to press after a read that failed.
+    expect(within(card()).getByRole('button', { name: /^Check recording/ }).className).not.toContain('bg-[var(--accent)]');
   });
 });
