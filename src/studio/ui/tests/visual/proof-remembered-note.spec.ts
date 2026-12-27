@@ -4,6 +4,8 @@ import { goToPage } from './drivers/shared';
 import { settlePage } from './helpers/settle';
 
 const rows = (page: Page) => page.locator('section[aria-label="Notes"] tbody tr[data-row]');
+/** What scrolls the page: the shell's scroller. */
+const scroller = (page: Page) => page.locator('#main-content > div.overflow-y-auto, #main-content div.scroll-chrome-hidden.overflow-y-auto').first();
 /** The keyboard on the page itself: on nothing, or on the page's main area. */
 const onPage = (page: Page) => page.evaluate(() => document.activeElement === document.body || document.activeElement?.tagName === 'MAIN');
 
@@ -40,6 +42,36 @@ for (const size of [
     await rows(page).filter({ hasText: '00:00:12.400' }).click();
     await expect(page).toHaveURL(/chapter=chapter-1/);
     await awayAndBack(page, '00:00:12.400');
+  });
+
+  test(`Back, to a kept place that does not show the note, shows the note (${at})`, async ({ page }) => {
+    await allChapters(page, size);
+    await rows(page).filter({ hasText: '00:00:12.400' }).click();
+    await expect(page).toHaveURL(/chapter=chapter-1/);
+    // The place left behind: the top of the page, which at this size does not reach the note.
+    await scroller(page).evaluate((element) => (element.scrollTop = 0));
+    await goToPage(page, 'Pickups');
+    await page.goBack();
+    const chosen = rows(page).filter({ hasText: '00:00:12.400' });
+    await expect(chosen).toHaveAttribute('aria-current', 'true');
+    await expect(chosen).toBeInViewport();
+    // Past the time the kept place is held for: it stays.
+    await page.waitForTimeout(2300);
+    await expect(chosen).toBeInViewport();
+  });
+
+  test(`Back, to a kept place that shows the note, moves nothing (${at})`, async ({ page }) => {
+    await allChapters(page, size);
+    await rows(page).filter({ hasText: '00:00:12.400' }).click();
+    await expect(page).toHaveURL(/chapter=chapter-1/);
+    const chosen = rows(page).filter({ hasText: '00:00:12.400' });
+    await chosen.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    const at = await scroller(page).evaluate((element) => element.scrollTop);
+    await goToPage(page, 'Pickups');
+    await page.goBack();
+    await expect(chosen).toHaveAttribute('aria-current', 'true');
+    await page.waitForTimeout(600);
+    expect(await scroller(page).evaluate((element) => element.scrollTop)).toBe(at);
   });
 
   test(`a note stepped to is still selected on coming back (${at})`, async ({ page }) => {

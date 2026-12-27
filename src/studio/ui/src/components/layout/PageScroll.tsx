@@ -12,6 +12,11 @@ const SETTLE_MS = 2000;
 /** The narrator's own input: from then on the place is theirs. */
 const NARRATOR = ['wheel', 'pointerdown', 'keydown', 'touchstart'] as const;
 
+/** Ends the hold in progress, if there is one. */
+let letGo: (() => void) | null = null;
+/** For a page that has something to show which the kept place does not (Proof's chosen note, #4909): the place is the page's from here. */
+export const letGoOfKeptPlace = (): void => letGo?.();
+
 /**
  * Puts the scroller at `place` and holds it there while the page fills: a page still loading is too short for the place, and content that then
  * arrives above what is in view moves it on. Ends after `SETTLE_MS`, or at once when the narrator wheels, presses or types.
@@ -26,7 +31,9 @@ function holdAt(scroller: HTMLElement, place: number): () => void {
     cancelAnimationFrame(frame);
     window.clearTimeout(give);
     for (const type of NARRATOR) window.removeEventListener(type, stop, true);
+    if (letGo === stop) letGo = null;
   }
+  letGo = stop;
   const give = window.setTimeout(stop, SETTLE_MS);
   for (const type of NARRATOR) window.addEventListener(type, stop, { capture: true, passive: true });
   hold();

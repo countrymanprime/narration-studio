@@ -1,6 +1,7 @@
 import { askFocus, focusIsLost, type AskedFocus } from '../../hooks/focusIsLost';
 import { useOwnToasts } from '../../hooks/useErrorToast';
 import { lastPressWasPointer } from '../primitives/inputModality';
+import { letGoOfKeptPlace } from '../layout/PageScroll';
 import { pagePlace } from '../primitives/focusReturn';
 import { useGiveBackUnclickedPress } from '../../hooks/useGiveBackUnclickedPress';
 import { LAST_NOTE_SENTENCE, movedToSentence, NO_NOTES_SENTENCE } from './notes/noteSaid';
@@ -781,6 +782,9 @@ export function ProofPage({
       const row = document.querySelector<HTMLElement>(SELECTED_ROW);
       if (!row) return;
       cameBack.current = false;
+      // Back holds the page at the place it was left for a while (`PageScroll`): where that does not show the note, the note wins.
+      const box = row.getBoundingClientRect();
+      if (box.top < 0 || box.bottom > window.innerHeight) letGoOfKeptPlace();
       row.scrollIntoView?.({ block: 'nearest' });
     }, SAID_AFTER_MS);
     return () => window.clearTimeout(timer);
