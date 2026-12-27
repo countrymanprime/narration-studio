@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { askFocus } from './focusIsLost';
 
 /**
  * A mouse press that starts on one of these controls and is dragged off it does nothing, yet leaves the keyboard on the control, where Space would
@@ -19,8 +20,11 @@ export function useGiveBackUnclickedPress(selector: string): void {
         window.setTimeout(() => {
           control.removeEventListener('click', click);
           if (clicked || document.activeElement !== control) return;
-          if (before instanceof HTMLElement && before.isConnected && before !== document.body) before.focus({ preventScroll: true });
-          else control.blur();
+          if (before instanceof HTMLElement && before.isConnected && before !== document.body) {
+            const ask = askFocus();
+            ask.give(() => before);
+            ask.cancel();
+          } else control.blur();
         });
       };
       control.addEventListener('click', click);
