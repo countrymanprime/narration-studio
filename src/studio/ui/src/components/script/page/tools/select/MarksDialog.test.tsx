@@ -147,15 +147,35 @@ describe('define-marks-edits-the-types', () => {
     expect(name.value).toBe('Stress point');
   });
 
-  it('Escape with a renamed mark type keeps the name or asks before closing (#3458)', async () => {
-    const dialog = await openDialog();
-    const name = within(dialog).getAllByLabelText('Mark name')[0]!;
+  const renameAndEscape = async (dialog: HTMLElement) => {
+    const name = within(dialog).getAllByLabelText('Mark name')[0]! as HTMLInputElement;
     await userEvent.clear(name);
     await userEvent.type(name, 'Stress');
-    expect(save).not.toHaveBeenCalled();
     await userEvent.keyboard('{Escape}');
+    const question = await screen.findByRole('alertdialog', { name: 'Unsaved changes' });
+    // The question took the keyboard from the box, which is not leaving it: nothing is saved before the answer.
+    await act(async () => {});
+    expect(save).not.toHaveBeenCalled();
+    return { name, answer: (label: string) => userEvent.click(within(question).getByRole('button', { name: label })) };
+  };
+
+  it('Escape with a renamed mark type asks, and Save saves the name and closes (#3458, #4826)', async () => {
+    const { answer } = await renameAndEscape(await openDialog());
+    await answer('Save');
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Define how you mark up' })).toBeNull());
-    await waitFor(() => expect(lastSaved()[0]).toMatchObject({ key: 'stress', name: 'Stress' }));
+    expect(lastSaved()[0]).toMatchObject({ key: 'stress', name: 'Stress' });
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('a Save the host refuses keeps the dialog open with the name, and leaving asks again (#4826)', async () => {
+    const { name, answer } = await renameAndEscape(await openDialog());
+    save.mockRejectedValueOnce(new Error('refused'));
+    await answer('Save');
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(name.value).toBe('Stress'));
+    await waitFor(() => expect(document.activeElement).toBe(name));
+    await userEvent.keyboard('{Escape}');
+    expect(await screen.findByRole('alertdialog', { name: 'Unsaved changes' })).toBeTruthy();
   });
 
   it('adds a mark the host names', async () => {

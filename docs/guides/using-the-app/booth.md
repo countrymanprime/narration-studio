@@ -494,6 +494,8 @@ that key, and a key with a track is then simply chosen. Choose how to record the
 - **An existing track**: the ticked characters are added to the track you pick, and it is chosen.
 - **The Narrator, this time**: the Narrator track is chosen and nothing is assigned.
 
+With anything typed or changed, **Cancel**, Escape and the close button ask before they drop it (**Keep editing** or **Discard**).
+
 A new track is one undo point in REAPER, after the take's own, so undoing it never takes the recording with it. The app lists the track
 at once. Save the project in REAPER to keep it: until you do, the saved project does not have it, though the Booth records on it.
 
