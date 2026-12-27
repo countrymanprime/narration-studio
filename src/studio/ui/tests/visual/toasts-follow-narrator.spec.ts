@@ -111,3 +111,13 @@ for (const [start, sentence, button] of [
     await expect(page.getByRole('button', { name: button })).toBeInViewport({ ratio: 1 });
   });
 }
+
+// A Retry that says the same message keeps its button: the mouse must not leave the keyboard on it, where it would hold the toast for good (#4295).
+test('a mouse press on Retry that fails again leaves no focus on the toast', async ({ page }) => {
+  await page.goto('/script?mockCuesRead=fails');
+  const retry = page.locator('[data-toast-region]').getByRole('button', { name: 'Retry' });
+  await retry.click();
+  await expect(retry).toBeVisible();
+  await page.mouse.move(5, 5);
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-toast-region]'))).toBe(false);
+});

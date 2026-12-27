@@ -185,6 +185,8 @@ export function useBoothVoices({
   }, [refreshTracks]);
   const retryPressed = useRef(false);
   const ownToasts = useOwnToasts();
+  // The read after an add has a topic of its own: the other reads' failure, said right after it, must not take its Retry away.
+  const readBackToasts = useOwnToasts();
   const failed = useCallback(
     (reason: unknown, pressed: boolean) => {
       if (pressed || !failing.current)
@@ -615,12 +617,12 @@ export function useBoothVoices({
             .voiceTracksGet()
             .then(replace)
             .catch((reason: unknown) => {
-              if (ownToasts.alive.current)
+              if (readBackToasts.alive.current)
                 notify(
                   `The track was added, but its characters could not be read back: ${describeApiError(reason)}`,
                   'error',
                   retryAction(() => void readBack()),
-                  ownToasts.topic,
+                  readBackToasts.topic,
                 );
             });
         await readBack();
@@ -631,7 +633,7 @@ export function useBoothVoices({
         return undefined;
       }
     },
-    [voiceTracks, chapterId, notify, replace, setup.tracks, characters, refreshAll, refusedForStart, ownToasts],
+    [voiceTracks, chapterId, notify, replace, setup.tracks, characters, refreshAll, refusedForStart, readBackToasts],
   );
   const add = useCallback(async (name: string, characterIds: string[]) => (await addOne(name, characterIds)) !== undefined, [addOne]);
   // Makes the tracks the chapter's characters lack (#4228): a Narrator first when the folder has none, then one per character, stopping at the first refusal.

@@ -744,6 +744,8 @@ function ToastItem({
             else {
               message.action!.onAction();
               dismiss(id);
+              // A Retry that says its own message again keeps this button: focus left on it by the mouse would hold the toast for good (#4295, #4063).
+              if (event.detail !== 0 && document.activeElement === button) button.blur();
             }
           }}
         >

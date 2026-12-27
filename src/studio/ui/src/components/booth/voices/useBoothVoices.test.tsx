@@ -1442,6 +1442,10 @@ describe("the Booth's voices", () => {
       });
       const failed = notify.mock.calls.find((call) => String(call[0]).includes('could not be read back'));
       expect(failed?.[2]).toMatchObject({ label: 'Retry' });
+      // Its own topic: another read's failure, said right after, takes this Retry away if they share one.
+      const others = notify.mock.calls.filter((call) => call !== failed && call[3] !== undefined).map((call) => call[3]);
+      expect(failed?.[3]).toBeTruthy();
+      expect(others).not.toContain(failed?.[3]);
       locked = false;
       const before = reads;
       await act(async () => failed![2].onAction());

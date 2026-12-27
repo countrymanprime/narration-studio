@@ -14,6 +14,7 @@ export function TreatAsSame({
   api,
   inert = false,
   onNoteRead,
+  pageToasts,
 }: {
   finding: Finding;
   api: EquivalenceApi;
@@ -21,9 +22,11 @@ export function TreatAsSame({
   inert?: boolean;
   /** The note as the host now holds it, read again after a refusal. */
   onNoteRead: (finding: Finding) => void;
+  /** The page's, not this button's: it is drawn anew for each note, and a failed re-read outlives a step to the next one. */
+  pageToasts?: ReturnType<typeof useOwnToasts>;
 }) {
   const pending = useEquivalencePending(finding.id);
-  const ownToasts = useOwnToasts();
+  const own = useOwnToasts();
   const treated = useEquivalenceTreated(finding);
   if (!oneWordMisread(finding)) return null;
   return (
@@ -32,7 +35,7 @@ export function TreatAsSame({
       disabled={inert}
       pending={pending}
       disabledReason={treated ? ALREADY_TREATED : undefined}
-      onClick={() => void addEquivalence(api, finding, onNoteRead, ownToasts)}
+      onClick={() => void addEquivalence(api, finding, onNoteRead, pageToasts ?? own)}
     />
   );
 }

@@ -962,6 +962,23 @@ describe('toast queue', () => {
     }
   });
 
+  it('a Retry pressed with the mouse that says its message again keeps no focus, so the toast goes in its time (#4295)', () => {
+    vi.useFakeTimers();
+    try {
+      mount();
+      const fail = () => service.toast('Could not read.', { tone: 'error', action: { label: 'Retry', onAction: fail } });
+      act(fail);
+      const retry = screen.getByRole('button', { name: 'Retry' });
+      act(() => retry.focus());
+      fireEvent.click(retry, { detail: 1 });
+      expect(document.activeElement).not.toBe(retry);
+      act(() => void vi.advanceTimersByTime(TOAST_ERROR_MS));
+      expect(service.getSnapshot().toasts).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('the same words as an error and as information are two messages, and so are the same words with and without an action', () => {
     service.toast('Saved.');
     service.toast('Saved.', { tone: 'error' });

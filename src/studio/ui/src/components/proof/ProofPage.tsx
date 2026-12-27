@@ -163,6 +163,7 @@ export function ProofPage({
   // The chapters' and the notes' failed reads share one: its Retry reads both.
   const ownToasts = useOwnToasts();
   const linkedToasts = useOwnToasts();
+  const noteToasts = useOwnToasts();
   const [failure, setFailure] = useState<string>();
   const [summary, setSummary] = useState<FindingsSummary>();
   const [sort, setSort] = useState<NoteSort>('time');
@@ -923,6 +924,7 @@ export function ProofPage({
                 order={order}
                 onSelect={pickNote}
                 onChanged={changed}
+                pageToasts={noteToasts}
                 decisionGuard={{ lastId: decidedId, window: decisionWindow }}
                 onMoving={toSelectedRow}
                 onOpenScript={goToScript}
