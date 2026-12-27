@@ -252,6 +252,8 @@ export function PickupsTable({
   const region = useRef<HTMLElement>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  /* A press on the open line closes its Show where; the line stays selected. */
+  const [closed, setClosed] = useState(false);
 
   /* The row the next render puts focus on: it may not be drawn yet (a long list), so it is asked for and focused once it is there. */
   const [target, setTarget] = useState<string | null>(null);
@@ -265,10 +267,10 @@ export function PickupsTable({
         { kind: 'band', key: `band:${group.chapter.id}`, name: group.chapter.name, open: group.open },
         ...group.items.flatMap((pickup): Line[] => [
           { kind: 'pickup', key: `pickup:${pickup.id}`, pickup },
-          ...(pickup.id === selected ? [{ kind: 'where' as const, key: `where:${pickup.id}`, pickup }] : []),
+          ...(pickup.id === selected && !closed ? [{ kind: 'where' as const, key: `where:${pickup.id}`, pickup }] : []),
         ]),
       ]),
-    [list, chapters, selected],
+    [list, chapters, selected, closed],
   );
   const sizes = useMemo<RowSizes>(
     () => ({
@@ -310,6 +312,21 @@ export function PickupsTable({
     followed.current = showUnder.current ? showWithWhere(row) : undefined;
     setTarget(null);
   }, [target, drawn, lines, order]);
+  /* Another chapter's list: the selected line is brought into view if the list holds it, without taking the keyboard from the chapter's control; if
+     not, nothing is selected and the list starts at its top. */
+  const shownScope = useRef(scope);
+  useLayoutEffect(() => {
+    if (shownScope.current === scope) return;
+    shownScope.current = scope;
+    if (selected && order.includes(selected)) {
+      const row = rowOf(selected);
+      if (row) showWithWhere(row)?.();
+      row?.scrollIntoView?.({ block: 'nearest' });
+    } else {
+      setSelected(null);
+      region.current?.scrollIntoView?.({ block: 'start' });
+    }
+  }, [scope, order, selected]);
   /* Stops following the Show where of the line last moved to. */
   const followed = useRef<() => void>(undefined);
   useEffect(() => () => followed.current?.(), []);
@@ -320,6 +337,7 @@ export function PickupsTable({
     showUnder.current = show;
     place.current = at;
     setSelected(id);
+    setClosed(false);
     setTarget(id);
   };
 
@@ -630,7 +648,11 @@ export function PickupsTable({
                     aria-selected={pickup.id === selected}
                     onClick={(event) => {
                       if ((event.target as Element).closest(OWN_KEYS)) return;
-                      setSelected(pickup.id);
+                      // The second press closes the line; the second click of a double click is not one.
+                      if (pickup.id !== selected) {
+                        setSelected(pickup.id);
+                        setClosed(false);
+                      } else if (event.detail <= 1) setClosed((now) => !now);
                       event.currentTarget.focus();
                     }}
                     onKeyDown={(event) => rowKey(event, pickup)}
@@ -750,14 +772,13 @@ function ShowWhere({
           {where?.(pickup)}
           <div className="flex flex-wrap items-center gap-2">
             {canFine && (
-              <Button variant="secondary" size="sm" aria-disabled={noNote || undefined} onClick={noNote ? undefined : onFine}>
+              <Button variant="secondary" size="sm" disabledReason={noNote ? NO_NOTE : ''} onClick={onFine}>
                 {FINE_LABEL}
               </Button>
             )}
-            <Button variant="secondary" size="sm" aria-disabled={noNote || undefined} onClick={noNote ? undefined : onGoToNote}>
+            <Button variant="secondary" size="sm" disabledReason={noNote ? NO_NOTE : ''} onClick={onGoToNote}>
               Go to the note in Proof
             </Button>
-            {noNote && <span className="text-sm text-[var(--text-muted)]">{NO_NOTE}</span>}
           </div>
         </section>
       </TableCell>

@@ -36,7 +36,7 @@ function setup(over: Partial<Props> = {}, dawSetup: 'reaper' | 'reaper-off' = 'r
     onGoToProof: vi.fn(),
     onReload: vi.fn(),
   };
-  render(
+  const tree = (scope?: string) => (
     <ApiProvider api={host}>
       <PortOverrides clients={{ daw }}>
         <TooltipProvider>
@@ -50,14 +50,17 @@ function setup(over: Partial<Props> = {}, dawSetup: 'reaper' | 'reaper-off' = 'r
               chaptersToCheck={['c2', 'c3']}
               {...fns}
               {...over}
+              {...(scope ? { scope } : {})}
             />
           </OverlayProvider>
         </TooltipProvider>
       </PortOverrides>
-    </ApiProvider>,
+    </ApiProvider>
   );
+  const { rerender } = render(tree());
+  const showScope = (scope: string) => rerender(tree(scope));
   const toasts = () => service.getSnapshot().toasts;
-  return { ...fns, goTo, service, toasts, user: userEvent.setup() };
+  return { ...fns, goTo, service, toasts, showScope, user: userEvent.setup() };
 }
 
 /** The source under a row's type chip: its name and, on the line under it, a speech check's score, read as one ("Speech · 0.91"). */
@@ -96,9 +99,36 @@ describe('show-where-and-fine-as-read-on-a-selected-line', () => {
     await select(user, '00:00:44');
     const detail = screen.getByRole('region', { name: 'Where 00:00:44 is' });
     for (const name of ['Fine, not a pickup', 'Go to the note in Proof']) {
-      expect(within(detail).getByRole('button', { name }).getAttribute('aria-disabled')).toBe('true');
+      const button = within(detail).getByRole('button', { name });
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      // Each says why itself (#4386): no sentence beside them.
+      await user.hover(button);
+      expect((await screen.findByRole('tooltip')).textContent).toContain('This line did not come from a note in Proof.');
+      await user.unhover(button);
     }
-    expect(within(detail).getByText(/This line did not come from a note in Proof/)).toBeTruthy();
+  });
+
+  it('keeps the selected line over a chapter change that lists it, and selects nothing when it is not listed (#4386)', async () => {
+    const { user, showScope } = setup({ where: () => null });
+    await select(user, '00:00:44');
+    showScope('c2');
+    showScope('all');
+    expect(screen.queryByRole('region', { name: 'Where 00:00:44 is' })).toBeNull();
+    await select(user, '00:00:44');
+    showScope('c3');
+    showScope('all');
+    expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
+  });
+
+  it('closes the open line on a second press, and opens it on a third (#4386)', async () => {
+    const { user } = setup({ where: () => null });
+    await select(user, '00:00:44');
+    expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
+    await user.click(screen.getByText('00:00:44', { selector: 'td' }));
+    expect(screen.queryByRole('region', { name: 'Where 00:00:44 is' })).toBeNull();
+    expect(rowOf('00:00:44').getAttribute('aria-selected')).toBe('true');
+    await user.click(screen.getByText('00:00:44', { selector: 'td' }));
+    expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
   });
 
   it('a refused Fine, not a pickup is a toast in the host’s words', async () => {
