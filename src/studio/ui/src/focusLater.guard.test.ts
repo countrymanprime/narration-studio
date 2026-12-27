@@ -132,8 +132,6 @@ const EXCEPTIONS: Record<string, string> = {
   'components/script/page/ScriptPage.tsx#2': 'Still to move (#4685): arriving on the page, and back from a dialog or a fill-in, soon after.',
   'components/script/page/ScriptPage.tsx#3': 'Still to move (#4685): arriving on the page, and back from a dialog or a fill-in, soon after.',
   'components/script/page/ScriptPage.tsx#4': 'Still to move (#4685): arriving on the page, and back from a dialog or a fill-in, soon after.',
-  'components/script/page/layout/useDrawerFocus.ts#1': 'Still to move (#4685): a drawer opening, before the narrator can act on it.',
-  'components/script/page/layout/useDrawerFocus.ts#2': 'Still to move (#4685): a drawer opening, before the narrator can act on it.',
   'components/settings/CreditsPanel.tsx#1': 'Still to move (#4685): after Clear’s dialog closes; takes the focus without asking.',
   'components/settings/KeyboardPanel.tsx#1': 'Still to move (#4685): the shortcut recorder closing once the write answers.',
   'components/settings/UpdatesPanel.tsx#1': 'Still to move (#4685): after the check answers: takes the focus whatever the narrator did meanwhile.',
