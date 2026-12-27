@@ -314,19 +314,27 @@ export function PickupsTable({
   }, [target, drawn, lines, order]);
   /* Another chapter's list: the selected line is brought into view if the list holds it, without taking the keyboard from the chapter's control; if
      not, nothing is selected and the list starts at its top. */
-  const shownScope = useRef(scope);
+  // Null until the list has been read: the chapter it first opens on (the one left for the Booth) is no change.
+  const shownScope = useRef<string | null>(null);
   useLayoutEffect(() => {
-    if (shownScope.current === scope) return;
+    if (read.kind !== 'ready') return;
+    const before = shownScope.current;
     shownScope.current = scope;
+    if (before === null || before === scope) return;
     if (selected && order.includes(selected)) {
       const row = rowOf(selected);
       if (row) showWithWhere(row)?.();
       row?.scrollIntoView?.({ block: 'nearest' });
     } else {
       setSelected(null);
-      region.current?.scrollIntoView?.({ block: 'start' });
+      setClosed(false);
+      // Only up to the list's top: a list already in view from its top is left where it is, with what stands above it.
+      const top = region.current;
+      const area = top && scrollerOf(top);
+      if (top && area && top.getBoundingClientRect().top < ('getBoundingClientRect' in area ? area.getBoundingClientRect().top : 0))
+        top.scrollIntoView?.({ block: 'start' });
     }
-  }, [scope, order, selected]);
+  }, [scope, order, selected, read.kind]);
   /* Stops following the Show where of the line last moved to. */
   const followed = useRef<() => void>(undefined);
   useEffect(() => () => followed.current?.(), []);

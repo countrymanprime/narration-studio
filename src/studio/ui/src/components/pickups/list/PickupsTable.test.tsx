@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
 import { DAW_SETUPS } from '../../../fixtures/daw';
@@ -36,7 +36,7 @@ function setup(over: Partial<Props> = {}, dawSetup: 'reaper' | 'reaper-off' = 'r
     onGoToProof: vi.fn(),
     onReload: vi.fn(),
   };
-  const tree = (scope?: string) => (
+  const tree = (scope?: string, read?: Props['read']) => (
     <ApiProvider api={host}>
       <PortOverrides clients={{ daw }}>
         <TooltipProvider>
@@ -51,6 +51,7 @@ function setup(over: Partial<Props> = {}, dawSetup: 'reaper' | 'reaper-off' = 'r
               {...fns}
               {...over}
               {...(scope ? { scope } : {})}
+              {...(read ? { read } : {})}
             />
           </OverlayProvider>
         </TooltipProvider>
@@ -58,7 +59,7 @@ function setup(over: Partial<Props> = {}, dawSetup: 'reaper' | 'reaper-off' = 'r
     </ApiProvider>
   );
   const { rerender } = render(tree());
-  const showScope = (scope: string) => rerender(tree(scope));
+  const showScope = (scope: string, read?: Props['read']) => rerender(tree(scope, read));
   const toasts = () => service.getSnapshot().toasts;
   return { ...fns, goTo, service, toasts, showScope, user: userEvent.setup() };
 }
@@ -117,6 +118,30 @@ describe('show-where-and-fine-as-read-on-a-selected-line', () => {
     await select(user, '00:00:44');
     showScope('c3');
     showScope('all');
+    expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
+  });
+
+  it('does not scroll when the list first arrives on the chapter left for the Booth (#4386)', () => {
+    const scrolled = vi.fn();
+    const before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrolled;
+    onTestFinished(() => {
+      Element.prototype.scrollIntoView = before;
+    });
+    const { showScope } = setup({ read: { kind: 'loading' }, pickups: MIXED, where: () => null });
+    showScope('c2', { kind: 'ready', readAt: 0 });
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it('opens the line Space selects after a closed one was dropped by a chapter change (#4386)', async () => {
+    const { user, showScope } = setup({ where: () => null });
+    await select(user, '00:00:44');
+    await user.click(screen.getByText('00:00:44', { selector: 'td' }));
+    showScope('c2');
+    showScope('all');
+    const row = rowOf('00:00:44');
+    row.focus();
+    await user.keyboard(' ');
     expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
   });
 
