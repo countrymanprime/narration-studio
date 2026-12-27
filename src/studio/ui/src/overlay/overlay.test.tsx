@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Dialog } from '../components/primitives/Dialog';
-import { TOAST_ERROR_MS, TOAST_INFO_MS } from '../components/primitives/Toast';
+import { ACTION_FOCUS_MS, TOAST_ERROR_MS, TOAST_INFO_MS } from '../components/primitives/Toast';
 import { OverlayHost } from './OverlayHost';
 import { OverlayProvider, useOverlay } from './OverlayProvider';
 import { createOverlayService, UNDO_FAILED, type OverlayService } from './overlayService';
@@ -912,6 +912,54 @@ describe('toast queue', () => {
     service.toast('REAPER is not answering.');
     // It keeps its place in the queue: the toast on screen is the one replaced, not skipped.
     expect(service.getSnapshot().toasts.map((t) => t.text)).toEqual(['REAPER is not answering.', 'Something else.']);
+  });
+
+  it('an identical message said again keeps its toast and button, with its time started over; a new action runs (#4295)', () => {
+    vi.useFakeTimers();
+    try {
+      mount();
+      const first = vi.fn();
+      const second = vi.fn();
+      const say = (onAction: () => void) => act(() => service.toast('Milestone added.', { action: { label: 'Undo', onAction } }));
+      say(first);
+      const button = screen.getByRole('button', { name: 'Undo' });
+      act(() => void vi.advanceTimersByTime(TOAST_INFO_MS - 100));
+      say(second);
+      expect(screen.getByRole('button', { name: 'Undo' })).toBe(button);
+      act(() => void vi.advanceTimersByTime(TOAST_INFO_MS - 100));
+      fireEvent.click(button);
+      expect(first).not.toHaveBeenCalled();
+      expect(second).toHaveBeenCalledTimes(1);
+      expect(service.getSnapshot().toasts).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a Retry pressed from the keyboard that says its message again hands focus back, so the toast is not held (#4295)', () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <>
+          <button>Page</button>
+          <OverlayHost service={service} />
+        </>,
+      );
+      const fail = () => service.toast('Could not read.', { tone: 'error', action: { label: 'Retry', onAction: fail } });
+      act(fail);
+      const page = screen.getByRole('button', { name: 'Page' });
+      act(() => page.focus());
+      const retry = screen.getByRole('button', { name: 'Retry' });
+      act(() => retry.focus());
+      fireEvent.click(retry);
+      act(() => void vi.advanceTimersByTime(ACTION_FOCUS_MS));
+      expect(service.getSnapshot().toasts).toHaveLength(1);
+      expect(document.activeElement).toBe(page);
+      act(() => void vi.advanceTimersByTime(TOAST_ERROR_MS));
+      expect(service.getSnapshot().toasts).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('the same words as an error and as information are two messages, and so are the same words with and without an action', () => {

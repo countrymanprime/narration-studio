@@ -355,12 +355,17 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: /Suggest from manuscript/ }));
     await waitFor(() => expect(toastStack().firstElementChild).not.toBeNull());
-    const first = toastStack().firstElementChild;
+    const first = toastStack().firstElementChild!;
+    const button = first.querySelector('button');
+    const said = first.getAttribute('data-toast-id');
+    const bar = first.querySelector('[data-toast-countdown]');
     const text = toastStack().textContent;
     fireEvent.click(screen.getByRole('button', { name: /Suggest from manuscript/ }));
 
-    // The same text replaces the message that is showing, as a new element that starts its time again, and does not stack a copy.
-    await waitFor(() => expect(toastStack().firstElementChild).not.toBe(first));
+    // The same text replaces the message that is showing and starts its time again (a new bar), on the same button (#4295), and does not stack a copy.
+    await waitFor(() => expect(toastStack().firstElementChild!.getAttribute('data-toast-id')).not.toBe(said));
+    expect(toastStack().querySelector('button')).toBe(button);
+    expect(toastStack().querySelector('[data-toast-countdown]')).not.toBe(bar);
     expect(toastStack().textContent).toBe(text);
     expect(toastStack().children).toHaveLength(1);
   });

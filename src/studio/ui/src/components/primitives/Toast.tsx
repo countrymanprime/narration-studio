@@ -54,6 +54,8 @@ export type ToastMessage = {
   };
   /** The message this one took the place of (the same sentence raised again): a toast that was showing goes on showing as this one, focus included. */
   replaces?: number;
+  /** The first of a run of identical messages, each in the last one's place: they are drawn as one toast, so a press on its button that began before the newest still lands (#4295). */
+  sameAs?: number;
 };
 /** How a page or a component tells the narrator something. An error is announced at once and stays until it is dismissed or `TOAST_ERROR_MS` has passed.
  * `action` adds one button (for example Undo) before the dismiss button; pressing it runs the action and dismisses the toast.
@@ -459,6 +461,12 @@ function ToastItem({
   const [ownHold, setHeld] = useState(false);
   // Focus or a pointer anywhere in the stack holds every toast in it (#4246): a screen-reader user on one toast's Dismiss, on the way to the next one's Undo, loses neither.
   const held = ownHold || regionHeld;
+  // The same message said again is this toast with its time started over (`sameAs`): a press or a fade of the last one is not its own.
+  const [saidId, setSaidId] = useState(id);
+  if (saidId !== id) {
+    setSaidId(id);
+    setLeaving(false);
+  }
   const hold = () => setHeld(hover.current || focused.current);
   // A key held down repeats, and the repeats must not press the button again, nor press what focus is handed to (#4063). The owner knows which keys are held, and which one last activated a toast's button (Enter or
   // Space): the hand-back after a press waits for that one to come up. Another key pressed on the button meanwhile (a Shift) is held and has its repeats cancelled, but is not what the press waits for.
@@ -482,11 +490,23 @@ function ToastItem({
     const from = Date.now();
     const tick = window.setInterval(() => setElapsedMs(Math.min(stays, Math.floor((Date.now() - from) / TOAST_STEP_MS) * TOAST_STEP_MS)), TOAST_STEP_MS);
     return () => window.clearInterval(tick);
-  }, [held, stays]);
+  }, [held, stays, id]);
   // The control that had focus before the toast took it: where focus goes back once the toast is gone and no other toast is to take it.
   const origin = useRef<HTMLElement | null>(null);
   // A press (a click or a key on the toast's own buttons) hands focus on by itself (`settle`); a toast that goes any other way with focus inside it (the same message raised again, replacing it) hands it on here the same way (`handBackTargets`), so focus does not fall to <body> unless a dialog keeps everything else behind it.
   const pressed = useRef(false);
+  const lastId = useRef(id);
+  useLayoutEffect(() => {
+    if (lastId.current === id) return;
+    lastId.current = id;
+    pressed.current = false;
+    // The second press of the same action is answered: the toast comes in again, though its node stays.
+    const toast = text.current?.closest<HTMLElement>('[data-tone]');
+    if (!toast) return;
+    toast.style.animation = 'none';
+    void toast.offsetWidth;
+    toast.style.animation = '';
+  }, [id]);
   const answered = message.answer === true;
   // Which of the toast's own buttons has focus (its action's label, or 'Dismiss message'): the toast that replaces this one in place has the same control, and focus stays on that.
   const focusedButton = useRef<string | null>(null);
@@ -556,8 +576,11 @@ function ToastItem({
         ? ((neighbour ? document.querySelector<HTMLElement>(`[data-toast-region] [data-toast-id="${neighbour}"] button`) : null) ??
           document.querySelector<HTMLElement>(`[data-toast-region] [data-toast-id]:not([data-toast-id="${id}"]) button`))
         : null;
+      // An action that says its own message again (a Retry) leaves focus on this toast's button, where it would hold the toast: it goes back as from a toast that went.
+      const onSame = active?.closest(`[data-toast-region] [data-toast-replaces="${id}"]`) != null;
       const handed =
-        (always || !active || active === document.body || !active.isConnected) && focusFirst([...(next ? [next] : []), ...handBackTargets(origin.current)]);
+        (always || onSame || !active || active === document.body || !active.isConnected) &&
+        focusFirst([...(next ? [next] : []), ...handBackTargets(origin.current)]);
       if (grace) owner.endGrace(handed);
       // The control focus came from may still be off while the action runs (the Booth's Record while a take is taken back): it gets focus once it takes it.
       if (!next) focusOriginWhenReady(origin.current);
@@ -659,6 +682,7 @@ function ToastItem({
           Under reduced motion the animated bar is not drawn and a stepped one is: the same bar, redrawn once a second with no animation (`motion-still:`), so the owner and a narrator who asked
           for less motion still see the time go (the one exception to the motion rule, docs/design/motion-and-animation.md). An error's edge strip keeps its whole height. */}
       <span
+        key={`countdown-${id}`}
         data-toast-countdown
         aria-hidden="true"
         style={held ? undefined : { animationDuration: `${stays}ms` }}
@@ -1177,7 +1201,9 @@ export function ToastRegion({
   // rebuild notice when an error came in); and none joins or takes a place until then, so a toast of a higher rank does not take one off for a commit (a new take read
   // "Removed the take." again, screen-reader walkthrough of #4253).
   const room = settled ? fit : clamp(showing.current.size, fit, cap);
-  const shown = pickShownToasts(queued, room, showing.current, hovered || !settled, focusedToast === null ? undefined : new Set([focusedToast]));
+  // The toast with focus is still that toast when its message has just been said again.
+  const kept = focusedToast === null ? undefined : new Set(queued.filter((m) => m.id === focusedToast || m.replaces === focusedToast).map((m) => m.id));
+  const shown = pickShownToasts(queued, room, showing.current, hovered || !settled, kept);
   const shownIds = shown.map((m) => m.id);
   // Every toast is read out once, from a line of its own added to the live region when it first comes, in the order toasts come, and never moved; the drawn toasts
   // stand outside the live regions, so a toast drawn, sent back to wait and drawn again, or drawn after it waited, is not read again, and nothing is hidden from the
@@ -1314,7 +1340,7 @@ export function ToastRegion({
       ));
   const item = (message: ToastMessage) => (
     <ToastItem
-      key={message.id}
+      key={message.sameAs ?? message.id}
       message={message}
       dismiss={dismiss}
       owner={owner}

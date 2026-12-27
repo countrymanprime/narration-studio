@@ -1,4 +1,4 @@
-// A toast follows the narrator (#3706): a stack under the narrator's pointer stays, and a key held on its
+// A toast follows the narrator (#3706, #4295): a stack under the narrator's pointer stays, and a key held on its
 // button presses nothing behind it.
 import { expect, test, type Page } from '@playwright/test';
 import { raiseToast } from './helpers/raiseToast';
@@ -52,4 +52,33 @@ test("Enter held on a toast's Undo undoes once and presses nothing else (#3706)"
   await page.keyboard.up('Enter');
   await expect(page.getByRole('button', { name: /^Remove .* from recent projects/ })).toHaveCount(2);
   await expect(page.getByText('No recent projects yet.')).toHaveCount(0);
+});
+
+test('the same message said again keeps its button, so a press that began before it still lands (#4295)', async ({ page }) => {
+  await page.goto('/');
+  await settlePage(page);
+  await raiseToast(page, 'Said twice.');
+  await restOn(page, region(page).getByRole('button', { name: 'Retry' }));
+  await page.mouse.down();
+  await raiseToast(page, 'Said twice.');
+  await page.mouse.up();
+  // The press ran the action, which takes the toast away; a lost press leaves it.
+  await expect(drawn(page, 'Said twice.')).toHaveCount(0);
+});
+
+test('the same message said again comes in again, so a second press is answered (#4295)', async ({ page }) => {
+  await page.goto('/');
+  await settlePage(page);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await raiseToast(page, 'Said twice.');
+  // The animations of the stack that start from here on, by name.
+  await page.evaluate(() => {
+    const w = window as unknown as { __started: string[] };
+    w.__started = [];
+    document.addEventListener('animationstart', (event) => w.__started.push(event.animationName));
+  });
+  await page.waitForTimeout(500);
+  await page.evaluate(() => ((window as unknown as { __started: string[] }).__started.length = 0));
+  await raiseToast(page, 'Said twice.');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __started: string[] }).__started)).toContain('toast-in');
 });
