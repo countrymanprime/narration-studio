@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 )
 
 // Change gives a mark another type or other opening text, in place: it keeps its id, its replies with their times, and the
@@ -110,9 +109,6 @@ func (s *Service) RestoreType(markType MarkType, index int, removed []Resolved) 
 	for _, other := range file.Types {
 		if other.Key == markType.Key {
 			return none, errors.New("that kind of mark is already there")
-		}
-		if strings.EqualFold(other.Name, markType.Name) {
-			return none, fmt.Errorf("another kind of mark is now called %s, so this one was not put back", other.Name)
 		}
 	}
 	if len(file.Types) >= MaxTypes {

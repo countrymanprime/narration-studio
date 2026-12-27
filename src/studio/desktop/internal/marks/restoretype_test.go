@@ -49,12 +49,6 @@ func TestRestoreTypeChangesNothingWhenItNoLongerFits(t *testing.T) {
 		change func(t *testing.T, service *Service, book *Book, before Marks, gone []Resolved)
 		says   string
 	}{
-		"the name is taken": {func(t *testing.T, service *Service, _ *Book, before Marks, _ []Resolved) {
-			taken := append(append([]MarkType{}, before.Types[1:]...), MarkType{Name: strings.ToUpper(before.Types[0].Name), Colour: "ok", Style: "box"})
-			if _, err := service.SaveTypes(taken, false); err != nil {
-				t.Fatal(err)
-			}
-		}, "is now called"},
 		"the type is there again": {func(t *testing.T, service *Service, _ *Book, before Marks, _ []Resolved) {
 			if _, err := service.SaveTypes(before.Types, false); err != nil {
 				t.Fatal(err)
@@ -62,7 +56,7 @@ func TestRestoreTypeChangesNothingWhenItNoLongerFits(t *testing.T) {
 		}, "already there"},
 		"the text was imported again": {func(_ *testing.T, _ *Service, book *Book, _ Marks, _ []Resolved) {
 			book.Lines[0].Text = "Something else entirely, and longer than before."
-		}, "the text has changed"},
+		}, "the text has changed since, so nothing was put back"}, // the app knows this sentence: MARKS_TEXT_CHANGED
 		"a mark is back already": {func(t *testing.T, service *Service, _ *Book, _ Marks, gone []Resolved) {
 			mark := gone[0].Mark
 			mark.Type = "note"
@@ -86,6 +80,22 @@ func TestRestoreTypeChangesNothingWhenItNoLongerFits(t *testing.T) {
 				t.Error("a refused restore changed the file")
 			}
 		})
+	}
+}
+
+// Saving allows two kinds of one name, so a restore beside one of them does too.
+func TestRestoreTypeGoesBackBesideAnotherOfItsName(t *testing.T) {
+	service, _, before, kind, gone := removedStress(t)
+	taken := append(append([]MarkType{}, before.Types[1:]...), MarkType{Name: strings.ToUpper(kind.Name), Colour: "ok", Style: "box"})
+	if _, err := service.SaveTypes(taken, false); err != nil {
+		t.Fatal(err)
+	}
+	answer, err := service.RestoreType(kind, 0, gone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(answer.Types) != len(before.Types)+1 || answer.Types[0].Key != kind.Key {
+		t.Errorf("types = %+v", answer.Types)
 	}
 }
 

@@ -4,7 +4,7 @@
 // in reading order, and a mark whose line is gone, whose range no longer fits or whose words changed comes back stale. A
 // thread takes the host's rules too: a known author, plain text that is not empty, an index in the thread, and a status only
 // on a mark whose type asks.
-import { MARK_COLOURS, MARK_STYLES, MARK_TEXT_MAX, MARK_THREAD_AUTHORS, MARK_TYPE_NAME_MAX } from './contracts/marks';
+import { MARKS_TEXT_CHANGED, MARK_COLOURS, MARK_STYLES, MARK_TEXT_MAX, MARK_THREAD_AUTHORS, MARK_TYPE_NAME_MAX } from './contracts/marks';
 import type { ManuscriptChapter, ManuscriptParagraph, Mark, MarkType, Marks, MarksApi, ThreadMessage } from '../types';
 import { wireClone } from './mockFixtures';
 
@@ -187,12 +187,10 @@ export function createMarksMock(ready: Promise<unknown>, chapters: () => Manuscr
     marksRestoreType: async (type, index, removed) => {
       await ready;
       if (types.some((other) => other.key === type.key)) throw new Error('that kind of mark is already there');
-      const taken = types.find((other) => other.name.toLowerCase() === type.name.toLowerCase());
-      if (taken) throw new Error(`another kind of mark is now called ${taken.name}, so this one was not put back`);
       const back = removed.map(({ paragraph: _line, stale, staleReason: _reason, quote, ...mark }) => {
         if (stored.some((other) => other.id === mark.id)) throw new Error('one of those marks is already there, so nothing was put back');
         const row: Stored = { ...mark, quote, thread: [...mark.thread] };
-        if (!stale && resolve(row).stale) throw new Error('the text has changed since, so nothing was put back');
+        if (!stale && resolve(row).stale) throw new Error(MARKS_TEXT_CHANGED);
         return row;
       });
       types = [...types.slice(0, index), { ...type }, ...types.slice(index)];

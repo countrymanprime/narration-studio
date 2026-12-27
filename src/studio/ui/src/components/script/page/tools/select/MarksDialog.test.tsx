@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { fireEvent, act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, act, cleanup, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import type { MarkType } from '../../../../../api/contracts/marks';
+import { MARKS_TEXT_CHANGED, type MarkType } from '../../../../../api/contracts/marks';
 import { createMockApi } from '../../../../../api/mockApi';
 import { overlay } from '../../../../../overlay/overlayService';
+import { createJournal } from '../../../../../studio/journal/createJournal';
+import * as studio from '../../../../../studio/StudioProvider';
 import type { NarrationApi } from '../../../../../types';
 import { useSaveMarkTypes } from '../../../scriptPageHost';
 import { useMarks } from '../../data/useScriptData';
@@ -451,13 +453,67 @@ describe('undo of a removed mark type', () => {
     await waitFor(() => expect(screen.getAllByLabelText('Mark name')).toHaveLength(before.types.length));
   });
 
-  it('is refused, and changes nothing, when the name has been taken since', async () => {
+  it('goes back beside another of its name, as saving allows', async () => {
     const { type, offered } = await removeFirstUsed();
     const now = await api.marksList();
     await api.marksSaveTypes([...now.types, { key: '', name: type.name, colour: 'ok', style: 'box', asks: false }], false);
-    const taken = await api.marksList();
-    const undone = await offered.mock.calls[0]![1]();
-    expect(undone).toMatchObject({ ok: false, refusal: { reason: expect.stringContaining('is now called') } });
-    expect(await api.marksList()).toEqual(taken);
+    await act(async () => void (await offered.mock.calls[0]![1]()));
+    expect((await api.marksList()).types.filter((row) => row.name === type.name)).toHaveLength(2);
+  });
+
+  it('lets the step go once the text has changed, since no later try can succeed', async () => {
+    vi.spyOn(api, 'marksRestoreType').mockRejectedValue(new Error(MARKS_TEXT_CHANGED));
+    const { offered } = await removeFirstUsed();
+    const undo = offered.mock.calls[0]![1];
+    expect(await undo()).toMatchObject({ ok: false, refusal: { reason: MARKS_TEXT_CHANGED } });
+    expect(await undo()).toMatchObject({ ok: false, refusal: { code: 'already-undone' } });
+  });
+
+  it('lets the step go once the type is there again', async () => {
+    const { before, offered } = await removeFirstUsed();
+    await api.marksSaveTypes(before.types, false);
+    const undo = offered.mock.calls[0]![1];
+    expect(await undo()).toMatchObject({ ok: false, refusal: { reason: expect.stringContaining('already there') } });
+    expect(await undo()).toMatchObject({ ok: false, refusal: { code: 'already-undone' } });
+  });
+
+  it('keeps the step when the refusal can be put right', async () => {
+    vi.spyOn(api, 'marksRestoreType').mockRejectedValue(new Error('a project can keep at most 24 kinds of mark'));
+    const { offered } = await removeFirstUsed();
+    const undo = offered.mock.calls[0]![1];
+    await undo();
+    expect(await undo()).toMatchObject({ ok: false, refusal: { code: 'host_refused' } });
+  });
+
+  // The dialog drops a row at once, so a second change can be made while the first save is out.
+  it('gives each of two quick removals its own Undo', async () => {
+    const offered = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
+    const real = api.marksSaveTypes.bind(api);
+    let release!: () => void;
+    vi.spyOn(api, 'marksSaveTypes').mockImplementationOnce(async (...args: Parameters<typeof real>) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return real(...args);
+    });
+    const { result } = renderHook(() => useSaveMarkTypes(() => undefined), { wrapper: ({ children }) => <Host api={api}>{children}</Host> });
+    const [first, second, ...rest] = (await api.marksList()).types;
+    const one = result.current([second!, ...rest], true);
+    const two = result.current(rest, true);
+    await waitFor(() => expect(release).toBeDefined());
+    release();
+    await act(async () => void (await Promise.all([one, two])));
+    expect(offered.mock.calls.map((call) => call[0])).toEqual([expect.stringContaining(first!.name), expect.stringContaining(second!.name)]);
+  });
+
+  it('saves nothing into a project opened while the save waited', async () => {
+    let open = true;
+    const journal = createJournal({ dawName: () => 'the DAW', dawLastAction: async () => 'unknown', projectMark: () => () => open });
+    vi.spyOn(studio, 'useJournalOrOwn').mockReturnValue(journal);
+    const saved = vi.spyOn(api, 'marksSaveTypes');
+    const { result } = renderHook(() => useSaveMarkTypes(() => undefined), { wrapper: ({ children }) => <Host api={api}>{children}</Host> });
+    const [, ...rest] = (await api.marksList()).types;
+    const done = result.current(rest, true);
+    open = false;
+    expect(await done).toBeNull();
+    expect(saved).not.toHaveBeenCalled();
   });
 });
