@@ -4,13 +4,26 @@ import { gestureKeys } from '../../../input/hints';
 import type { Keymap } from '../../../input/keymap';
 
 /** One hint of the footer: the command whose first gesture is drawn, the commands whose caps join it in one chord, and the word beside them. */
-type HintSpec = { id: CommandId; with?: readonly CommandId[]; label: string; off?: boolean; offReason?: string };
+type HintSpec = {
+  id: CommandId;
+  with?: readonly CommandId[];
+  label: string;
+  off?: boolean;
+  offReason?: string;
+  /** What stands here while a handle of the range has the keyboard (`KeyHintItem.held`). */
+  held?: KeyHintItem['held'];
+};
 
 /** The Editing footer in the order of the mock's key hints. Only ids; the caps come from the narrator's keymap. */
 export const EDITING_FOOTER_SPEC: readonly HintSpec[] = [
   { id: 'workspace.play', label: 'Play from here' },
-  { id: 'workspace.word.prev', with: ['workspace.word.next'], label: 'Word' },
-  { id: 'editing.word.extend.prev', with: ['editing.word.extend.next'], label: 'Select words' },
+  { id: 'workspace.word.prev', with: ['workspace.word.next'], label: 'Word', held: { 'range-edge': { keys: ['←', '→'], label: 'Edge' } } },
+  {
+    id: 'editing.word.extend.prev',
+    with: ['editing.word.extend.next'],
+    label: 'Select words',
+    held: { 'range-edge': { keys: ['Shift', '←', '→'], label: 'Edge, large step' } },
+  },
   { id: 'editing.delete', label: 'Delete words and audio' },
   { id: 'editing.fx', label: 'Add FX' },
   { id: 'editing.takes.next', label: 'Takes' },
@@ -49,16 +62,20 @@ const cap = (key: string): string => (key === 'Escape' ? 'Esc' : key);
  */
 export function editingKeyHints(keymap: Keymap, spec: readonly HintSpec[] = EDITING_FOOTER_SPEC): KeyHintItem[] {
   const hints: KeyHintItem[] = [];
-  for (const { id, with: more = [], label, off, offReason } of spec) {
+  for (const { id, with: more = [], label, off, offReason, held } of spec) {
     const gestures = [id, ...more].map((commandId) => keymap[commandId]?.[0]);
-    if (!gestures.every(Boolean)) continue;
+    if (!gestures.every(Boolean)) {
+      // A command with no key still has a place for what stands there while a handle has the keyboard.
+      if (held) hints.push({ keys: [], label, id: `hint-${id}`, held });
+      continue;
+    }
     const [first, ...rest] = gestures.map((gesture) => gestureKeys(gesture!));
     const keys = [...first];
     for (const next of rest) {
       const shared = next.filter((k, i) => i < next.length - 1 && first.includes(k));
       keys.push(...next.filter((k) => !shared.includes(k)));
     }
-    hints.push({ keys: keys.map(cap), label, id: `hint-${id}`, ...(off ? { off, ...(offReason ? { offReason } : {}) } : {}) });
+    hints.push({ keys: keys.map(cap), label, id: `hint-${id}`, ...(held ? { held } : {}), ...(off ? { off, ...(offReason ? { offReason } : {}) } : {}) });
   }
   return hints;
 }

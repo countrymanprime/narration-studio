@@ -10,6 +10,7 @@ Storybook title: `Primitives/KeyHints`. Source: `src/components/primitives/KeyHi
 - Few Hints
 - Off Hint
 - Is A Note Region
+- Control Has The Keyboard
 
 ## Used by
 
