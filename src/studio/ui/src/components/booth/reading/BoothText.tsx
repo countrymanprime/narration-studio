@@ -208,7 +208,7 @@ const UnitView = memo(function UnitView({ unit, index, mode, wcur, ghost, words,
           const said = mode === 'cur' && token.index < wcur;
           const read = mode === 'done' || said;
           const heard = token.index === ghost;
-          const marked = wordMarks(token.marks, token.entities, now);
+          const marked = wordMarks(token.marks, token.entities, now, token.find);
           const look = wordLook(token, marked, now, said);
           return (
             <Fragment key={token.index}>
@@ -317,12 +317,14 @@ export function BoothText({
   }, [paragraphs, units]);
   // Per paragraph, how many marks some word of it has no room to draw: the row under the paragraph says so (#4377).
   const moreMarks = useMemo(() => {
-    const hidden = paragraphs.map(() => new Set<string>());
+    // A mark is counted by itself (two alike are two), a name once however many of its names match the words.
+    const hidden = paragraphs.map(() => new Set<WordDecoration | string>());
     units.forEach((unit, i) => {
       for (const token of words[i]!.words) {
         // One mark in its own look and two lines: only a word with more than three can have one left over.
         if (token.marks.length + token.entities.length <= 3) continue;
-        for (const mark of wordMarks(token.marks, token.entities, false).hidden) hidden[unit.paragraphIndex]?.add(`${mark.title}:${mark.start}:${mark.end}`);
+        for (const mark of wordMarks(token.marks, token.entities, false).hidden)
+          hidden[unit.paragraphIndex]?.add(mark.kind === 'entity' ? `name:${mark.title}` : mark);
       }
     });
     return hidden.map((set) => set.size);

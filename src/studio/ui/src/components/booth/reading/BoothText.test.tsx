@@ -669,4 +669,10 @@ describe('BoothText with several marks on a word (#4377)', () => {
     const { container } = setup({ paragraphs, position: undefined, decorations: marks(4), notes: [] });
     expect(container.querySelector('[data-more-marks]')?.textContent).toBe('+1 mark');
   });
+
+  it('counts two alike marks as two', () => {
+    const twice = [...marks(3), { ...marks(1)[0]!, title: 'query' }, { ...marks(1)[0]!, title: 'query' }];
+    const { container } = setup({ paragraphs, position: undefined, decorations: twice, notes: [] });
+    expect(container.querySelector('[data-more-marks]')?.textContent).toBe('+2 marks');
+  });
 });

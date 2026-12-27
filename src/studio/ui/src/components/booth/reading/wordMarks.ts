@@ -36,7 +36,16 @@ const lineColour = (layer: Layer): string => `var(${layer.kind === 'entity' ? ki
 
 const isUnderline = (layer: Layer): boolean => layer.kind === 'mark' && layer.style !== 'highlight' && layer.style !== 'box';
 
-export function wordMarks(marks: readonly WordDecoration[], entities: readonly WordDecoration[], now: boolean): WordMarks {
+/** A layer as one of the others: a line in its own colour. */
+const lineOf = (layer: Layer): CSSProperties => ({
+  textDecorationLine: 'underline',
+  textDecorationStyle: lineStyle(layer) === 'underline' ? 'solid' : (lineStyle(layer) as 'double' | 'dotted' | 'wavy'),
+  textDecorationColor: lineColour(layer),
+  textDecorationThickness: '2px',
+});
+
+/** `find` is a search match on the word, which paints over a fill (and, when it is the chosen one, rings it over a box or a bar). */
+export function wordMarks(marks: readonly WordDecoration[], entities: readonly WordDecoration[], now: boolean, find?: WordDecoration): WordMarks {
   const layers = [...marks, ...entities].filter((d): d is Layer => d.kind === 'mark' || d.kind === 'entity');
   if (layers.length <= 1) return { base: layers[0] && own(layers[0]), lines: [], hidden: [] };
   const { paints } = planTints(
@@ -45,24 +54,25 @@ export function wordMarks(marks: readonly WordDecoration[], entities: readonly W
   );
   const filled = paints.indexOf(true);
   const chosen = layers[filled === -1 ? 0 : filled]!;
-  // The word being read paints its own highlight over a highlight mark's fill, so beside other marks that one is a line there too.
-  const first: Layer = now && chosen.kind === 'mark' && chosen.style === 'highlight' ? { ...chosen, style: 'underline' } : chosen;
+  // What the word's own look cannot show is a line instead, beside the other marks: a highlight's fill under the reading highlight or a
+  // search tint, and a box or a name's bar under the chosen match's ring.
+  const ringed = find?.kind === 'find' && find.current;
+  const covered = chosen.kind === 'entity' ? ringed : (chosen.style === 'highlight' && (now || Boolean(find))) || (chosen.style === 'box' && ringed);
+  const first: Layer = covered && chosen.kind === 'mark' ? { ...chosen, style: 'underline' } : chosen;
   const others = layers.filter((layer) => layer !== chosen);
   const extra = others.slice(0, MAX_EXTRA_LINES);
-  const [baseOffset, ...offsets] = underlineOffsets([isUnderline(first) ? lineStyle(first) : null, ...extra.map(lineStyle)]);
+  const nameAsLine = covered && first.kind === 'entity';
+  const [baseOffset, ...offsets] = underlineOffsets([isUnderline(first) || nameAsLine ? lineStyle(first) : null, ...extra.map(lineStyle)]);
   const at = (offset: number): string => {
     const from = now ? OFFSET_ON_CURRENT : OFFSET;
     return offset > 3 ? `calc(${from} + ${offset - 3}px)` : from;
   };
   return {
-    base: { ...own(first), ...(baseOffset !== undefined && { textUnderlineOffset: at(baseOffset) }) },
-    lines: extra.map((layer, i) => ({
-      textDecorationLine: 'underline',
-      textDecorationStyle: lineStyle(layer) === 'underline' ? 'solid' : (lineStyle(layer) as 'double' | 'dotted' | 'wavy'),
-      textDecorationColor: lineColour(layer),
-      textDecorationThickness: '2px',
-      textUnderlineOffset: at(offsets[i]!),
-    })),
+    base: {
+      ...(nameAsLine ? lineOf(first) : own(first)),
+      ...(baseOffset !== undefined && { textUnderlineOffset: at(baseOffset) }),
+    },
+    lines: extra.map((layer, i) => ({ ...lineOf(layer), textUnderlineOffset: at(offsets[i]!) })),
     hidden: others.slice(MAX_EXTRA_LINES),
   };
 }

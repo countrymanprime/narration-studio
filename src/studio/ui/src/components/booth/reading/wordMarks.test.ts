@@ -38,6 +38,16 @@ describe('wordMarks (#4377)', () => {
     expect(offsets(true)).toEqual(['0.45em', 'calc(0.45em + 6px)', 'calc(0.45em + 3px)']);
   });
 
+  it('keeps every mark when a search match paints over the word', () => {
+    const match = (current: boolean): WordDecoration => ({ ...span, kind: 'find', current });
+    const filled = [mark('a', 'highlight', 'warn'), mark('b', 'underline')];
+    expect(wordMarks(filled, [], false, match(false)).base).toMatchObject({ textDecorationColor: 'var(--warn)' });
+    const boxed = [mark('a', 'box', 'bad'), mark('b', 'underline')];
+    expect(wordMarks(boxed, [], false, match(false)).base?.boxShadow).toContain('--danger');
+    expect(wordMarks(boxed, [], false, match(true)).base).toMatchObject({ textDecorationColor: 'var(--danger)' });
+    expect(wordMarks([mark('b', 'underline')], [name], false, match(true)).base).toMatchObject({ textDecorationLine: 'underline' });
+  });
+
   it('draws two extra lines at most and names what is left over', () => {
     const drawn = wordMarks([mark('a', 'highlight'), mark('b', 'box'), mark('c', 'wavy')], [name], false);
     expect(drawn.lines).toHaveLength(2);
