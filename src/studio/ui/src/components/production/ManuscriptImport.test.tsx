@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { useManuscriptImport } from './ManuscriptImport';
-import { leftImport, takeLeftImport } from './leftImport';
+import { endImport, leftImport, takeLeftImport } from './leftImport';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import type { MockImportKind } from '../../api/mockImportPreview';
@@ -854,7 +854,7 @@ describe('a reset the narrator was not told of', () => {
 
 describe('leaving the review after Import was pressed (#4940)', () => {
   // The review with Import pressed and the host silent until the test answers.
-  async function pressed(notify = vi.fn()) {
+  async function pressed(notify = vi.fn(), reads?: WorkJob) {
     let answer!: (job: WorkJob) => void;
     let refuse!: (error: Error) => void;
     const calls = { commit: vi.fn(), cancel: vi.fn(), choose: vi.fn() };
@@ -869,7 +869,10 @@ describe('leaving the review after Import was pressed (#4940)', () => {
         );
         calls.cancel = vi.spyOn(api, 'manuscriptImportCancel');
         calls.choose = vi.spyOn(api, 'selectManuscript');
-        vi.spyOn(api, 'manuscriptImportState').mockImplementation(() => new Promise<WorkJob>(() => {}));
+        const state = vi.spyOn(api, 'manuscriptImportState');
+        // By default the host reads as it does before it takes the commit up: the preview, ready.
+        if (!reads) return;
+        state.mockImplementation(async () => reads);
       },
       'docx',
       notify,
@@ -925,6 +928,59 @@ describe('leaving the review after Import was pressed (#4940)', () => {
     expect(await screen.findByRole('dialog', { name: 'Import manuscript' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Choose a file…' })).toBeNull();
     expect(calls.choose).toHaveBeenCalledTimes(1);
+  });
+
+  const job = (patch: Partial<WorkJob>): WorkJob => ({
+    id: 'mock-import',
+    kind: 'manuscript_import',
+    phase: 'ready',
+    message: '',
+    percent: 100,
+    logs: [],
+    elapsed: 1,
+    ...patch,
+  });
+  // Left after 10 s, then the choose button pressed again.
+  async function reopened(notify = vi.fn(), reads = job({ preview: undefined })) {
+    const review = await pressed(notify, reads);
+    await wait(10_000);
+    fireEvent.click(review.dialog.getByRole('button', { name: 'Close' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Import manuscript' }));
+    await wait(600);
+    return review;
+  }
+
+  it('keeps the progress up while the host still reads ready, and lets it be left again', async () => {
+    await reopened();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    const progress = within(screen.getByRole('dialog', { name: 'Import manuscript' }));
+    fireEvent.click(progress.getByRole('button', { name: 'Continue in background' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(leftImport('mock-import')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Import manuscript' }));
+    fireEvent.keyDown(await screen.findByRole('button', { name: 'Continue in background' }), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('closes the progress and says why when the host then asks for a reset, without the review or the question', async () => {
+    const { notify, answer } = await reopened();
+    await answer(job({ requiresReset: true }));
+    await wait(600);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(notify.mock.calls).toEqual([['The manuscript was not imported: this project already has a manuscript.', 'error']]);
+  });
+
+  it('says an import that ended before the review was closed', async () => {
+    const { dialog, notify } = await pressed();
+    await wait(10_000);
+    expect(
+      endImport({ id: 'mock-import', kind: 'manuscript_import', outcome: 'success', message: 'The manuscript was imported.', durationMs: 1 }),
+    ).toBeUndefined();
+    fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(notify.mock.calls).toEqual([['The manuscript was imported.', 'info']]);
+    expect(leftImport()).toBeUndefined();
   });
 
   it('says a refusal that arrives after the narrator left, once', async () => {

@@ -1715,7 +1715,7 @@ describe('App and an import the narrator left (#4940)', () => {
     });
     await screen.findByRole('heading', { level: 1, name: 'Production' });
     const onImported = vi.fn();
-    leaveImport({ jobId: 'left-1', onImported });
+    leaveImport({ jobId: 'left-1', onImported, closeWhenDone: true });
     const event: JobEnded = { id: 'left-1', kind: 'manuscript_import', outcome: 'success', message: 'The manuscript was replaced.', durationMs: 900 };
     announce(event);
     expect(await screen.findByText('The manuscript was replaced.')).toBeTruthy();

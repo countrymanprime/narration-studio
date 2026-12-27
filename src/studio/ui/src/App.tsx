@@ -75,7 +75,7 @@ import { ScriptPage } from './components/script/page/ScriptPage';
 import { creditsKindOfId } from './components/credits/creditsEntries';
 import { NeedManuscript } from './components/layout/NeedManuscript';
 import { NeedManuscriptImport } from './components/layout/NeedManuscriptImport';
-import { takeLeftImport } from './components/production/leftImport';
+import { endImport } from './components/production/leftImport';
 import { registerCommandProvider } from './input/commandProviders';
 import { ProjectPicker } from './components/project/ProjectPicker';
 import { Guide } from './components/storybible/Guide';
@@ -870,7 +870,7 @@ function AppRoutes() {
     if (!hasBootstrap) return;
     return api.subscribeJobEnded((event) => {
       // An import the narrator closed before it answered (#4940): its end is said here, once, and the pages read the new manuscript.
-      const left = event.kind === 'manuscript_import' ? takeLeftImport(event.id) : undefined;
+      const left = event.kind === 'manuscript_import' ? endImport(event) : undefined;
       if (left) {
         if (event.outcome === 'success') left.onImported();
         void refreshBootstrap();
