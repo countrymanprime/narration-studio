@@ -4156,3 +4156,55 @@ describe('Record from the end where only the reading place is known (#3320)', ()
     expect(current()).toBe(word);
   });
 });
+
+describe('Record from the end goes where the chapter opened (#3320)', () => {
+  it('not to the resume line’s offer, when the recording ends where the chapter opened', async () => {
+    const boothPunchTarget = async () => ({ outcome: 'refused' as const, reason: 'stale' as const, message: 'Out of date.' });
+    const manuscriptChapters = async () => {
+      const list = await pageApi().manuscriptChapters();
+      return {
+        ...list,
+        chapters: list.chapters.map((chapter) => ({
+          ...chapter,
+          recordedThrough: { paragraphId: 'p1', word: 1, percent: 40, complete: false, source: 'daw' as const, confident: true },
+        })),
+      };
+    };
+    const page = renderPage({ api: { boothPunchTarget, manuscriptChapters } as unknown as Partial<NarrationApi> });
+    await ready();
+    await settle();
+    const opened = current();
+    await press('ArrowDown');
+    await space();
+    const toast = () => page.overlay.getSnapshot().toasts.find((each) => each.action?.label === 'Record from the end');
+    await waitFor(() => expect(toast()).toBeTruthy());
+    skipStartGuard();
+    await act(async () => void toast()!.action!.onAction());
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(1));
+    expect(current()).toBe(opened);
+  });
+});
+
+describe('Record from the end after a take of this visit (#3320)', () => {
+  it('goes where that take stopped', async () => {
+    const boothPunchTarget = async () => ({ outcome: 'refused' as const, reason: 'stale' as const, message: 'Out of date.' });
+    const page = renderPage({ api: { boothPunchTarget } as Partial<NarrationApi> });
+    await record(page);
+    skipStartGuard();
+    await space();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Record$/ })).toBeTruthy());
+    await settle();
+    const stopped = current();
+    await press('ArrowDown');
+    await press('ArrowDown');
+    expect(current()).not.toBe(stopped);
+    skipStartGuard();
+    await space();
+    const toast = () => page.overlay.getSnapshot().toasts.find((each) => each.action?.label === 'Record from the end');
+    await waitFor(() => expect(toast()).toBeTruthy());
+    skipStartGuard();
+    await act(async () => void toast()!.action!.onAction());
+    await waitFor(() => expect(page.daw.recordStart).toHaveBeenCalledTimes(2));
+    expect(current()).toBe(stopped);
+  });
+});

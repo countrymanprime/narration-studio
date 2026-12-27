@@ -37,12 +37,12 @@ type BoothPunch struct {
 }
 
 var boothPunchSentences = map[string]string{
-	boothPunchNoAlignment:        "This passage cannot be found in the earlier recording because the chapter has not been checked yet. Run the recording check in Proof, or record from the end.",
-	boothPunchStale:              "The recording or the text has changed since the chapter was last checked, so where this passage was recorded is not known. Run the recording check in Proof again, or record from the end.",
-	boothPunchNoDAW:              "The audio engine is not answering, so where this passage was recorded cannot be read. Check that it is open, then try again.",
-	wordtimes.PunchNoWords:       "That passage is not in the chapter's last recording check, so where it was recorded is not known. Choose another word, or record from the end.",
-	wordtimes.PunchNotInProject:  "Part of this passage was cut, trimmed or muted in the project, so there is no single spot to record over. Choose another word, or record from the end.",
-	wordtimes.PunchSeveralVoices: "This passage was recorded on more than one voice track, so there is no single track to record over. Choose a line on one voice, or record from the end.",
+	boothPunchNoAlignment:        "Not found: the chapter has not been checked yet.",
+	boothPunchStale:              "Not found: the chapter changed since its last check.",
+	boothPunchNoDAW:              "The audio engine is not answering. Check that it is open, then press Record again.",
+	wordtimes.PunchNoWords:       "This word is not in the last check of the chapter.",
+	wordtimes.PunchNotInProject:  "No single spot to record over: part of it was cut.",
+	wordtimes.PunchSeveralVoices: "No one track to record over: two voices read it.",
 }
 
 func boothPunchRefused(reason string) BoothPunch {

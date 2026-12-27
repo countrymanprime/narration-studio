@@ -55,8 +55,21 @@ export const BOOTH_TOAST_SENTENCES: readonly BoothToastSentence[] = [
   { button: 'plain', name: 'the listening may still be open', text: LISTENING_STILL_OPEN },
   { button: 'plain', name: 'the take lost the text', text: TAKE_UNFOLLOWED },
   { button: 'plain', name: 'where the passage was recorded is not known', text: NOT_KNOWN },
-  { button: 'plain', name: 'where the passage was recorded could not be read', text: LOOKUP_FAILED },
-  { button: 'plain', name: 'where the passage was recorded did not come back in time', text: LOOKUP_SLOW },
+  { button: 'fromEnd', name: 'where the passage was recorded could not be read', text: LOOKUP_FAILED },
+  { button: 'fromEnd', name: 'where the passage was recorded did not come back in time', text: LOOKUP_SLOW },
+  // A refused start's sentences are the host's (bindings_booth_punch.go), held to it by refusalSentences.test.ts: all but the last come with Record from the end.
+  ...[
+    'Not found: the chapter has not been checked yet.',
+    'Not found: the chapter changed since its last check.',
+    'This word is not in the last check of the chapter.',
+    'No single spot to record over: part of it was cut.',
+    'No one track to record over: two voices read it.',
+  ].map((text): BoothToastSentence => ({ button: 'fromEnd', name: `the host refuses a chosen start: ${text}`, text })),
+  {
+    button: 'plain',
+    name: 'the host refuses a chosen start while the DAW does not answer',
+    text: 'The audio engine is not answering. Check that it is open, then press Record again.',
+  },
   ...DAW_KINDS.flatMap((daw): BoothToastSentence[] => [
     { button: 'plain', name: `a late roll landed (${daw})`, text: rollLandedSentence(daw) },
     { button: 'plain', name: `the roll got no answer (${daw})`, text: rollTimeoutSentence(daw) },

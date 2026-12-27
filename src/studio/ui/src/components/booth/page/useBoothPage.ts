@@ -635,10 +635,13 @@ export function useBoothPage(options: BoothPageOptions) {
   const result = located?.id === recordId ? located.result : null;
   const recordedEnd = result && 'recordedEnd' in result ? (result.recordedEnd?.projectTime ?? 0) : 0;
   const resume = resumeOfferFor({ spans, recording, kept, result, opened });
-  // Where the DAW's audio ends, when the host's lookup says: its own answer only (a source other than the Booth's reading place).
+  // What the host's lookup alone says of where the audio ends.
   const fromAudio = resumeOfferFor({ spans, recording, result });
-  const endOfAudioRef = useRef<{ paragraphId: string; word: number } | null>(null);
-  endOfAudioRef.current = fromAudio.kind === 'offer' && fromAudio.offer.source !== 'booth' ? fromAudio.offer : null;
+  // The place a plain Record would go on from: where the last take of this visit stopped, else where the chapter opened if its recording ends there,
+  // else the DAW's end of audio.
+  const goOnRef = useRef<{ paragraphId: string; word: number } | null>(null);
+  goOnRef.current =
+    kept ?? (opened?.why === 'recording' ? opened : null) ?? (fromAudio.kind === 'offer' && fromAudio.offer.source !== 'booth' ? fromAudio.offer : null);
   // The passage map's run follows the take.
   const writer = usePassageMapWriter({
     chapterId: recordId,
@@ -1976,12 +1979,12 @@ export function useBoothPage(options: BoothPageOptions) {
   // A Retry on a message that outlived the Booth does nothing: it must not start a take on a page nobody is looking at.
   retryTake.current = () => (mounted.current ? toggleTake() : Promise.resolve());
   // Record from the end (a refused start's button, and the jump menu while a start is marked): this one press ignores the chosen start, so the take
-  // goes on from the end of the audio. The text goes there only when the DAW's audio says where that is: where the narrator stopped, or left the
-  // chapter, is not it. The mark itself is let go by the take starting, so a press that starts none keeps it, and the text goes back to it.
+  // goes on as a plain Record would, and the text goes to that place when it is known. The mark itself is let go by the take starting, so a press
+  // that starts none keeps it, and the text goes back to it.
   const recordFromEnd = useCallback(async () => {
     if (!mounted.current || latest.current.recording || moveBlocked()) return;
     overlay.dismissTopic(PRESS_TOPIC);
-    const offer = endOfAudioRef.current;
+    const offer = goOnRef.current;
     const { paragraphs: text, units: phrases, at: back } = latest.current;
     const end = offer && unitAtPosition(text, phrases, { paragraphId: offer.paragraphId, word: offer.word });
     ignoreStart.current = true;

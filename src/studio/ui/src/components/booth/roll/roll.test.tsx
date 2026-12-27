@@ -380,7 +380,7 @@ describe('useRoll', () => {
           await vi.advanceTimersByTimeAsync(LOOKUP_MS);
           await done;
         });
-        expect(actions.refuse).toHaveBeenCalledWith(expect.stringContaining('did not come back in time'), true);
+        expect(actions.refuse).toHaveBeenCalledWith(expect.stringContaining('could not be read in time'), true);
         expect(actions.clearStart).not.toHaveBeenCalled();
         expect(actions.beginTake).not.toHaveBeenCalled();
       } finally {
@@ -400,7 +400,7 @@ describe('useRoll', () => {
           await vi.advanceTimersByTimeAsync(LOOKUP_MS);
           await done;
         });
-        expect(actions.refuse).toHaveBeenCalledWith(expect.stringContaining('did not come back in time'), true);
+        expect(actions.refuse).toHaveBeenCalledWith(expect.stringContaining('could not be read in time'), true);
         expect(actions.beginTake).not.toHaveBeenCalled();
       } finally {
         vi.useRealTimers();
@@ -644,7 +644,7 @@ describe('a start waits for the host: shown, joined, and dropped when the Booth 
         await vi.advanceTimersByTimeAsync(200);
       });
       // The first press ended with its sentence at the limit: the next one is a new press and asks the host again.
-      expect(actions.refuse).toHaveBeenCalledWith(expect.stringContaining('did not come back in time'), true);
+      expect(actions.refuse).toHaveBeenCalledWith(expect.stringContaining('could not be read in time'), true);
       act(() => void hook.result.current.startTake());
       expect(punchTarget).toHaveBeenCalledTimes(2);
     } finally {
@@ -1088,7 +1088,7 @@ describe('a press on a DAW that cannot punch (#3329)', () => {
       // Past a second limit nothing more happens: the lookup was asked once.
       await act(async () => void (await vi.advanceTimersByTimeAsync(LOOKUP_MS + 50)));
       expect(punchTarget).toHaveBeenCalledTimes(1);
-      expect(h.actions.refuse.mock.calls.filter((c) => String(c[0]).includes('did not come back in time'))).toHaveLength(1);
+      expect(h.actions.refuse.mock.calls.filter((c) => String(c[0]).includes('could not be read in time'))).toHaveLength(1);
       expect(h.actions.beginTake).not.toHaveBeenCalled();
       expect(h.hook.result.current.lookingUp).toBe(false);
     } finally {
@@ -1121,7 +1121,7 @@ describe('a press on a DAW that cannot punch (#3329)', () => {
       await act(() => pressed);
       expect(punchTarget).toHaveBeenCalledTimes(1);
       expect(h.actions.beginTake).not.toHaveBeenCalled();
-      expect(h.actions.refuse.mock.calls.filter((c) => String(c[0]).includes('did not come back in time'))).toHaveLength(1);
+      expect(h.actions.refuse.mock.calls.filter((c) => String(c[0]).includes('could not be read in time'))).toHaveLength(1);
       expect(h.hook.result.current.lookingUp).toBe(false);
     } finally {
       vi.useRealTimers();
