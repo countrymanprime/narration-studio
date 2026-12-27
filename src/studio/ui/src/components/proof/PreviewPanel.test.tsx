@@ -85,9 +85,24 @@ describe('PreviewPanel', () => {
     );
     await screen.findByText('Chapter One');
     screen.getByText('1–3');
-    screen.getByText('5:02');
+    await screen.findByText('~5:02');
     screen.getByText('780');
     screen.getByText(/Mixes narration and dialogue/);
+  });
+
+  // #3735: the narrator's own pace, chosen on Production, is the rate here too, not the host's standard one.
+  it('works out a passage length at the measured pace once it is the chosen basis', async () => {
+    const measured = [1, 2, 3].map((n) => ({ ...CHAPTER, id: `chapter-${n}`, wordCount: 6000, recordedSeconds: 1800 }));
+    const api = apiWith({ outcome: 'ok', candidates: [CANDIDATE] }, measured);
+    const plan = await api.productionPlan();
+    api.productionPlan = async () => ({ ...plan, rateBasis: 'own' });
+    renderInRouter(
+      <ApiProvider api={api}>
+        <PreviewPanel notify={vi.fn()} goToManuscript={vi.fn()} />
+      </ApiProvider>,
+    );
+    // 18,000 words in 1.5 hours is 12,000 an hour: 780 words are 3:54.
+    await screen.findByText('~3:54');
   });
 
   it('shows a warning in text and an icon, never by colour alone', async () => {
@@ -130,7 +145,7 @@ describe('PreviewPanel', () => {
         await Promise.resolve();
         await Promise.resolve();
       });
-      expect(writeText).toHaveBeenCalledWith('Chapter One, paragraphs 1 to 3 (5:02)');
+      expect(writeText).toHaveBeenCalledWith('Chapter One, paragraphs 1 to 3 (~5:02)');
       screen.getByRole('button', { name: /^copied$/i });
 
       act(() => vi.advanceTimersByTime(2000));

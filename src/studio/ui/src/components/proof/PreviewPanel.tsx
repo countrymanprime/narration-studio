@@ -18,7 +18,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { TooltipTarget } from '../primitives/Tooltip';
 import type { Notify } from '../primitives/Toast';
 import { ProofOptions } from './proofOptions/ProofOptions';
-import { clock } from '../../clock';
+import { useChosenWph } from '../schedule/useEffectiveWph';
+import { estimateLabel } from './checkcard/cardSelectors';
 import { useReadChaptersWithLines } from '../../studio/useParagraphIds';
 import type { ChapterWithLines } from '../../api/contracts/manuscript';
 
@@ -144,8 +145,13 @@ export function PreviewPanel({ notify, goToManuscript }: { notify: Notify; goToM
     return paragraphRefs(chapter, candidate.paragraphIds.slice(0, 1))[0]?.index;
   };
 
+  // A passage's length at the pace the narrator chose, as the check card and Production estimate it (#3735), not the host's standard rate.
+  const wph = useChosenWph();
+  const lengthOf = (candidate: PreviewCandidate): string => estimateLabel(candidate.wordCount, wph);
+
   const copyRange = (candidate: PreviewCandidate) => {
-    const text = `${nameOf(candidate, 'short')}, ${describeParagraphs(paragraphNumbers(candidate))} (${clock(candidate.estimatedSeconds)})`;
+    const length = wph === undefined ? '' : ` (${lengthOf(candidate)})`;
+    const text = `${nameOf(candidate, 'short')}, ${describeParagraphs(paragraphNumbers(candidate))}${length}`;
     void navigator.clipboard?.writeText(text).then(
       () => setCopiedChapterId(candidate.chapterId),
       (err) => notify(describeApiError(err), 'error'),
@@ -223,7 +229,7 @@ export function PreviewPanel({ notify, goToManuscript }: { notify: Notify; goToM
                       <TableCell numeric align="left">
                         {paragraphSpan(paragraphNumbers(candidate))}
                       </TableCell>
-                      <TableCell numeric>{clock(candidate.estimatedSeconds)}</TableCell>
+                      <TableCell numeric>{lengthOf(candidate)}</TableCell>
                       <TableCell numeric>{candidate.wordCount.toLocaleString()}</TableCell>
                       <TableCell className="text-xs">
                         {/* Only what sets this range apart: a reason every candidate shares is said once under the table (R3PC-12). */}
@@ -326,7 +332,7 @@ export function PreviewPanel({ notify, goToManuscript }: { notify: Notify; goToM
           {pinned.candidate && (
             <>
               <p className="mt-1 text-sm">
-                {pinned.candidate.chapterTitle}, {describeParagraphs(paragraphNumbers(pinned.candidate))} ({clock(pinned.candidate.estimatedSeconds)})
+                {pinned.candidate.chapterTitle}, {describeParagraphs(paragraphNumbers(pinned.candidate))} ({lengthOf(pinned.candidate)})
               </p>
               <ul className="mt-1 space-y-1 text-xs">
                 {pinned.candidate.reasons.map((reason) => (
