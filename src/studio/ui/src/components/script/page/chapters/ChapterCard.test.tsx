@@ -22,7 +22,7 @@ function mount(props: Partial<React.ComponentProps<typeof ChapterCard>> = {}) {
   render(
     <ApiProvider api={chapterHost()}>
       <StudioProvider>
-        <ChapterCard chapter={TWO} previous={ONE} onRecord={() => undefined} {...props} />
+        <ChapterCard chapter={TWO} previous={ONE} wph={WPH} onRecord={() => undefined} {...props} />
       </StudioProvider>
     </ApiProvider>,
   );

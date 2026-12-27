@@ -24,7 +24,7 @@ function mount(props: Partial<React.ComponentProps<typeof CreditsSection>> = {})
   return render(
     <ApiProvider api={chapterHost()}>
       <StudioProvider>
-        <CreditsSection kind="opening" {...props} />
+        <CreditsSection kind="opening" wph={9300} {...props} />
       </StudioProvider>
     </ApiProvider>,
   );

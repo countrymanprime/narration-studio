@@ -318,7 +318,8 @@ export function CheckCard({
           <b
             className="font-mono text-xl"
             data-cc-estimate
-            title={`Estimated from the word count at ${wph !== undefined && wph !== WPH ? 'your measured pace' : 'the standard rate'}`}
+            // No title until there is a figure to say it of.
+            title={wph === undefined ? undefined : `Estimated from the word count at ${wph === WPH ? 'the standard rate' : 'your measured pace'}`}
           >
             {estimateLabel(chapter.wordCount, wph)}
           </b>
