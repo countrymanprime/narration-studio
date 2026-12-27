@@ -6,7 +6,7 @@
   "errorDetail": "",
   "id": "whisper-1",
   "kind": "whisper",
-  "message": "Downloading and verifying the approved Whisper model…",
+  "message": "Downloading and verifying the approved transcription model…",
   "modelId": "small",
   "percent": 24,
   "phase": "downloading"

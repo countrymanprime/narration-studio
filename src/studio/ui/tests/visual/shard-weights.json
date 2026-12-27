@@ -1270,7 +1270,7 @@
     "proof-chapter-compare.spec.ts|Proof chapter / the Compare header is as tall as the other cards and its steps are not buttons": 2.5,
     "proof-chapter-compare.spec.ts|Proof chapter / the Compare options controls share a right edge": 2.7,
     "proof-chapter-compare.spec.ts|Proof chapter / the live activity log has the field radius": 2.7,
-    "proof-chapter-compare.spec.ts|Proof chapter / the Whisper model buttons stay on one row": 3,
+    "proof-chapter-compare.spec.ts|Proof chapter / the transcription model buttons stay on one row": 3,
     "proof-chapter-frame.spec.ts|Proof chapter / a failed read offers a way back to Proof": 3.3,
     "proof-chapter-frame.spec.ts|Proof chapter / a native take's buttons start beside its name, and the name stays readable": 4.7,
     "proof-chapter-frame.spec.ts|Proof chapter / a never-checked chapter says so once, in the title row, on the title centre line": 3.6,

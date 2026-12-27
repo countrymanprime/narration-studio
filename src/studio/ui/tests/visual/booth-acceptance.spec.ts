@@ -89,13 +89,13 @@ test('row 6: the listening microphone is named in Record options, with the DAW c
 test('row 7: with the speech model missing, a take asks before anything downloads', async ({ page }) => {
   await open(page, `?mockAssets=missing`);
   await record(page).click();
-  await expect(page.getByRole('alertdialog', { name: /^Download local \w+ model\?$/ })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('alertdialog', { name: /^Download the (live|transcription) model\?$/ })).toBeVisible({ timeout: 10_000 });
 });
 
 test('row 7: declining the model download leaves a footer line saying the text is not following', async ({ page }) => {
   await open(page, `?mockAssets=missing`);
   await record(page).click();
-  const ask = page.getByRole('alertdialog', { name: /^Download local \w+ model\?$/ });
+  const ask = page.getByRole('alertdialog', { name: /^Download the (live|transcription) model\?$/ });
   await ask.waitFor({ timeout: 10_000 });
   await ask.getByRole('button', { name: /^Cancel$/ }).click();
   await expect(page.locator('#blisten-why')).toContainText('the speech model is not downloaded');

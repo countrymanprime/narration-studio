@@ -562,7 +562,7 @@ def _load_whisper_decoder(args, vad_filter: bool = False) -> Decoder:
     from faster_whisper import WhisperModel
 
     compute_type = "int8" if args.device == "cpu" else "float16"
-    log(f"Loading Whisper model '{args.model}'{' from the locally verified asset cache' if args.model_dir else ''}...")
+    log(f"Loading the transcription model '{args.model}'{' from the locally verified asset cache' if args.model_dir else ''}...")
     model = WhisperModel(args.model_dir or args.model, device=args.device, compute_type=compute_type, local_files_only=bool(args.model_dir))
     decode = make_decoder(model, args.language, args.hotwords, vad_filter=vad_filter)
     return with_decode_timing(decode) if args.timing else decode
