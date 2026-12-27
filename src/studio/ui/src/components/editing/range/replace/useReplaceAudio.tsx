@@ -92,6 +92,7 @@ export function useReplaceAudio({ journal, chapterId, locator }: ReplaceAudioOpt
       overlay.open({
         kind: 'dialog',
         dismissOnOutsidePress: false,
+        backStays: true,
         returnFocus: returnToScript,
         title: replaceTitle(sum.audible.length),
         render: ({ close }) => (

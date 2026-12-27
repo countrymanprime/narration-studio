@@ -21,8 +21,8 @@ export function useProofPageCommands(page: {
   chapters: readonly ManuscriptChapter[];
   /** The chapter showing, or `ALL_CHAPTERS`. */
   scope: string;
-  /** Open notes per chapter id, for the muted line. */
-  openIn: (chapterId: string) => number;
+  /** Open notes per chapter id, for the muted line; undefined while that chapter's notes are not in hand. */
+  openIn: (chapterId: string) => number | undefined;
   selectedId: string | null;
   choose: (chapterId: string) => void;
   /** Why the DAW cannot check recordings now (the shared button's gate), or undefined. */
@@ -47,7 +47,7 @@ export function useProofPageCommands(page: {
         id: `chapter.${chapter.id}`,
         label: headingName(chapter),
         group: 'Chapters',
-        hint: plural(open, 'open note'),
+        hint: open === undefined ? undefined : plural(open, 'open note'),
         icon: 'goToChapter',
         disabledReason: page.scope === chapter.id ? 'Already showing this chapter.' : undefined,
         run: () => page.choose(chapter.id),

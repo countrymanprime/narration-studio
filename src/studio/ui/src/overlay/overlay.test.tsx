@@ -187,6 +187,41 @@ describe('the take-key line of "Stop recording?" is drawn from the keymap, never
 });
 
 describe('a question that arms its confirm after a moment', () => {
+  it('takes no click on either button until holdPressesMs has passed, and focus opens on the question (#4770)', async () => {
+    vi.useFakeTimers();
+    try {
+      const service = createOverlayService();
+      render(<OverlayHost service={service} />);
+      const answered = vi.fn();
+      act(
+        () =>
+          void service
+            .confirm({
+              title: 'Leave the Booth?',
+              body: 'The take is saved.',
+              confirmLabel: 'Leave',
+              cancelLabel: 'Stay',
+              safeDefault: true,
+              focusQuestion: true,
+              holdPressesMs: 400,
+              reserve: { body: 'REAPER is recording.' },
+            })
+            .then(answered),
+      );
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      expect(document.activeElement?.tagName).not.toBe('BUTTON');
+      for (const name of ['Leave', 'Stay']) fireEvent.click(screen.getByRole('button', { name }));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(answered).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(400));
+      fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(answered).toHaveBeenCalledWith(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('ignores the confirm press until armAfterMs has passed (#3325)', async () => {
     installTestClock();
     mount();

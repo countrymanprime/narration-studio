@@ -28,9 +28,12 @@ export function ChapterStrip({
   chapters,
   current,
   onChooseChapter,
+  unread = false,
 }: {
   chapters: readonly StripChapter[];
   current: string;
+  /** The book's notes are not in (being read, or the read failed): a tile says its chapter and no count, never "no notes". */
+  unread?: boolean;
   onChooseChapter: (id: string) => void;
 }) {
   const dense = stripIsDense(chapters);
@@ -41,10 +44,11 @@ export function ChapterStrip({
     <div className="scroll-x-edges @container w-full [scrollbar-gutter:auto] overflow-x-auto">
       <div role="group" aria-label="Open notes by chapter" data-dense={dense || undefined} className={`flex w-full ${dense ? 'gap-px' : 'gap-1'}`}>
         {chapters.map((chapter) => {
-          const state = chapter.total ? (chapter.open ? 'open' : 'clear') : 'none';
-          const name = `${chapter.name}: ${chapter.total ? `${chapter.open} open of ${chapter.total}` : 'no notes'}`;
+          const state = chapter.total && !unread ? (chapter.open ? 'open' : 'clear') : 'none';
+          const name = unread ? chapter.name : `${chapter.name}: ${chapter.total ? `${chapter.open} open of ${chapter.total}` : 'no notes'}`;
           const isCurrent = chapter.id === current;
-          const count = chapter.total ? (dense ? '●' : String(chapter.open)) : dense ? '' : '—';
+          // Unread, the count's line stays, blank.
+          const count = unread ? '\u00a0' : chapter.total ? (dense ? '●' : String(chapter.open)) : dense ? '' : '—';
           return (
             // native-control-ok: a tile is a numbered chapter mark sized by the strip (a dot when dense); Button has no such shape.
             <button

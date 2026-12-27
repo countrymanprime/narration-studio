@@ -39,6 +39,8 @@ type ConfirmDialogProps = {
   stayOnBody?: boolean;
   // Enter and Space are not taken (see `Dialog`'s `holdEnter`): for the first moments of a question a double press may have raised.
   holdEnter?: boolean;
+  // No button takes a click (see `Dialog`'s `holdClicks`).
+  holdClicks?: boolean;
   // Where focus goes on close when the button that opened the dialog is gone (the confirmed action removed it): see `Dialog`.
   returnFocus?: () => HTMLElement | null;
   children?: ReactNode;
@@ -66,6 +68,7 @@ export function ConfirmDialog({
   cancelKey,
   stayOnBody = false,
   holdEnter = false,
+  holdClicks = false,
   returnFocus,
   children,
 }: ConfirmDialogProps) {
@@ -83,6 +86,7 @@ export function ConfirmDialog({
       escapeCloses={escapeCancels && !pending}
       stayOnBody={stayOnBody}
       holdEnter={holdEnter}
+      holdClicks={holdClicks}
       takeKey={takeKey}
       bodyLabel="Question"
       returnFocus={returnFocus}

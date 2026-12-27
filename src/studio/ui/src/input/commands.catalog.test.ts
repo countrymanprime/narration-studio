@@ -85,8 +85,11 @@ describe('rows listed on the shortcut sheet only', () => {
 });
 
 describe('COMMAND_CATALOG beatsFocus', () => {
-  it('is set only on Booth rows, and on the two take keys', () => {
-    const rows = COMMAND_CATALOG.filter((command) => command.beatsFocus);
+  // Back and Forward claim only with a popup over the page (App.tsx), which would otherwise keep their arrow keys (#4771).
+  it('is set only on Booth rows (the two take keys), and on Back and Forward', () => {
+    const nav = ['nav.back', 'nav.forward'];
+    const rows = COMMAND_CATALOG.filter((command) => command.beatsFocus && !nav.includes(command.id));
+    expect(COMMAND_CATALOG.filter((command) => command.beatsFocus && nav.includes(command.id))).toHaveLength(2);
     expect(rows.map((command) => command.id).sort()).toEqual(['booth.mode.switch', 'reading.toggle']);
     for (const row of rows) expect(row.scope, `${row.id} scope`).toBe('booth');
   });

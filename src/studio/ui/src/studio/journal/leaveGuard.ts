@@ -17,6 +17,12 @@ export type ConfirmSpec = {
   armAfterMs?: number;
   /** No Enter or Space is taken for this long after the question appears, whichever button has focus: for a question raised by a key the narrator may press twice. A click and Escape are not held back. */
   ignoreEnterAfterMs?: number;
+  /** Focus opens on the question itself, no button: for a question that replaced another under the narrator's hand (#4770). */
+  focusQuestion?: boolean;
+  /** No button takes a click, Enter or Space for this long after the question appears (#4770). */
+  holdPressesMs?: number;
+  /** What the question this one replaced said, kept unseen under its words so the buttons do not move (#4770). */
+  reserve?: { body: string; keyHint?: { keys: string[]; also: string[][]; action: string } };
   /** Where focus goes on close when the element that had it is gone: the control the narrator asked from (the chapter picker). Absent, the page's <main>. */
   returnFocus?: () => HTMLElement | null;
 };
