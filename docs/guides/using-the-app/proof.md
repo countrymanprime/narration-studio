@@ -325,7 +325,7 @@ why.
 | Ctrl+F                  | Search this page in the jump menu, the notes included                     |
 | Ctrl+Z                  | Undo the last change, a decision included                                 |
 
-The footer lists them, Ctrl+Z as Undo, and you can change them in [Settings](settings.md). The decision buttons, the chapter arrows' hints and the jump menu's **Next chapter** and **Previous chapter** rows show your keys too; a command with no key shows none. A key too wide to fit beside a decision button's name is not drawn on it: the button's hint says it.
+The footer lists them, Ctrl+Z as Undo, and you can change them in [Settings](settings.md). The list follows your keys too, and a pair with one key taken away still shows the other. The decision buttons, the chapter arrows' hints and the jump menu's **Next chapter** and **Previous chapter** rows show your keys too; a command with no key shows none. A key too wide to fit beside a decision button's name is not drawn on it: the button's hint says it.
 
 Choosing between takes is on [Editing](editing.md), not here.
 

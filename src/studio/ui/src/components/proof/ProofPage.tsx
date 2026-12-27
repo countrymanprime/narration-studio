@@ -471,6 +471,7 @@ export function ProofPage({
   );
   // A pin press brings the note's row into view inside the list only, never the page (#4763).
   const pinned = useRef<string | null>(null);
+  const keyMoved = useRef(false);
   const pickPin = useCallback(
     (id: string) => {
       // Remembered only as the selection moves: a press answered with Keep editing moves nothing.
@@ -729,7 +730,15 @@ export function ProofPage({
       ask.cancel();
     };
   }, [selectedId]);
-  const keyNotice = useProofKeys({ order, selectedId, select: pickNote, step: pickStep, allChapters: all, toAllChapters: () => pickChapter(ALL_CHAPTERS) });
+  const keyNotice = useProofKeys({
+    order,
+    selectedId,
+    select: pickNote,
+    step: pickStep,
+    allChapters: all,
+    toAllChapters: () => pickChapter(ALL_CHAPTERS),
+    keyMoved,
+  });
   useProofPageCommands({
     chapters,
     scope,
@@ -860,6 +869,7 @@ export function ProofPage({
           >
             <NotesPanel
               pinned={pinned}
+              keyMoved={keyMoved}
               findings={findings}
               reading={reading ? (failedScope === scope ? 'failed' : 'reading') : undefined}
               onRetry={() => setAttempt((n) => n + 1)}

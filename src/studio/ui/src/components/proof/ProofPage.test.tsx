@@ -12,6 +12,8 @@ import { DAW_SETUPS } from '../../fixtures/daw';
 import { createMockApi } from '../../api/mockApi';
 import { WIRE_CHAPTERS, WIRE_TRACKS_PROJECT, WIRE_TRANSCRIPT } from '../../api/mockFixtures';
 import { CommandRouter } from '../../input/router';
+import { gesture } from '../../input/gestures';
+import { defaultKeymap, type Keymap } from '../../input/keymap';
 import { createJournal } from '../../studio/journal/createJournal';
 import { StudioProvider } from '../../studio/StudioProvider';
 import { OverlayHost } from '../../overlay/OverlayHost';
@@ -86,6 +88,7 @@ function renderPage({
   footer = null,
   trackState = false,
   shared = null,
+  keymap,
 }: {
   api?: NarrationApi;
   at?: string;
@@ -95,6 +98,8 @@ function renderPage({
   trackState?: boolean;
   /** The chapter Proof and Master & QC share, set before the page opens (null leaves what storage holds). */
   shared?: string | null;
+  /** The router's keys, as the app's shell passes the narrator's; left out, the defaults. */
+  keymap?: Keymap;
 } = {}) {
   const handlers = { goTo: vi.fn(), goToScript: vi.fn(), goToBooth: vi.fn(), goToEditing: vi.fn() };
   const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'unknown' });
@@ -107,7 +112,7 @@ function renderPage({
     <MemoryRouter initialEntries={[...before, at]} initialIndex={before.length}>
       <ApiProvider api={api}>
         <StudioProvider journal={journal}>
-          <CommandRouter>
+          <CommandRouter {...(keymap ? { keymap } : {})}>
             <TooltipProvider>
               <Routes>
                 <Route path="/pickups" element={<p>The pickups page</p>} />
@@ -1060,6 +1065,37 @@ describe('where the keyboard goes after a press (#4858)', () => {
     await userEvent.keyboard('{Enter}');
     await screen.findByText(/Not saved: the notes are locked/);
     expect(document.activeElement).not.toBe(selectedRow());
+  });
+});
+
+describe('the note keys in the list are the narrator’s own (#4857)', () => {
+  const rows = () => [...document.querySelectorAll<HTMLElement>('section[aria-label="Notes"] tbody tr[data-row]')];
+  const at = () => rows().findIndex((row) => row.getAttribute('aria-selected') === 'true');
+  const rebound = async (changes: Keymap) => {
+    renderPage({ keymap: { ...defaultKeymap(), ...changes } });
+    await noteRows();
+    await userEvent.click(rows()[0]!);
+  };
+
+  it('moves one note for each press of a new key, with the keyboard, and ignores the old keys', async () => {
+    await rebound({ 'proof.note.next': [gesture('keyboard', 'KeyN')], 'proof.note.prev': [gesture('keyboard', 'KeyB')] });
+    await userEvent.keyboard('j{ArrowDown}');
+    expect(at()).toBe(0);
+    await userEvent.keyboard('n');
+    expect(at()).toBe(1);
+    expect(document.activeElement).toBe(rows()[1]);
+    await userEvent.keyboard('b');
+    expect(at()).toBe(0);
+    expect(document.activeElement).toBe(rows()[0]);
+  });
+
+  it('keeps the key that is left when the other is taken away', async () => {
+    await rebound({ 'proof.note.prev': [] });
+    await userEvent.keyboard('{ArrowDown}');
+    expect(at()).toBe(1);
+    await userEvent.keyboard('{ArrowUp}k');
+    expect(at()).toBe(1);
+    expect(document.activeElement).toBe(rows()[1]);
   });
 });
 

@@ -27,7 +27,7 @@ export function press(...names: string[]): void {
 const BROUGHT_INTO_VIEW = 'Note brought into view. Press the key again to mark it.';
 const SELECTED_FIRST = 'Note selected. Press the key again to mark it.';
 
-/** The notes panel steps its own rows while focus is in it; the page's keys step only from elsewhere, so a key never moves twice. */
+/** Whether the keyboard is in the notes list, which then goes to the row a note key moved to. */
 const inNotes = (target: EventTarget | null) => target instanceof Element && target.closest('section[aria-label="Notes"]') !== null;
 
 /**
@@ -42,6 +42,7 @@ export function useProofKeys({
   step,
   allChapters,
   toAllChapters,
+  keyMoved,
 }: {
   order: readonly string[];
   selectedId: string | null;
@@ -49,6 +50,8 @@ export function useProofKeys({
   step: (direction: -1 | 1) => void;
   allChapters: boolean;
   toAllChapters: () => void;
+  /** Set when a note key moves the selection from inside the notes list (`NotesPanel`). */
+  keyMoved?: { current: boolean };
 }): string {
   // Said to a screen reader when a decision key only showed the note, for the note it showed.
   const [shownFirst, setShownFirst] = useState<string | null>(null);
@@ -76,10 +79,12 @@ export function useProofKeys({
     press(name);
   };
   const move = (delta: -1 | 1, target: EventTarget | null) => {
-    if (inNotes(target) || order.length === 0) return;
+    if (order.length === 0) return;
     const at = selectedId === null ? -1 : order.indexOf(selectedId);
     const next = order[at < 0 ? (delta > 0 ? 0 : order.length - 1) : clamp(at + delta, 0, order.length - 1)];
-    if (next !== undefined) select(next);
+    if (next === undefined) return;
+    if (keyMoved && inNotes(target) && next !== selectedId) keyMoved.current = true;
+    select(next);
   };
   useCommand('proof.note.next', ({ target }) => move(1, target));
   useCommand('proof.note.prev', ({ target }) => move(-1, target));
