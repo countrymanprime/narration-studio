@@ -56,9 +56,26 @@ test('the way back to a note outside the window takes the place of its time', as
   // Something typed in the Note panel keeps the note chosen while the window goes elsewhere (#4761).
   await page.getByRole('textbox', { name: 'Note with the decision (optional)' }).fill('again');
   const window = page.getByRole('slider', { name: 'Window', exact: true });
+  // #3696: the range is the longer "A to B" now. The line keeps its one row and height with the button shown, and the zoom buttons stay.
+  const row = () =>
+    page.locator('[data-window-label]').evaluate((label) => {
+      const line = label.closest('div')!;
+      // Against the row, since the page itself may have scrolled to the Note panel.
+      const top = line.getBoundingClientRect().top;
+      const box = (e: Element) => [e.getBoundingClientRect().x, e.getBoundingClientRect().y - top, e.getBoundingClientRect().height].map(Math.round);
+      return {
+        height: Math.round(line.getBoundingClientRect().height),
+        rangeLines: Math.round(label.getBoundingClientRect().height / parseFloat(getComputedStyle(label).lineHeight)),
+        zoom: [...line.querySelectorAll('button[aria-label^="Zoom"]')].map(box),
+      };
+    });
+  const before = await row();
+  expect(before.rangeLines).toBe(1);
+  expect(before.zoom).toHaveLength(2);
   for (let n = 0; n < 8; n += 1) await window.press('Shift+ArrowRight');
   const back = page.getByRole('button', { name: /^Show the selected note/ });
   await expect(back).toBeVisible();
+  expect(await row()).toEqual(before);
   await expect(line(page)).not.toContainText(/\d\d:\d\d:\d\d/);
   await expect(line(page)).toContainText(' · ');
 });

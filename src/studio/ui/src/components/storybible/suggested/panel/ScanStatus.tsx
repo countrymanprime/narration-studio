@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { ExtractionScanJob } from '../../../../api/contracts/extraction';
 import { clock } from '../../../../clock';
-import { useErrorToast } from '../../../../hooks/useErrorToast';
+import { TOAST_ERROR_MAX_CHARS, useErrorToast } from '../../../../hooks/useErrorToast';
+import { shortened } from '../../../../visibleText';
 import { StatusBadge } from '../../../primitives/StatusBadge';
 import { TooltipTarget } from '../../../primitives/Tooltip';
 import { Button } from '../../../primitives/Button';
@@ -44,7 +45,7 @@ export function ScanStatus({ scan }: { scan: ExtractionScan }) {
       {/* What the toast said stays on the page as a fixed-size cue, so a partial list never reads as a complete one once the toast is gone. */}
       {!running && told && (
         <div className="flex min-w-0" data-scan="incomplete">
-          <TooltipTarget text={told.length > 240 ? `${told.slice(0, 240).trimEnd()}…` : told}>
+          <TooltipTarget text={shortened(told, TOAST_ERROR_MAX_CHARS)}>
             <StatusBadge tone="warning" label="Scan incomplete" />
           </TooltipTarget>
         </div>

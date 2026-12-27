@@ -7,7 +7,7 @@ import { useDawFileLinked } from '../../connection/dawFileLinked';
 import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
 import type { DawClient } from '../../../ports/daw';
 import { usePort } from '../../../ports/usePort';
-import { stripBidi } from '../../../visibleText';
+import { shortened, stripBidi } from '../../../visibleText';
 
 /** What the **Save in REAPER and read** button shows: whether a click is being answered. The answer itself is a toast. */
 export interface SaveInDaw {
@@ -38,7 +38,7 @@ const watchers = new Set<(running: Promise<boolean>) => void>();
 /** The sentence for a toast: words the narrator can read, never blank (bidi controls alone are not words), never longer than MAX_TOAST. */
 const sayable = (text: string | undefined, fallback: string): string => {
   const words = stripBidi(text ?? '').replace(/\s/g, '') === '' ? fallback : (text as string).trim();
-  return words.length > MAX_TOAST ? `${words.slice(0, MAX_TOAST - 1)}…` : words;
+  return shortened(words, MAX_TOAST);
 };
 
 /** The DAW's answer still being waited for. */
@@ -98,12 +98,16 @@ export function saveSentence(
   notYet: readonly string[],
 ): { text: string; failed: boolean } {
   const saved = forms.filter((form) => !form.problem).map((form) => form.name);
-  const failed = forms.filter((form) => form.problem).map((form) => `${capital(form.name)} was not saved: ${form.problem}`);
+  const failed = forms
+    .filter((form) => form.problem)
+    .map((form) => `${capital(form.name)} ${form.partly ? 'was saved, but' : 'was not saved:'} ${form.problem}`);
+  // A form saved in part says only what of it was not: the DAW's success beside it would read as if that were saved too (#3447).
+  const partly = forms.some((form) => form.partly);
   const project = `the project in ${dawName}`;
   const parts: string[] = [...failed];
   if (daw?.ok) {
     if (failed.length === 0) parts.push(`Saved ${listed([...saved, project])}.`);
-    else parts.push(`${capital(project)} was saved.`, ...(saved.length ? [`Saved ${listed(saved)}.`] : []));
+    else parts.push(...(partly ? [] : [`${capital(project)} was saved.`]), ...(saved.length ? [`Saved ${listed(saved)}.`] : []));
   } else {
     if (daw && !daw.unlinked) parts.push(`${capital(project)} was not saved${failed.length ? ' either' : ''}: ${daw.why}`);
     if (saved.length) parts[failed.length ? 'push' : 'unshift'](`Saved ${listed(saved)}.`);

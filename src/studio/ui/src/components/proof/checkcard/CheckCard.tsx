@@ -14,6 +14,8 @@ import { chapterName } from '../../../chapterName';
 import { chapterTrackCountOf } from '../../../api/chapterTrackItems';
 import { chapterLink } from '../../chapterTracks/chapterLink';
 import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
+import { WPH } from '../../schedule/estimates';
+import { useChosenWph } from '../../schedule/useEffectiveWph';
 import { useVoiceLayout } from '../../engine/voiceLayout';
 import { CheckRecordingsButton } from '../../recordingcheck/CheckRecordingsButton';
 import { Button } from '../../primitives/Button';
@@ -91,6 +93,8 @@ export function CheckCard({
   onLinkChanged?: () => void;
 }) {
   const layout = useVoiceLayout();
+  // The rate Production and the Schedule estimate with, so one chapter has one estimate (#3735).
+  const wph = useChosenWph();
   const coverage = usePort('coverage');
   const findings = usePort('findings');
   const journal = useJournalOrOwn();
@@ -320,8 +324,13 @@ export function CheckCard({
         </div>
         <div className="flex flex-col gap-0.5">
           <SectionLabel>Script estimate</SectionLabel>
-          <b className="font-mono text-xl" data-cc-estimate title="Estimated from the word count at the standard rate">
-            {estimateLabel(chapter.wordCount)}
+          <b
+            className="font-mono text-xl"
+            data-cc-estimate
+            // No title until there is a figure to say it of.
+            title={wph === undefined ? undefined : `Estimated from the word count at ${wph === WPH ? 'the standard rate' : 'your measured pace'}`}
+          >
+            {estimateLabel(chapter.wordCount, wph)}
           </b>
         </div>
         <div className="col-span-2 flex min-w-0 flex-col gap-0.5 text-sm sm:col-span-1">

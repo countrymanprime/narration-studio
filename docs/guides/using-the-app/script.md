@@ -11,7 +11,7 @@ three parts side by side:
   to those credits in the reader, and its dot is the prep state you set on them. The credits are chapters of the book everywhere else in the app (Editing, Proof, the Booth, Production), but here they are drawn once, as these cards, and Find and bookmarks cover the manuscript's text only.
 - **The reader** in the middle: the whole book as one scrolling text. Each chapter starts with a dashed line that ends
   the one before ("End of chapter 1 · 2,140 words", the same dashed line the [Booth](booth.md) draws at each page break), then a card with the chapter's title in larger type and its subtitle under it, smaller and dimmer (a chapter with no subtitle has no empty line), its word count,
-  its finished audio, its notes, and **My prep**, where you set the chapter's prep state.
+  its finished audio (worked out at the same pace as [Production](production.md): the standard rate, or your own once you choose it there), its notes, and **My prep**, where you set the chapter's prep state.
   Your marks are drawn in the text in their own colours and lines. A Story Bible name is tinted and underlined in its
   type's colour, the same as in the Booth, and a name still marked Needs Review or Draft is amber. A speaker's lines carry a chip with their name in the speaker's own
   colour: a dashed border means the speaker is only suggested, and a grey dashed chip with a question mark means nobody
@@ -25,7 +25,7 @@ three parts side by side:
   bookmark keeps one tint while it is lit.
 - **The rail** on the right, with three tabs: **Words**, **Story Bible** and **Notes**. Bookmarks are not a tab: go to one from the [jump menu](navigation.md#jump-to-or-run) (`Ctrl+K`, then type *bookmark*), and add, edit or delete one from the right-click menu (see [Bookmarks](#bookmarks)).
 
-While the manuscript is being read, the page shows the same three columns as grey blocks; if it cannot be read, the page says so with **Retry**. If the text is read but something drawn over it is not (who speaks each line, your marks, the Story Bible's names, the prep states), the text is shown without it and a message says why, with **Retry**, which reads again what could not be read. The message leaves after a short while and comes back when the page reads again, such as when you return to it. A chapter whose own text cannot be read says so where the text would be, with the reason and **Retry**, and keeps saying it until the text is there. The other chapters are not affected.
+While the manuscript is being read, the page shows the same three columns as grey blocks; if it cannot be read, the page says so with **Retry**. If the text is read but something drawn over it is not (who speaks each line, your marks, the Story Bible's names, the prep states), the text is shown without it and a message says why, with **Retry**, which reads again what could not be read. The message leaves after about 20 seconds; the **Read again what could not be read** button stays in the header, first in its row, until the read works, and shows that it is busy while it reads. A chapter whose own text cannot be read says so where the text would be, with the reason and **Retry**, and keeps saying it until the text is there. The other chapters are not affected.
 
 ![Script - the dialogue cues could not be read: the text without speaker chips, and a message that says why, with Retry](../../images/ui/script-cue-read-failed.webp)
 

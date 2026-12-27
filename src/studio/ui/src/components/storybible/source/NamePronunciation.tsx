@@ -3,6 +3,8 @@ import { describeApiError } from '../../../api/errorMessage';
 import { useApi } from '../../../api/ApiContext';
 import { usePendingAction } from '../../../hooks/usePendingAction';
 import { usePort } from '../../../ports/usePort';
+import { keepFocusOnRemoval } from '../../layout/keepFocusOnRemoval';
+import { IconButton } from '../../primitives/IconButton';
 import { Disclosure } from '../../primitives/Disclosure';
 import type { Notify } from '../../primitives/Toast';
 import { TextField } from '../../primitives/TextField';
@@ -92,7 +94,7 @@ export function NamePronunciation({
   const journal = useJournalOrOwn();
   const port = usePort('pronunciationSources');
   const mutation = usePendingAction();
-  useErrorToast(sources.error, sources.retry);
+  const sayUnread = useErrorToast(sources.error, sources.retry);
   const { name, aliasIndex, pronunciation } = row;
   const [text, setText] = useState(pronunciation.ipa);
   const [shown, setShown] = useState(pronunciation.ipa);
@@ -201,6 +203,19 @@ export function NamePronunciation({
             alternate={editing ? alternate : undefined}
             pending={mutation.isPending(`${key}-source`) || mutation.isPending(`${key}-alternate`)}
             disabled={locked || busy}
+          />
+        )}
+        {/* The message goes after a while; the way to read again stays, once for the entry (#3850). */}
+        {sources.error && (primary || !showName) && (
+          <IconButton
+            ref={keepFocusOnRemoval}
+            action="retry"
+            size="sm"
+            label="Read the dictionaries again"
+            onClick={() => {
+              sources.retry();
+              sayUnread();
+            }}
           />
         )}
         {badge}

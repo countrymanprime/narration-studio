@@ -427,18 +427,40 @@ describe('credits-cards-and-banner-stay', () => {
     mount();
     const opening = await waitFor(() => card('Opening credits'));
     expect(within(opening).getByText('Credits')).toBeTruthy();
-    // The facts are separate unbreakable spans (alignment audit XSC-10): match the paragraph's whole text.
-    expect(
-      within(opening).getByText(
-        (_, element) => element?.tagName === 'P' && /words · about \d+ min finished audio · 0 notes/.test((element.textContent ?? '').replace(/\u00a0/g, ' ')),
-      ),
-    ).toBeTruthy();
+    // The facts are separate unbreakable spans (alignment audit XSC-10): match the paragraph's whole text. The minutes follow once the pace is read.
+    await waitFor(() =>
+      expect(
+        within(opening).getByText(
+          (_, element) =>
+            element?.tagName === 'P' &&
+            /words · (about \d+|less than 1) min finished audio · 0 notes/.test((element.textContent ?? '').replace(/\u00a0/g, ' ')),
+        ),
+      ).toBeTruthy(),
+    );
     expect(within(opening).getByRole('group', { name: 'Prep state for Opening credits' })).toBeTruthy();
     // The text the template renders, with the tokens left to fill in, as lines of the reader under the card.
     await waitFor(() => expect(document.querySelectorAll('[data-para][data-ch="credits:opening"]').length).toBeGreaterThan(0));
     expect(screen.queryByRole('button', { name: 'Opening credits', expanded: true })).toBeNull();
     expect(await screen.findByText(/End of opening credits · [\d,]+ words/i)).toBeTruthy();
     expect(within(card('Closing credits')).getByText(/End of .+ · [\d,]+ words/i)).toBeTruthy();
+  });
+
+  // #3735: the finished minutes are at the pace the narrator chose, as on Production and Proof.
+  it('works out the finished minutes at the measured pace once it is the chosen basis', async () => {
+    const api = createMockApi();
+    const plan = await api.productionPlan();
+    api.productionPlan = async () => ({ ...plan, rateBasis: 'own' });
+    const read = api.manuscriptChapters;
+    let chapterOne = 0;
+    // Every chapter read at 18,600 words an hour, twice the standard rate, so its minutes halve.
+    api.manuscriptChapters = async () => {
+      const list = await read();
+      chapterOne = list.chapters.find((c) => c.id === 'chapter-1')!.wordCount;
+      return { ...list, chapters: list.chapters.map((c) => ({ ...c, recordedSeconds: (c.wordCount / 18600) * 3600 })) };
+    };
+    mount({ api });
+    const facts = () => screen.getByRole('region', { name: /^Chapter 1: Down the Rabbit-Hole, chapter card/ }).textContent!.replace(/\u00a0/g, ' ');
+    await waitFor(() => expect(facts()).toContain(`about ${Math.floor((chapterOne * 60) / 18600)} min finished audio`));
   });
 
   it('keeps the credits prep state on the host, as a chapter', async () => {

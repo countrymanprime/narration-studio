@@ -7,9 +7,10 @@ import { IconButton } from '../../../primitives/IconButton';
 import { NumberInput } from '../../../primitives/NumberInput';
 import { SectionLabel } from '../../../primitives/SectionLabel';
 import { Select } from '../../../primitives/Select';
+import { useOwnToasts } from '../../../../hooks/useErrorToast';
 import { overlay } from '../../../../overlay/overlayService';
 import { retryAction } from '../../../primitives/Toast';
-import { clock } from '../../../../clock';
+import { clock, clockRange, clockRangeShown } from '../../../../clock';
 import { DialogActions } from '../../../primitives/Dialog';
 import type { ReplaceAsk } from './replaceCommand';
 import { plural } from '../../../../plural';
@@ -73,6 +74,7 @@ export interface ReplaceDialogProps {
  */
 export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, words, start, end, dawName, onCancel, onConfirm, exitGuard }: ReplaceDialogProps) {
   const [narrators, setNarrators] = useState<Narrator[] | null>(null);
+  const ownToasts = useOwnToasts();
   const [narratorId, setNarratorId] = useState('');
   const [fileId, setFileId] = useState('');
   // The choice the dialog made itself, or that came with an addition the host already has: anything else is the narrator's pick.
@@ -235,7 +237,7 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
           take(list.narrators, { narrator: chosen.current.narratorId, file: chosen.current.fileId }, true);
         } catch (again) {
           // The list stays as it was; the failed re-read is said too, so a stale button state is not trusted silently.
-          overlay.toast(why(again), { tone: 'error', action: retryAction(() => void reread()) });
+          if (ownToasts.alive.current) overlay.toast(why(again), { tone: 'error', topic: ownToasts.topic, action: retryAction(() => void reread()) });
         }
       };
       await reread();
@@ -270,7 +272,7 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
           {text}
         </div>
         <span className="font-mono text-sm text-[var(--text-muted)]">
-          {clock(start, { full: true })} to {clock(end, { full: true })} · {sec(mine)}
+          {clockRangeShown(start, end, { full: true })} · {sec(mine)}
         </span>
       </div>
 
@@ -384,7 +386,7 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
               <NumberInput label="To (seconds)" value={to} min={0} max={file.length} step={0.01} onValueChange={(v) => setTo(round(v))} />
             </Captioned>
             <span className="pb-2 font-mono text-sm" data-replace-stretch>
-              {clock(from, { full: true })} to {clock(to, { full: true })} · {sec(Math.max(0, to - from))}
+              {clockRangeShown(from, to, { full: true })} · {sec(Math.max(0, to - from))}
             </span>
           </div>
           <p className="m-0 text-sm text-[var(--text-muted)]">
@@ -513,7 +515,7 @@ function StretchWave({
     <svg
       ref={ref}
       role="img"
-      aria-label={`Their file, ${clock(length)} long, with ${clock(from, { full: true })} to ${clock(to, { full: true })} chosen`}
+      aria-label={`Their file, ${clock(length)} long, with ${clockRange(from, to, { full: true })} chosen`}
       viewBox="0 0 1000 60"
       preserveAspectRatio="none"
       className="h-16 w-full cursor-crosshair touch-none rounded-[var(--control-radius)] border border-[var(--border)] bg-[var(--surface-2)]"

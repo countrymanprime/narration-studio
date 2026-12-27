@@ -2668,6 +2668,18 @@ describe('ToastRegion shows a short stack and queues the rest (#4227)', () => {
     expect(document.activeElement).toBe(dismiss);
   });
 
+  it('a notice that has focus and is said again as errors come in keeps its place and its focus', () => {
+    const notes = queue(TOAST_STACK_MAX);
+    const { rerender } = render(<ToastRegion messages={notes} dismiss={vi.fn()} />);
+    const dismiss = within(screen.getByText('Note 1.').closest('[data-tone]') as HTMLElement).getByRole('button', { name: 'Dismiss message' });
+    act(() => dismiss.focus());
+    const again = { ...notes[0]!, id: 6, replaces: 1, sameAs: 1 };
+    const errors = Array.from({ length: TOAST_STACK_MAX }, (_, i) => failure(i + 7, `Error ${i + 1}.`));
+    rerender(<ToastRegion messages={[again, ...notes.slice(1), ...errors]} dismiss={vi.fn()} />);
+    expect(drawn()).toContain('Note 1.');
+    expect(document.activeElement).toBe(dismiss);
+  });
+
   // qa-breaker B9 on #4253: two delete toasts both showed Ctrl Z, and on the older one it undid the newer change.
   it('shows the Undo key only on the toast of the newest change, which is what the key undoes', () => {
     const undo = (id: number, entry: number) => ({

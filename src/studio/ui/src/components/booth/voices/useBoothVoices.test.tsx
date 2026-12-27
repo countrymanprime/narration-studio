@@ -221,7 +221,12 @@ describe("the Booth's voices", () => {
     };
     const { notify, hook } = await mount({}, false, api);
     expect(hook.current.voices.map((voice) => voice.name)).toEqual(['Narrator', 'White Rabbit', 'Extras']);
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining('The host did not answer.'), 'error', expect.objectContaining({ label: 'Retry' }));
+    expect(notify).toHaveBeenCalledWith(
+      expect.stringContaining('The host did not answer.'),
+      'error',
+      expect.objectContaining({ label: 'Retry' }),
+      expect.any(String),
+    );
   });
 
   it('a number past nine (Shift+1 is 11) asks who is in it when the folder has no such voice, and chooses nothing', async () => {
@@ -1437,6 +1442,10 @@ describe("the Booth's voices", () => {
       });
       const failed = notify.mock.calls.find((call) => String(call[0]).includes('could not be read back'));
       expect(failed?.[2]).toMatchObject({ label: 'Retry' });
+      // Its own topic: another read's failure, said right after, takes this Retry away if they share one.
+      const others = notify.mock.calls.filter((call) => call !== failed && call[3] !== undefined).map((call) => call[3]);
+      expect(failed?.[3]).toBeTruthy();
+      expect(others).not.toContain(failed?.[3]);
       locked = false;
       const before = reads;
       await act(async () => failed![2].onAction());

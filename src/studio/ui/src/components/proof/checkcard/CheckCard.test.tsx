@@ -164,6 +164,24 @@ describe('recorded against the estimate', () => {
     expect(card().querySelector('[data-cc-recorded]')?.textContent).toBe('58:20');
     expect(card().querySelector('[data-cc-estimate]')?.textContent).toBe('~1:00:00');
   });
+  // #3735: the narrator's own pace, chosen on Production, is the rate here too.
+  it('estimates at the measured pace once it is the chosen basis, the same figure Production gives', async () => {
+    const api = createMockApi();
+    const plan = await api.productionPlan();
+    api.productionPlan = async () => ({ ...plan, rateBasis: 'own' });
+    api.manuscriptChapters = async () =>
+      ({
+        chapters: [1, 2, 3].map((n) => ({ id: `n${n}`, title: `Chapter ${n}`, index: n, wordCount: 6000, status: 'recording', recordedSeconds: 1800 })),
+      }) as never;
+    render(
+      <ApiProvider api={api}>
+        <CheckCard chapter={chapter({ wordCount: 6000 })} />
+      </ApiProvider>,
+    );
+    // 18,000 words in 1.5 hours: 12,000 words per hour, so 6,000 words are half an hour.
+    await waitFor(() => expect(card().querySelector('[data-cc-estimate]')?.textContent).toBe('~30:00'));
+    expect(card().querySelector('[data-cc-estimate]')?.getAttribute('title')).toContain('your measured pace');
+  });
   it('invents neither when its source is missing', async () => {
     mount({ chapter: { recordedSeconds: undefined, wordCount: 0 } });
     await settled();

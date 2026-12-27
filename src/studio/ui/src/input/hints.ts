@@ -15,6 +15,8 @@ const NAMED_CODES: Record<string, string> = {
   BracketLeft: '[',
   BracketRight: ']',
   Slash: '/',
+  Comma: ',',
+  Period: '.',
   Equal: '=',
   Minus: '-',
   NumpadAdd: 'Num +',
@@ -198,10 +200,10 @@ const sliderTakes = (gesture: Gesture): boolean =>
     metaKey: gesture.modifiers.includes('Meta'),
   }) !== null;
 
-/** `held` for a hint beside a slider: the commands' first keys that still reach the page there, Previous then Next as everywhere, or `null` when one has none left. */
+/** `held` for a hint beside a slider: the commands' first keys that still reach the page there, Previous then Next as everywhere, or `null` when none is left. */
 function besideSliderHeld(keymap: Keymap, ids: readonly CommandId[], strips: readonly KeyStrip[], label: string): KeyHintItem['held'] {
-  const left = ids.map((id) => keymap[id]?.find((gesture) => !sliderTakes(gesture)));
-  const stands = left.every(Boolean) ? { keys: chordKeys(left as Gesture[]), label } : null;
+  const left = ids.flatMap((id) => keymap[id]?.find((gesture) => !sliderTakes(gesture)) ?? []);
+  const stands = left.length > 0 ? { keys: chordKeys(left), label } : null;
   return Object.fromEntries(strips.map((strip) => [strip, stands]));
 }
 
@@ -233,14 +235,15 @@ export function footerHints(
   const hints: KeyHintItem[] = [];
   for (const { id, with: more = [], label, coldLabel, pickupLabel, when, off, every, pin, held: fixed, besideSlider } of spec) {
     if (when && !active.has(when)) continue;
-    const gestures = [id, ...more].map((commandId) => keymap[commandId]?.[0]);
+    // A pair with one key taken away keeps its word beside the key that is left (#4857).
+    const gestures = [id, ...more].flatMap((commandId) => keymap[commandId]?.[0] ?? []);
     const held = besideSlider ? besideSliderHeld(keymap, [id, ...more], besideSlider, label) : fixed;
     // A command with no key still has a place for what stands there while a slider has the keyboard.
-    if (held && !gestures.every((gesture) => gesture)) hints.push({ keys: [], label, id: `hint-${id}`, held });
-    if (gestures.every((gesture) => gesture)) {
+    if (held && gestures.length === 0) hints.push({ keys: [], label, id: `hint-${id}`, held });
+    if (gestures.length > 0) {
       const struck = off?.find((each) => active.has(each.when));
       hints.push({
-        keys: chordKeys(gestures as Gesture[]),
+        keys: chordKeys(gestures),
         ...(every && (keymap[id]?.length ?? 0) > 1 ? { also: (keymap[id] ?? []).slice(1).map(gestureKeys) } : {}),
         label: (active.has('coldRead') && coldLabel) || (active.has('pickupSession') && pickupLabel) || label,
         id: `hint-${id}`,

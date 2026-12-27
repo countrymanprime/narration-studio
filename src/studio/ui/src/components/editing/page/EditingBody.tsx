@@ -6,6 +6,7 @@ import type { DawCapabilities } from '../../../api/contracts/daw';
 import type { FindingsApi } from '../../../api/contracts/findings';
 import { gestureAriaShortcut, gestureKeys } from '../../../input/hints';
 import type { Keymap } from '../../../input/keymap';
+import { useOwnToasts } from '../../../hooks/useErrorToast';
 import { overlay } from '../../../overlay/overlayService';
 import { retryAction } from '../../primitives/Toast';
 import { useJournal } from '../../../studio/StudioProvider';
@@ -798,6 +799,7 @@ function useOpenAt(
   }, [link.passageId, doc, lines, dispatch, setLineOpen]);
   // A failed read of the finding a link names is an error toast with Retry, which reads it again (issue #2919).
   const [findingAttempt, setFindingAttempt] = useState(0);
+  const ownToasts = useOwnToasts();
   useEffect(() => {
     if (!link.findingId || done.current.finding) return;
     let live = true;
@@ -835,6 +837,7 @@ function useOpenAt(
         done.current.finding = true;
         overlay.toast(`The finding this link names could not be read: ${e instanceof Error ? e.message : String(e)}`, {
           tone: 'error',
+          topic: ownToasts.topic,
           action: retryAction(() => {
             done.current.finding = false;
             setFindingAttempt((n) => n + 1);
@@ -845,5 +848,5 @@ function useOpenAt(
     return () => {
       live = false;
     };
-  }, [link.findingId, doc, dispatch, findings, findingAttempt]);
+  }, [link.findingId, doc, dispatch, findings, findingAttempt, ownToasts]);
 }

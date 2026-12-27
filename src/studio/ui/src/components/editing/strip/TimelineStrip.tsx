@@ -7,7 +7,7 @@ import { useEditingPage } from '../script/EditingPageState';
 import { activePid } from '../ribbon/ribbonLayout';
 import type { LinePassage, LineTake } from '../takes/types';
 import { stripLayout } from './stripLayout';
-import { clock } from '../../../clock';
+import { clock, clockRangeShown } from '../../../clock';
 
 const mono = "font-['IBM_Plex_Mono',ui-monospace,monospace]";
 const pct = (t: number, t0: number, t1: number): string => `${(((t - t0) / (t1 - t0)) * 100).toFixed(2)}%`;
@@ -59,11 +59,7 @@ export function TimelineStrip({ passage, hidden, starts = {}, playingId, onPlay 
       <span className="font-['Barlow_Condensed',sans-serif] text-[11px] font-semibold tracking-[var(--tracking-button)] text-[var(--text-muted)] uppercase">
         Timeline
       </span>
-      {layout ? (
-        <span className={`${mono} text-xs text-[var(--text-muted)]`}>
-          {clock(layout.t0, { full: true })} to {clock(layout.t1, { full: true })}
-        </span>
-      ) : null}
+      {layout ? <span className={`${mono} text-xs text-[var(--text-muted)]`}>{clockRangeShown(layout.t0, layout.t1, { full: true })}</span> : null}
       {layout?.band ? <StatusBadge tone="info" label={`${layout.band.length.toFixed(1)} s`} shape="tag" /> : null}
     </div>
   );

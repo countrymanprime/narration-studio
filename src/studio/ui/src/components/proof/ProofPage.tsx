@@ -1,4 +1,7 @@
-import { askFocus } from '../../hooks/focusIsLost';
+import { askFocus, focusIsLost } from '../../hooks/focusIsLost';
+import { useOwnToasts } from '../../hooks/useErrorToast';
+import { lastPressWasPointer } from '../primitives/inputModality';
+import { pagePlace } from '../primitives/focusReturn';
 import { retryAction } from '../primitives/Toast';
 import { tracksUnreadable } from '../chapterTracks/chapterLink';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
@@ -16,7 +19,7 @@ import { reviewFinding } from '../../studio/commands/reviewFinding';
 import { shownFindingNoteType, type Finding, type FindingNoteType, type FindingsSummary } from '../../api/contracts/findings';
 import type { PickupItem } from '../../api/contracts/pickups';
 import { describeApiError } from '../../api/errorMessage';
-import { footerHints } from '../../input/hints';
+import { footerHints, gestureKeys } from '../../input/hints';
 import { CommandScope } from '../../input/router';
 import { useUserKeymap } from '../../input/useUserKeymap';
 import { useOverlay } from '../../overlay/OverlayProvider';
@@ -91,6 +94,10 @@ const noteName = (finding: Finding): string => {
   return row.seconds === null ? shortened(row.marked || row.type, NAME_SHOWN) : row.time;
 };
 
+/** The row of the selected note in the list. */
+const SELECTED_ROW = 'section[aria-label="Notes"] tr[aria-selected="true"]';
+const OTHER_ROW = 'section[aria-label="Notes"] tr[data-row][aria-selected="false"]';
+
 /** A note as the page holds it: its review copied, so Undo knows the decision before, whatever the client does with the object it returned. */
 const held = (finding: Finding): Finding => ({ ...finding, review: { ...finding.review } });
 
@@ -145,12 +152,18 @@ export function ProofPage({
   const overlay = useOverlay();
   const journal = useJournal();
   const keymap = useUserKeymap();
+  // The key named in a chapter arrow's tip; empty when the command has none, and the tip then names only the arrow.
+  const stepKey = (command: 'proof.chapter.prev' | 'proof.chapter.next') => (keymap[command]?.[0] ? gestureKeys(keymap[command][0]).join('+') : '');
   const checkGate = useCheckRecordingsGate();
   const [params, setParams] = useSearchParams();
   const [chapters, setChapters] = useState<ChapterWithLines[]>([]);
   // The notes in hand, with the chapter (or All chapters) they were read for: another chapter's are never listed, selected or decided (#4821, #4822).
   const [inHand, setInHand] = useState<{ scope: string; findings: Finding[] }>({ scope: '', findings: [] });
   const [failedScope, setFailedScope] = useState<string>();
+  // The chapters' and the notes' failed reads share one: its Retry reads both.
+  const ownToasts = useOwnToasts();
+  const linkedToasts = useOwnToasts();
+  const noteToasts = useOwnToasts();
   const [failure, setFailure] = useState<string>();
   const [summary, setSummary] = useState<FindingsSummary>();
   const [sort, setSort] = useState<NoteSort>('time');
@@ -193,6 +206,15 @@ export function ProofPage({
   const stacked = useLayoutClass().narrow;
   const revealInspector = useRef(false);
   useKeepFocusInside(inspectorPanel);
+  // A mouse press that moves to another note gives the keyboard to that note's row, so the next Space plays the note rather than pressing the
+  // button again (#4858). A press made with the keyboard leaves it where it is. The page does not scroll for it, and no ring is drawn.
+  const movedByPointer = useRef(false);
+  const toSelectedRow = useCallback(() => {
+    movedByPointer.current = lastPressWasPointer();
+    if (!movedByPointer.current) return;
+    const row = document.querySelector<HTMLElement>(SELECTED_ROW);
+    (row ?? pagePlace())?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
+  }, []);
   const selectingForMenu = useRef(false);
 
   const scope = params.get('chapter') ?? ALL_CHAPTERS;
@@ -259,10 +281,13 @@ export function ProofPage({
     const again = () => {
       readChapters('afterWrite')
         .then((list) => setChapters(list.filter(isNarration)))
-        .catch((error: unknown) => overlay.toast(describeApiError(error), { tone: 'error', action: retryAction(again) }));
+        .catch(
+          (error: unknown) =>
+            linkedToasts.alive.current && overlay.toast(describeApiError(error), { tone: 'error', topic: linkedToasts.topic, action: retryAction(again) }),
+        );
     };
     again();
-  }, [readChapters, overlay]);
+  }, [readChapters, overlay, linkedToasts]);
   const fallback = lastReadOrFirstTextChapter(chapters, current);
 
   useEffect(() => {
@@ -278,13 +303,14 @@ export function ProofPage({
       })
       .catch((error: unknown) => {
         if (!live) return;
-        if (read.current.chapters) overlay.toast(describeApiError(error), { tone: 'error', action: retryAction(() => setAttempt((n) => n + 1)) });
+        if (read.current.chapters)
+          overlay.toast(describeApiError(error), { tone: 'error', topic: ownToasts.topic, action: retryAction(() => setAttempt((n) => n + 1)) });
         else setChaptersProblem(describeApiError(error));
       });
     return () => {
       live = false;
     };
-  }, [readChapters, hasManuscript, overlay, attempt]);
+  }, [readChapters, hasManuscript, overlay, attempt, ownToasts]);
 
   // The list this page read follows the shared one from then on (#4720): a save in the DAW, a link made elsewhere or a finished take changes what a
   // chapter has recorded. Only the list: the chapter shown, the note, the filter and the typed text stay.
@@ -328,13 +354,14 @@ export function ProofPage({
         if (!live) return;
         setFailedScope(all ? ALL_CHAPTERS : scope);
         setFailure(describeApiError(error));
-        if (read.current.notes) overlay.toast(describeApiError(error), { tone: 'error', action: retryAction(() => setAttempt((n) => n + 1)) });
+        if (read.current.notes)
+          overlay.toast(describeApiError(error), { tone: 'error', topic: ownToasts.topic, action: retryAction(() => setAttempt((n) => n + 1)) });
         else setNotesProblem(describeApiError(error));
       });
     return () => {
       live = false;
     };
-  }, [findingsApi, hasManuscript, sort, scope, all, reload, overlay, attempt]);
+  }, [findingsApi, hasManuscript, sort, scope, all, reload, overlay, attempt, ownToasts]);
 
   const chosenScope = useRef(scope);
   chosenScope.current = scope;
@@ -452,8 +479,20 @@ export function ProofPage({
     },
     [guarded, select],
   );
+  // A note key pressed in the list takes the keyboard with it, only when the move goes ahead: a press answered with Keep editing moves nothing.
+  const pickByKey = useCallback(
+    (id: string, inList: boolean) => {
+      if (id !== selectedRef.current)
+        guarded(() => {
+          keyMoved.current = inList;
+          select(id);
+        });
+    },
+    [guarded, select],
+  );
   // A pin press brings the note's row into view inside the list only, never the page (#4763).
   const pinned = useRef<string | null>(null);
+  const keyMoved = useRef(false);
   const pickPin = useCallback(
     (id: string) => {
       // Remembered only as the selection moves: a press answered with Keep editing moves nothing.
@@ -515,6 +554,8 @@ export function ProofPage({
           failure = error;
         },
         afterUndo: (back) => {
+          // Undo pressed in the message: the keyboard goes with the note that comes back, unless the narrator has taken it somewhere else.
+          if (focusIsLost() || document.activeElement?.closest('[data-toast-region], aside[aria-label="Note"], section[aria-label="Notes"]')) toSelectedRow();
           replace(back);
           announcePickupListChanged();
           setReload((n) => n + 1);
@@ -539,7 +580,7 @@ export function ProofPage({
       entryOf.current.set(request.id, result.value.id);
       return result.value.value;
     },
-    [findingsApi, journal, replace, select, choose, chapters],
+    [findingsApi, journal, replace, select, choose, chapters, toSelectedRow],
   );
   const inspectorApi = useMemo(
     () => ({ ...findingsApi, findingsReview: journalledReview, transcriptAddEquivalence: transcriptApi.transcriptAddEquivalence }),
@@ -666,7 +707,58 @@ export function ProofPage({
       ask.cancel();
     };
   }, [view]);
-  const keyNotice = useProofKeys({ order, selectedId, select: pickNote, step: pickStep, allChapters: all, toAllChapters: () => pickChapter(ALL_CHAPTERS) });
+  // A chapter chosen from the list with the mouse: its selected note's row takes the keyboard once the chapter is read, after any question about typed
+  // text has been answered. The list and the question hand the keyboard back to the list's button as they close, so this asks for a short while.
+  const followToRow = (next: string) => {
+    const ask = askFocus();
+    let tries = 40;
+    const give = () => {
+      if (scopeRef.current.scope === next && !readingRef.current)
+        // A chapter with no notes has no row: the page takes the keyboard, so its keys still work.
+        ask.give(() => document.querySelector<HTMLElement>(SELECTED_ROW) ?? pagePlace(), {
+          also: (at) => !!at.closest('[role="menu"], [data-chapter-picker]'),
+        });
+      if (tries-- > 0) window.setTimeout(give, 50);
+      else ask.cancel();
+    };
+    window.setTimeout(give, 50);
+    return next;
+  };
+  const chooseChapter = (next: string) => {
+    const byPointer = lastPressWasPointer();
+    // The row is asked for as the move is made, so after the question's own press.
+    if (next !== (all ? ALL_CHAPTERS : scope)) guarded(() => choose(byPointer ? followToRow(next) : next));
+    else if (byPointer) followToRow(next);
+  };
+  // A decision or Reopen can take the last listed note out from under the keyboard ("To review", "Decided"): the page takes it, so its keys work.
+  useEffect(() => {
+    if (movedByPointer.current && order.length === 0 && focusIsLost()) pagePlace()?.focus({ preventScroll: true });
+  }, [order]);
+  // A question or a menu that closes after the selection has moved hands the keyboard back to the row it was opened from, now another note's: it
+  // goes on to the selected one (#4858), or Space would play the old note.
+  useEffect(() => {
+    const ask = askFocus();
+    let tries = 20;
+    let timer = 0;
+    const follow = () => {
+      if (document.activeElement?.matches(OTHER_ROW)) ask.give(() => document.querySelector<HTMLElement>(SELECTED_ROW), { also: () => true });
+      if (tries-- > 0) timer = window.setTimeout(follow, 50);
+      else ask.cancel();
+    };
+    timer = window.setTimeout(follow);
+    return () => {
+      window.clearTimeout(timer);
+      ask.cancel();
+    };
+  }, [selectedId]);
+  const keyNotice = useProofKeys({
+    order,
+    selectedId,
+    select: pickByKey,
+    step: pickStep,
+    allChapters: all,
+    toAllChapters: () => pickChapter(ALL_CHAPTERS),
+  });
   useProofPageCommands({
     chapters,
     scope,
@@ -698,8 +790,8 @@ export function ProofPage({
       })}
       value={chapter ? chapter.id : ALL_CHAPTERS}
       allowAll
-      stepKeys={['←', '→']}
-      onChange={pickChapter}
+      stepKeys={[stepKey('proof.chapter.prev'), stepKey('proof.chapter.next')]}
+      onChange={chooseChapter}
       onStep={pickStep}
     />
   );
@@ -797,6 +889,7 @@ export function ProofPage({
           >
             <NotesPanel
               pinned={pinned}
+              keyMoved={keyMoved}
               findings={findings}
               reading={reading ? (failedScope === scope ? 'failed' : 'reading') : undefined}
               onRetry={() => setAttempt((n) => n + 1)}
@@ -851,7 +944,9 @@ export function ProofPage({
                 order={order}
                 onSelect={pickNote}
                 onChanged={changed}
+                pageToasts={noteToasts}
                 decisionGuard={{ lastId: decidedId, window: decisionWindow }}
+                onMoving={toSelectedRow}
                 onOpenScript={goToScript}
                 onOpenBooth={goToBooth}
                 onOpenEditing={(chapterId, findingId) => goToEditing(chapterId, findingId)}

@@ -108,6 +108,22 @@ describe('a failed read on Script', () => {
     expect(chips()).toBe(0);
   });
 
+  it('of the cues keeps a button on the page once the message has gone, which reads again and says it again (#3850)', async () => {
+    const { api, fails, asked } = refusing('guideDialogueCuesIn', CUES);
+    mount(api);
+    await errorToast(CUES);
+    act(() => overlay.getSnapshot().toasts.forEach((toast) => overlay.dismissToast(toast.id)));
+    const again = screen.getByRole('button', { name: 'Read again what could not be read' });
+    const before = asked.mock.calls.length;
+    fireEvent.click(again);
+    await waitFor(() => expect(asked.mock.calls.length).toBe(before + 1));
+    await errorToast(CUES);
+    fails.now = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Read again what could not be read' }));
+    await waitFor(() => expect(chips()).toBeGreaterThan(0), { timeout: 3000 });
+    expect(screen.queryByRole('button', { name: 'Read again what could not be read' })).toBeNull();
+  });
+
   it('that answers after the page has gone says nothing', async () => {
     const base = createMockApi();
     let refuse: (reason: Error) => void = () => {};

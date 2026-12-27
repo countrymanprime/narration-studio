@@ -3,7 +3,7 @@ import { StatusBadge } from '../../primitives/StatusBadge';
 import { IconButton } from '../../primitives/IconButton';
 import { isLow, summarize } from '../model';
 import { useEditingPage } from '../script/EditingPageState';
-import { clock } from '../../../clock';
+import { clock, clockRange, clockRangeShown } from '../../../clock';
 import { useSelectionActions } from './selectionActions';
 import type { ScriptPlayback } from './useScriptPlayback';
 import { plural } from '../../../plural';
@@ -83,10 +83,9 @@ export function SelectionBar({
             {summary.audible.length > 0 ? (
               <span
                 className="order-last min-w-0 font-['IBM_Plex_Mono',ui-monospace,monospace] text-[length:var(--font-size-label)] text-[var(--text-muted)] @min-[60rem]/bar:basis-full @min-[60rem]/bar:leading-3.5"
-                title={`${clock(summary.start, { full: true })} to ${clock(summary.end, { full: true })} · ${summary.len.toFixed(1)} s`}
+                title={`${clockRange(summary.start, summary.end, { full: true })} · ${summary.len.toFixed(1)} s`}
               >
-                {clock(summary.start, { full: true })} to {clock(summary.end, { full: true })}{' '}
-                <span className="whitespace-nowrap">· {summary.len.toFixed(1)} s</span>
+                {clockRangeShown(summary.start, summary.end, { full: true })} <span className="whitespace-nowrap">· {summary.len.toFixed(1)} s</span>
               </span>
             ) : null}
             {allCut ? (

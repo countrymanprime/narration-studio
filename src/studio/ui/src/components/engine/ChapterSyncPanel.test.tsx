@@ -316,7 +316,16 @@ describe('a failed read of the sync preview', () => {
     const api = createMockApi({ chapterSyncPreview }, {});
     const notify = vi.fn();
     render(<ApiProvider api={api}>{<ChapterSyncPanel daw={{ daw: 'REAPER' }} notify={notify} onChanged={() => {}} />}</ApiProvider>);
-    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('did not answer'), 'error', expect.objectContaining({ label: 'Retry' })));
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        expect.stringContaining('did not answer'),
+        'error',
+        expect.objectContaining({ label: 'Retry' }),
+        undefined,
+        undefined,
+        expect.any(String),
+      ),
+    );
     const retry = notify.mock.calls.find((call) => call[1] === 'error')![2] as { onAction: () => void };
     retry.onAction();
     await screen.findByText('Needs you (1)');

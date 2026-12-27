@@ -3,7 +3,7 @@ import type { WordFx } from '../../../api/contracts/wordFx';
 import { NumberInput } from '../../primitives/NumberInput';
 import { SectionLabel } from '../../primitives/SectionLabel';
 import { StatusBadge, type StatusTone } from '../../primitives/StatusBadge';
-import { clock } from '../../../clock';
+import { clockRange } from '../../../clock';
 import type { CutSpan } from '../model';
 import { FX_CAP_LABEL, FX_CAP_MAX, FX_CAP_MIN, FX_CAP_PCT, capState, coverageOf, fmtPct, liveEffects, spanOf, type CapState } from './effectsMath';
 import { plural } from '../../../plural';
@@ -82,7 +82,7 @@ export function CoverageStrip({
       >
         {cov.segs.map((s) => {
           const top = topAt((s.start + s.end) / 2);
-          const label = `${plural(s.n, 'effect')} from ${clock(s.start, { full: true })} to ${clock(s.end, { full: true })}`;
+          const label = `${plural(s.n, 'effect')} from ${clockRange(s.start, s.end, { full: true })}`;
           return (
             // native-control-ok: a bar placed by time on the strip; Button's padded uppercase chrome cannot draw it.
             <button

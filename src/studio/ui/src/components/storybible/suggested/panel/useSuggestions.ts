@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { describeApiError } from '../../../../api/errorMessage';
 import type { ExtractionDecision, ExtractionScanJob, ExtractionSource, ExtractionSuggestion } from '../../../../api/contracts/extraction';
 import { retryAction } from '../../../primitives/Toast';
+import { useOwnToasts } from '../../../../hooks/useErrorToast';
 import { overlay } from '../../../../overlay/overlayService';
 import { usePort } from '../../../../ports/usePort';
 import { availableSourceIds } from './selectors';
@@ -53,6 +54,9 @@ export function useSuggestions({ pollMs = POLL_MS }: { pollMs?: number } = {}): 
   const [unansweredSince, setUnansweredSince] = useState<number | null>(null);
   const alive = useRef(true);
   const everLoaded = useRef(false);
+  const listToasts = useOwnToasts();
+  const sourcesToasts = useOwnToasts();
+  const scanToasts = useOwnToasts();
   const busy = useRef({ starting: false, cancelling: false });
 
   useEffect(() => {
@@ -62,8 +66,8 @@ export function useSuggestions({ pollMs = POLL_MS }: { pollMs?: number } = {}): 
 
   // A failed read is an error toast; the reads (the list, the sources, the scan state) change nothing, so each passes Retry (issue #2919).
   const fail = useCallback(
-    (cause: unknown, again?: () => void) =>
-      alive.current && overlay.toast(describeApiError(cause), { tone: 'error', action: again ? retryAction(again) : undefined }),
+    (cause: unknown, again?: () => void, topic?: string) =>
+      alive.current && overlay.toast(describeApiError(cause), { tone: 'error', topic, action: again ? retryAction(again) : undefined }),
     [],
   );
 
@@ -77,17 +81,17 @@ export function useSuggestions({ pollMs = POLL_MS }: { pollMs?: number } = {}): 
       setLoaded(true);
     } catch (cause) {
       if (!alive.current) return;
-      if (everLoaded.current) fail(cause, () => void reload());
+      if (everLoaded.current) fail(cause, () => void reload(), listToasts.topic);
       else setError(describeApiError(cause));
     }
-  }, [port, fail]);
+  }, [port, fail, listToasts]);
 
   const readSources = useCallback((): void => {
     port.extractionSources().then(
       (all) => alive.current && setSources(all),
-      (cause) => fail(cause, readSources),
+      (cause) => fail(cause, readSources, sourcesToasts.topic),
     );
-  }, [port, fail]);
+  }, [port, fail, sourcesToasts]);
   const readScan = useCallback((): void => {
     // Counted from the question, not from the last answer: after the computer has slept, nothing has been left unanswered.
     setUnansweredSince((since) => since ?? Date.now());
@@ -97,9 +101,9 @@ export function useSuggestions({ pollMs = POLL_MS }: { pollMs?: number } = {}): 
         setUnansweredSince(null);
         setJob(state);
       },
-      (cause) => fail(cause, readScan),
+      (cause) => fail(cause, readScan, scanToasts.topic),
     );
-  }, [port, fail]);
+  }, [port, fail, scanToasts]);
 
   // The first load: the list, the sources and the scan left running when the narrator was elsewhere.
   useEffect(() => {

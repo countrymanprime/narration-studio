@@ -1,4 +1,5 @@
 import type { TrackMapping } from '../../types';
+import { shortened } from '../../visibleText';
 
 /**
  * A chapter's link to a REAPER track, read one way for every screen (#3363). The host can hold several confirmed mappings for one chapter
@@ -114,7 +115,7 @@ export function linkStateLabel(state: ChapterLinkState, folders: boolean): strin
 const MAX_WHY = 200;
 
 /** The host's words in a sentence, cut so a huge message cannot push a page's content out of view (an in-page sentence or a toast). */
-export const cutHostWords = (text: string): string => (text.length > MAX_WHY ? `${text.slice(0, MAX_WHY - 1)}…` : text);
+export const cutHostWords = (text: string): string => shortened(text, MAX_WHY);
 
 /**
  * Why the shared track state has no tracks to show, when it has none because the read failed: the one sentence every page that needs the tracks

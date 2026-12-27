@@ -119,6 +119,15 @@ describe('useSaveInDaw, blank answers, huge answers, silence and remounting', ()
     toast.mockRestore();
   });
 
+  it('cuts a long refusal between characters, never through an emoji (#3862)', async () => {
+    const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => {});
+    const { result: hook } = renderHook(() => useSaveInDaw(vi.fn()), { wrapper: wrap(clientSaving(async () => refusal(`${'x'.repeat(398)}😀😀😀`))) });
+    act(() => hook.current.onSave());
+    await waitFor(() => expect(toast).toHaveBeenCalled());
+    expect(toast.mock.calls[0][0]).toBe(`${'x'.repeat(398)}😀…`);
+    toast.mockRestore();
+  });
+
   it('cuts a huge answer so a toast cannot cover the header', async () => {
     const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => {});
     const { result: hook } = renderHook(() => useSaveInDaw(vi.fn()), { wrapper: wrap(clientSaving(async () => refusal('x'.repeat(10_000)))) });

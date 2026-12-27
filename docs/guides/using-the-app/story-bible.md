@@ -37,7 +37,7 @@ entry starts unlocked and can be locked once it has been saved. The buttons move
 second click of a double click on them does nothing: press again to press what is now there. Edit puts you in the name, and Save and
 Discard changes put you back on Edit. You can open
 another entry while a change is still being saved: the answer does not move you back or touch what you are typing, and its message names the
-entry it was for (with **Open** when it failed and the entry is still there). This covers Save, Lock, Rescan, the speaker colour, a relationship,
+entry it was for (with **Open** when it failed and the entry is still there). This covers Save (the speaker colour and cue speakers go with it), Lock, Rescan, a relationship,
 a merge, Delete, Mark reviewed and a new entry. Back on an entry whose lock has not been answered yet, **Edit** and **Lock** wait until it is. While an entry is being saved, **Discard changes** is off and says to wait.
 
 **When a Save fails after you have left the entry**, what you typed is kept. Its row says **Not saved**, and opening it (from the message's
@@ -111,7 +111,7 @@ again tries again; a failed run never leaves a broken recording behind.
 ## How you say each name
 
 An entry lists **the names the app links in the text, and how I say each**: its first name, then each alias, one row
-each, the entry's own name in bold. The rows share their columns, so names, pronunciations, sources and play buttons line up down the list, and every row's buttons end at the right edge: an alias's **Remove** and a flagged name's **Mark reviewed** come before its play button. Read-only, a row shows how you say the name and where that came from. In edit mode a row has a **How I say**
+each, the entry's own name in bold. The rows share their columns, so names, pronunciations, sources and play buttons line up down the list, and every row's buttons end at the right edge: an alias's **Remove** and a flagged name's **Mark reviewed** come before its play button. Read-only, a row shows how you say the name and where that came from. If the pronunciation sources cannot be read, a message says why with **Retry**, and **Read the dictionaries again** stays on the entry's own name until the read works. In edit mode a row has a **How I say**
 field, a source tag, and beside the play button **Record my own clip**, which is dimmed with "Recording your own clip is not available yet." (for your own recording of the name):
 
 - Type in the field and press Enter (or leave it) to use your own; the tag then reads **Entered by me**.
@@ -219,7 +219,7 @@ An entry whose type can speak (Character, unless you change it under **Story Bib
 Personality notes: **Voice samples** ([below](#voice-samples)), **Reference clips** and **Dialogue cues**. None of them judges your reading - they only
 track what you've marked or approved and who a line of dialogue is attributed to; there is no acoustic comparison or "drift" flag in the app yet.
 
-Read-only, an entry shows its speaker colour and each cue's speaker as text, and the reference clips have no approve row or Revoke; press Edit to change any of them. In edit mode **Speaker colour** is a row of swatches: **Auto** first (the colour the app gives this speaker, named in its hint, for example "Automatic (Brown)"), then Green, Blue, Violet, Red, Brown, Teal and Rose. Press one, or move along the row with the arrow keys; the chosen one has a ring and a check. In edit mode the speaker colour, approving or revoking a reference clip and a cue's speaker apply at once, with a message, and **Discard changes** does not undo them; **Save** and **Discard changes** cover the text fields.
+Read-only, an entry shows its speaker colour and each cue's speaker as text, and the reference clips have no approve row or Revoke; press Edit to change any of them. In edit mode **Speaker colour** is a row of swatches: **Auto** first (the colour the app gives this speaker, named in its hint, for example "Automatic (Brown)"), then Green, Blue, Violet, Red, Brown, Teal and Rose. Press one, or move along the row with the arrow keys; the chosen one has a ring and a check. In edit mode the speaker colour and a cue's speaker are part of your edit: **Save** writes them with the text fields, and **Discard changes** drops them. Approving or revoking a reference clip applies at once, with a message.
 
 ![Story Bible - Speaker colour in edit mode: a row of swatches, Auto first, the chosen one ringed and checked](../../images/ui/storybible-speaker-colour.webp)
 
@@ -235,7 +235,7 @@ hear how you voiced a character in the app, mark a [voice sample](#voice-samples
 **Dialogue cues** lists the quoted lines the scan attributed to this character, plus
 any line left unattributed (three or more speakers active in a scene, or no speaker tag at all, are
 left `unknown` rather than guessed). A line whose speaker a [local model suggested](script.md#a-local-model-for-unknown-speakers) shows **Suggested by the local model:** and the model's reason under it until you confirm or change it. In edit mode, pick a different speaker, or **Unknown**, from the dropdown
-beside a cue to correct it. A correction survives the next scan - it is never
+beside a cue to correct it, then press **Save**. A correction survives the next scan - it is never
 silently overwritten by a fresh, possibly-wrong, extraction.
 
 **Voice data**, in **More actions**, opens a panel

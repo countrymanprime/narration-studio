@@ -1,10 +1,27 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { retryAction } from '../components/primitives/Toast';
 import { overlay } from '../overlay/overlayService';
+import { shortened } from '../visibleText';
 
 /** A message longer than this is cut for the toast: a tool's whole log is not a message. */
 export const TOAST_ERROR_MAX_CHARS = 240;
-const cut = (text: string): string => (text.length > TOAST_ERROR_MAX_CHARS ? `${text.slice(0, TOAST_ERROR_MAX_CHARS).trimEnd()}…` : text);
+
+/**
+ * The toasts of the component that calls this, by their `topic`: they go when it does, since their Retry would act for a page that is gone (#3857). A read that can
+ * fail after that asks `alive` first. For a failure said where it happens; one held as a message uses `useErrorToast`. A newer message on the topic replaces the last.
+ */
+export function useOwnToasts(): { readonly topic: string; readonly alive: { current: boolean } } {
+  const id = useId();
+  const [own] = useState(() => ({ topic: `error:${id}`, alive: { current: true } }));
+  useEffect(() => {
+    own.alive.current = true;
+    return () => {
+      own.alive.current = false;
+      overlay.dismissTopic(own.topic);
+    };
+  }, [own]);
+  return own;
+}
 
 /**
  * Tells the narrator an error as a toast, once each time the message changes to a new sentence, instead of drawing it in the page's flow, where
@@ -21,23 +38,15 @@ export function useErrorToast(message: string | null | undefined, retry?: () => 
   const retryable = retry !== undefined;
   // One topic per caller: its newer message replaces its older one, and the toast goes once the error is no longer true (a read that
   // answers again), instead of staying up as a stale fact.
-  const topic = `error:${useId()}`;
+  // Before the effect that raises: effects run again in this order.
+  const { topic, alive } = useOwnToasts();
   const [asks, setAsks] = useState(0);
-  const alive = useRef(true);
-  // Declared before the effect that raises: effects run again in this order.
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-      overlay.dismissTopic(topic);
-    };
-  }, [topic]);
   useEffect(() => {
     if (!message) {
       overlay.dismissTopic(topic);
       return;
     }
-    const text = cut(message);
+    const text = shortened(message, TOAST_ERROR_MAX_CHARS);
     // A press on Retry takes the toast away, and a read that fails again with the same words changes nothing for the effect to see: the
     // toast is raised again with the press, and goes when the message clears (the read answered) or is replaced by a new one.
     const raise = () => {
@@ -56,6 +65,6 @@ export function useErrorToast(message: string | null | undefined, retry?: () => 
       });
     };
     raise();
-  }, [message, retryable, topic, asks]);
+  }, [message, retryable, topic, alive, asks]);
   return useCallback(() => setAsks((count) => count + 1), []);
 }

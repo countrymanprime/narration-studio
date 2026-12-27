@@ -7,7 +7,6 @@ import type { RecordedUnavailable } from '../../../api/contracts/manuscript';
 import type { VoiceTracksLayout } from '../../../api/contracts/voiceTracks';
 import { destinationFor } from '../../engine/destination';
 import { formatWhen } from '../../production/recordingCheckText';
-import { WPH } from '../../schedule/estimates';
 import { clock } from '../../../clock';
 import { hasAudio } from '../../../recordedThrough';
 import { plural } from '../../../plural';
@@ -69,8 +68,9 @@ export const notSavedWhy = (layout: VoiceTracksLayout): string =>
 /** The recorded length from the chapter's measured seconds, "—" when none. */
 export const recordedLabel = (seconds: number | undefined): string => (seconds !== undefined && hasAudio(seconds) ? clock(seconds) : '—');
 
-/** The script's length at the standard rate (an estimate), "—" when the chapter has no words. */
-export const estimateLabel = (wordCount: number): string => (wordCount > 0 ? `~${clock(Math.round((wordCount / WPH) * 3600))}` : '—');
+/** The script's length at `wph` words per finished hour (an estimate), "—" when the chapter has no words, blank while the rate is unread. */
+export const estimateLabel = (wordCount: number, wph: number | undefined): string =>
+  wordCount <= 0 ? '—' : wph === undefined ? '\u00a0' : `~${clock(Math.round((wordCount / wph) * 3600))}`;
 
 /** "Checked against the script: no differences found" / "1 difference found" / "N differences found". */
 export const checkSentence = (differences: number): string =>
