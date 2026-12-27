@@ -474,10 +474,14 @@ export function createMockApi(
   if (initial.profileRead === 'unreadable') {
     const why = 'Your custom delivery profiles could not be read (the file is damaged).';
     const { deliveryProfiles: profiles } = deliveryProfiles;
-    const { measureState } = measurement;
     deliveryProfiles.deliveryProfiles = async () => ({ ...(await profiles()), projectChoice: { id: 'custom-1' }, notice: why });
-    measurement.measureState = async () => ({ ...(await measureState()), profileNotice: why });
   }
+  // The host says with the measurement, too, why the project's own profile is not the one used (judgeMeasureJob).
+  const { measureState } = measurement;
+  measurement.measureState = async () => {
+    const [job, { notice }] = [await measureState(), await deliveryProfiles.deliveryProfiles().catch(() => ({ notice: undefined }))];
+    return notice ? { ...job, profileNotice: notice } : job;
+  };
   const renderEncodeMaster = createRenderEncodeMasterMock(
     endJob,
     initial.renderExport,

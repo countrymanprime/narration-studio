@@ -18,7 +18,8 @@ describe('the mastering chain card', () => {
     render(<MasteringChain problem="the host did not answer" />);
     expect(toastTexts()).toEqual(['The mastering chain could not be read: the host did not answer']);
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.queryByText(/could not be read/)).toBeNull();
+    // The card says only that, quietly: the reason is the message's.
+    expect(screen.getByText(/could not be read/).textContent).toBe('The mastering chain could not be read.');
   });
 
   it('says nothing while the chain is read without a problem', () => {

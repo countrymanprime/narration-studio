@@ -1,4 +1,4 @@
-import { CHECK_RUNNING_REASON, CHECK_UNREAD } from '../masterqc/page/MeasureRun';
+import { CHECK_RUNNING_REASON } from '../masterqc/page/MeasureRun';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useApi } from '../../api/ApiContext';
 import { apiErrorMessage } from '../../api/errorMessage';
@@ -306,32 +306,37 @@ export function DiagnosticsSection({
             {findings.length > 0 && <p className="mt-1 font-medium">{`${plural(findings.length, 'finding', 'findings')} to listen to.`}</p>}
           </div>
         )}
-        {files.length > 0 ? (
-          <>
-            <TableScroll label="Checked files" className="mt-3">
-              <CheckedFilesTable files={files} />
-            </TableScroll>
-            {findings.length > 0 ? (
-              <TableScroll label="Findings" className="mt-4">
-                <FindingsTable files={files} sourceKind={checkedKind} />
+        {/* As tall as its one line when there are no files, whichever sentence that is. */}
+        <div className="min-h-7">
+          {files.length > 0 ? (
+            <>
+              <TableScroll label="Checked files" className="mt-3">
+                <CheckedFilesTable files={files} />
               </TableScroll>
-            ) : (
-              ended &&
-              anyChecked && (
-                <p className="mt-3 text-sm" style={MUTED}>
-                  Nothing reached a threshold in the checked files. That is not a pass: it only means no clipping, level shift, room-tone change or long pause
-                  reached the thresholds below.
-                </p>
-              )
-            )}
-          </>
-        ) : (
-          !running && (
-            <p className="mt-2 text-sm" style={MUTED}>
-              {unread ? CHECK_UNREAD : 'Nothing checked yet. Check the files you measured, or choose rendered chapters or raw recordings (WAV) to check.'}
-            </p>
-          )
-        )}
+              {findings.length > 0 ? (
+                <TableScroll label="Findings" className="mt-4">
+                  <FindingsTable files={files} sourceKind={checkedKind} />
+                </TableScroll>
+              ) : (
+                ended &&
+                anyChecked && (
+                  <p className="mt-3 text-sm" style={MUTED}>
+                    Nothing reached a threshold in the checked files. That is not a pass: it only means no clipping, level shift, room-tone change or long pause
+                    reached the thresholds below.
+                  </p>
+                )
+              )}
+            </>
+          ) : (
+            !running && (
+              <p className="mt-2 text-sm" style={MUTED}>
+                {unread
+                  ? 'The diagnostics could not be read.'
+                  : 'Nothing checked yet. Check the files you measured, or choose rendered chapters or raw recordings (WAV) to check.'}
+              </p>
+            )
+          )}
+        </div>
       </Panel>
       <ThresholdsPanel job={job} unread={unread} />
       <CleanupSection job={job} unread={unread} openSettings={openSettings} />

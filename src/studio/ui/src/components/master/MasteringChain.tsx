@@ -165,58 +165,65 @@ export function MasteringChain({
         )
       }
     >
-      {row && (
-        <>
-          {providers?.notice && (
-            <p role="status" className="mt-1 text-sm" style={{ color: 'var(--warn-text)' }}>
-              {providers.notice}
-            </p>
-          )}
-          {providers && providers.hasProject && onChoose && (
-            <div className="mb-3">
-              <RadioGroup
-                label="Master with"
-                value={providers.effective}
-                onChange={(name) => {
-                  if (name !== providers.effective) onChoose(name);
-                }}
-                options={providers.providers.map((candidate) => rowOption(candidate, saving || locked))}
-              />
-            </div>
-          )}
-          {row.chain.length > 0 ? (
-            <ol aria-label="Mastering steps" className="flex flex-wrap items-center gap-2">
-              {row.chain.map((step, index) => {
-                // The chain's last step is the platform's own gain target, not one of the book's fixed steps (mock 05:
-                // its chip alone is --accent-soft).
-                const last = index === row.chain.length - 1;
-                // The arrow leads its step inside the step's item, so a row that wraps never ends on a dangling arrow.
-                return (
-                  <li key={step.name} className="inline-flex items-center gap-2">
-                    {index > 0 && (
-                      <span aria-hidden="true" className="text-sm" style={MUTED}>
-                        →
-                      </span>
-                    )}
-                    <Badge
-                      label={`${step.name} · ${step.detail}`}
-                      colors={
-                        last
-                          ? { fill: 'var(--accent-soft)', text: 'var(--accent-strong)', line: 'transparent' }
-                          : { fill: 'var(--surface-2)', text: 'var(--text)', line: 'transparent' }
-                      }
-                    />
-                  </li>
-                );
-              })}
-            </ol>
-          ) : (
-            <p className="mt-2 text-sm" style={MUTED}>
-              Its steps are set in your DAW, not by the app.
-            </p>
-          )}
-        </>
+      {row && providers?.notice && (
+        <p role="status" className="mt-1 text-sm" style={{ color: 'var(--warn-text)' }}>
+          {providers.notice}
+        </p>
       )}
+      {/* As tall as its one line until the chain is there, whichever sentence that is, so a failed read moves nothing. */}
+      <div className="min-h-5">
+        {!row ? (
+          <p className="text-sm" style={MUTED}>
+            {problem ? 'The mastering chain could not be read.' : 'Reading the mastering chain…'}
+          </p>
+        ) : (
+          <>
+            {providers && providers.hasProject && onChoose && (
+              <div className="mb-3">
+                <RadioGroup
+                  label="Master with"
+                  value={providers.effective}
+                  onChange={(name) => {
+                    if (name !== providers.effective) onChoose(name);
+                  }}
+                  options={providers.providers.map((candidate) => rowOption(candidate, saving || locked))}
+                />
+              </div>
+            )}
+            {row.chain.length > 0 ? (
+              <ol aria-label="Mastering steps" className="flex flex-wrap items-center gap-2">
+                {row.chain.map((step, index) => {
+                  // The chain's last step is the platform's own gain target, not one of the book's fixed steps (mock 05:
+                  // its chip alone is --accent-soft).
+                  const last = index === row.chain.length - 1;
+                  // The arrow leads its step inside the step's item, so a row that wraps never ends on a dangling arrow.
+                  return (
+                    <li key={step.name} className="inline-flex items-center gap-2">
+                      {index > 0 && (
+                        <span aria-hidden="true" className="text-sm" style={MUTED}>
+                          →
+                        </span>
+                      )}
+                      <Badge
+                        label={`${step.name} · ${step.detail}`}
+                        colors={
+                          last
+                            ? { fill: 'var(--accent-soft)', text: 'var(--accent-strong)', line: 'transparent' }
+                            : { fill: 'var(--surface-2)', text: 'var(--text)', line: 'transparent' }
+                        }
+                      />
+                    </li>
+                  );
+                })}
+              </ol>
+            ) : (
+              <p className="mt-2 text-sm" style={MUTED}>
+                Its steps are set in your DAW, not by the app.
+              </p>
+            )}
+          </>
+        )}
+      </div>
     </Panel>
   );
 }

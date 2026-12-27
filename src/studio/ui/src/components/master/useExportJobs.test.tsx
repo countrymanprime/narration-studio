@@ -145,3 +145,21 @@ it('a read that answers after a newer start does not put the older job back (#38
   expect(result.current.exportRunning).toBe(true);
   expect(result.current.readProblem).toBeUndefined();
 });
+
+it('a start the host took is never dropped for a read sent while it was starting (#3850)', async () => {
+  let started: (job: ExportJob) => void = () => undefined;
+  let late: (job: ExportJob) => void = () => undefined;
+  const exportState = vi.fn<() => Promise<ExportJob>>(async () => job('success', 'done'));
+  exportState.mockRejectedValueOnce(new Error('The app did not answer.'));
+  const { result } = mount(createMockApi({ exportState, exportStart: () => new Promise((resolve) => (started = resolve)) }));
+  await waitFor(() => expect(result.current.unread).toBe(true));
+  act(() => void result.current.startExport(null));
+  // One read answers with the job of before while the start is out, and another only after the start has answered.
+  await act(async () => void result.current.readAgain());
+  exportState.mockImplementationOnce(() => new Promise((resolve) => (late = resolve)));
+  act(() => void result.current.readAgain());
+  await act(async () => started(job('running', 'pending')));
+  expect(result.current.exportRunning).toBe(true);
+  await act(async () => late(job('success', 'done')));
+  expect(result.current.exportRunning).toBe(true);
+});

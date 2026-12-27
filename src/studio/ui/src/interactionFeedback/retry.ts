@@ -342,6 +342,9 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/masterqc/page/MasterPage.tsx#2': no(
     'The profile the project names is not in the list the host answered: reading it again gives the same answer; Delivery is where another is chosen.',
   ),
+  'src/components/masterqc/page/MasterPage.tsx#3': no(
+    'The profile this project chose is gone, so another judges the files: reading again changes nothing, and the chip beside the title opens Delivery, where one is chosen.',
+  ),
   'src/components/masterqc/page/MeasureRun.tsx#1': yes('The measurement status read: Check again reads it again, which changes nothing.'),
   'src/components/masterqc/page/MeasureRun.tsx#2': no(MX),
   'src/components/masterqc/page/MeasureRun.tsx#3': no(JM),

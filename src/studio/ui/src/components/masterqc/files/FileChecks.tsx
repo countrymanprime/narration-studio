@@ -7,7 +7,7 @@ import { statusTone } from '../../../kinds/statusTone';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import type { FileActions } from './FileActions';
 import type { FileRow } from './rows';
-import { useDawGates, type Gate } from './useDawGates';
+import type { DawGates, Gate } from './useDawGates';
 
 /** After a Check again that works the keyboard goes to the first of the file's two actions, which it has just switched on. */
 const focusActions = focusWhatCameIn({ within: '[data-file-actions]' });
@@ -20,8 +20,18 @@ const off = (gate: Gate): string | undefined => (gate.ok ? undefined : gate.reas
  * not mastered says so, and so does a chapter with no file (`row` undefined, `chapterLabel` its name). The two actions follow
  * the DAW's capabilities: off with the capability's own sentence, and named for the DAW the report names.
  */
-export function FileChecks({ row, chapterLabel, actions }: { row: FileRow | undefined; chapterLabel?: string; actions: FileActions }) {
-  const gates = useDawGates();
+export function FileChecks({
+  row,
+  chapterLabel,
+  actions,
+  gates,
+}: {
+  row: FileRow | undefined;
+  chapterLabel?: string;
+  actions: FileActions;
+  /** What the DAW lets the files do, the page's one read of it. */
+  gates: DawGates;
+}) {
   const again = useBusyUntilAnswered(gates.checkAgain);
   const label = row?.name ?? chapterLabel ?? '';
   const failing = row?.checks.some((check) => !check.passed) ?? false;

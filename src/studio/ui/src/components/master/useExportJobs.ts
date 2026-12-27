@@ -55,7 +55,8 @@ export function useExportJobs() {
   const adoptOpeningJob = useRef(true);
   const starting = useExportStarting();
 
-  // Reads, starts and cancels are numbered as they are sent: a read that answers after a newer start or cancel does not put the older job back.
+  // Reads are numbered as they are sent, and the answer to a start or a cancel as it comes: that answer is always shown, and a read sent before it which
+  // answers later does not put the older job back.
   const [order] = useState(answerOrder);
   const alive = useRef(true);
   useEffect(() => {
@@ -86,8 +87,8 @@ export function useExportJobs() {
   }, [readExport]);
   const again = useBusyUntilAnswered(readExport);
   /** The host's answer to a start or a cancel, which says what the job is as a read does. */
-  const heard = (answer: { show: () => boolean }, job: ExportJob) => {
-    if (!answer.show()) return;
+  const heard = (job: ExportJob) => {
+    order().show();
     setReadProblem(undefined);
     setExportJob(job);
   };
@@ -164,12 +165,11 @@ export function useExportJobs() {
       setProblem(undefined);
       // While the start waits, no row shows the last run's result; a start that does not happen gives them back.
       const before = cleared;
-      const answer = order();
       const sent = startExportRequest(() => api.exportStart({ items, master, format: 'mp3', approval }), {
         answered: (job) => {
           adoptOpeningJob.current = false;
           setCleared(new Set());
-          heard(answer, job);
+          heard(job);
           resolve('started');
         },
         refused: (error) => {
@@ -217,13 +217,9 @@ export function useExportJobs() {
     if (cancelSent.current) return;
     cancelSent.current = true;
     setCancelling(true);
-    const answer = order();
     void api
       .exportCancel()
-      .then(
-        (job) => heard(answer, job),
-        (error) => setProblem(apiErrorMessage(error)),
-      )
+      .then(heard, (error) => setProblem(apiErrorMessage(error)))
       .finally(() => {
         cancelSent.current = false;
         setCancelling(false);
@@ -244,7 +240,7 @@ export function useExportJobs() {
     readAgain: again.run,
     readingAgain: again.busy,
     /** Whether a job runs, and what the last one did, is not known: the read failed, and nothing reads it again by itself. */
-    unread: again.busy || (readProblem !== undefined && !exportRunning),
+    unread: readProblem !== undefined && !exportRunning,
     pick,
     updateItem,
     removeItem,

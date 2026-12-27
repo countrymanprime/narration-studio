@@ -8,6 +8,7 @@ import { useErrorToast } from '../../../hooks/useErrorToast';
 import { usePort } from '../../../ports/usePort';
 import type { DeliveryProfile, ManuscriptChapter } from '../../../types';
 import { chapterForFile, fileOf } from '../../master/chapterFile';
+import { profileStandIn } from '../../master/profileStandIn';
 import { deliveryProfileKey } from '../../master/deliveryProfile';
 import { DiagnosticsSection } from '../../master/DiagnosticsSection';
 import { FileRulesPanel } from '../../master/FileRulesPanel';
@@ -40,7 +41,9 @@ import { useFileActions } from './useFileActions';
 import { useMasterPageCommands } from './useMasterPageCommands';
 import { DawConnectionChip } from '../../connection/DawConnectionChip';
 import { DawToolsButton } from '../../engine/DawToolsButton';
-import { useChapters, useReadChapters } from '../../../studio/useChapters';
+import { answerOrder } from '../../../studio/answerOrder';
+import { useDawGates } from '../files/useDawGates';
+import { useChapters, useOnChapterListChange, useReadChapters } from '../../../studio/useChapters';
 
 const MUTED = { color: 'var(--text-muted)' };
 
@@ -118,7 +121,9 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
   const [profileReadFailed, setProfileReadFailed] = useState(false);
   // The number of the read sent last: an answer to an older one, or one that comes after the page has gone, is dropped.
   const profileRead = useRef(0);
-  const chapterRead = useRef(0);
+  // The chapters' answers in the order they were asked for: an older one never replaces a newer.
+  const [chapterOrder] = useState(answerOrder);
+  const alive = useRef(true);
   // A file's path, or a chapter's id when that chapter has no file yet. The chapter bar is read off it.
   const [picked, setPicked] = useState<string | undefined>(focusFile);
   // A link that arrives while the page is open (the narrator follows another one) moves the selection too.
@@ -133,9 +138,12 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
     return profilesPort.deliveryProfiles().then(
       (state) => {
         if (mine !== profileRead.current) return;
+        setProfileReadFailed(false);
         const found = state.profiles.find((candidate) => deliveryProfileKey(candidate) === state.projectProfile);
-        if (found) setChosen(found);
-        else setProfileProblem(`the profile ${state.projectProfile} is not in the list`);
+        if (found) {
+          setChosen(found);
+          setProfileProblem(undefined);
+        } else setProfileProblem(`the profile ${state.projectProfile} is not in the list`);
       },
       (error) => {
         if (mine !== profileRead.current) return;
@@ -153,43 +161,50 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
 
   const readChapterList = useCallback(
     (fresh: boolean) => {
-      const mine = ++chapterRead.current;
+      const answer = chapterOrder();
       return readChapters(fresh).then(
         (list) => {
-          if (mine !== chapterRead.current) return;
+          if (!alive.current || !answer.show()) return;
           setChapters(list);
+          setChaptersProblem(undefined);
           setChaptersRead(true);
         },
         (error) => {
-          if (mine !== chapterRead.current) return;
+          if (!alive.current || answer.late()) return;
           setChaptersProblem(apiErrorMessage(error));
           setChaptersRead(true);
         },
       );
     },
-    [readChapters],
+    [readChapters, chapterOrder],
   );
   useEffect(() => {
+    alive.current = true;
     void readChapterList(false);
     return () => {
-      chapterRead.current += 1;
+      alive.current = false;
     };
   }, [readChapterList]);
 
-  // The host answers a profile it could not read with the one it judges by instead, and says so with the measurement (delivery_profiles.go).
-  const instead = run.job?.profileNotice && /could not be read/i.test(run.job.profileNotice) ? run.job.profileNotice : undefined;
-  // A Retry clears its failure as the read starts, so the toast goes and the package panel shows its skeleton.
-  const profileAgain = useBusyUntilAnswered(() => {
-    setProfileProblem(undefined);
-    setProfileReadFailed(false);
-    return instead ? Promise.all([readProfile(), run.checkAgain()]) : readProfile();
+  // The profile a measurement was judged against wins over the project's current choice until it is measured again.
+  const profile = run.job?.profile ?? chosen;
+  // The host judges by another profile when it cannot use the project's own, and says why with the measurement.
+  const standIn = profileStandIn(run.job?.profileNotice, run.job?.profile ?? undefined);
+  const unreadProfile = standIn?.cause === 'unreadable' ? run.job?.profileNotice : undefined;
+  // One read of the check at a time from a Retry: the profile's asks for it too, since the host names the profile with it.
+  const checkOut = useRef<Promise<void>>(undefined);
+  const readCheck = () =>
+    (checkOut.current ??= run.checkAgain().finally(() => {
+      checkOut.current = undefined;
+    }));
+  // A failure stands until its read works, so a Retry keeps what is on screen, and its button, until the answer is in.
+  const profileAgain = useBusyUntilAnswered(() => (unreadProfile ? Promise.all([readProfile(), readCheck()]) : readProfile()));
+  const chaptersAgain = useBusyUntilAnswered(() => readChapterList(true));
+  // Another page, a job or the window's focus reads the list too: what it brought is taken, and the failure here is over.
+  useOnChapterListChange(() => {
+    if (chaptersProblem) void readChapterList(false);
   });
-  const chaptersAgain = useBusyUntilAnswered(() => {
-    setChaptersProblem(undefined);
-    setChaptersRead(false);
-    return readChapterList(true);
-  });
-  const measurementAgain = useBusyUntilAnswered(run.checkAgain);
+  const measurementAgain = useBusyUntilAnswered(readCheck);
   const [pickupsProblem, setPickupsProblem] = useState<string>();
   const readPickups = useRef<() => Promise<void>>(async () => {});
   const pickupsAgain = useBusyUntilAnswered(() => readPickups.current());
@@ -201,7 +216,7 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
   const { texts: checkedTexts, failure: textsProblem, readAgain: readTexts } = useTextMatches(chapters, run.files);
   const textsAgain = useBusyUntilAnswered(readTexts);
   // Every read of the files card that failed: what it says, and its own Retry (#3850).
-  const profileWhy = profileReadFailed ? profileProblem : instead;
+  const profileWhy = profileReadFailed ? profileProblem : unreadProfile;
   const reads = [
     { why: profileWhy, said: profileWhy && sayOnce('The delivery profile could not be read', profileWhy), again: profileAgain },
     { why: chaptersProblem, said: `The chapters could not be read, so the files keep their file names: ${chaptersProblem}`, again: chaptersAgain },
@@ -209,18 +224,17 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
     { why: openLines ? undefined : pickupsProblem, said: `The pickups could not be read: ${pickupsProblem}`, again: pickupsAgain },
     { why: textsProblem, said: `The recording checks could not be read: ${textsProblem}`, again: textsAgain },
   ];
-  const unread = reads.filter((read) => read.why || read.again.busy);
+  const unread = reads.filter((read) => read.why);
   const readAgain = () => unread.forEach((read) => read.again.run());
   // A read that failed is a toast, with Retry where reading again could change it, not a line that opens in the files card (rule 7, #2632). One toast
-  // for them all: it goes while they are read, and comes back with what is still unread.
+  // for them all: each part goes while it is read, and comes back if it is still unread.
   const failed = unread.filter((read) => read.said && !read.again.busy);
   useErrorToast(failed.length > 1 ? `Parts of Master & QC could not be read: ${failed[0]?.why}` : failed[0]?.said, readAgain);
   useErrorToast(profileReadFailed ? undefined : profileProblem && sayOnce('The delivery profile could not be read', profileProblem));
+  useErrorToast(standIn?.cause === 'gone' ? standIn.sentence : undefined);
   // No check has been heard of: whether files are measured is not known, so nothing is called unmeasured.
-  const checkUnread = !run.job && (!!run.jobError || measurementAgain.busy);
+  const checkUnread = !run.job && !!run.jobError;
 
-  // The profile a measurement was judged against wins over the project's current choice until it is measured again.
-  const profile = run.job?.profile ?? chosen;
   const openPickups = useMemo(() => {
     if (!openLines) return undefined;
     const counts: Record<string, number> = {};
@@ -311,6 +325,7 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
   useCommand('editing.chapter.prev', (e) => stepByKey(-1, e.target), bar.length > 0);
   const currentFile = run.files.find((file) => file.path === selected && file.status === 'measured');
   const chain = mastering.providers?.providers.find((row) => row.name === mastering.providers?.effective);
+  const gates = useDawGates();
   const actions: FileActions = {
     ...useFileActions(),
     ...fileActions,
@@ -341,7 +356,7 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
                     />
                   )}
                   {profile && (
-                    <HeaderChip title="Open Delivery" onClick={onOpenDelivery}>
+                    <HeaderChip title={standIn?.sentence ?? 'Open Delivery'} tone={standIn ? 'warning' : 'neutral'} onClick={onOpenDelivery}>
                       {profileName(profile)}
                     </HeaderChip>
                   )}
@@ -355,7 +370,7 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
                       ref={focusRows}
                       action="retry"
                       label="Read again what could not be read"
-                      pending={unread.some((read) => read.again.busy)}
+                      pending={unread.every((read) => read.again.busy)}
                       onClick={readAgain}
                     />
                   )}
@@ -409,6 +424,7 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
                   onSelect={select}
                   onOpening={opening}
                   actions={actions}
+                  gates={gates}
                   linked={picked === focusFile ? selected : undefined}
                 />
               );
@@ -416,7 +432,7 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
             {profile && chaptersRead && (
               <>
                 {staleLink === undefined && (current || run.files.length > 0) && (
-                  <FileChecks row={current} chapterLabel={chapterOfSelection && headingName(chapterOfSelection)} actions={actions} />
+                  <FileChecks row={current} chapterLabel={chapterOfSelection && headingName(chapterOfSelection)} actions={actions} gates={gates} />
                 )}
                 {currentFile && rulesClosed !== currentFile.path && (
                   <FileRulesPanel file={currentFile} profile={profile} onClose={() => setRulesClosed(currentFile.path)} />

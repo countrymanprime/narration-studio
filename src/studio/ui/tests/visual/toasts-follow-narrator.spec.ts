@@ -399,6 +399,22 @@ for (const [read, card, name, sentence] of [
   });
 }
 
+test('Master & QC, the chapters: Read again moves nothing on the page while it reads (#3850)', async ({ page }) => {
+  await refuseSlowly(page, 'manuscriptChapters');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/master?mockMeasure=spread');
+  const button = page.getByRole('button', { name: READ_AGAIN });
+  await expect(button).toBeVisible();
+  await settlePage(page);
+  const cards = () => page.evaluate(() => [...document.querySelectorAll('main section')].map((card) => card.getBoundingClientRect().toJSON()));
+  const before = await cards();
+  await button.press('Enter');
+  await expect(button).toHaveAttribute('aria-busy', 'true');
+  expect(await cards()).toEqual(before);
+  await expect(button).not.toHaveAttribute('aria-busy', 'true');
+  expect(await cards()).toEqual(before);
+});
+
 test('Master & QC: a profile the host could not read, so it judges by the default, is said and keeps a Retry (#3850)', async ({ page }) => {
   await page.goto('/master?mockProfileRead=unreadable');
   await expect(drawn(page, /^Your custom delivery profiles could not be read/)).toBeVisible();
