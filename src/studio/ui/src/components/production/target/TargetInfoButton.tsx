@@ -13,9 +13,6 @@ import { TargetPopover } from './TargetPopover';
 
 /** How long the pointer may be off both the icon and the popover before a hover-opened popover closes (the mock's 250 ms). */
 const LEAVE_MS = 250;
-/** How long after a close by the pointer leaving a focus on the icon is still taken for the popover's own hand-back of focus, if none has come. */
-const HAND_BACK_LAPSES_MS = 1000;
-
 const tagOf = (id: string, title: string): string => (/^\d+$/.test(id) ? `Ch ${id}` : title);
 
 /**
@@ -36,10 +33,8 @@ export function TargetInfoButton() {
   const byHover = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const trigger = useRef<HTMLButtonElement>(null);
-  // Closing returns focus to the icon, which must not read as a keyboard arrival and open it again.
-  const closing = useRef(false);
+  // A close hands the keyboard back to the icon, later than the close by the popup's exit: that focus is not an arrival and must not open it again.
   const handBack = useRef(false);
-  const handBackTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // A press on the icon is under way, so the toggle Base UI reports is the click and not an outside press or Escape.
   const pressed = useRef(false);
 
@@ -53,13 +48,15 @@ export function TargetInfoButton() {
       live = false;
     };
   }, [production]);
-  useEffect(
-    () => () => {
-      clearTimeout(timer.current);
-      clearTimeout(handBackTimer.current);
-    },
-    [],
-  );
+  useEffect(() => () => clearTimeout(timer.current), []);
+  // The keyboard landing anywhere but the icon is the narrator (or the page) moving on: no hand-back is coming any more.
+  useEffect(() => {
+    const moved = (event: FocusEvent) => {
+      if (event.target !== trigger.current && !(event.target as Element).closest(POPOVER_POPUP_SELECTOR)) handBack.current = false;
+    };
+    document.addEventListener('focusin', moved);
+    return () => document.removeEventListener('focusin', moved);
+  }, []);
 
   const lengths = chapterLengthsOf(shared);
   const own = ownRate(chapters, lengths, MIN_OWN_RATE_CHAPTERS);
@@ -71,21 +68,18 @@ export function TargetInfoButton() {
     if (!open) byHover.current = hover;
     setOpen(true);
   };
+  // The keyboard comes back to the icon after a close when it was in the popup, or on nothing after one that had taken it.
+  const awaitHandBack = (): void => {
+    const at = document.activeElement;
+    handBack.current = Boolean(at?.closest(POPOVER_POPUP_SELECTOR)) || (!byHover.current && (!at || at === document.body));
+  };
   const leave = (): void => {
     if (!byHover.current) return;
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       const overIcon = trigger.current?.matches(':hover') ?? false;
       if (byHover.current && !overIcon && !document.querySelector(`${POPOVER_POPUP_SELECTOR}:hover`)) {
-        // Closing hands focus back to the icon, whose onFocus would open the popover again. A close the page asks for (this one) is handed back a frame or two
-        // later than one Base UI asks for, so `closing` (onOpenChange's 0 ms) is too short: the next focus on the icon is that hand-back, whenever it comes,
-        // and a narrator's own Tab after it opens the popover as ever. If no hand-back comes, the mark lapses after HAND_BACK_LAPSES_MS.
-        // Not when the icon already has focus: then no hand-back comes, and the narrator's next Tab onto it must open the popover.
-        if (document.activeElement !== trigger.current) {
-          handBack.current = true;
-          clearTimeout(handBackTimer.current);
-          handBackTimer.current = setTimeout(() => (handBack.current = false), HAND_BACK_LAPSES_MS);
-        }
+        awaitHandBack();
         setOpen(false);
       }
     }, LEAVE_MS);
@@ -107,6 +101,8 @@ export function TargetInfoButton() {
     <Popover
       label="Finished-hour target"
       tabLeaves
+      fitToWindow
+      leaveFocus={byHover.current}
       open={open}
       onOpenChange={(next) => {
         // A click on the icon while a hover opened the popover keeps it open instead of toggling it shut.
@@ -115,10 +111,7 @@ export function TargetInfoButton() {
           return;
         }
         if (next) byHover.current = false;
-        else {
-          closing.current = true;
-          setTimeout(() => (closing.current = false), 0);
-        }
+        else awaitHandBack();
         setOpen(next);
       }}
       trigger={
@@ -132,15 +125,15 @@ export function TargetInfoButton() {
             pressed.current = true;
             setTimeout(() => (pressed.current = false), 0);
           }}
-          onMouseEnter={() => show(true)}
+          // A pointer dragged past with a button down is on its way somewhere else.
+          onMouseEnter={(event) => event.buttons === 0 && show(true)}
           onMouseLeave={leave}
           onFocus={(event) => {
             if (handBack.current) {
               handBack.current = false;
-              clearTimeout(handBackTimer.current);
               return;
             }
-            if (!closing.current && event.currentTarget.matches(':focus-visible')) show(false);
+            if (event.currentTarget.matches(':focus-visible')) show(false);
           }}
         >
           {/* The app's one info mark (Tooltip's 15 px ring with a mono "i"), not a serif italic glyph of its own (alignment audit XPR2-43). */}
