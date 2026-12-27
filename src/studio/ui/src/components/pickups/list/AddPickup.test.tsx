@@ -428,3 +428,19 @@ describe('add-pickup-typed-text-is-held (#3464)', () => {
     expect(lineBox().value).toBe('A line');
   });
 });
+
+describe('AddPickup leaves the keyboard on the box that is wrong (#4395)', () => {
+  it('a bad time, sent from the line box, takes the keyboard to the time; an empty line takes it back', async () => {
+    const { user } = setup();
+    const line = screen.getByRole('textbox', { name: 'Line to re-record' });
+    const time = screen.getByRole('textbox', { name: 'Time in the recording' });
+    await user.type(time, 'abc');
+    await user.type(line, 'A line{Enter}');
+    expect(document.activeElement).toBe(time);
+    await user.clear(time);
+    await user.type(time, '5:12');
+    await user.clear(line);
+    await user.type(time, '{Enter}');
+    expect(document.activeElement).toBe(line);
+  });
+});
