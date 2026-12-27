@@ -3,6 +3,8 @@ package manuscript
 import (
 	"path/filepath"
 	"testing"
+
+	"desktop/internal/brand"
 )
 
 // The narrator is told what a replace clears in one sentence (the UI's REPLACE_CLEARS, #4929). A path added to derivedPaths, or taken
@@ -17,34 +19,35 @@ func TestDerivedPathsAreAllAnnounced(t *testing.T) {
 		}
 		got[filepath.ToSlash(relative)] = true
 	}
+	folder := brand.ProjectFolder + "/"
 	want := map[string]string{
-		"ManuscriptGuide":                            "the Story Bible",
-		"TranscriptCompare":                          "comparison results, vocabulary hints, words treated as the same",
-		".narration-last-comparison.json":            "comparison results",
-		"narration-studio/manuscript-notes.json":     "notes",
-		"narration-studio/bookmarks.json":            "bookmarks",
-		"narration-studio/marks.json":                "marks",
-		"narration-studio/script-prep.json":          "script prep",
-		"narration-studio/script-prep.v1.json":       "script prep",
-		"narration-studio/pickups/pickup-list.json":  "the pickup list",
-		"narration-studio/stage-decisions.json":      "statuses",
-		"narration-studio/editing":                   "editing records (source choice)",
-		"narration-studio/editing/accepted.json":     "editing records",
-		"narration-studio/editing/cuts.json":         "editing records",
-		"narration-studio/editing/wordfx.json":       "editing records",
-		"narration-studio/editing/stacks.json":       "editing records",
-		"narration-studio/editing/replacements.json": "editing records",
-		"narration-studio/analysis/coverage":         "recording checks",
-		"narration-studio/analysis/ledger":           "recording checks",
-		"narration-studio/analysis/cache":            "recording checks",
-		"narration-studio/coverage/gap-reviews.json": "recording checks",
-		"narration-studio/findings":                  "Proof findings",
-		"narration-studio/characters":                "voice references",
-		"narration-studio/proofing":                  "which rendered file each chapter uses",
-		"narration-studio/chapter-track-map.json":    "the links to chapter tracks",
-		"narration-studio/chapter-sync.json":         "the links to chapter tracks: derived from them",
-		"narration-studio/preview-pin.json":          "not said: the pinned preview is derived",
-		"narration-studio/passagemap.json":           "not said: derived",
+		"ManuscriptGuide":                    "the Story Bible",
+		"TranscriptCompare":                  "comparison results, vocabulary hints, words treated as the same",
+		".narration-last-comparison.json":    "comparison results",
+		folder + "manuscript-notes.json":     "notes",
+		folder + "bookmarks.json":            "bookmarks",
+		folder + "marks.json":                "marks",
+		folder + "script-prep.json":          "script prep",
+		folder + "script-prep.v1.json":       "script prep",
+		folder + "pickups/pickup-list.json":  "the pickup list",
+		folder + "stage-decisions.json":      "statuses",
+		folder + "editing":                   "editing records (source choice)",
+		folder + "editing/accepted.json":     "editing records",
+		folder + "editing/cuts.json":         "editing records",
+		folder + "editing/wordfx.json":       "editing records",
+		folder + "editing/stacks.json":       "editing records",
+		folder + "editing/replacements.json": "editing records",
+		folder + "analysis/coverage":         "recording checks",
+		folder + "analysis/ledger":           "recording checks",
+		folder + "analysis/cache":            "recording checks",
+		folder + "coverage/gap-reviews.json": "recording checks",
+		folder + "findings":                  "Proof findings",
+		folder + "characters":                "voice references",
+		folder + "proofing":                  "which rendered file each chapter uses",
+		folder + "chapter-track-map.json":    "the links to chapter tracks",
+		folder + "chapter-sync.json":         "the links to chapter tracks: derived from them",
+		folder + "preview-pin.json":          "not said: the pinned preview is derived",
+		folder + "passagemap.json":           "not said: derived",
 	}
 	for path, said := range want {
 		if !got[path] {
