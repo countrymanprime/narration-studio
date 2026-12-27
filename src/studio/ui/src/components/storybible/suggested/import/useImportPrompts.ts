@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { IMPORT_FORMATS, type ExtractionImportPrompt, type ImportFormat } from '../../../../api/contracts/extraction';
 import { usePort } from '../../../../ports/usePort';
-import { useToldRead, type ReadAgain } from '../../useToldRead';
+import { useReadsMessage, useToldRead, type ReadAgain } from '../../useToldRead';
 
 export type ImportPrompts = Partial<Record<ImportFormat, ExtractionImportPrompt>>;
 
@@ -14,6 +14,7 @@ export function useImportPrompts(): { prompts: ImportPrompts; again: ReadAgain }
     ask: () => Promise.all(IMPORT_FORMATS.map((format) => port.extractionImportPrompt(format))),
     show: (all) => setPrompts(Object.fromEntries(all.map((p) => [p.format, p]))),
   });
+  useReadsMessage([again], 'the import', again.run);
   useEffect(() => void read(), [read]);
   return { prompts, again };
 }

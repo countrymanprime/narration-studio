@@ -306,6 +306,9 @@ test('Story Bible at 960: with every read failed there is one Retry, and once th
   const button = entries.getByRole('button', { name: READ_AGAIN });
   await expect(button).toBeVisible();
   await expect(entries.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  await expect(drawn(page, 'Parts of the Story Bible could not be read: It could not be read.')).toHaveCount(1);
+  await expect(drawn(page, /could not be read/)).toHaveCount(1);
+  expect(await page.getByRole('textbox', { name: 'Search entries' }).evaluate((el) => getComputedStyle(el).textOverflow)).toBe('ellipsis');
   await page.evaluate(() => ((window as unknown as Record<string, boolean>).__FAILING__ = false));
   await button.focus();
   await page.keyboard.press('Enter');

@@ -54,7 +54,7 @@ import { kindLabel as suggestionKind, reviewable, unattached, verifyCount, verif
 import { useStartScan } from './suggested/scan/useStartScan';
 import { GuideDetail, type EntryCommand } from './GuideDetail';
 import { ReadNotice } from './ReadNotice';
-import { useToldRead } from './useToldRead';
+import { useReadsMessage, useToldRead } from './useToldRead';
 import { useContextProvider, type ContextProvider } from '../../registries/context';
 import { addressPath, readAddress } from '../../navigation/address';
 import { SamplePlayerAnnouncement } from '../voicesamples/SamplePlayButton';
@@ -151,21 +151,22 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   // render would silently discard whatever the user just typed.
   const newEntityDraft = useMemo(() => (pendingNewEntity ? emptyGuideEntity(pendingNewEntity.name) : undefined), [pendingNewEntity]);
 
-  // The entry to open once the entries are read: it outlasts a read that fails, so any Retry opens it, and a row the narrator opens replaces it.
+  // The entry to open once the entries are read: it outlasts a read that fails, so any Retry opens it, until the narrator opens a row or works in the open entry.
   const wanted = useRef<string>(undefined);
   // The first read failing leaves the page with nothing to show, so it gets an inline error and Retry; a later one keeps the rows on screen,
   // says so in a message and leaves a Retry in the list panel (#3850).
   const entries = useToldRead({
     what: 'The Story Bible entries',
-    quiet: !entriesRead,
     ask: async () => {
       const want = wanted.current;
       return { want, next: await api.guideEntities() };
     },
     show: ({ want, next }) => {
       // Asked for before this read began and not answered since: only then does the read decide which entry is open.
-      const selectId = want === wanted.current ? want : undefined;
-      if (selectId !== undefined) wanted.current = undefined;
+      const asked = want === wanted.current ? want : undefined;
+      // Text being typed in the open entry is worth more: a read, which may be nobody's press, neither drops it nor asks about it.
+      const selectId = asked !== selectedId && keptNow.current.heldNow().length > 0 ? undefined : asked;
+      if (want === wanted.current) wanted.current = undefined;
       setEntriesRead(true);
       setRows(next);
       // Text kept for an entry that has gone (deleted, merged away, removed by a scan) has nowhere to go back to (#4540).
@@ -193,20 +194,22 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   const chaptersMissed = useRef(false);
   const chaptersRead = useToldRead({
     what: 'The chapters',
-    quiet: true,
     ask: () => readChapters(chaptersMissed.current),
     show: (list) => setChapters(withoutCredits(list)),
   });
   const chaptersFailed = chaptersRead.again.unread;
   chaptersMissed.current = chaptersFailed;
-  const typesRead = useToldRead({ what: 'The entry types', quiet: true, ask: () => api.guideTypes(), show: setTypes });
+  const typesRead = useToldRead({ what: 'The entry types', ask: () => api.guideTypes(), show: setTypes });
   const { read: readTheChapters } = chaptersRead;
   const { read: readTheTypes } = typesRead;
   const typesFailed = typesRead.again.unread;
   useEffect(() => void readTheChapters(), [readTheChapters]);
   useEffect(() => void readTheTypes(), [readTheTypes]);
-  // One Retry for everything the list panel misses (#3850).
+  // One Retry for everything the list panel misses, and one message for what no notice in the panel says (#3850).
   const unread = [entries.again, found.again.list, found.again.sources, found.again.scan, typesRead.again, chaptersRead.again].filter((read) => read.unread);
+  const readAgain = () => unread.forEach((read) => read.run());
+  // Before the entries were read once, their failure is the page's own.
+  useReadsMessage([...(entriesRead ? [entries.again] : []), found.again.list, found.again.sources, found.again.scan], 'the Story Bible', readAgain);
   // A decision changes the list here at once, and an accepted suggestion can change an entry, so the entries are read again.
   const { changed } = found;
   // The entry a decision (or its Undo) changed is highlighted once in the list (changeHighlight.ts).
@@ -334,6 +337,7 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   const selectRow = (id?: string, after?: () => void) => {
     // The entry already open, with no new entry or loose suggestion in front of it, goes nowhere: nothing to ask about (a press on its own row, or its own Hear).
     if (id !== undefined && id === selectedId && !pendingNewEntity && !looseId) {
+      wanted.current = undefined;
       after?.();
       return;
     }
@@ -456,27 +460,28 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
       })),
   );
 
-  if (!entriesRead && entries.failure) return <LoadError title="Story Bible" message={entries.failure} retry={entries.again.run} />;
+  if (!entriesRead && entries.again.failure) return <LoadError title="Story Bible" message={entries.again.failure.why} retry={entries.again.run} />;
 
   const scanWithStart = { ...found.scan, start: scanStart.startScan };
   // Nothing is said to be missing on the word of a list that was not read.
-  const empty =
-    visible.length === 0 && entries.again.unread ? (
-      'The Story Bible entries could not be read.'
-    ) : chosen.show !== 'all' && found.again.list.unread ? (
-      'The suggestions could not be read.'
-    ) : visible.length === 0 ? (
-      'No entries yet. Add one, or scan the manuscript from More actions.'
-    ) : (
-      <>
-        <span>No entries match.</span>{' '}
-        {filtering && (
-          <Button variant="link" data-queue-clear onClick={(event) => removingFilter.remove(event, clearFilters)}>
-            Clear filters
-          </Button>
-        )}
-      </>
-    );
+  const nothing =
+    visible.length === 0 && entries.again.unread
+      ? 'The Story Bible entries could not be read.'
+      : chosen.show !== 'all' && found.again.list.unread
+        ? 'The suggestions could not be read.'
+        : visible.length === 0
+          ? 'No entries yet. Add one, or scan the manuscript from More actions.'
+          : 'No entries match.';
+  const empty = (
+    <>
+      <span>{nothing}</span>{' '}
+      {visible.length > 0 && filtering && (
+        <Button variant="link" data-queue-clear onClick={(event) => removingFilter.remove(event, clearFilters)}>
+          Clear filters
+        </Button>
+      )}
+    </>
+  );
 
   return (
     <CommandScope kind="page">
@@ -524,7 +529,7 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
                       label="Read again what could not be read"
                       // Not while one of several is out: a press still reads the others.
                       pending={unread.every((read) => read.busy)}
-                      onClick={() => unread.forEach((read) => read.run())}
+                      onClick={readAgain}
                     />
                   )}
                   <FilterMenu types={types} counts={filterCounts} value={chosen} onChange={setFilter} />
@@ -600,6 +605,8 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
             className="flex min-h-0 min-w-0"
             onInputCapture={queue.typed}
             onClickCapture={(event) => {
+              // At work in the open entry since a read failed: the next one that works does not take it away.
+              if (entries.again.unread) wanted.current = undefined;
               if (!pressIsClickThrough()) return queue.pressed(event);
               event.preventDefault();
               event.stopPropagation();
@@ -632,6 +639,7 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
                   void load(id);
                 }}
                 entities={rows}
+                pageTypes={types}
                 reload={load}
                 notify={notify}
                 goToManuscript={goToManuscript}
@@ -644,6 +652,7 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
                       <AcceptedClaims entryId={shown.id} suggestions={suggestions} {...links} />
                       <SuggestionList
                         title="Suggested"
+                        whenEmpty={found.again.list.unread ? 'The suggestions for this entry could not be read.' : undefined}
                         suggestions={reviewable(suggestions, shown.id)}
                         sources={found.sources}
                         onChanged={decided}

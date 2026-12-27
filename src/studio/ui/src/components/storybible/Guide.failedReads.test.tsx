@@ -12,6 +12,7 @@ import { CommandRouter } from '../../input/router';
 import { overlay } from '../../overlay/overlayService';
 import { OverlayProvider } from '../../overlay/OverlayProvider';
 import { StudioProvider } from '../../studio/StudioProvider';
+import { UnsavedDraftsProvider } from '../../studio/drafts/unsavedDrafts';
 import type { NarrationApi } from '../../types';
 import { entryFlagged } from './entryList';
 import { entryRows, rowName } from './entryTableTestKit';
@@ -75,12 +76,14 @@ async function page(methods: Read[], overrides: Partial<NarrationApi> = {}, stat
       <ApiProvider api={api}>
         <StudioProvider>
           <OverlayProvider>
-            <CommandRouter>
-              <Link to="/story-bible#caterpillar">To the Caterpillar</Link>
-              <main tabIndex={-1}>
-                <Guide notify={vi.fn()} goToManuscript={vi.fn()} />
-              </main>
-            </CommandRouter>
+            <UnsavedDraftsProvider>
+              <CommandRouter>
+                <Link to="/story-bible#caterpillar">To the Caterpillar</Link>
+                <main tabIndex={-1}>
+                  <Guide notify={vi.fn()} goToManuscript={vi.fn()} />
+                </main>
+              </CommandRouter>
+            </UnsavedDraftsProvider>
           </OverlayProvider>
         </StudioProvider>
       </ApiProvider>
@@ -108,7 +111,7 @@ async function page(methods: Read[], overrides: Partial<NarrationApi> = {}, stat
   };
 }
 
-const idOf = (name: string) => entryRows().find((row) => rowName(row) === name)!.dataset.entryId!;
+const rowOf = (name: string) => entryRows().find((row) => rowName(row) === name)!;
 
 describe.each(READS)('$method that fails', ({ method, says }) => {
   it('is said by name, and its Retry outlasts the message, keeps the keyboard on a second failure and goes when it is read', async () => {
@@ -159,29 +162,53 @@ describe.each(READS)('$method that fails', ({ method, says }) => {
   });
 });
 
-it('several failed reads share one Retry, and a read that is out swallows no other Retry', async () => {
+const PARTS = 'Parts of the Story Bible could not be read: the file is locked';
+
+it('several failed reads share one Retry and one message, which is rewritten as they work and goes with the last', async () => {
   const host = await page(['extractionList', 'extractionSources', 'guideTypes', 'manuscriptChapters']);
   const panel = within(screen.getByRole('region', { name: 'Entries' }));
-  await waitFor(() => expect(errors()).toHaveLength(2));
+  await waitFor(() => expect(errors()).toEqual([PARTS]));
   expect(panel.getAllByRole('button', { name: /Retry|Read again/ })).toHaveLength(1);
   const button = await retry();
 
+  // The message's Retry is the page's: every read that failed.
   host.set('held', ['extractionList']);
-  act(() => toastSaying(READS[1]!.says).action!.onAction());
   const before = { list: host.count('extractionList'), sources: host.count('extractionSources'), types: host.count('guideTypes') };
-  // The other message's own Retry reads, and so does the page's.
-  await act(async () => toastSaying(READS[2]!.says).action!.onAction());
+  await act(async () => toastSaying(PARTS).action!.onAction());
+  expect(host.count('extractionList')).toBe(before.list + 1);
   expect(host.count('extractionSources')).toBe(before.sources + 1);
+  expect(errors()).toEqual([PARTS]);
+  // One read that is out swallows no press for the others.
+  expect(button.getAttribute('aria-busy')).not.toBe('true');
   host.set('works', ['extractionSources', 'guideTypes', 'manuscriptChapters']);
   await userEvent.click(button);
   await waitFor(() => expect(errors()).toEqual([READS[1]!.says]));
-  expect(host.count('extractionList')).toBe(before.list);
-  expect(host.count('guideTypes')).toBe(before.types + 1);
+  expect(host.count('extractionList')).toBe(before.list + 1);
   await waitFor(() => expect(panel.queryByText(/Could not read/)).toBeNull());
   // Only the read that is out is left, so now the button is busy.
   expect(button.getAttribute('aria-busy')).toBe('true');
   await host.settle('resolve');
   await waitFor(() => expect(button.isConnected).toBe(false));
+  expect(errors()).toEqual([]);
+});
+
+it('the one message gives the reason of the read that failed first', async () => {
+  let fail = (_: Error) => {};
+  await page([], {
+    extractionList: () => new Promise((_, reject) => (fail = reject)),
+    extractionSources: () => Promise.reject(new Error('the first reason')),
+  });
+  await waitFor(() => expect(errors()).toEqual(['The names of the suggestions’ sources could not be read: the first reason']));
+  await act(async () => fail(new Error('the second reason')));
+  expect(errors()).toEqual(['Parts of the Story Bible could not be read: the first reason']);
+});
+
+it("the panel's Retry reads the types for the open entry too", async () => {
+  const host = await page(['guideTypes']);
+  expect(await screen.findByText(/Could not read which entries can speak/)).toBeTruthy();
+  host.set('works');
+  await userEvent.click(await retry());
+  await waitFor(() => expect(screen.queryByText(/Could not read which entries can speak/)).toBeNull());
 });
 
 it('a Retry that hangs is not busy once a newer read has answered, and its late failure says nothing', async () => {
@@ -224,6 +251,32 @@ it('a filter on suggestions that were not read says so, not that no entries matc
   await waitFor(() => expect(screen.queryByText('The suggestions could not be read.')).toBeNull());
 });
 
+it('an open entry says its suggestions were not read, with no Retry of its own, and keeps an earlier list', async () => {
+  const said = 'The suggestions for this entry could not be read.';
+  const host = await page(['extractionList']);
+  const line = await screen.findByText(said);
+  expect(within(line).queryByRole('button')).toBeNull();
+  expect(screen.getAllByRole('button', RETRY)).toHaveLength(1);
+  host.set('works');
+  await userEvent.click(await retry());
+  await waitFor(() => expect(screen.queryByText(said)).toBeNull());
+  await userEvent.click(within(rowOf('White Rabbit')).getByText('White Rabbit'));
+  expect(await screen.findByText(/^Suggested · /)).toBeTruthy();
+  host.set('fails');
+  await host.endJob('extraction_scan');
+  await retry();
+  expect(screen.getByText(/^Suggested · /)).toBeTruthy();
+  expect(screen.queryByText(said)).toBeNull();
+});
+
+it('a search that finds nothing keeps Clear filters while the suggestions are unread', async () => {
+  await page(['extractionList'], {}, { show: 'review' });
+  await userEvent.type(await screen.findByRole('textbox', { name: 'Search entries' }), 'zzz');
+  expect(await screen.findByText('The suggestions could not be read.')).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+  await waitFor(() => expect(rowOf('Alice')).toBeTruthy());
+});
+
 it('no entries, then a read that fails: the table does not say there are none', async () => {
   const host = await page([], {});
   host.unmount();
@@ -258,7 +311,7 @@ it('no entries, then a read that fails: the table does not say there are none', 
 describe('an entry asked for by a read that failed', () => {
   const heading = (name: string) => screen.queryByRole('heading', { level: 2, name });
   const ask = async (host: Awaited<ReturnType<typeof page>>) => {
-    expect(idOf('Caterpillar')).toBe('caterpillar');
+    expect(rowOf('Caterpillar').dataset.entryId).toBe('caterpillar');
     expect(heading('Caterpillar')).toBeNull();
     await userEvent.click(screen.getByRole('link', { name: 'To the Caterpillar' }));
     // Another read, asked for nothing, fails after it.
@@ -283,5 +336,63 @@ describe('an entry asked for by a read that failed', () => {
     await userEvent.click(await retry());
     await waitFor(() => expect(screen.queryByRole('button', RETRY)).toBeNull());
     expect(heading(name)).not.toBeNull();
+  });
+
+  it('gives way to a press on the row already open', async () => {
+    const host = await page(['guideEntities']);
+    await ask(host);
+    await userEvent.click(within(rowOf('Alice')).getByText('Alice'));
+    await userEvent.click(await retry());
+    await waitFor(() => expect(screen.queryByRole('button', RETRY)).toBeNull());
+    expect(heading('Alice')).not.toBeNull();
+  });
+
+  const edit = async () => userEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
+  const type = async () => {
+    await edit();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), ' typed');
+  };
+  const again = {
+    'the Retry': async () => userEvent.click(await retry()),
+    'a reading in the background': (host: Awaited<ReturnType<typeof page>>) => host.endJob('story_bible'),
+  };
+  it.each(Object.entries(again))('takes no typed text away with %s, whether it was typed before the link or after', async (_, readAgain) => {
+    for (const first of [true, false]) {
+      const host = await page(['guideEntities']);
+      if (first) await type();
+      await ask(host);
+      if (!first) await type();
+      await readAgain(host);
+      await waitFor(() => expect(screen.queryByRole('button', RETRY)).toBeNull());
+      expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Alice typed');
+      // Nor does a later read, once the text is no longer held.
+      await userEvent.clear(screen.getByRole('textbox', { name: 'Name' }));
+      await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'Alice');
+      await host.endJob('story_bible');
+      expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Alice');
+      host.unmount();
+    }
+  });
+
+  it('does not close an editor opened since, with nothing typed in it yet', async () => {
+    const host = await page(['guideEntities']);
+    await ask(host);
+    await edit();
+    await userEvent.click(await retry());
+    await waitFor(() => expect(screen.queryByRole('button', RETRY)).toBeNull());
+    expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Alice');
+  });
+
+  it('is asked for once: deleted after it opened, a later read does not ask for it again', async () => {
+    const host = await page([]);
+    await userEvent.click(screen.getByRole('link', { name: 'To the Caterpillar' }));
+    await waitFor(() => expect(heading('Caterpillar')).not.toBeNull());
+    await edit();
+    await userEvent.click(screen.getByRole('button', { name: 'Delete entry' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /^Delete/ }));
+    await waitFor(() => expect(rowOf('Caterpillar')).toBeUndefined());
+    await host.endJob('story_bible');
+    expect(heading('Alice')).not.toBeNull();
+    expect(screen.queryByRole('alert', { name: 'Link not opened' })).toBeNull();
   });
 });
