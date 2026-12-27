@@ -53,6 +53,75 @@ describe('CompareRun actions that answer late or fail', () => {
   });
 });
 
+describe('CompareRun second presses (#3318)', () => {
+  const props = {
+    chapterTitle: 'Chapter 1',
+    notify: vi.fn(),
+    dawFileLinked: true,
+    reviewingLast: false,
+    onReviewLast: vi.fn(),
+    onCloseLast: vi.fn(),
+    foundHere: 0,
+  };
+  const exported = (phase: 'idle' | 'exporting' | 'complete', rows = WIRE_DISCREPANCIES) => ({
+    ...WIRE_TRANSCRIPT,
+    phase: 'success' as const,
+    rows,
+    markerExport: { phase, message: '', added: 0, skipped: 0 },
+  });
+
+  it.each([
+    ['Start comparison', WIRE_TRANSCRIPT],
+    ['Chapter 2', { ...WIRE_TRANSCRIPT, phase: 'need_chapter' as const, chapters: ['Chapter 1', 'Chapter 2'] }],
+  ])('%s asks the host once however often it is pressed, and says it was heard', async (name, state) => {
+    const transcriptStart = vi.fn(() => new Promise<never>(() => {}));
+    render(
+      <ApiProvider api={createMockApi({ transcriptStart })}>
+        <CompareRun {...props} state={state} />
+      </ApiProvider>,
+    );
+    const button = screen.getByRole('button', { name });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
+    fireEvent.click(button);
+    expect(transcriptStart).toHaveBeenCalledOnce();
+  });
+
+  it('Export asks once, and keeps the keyboard while it runs and when nothing is left to export', async () => {
+    let answer = () => {};
+    const transcriptExportMarkers = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+    const api = createMockApi({ transcriptExportMarkers });
+    const view = (state: ReturnType<typeof exported>) => (
+      <ApiProvider api={api}>
+        <CompareRun {...props} state={state} />
+      </ApiProvider>
+    );
+    const { rerender } = render(view(exported('idle')));
+    const button = screen.getByRole('button', { name: /^Export/ });
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(transcriptExportMarkers).toHaveBeenCalledOnce();
+
+    rerender(view(exported('exporting')));
+    await act(async () => answer());
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    fireEvent.click(button);
+    expect(transcriptExportMarkers).toHaveBeenCalledOnce();
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+
+    rerender(view(exported('complete', [])));
+    expect(screen.getByRole('button', { name: /^Export/ })).toBe(button);
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.getAttribute('aria-description')).toBe('No new markers are ready to export');
+    expect(document.activeElement).toBe(button);
+    fireEvent.click(button);
+    expect(transcriptExportMarkers).toHaveBeenCalledOnce();
+  });
+});
+
 describe('CompareRun DAW-link gating', () => {
   it('gates Start comparison without a linked DAW file, and lets it run once linked', async () => {
     const transcriptStart = vi.fn().mockResolvedValue({ status: 'started' });
@@ -130,7 +199,7 @@ describe('CompareRun DAW-link gating', () => {
         />
       </ApiProvider>,
     );
-    expect((screen.getByRole('button', { name: /Export/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: /Export/ }).getAttribute('aria-disabled')).toBe('true');
     rerender(
       <ApiProvider api={createMockApi()}>
         <CompareRun
@@ -146,7 +215,7 @@ describe('CompareRun DAW-link gating', () => {
         />
       </ApiProvider>,
     );
-    expect((screen.getByRole('button', { name: /Export/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: /Export/ }).getAttribute('aria-disabled')).toBe('true');
   });
 });
 
