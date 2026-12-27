@@ -50,6 +50,8 @@ keep going while held, and take every quick click (the chapter arrows move one c
 menu, or the button went away or now says something else (**Mark recorded** turning into **Mark open again**). The second click
 then does nothing, and a separate click a moment later works as usual.
 
+A mouse press on a button, link, tab, switch or tick box that you drag off before letting go does nothing, and the keyboard goes back to where it was, a text box with its cursor included. A waveform arrow, which scrolls while held, keeps it.
+
 ## Skipping the sidebar and changing page
 
 The first `Tab` on any page lands on **Skip to content**, a link that is hidden until it has focus and then shows at the top left. Press `Enter` on it and focus moves into the page, past the sidebar and the header.
