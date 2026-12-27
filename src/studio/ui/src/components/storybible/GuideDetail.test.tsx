@@ -438,6 +438,27 @@ describe('Story Bible Appears in', () => {
 });
 
 describe('speaker colour field in the entry', () => {
+  it('reads the saved text again when the colour then fails, so nothing sends the old text back (#3447)', async () => {
+    const api = createMockApi();
+    vi.spyOn(api, 'guideSetSpeakerColor').mockRejectedValueOnce(new Error('The file is in use.'));
+    const row = WIRE_ENTITIES.find((entity) => entity.category === 'Character' && !entity.locked)!;
+    const reload = vi.fn().mockResolvedValue(undefined);
+    const notify = vi.fn();
+    render(
+      <ApiProvider api={api}>
+        <GuideDetail entity={row} entities={WIRE_ENTITIES} reload={reload} notify={notify} goToManuscript={vi.fn()} />
+      </ApiProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit this entry' }));
+    fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'Speaker colour' })).getByRole('radio', { name: /Rose/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes to this entry' }));
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('The entry was saved, but not its speaker colour'), 'error'));
+    // Still in edit, with the colour picked, to save again.
+    expect(screen.getByRole('radio', { name: /Rose/ }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Save changes to this entry' })).toBeTruthy();
+  });
+
   it('writes nothing when the edit is cancelled (#3447)', async () => {
     const api = createMockApi();
     const call = vi.spyOn(api, 'guideSetSpeakerColor');

@@ -25,6 +25,7 @@ export function DialogueCueAttribution({
   readOnly = false,
   picked = {},
   onPick,
+  busy = false,
 }: {
   entity: GuideEntity;
   entities: GuideEntity[];
@@ -33,6 +34,8 @@ export function DialogueCueAttribution({
   /** The speakers chosen in the entry's edit and not saved yet, by cue id (#3447): the entry's Save writes them, Cancel drops them. */
   picked?: CuePicks;
   onPick?: (cue: GuideDialogueCue, speakerEntityId: string) => void;
+  /** A save is out: a pick waits, or it would be judged against the speaker the save is replacing. */
+  busy?: boolean;
   /** An entry's read view shows who each cue is attributed to; changing it comes with Edit. */
   readOnly?: boolean;
 }) {
@@ -103,6 +106,7 @@ export function DialogueCueAttribution({
                   <Select
                     label={`Speaker for “${cue.quote_text}”`}
                     value={picked[cue.id]?.to ?? cue.speaker_entity_id ?? UNKNOWN_SPEAKER}
+                    disabled={busy}
                     onChange={(value) => onPick?.(cue, value)}
                     options={speakerOptions}
                   />

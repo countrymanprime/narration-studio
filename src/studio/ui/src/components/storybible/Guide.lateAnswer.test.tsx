@@ -318,16 +318,16 @@ describe('a late answer for another entry', () => {
     press('Save changes to this entry');
     await waitFor(() => expect(api.guideSetSpeakerColor).toHaveBeenCalled());
     fireEvent.click(screen.getByText('Leave'));
-    const discard = screen.queryByRole('alertdialog');
-    if (discard) fireEvent.click(within(discard).getByRole('button', { name: 'Keep editing' }));
-    else {
-      await screen.findByText('Script page');
-      await answer(new Error('The file is in use.'));
-      await waitFor(() => expect(notify).toHaveBeenCalled());
-      const [said, tone, open, , , topic] = notify.mock.calls.at(-1)!;
-      expect([said, tone, (open as { label: string }).label]).toEqual(['“Alice” was not saved: Error: The file is in use.', 'error', 'Open']);
-      expect(topic).toContain('story-bible-entry:alice');
-    }
+    await screen.findByText('Script page');
+    await answer(new Error('The file is in use.'));
+    await waitFor(() => expect(notify).toHaveBeenCalled());
+    const [said, tone, open, , , topic] = notify.mock.calls.at(-1)!;
+    expect([said, tone, (open as { label: string }).label]).toEqual([
+      '“Alice” was saved, but not its speaker colour or cue speakers: Error: The file is in use.',
+      'error',
+      'Open',
+    ]);
+    expect(topic).toContain('story-bible-entry:alice');
   });
 
   it('a failure on an entry that has gone says which, with no Open', async () => {

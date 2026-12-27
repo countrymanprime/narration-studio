@@ -116,6 +116,14 @@ const NO_TYPES: GuideType[] = [];
 /** How long a late failure's message waits to hear whether its entry is still there. */
 const ENTRY_STILL_THERE_MS = 1_000;
 
+/** The entry's fields were saved and a choice beside them (the speaker colour, a cue's speaker) was not. */
+class ChoicesNotSaved extends Error {
+  constructor(cause: unknown) {
+    super(apiErrorMessage(cause));
+    this.cause = cause;
+  }
+}
+
 /** An entry's typed text whose Save failed after its panel had gone: what was typed, and what it was typed over. */
 type KeptEntry = { draft: Draft; base: Draft };
 
@@ -547,7 +555,7 @@ export function GuideDetail({
       sent,
       result: result
         .then((problem) => {
-          if (problem === '') lastSaved.current = sent;
+          if (problem === '') lastSaved.current = JSON.stringify({ ...JSON.parse(sent), cues: {} });
           return problem;
         })
         .finally(() => sending.current === running && (sending.current = undefined)),
@@ -719,7 +727,7 @@ export function GuideDetail({
           return '';
         } catch (error) {
           answer(false);
-          return apiErrorMessage(error);
+          return error instanceof ChoicesNotSaved ? `the speaker colour or a cue’s speaker was not saved: ${error.message}` : apiErrorMessage(error);
         }
       })
       .then((problem) => problem ?? 'another change to this entry is still being saved.');
@@ -778,7 +786,13 @@ export function GuideDetail({
       } catch (error) {
         whyNot.current = apiErrorMessage(error);
         // A typed Save's message goes with the text kept for it.
-        if (!quietFailure) sayFailed(`${called} was not saved`, error, { topic: sent && keptTopic(keptEntryKey) });
+        const what = error instanceof ChoicesNotSaved ? `${called} was saved, but not its speaker colour or cue speakers` : `${called} was not saved`;
+        // On the open entry the message is the reason alone, so it says here which part was saved.
+        const reason =
+          open.current && error instanceof ChoicesNotSaved
+            ? `The entry was saved, but not its speaker colour or cue speakers: ${describeApiError(error.cause)}`
+            : undefined;
+        if (!quietFailure) sayFailed(what, error, { topic: sent && keptTopic(keptEntryKey), reason });
         return false;
       }
     })) ?? false;
@@ -866,12 +880,25 @@ export function GuideDetail({
         sayFailed(`${called} was not ${locked ? 'unlocked' : 'locked'}`, error);
       }
     });
-  /** What Save writes besides the entry's fields: a speaker colour changed, and each cue given a speaker (one journal entry each, so Undo takes it back). */
+  /** What Save writes besides the entry's fields, after them: a speaker colour changed, and each cue given a speaker (one journal entry each, so Undo takes
+   * it back). On a failure the fields stay saved: they are read again and merged, so nothing later sends the old ones back, and the picks not written stay. */
   const saveChoices = async (chosen: Draft) => {
-    if (chosen.speakerColour !== (entity.speaker_color ?? 0)) await api.guideSetSpeakerColor(entity.id, chosen.speakerColour);
-    for (const { from, to } of Object.values(chosen.cues)) {
-      const done = await attributeCue(journal, api, from, to);
-      if (!done.ok) throw new Error(done.refusal.reason);
+    const written: string[] = [];
+    let colour = false;
+    try {
+      if (chosen.speakerColour !== (entity.speaker_color ?? 0)) await api.guideSetSpeakerColor(entity.id, chosen.speakerColour);
+      colour = true;
+      for (const [id, { from, to }] of Object.entries(chosen.cues)) {
+        const done = await attributeCue(journal, api, from, to);
+        if (!done.ok) throw new Error(done.refusal.reason);
+        written.push(id);
+      }
+    } catch (error) {
+      const left = Object.fromEntries(Object.entries(chosen.cues).filter(([id]) => !written.includes(id)));
+      draftBase.current = { ...chosen, speakerColour: colour ? chosen.speakerColour : (entity.speaker_color ?? 0), cues: {} };
+      setDraft((current) => ({ ...current, cues: Object.fromEntries(Object.entries(current.cues).filter(([id]) => id in left)) }));
+      await reload();
+      throw new ChoicesNotSaved(error);
     }
   };
   const pickCue = (cue: GuideDialogueCue, to: string) =>
@@ -1494,6 +1521,7 @@ export function GuideDetail({
                     canSpeak={(category) => isCharacter(types, category)}
                     readOnly={editingDisabled}
                     picked={draft.cues}
+                    busy={mutation.isBusy}
                     onPick={pickCue}
                   />
                 </div>
