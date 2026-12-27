@@ -366,6 +366,22 @@ export const ERROR_STATES: ErrorState[] = [
     },
   },
   {
+    // The judgement and the Retry that takes its place share one slot (ux-reviewer on #4948).
+    name: 'editing / the effect cap cannot be read',
+    // The favourites are read by the same call, so both lines answer.
+    slot: '[data-cap-slot], [data-fav-line], [data-unread-line]',
+    failing: { settingsForScope: READ_FAILURE },
+    failFrom: 'start',
+    widths: [1440, 960, 380],
+    open: async (page) => {
+      await openCleanUp(page, 'Effects');
+    },
+    ready: async (page, failing) => {
+      if (failing) await page.getByRole('button', { name: 'Read the cap again' }).waitFor();
+      else await page.getByText('Within the cap').waitFor();
+    },
+  },
+  {
     // A source choice the host does not save is a toast: the panel's results stay where they were.
     name: 'editing / the check’s source choice is refused',
     failing: { editingSetSourceChoice: 'The settings file is read-only.' },

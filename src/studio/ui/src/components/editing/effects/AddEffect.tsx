@@ -134,7 +134,9 @@ export function AddEffect({
           {rereadFavourites ? (
             <UnreadLine failed reading="Reading the favourites…" unread="The favourites could not be read." retry={() => rereadFavourites().then(sayUnread)} />
           ) : favourites ? (
-            <p className="m-0 text-[length:var(--font-size-sm)] text-[var(--text-muted)]">Favourites apply to every project.</p>
+            <p data-fav-line className="m-0 flex min-h-8 items-center text-[length:var(--font-size-sm)] text-[var(--text-muted)]">
+              Favourites apply to every project.
+            </p>
           ) : null}
         </div>
       ) : null}

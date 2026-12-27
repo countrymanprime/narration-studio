@@ -68,14 +68,17 @@ export function CoverageStrip({
       <div className="flex flex-wrap items-center gap-2">
         <SectionLabel>Coverage</SectionLabel>
         <b data-cover-figure>Effects cover {fmtPct(cov.pct)} of this chapter</b>
-        {pill ? (
-          <StatusBadge tone={pill[0]} label={pill[1]} />
-        ) : onRetryCap ? (
-          // The cap box takes the keyboard once the read lets it in.
-          <span data-unread-line>
-            <IconButton ref={retryRef} action="retry" size="sm" label="Read the cap again" pending={reread.busy} onClick={reread.run} />
-          </span>
-        ) : null}
+        {/* One slot of one size for the judgement, the Retry in its place and the wait before either, so a cap that cannot be read moves nothing. */}
+        <span data-unread-line data-cap-slot className="inline-flex h-[22px] min-w-[7.5rem] items-center">
+          {pill ? (
+            <StatusBadge tone={pill[0]} label={pill[1]} />
+          ) : onRetryCap ? (
+            // The cap box takes the keyboard once the read lets it in.
+            <span className="-my-1.5 inline-flex">
+              <IconButton ref={retryRef} action="retry" size="sm" label="Read the cap again" pending={reread.busy} onClick={reread.run} />
+            </span>
+          ) : null}
+        </span>
         <span className="flex-1" />
         <label className="flex items-center gap-2 text-[length:var(--font-size-sm)] text-[var(--text-muted)]">
           <SectionLabel>Cap</SectionLabel>

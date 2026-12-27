@@ -333,7 +333,11 @@ export function EditingCheckPanel({
     let active = true;
     const timer = window.setInterval(() => {
       void api.editingState().then(
-        (next) => active && setJob(next),
+        (next) => {
+          if (!active) return;
+          setJob(next);
+          setJobError('');
+        },
         (error: unknown) => active && setJobError(apiErrorMessage(error)),
       );
     }, POLL_MS);
