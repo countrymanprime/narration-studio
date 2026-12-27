@@ -522,7 +522,10 @@ export const settingsDrivers: Record<string, Driver> = {
     await openCreditsEditor(page);
     await page.getByRole('combobox', { name: 'Sample ends in' }).selectOption({ label: 'Chapter 12: Alice’s Evidence' });
     await page.getByRole('button', { name: 'Save sample' }).click();
-    await page.getByText(/at most 5 minutes/).waitFor();
+    await page
+      .locator('[data-toast-stack]')
+      .getByText(/at most 5 minutes/)
+      .waitFor();
     await page.getByRole('button', { name: 'Save sample' }).scrollIntoViewIfNeeded();
   },
   'project-data-confirm': async (page) => {

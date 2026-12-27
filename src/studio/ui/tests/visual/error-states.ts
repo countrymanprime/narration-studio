@@ -117,6 +117,74 @@ export const ERROR_STATES: ErrorState[] = [
     },
   },
   {
+    // A key the host does not save is a toast: no line under the box or the row.
+    name: 'settings / the dictionary key is not saved',
+    failing: { pronunciationOnlineKeySet: 'The key could not be written.' },
+    failFrom: 'start',
+    open: async (page) => {
+      await openSettings(page, 'Voice & pronunciation');
+      await openAdvanced(page);
+      await showSettingsRow(page, 'voice.mwKey');
+      await page.getByLabel('Merriam-Webster key', { exact: true }).fill('0b5c1a3e-7d2f-4e6a-9c8b-2f1e0d9c8b7a');
+    },
+    provoke: async (page) => {
+      await page.getByRole('button', { name: 'Save key' }).click();
+    },
+    provokeOnlyFailing: true,
+    ready: async (page, failing) => {
+      if (failing)
+        await page
+          .locator('[data-toast-stack]')
+          .getByText(/The key was not saved/)
+          .waitFor();
+    },
+  },
+  {
+    // A retail sample the host does not save is a toast: the buttons stay where they were.
+    name: 'settings / the retail sample is not saved',
+    failing: { saveCreditsRetailSample: 'The sample could not be written.' },
+    failFrom: 'start',
+    open: async (page) => {
+      await openSettings(page, 'Project');
+      await showSettingsRow(page, 'project.credits');
+      await page.getByRole('button', { name: 'Edit credits…' }).click();
+      await page.getByRole('combobox', { name: 'Sample starts in' }).waitFor();
+      await page.getByRole('button', { name: 'Save sample' }).scrollIntoViewIfNeeded();
+    },
+    provoke: async (page) => {
+      await page.getByRole('button', { name: 'Save sample' }).click();
+    },
+    provokeOnlyFailing: true,
+    ready: async (page, failing) => {
+      if (failing)
+        await page
+          .locator('[data-toast-stack]')
+          .getByText(/The sample could not be written/)
+          .waitFor();
+    },
+  },
+  {
+    // A refused "Record with" is a toast: the radios and the connection card stay where they were.
+    name: 'settings / the recording choice is refused',
+    failing: { dawChoose: 'The project file is read-only.' },
+    failFrom: 'start',
+    open: async (page) => {
+      await openSettings(page, 'Recording & DAW');
+      await page.getByRole('radio', { name: /^Audacity/ }).waitFor();
+    },
+    provoke: async (page) => {
+      await page.getByRole('radio', { name: /^Audacity/ }).click();
+    },
+    provokeOnlyFailing: true,
+    ready: async (page, failing) => {
+      if (failing)
+        await page
+          .locator('[data-toast-stack]')
+          .getByText(/The project file is read-only/)
+          .waitFor();
+    },
+  },
+  {
     // A read again that fails keeps the list and puts a strip above it (audit: PickupsTable:352).
     name: 'pickups / the list cannot be read again',
     failing: { pickupsList: READ_FAILURE },
