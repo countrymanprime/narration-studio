@@ -190,14 +190,20 @@ describe('define-marks-edits-the-types', () => {
     await waitFor(() => expect(name.value).toBe('Stress'));
   });
 
-  it('a name typed on a new mark the host has not answered for is asked about (#4826)', async () => {
+  it('Done closes while a Save the host never answers is waiting (#4826)', async () => {
+    const { answer } = await renameAndEscape(await openDialog());
+    save.mockImplementationOnce(() => new Promise(() => {}));
+    await answer('Save');
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Define how you mark up' })).toBeNull());
+  });
+
+  it('a new mark takes no typing until the host has answered for it (#4826)', async () => {
     const dialog = await openDialog();
     save.mockImplementationOnce(() => new Promise(() => {}));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add a mark' }));
     await waitFor(() => expect(within(dialog).getAllByLabelText('Mark name')).toHaveLength(7));
-    await userEvent.type(within(dialog).getAllByLabelText('Mark name')[6]!, 'zz');
-    await userEvent.keyboard('{Escape}');
-    expect(await screen.findByRole('alertdialog', { name: 'Unsaved changes' })).toBeTruthy();
+    expect(within(dialog).getAllByLabelText<HTMLInputElement>('Mark name')[6]!.readOnly).toBe(true);
   });
 
   it('adds a mark the host names', async () => {

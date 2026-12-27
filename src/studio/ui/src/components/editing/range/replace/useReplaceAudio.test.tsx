@@ -203,6 +203,18 @@ describe("Replace with another narrator's audio", () => {
       expect(await question()).toBeTruthy();
     });
 
+    it('an emptied From that Enter settles back asks nothing', async () => {
+      const dialog = await openQuestion();
+      const from = within(dialog).getByLabelText<HTMLInputElement>('From (seconds)');
+      act(() => from.focus());
+      fireEvent.input(from, { target: { value: '' } });
+      fireEvent.keyDown(from, { key: 'Enter' });
+      fireEvent.keyUp(from, { key: 'Enter' });
+      fireEvent.keyDown(from, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+
     it.each(ways)('%s with nothing changed closes at once', async (_way, leave) => {
       leave(await openQuestion());
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

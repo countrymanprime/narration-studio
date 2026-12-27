@@ -137,6 +137,12 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
     },
     onInput: (event: { target: EventTarget }) => setHalfTyped((event.target as HTMLInputElement).value !== atFocus.current),
     onBlur: () => setHalfTyped(false),
+    // Enter and the arrows settle the box where it stands: nothing half typed is left in it.
+    onKeyUp: (event: { key: string; target: EventTarget }) => {
+      if (!['Enter', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+      atFocus.current = (event.target as HTMLInputElement).value;
+      setHalfTyped(false);
+    },
   };
   const changed =
     halfTyped ||

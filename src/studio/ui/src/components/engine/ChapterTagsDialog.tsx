@@ -89,7 +89,7 @@ export function ChapterTagsDialog({ onClose }: { onClose: () => void }) {
   // Once it is sent or written, nothing entered is lost by closing.
   const leave = useExitGuard(
     undefined,
-    (destPath.trim() !== '' || confirmed) && !outputPath && !(inFlight && destPath.trim() === sentPath),
+    (destPath.trim() !== '' || confirmed) && !((outputPath || inFlight) && destPath.trim() === sentPath),
     'what you entered',
   );
   // Why Embed is off, as its tooltip: the button never sits disabled with nothing to say (#3276).
