@@ -499,8 +499,6 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/settings/row/OpenLogFolderButton.tsx#2': no(BT),
   'src/components/stages/useStageRecommendations.ts#1': no(RF),
   'src/components/stages/useStageRecommendations.ts#2': no(ED),
-  'src/components/storybible/DialogueCueAttribution.tsx#1': no(RF),
-  'src/components/storybible/DialogueCueAttribution.tsx#2': no(ED),
   'src/components/storybible/Guide.tsx#1': yes('The Story Bible entries read changes nothing; Retry reads them again.'),
   'src/components/storybible/useBulkDelete.tsx#1': no(
     'The toast names how many went and why the first refusal; the ticks are cleared and the list re-read, so pressing Delete on what is left is the retry.',

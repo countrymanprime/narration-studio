@@ -1,6 +1,8 @@
 import { useCallback, useState } from 'react';
 import { useCommandProvider } from '../../input/commandProviders';
 import { useCommand } from '../../input/useCommand';
+import { gestureKeys } from '../../input/hints';
+import { useUserKeymap } from '../../input/useUserKeymap';
 import { keyLayerOpen } from '../../input/targets';
 import { HEAR_LABEL, STOP_HEARING_LABEL } from './inspector/HearIt';
 import { clamp } from '../../clamp';
@@ -97,13 +99,16 @@ export function useProofKeys({
     !allChapters,
   );
   // The jump menu offers the chapter steps with their keys while Proof is showing (mock `registerCommands`).
+  const keymap = useUserKeymap();
+  const next = keymap['proof.chapter.next']?.[0];
+  const prev = keymap['proof.chapter.prev']?.[0];
   useCommandProvider(
     useCallback(
       () => [
-        { id: 'proof.jump.chapter.next', group: 'Proof', label: 'Next chapter', hint: '→', run: () => step(1) },
-        { id: 'proof.jump.chapter.prev', group: 'Proof', label: 'Previous chapter', hint: '←', run: () => step(-1) },
+        { id: 'proof.jump.chapter.next', group: 'Proof', label: 'Next chapter', keys: next && gestureKeys(next), run: () => step(1) },
+        { id: 'proof.jump.chapter.prev', group: 'Proof', label: 'Previous chapter', keys: prev && gestureKeys(prev), run: () => step(-1) },
       ],
-      [step],
+      [step, next, prev],
     ),
   );
   if (selectedFirst !== null && selectedFirst === selectedId) return SELECTED_FIRST;
