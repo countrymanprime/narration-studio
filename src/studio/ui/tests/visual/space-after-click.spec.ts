@@ -7,6 +7,8 @@ async function open(page: Page, url: string, size = { width: 1440, height: 900 }
   await page.setViewportSize(size);
   await page.goto(url);
   await settlePage(page);
+  // Some browser builds start with the pointer at the top left, over the icon rail, which opens over the page's buttons.
+  await page.mouse.move(size.width - 60, size.height - 60);
 }
 
 const focused = (page: Page) =>
