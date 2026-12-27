@@ -178,7 +178,7 @@ describe('the import review dialog, as the narrator meets it', () => {
       api.manuscriptImportPreview = async (id, options) => ({ ...(await preview(id, options)), requiresReset: true });
       commit = vi.spyOn(api, 'manuscriptImportCommit');
     });
-    expect(dialog.getByText(/This replaces the active manuscript and clears Story Bible/)).toBeTruthy();
+    expect(dialog.getByText(/This project has a manuscript\. Importing this one replaces it and clears everything made from it/)).toBeTruthy();
     fireEvent.click(dialog.getByRole('button', { name: 'Replace and reset' }));
     await waitFor(() => expect(commit).toHaveBeenCalled());
     expect(commit.mock.calls[0]?.[1].confirmedReset).toBe(true);
@@ -199,7 +199,7 @@ describe('the import review dialog, as the narrator meets it', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Replace manuscript…' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Choose a file…' }));
     const dialog = within(await screen.findByRole('alertdialog', { name: /^Import Alice\./ }));
-    expect(dialog.getByText(/This replaces the active manuscript and clears Story Bible, notes, bookmarks, statuses/)).toBeTruthy();
+    expect(dialog.getByText(/This project has a manuscript\. Importing this one replaces it and clears everything made from it/)).toBeTruthy();
     expect(dialog.queryByRole('button', { name: 'Import' })).toBeNull();
     fireEvent.click(dialog.getByRole('button', { name: 'Replace and reset' }));
     await waitFor(() => expect(commit).toHaveBeenCalled());

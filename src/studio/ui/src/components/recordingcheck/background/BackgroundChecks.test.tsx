@@ -65,7 +65,7 @@ describe('BackgroundChecks', () => {
   it('asks before the first background check, naming the models, and confirms', async () => {
     const { saveSettings } = mount({ backgroundChecks: 'confirm' });
     const dialog = await screen.findByRole('alertdialog', { name: 'Check recordings in the background?' });
-    expect(dialog.textContent).toContain('tiny + small');
+    expect(dialog.textContent).toContain('the tiny and small models');
     expect(dialog.textContent).toContain('2 chapters changed');
     fireEvent.click(screen.getByRole('button', { name: 'Check in the background' }));
     await waitFor(() => expect(saveSettings).toHaveBeenCalledWith('RecordingCoverage', 'global', { background_checks_confirmed: 'true' }));

@@ -14,7 +14,7 @@
   - button "Close"
   - 'heading "Chapter 4: The Rabbit Sends in a Little Bill" [level=3]'
   - paragraph: /Based on the saved REAPER project, file modified Sep \d+, \d+, \d+:\d+ AM\./
-  - paragraph: /Checked Sep \d+, \d+, \d+:\d+ AM with the small Whisper model\./
+  - paragraph: /Checked Sep \d+, \d+, \d+:\d+ AM with the small model\./
   - 'heading /Not complete: paragraphs \d+ to \d+: \d+ words not read\./ [level=3]'
   - paragraph: /Recorded to paragraph \d+ of \d+ \(\d+ words left\)\./
   - text: /Text present \d+% \d+,\d+ of \d+,\d+ words Paragraphs \d+ of \d+ fully read Audio checked \d+:\d+ in 1 item Pace \d+ \/min words a minute/

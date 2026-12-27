@@ -216,13 +216,13 @@ the last 5 seconds, and the card says whether its open project matches the linke
 [Proof](proof.md), [Pickups](pickups.md) and [Editing](editing.md) all use it. It is for all projects, and a project may override it.
 Changing it asks first. Choosing a model that is not on this computer shows **Not on this computer** in the row, with **Download** and a link to **Models & downloads** on the line under it.
 
-**Compare chunk length** (under Advanced) is how long a piece a [Proof](proof.md) comparison transcribes at a time (30, 60, 300 or 600 seconds; the default is 60). A run starts with it and can change it for itself. It is separate from **Coverage chunk length** below, which the recording check uses.
+**Compare piece length** (under Advanced) is how long a piece a [Proof](proof.md) comparison transcribes at a time (30, 60, 300 or 600 seconds; the default is 60). A run starts with it and can change it for itself. It is separate from **Recording check piece length** below, which the recording check uses.
 
 **Live reading in the Booth** holds the **Live engine** (Whisper, or Moonshine on Windows) and the **Live model** (`tiny`
-or `small`) the [Booth](booth.md) follows your voice with. Under Advanced, **Recording check** holds the **Two-pass check**, its **First-pass model** and
-**Re-check model**, **Run both models together**, **Parallel processes** and **Coverage chunk length** ([how it works](../../utilities/recording-coverage.md#the-model-cascade)).
-**Coverage chunk length** cuts a long recording into pieces of that many seconds (60 by default; 0 checks each file whole) so they are checked side by side. **Parallel processes** is how many recordings, or pieces of one long recording, a check transcribes side by side; each holds a copy of the
-speech model in memory. 0 is Automatic: half this computer's processors, fewer when the chosen model's copies would not fit in the free memory. The
+or `small`) the [Booth](booth.md) follows your voice with. Under Advanced, **Recording check** holds **Look again with a larger model**, its **First model** and
+**Larger model**, **Run both models together**, **Transcriptions at once** and **Recording check piece length** ([how it works](../../utilities/recording-coverage.md#the-model-cascade)).
+**Recording check piece length** cuts a long recording into pieces of that many seconds (60 by default; 0 checks each file whole) so they are checked side by side. **Transcriptions at once** is how many recordings, or pieces of one long recording, a check transcribes side by side; each holds a copy of the
+transcription model in memory. 0 is Automatic: half this computer's processors, fewer when the chosen model's copies would not fit in the free memory. The
 line under the box says what the value shown runs on this computer and what set it, for example "Automatic: 4 transcriptions at once, using 8 of
 8 processors for the small model. Set by the processors: half of them, so each transcription has 2 processors." A number you type is kept up to
 the processors and the memory, and the line says when it was cut down. The same number is how many chapters a Story Bible scan with GLiNER reads at once; BookNLP always reads the whole book, and when it runs beside GLiNER the scan keeps a quarter of the processors and BookNLP's memory for GLiNER's workers (on 4 processors GLiNER then reads whole).
@@ -305,7 +305,7 @@ The reset button next to **Change location…** moves the downloads back to the 
 
 ![Settings - Project: the manuscript, the Story Bible rows, the marks and the narrator](../../images/ui/settings-project.webp)
 
-- **Manuscript** says when the manuscript was imported and how many words it has (or **No manuscript yet**), with **Replace manuscript…** (or **Import manuscript** when there is none). **Replace manuscript…** opens the same two steps as the [import](production.md#importing-the-manuscript); step 2 names what the replace clears.
+- **Manuscript** says when the manuscript was imported and how many words it has (or **No manuscript yet**), with **Replace manuscript…** (or **Import manuscript** when there is none). **Replace manuscript…** opens the same two steps as the [import](production.md#importing-the-manuscript); step 2 names what the replace clears, the same [list](production.md#importing-the-manuscript) as on Production; the audio in REAPER and your rendered files are not changed.
 - **Stage suggestions** (under **Production board**) holds the readiness signals Production requires or ignores before it suggests a chapter's next stage, with a **Global** / **This project** switch and **Save**; Production's **Open Stage suggestion options** edits the same values for this project.
 - **Words per page** (kept for every project on this computer, 250 by default, 50 to 1000) is where the [Booth](booth.md) marks a page break: at the end of the paragraph in which a page reaches that many words, counted from the start of each chapter, so a page never breaks inside a paragraph.
 - **Schedule basis** (this project, **Standard** until you choose) is which pace the hours on [Production](production.md) and [Schedule](schedule.md) use: the standard words per finished hour, or **Your pace**, which takes effect once enough chapters have a measured length (until then the standard is used). It is the same choice as the Schedule basis toggle in Production's target popover, so a change in either shows in the other. If the schedule cannot be read, the row says so and its choices stay off.

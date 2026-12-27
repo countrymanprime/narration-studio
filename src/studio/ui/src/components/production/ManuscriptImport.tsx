@@ -16,6 +16,7 @@ import { retryAction } from '../primitives/Toast';
 import { Checkbox } from '../primitives/Checkbox';
 import { ImportChooseDialog, type DroppedManuscript } from './ImportChooseDialog';
 import { ImportReview, importDescription } from './ImportReview';
+import { REPLACE_CLEARS } from './replaceClears';
 import { subtitleOverridesToCommit, type ReviewGroupKey, type ReviewGroupOpen } from './importReviewModel';
 import { ConfirmDialog } from '../primitives/ConfirmDialog';
 import { Dialog } from '../primitives/Dialog';
@@ -26,8 +27,7 @@ import type { Notify } from '../primitives/Toast';
 // Import runs as a host-side job; the UI only ever displays the percent and log
 // lines the host reports while polling - it never invents progress.
 const IMPORT_POLL_MS = 200;
-const RESET_QUESTION =
-  'This project already has a manuscript. Importing this one replaces it and clears the Story Bible, notes, bookmarks, statuses and saved comparison results. This cannot be undone.';
+const RESET_QUESTION = `This project already has a manuscript. Importing this one replaces it and ${REPLACE_CLEARS}`;
 // The press that raised the question may be pressed again: no Enter or Space answers it for this long.
 const RESET_IGNORES_ENTER_MS = 600;
 // Candidate manuscripts the user has said no to. Module scope, not storage, so a
@@ -314,7 +314,7 @@ export function useManuscriptImport({
       {found ? 'Replace manuscript…' : 'Import manuscript'}
     </Button>
   );
-  const chooseButton = found ? <TooltipTarget text="Replacing clears the Story Bible, notes, bookmarks and proofing results">{button}</TooltipTarget> : button;
+  const chooseButton = found ? <TooltipTarget text="Replacing clears everything made from the current manuscript">{button}</TooltipTarget> : button;
   // Drops the host's job for the file under review and closes the review; Back follows it with step 1.
   const cancelImport = () => {
     if (!importJob?.id) return;

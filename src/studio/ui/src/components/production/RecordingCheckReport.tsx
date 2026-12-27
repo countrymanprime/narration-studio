@@ -160,7 +160,7 @@ export function RecordingCheckReport({
                     )}
                     {report.recheck && (
                       <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                        Confirmed missing by the {report.recheck.model} Whisper model.
+                        Confirmed missing by the {report.recheck.model} model.
                       </div>
                     )}
                   </div>

@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { type RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { ShowInDawButton } from '../../engine/ShowInDaw';
 import type { PickupItem } from '../../../api/contracts/pickups';
 import { useOverlay } from '../../../overlay/OverlayProvider';
@@ -10,6 +10,7 @@ import { LoadingRegion, Skeleton } from '../../primitives/Skeleton';
 import { Heading } from '../../primitives/Heading';
 import { CheckRecordingsButton } from '../../recordingcheck/CheckRecordingsButton';
 import { IconButton } from '../../primitives/IconButton';
+import { ECHO_WINDOW_MS, pressAgeMs } from '../../primitives/echoGuard';
 import { PANEL_FRAME_CLASS, PANEL_HEADER_CLASS } from '../../primitives/panelStyles';
 import { Popover } from '../../primitives/Popover';
 import { KindChip } from '../../primitives/KindChip';
@@ -78,7 +79,7 @@ export type OriginalPlayer = {
 };
 /** Why a recorded line says it is not in the DAW yet. */
 const WAITING = 'The line is recorded here. The DAW did not take the change yet; it is written to the pickup marker the next time the DAW answers.';
-/** A control inside a row has its own key handling; the row's keys are for the row itself. */
+/** A control inside a row keeps Space and Enter; a press on it is not a press on the line. */
 const OWN_KEYS = 'button, a, input, textarea, select, [role="checkbox"]';
 
 /** Where a navigation key goes from a line: so many lines on, past either end, or a page. Null for another key. */
@@ -105,7 +106,7 @@ function lineStep(event: KeyboardEvent): number | 'page-up' | 'page-down' | null
 /** Whether the whole of `row` is within the scroll area it is read in. */
 function whollyInSight(row: Element): boolean {
   const area = scrollerOf(row);
-  const { top, bottom } = area instanceof Window ? { top: 0, bottom: area.innerHeight } : area.getBoundingClientRect();
+  const { top, bottom } = 'getBoundingClientRect' in area ? area.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
   const at = row.getBoundingClientRect();
   return at.top >= top + (parseFloat(getComputedStyle(row).scrollMarginTop) || 0) - 1 && at.bottom <= bottom + 1;
 }
@@ -505,6 +506,27 @@ export function PickupsTable({
       });
     });
 
+  /* A key press on a Remove scrolled out of sight shows its line first, and takes nothing: nobody is looking at what would go, and a checked line's
+     removal has no Undo (#4395). The second of a double press is not one made after seeing it, so it does nothing either. A pointer press
+     (`detail` above 0) is on screen by its nature; the context menu scrolls its row into view as it opens. */
+  const shown = useRef<{ id: string; at: number } | null>(null);
+  const pressRemove = (pickup: PickupItem, event: MouseEvent<HTMLButtonElement>) => {
+    const button = event.currentTarget;
+    if (event.detail > 0) return remove(pickup, event);
+    // When the key was pressed, not when a busy page got to it.
+    const pressed = Date.now() - pressAgeMs();
+    if (whollyInSight(button)) {
+      if (shown.current?.id !== pickup.id || pressed - shown.current.at >= ECHO_WINDOW_MS) remove(pickup, event);
+      return;
+    }
+    // The whole line, so all of it is read; then the button, which a line taller than the list would leave out.
+    button.closest('tr')?.scrollIntoView?.({ block: 'nearest' });
+    button.scrollIntoView?.({ block: 'nearest' });
+    // From now, when the line is shown: a press made while a busy page had not yet shown it is not one made after seeing it.
+    shown.current = { id: pickup.id, at: Date.now() };
+    overlay.announce(`${lineOf(pickup)} is in view now. Press Remove again to take it off the list.`);
+  };
+
   const fine = (pickup: PickupItem) =>
     once(pickup.id, async () => {
       if (!onFine || fineUnavailable(pickup)) return;
@@ -536,7 +558,8 @@ export function PickupsTable({
     ...(onFine ? { onFine: fine } : {}),
   });
 
-  /* Up, Down, Home, End and the Page keys move between lines, the selection with them; Space includes or leaves out; Enter opens the line in the Booth. */
+  /* Up, Down, Home, End and the Page keys move between lines, the selection with them; Space includes or leaves out; Enter opens the line in the Booth.
+     The line keys work from a row's buttons and box too, which have no use for them: from there they scrolled the page (#4395). */
   const rowKey = (event: KeyboardEvent<HTMLTableRowElement>, pickup: PickupItem) => {
     // Any key on the line ends the following of the last move's Show where: a move below starts its own.
     followed.current?.();
@@ -545,8 +568,10 @@ export function PickupsTable({
       setClosed(true);
       return;
     }
-    if ((event.target as Element).closest(OWN_KEYS)) return;
+    // A box a button opened is drawn elsewhere, and its keys reach here through React: they are its own.
+    if (!event.currentTarget.contains(event.target as Node)) return;
     const step = lineStep(event);
+    if (step === null && (event.target as Element).closest(OWN_KEYS)) return;
     if (step !== null) {
       event.preventDefault();
       const from = order.indexOf(pickup.id);
@@ -562,7 +587,8 @@ export function PickupsTable({
       }
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      onOpenInBooth([pickup]);
+      // A held Enter that removed a line lands its repeats on the next one: they open nothing.
+      if (!event.repeat) onOpenInBooth([pickup]);
     }
   };
 
@@ -806,7 +832,7 @@ export function PickupsTable({
                           label={named('Remove from pickups', pickup)}
                           hint="Remove from pickups"
                           variant="danger"
-                          onClick={(event) => remove(pickup, event)}
+                          onClick={(event) => pressRemove(pickup, event)}
                         />
                       </div>
                     </TableCell>

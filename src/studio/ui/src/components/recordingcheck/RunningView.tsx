@@ -81,6 +81,6 @@ export function RunningView({
 function chapterLine(activity: CoverageActivity | undefined): string {
   if (!activity) return '';
   const chunks = `${activity.firstPass.done}/${activity.firstPass.total}`;
-  const recheck = activity.recheck && activity.recheck.total > 0 ? ` · re-check ${activity.recheck.done}/${activity.recheck.total}` : '';
+  const recheck = activity.recheck && activity.recheck.total > 0 ? ` · looked again ${activity.recheck.done}/${activity.recheck.total}` : '';
   return `${chunks}${recheck}`;
 }
