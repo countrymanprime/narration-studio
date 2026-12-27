@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { overlay } from '../overlay/overlayService';
 import { toasts, toastTexts } from '../fixtures/toasts';
-import { useErrorToast } from './useErrorToast';
+import { TOAST_ERROR_MAX_CHARS, useErrorToast } from './useErrorToast';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -52,6 +52,16 @@ describe('useErrorToast', () => {
     rerender({ message: '' });
     act(() => result.current());
     expect(toast).toHaveBeenCalledTimes(2);
+  });
+
+  it('cuts a long message without splitting an emoji across the cut (#3862)', () => {
+    const { unmount } = renderHook(() => useErrorToast(`${'a'.repeat(TOAST_ERROR_MAX_CHARS - 1)}${'😀'.repeat(20)}`));
+    const text = toastTexts().find((toast) => toast.startsWith('aaa'))!;
+    expect(text.endsWith('…')).toBe(true);
+    // A lone half of a surrogate pair is drawn as a replacement box.
+    expect(text).not.toMatch(/\p{Surrogate}/u);
+    expect(Array.from(text).length).toBeLessThanOrEqual(TOAST_ERROR_MAX_CHARS);
+    unmount();
   });
 
   it('takes its toast away with the component, and a Retry held past that raises nothing', () => {
