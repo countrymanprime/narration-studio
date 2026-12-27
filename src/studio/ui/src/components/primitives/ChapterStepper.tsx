@@ -197,7 +197,14 @@ export function ChapterStepper({
   );
 
   return (
-    <div ref={group} role="group" aria-label="Chapter" className="flex max-w-full min-w-0 items-center gap-1">
+    <div
+      ref={group}
+      role="group"
+      aria-label="Chapter"
+      className="flex max-w-full min-w-0 items-center gap-1"
+      // Home and End are this control's while it has the keyboard: the page does not scroll away from under it, or from under its list (#4386).
+      onKeyDown={(event) => (event.key === 'Home' || event.key === 'End') && !event.altKey && !event.ctrlKey && !event.metaKey && event.preventDefault()}
+    >
       {arrow(-1, 'Previous chapter', 'previousChapter', stepKeys?.[0], !isAll && index <= 0)}
       {arrow(1, 'Next chapter', 'nextChapter', stepKeys?.[1], !isAll && index >= chapters.length - 1)}
       <BaseMenu.Root

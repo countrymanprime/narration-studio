@@ -57,6 +57,11 @@ title ("Chapter 3: A Caucus-Race and a Long Tale"). The lines are grouped by cha
 - **Open in Booth at this line** (Enter on a selected line), **Show in REAPER** (**Show in Audacity** with Audacity: the same button as on Editing, Proof and Production), which selects the note the line came from in your DAW and puts the edit cursor on its spot, **Mark recorded** (or **Mark open again**) and, set apart after a
   rule, **Remove from pickups**. With the built-in recorder there is no DAW, so **Show in** is not drawn. Otherwise it is off, with its reason in the hint, while the DAW cannot move to a place or when the line did not come from a note (a line you added by hand has no recording to show).
 
+As a long list scrolls, the card's head (the chapter stepper and its buttons) and the column headings stay at the top of
+the page, and the headings say where you are, "Line 412 of 1,700": the selected line while it is on screen, else the first
+line on screen. In a window too narrow for column headings, or a very short one, they scroll away with the list. While the
+chapter stepper has the keyboard, Home and End do not scroll the page.
+
 On a very wide window the page stays one centred column about 1,500 px wide, the same width as Master & QC and Delivery, so a line's
 status and buttons stay beside its words instead of at the far edge of the screen.
 

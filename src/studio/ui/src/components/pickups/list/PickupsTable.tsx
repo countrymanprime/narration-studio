@@ -20,6 +20,7 @@ import { useRowWindow, type RowSizes, scrollerOf } from '../../../hooks/rowWindo
 import { AddPickup, useAddPickup } from './AddPickup';
 import { pickupTime, groupByChapter, inScope, sourceLabel, sourceTitle, pickupKind, typeLabel, ALL_SCOPE, type ChapterRef } from './pickupRows';
 import { reasonSentence } from '../../../api/errorMessage';
+import { useStuckHead } from './useStuckHead';
 import { formatCount } from '../../../plural';
 import { ScriptLine } from './ScriptLine';
 import { FINE_LABEL, fineUnavailable, NO_NOTE, PICKUP_ROW, usePickupsContextMenu } from './usePickupsContextMenu';
@@ -105,7 +106,7 @@ function whollyInSight(row: Element): boolean {
   const area = scrollerOf(row);
   const { top, bottom } = area instanceof Window ? { top: 0, bottom: area.innerHeight } : area.getBoundingClientRect();
   const at = row.getBoundingClientRect();
-  return at.top >= top - 1 && at.bottom <= bottom + 1;
+  return at.top >= top + (parseFloat(getComputedStyle(row).scrollMarginTop) || 0) - 1 && at.bottom <= bottom + 1;
 }
 
 /**
@@ -165,6 +166,13 @@ type Line =
 
 /** A row's height until it has been drawn and measured: the band, the one-line pickup, and Show where with its three paragraphs. */
 const ESTIMATE: Record<Line['kind'], number> = { band: 39, pickup: 71, where: 180 };
+
+/* The title row and the headings stay at the top of the page area (past its padding, which the rows would show through) where the card has
+   column headings and the window has the room for them (#4386). A row moved to stops below them (`scroll-margin`). */
+const STUCK_TITLE = '[@media(min-height:30rem)]:@min-[46rem]/card:sticky top-[calc(var(--page-gutter)*-1)] z-20 bg-[var(--surface)]';
+const STUCK_HEADINGS =
+  '[@media(min-height:30rem)]:@min-[46rem]/card:sticky top-[calc(var(--pickup-title,0px)-var(--page-gutter))] z-10 bg-[var(--surface)] shadow-[0_1px_0_var(--border)]';
+const STUCK_ROWS = '[&_tbody_tr]:scroll-mt-[var(--pickup-head,0px)] [&_tbody_:is(button,a,input)]:scroll-mt-[var(--pickup-head,0px)]';
 
 /** A line left out of the session (its box cleared) is drawn muted, so unticking it visibly changes it (R3PK-7, XPK-17). */
 const leftOut = (pickup: PickupItem): boolean => !pickup.included && !pickup.done;
@@ -291,6 +299,7 @@ export function PickupsTable({
   const order = useMemo(() => lines.flatMap((line) => (line.kind === 'pickup' ? [line.pickup.id] : [])), [lines]);
   const latestOrder = useRef(order);
   latestOrder.current = order;
+  const place = useStuckHead(region, order, closed ? null : selected);
   // Kept drawn wherever the view is: the row being moved to, else the row with focus or with the focused control (a pickup's, or its Show where),
   // else the list's tab stop.
   const kept = [target && `pickup:${target}`, focused, tabbable && `pickup:${tabbable}`].reduce<number>(
@@ -307,8 +316,8 @@ export function PickupsTable({
     if (!row) return;
     row.focus();
     followed.current?.();
-    if (place.current === 'top') row.scrollIntoView?.({ block: 'start' });
-    else if (place.current === 'low') (row.nextElementSibling ?? row).scrollIntoView?.({ block: 'end' });
+    if (landing.current === 'top') row.scrollIntoView?.({ block: 'start' });
+    else if (landing.current === 'low') (row.nextElementSibling ?? row).scrollIntoView?.({ block: 'end' });
     followed.current = showUnder.current ? showWithWhere(row) : undefined;
     setTarget(null);
   }, [target, drawn, lines, order]);
@@ -340,10 +349,10 @@ export function PickupsTable({
   useEffect(() => () => followed.current?.(), []);
   /* Whether the line being moved to shows what opens under it: not after a removal, which must not move the next Remove from under the pointer. */
   const showUnder = useRef(true);
-  const place = useRef<Place>('nearest');
+  const landing = useRef<Place>('nearest');
   const goTo = (id: string, show = true, at: Place = 'nearest') => {
     showUnder.current = show;
-    place.current = at;
+    landing.current = at;
     setSelected(id);
     setClosed(false);
     setTarget(id);
@@ -511,8 +520,8 @@ export function PickupsTable({
 
   return (
     /* tabIndex -1: with no line left to focus, the region itself takes focus so the narrator is not dropped to the top of the page. */
-    <section ref={region} tabIndex={-1} aria-label="Pickups" className={`${PANEL_FRAME_CLASS} min-w-0 focus:outline-none`}>
-      <div className={PANEL_HEADER_CLASS}>
+    <section ref={region} tabIndex={-1} aria-label="Pickups" className={`${PANEL_FRAME_CLASS} @container/card min-w-0 focus:outline-none`}>
+      <div data-pickup-title="" className={`${PANEL_HEADER_CLASS} ${STUCK_TITLE}`}>
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           <Heading title="Pickups" />
           <ChapterStepper chapters={[...chapters]} value={scope} allowAll stepKeys={['Alt+↑', 'Alt+↓']} onChange={onScope} onStep={onStep} />
@@ -598,18 +607,29 @@ export function PickupsTable({
           // Its own element: the empty and failed states must not reuse it, since a long list's height is held on it for a moment (`rowWindow.ts`).
           key="table"
           ref={body}
-          className="scroll-x-edges @container relative overflow-x-auto overflow-y-hidden [--panel-pad:0px]"
+          className="scroll-x-edges @container relative overflow-x-auto overflow-y-hidden [--panel-pad:0px] @min-[46rem]/card:overflow-clip"
           tabIndex={0}
           role="group"
           aria-label="Pickups scroll area"
         >
-          <Table label="Pickups" columns={COLUMNS} rowCount={windowed ? lines.length + 1 : undefined} className={NARROW_TABLE}>
-            <TableHead>
+          <Table label="Pickups" columns={COLUMNS} rowCount={windowed ? lines.length + 1 : undefined} className={`${NARROW_TABLE} ${STUCK_ROWS}`}>
+            <TableHead className={STUCK_HEADINGS}>
               <TableRow>
                 <TableHeader hiddenLabel="Include in the session" />
                 <TableHeader>Time</TableHeader>
                 <TableHeader>Type</TableHeader>
-                <TableHeader>Line to re-record</TableHeader>
+                <TableHeader
+                  custom={
+                    <span className="flex items-baseline justify-between gap-3">
+                      <span>Line to re-record</span>
+                      {place > 0 && (
+                        <span data-pickup-place="" className="whitespace-nowrap">
+                          Line {formatCount(place)} of {formatCount(order.length)}
+                        </span>
+                      )}
+                    </span>
+                  }
+                />
                 <TableHeader>Status</TableHeader>
                 <TableHeader hiddenLabel="Actions" />
               </TableRow>
