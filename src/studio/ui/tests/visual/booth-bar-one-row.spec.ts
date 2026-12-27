@@ -35,6 +35,9 @@ for (const [name, query] of [
     await expect(rec).toBeVisible();
     await stretch(page);
     expect(await textTop(page)).toBe(before);
+    // Another track armed: the chip is the DAW's name alone, its words left to the REC pill, so the chapter's name is cut no more than it has to be.
+    if (query.includes('other_armed'))
+      await expect(page.getByRole('button', { name: /^Recording setup: REAPER, recording elsewhere/ })).toHaveText('REAPER', { useInnerText: true });
     await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.stopInDaw());
     await expect(rec).toHaveCount(0);
     await stretch(page);

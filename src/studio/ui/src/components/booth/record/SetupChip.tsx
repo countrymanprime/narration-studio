@@ -198,8 +198,8 @@ export function SetupChip({
   const destination = standalone ? 'recording-settings' : 'engine-panel';
   return (
     <EngineChipButton destination={destination} tooltip={tooltip} tone={tone} label={aria}>
-      {/* A take runs somewhere else: the bar's REC pill says who records, so at the narrowest the chip is the name alone and the bar keeps one row (#4897).
-          The words stay in the hint and the accessible name. */}
+      {/* A take runs somewhere else: the bar's REC pill says who records, so at the narrowest the chip is the name alone and leaves the bar's room to the
+          chapter's name, which is cut only after that (#4897; the picker's sizing is what keeps the one row). The words stay in the hint and the accessible name. */}
       {wordsMayGo ? (
         // One flex item of the chip, so its gap does not fall between the name and the words.
         <span>
