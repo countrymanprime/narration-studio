@@ -1,6 +1,8 @@
+import { useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
 import type { FindingReviewStatus } from '../../../types';
 import { Button } from '../../primitives/Button';
 import { KeyChord } from '../../primitives/KeyCap';
+import { TooltipTarget } from '../../primitives/Tooltip';
 import type { CommandId } from '../../../input/commands.catalog';
 import { gestureKeys } from '../../../input/hints';
 import { useUserKeymap } from '../../../input/useUserKeymap';
@@ -12,6 +14,50 @@ const DECISIONS: ReadonlyArray<{ label: string; command: CommandId; status: Find
   { label: 'Fine as read', command: 'proof.decide.waive', status: 'dismissed' },
   { label: 'Defer', command: 'proof.decide.defer', status: 'deferred' },
 ];
+
+/**
+ * One decision button: its name, then the caps of its key. The button keeps one line (#4845): a chord too wide to stand beside the name is not
+ * drawn at all, not a part of it, and the button's hint says the keys instead, as the chapter arrows' hints do.
+ */
+function DecisionButton({
+  label,
+  keys,
+  className,
+  disabledReason,
+  ...button
+}: { label: string; keys: string[] | undefined } & Omit<ComponentProps<typeof Button>, 'children' | 'variant' | 'size'>) {
+  const name = useRef<HTMLSpanElement>(null);
+  const caps = useRef<HTMLSpanElement>(null);
+  const [wrapped, setWrapped] = useState(false);
+  const chord = keys?.join('+');
+  useLayoutEffect(() => {
+    // Wrapped is under the name. Both are read again when the button's width or the text size changes.
+    const measure = () =>
+      setWrapped(!!name.current && !!caps.current && caps.current.offsetTop >= name.current.offsetTop + Math.max(1, name.current.offsetHeight));
+    measure();
+    if (typeof ResizeObserver === 'undefined' || !name.current?.parentElement) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(name.current.parentElement);
+    if (caps.current) observer.observe(caps.current);
+    return () => observer.disconnect();
+  }, [chord]);
+  return (
+    // The hint of a button that is off says why, and is the button's own.
+    <TooltipTarget text={wrapped && !disabledReason ? `${label} (${chord})` : ''} className="flex min-w-0">
+      <Button {...button} disabledReason={disabledReason} variant="secondary" size="lg" className={`min-w-0 grow ${className}`}>
+        <span className="flex min-w-0 grow flex-wrap items-center justify-between gap-x-1.5">
+          <span ref={name}>{label}</span>
+          {keys && (
+            // Under the name it takes no height, so none of it shows; it keeps its width, so it comes back when there is room.
+            <span ref={caps} className={wrapped ? 'h-0 overflow-hidden' : 'flex'}>
+              <KeyChord keys={keys} />
+            </span>
+          )}
+        </span>
+      </Button>
+    </TooltipTarget>
+  );
+}
 
 /**
  * The rebuilt Inspector's decision group: Needs pickup, Fix in edit, Fine as read and Defer, each with the cap of the first key its command has now (none when it has no key). The stored status is
@@ -47,27 +93,19 @@ export function DecisionButtons({
         const pressed = status === decision.status && (decision.fix === undefined || decision.fix === fix);
         const gesture = keymap[decision.command]?.[0];
         return (
-          <Button
+          <DecisionButton
             key={decision.label}
+            label={decision.label}
+            keys={gesture && gestureKeys(gesture)}
             // An Undo draws the note again: the message's hand-back finds the button that stands where this one did by its id.
             id={`proof-decide-${decision.fix ?? decision.status}`}
-            variant="secondary"
-            size="lg"
-            // A rebound chord can be wider than the room beside the name: the caps then go under it, and wrap among themselves (#4845).
-            className={`flex-wrap justify-between ${pressed ? 'outline-2 outline-offset-1 outline-[var(--accent)]' : ''}`}
+            className={pressed ? 'outline-2 outline-offset-1 outline-[var(--accent)]' : ''}
             aria-pressed={pressed}
             disabled={disabled}
             disabledReason={offReason}
             pending={pendingStatus === decision.status && (decision.fix === undefined || decision.fix === pendingFix)}
             onClick={() => onDecide(decision.status, decision.fix)}
-          >
-            {decision.label}
-            {gesture && (
-              <span className="flex max-w-full min-w-0 [&>span]:flex-wrap">
-                <KeyChord keys={gestureKeys(gesture)} />
-              </span>
-            )}
-          </Button>
+          />
         );
       })}
     </div>
