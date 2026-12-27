@@ -19,7 +19,7 @@ import { createPortal } from 'react-dom';
 import { hintOwnsEscape } from './hintLayer';
 import { IconButton } from './IconButton';
 import { OVERLAY_TITLE_CLASS } from './panelStyles';
-import { POPOVER_POPUP_SELECTOR } from './Popover';
+import { LAYER_OVER_PANEL, POPOVER_POPUP_SELECTOR } from './Popover';
 import { routeTabAcrossToasts, useToastsClearOfModal } from './Toast';
 
 // Portals attach in the order the layers opened, so a modal later in the document is above this one.
@@ -228,6 +228,25 @@ export function Dialog({
     return () => window.removeEventListener('blur', forget);
   }, []);
   const openedAt = useRef(Date.now());
+  // Whether a popup was open over this dialog when the latest press began: read at pointerdown, before the popup has closed on that press.
+  const pressBeganOverLayer = useRef(false);
+  useEffect(() => {
+    const note = () => {
+      const own = popupRef.current;
+      // Only a layer drawn after this dialog is over it: the popover a dialog was opened from lies under it.
+      pressBeganOverLayer.current = [...document.querySelectorAll(LAYER_OVER_PANEL)].some(
+        (layer) => own !== null && !own.contains(layer) && (own.compareDocumentPosition(layer) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+      );
+    };
+    // The note belongs to one press, so a later click with no pointerdown (assistive technology's) is judged afresh.
+    const drop = () => window.setTimeout(() => (pressBeganOverLayer.current = false), 0);
+    document.addEventListener('pointerdown', note, true);
+    document.addEventListener('click', drop, true);
+    return () => {
+      document.removeEventListener('pointerdown', note, true);
+      document.removeEventListener('click', drop, true);
+    };
+  }, []);
   // The Enter and Space pressed down here.
   const pressedHere = useRef(new Set<string>());
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -421,6 +440,11 @@ export function Dialog({
       disablePointerDismissal={!dismissOnOutsidePress}
       onOpenChange={(_open, details) => {
         if (details.reason === 'outside-press') {
+          // A popup open over the dialog (colour swatches, a menu, a list) takes the press: one press closes one layer (#3739).
+          if (pressBeganOverLayer.current) {
+            details.cancel();
+            return;
+          }
           // The second click of a double click on whatever opened this dialog lands on the backdrop: it is not a dismissal.
           if (Date.now() - openedAt.current < ECHO_WINDOW_MS) return;
           if (onClose) onClose();

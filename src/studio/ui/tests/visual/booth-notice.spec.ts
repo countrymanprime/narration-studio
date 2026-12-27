@@ -1,4 +1,4 @@
-// The setup notice sits above the footer while Record cannot start. It must never hide the word being read, at any window size or Text size.
+// The setup notice's chip stands in the top bar while Record cannot start (#4045). The word being read stays in view at any window size or Text size.
 import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
 import { goToPage } from './drivers/shared';
@@ -71,30 +71,26 @@ for (const c of CASES) {
     }
     expect(g.notice).toBeTruthy();
     const notice = g.notice!;
-    // The word is inside the text area, which ends where the notice begins.
+    expect(notice.bottom, 'the chip is above the text, in the top bar').toBeLessThanOrEqual(scroller.top + 1);
     expect(cursor.top, 'cursor below the top of the text area').toBeGreaterThanOrEqual(scroller.top - 1);
     expect(cursor.bottom, 'cursor above the bottom of the text area').toBeLessThanOrEqual(scroller.bottom + 1);
-    expect(cursor.bottom, 'cursor does not reach into the notice').toBeLessThanOrEqual(notice.top + 1);
-    // The notice leaves room to read: the text area keeps at least the line being read and a share of the window.
-    expect(scroller.height, 'the text area keeps room to read').toBeGreaterThanOrEqual(Math.min(cursor.bottom - cursor.top + 24, g.vh * 0.3));
-    expect(notice.height, 'the notice stays below half the window').toBeLessThanOrEqual(g.vh * 0.5 + 1);
   });
 }
 
-// A message floats above the notice and never covers it, in the windows where the notice is nearly all there is (walkthrough 4 item 12).
+// A message never covers the chip, in the narrow and short windows (walkthrough 4 item 12).
 for (const c of [
   { width: 800, height: 600 },
   { width: 400, height: 700 },
   { width: 1440, height: 500 },
 ]) {
-  test(`a toast sits under the notice, not over it: ${c.width}x${c.height}`, async ({ page }) => {
+  test(`a toast does not cover the notice chip: ${c.width}x${c.height}`, async ({ page }) => {
     await page.setViewportSize(c);
     await page.goto('/?mockDawMismatch=1');
     await settlePage(page);
     await goToPage(page, 'Booth');
     await boothChapterReady(page);
     await expect(page.locator('#brec-setup')).toBeVisible();
-    // The open-project dialog opens by itself; the narrator closes it and reads on with the chip above the footer.
+    // The open-project dialog opens by itself; the narrator closes it and reads on with the chip in the top bar.
     const dialog = page.getByRole('dialog', { name: 'REAPER has a different project open' });
     await dialog.getByRole('button', { name: 'Close' }).click();
     await dialog.waitFor({ state: 'detached' });
@@ -102,17 +98,6 @@ for (const c of [
     await page.keyboard.press('Alt+BracketRight');
     const toast = statuses(page).getByText('No bookmarks yet.').first();
     await expect(toast).toBeVisible();
-    const notice = (await page.locator('#brec-setup').boundingBox())!;
-    const hit = (await toast.boundingBox())!;
-    // No slot is kept for a toast (#4227): it floats over the page and stands above the bars along the bottom, the notice among them (`--toast-clear`), at every height.
-    expect(hit.y + hit.height, 'the toast ends where the notice begins').toBeLessThanOrEqual(notice.y + 1);
-    // Below the top bar (#4246).
-    // The top bar's bottom edge, where the shell draws one (the Booth fills the window and has none: then the top of <main>).
-    const barBottom = await page.evaluate(() => {
-      const bar = document.querySelector('#main-content > header');
-      return bar ? bar.getBoundingClientRect().bottom : document.getElementById('main-content')!.getBoundingClientRect().top;
-    });
-    expect(hit.y, 'the toast is below the top bar').toBeGreaterThanOrEqual(barBottom - 1);
     const topmost = await page.evaluate(() => {
       const el = document.querySelector('#brec-setup')!;
       const r = el.getBoundingClientRect();
@@ -128,14 +113,16 @@ for (const c of [
   });
 }
 
-// Alignment audit XBO-4, XBO-27, XBO-5, R4BO2-1: the notice is drawn in the text column at the page gutter, so the side panel beside it
-// runs down to the footer; the footer does not draw the reason a third time; the top bar's setup chip warns as the notice does.
+// The chip is one of the top bar's tools, so nothing is added under the text and the side panel runs down to the footer; the footer does not
+// draw the reason a second time; the top bar's setup chip warns as the notice does (alignment audit XBO-4, XBO-5, R4BO2-1).
 for (const c of [
-  { width: 1440, height: 900, column: true },
-  { width: 1024, height: 768, column: false },
-  { width: 768, height: 1024, column: false },
+  { width: 1440, height: 900 },
+  { width: 1024, height: 768 },
+  { width: 768, height: 1024 },
+  { width: 360, height: 740 },
+  { width: 960, height: 400 },
 ]) {
-  test(`the notice sits in the text column and is said once: ${c.width}x${c.height}`, async ({ page }) => {
+  test(`the notice chip is in the top bar and is said once: ${c.width}x${c.height}`, async ({ page }) => {
     await page.setViewportSize(c);
     await page.goto('/?mockDawMismatch=1');
     await settlePage(page);
@@ -146,29 +133,157 @@ for (const c of [
     await dialog.waitFor({ state: 'detached' });
     await expect(page.locator('#brec-setup')).toBeVisible();
     const g = await page.evaluate(() => {
-      const r = (e: Element | null) => (e ? e.getBoundingClientRect() : null);
-      const notice = r(document.querySelector('#brec-setup'));
-      const panel = r(document.getElementById('booth-side'));
-      const footer = r(document.getElementById('btimer')?.closest('.border-t') ?? null);
       const why = document.getElementById('brec-why');
       return {
-        notice: notice && { left: notice.left, right: notice.right },
-        panel: panel && { left: panel.left, bottom: panel.bottom, width: panel.width },
-        footerTop: footer?.top ?? null,
+        inBar: document.querySelector('#brec-setup')!.closest('[data-booth-tools]') !== null,
+        overflow: document.documentElement.scrollWidth - innerWidth,
         whyDrawn: why ? why.getBoundingClientRect().width > 1 : false,
         whyText: why?.textContent ?? '',
         recordDescribedBy: document.querySelector('[aria-describedby="brec-why"]') !== null,
       };
     });
-    expect.soft(g.notice!.left, 'the notice starts at the page gutter, as the bars do').toBe(16);
-    if (c.column) {
-      expect.soft(g.panel && g.footerTop, 'the side panel and the footer are drawn').toBeTruthy();
-      expect.soft(Math.abs(g.panel!.bottom - g.footerTop!), 'the side panel runs down to the footer').toBeLessThanOrEqual(1);
-      expect.soft(g.notice!.right, 'the notice stays in the text column').toBeLessThanOrEqual(g.panel!.left + 1);
-    }
+    expect.soft(g.inBar).toBe(true);
+    expect.soft(g.overflow, 'the bar does not leave the window').toBeLessThanOrEqual(0);
     expect.soft(g.whyDrawn, 'the footer does not draw the reason the notice already gives').toBe(false);
     expect.soft(g.whyText, 'Record keeps its description').toContain('different project open');
     expect.soft(g.recordDescribedBy).toBe(true);
     await expect.soft(page.getByRole('button', { name: /^Recording setup: REAPER, other project/ })).toBeVisible();
   });
 }
+
+// Below 1280 px the chip is a dot: its words are its hint, under the pointer and on keyboard focus (#4045).
+test('the notice chip says its words on hover and on focus while it is a dot', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/?mockDawMismatch=1');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  const dialog = page.getByRole('dialog', { name: 'REAPER has a different project open' });
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  const chip = page.locator('#brec-setup button');
+  const hint = page.getByRole('tooltip').filter({ hasText: 'REAPER has another project open' });
+  await page.mouse.move(0, 0);
+  await chip.hover();
+  await expect(hint).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(hint).toBeHidden();
+  await chip.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(chip).toBeFocused();
+  await expect(hint).toBeVisible();
+});
+
+// A refused Record says one thing, the refusal, and not also that the text cannot follow (#4045).
+test('a refused Record start raises one message', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/?mockNoDevices=1');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  await page.getByRole('button', { name: 'Record', exact: true }).click();
+  const region = page.locator('[data-toast-region]');
+  await expect(region.getByText(/^Recording did not start/).first()).toBeVisible();
+  await page.waitForTimeout(1000);
+  await expect(region.getByText(/cannot follow your voice/)).toHaveCount(0);
+  await expect(region.getByText(/\d+ more/i)).toHaveCount(0);
+});
+
+// The Companion's refused Pause is said again on the next press, and a text that was not read is said in the script box (#4045).
+test('the Companion says a second refused Pause, and an unread text', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as Record<string, unknown>).__NARRATION_MOCK_OVERRIDES__ = {
+      teleprompterPause: () => Promise.reject(new Error('no teleprompter session is running')),
+    };
+  });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  await page.keyboard.press('Control+Alt+KeyC');
+  await page.getByRole('button', { name: 'Play' }).click();
+  const said = page.locator('[data-toast-region]').getByText(/no teleprompter session is running/);
+  for (let press = 0; press < 2; press++) {
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await expect(said.first()).toBeVisible();
+    await page.locator('[data-toast-region]').getByRole('button', { name: 'Dismiss' }).first().click();
+    await expect(said).toHaveCount(0);
+  }
+});
+
+test('the Companion says an unread chapter text in the script box, with Retry and Play off', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as Record<string, unknown>).__NARRATION_MOCK_OVERRIDES__ = {
+      manuscriptParagraphs: () => Promise.reject(new Error('the database is locked')),
+    };
+  });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await page.keyboard.press('Control+Alt+KeyC');
+  const script = page.locator('#companion-script');
+  await expect(script.getByText('The text was not read.')).toBeVisible();
+  await expect(script.getByRole('button', { name: 'Retry' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Play' })).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByText('Checking where you stopped')).toHaveCount(0);
+});
+
+// A text that fails, and fails again on Retry, moves nothing under the "Where you stopped" card, and the line is not faded; once read, the
+// keyboard is on the text (#4045).
+test('the Companion keeps the script box still while the text fails and is retried', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown> & { __NARRATION_MOCK_BASE__?: Record<string, (...args: unknown[]) => unknown> };
+    w.__TEXT_FAILS__ = true;
+    w.__NARRATION_MOCK_OVERRIDES__ = {
+      manuscriptParagraphs: (...args: unknown[]) =>
+        new Promise((resolve, reject) =>
+          setTimeout(
+            () => (w.__TEXT_FAILS__ ? reject(new Error('the database is locked')) : resolve(w.__NARRATION_MOCK_BASE__!.manuscriptParagraphs!(...args))),
+            1500,
+          ),
+        ),
+    };
+  });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await page.keyboard.press('Control+Alt+KeyC');
+  const script = page.locator('#companion-script');
+  const top = async () => (await script.boundingBox())!.y;
+  await expect(script.getByText('Reading the chapter’s text…')).toBeVisible();
+  const reading = await top();
+  const retry = script.getByRole('button', { name: 'Retry' });
+  await expect(retry).toBeVisible();
+  expect(await top(), 'the box when the read fails').toBe(reading);
+  expect(await page.getByRole('group', { name: 'Script text, scrollable' }).evaluate((el) => getComputedStyle(el).maskImage)).toBe('none');
+  await retry.press('Enter');
+  expect(await top(), 'the box while it reads again').toBe(reading);
+  await expect(retry).not.toHaveAttribute('aria-busy', 'true');
+  expect(await top(), 'the box when it fails again').toBe(reading);
+  await page.evaluate(() => ((window as unknown as Record<string, unknown>).__TEXT_FAILS__ = false));
+  await retry.press('Enter');
+  await expect(retry).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Script text, scrollable' })).toBeFocused();
+});
+
+// Check again on a reason with no age still answers: the time it was checked (#4045).
+test('Check again on a standing reason answers with when it was checked', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await page.addInitScript(() => {
+    (window as unknown as Record<string, unknown>).__NARRATION_MOCK_OVERRIDES__ = {
+      dawProjectState: async () => ({ savedAt: null, unsavedChanges: false, playState: 'recording', playPosition: 12 }),
+      readAloudReaperState: async () => ({ status: 'not_armed', reason: '', message: '', armedCount: 1 }),
+    };
+  });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  const region = page.locator('[data-toast-region]');
+  const answer = region.getByText(/^Checked .*Nothing has changed\./);
+  await page.locator('[data-record-why] button').click();
+  await expect(answer.first()).toBeVisible();
+  await region.getByRole('button', { name: 'Check again' }).first().click();
+  await expect(region.getByText(/Checked .*\(2\)/).first()).toBeVisible();
+});

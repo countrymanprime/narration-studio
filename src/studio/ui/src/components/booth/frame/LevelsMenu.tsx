@@ -83,8 +83,8 @@ export type LevelsMenuProps = {
    * side button takes the cold read's outline while it is chosen. Absent, the menu offers no choice. `locked` while a take or a cold read runs.
    */
   mainButton?: { cold: boolean; onChange: (cold: boolean) => void; locked: boolean; reason?: string };
-  /** Something about listening needs attention: a dot on the side button, so it is seen with the menu closed. */
-  warn?: boolean;
+  /** Why listening needs attention: a dot on the side button, so it is seen with the menu closed, and this sentence in the button's tooltip. */
+  warn?: string;
   level: InputLevel | null;
   error: string | null;
   open: boolean;
@@ -543,7 +543,7 @@ export function LevelsMenu({
   recorderMeter = false,
   recording = false,
   mainButton,
-  warn = false,
+  warn,
   level,
   error,
   open,
@@ -563,7 +563,17 @@ export function LevelsMenu({
       focusPopup
       open={open}
       onOpenChange={onOpenChange}
-      trigger={<SplitSide label="Record options" id="blevels" aria-haspopup="dialog" tone={mainButton?.cold && !recording ? 'cold' : 'primary'} badge={warn} />}
+      trigger={
+        <SplitSide
+          label="Record options"
+          id="blevels"
+          aria-haspopup="dialog"
+          aria-describedby={warn ? 'blisten-why' : undefined}
+          tone={mainButton?.cold && !recording ? 'cold' : 'primary'}
+          badge={Boolean(warn)}
+          hint={warn}
+        />
+      }
     >
       <div className="flex w-max max-w-[min(26rem,calc(100vw-5.5rem))] min-w-[min(18rem,100%)] flex-col gap-4">
         {/* The take key beats this popup (#4175): a Space on a control in it starts the take, and the line says so where the narrator is. It is a line above the menu's sections, not one of them (each section starts with its label). */}
