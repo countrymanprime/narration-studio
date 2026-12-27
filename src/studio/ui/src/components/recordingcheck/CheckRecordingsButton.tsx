@@ -37,7 +37,6 @@ export function CheckRecordingsButton({
   size,
   onOpen,
   onClosed,
-  onScreen,
 }: {
   chapterIds: readonly string[];
   variant?: 'text' | 'icon';
@@ -49,8 +48,6 @@ export function CheckRecordingsButton({
   /** Runs just before the dialog opens: a slide-over the button sits in closes first, so the two never stack. */
   onOpen?: () => void;
   onClosed?: () => void;
-  /** `CheckRecordingsOptions.onScreen`. */
-  onScreen?: string;
 }) {
   const reasonId = useId();
   const gate = useCheckRecordingsGate();
@@ -58,7 +55,7 @@ export function CheckRecordingsButton({
   const open = (): void => {
     if (why) return;
     onOpen?.();
-    openCheckRecordings(chapterIds, { onClosed, onScreen });
+    openCheckRecordings(chapterIds, { onClosed });
   };
   if (variant === 'icon') {
     return (

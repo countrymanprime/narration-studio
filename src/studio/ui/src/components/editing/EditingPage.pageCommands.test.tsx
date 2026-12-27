@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DAW_SETUPS, type DawSetupId } from '../../fixtures/daw';
+import { chapterOnScreen } from '../recordingcheck/onScreenChapter';
 import { currentPageContext, type PageItem } from '../../input/pageCommands';
 import { OverlayHost } from '../../overlay/OverlayHost';
 import { createOverlayService, overlay } from '../../overlay/overlayService';
@@ -122,6 +123,9 @@ describe('Editing page commands', () => {
     await script();
     await waitFor(() => expect(item('check.recording').disabledReason).toBeUndefined());
     expect(item('check.recording').icon).toBe('checkRecordings');
+    expect(item('check.recording').keywords).toEqual(['recheck', 'transcribe']);
+    // Whichever way the dialog is opened, it can tell which chapter Editing shows, so its result offers no Open in Editing for it (#4090 item 11).
+    expect(chapterOnScreen()).toBeTruthy();
     act(() => item('check.recording').run());
     expect(await screen.findByRole('dialog')).toBeTruthy();
   });

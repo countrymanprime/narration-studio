@@ -7,14 +7,14 @@
 - alert
 - status
 - dialog "Delete 4 words and their audio?":
-  - heading "Delete 4 words and their audio?" [level=2]
-  - button "Close"
-  - radiogroup "What happens to the gap":
-    - radio /^Close the gap/ [checked]
-    - radio /^Leave .* of room tone/
-  - combobox "Crossfade at the join"
-  - combobox "Keep audio at each edge of the cut"
-  - checkbox "Keep the cut audio on a muted track (Cuts)"
-  - paragraph: /one undo step in REAPER/
-  - button "Cancel"
-  - button "Delete 4 words and audio"
+    - heading "Delete 4 words and their audio?" [level=2]
+    - button "Close"
+    - radiogroup "What happens to the gap":
+        - radio /^Close the gap/ [checked]
+        - radio /^Leave .* of room tone/
+    - combobox "Crossfade at the join"
+    - combobox "Keep audio at each edge of the cut"
+    - checkbox "Keep the cut audio on a muted track (Cuts)"
+    - paragraph: /one undo step in REAPER/
+    - button "Cancel"
+    - button "Delete 4 words and audio"

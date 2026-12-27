@@ -1,4 +1,5 @@
 import { useGuardedNavigate } from '../../studio/drafts/unsavedDrafts';
+import { chapterOnScreen } from './onScreenChapter';
 import { keepFocusOnRemoval } from '../layout/keepFocusOnRemoval';
 import { headingName } from '../../chapterHeading';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -54,18 +55,7 @@ type Loaded = { chapters: ChapterWithLines[]; results: Record<string, CoverageRe
  * names the model); a missing larger model can instead be skipped with "Check with <model> only". After a single chapter's run, and from a
  * row's Show result, the dialog shows that chapter's full report (`CheckResult`); a refused chapter's row says why with the fix in place.
  */
-export function CheckRecordingsDialog({
-  preselected,
-  onClosed,
-  onScreen,
-  close,
-}: {
-  preselected: readonly string[];
-  onClosed?: () => void;
-  /** The chapter the page behind the dialog already shows in Editing (`CheckRecordingsOptions.onScreen`). */
-  onScreen?: string;
-  close: () => void;
-}) {
+export function CheckRecordingsDialog({ preselected, onClosed, close }: { preselected: readonly string[]; onClosed?: () => void; close: () => void }) {
   const readChapters = useReadChaptersWithLines();
   const coverage = usePort('coverage');
   const whisper = usePort('whisper');
@@ -328,7 +318,7 @@ export function CheckRecordingsDialog({
             // The credits have no paragraphs: a result's paragraph link opens their Script credits entry. Editing opens them like any chapter.
             goToParagraph={(index) => leave(credits ? scriptPath(shown.id) : scriptPath(shown.id, index))}
             // The chapter Editing already shows has nothing to open: Done closes (#4090 item 11).
-            openWorkspace={shown.id === onScreen ? undefined : () => leave(addressPath({ page: 'editing', chapter: shown.id }))}
+            openWorkspace={shown.id === chapterOnScreen() ? undefined : () => leave(addressPath({ page: 'editing', chapter: shown.id }))}
             onNavigate={close}
             actions={
               <Button ref={keepFocusOnRemoval} disabled={blocked || blockedByDaw} onClick={() => begin([shown.id])}>

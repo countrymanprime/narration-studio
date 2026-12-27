@@ -256,6 +256,14 @@ export const proofDrivers: Record<string, Driver> = {
     await page.getByRole('button', { name: 'Check recordings', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Advanced' }).waitFor();
   },
+  'check-recordings-advanced': async (page) => {
+    await openProof(page, 'mockChapterLink=confirmed');
+    await openChapter(page, 'Chapter 1');
+    await page.getByRole('button', { name: 'Check recordings', exact: true }).click();
+    const advanced = page.getByRole('dialog').getByRole('button', { name: 'Advanced' });
+    await advanced.click();
+    await page.getByRole('dialog').getByRole('combobox', { name: 'Chapters at once' }).scrollIntoViewIfNeeded();
+  },
   'check-checking': async (page) => checkHeld(page, 'hold-recheck'),
   // The mock's check runs on its own to the end: the dialog then shows that chapter's result under the stopped activity box.
   'check-finished': async (page) => {

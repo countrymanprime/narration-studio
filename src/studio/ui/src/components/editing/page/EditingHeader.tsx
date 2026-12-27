@@ -64,7 +64,7 @@ export function EditingHeader({
             variant="icon"
             chapterIds={checkRecording.chapterIds}
             onClosed={checkRecording.onClosed}
-            onScreen={checkRecording.chapterIds[0]}
+
             reason={checkReason}
           />
         ) : null}

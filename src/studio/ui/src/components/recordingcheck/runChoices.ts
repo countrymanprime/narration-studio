@@ -82,11 +82,11 @@ export function runSummary(choices: RunChoices, engines: CoverageEngines): strin
   if (choices.chunkSeconds === 0) {
     how = `${first}, each recording in one piece.`;
   } else {
-    const at = choices.workers === 0 ? 'as many at once as this computer can run' : `${choices.workers} at once`;
+    const at = choices.workers === 0 ? 'as many at once as this computer can run' : choices.workers === 1 ? 'one at a time' : `${choices.workers} at once`;
     how = `${first}, in ${chunkLabel(choices.chunkSeconds)} pieces, ${at}.`;
   }
   const together = choices.chapters > 1 ? ` Up to ${choices.chapters} chapters at once.` : '';
   if (!choices.recheck) return how + together;
-  const takes = choices.recheckBelow > 0 ? `what is missing and words scored under ${Math.round(choices.recheckBelow * 100)}%` : 'what is missing';
+  const takes = choices.recheckBelow > 0 ? `what is missing and words less certain than ${Math.round(choices.recheckBelow * 100)}%` : 'what is missing';
   return `${how}${together} Then ${labelOf(engines, choices.recheckModel)} looks again at ${takes}.`;
 }

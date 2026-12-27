@@ -153,7 +153,7 @@ export const SecondLookWithParallelChunks: Story = {
     const canvas = within(canvasElement);
     await expect(
       await canvas.findByText(
-        'Whisper tiny, in 10 min pieces, 4 at once. Up to 2 chapters at once. Then Whisper small looks again at what is missing and words scored under 40%.',
+        'Whisper tiny, in 10 min pieces, 4 at once. Up to 2 chapters at once. Then Whisper small looks again at what is missing and words less certain than 40%.',
       ),
     ).toBeTruthy();
     await expect(canvas.getByRole('combobox', { name: 'Larger model' })).toBeTruthy();

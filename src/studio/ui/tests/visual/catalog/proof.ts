@@ -123,6 +123,13 @@ export const proofStates: StateEntry[] = [
   },
   {
     page: 'proof',
+    state: 'check-recordings-advanced',
+    description:
+      'Proof, the Check recordings dialog with Advanced open: piece length, overlap between pieces, transcriptions at once and chapters at once, and the summary under them',
+    ...REFLOW,
+  },
+  {
+    page: 'proof',
     state: 'check-checking',
     description:
       "Proof, Chapter 4 while its recording check runs (?mockCoverage=hold-recheck, started from the queue's Check recordings): the Check recordings dialog running over the page, the card behind it in its checking state",

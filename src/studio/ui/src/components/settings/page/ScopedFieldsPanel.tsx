@@ -12,7 +12,7 @@ import { ScopedSetting } from '../ScopedSetting';
 import { useScopedFields, useSettingsForms } from '../data/settingsForms';
 import { isHexColour } from '../../primitives/colourHex';
 
-// Two tools share the key `chunk_seconds`, and the host words their labels alike ("Default chunk length", "Chunk length in seconds"). The page names
+// Two tools share the key `chunk_seconds`, and the host words their labels alike ("Default chunk length", "Piece length in seconds"). The page names
 // each for what it chunks (issue 2980); the host's label is the fallback for every other field.
 const LABELS: Record<string, string> = {
   'TranscriptCompare.chunk_seconds': 'Compare piece length',

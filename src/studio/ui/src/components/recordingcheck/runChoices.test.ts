@@ -94,7 +94,7 @@ describe('runSummary', () => {
   it('says automatic and whole', () => {
     expect(runSummary(base, engines)).toBe('Small, in 5 min pieces, as many at once as this computer can run.');
     expect(runSummary({ ...base, chunkSeconds: 0 }, engines)).toBe('Small, each recording in one piece.');
-    expect(runSummary({ ...base, workers: 1 }, engines)).toBe('Small, in 5 min pieces, 1 at once.');
+    expect(runSummary({ ...base, workers: 1 }, engines)).toBe('Small, in 5 min pieces, one at a time.');
   });
 
   it('says how many chapters go at once', () => {
@@ -103,7 +103,7 @@ describe('runSummary', () => {
 
   it('adds the second pass with what it takes', () => {
     expect(runSummary({ ...base, workers: 2, recheck: true }, engines)).toBe(
-      'Small, in 5 min pieces, 2 at once. Then Large v3 Turbo looks again at what is missing and words scored under 50%.',
+      'Small, in 5 min pieces, 2 at once. Then Large v3 Turbo looks again at what is missing and words less certain than 50%.',
     );
     expect(runSummary({ ...base, workers: 2, recheck: true, recheckBelow: 0 }, engines)).toContain('Then Large v3 Turbo looks again at what is missing.');
   });

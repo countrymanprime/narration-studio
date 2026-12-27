@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, renderHook, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,6 +14,7 @@ import { createOverlayService } from '../../overlay/overlayService';
 import { OverlayProvider } from '../../overlay/OverlayProvider';
 import type { NarrationApi } from '../../types';
 import { COVERAGE_REASON_TEXT } from '../production/recordingCheckText';
+import { useChapterOnScreen } from './onScreenChapter';
 import { openCheckRecordings } from './openCheckRecordings';
 import { chaptersOf } from '../../api/chaptersOf';
 
@@ -148,7 +149,8 @@ describe('CheckRecordingsDialog', () => {
     ['another chapter', 'b', true],
   ])('offers Open in Editing on a result only for another chapter: %s (#4090 item 11)', async (_name, onScreen, offered) => {
     const { api, results, emit } = host();
-    open(api, ['a'], true, { onScreen });
+    renderHook(() => useChapterOnScreen(onScreen));
+    open(api, ['a']);
     await userEvent.click(await screen.findByRole('button', { name: 'Check 1 chapter' }));
     results.a = {
       chapterId: 'a',
@@ -581,7 +583,7 @@ describe('CheckRecordingsDialog', () => {
       expect((screen.getByRole('button', { name: 'Check 1 chapter' }) as HTMLButtonElement).disabled).toBe(false);
       await userEvent.selectOptions(larger, 'tiny');
       await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Also look again at words less certain than' }), '0.4');
-      expect(screen.getByText(/Then Whisper tiny looks again at what is missing and words scored under 40%\./)).toBeTruthy();
+      expect(screen.getByText(/Then Whisper tiny looks again at what is missing and words less certain than 40%\./)).toBeTruthy();
       await userEvent.click(screen.getByRole('button', { name: 'Check 1 chapter' }));
       await waitFor(() => expect(sent).toHaveLength(1));
       expect(sent[0]).toMatchObject({ model: 'small', recheck: true, recheckModel: 'tiny', recheckBelow: 0.4 });
