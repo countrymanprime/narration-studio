@@ -147,7 +147,7 @@ const mockManuscriptCandidate = mockParams.has('mockManuscriptCandidate');
 // plus four of the owner's chapter-heading shapes - source capitals
 // with a subtitle, no subtitle, a long subtitle, and a title already ending in a colon - so a chapter's name reads
 // the same way everywhere it is drawn.
-const mockManuscriptMixed = mockParams.get('mockManuscript') === 'mixed';
+const mockManuscript = (['mixed', 'long'] as const).find((seed) => seed === mockParams.get('mockManuscript'));
 // `?mockTeleprompter=listening|waiting|done|flagged` boots the teleprompter already part-way
 // through the first chapter, as a session the host kept running (`flagged`: further in, with suspected flags raised; `checked`: the same, after the
 // confirmation pass confirmed the first and cleared the last);
@@ -659,7 +659,7 @@ const mockInitial = {
   ...(mockEmptyTracks ? { emptyTracks: true } : {}),
   ...(mockNestedChapters ? { nestedChapters: true } : {}),
   ...(mockManuscriptCandidate ? { manuscriptCandidate: { path: 'C:/Projects/Alice-in-Wonderland/manuscript.docx', name: 'manuscript.docx' } } : {}),
-  ...(mockManuscriptMixed ? { mockManuscript: 'mixed' as const } : {}),
+  ...(mockManuscript ? { mockManuscript } : {}),
   ...(chapterLink === 'missing'
     ? {
         chapterTrackMappings: [

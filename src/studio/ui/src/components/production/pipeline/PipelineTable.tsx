@@ -250,7 +250,17 @@ export function PipelineTable({ rows, recommendations, onGo, notify, onStatus, j
                   <RecordedCell figure={row.recorded} />
                 </TableCell>
                 <TableCell numeric align="center" className={FIGURE_HEAD}>
-                  <SpokenFigure text={row.estimate} />
+                  {row.tooLong ? (
+                    // The figure in the caution colour (an icon beside it does not fit the column), the sentence in its tip and to a screen reader (#3788).
+                    <TooltipTarget text={row.tooLong}>
+                      <span className="whitespace-nowrap text-[var(--warn-text)]">
+                        <SpokenFigure text={row.estimate} />
+                        <span className="sr-only">. {row.tooLong}</span>
+                      </span>
+                    </TooltipTarget>
+                  ) : (
+                    <SpokenFigure text={row.estimate} />
+                  )}
                 </TableCell>
                 {STAGE_COLUMNS.map((column) => {
                   const chip = recommendation && row.current === column && column !== 'prep';

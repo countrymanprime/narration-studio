@@ -6,6 +6,8 @@ import { InsetCard } from '../../../primitives/InsetCard';
 import { SectionLabel } from '../../../primitives/SectionLabel';
 import { TitleSubtitle } from '../../../primitives/TitleSubtitle';
 import { useChapterFacts } from '../data/useScriptData';
+import { Icon } from '../../../primitives/Icon';
+import { SPLIT_ADVICE, minutesOverLimit, overLimitHeadline, type FileLengthLimit } from '../../../master/fileLength';
 import { chapterParts } from '../../../../chapterName';
 import { endedName, headingName, UNTITLED_CHAPTER } from '../../../../chapterHeading';
 import { PrepSegment } from './PrepSegment';
@@ -98,8 +100,11 @@ export function ChapterCard({
   ended,
   onRecord,
   wph,
+  lengthLimit,
 }: {
   chapter: ManuscriptChapter;
+  /** The longest file the delivery profile takes (`useFileLengthLimit`); undefined while unread or when it sets none. */
+  lengthLimit?: FileLengthLimit;
   /** Words per finished hour (`useChosenWph`); undefined while unread. */
   wph: number | undefined;
   previous?: ManuscriptChapter;
@@ -123,6 +128,11 @@ export function ChapterCard({
           {onRecord && <IconButton action="recordInBooth" onClick={() => onRecord(chapter.id)} />}
         </div>
         <CardFacts facts={cardFacts(chapter.wordCount, facts(chapter.id), wph)} />
+        {lengthLimit && minutesOverLimit(chapter, wph, lengthLimit) !== undefined && (
+          <p className="m-0 text-sm">
+            <Icon name="problem" /> <strong className="font-semibold">{overLimitHeadline(lengthLimit)}</strong> {SPLIT_ADVICE}
+          </p>
+        )}
         {/* In a card under 20 rem (the 390 px reader) the label sits above the group, which wraps under it; beside it the wrapped options would stack in a column next to the label (#2642). */}
         <div className="flex flex-wrap items-center gap-3 @max-[20rem]/card:flex-col @max-[20rem]/card:items-start @max-[20rem]/card:gap-1">
           <SectionLabel>My prep</SectionLabel>

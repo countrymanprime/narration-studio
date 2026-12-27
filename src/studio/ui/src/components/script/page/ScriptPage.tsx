@@ -44,6 +44,7 @@ import { dictionaryInstallPrompt } from '../dictionaryInstall';
 import { useScriptCredits, useSaveMarkTypes, useWordsHost } from '../scriptPageHost';
 import { ChapterCard, HeldChapterCard } from './chapters/ChapterCard';
 import { useChosenWph } from '../../schedule/useEffectiveWph';
+import { useFileLengthLimit } from '../../master/fileLength';
 import { ChapterList } from './chapters/ChapterList';
 import {
   useChapters,
@@ -663,6 +664,7 @@ function ScriptWorkspace({
   const openingWords = openingChapter?.wordCount ?? 0;
   // One read of the pace for every card, not one per card.
   const wph = useChosenWph();
+  const lengthLimit = useFileLengthLimit();
   const renderChapterCard = useCallback(
     (chapter: ManuscriptChapter, near: boolean) => {
       if (!near) return <HeldChapterCard chapter={chapter} />;
@@ -677,6 +679,7 @@ function ScriptWorkspace({
           <ChapterCard
             chapter={chapter}
             wph={wph}
+            lengthLimit={lengthLimit}
             previous={at > 0 ? chapters[at - 1] : undefined}
             ended={
               chapter.id === firstId && openingRow
@@ -688,7 +691,7 @@ function ScriptWorkspace({
         </>
       );
     },
-    [order, firstId, chapters, openingRow, openingWords, goToBooth, sample, wph],
+    [order, firstId, chapters, openingRow, openingWords, goToBooth, sample, wph, lengthLimit],
   );
   const onFillIn = credits.setup ? () => setFillingIn(true) : undefined;
   // "Not now" and Save take away the banner whose button opened the dialog, which leaves the keyboard on the page as a whole (#4625): it goes to the
