@@ -35,14 +35,19 @@ export function useBulkDelete({
 }): { bar: ReactNode; dialog: ReactNode } {
   const storyBible = usePort('storyBible');
   const [asking, setAsking] = useState(false);
-  const [pending, setPending] = useState(false);
+  // Which question is up, and which one's deletion is out: a question closed while it ran leaves it running (#4913).
+  const [question, setQuestion] = useState(0);
+  const [sentBy, setSentBy] = useState<number>();
   const byId = useMemo(() => new Map(entries.map((entry) => [entry.id, entry])), [entries]);
   const ticked = useMemo(() => selection.ids.flatMap((id) => byId.get(id) ?? []), [selection.ids, byId]);
   const targets = useMemo(() => ticked.filter((entry) => !entry.locked), [ticked]);
   const kept = ticked.length - targets.length;
 
   const sameQuestion = useSameQuestion(asking);
-  const ask = () => setAsking(true);
+  const ask = () => {
+    setQuestion((current) => current + 1);
+    setAsking(true);
+  };
   // The question is dropped when nothing is ticked any more, so the next tick does not bring it back unasked.
   const anyTicked = ticked.length > 0;
   useEffect(() => {
@@ -57,7 +62,7 @@ export function useBulkDelete({
   };
   const run = async () => {
     const stillAsked = sameQuestion();
-    setPending(true);
+    setSentBy(question);
     let done = 0;
     let failed = 0;
     let why: string | undefined;
@@ -73,7 +78,7 @@ export function useBulkDelete({
     try {
       await reload();
     } finally {
-      setPending(false);
+      setSentBy(undefined);
       // Left while it ran: the ticks may be new ones, and another question may be up.
       if (stillAsked()) {
         selection.clear();
@@ -111,7 +116,8 @@ export function useBulkDelete({
       }`}
       confirmLabel={`Delete ${plural(targets.length, 'entry', 'entries')}`}
       confirmVariant="danger"
-      pending={pending}
+      pending={sentBy === question}
+      blocked={sentBy !== undefined && sentBy !== question ? 'Another deletion is still running.' : ''}
       confirm={confirm}
       cancel={() => setAsking(false)}
       returnFocus={() => (openId ? entryRowElement(openId) : null)}

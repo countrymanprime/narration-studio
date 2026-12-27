@@ -133,7 +133,8 @@ export function useVoiceSampleActions({
         body={`Delete “${name}” (${[sampleLength(sample.durationMs), sample.source.chapterTitle].filter(Boolean).join(', ')})? Its audio is removed from this project. The recording it was copied from is not touched.`}
         confirmLabel="Delete"
         confirmVariant="danger"
-        pending={mutation.isBusy}
+        pending={mutation.isPending(`delete:${sample.id}`)}
+        blocked={mutation.isBlockedFor(`delete:${sample.id}`) ? 'Another change to the samples is still running.' : ''}
         cancel={() => close(sample)}
         confirm={() =>
           void mutation.run(`delete:${sample.id}`, async () => {

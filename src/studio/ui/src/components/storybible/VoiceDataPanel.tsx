@@ -157,7 +157,8 @@ function VoiceDataContent({
           body="Revoke every approved voice reference in this project, for every character and for Narration? This cannot be undone; the manuscript, dialogue cues and everything else in the Story Bible stay as they are."
           confirmLabel="Remove voice data"
           confirmVariant="danger"
-          pending={mutation.isBusy}
+          pending={mutation.isPending('remove-all')}
+          blocked={mutation.isBlockedFor('remove-all') ? 'Another removal is still running.' : ''}
           confirm={() => void removeReferences()}
           cancel={() => setConfirming(undefined)}
         />
@@ -168,7 +169,8 @@ function VoiceDataContent({
           body={`Delete every voice sample in this project${list ? ` (${list.totals.count === 1 ? 'one sample' : plural(list.totals.count, 'sample')}, ${mebibytes(list.totals.bytes)})` : ''}, for every character and for Narration, with their audio? This cannot be undone; the recordings they were copied from are not touched.`}
           confirmLabel="Remove voice samples"
           confirmVariant="danger"
-          pending={mutation.isBusy}
+          pending={mutation.isPending('remove-samples')}
+          blocked={mutation.isBlockedFor('remove-samples') ? 'Another removal is still running.' : ''}
           confirm={() => void removeSamples()}
           cancel={() => setConfirming(undefined)}
         />

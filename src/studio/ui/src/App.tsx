@@ -1750,9 +1750,9 @@ function AppRoutes() {
     registerActions: (actions: { save: () => Promise<boolean>; discard: () => Promise<void> }) => {
       settingsActions.current = actions;
     },
-    onProjectDataCleared: async () => {
+    onProjectDataCleared: async (stay?: boolean) => {
       await refreshBootstrap();
-      guardedNavigate('/');
+      if (!stay) guardedNavigate('/');
     },
     onLinkDawFile: () => void linkDawFile(),
     go: guardedNavigate,
@@ -1816,8 +1816,9 @@ function AppRoutes() {
         setSettingsDirty(false);
         resolvePendingMove(move);
         setPendingMove(undefined);
-      } catch {
-        if (token === moveToken.current) overlay.toast('Not discarded. What you typed is still here.', { tone: 'error' });
+      } catch (error) {
+        // A failure is said even when the question was left (#4913); a discard only slow is not one yet.
+        if (token === moveToken.current || !(error instanceof SaveTimeout)) overlay.toast('Not discarded. What you typed is still here.', { tone: 'error' });
       } finally {
         if (token === moveToken.current) setResolving(false);
       }
@@ -1857,7 +1858,8 @@ function AppRoutes() {
                   );
                 throw error;
               }));
-            const outcome = settingsSaved ? await drafts.save() : undefined;
+            // Drafts are not saved after the question was left: the narrator may be typing in one again (#4913).
+            const outcome = settingsSaved && token === moveToken.current ? await drafts.save() : undefined;
             // Save & continue never drops text (#3400): `saveVerdict` says whether to go on, and otherwise which draft could not be saved.
             const verdict = saveVerdict(outcome);
             // Cancel, or another question, came while this was saving: the move is no longer the one that was asked for. A failure is still said (#4913).

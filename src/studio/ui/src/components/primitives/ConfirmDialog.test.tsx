@@ -587,3 +587,23 @@ describe('ConfirmDialog whose answer is overdue', () => {
     expect(cancel).toHaveBeenCalledTimes(1);
   });
 });
+
+// #4913: a question asked while another request of its kind is still out, left there by a question that was closed.
+describe('ConfirmDialog blocked', () => {
+  it('holds only the confirm, says why, and can be left at once without claiming anything may still finish', () => {
+    vi.useFakeTimers();
+    const confirm = vi.fn();
+    const cancel = vi.fn();
+    render(
+      <ConfirmDialog title="Remove B?" body="It goes." confirmLabel="Remove" confirm={confirm} cancel={cancel} blocked="Another removal is still running." />,
+    );
+    act(() => void vi.advanceTimersByTime(OVERDUE_MS));
+    const dialog = screen.getByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(within(dialog).getByRole('status').textContent).toBe('');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+});

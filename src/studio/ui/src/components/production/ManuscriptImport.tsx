@@ -233,8 +233,8 @@ export function useManuscriptImport({
       try {
         const result = await api.manuscriptBeginImport(path);
         if (!result.selected || !result.jobId) return;
-        // The offer was closed and another import started since: this file's review does not take its place.
-        if (declinedCandidates.has(path) && importUnderWay.current)
+        // The offer was closed, and another import was started or finished since: this file's review does not take its place.
+        if (declinedCandidates.has(path) && (importUnderWay.current || foundRef.current))
           return void api.manuscriptImportCancel(result.jobId).catch((error) => notify(describeApiError(error), 'error'));
         void beginImportPreview(result.jobId);
       } catch (error) {

@@ -59,7 +59,8 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
   const { go } = useSettingsNav();
   const [filter, setFilter] = useState<Filter>('all');
   const [removing, setRemoving] = useState<AssetView>();
-  const [removePending, setRemovePending] = useState(false);
+  // The item whose removal is out, which outlives its question once that is closed (#4913).
+  const [removingKey, setRemovingKey] = useState<string>();
   const sameQuestion = useSameQuestion(removing);
   const openFolder = () => {
     api.assetsOpenFolder().catch((failure) => tell({ tone: 'error', text: `The folder could not be opened: ${apiErrorMessage(failure)}` }));
@@ -103,7 +104,7 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
   };
 
   const confirmRemove = async () => {
-    if (!removing || removePending) return;
+    if (!removing || removingKey !== undefined) return;
     const target = removing;
     const name = target.item.displayName;
     const stillAsked = sameQuestion();
@@ -116,7 +117,7 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
       });
       return;
     }
-    setRemovePending(true);
+    setRemovingKey(assetKey(target.item));
     const refused = await assets.remove(target.item);
     if (refused !== undefined) {
       tell({ tone: 'error', text: `${name} was not removed. ${refused}` });
@@ -139,7 +140,7 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
         .join(' ');
       tell({ tone: failed.length > 0 ? 'error' : 'info', text });
     }
-    setRemovePending(false);
+    setRemovingKey(undefined);
     if (stillAsked()) setRemoving(undefined);
   };
 
@@ -241,7 +242,8 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
           body={removeBody}
           confirmLabel="Remove"
           confirmVariant="danger"
-          pending={removePending}
+          pending={removingKey === assetKey(removing.item)}
+          blocked={removingKey !== undefined && removingKey !== assetKey(removing.item) ? 'Another removal is still running.' : ''}
           confirm={() => void confirmRemove()}
           cancel={() => setRemoving(undefined)}
           // The row's Remove is gone once it is removed: focus goes to what the row offers now (#4468).

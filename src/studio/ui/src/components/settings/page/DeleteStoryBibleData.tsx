@@ -29,16 +29,18 @@ function DeleteStoryBibleDataDialog({
   entries,
   suggestions,
   notify,
+  deleting,
   onClose,
 }: {
   projectName?: string;
   entries: number;
   suggestions: number;
   notify: Notify;
+  /** Held by the button, which stays: a question asked again while a deletion is still out opens busy and does not send a second one (#4913). */
+  deleting: ReturnType<typeof usePendingAction>;
   onClose: () => void;
 }) {
   const storyBible = usePort('storyBible');
-  const deleting = usePendingAction();
   const sameQuestion = useSameQuestion(true);
   const project = projectName ? `“${projectName}”` : 'this project';
   const goes = [counted(entries, 'entry', 'entries'), suggestions > 0 ? counted(suggestions, 'scan suggestion', 'scan suggestions') : undefined]
@@ -86,6 +88,7 @@ export function DeleteStoryBibleData({ projectName, notify }: { projectName?: st
   const storyBible = usePort('storyBible');
   const extraction = usePort('extraction');
   const reading = usePendingAction();
+  const deleting = usePendingAction();
   const [counts, setCounts] = useState<{ entries: number; suggestions: number } | null>(null);
   const open = () =>
     reading.run('read', async () => {
@@ -101,7 +104,7 @@ export function DeleteStoryBibleData({ projectName, notify }: { projectName?: st
       <Button variant="danger" pending={reading.isPending('read')} onClick={() => void open()}>
         Delete Story Bible data…
       </Button>
-      {counts && <DeleteStoryBibleDataDialog projectName={projectName} {...counts} notify={notify} onClose={() => setCounts(null)} />}
+      {counts && <DeleteStoryBibleDataDialog projectName={projectName} {...counts} notify={notify} deleting={deleting} onClose={() => setCounts(null)} />}
     </>
   );
 }

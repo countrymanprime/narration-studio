@@ -34,6 +34,9 @@ type ConfirmDialogProps = {
   // must undo nothing then; the confirm stays busy. The request goes on, so the caller says its end whether or not the question is still up, and a late
   // answer closes only the question that asked (`useSameQuestion`).
   pending?: boolean;
+  // Why the confirm cannot be pressed: another action of the same kind is still out, left there by a question that was closed (#4913). `pending` is
+  // only for this question's own request, so that one never asked for does not open busy and then say it may still finish.
+  blocked?: string;
   // Focus opens on the decline button, not the message: for a question whose safe answer is to stay (Keep recording).
   focusCancel?: boolean;
   // See `Dialog`'s `takeKey`.
@@ -68,6 +71,7 @@ export function ConfirmDialog({
   cancelLabel = 'Cancel',
   escapeCancels = true,
   pending = false,
+  blocked,
   focusCancel = false,
   takeKey,
   cancelKey,
@@ -120,7 +124,7 @@ export function ConfirmDialog({
               </Button>
             )}
             {/* A confirm that destroys data is the filled red, heavier than Cancel's outline (alignment audit R4SB-4, R3SB1-14). */}
-            <Button variant={confirmVariant === 'danger' ? 'danger-solid' : 'primary'} pending={pending} onClick={confirm}>
+            <Button variant={confirmVariant === 'danger' ? 'danger-solid' : 'primary'} pending={pending} disabledReason={blocked} onClick={confirm}>
               {confirmLabel}
             </Button>
           </div>

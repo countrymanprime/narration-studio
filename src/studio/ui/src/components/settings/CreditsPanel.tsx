@@ -21,6 +21,7 @@ import { type Notify, retryAction } from '../primitives/Toast';
 import { plural, pluralWord, formatCount } from '../../plural';
 import { useQuietWindow } from '../../quietWindow';
 import { overlay } from '../../overlay/overlayService';
+import { useSameQuestion } from '../../hooks/useSameQuestion';
 
 /** One toast topic for each thing that can fail here: its newer failure replaces the older one, and each goes with the panel, Retry and all. */
 const TOPICS = {
@@ -617,10 +618,12 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
   });
   // Clear credits: every one of this project's values goes back to empty in one save, so the credits ask for them again. The template
   // library is the narrator's across projects and stays; a template is removed with Delete above.
+  const sameClear = useSameQuestion(confirmingClear);
   const clearValues = async () => {
     // As `sendValues`: a Retry notice that outlived the panel must not clear whichever project is open now.
     if (!mounted.current) return;
     valuesSeq.current += 1;
+    const stillAsked = sameClear();
     setClearing(true);
     try {
       savedValues.current = await api.saveCreditsProjectValues({});
@@ -628,6 +631,8 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       projectDataChanged();
       overlay.dismissTopic(TOPICS.clear);
       notify('Credits cleared for this project.');
+      // Left while it ran: the narrator is elsewhere by now, and focus stays with them (#4913).
+      if (!stillAsked()) return;
       setConfirmingClear(false);
       // The button that asked is off now, so focus goes to the first field, once the dialog has let it go.
       setTimeout(() => valueFields.current?.querySelector('input')?.focus());
@@ -790,7 +795,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
             const currentValue = values[key] ?? '';
             return (
               <div key={key} data-credit-value>
-                <Field label={label} value={currentValue} disabled={!valuesLoaded} onChange={(value) => saveValue(key, value)} />
+                <Field label={label} value={currentValue} disabled={!valuesLoaded} readOnly={clearing} onChange={(value) => saveValue(key, value)} />
                 {candidate && !currentValue && (
                   <p className="mt-1 flex items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
                     <span>
