@@ -53,17 +53,17 @@ func TestRestoreTypeChangesNothingWhenItNoLongerFits(t *testing.T) {
 			if _, err := service.SaveTypes(before.Types, false); err != nil {
 				t.Fatal(err)
 			}
-		}, "already there"},
+		}, "it is already in the list"},
 		"the text was imported again": {func(_ *testing.T, _ *Service, book *Book, _ Marks, _ []Resolved) {
 			book.Lines[0].Text = "Something else entirely, and longer than before."
-		}, "the text has changed since, so nothing was put back"}, // the app knows this sentence: MARKS_TEXT_CHANGED
+		}, "the text under one of its marks has changed"},
 		"a mark is back already": {func(t *testing.T, service *Service, _ *Book, _ Marks, gone []Resolved) {
 			mark := gone[0].Mark
 			mark.Type = "note"
 			if _, err := service.Restore(mark); err != nil {
 				t.Fatal(err)
 			}
-		}, "already there"},
+		}, "one of its marks is already in the script"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			service, book, before, kind, gone := removedStress(t)

@@ -149,8 +149,9 @@ own dictionary for this project, which then offers it as a candidate labelled **
 ![Script - Define how you mark up: each mark type with its name, colour and line](../../images/ui/script-define-marks.webp)
 
 Removing a mark type that the script uses asks first, then removes those marks too. **Undo** in the message, Ctrl+Z or History puts the
-type back where it was with every mark it had, even if you have made another type of the same name since. If the text under a mark has
-changed, or the type or one of its marks is already back, the app says so once, changes nothing and takes the step out of History.
+type back where it was with every mark it had, even if you have made another type of the same name since. A refusal says the type was not
+put back and why, and changes nothing. If the text under a mark has changed, the step stays in History, so you can put the text right and
+undo again; if the type or one of its marks is already there, the step is taken out.
 
 Right-click the text for the same actions. The menu opens just under the words you clicked (above them when there is no room
 below), so it never hides them. **Mark as** (your marks and **Pronunciation (a word)**) and

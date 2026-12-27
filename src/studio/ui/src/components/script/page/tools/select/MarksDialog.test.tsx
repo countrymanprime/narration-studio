@@ -3,7 +3,7 @@ import { fireEvent, act, cleanup, render, renderHook, screen, waitFor, within } 
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import { MARKS_TEXT_CHANGED, type MarkType } from '../../../../../api/contracts/marks';
+import type { MarkType } from '../../../../../api/contracts/marks';
 import { createMockApi } from '../../../../../api/mockApi';
 import { overlay } from '../../../../../overlay/overlayService';
 import { createJournal } from '../../../../../studio/journal/createJournal';
@@ -461,28 +461,36 @@ describe('undo of a removed mark type', () => {
     expect((await api.marksList()).types.filter((row) => row.name === type.name)).toHaveLength(2);
   });
 
-  it('lets the step go once the text has changed, since no later try can succeed', async () => {
-    vi.spyOn(api, 'marksRestoreType').mockRejectedValue(new Error(MARKS_TEXT_CHANGED));
-    const { offered } = await removeFirstUsed();
+  it('keeps the step when the text has changed, and says what was not put back', async () => {
+    vi.spyOn(api, 'marksRestoreType').mockRejectedValue(new Error('the text under one of its marks has changed'));
+    const { type, offered } = await removeFirstUsed();
     const undo = offered.mock.calls[0]![1];
-    expect(await undo()).toMatchObject({ ok: false, refusal: { reason: MARKS_TEXT_CHANGED } });
-    expect(await undo()).toMatchObject({ ok: false, refusal: { code: 'already-undone' } });
+    const refused = { ok: false, refusal: { code: 'host_refused', reason: `“${type.name}” was not put back: the text under one of its marks has changed.` } };
+    expect(await undo()).toMatchObject(refused);
+    expect(await undo()).toMatchObject(refused);
   });
 
   it('lets the step go once the type is there again', async () => {
     const { before, offered } = await removeFirstUsed();
     await api.marksSaveTypes(before.types, false);
     const undo = offered.mock.calls[0]![1];
-    expect(await undo()).toMatchObject({ ok: false, refusal: { reason: expect.stringContaining('already there') } });
+    expect(await undo()).toMatchObject({ ok: false, refusal: { reason: expect.stringContaining('was not put back: it is already in the list.') } });
     expect(await undo()).toMatchObject({ ok: false, refusal: { code: 'already-undone' } });
   });
 
   it('keeps the step when the refusal can be put right', async () => {
-    vi.spyOn(api, 'marksRestoreType').mockRejectedValue(new Error('a project can keep at most 24 kinds of mark'));
+    vi.spyOn(api, 'marksRestoreType').mockRejectedValue(new Error('a project can keep at most 24 mark types'));
     const { offered } = await removeFirstUsed();
     const undo = offered.mock.calls[0]![1];
     await undo();
     expect(await undo()).toMatchObject({ ok: false, refusal: { code: 'host_refused' } });
+  });
+
+  it('names the type and its marks in History', async () => {
+    const journal = createJournal({ dawName: () => 'the DAW', dawLastAction: async () => 'unknown' });
+    vi.spyOn(studio, 'useJournalOrOwn').mockReturnValue(journal);
+    const { type } = await removeFirstUsed();
+    expect(journal.newest()?.label).toBe(`Removed the mark type “${type.name}” and 2 marks`);
   });
 
   // The dialog drops a row at once, so a second change can be made while the first save is out.

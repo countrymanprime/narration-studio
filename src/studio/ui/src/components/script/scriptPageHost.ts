@@ -12,7 +12,7 @@ import { createInOrder } from '../../inOrder';
 import { onProjectDataChanged } from '../settings/data/projectDataSignal';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CreditsRenderResult, CreditsSetupState, CreditTemplate, RetailSample } from '../../api/contracts/credits';
-import { MARKS_TEXT_CHANGED, type MarkType } from '../../api/contracts/marks';
+import type { MarkType } from '../../api/contracts/marks';
 import type { Marks, MarksApi } from '../../types';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { overlay } from '../../overlay/overlayService';
@@ -202,9 +202,8 @@ export function useWordsHost(): WordsHost {
 /** The saves of the mark types, and their Undos, run one after another, so each reads the list the one before it left. */
 const saveInOrder = createInOrder();
 
-/** Whether a refused restore can never succeed: the text is not what it was, or the type or one of its marks is there again. */
-async function cannotReturn(marks: Pick<MarksApi, 'marksList'>, reason: string, type: MarkType, its: Marks['marks']): Promise<boolean> {
-  if (reason === MARKS_TEXT_CHANGED) return true;
+/** Whether a refused restore can never succeed: the type or one of its marks is there again. Any other refusal the narrator can put right. */
+async function cannotReturn(marks: Pick<MarksApi, 'marksList'>, type: MarkType, its: Marks['marks']): Promise<boolean> {
   const now = await marks.marksList().catch(() => null);
   return !!now && (now.types.some((other) => other.key === type.key) || now.marks.some((mark) => its.some((was) => was.id === mark.id)));
 }
@@ -236,8 +235,9 @@ export function useSaveMarkTypes(reload: () => void): (types: MarkType[], remove
           const index = before.types.indexOf(removed);
           const its = before.marks.filter((mark) => mark.type === removed.key);
           const name = isolatedIfRtl(removed.name);
+          const withMarks = its.length > 0 ? ` and ${plural(its.length, 'mark')}` : '';
           const done = await journal.act<MarkType[]>({
-            label: `Removed the mark “${name}”`,
+            label: `Removed the mark type “${name}”${withMarks}`,
             touches: ['marks'],
             run: async () => {
               try {
@@ -255,8 +255,9 @@ export function useSaveMarkTypes(reload: () => void): (types: MarkType[], remove
                   reload();
                   return { ok: true, value: null };
                 } catch (error) {
-                  const reason = apiErrorMessage(error);
-                  if (await cannotReturn(marks, reason, removed, its)) return goneForGood(reason);
+                  const why = apiErrorMessage(error);
+                  const reason = `“${name}” was not put back: ${why}${/[.!?]$/.test(why) ? '' : '.'}`;
+                  if (await cannotReturn(marks, removed, its)) return goneForGood(reason);
                   return { ok: false, refusal: { code: 'host_refused', reason } };
                 }
               }),
@@ -264,7 +265,6 @@ export function useSaveMarkTypes(reload: () => void): (types: MarkType[], remove
           reload();
           if (!done.ok) return refused(new Error(done.refusal.reason));
           const entry = done.value.id;
-          const withMarks = its.length > 0 ? ` and ${plural(its.length, 'mark')}` : '';
           overlay.toastUndo(
             `Removed “${name}”${withMarks}.`,
             async () => {

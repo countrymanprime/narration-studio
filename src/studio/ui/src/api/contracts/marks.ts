@@ -26,8 +26,6 @@ export type MarkType = {
 export type MarkStaleReason = 'paragraph_missing' | 'range_out_of_range' | 'text_changed';
 
 /** Who can write in a mark's thread: the narrator, the author or the proofer. */
-/** The host's refusal of a type restore whose marks no longer fit the text (`marks.Service.RestoreType`): no later try can succeed. */
-export const MARKS_TEXT_CHANGED = 'the text has changed since, so nothing was put back';
 export const MARK_THREAD_AUTHORS = ['you', 'author', 'proofer'] as const;
 export type MarkThreadAuthor = (typeof MARK_THREAD_AUTHORS)[number];
 

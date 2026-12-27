@@ -8,7 +8,10 @@ import { overlay as appOverlay } from '../overlay/overlayService';
 import { soloLeftSentence } from '../components/booth/toastSentences';
 
 /** The calls to the DAW run one after the other in the order the page made them, so a chapter entered right after the last one was left is never put back by it. */
-const inOrder = createInOrder();
+const queue = createInOrder();
+const inOrder = (call: () => Promise<unknown>) => {
+  void queue(call).catch(() => undefined);
+};
 
 /**
  * What this page knows of the solo, whichever page asked for it: `soloedFor` is the chapter a solo was answered as done for, cleared when a restore was; `owed`

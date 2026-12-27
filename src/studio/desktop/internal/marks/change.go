@@ -108,14 +108,14 @@ func (s *Service) RestoreType(markType MarkType, index int, removed []Resolved) 
 	}
 	for _, other := range file.Types {
 		if other.Key == markType.Key {
-			return none, errors.New("that kind of mark is already there")
+			return none, errors.New("it is already in the list")
 		}
 	}
 	if len(file.Types) >= MaxTypes {
-		return none, fmt.Errorf("a project can keep at most %d kinds of mark", MaxTypes)
+		return none, fmt.Errorf("a project can keep at most %d mark types", MaxTypes)
 	}
 	if len(file.Marks)+len(removed) > MaxMarks {
-		return none, fmt.Errorf("a project can keep at most %d marks", MaxMarks)
+		return none, errors.New("a project can keep at most 10,000 marks") // MaxMarks, as a narrator reads it
 	}
 	there := make(map[string]bool, len(file.Marks))
 	for _, mark := range file.Marks {
@@ -128,11 +128,11 @@ func (s *Service) RestoreType(markType MarkType, index int, removed []Resolved) 
 			return none, errors.New("that mark is of another kind")
 		}
 		if there[mark.ID] {
-			return none, errors.New("one of those marks is already there, so nothing was put back")
+			return none, errors.New("one of its marks is already in the script")
 		}
 		there[mark.ID] = true
 		if !was.Stale && resolve(mark, book).Stale {
-			return none, errors.New("the text has changed since, so nothing was put back")
+			return none, errors.New("the text under one of its marks has changed")
 		}
 		if markType.Asks && mark.Status == "" {
 			mark.Status = StatusOpen
