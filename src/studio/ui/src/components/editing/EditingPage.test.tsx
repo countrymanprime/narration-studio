@@ -150,7 +150,7 @@ describe('EditingPage', () => {
     await script();
     expect(screen.getByRole('heading', { level: 1, name: 'Editing' })).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Chapter' })).toBeTruthy();
-    expect(screen.getByRole('group', { name: /What is marked\. Flagged by Whisper small/ })).toBeTruthy();
+    expect(screen.getByRole('group', { name: /What is marked\. Flagged by the small model/ })).toBeTruthy();
     expect(screen.getByRole('toolbar', { name: 'Playback and selection' })).toBeTruthy();
     expect(screen.getByRole('note', { name: 'Keyboard shortcuts' })).toBeTruthy();
     expect(word('p1:3').textContent).toContain('quiet');

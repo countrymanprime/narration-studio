@@ -781,7 +781,7 @@
     "state": "models-checking",
     "viewport": "desktop",
     "docName": "settings-models-checking",
-    "caption": "Settings - Models & downloads checking the files of the Whisper model: Checking the files in its row and the check icon spinning"
+    "caption": "Settings - Models & downloads checking the files of a transcription model: Checking the files in its row and the check icon spinning"
   },
   {
     "page": "settings",

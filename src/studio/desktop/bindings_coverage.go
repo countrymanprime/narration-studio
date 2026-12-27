@@ -59,7 +59,7 @@ func (h *Host) coverageStart(chapterID string, options map[string]string) (any, 
 	}
 	models := h.registry().whisper
 	if models == nil {
-		return nil, h.registry().catalogUnavailable("Whisper")
+		return nil, h.registry().catalogUnavailable("transcription model")
 	}
 	choices, err := resolveCoverageChoices(svc.settings, options)
 	if err != nil {
@@ -67,7 +67,7 @@ func (h *Host) coverageStart(chapterID string, options map[string]string) (any, 
 	}
 	model, knownModel := models.Model(choices.FirstPass)
 	if !knownModel {
-		return nil, fmt.Errorf("the selected Whisper model is not in the approved catalog")
+		return nil, fmt.Errorf("the selected transcription model is not in the approved catalog")
 	}
 	modelDir, err := models.Dir(choices.FirstPass)
 	if err != nil {
@@ -114,7 +114,7 @@ func (h *Host) coverageStart(chapterID string, options map[string]string) (any, 
 func resolveCoverageRecheck(models *whisper.Manager, modelID string) (transcription coverage.Transcription, required map[string]any, err error) {
 	model, knownModel := models.Model(modelID)
 	if !knownModel {
-		return coverage.Transcription{}, nil, fmt.Errorf("the selected re-check Whisper model is not in the approved catalog")
+		return coverage.Transcription{}, nil, fmt.Errorf("the selected larger model is not in the approved catalog")
 	}
 	modelDir, err := models.Dir(modelID)
 	if err != nil {

@@ -8,7 +8,7 @@ import { ReaderKey } from './ReaderKey';
 import { ReaderText } from './ReaderText';
 import type { ReaderMark } from './readerModel';
 import type { FollowCursor } from './useFollowCursor';
-import { ENGINE_LABELS, type TeleprompterSession } from './useTeleprompterSession';
+import type { TeleprompterSession } from './useTeleprompterSession';
 
 type Props = {
   session: TeleprompterSession;
@@ -90,11 +90,11 @@ export function ReadAlongView({ session: t, follow, header, marks, onOpenMark, a
       {t.prompt && (
         <AssetInstallPrompt
           ask={{
-            title: `Download local ${ENGINE_LABELS[t.prompt.engine]} model?`,
-            body: `The ${t.prompt.model.displayName} ${ENGINE_LABELS[t.prompt.engine]} model listens for your voice. It is not bundled with the app and will be stored in your per-user asset cache.`,
+            title: 'Download the live model?',
+            body: `The ${t.prompt.model.displayName} model follows your voice as you read. It is not bundled with the app and will be stored in your per-user asset cache.`,
             confirmLabel: 'Download model',
           }}
-          workTitle={`Downloading ${ENGINE_LABELS[t.prompt.engine]} model`}
+          workTitle="Downloading the live model"
           install={t.modelInstall}
           dismiss={t.closeModelPrompt}
         >

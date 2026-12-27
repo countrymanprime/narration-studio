@@ -621,7 +621,7 @@ export function CompareRun({
                 ? state.logs
                 : logVerbosity === 'Quiet'
                   ? state.logs.filter((line) => /complete|error|cancel/i.test(line))
-                  : state.logs.filter((line) => /Exported|Loaded|Whisper|Chunk|complete|error|match|cancel/i.test(line))
+                  : state.logs.filter((line) => /Exported|Loaded|Whisper|transcription model|Chunk|complete|error|match|cancel/i.test(line))
               ).map((line) => (
                 <div key={line} className="border-b border-[var(--border)] px-[0.45rem] py-1">
                   {line}

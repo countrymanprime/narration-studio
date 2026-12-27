@@ -307,8 +307,7 @@ func (s *Service) planSession(options map[string]string, src source) (launch, er
 	// An engine that runs only from a verified catalog install (Moonshine) would be refused by the frozen
 	// sidecar without its directory anyway, so refuse here before launching anything.
 	if asrport.NeedsInstalledModel(engine) && option(options, "modelDir", "") == "" {
-		entry, _ := asrport.Engines.Lookup(engine)
-		return launch{}, fmt.Errorf("the %s model is not installed", entry.Descriptor.Label)
+		return launch{}, errors.New("the live model is not installed")
 	}
 	device, wav := option(options, "device", ""), option(options, "wav", "")
 	if device == "" && wav == "" {

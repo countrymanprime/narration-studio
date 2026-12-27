@@ -247,7 +247,7 @@ func measuredEvidence(stored *StoredResult, settings Settings) []stages.Evidence
 	}
 	entries = append(entries, stages.Evidence{
 		Kind: "analysis", Label: "How it was checked",
-		Value: fmt.Sprintf("Whisper model %s, language %s; misread run up to %d, anchor run at least %d; each paragraph at least %s read, missing run up to %s (Proposed, uncalibrated)",
+		Value: fmt.Sprintf("Transcription model %s, language %s; misread run up to %d, anchor run at least %d; each paragraph at least %s read, missing run up to %s (Proposed, uncalibrated)",
 			stored.Model, language, stored.Alignment.MaxMisreadRun, stored.Alignment.MinAnchorRun,
 			percent(settings.Thresholds.MinParagraphPresent), words(settings.Thresholds.MaxMissingRun)),
 	})

@@ -61,9 +61,9 @@ class FasterWhisperEngine:
         # faster-whisper/huggingface_hub from ever reaching the network here - without it, only a bare model_size
         # falls back to that legacy download path, kept for direct/manual CLI use outside the desktop host.
         if model_dir:
-            log(f"Loading Whisper model '{model_size}' from the locally verified asset cache...")
+            log(f"Loading the transcription model '{model_size}' from the locally verified asset cache...")
         else:
-            log(f"Loading Whisper model '{model_size}' on {device} (first run downloads it once)...")
+            log(f"Loading the transcription model '{model_size}' on {device} (first run downloads it once)...")
         compute_type = "int8" if device == "cpu" else "float16"
         model = WhisperModel(model_dir or model_size, device=device, compute_type=compute_type, local_files_only=bool(model_dir))
         return _FasterWhisperTranscriber(model)

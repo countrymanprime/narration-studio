@@ -665,7 +665,7 @@ While you read, the Booth marks places where listening suspects something went d
 words or a restart. They are listed in the side panel as cards, a chip naming what was suspected above the line, where **Dismiss** removes one from the list. Every
 one is only suspected: Transcript Compare over the recording is the authority.
 
-With Moonshine as the listening engine and the tiny Whisper model installed, a second listen rechecks each stretch you finish
+With Moonshine as the listening engine and the tiny transcription model installed, a second listen rechecks each stretch you finish
 reading a few seconds later. A suspicion it also hears gets a **Confirmed** chip, and its hint in the text says "A second listen
 heard it too." A suspicion it does not hear, because it read the script there, gets a **Not confirmed** chip and a dimmed card
 with no Dismiss button, leaves the count, and is no longer marked in the text. A stopped take does not put it on Pickups, and it is

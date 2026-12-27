@@ -2023,7 +2023,7 @@ describe('the text follows the voice: the listening microphone and the model', (
     page.daw.recordStop.mockImplementation(async () => ({ ok: true, changed: true, message: '', undoSteps: 0 }));
     await ready();
     await space();
-    expect(await screen.findByRole('alertdialog', { name: 'Download local Whisper model?' })).toBeTruthy();
+    expect(await screen.findByRole('alertdialog', { name: 'Download the live model?' })).toBeTruthy();
     // Changed 2026-11-01 (#2251): the DAW starts alongside listening, so a model the asset list did not report missing is found once it has;
     // the recording is stopped at once and nothing of it is kept, so no take runs behind the question.
     await waitFor(() => expect(page.daw.recordStop).toHaveBeenCalledTimes(1));

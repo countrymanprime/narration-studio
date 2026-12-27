@@ -579,12 +579,12 @@ func (h *Host) TranscriptStart(options map[string]string) (string, error) {
 	}
 	models := h.registry().whisper
 	if models == nil {
-		return "", h.registry().catalogUnavailable("Whisper")
+		return "", h.registry().catalogUnavailable("transcription model")
 	}
 	modelID := resolveWhisperModelID(svc.settings, options)
 	model, knownModel := models.Model(modelID)
 	if !knownModel {
-		return "", fmt.Errorf("the selected Whisper model is not in the approved catalog")
+		return "", fmt.Errorf("the selected transcription model is not in the approved catalog")
 	}
 	modelDir, err := models.Dir(modelID)
 	if err != nil {
@@ -705,11 +705,11 @@ func (h *Host) liveModelDir(engine, modelID string) (string, map[string]any, err
 	}
 	models := h.registry().whisper
 	if models == nil {
-		return "", nil, h.registry().catalogUnavailable("Whisper")
+		return "", nil, h.registry().catalogUnavailable("transcription model")
 	}
 	model, known := models.Model(modelID)
 	if !known {
-		return "", nil, fmt.Errorf("the selected Whisper model is not in the approved catalog")
+		return "", nil, fmt.Errorf("the selected transcription model is not in the approved catalog")
 	}
 	dir, err := models.Dir(modelID)
 	if err != nil {
@@ -724,12 +724,12 @@ func (h *Host) liveModelDir(engine, modelID string) (string, map[string]any, err
 func (h *Host) teleprompterModel(requested string) (id, dir string, required map[string]any, err error) {
 	models := h.registry().whisper
 	if models == nil {
-		return "", "", nil, h.registry().catalogUnavailable("Whisper")
+		return "", "", nil, h.registry().catalogUnavailable("transcription model")
 	}
 	id = resolveTeleprompterModelID(map[string]string{"model": requested})
 	model, known := models.Model(id)
 	if !known {
-		return "", "", nil, fmt.Errorf("the selected Whisper model is not in the approved catalog")
+		return "", "", nil, fmt.Errorf("the selected transcription model is not in the approved catalog")
 	}
 	dir, err = models.Dir(id)
 	if err != nil {
