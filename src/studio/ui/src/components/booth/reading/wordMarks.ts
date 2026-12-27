@@ -12,7 +12,7 @@ import type { WordDecoration } from './boothUnits';
 const MAX_EXTRA_LINES = 2;
 /** The Booth's underline offset, and the lower one on the word being read, whose own highlight would otherwise cover the lines. */
 const OFFSET = '0.25em';
-const OFFSET_ON_CURRENT = '0.45em';
+const OFFSET_ON_CURRENT = '0.38em';
 
 type Layer = Extract<WordDecoration, { kind: 'mark' | 'entity' }>;
 

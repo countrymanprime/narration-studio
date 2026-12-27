@@ -35,7 +35,7 @@ describe('wordMarks (#4377)', () => {
     };
     // Thin lines nearest the word: underline, then dotted, then double.
     expect(offsets(false)).toEqual(['0.25em', 'calc(0.25em + 6px)', 'calc(0.25em + 3px)']);
-    expect(offsets(true)).toEqual(['0.45em', 'calc(0.45em + 6px)', 'calc(0.45em + 3px)']);
+    expect(offsets(true)).toEqual(['0.38em', 'calc(0.38em + 6px)', 'calc(0.38em + 3px)']);
   });
 
   it('keeps every mark when a search match paints over the word', () => {
