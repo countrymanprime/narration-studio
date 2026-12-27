@@ -164,13 +164,15 @@ export const hasMeasureProgress = (run: MeasureRun): boolean => !!run.job && run
 
 /**
  * What went wrong reading or starting a measurement, as toasts (rule 7, #2632): the host gone quiet, with Check again as its Retry, a start
- * that was refused, and a measurement that ended in error. Called once by the page, whether or not a run is drawn.
+ * that was refused, and a measurement that ended in error. Called once by the page, whether or not a run is drawn. Returns "say again that the host is quiet", for
+ * the page's own button.
  */
-export function useMeasureErrors(run: MeasureRun): void {
+export function useMeasureErrors(run: MeasureRun): () => void {
   // No age in the sentence: a toast that read "3 s ago" would be a new message at every tick of the clock.
-  useErrorToast(run.jobError && `Can't tell how the measurement is going: ${run.jobError}`, run.checkAgain);
+  const sayUnheard = useErrorToast(run.jobError && `Can't tell how the measurement is going: ${run.jobError}`, run.checkAgain);
   useErrorToast(run.problem);
   useErrorToast(run.job?.phase === 'error' ? `${run.job.message} Choose the files again to measure them.` : undefined);
+  return sayUnheard;
 }
 
 /** The progress of a running measurement with Cancel. */

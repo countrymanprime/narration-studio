@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import { clearToasts, findToast, pressToastAction, toastTexts } from '../../fixtures/toasts';
+import { TooltipProvider } from '../primitives/Tooltip';
 import { MasteringChain, useMasteringProviders } from './MasteringChain';
 
 afterEach(() => {
@@ -33,6 +34,15 @@ describe('a failed read of the mastering chains', () => {
     render(<MasteringChain problem="the host did not answer" retry={retry} />);
     pressToastAction(await findToast('could not be read'));
     expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a button in the card once the message has gone (#3850)', async () => {
+    const retry = vi.fn();
+    render(<MasteringChain problem="the host did not answer" retry={retry} />, { wrapper: TooltipProvider });
+    clearToasts();
+    fireEvent.click(screen.getByRole('button', { name: 'Read the mastering chain again' }));
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(toastTexts()).toHaveLength(1);
   });
 
   it('the hook reads the chains again on reload, and the problem goes when the host answers', async () => {

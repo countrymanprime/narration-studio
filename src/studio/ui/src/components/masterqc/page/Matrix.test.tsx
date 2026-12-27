@@ -128,6 +128,8 @@ describe('Master & QC: the measurement host goes quiet', () => {
     expect(lapse.tone).toBe('error');
     expect(lapse.action?.label).toBe('Retry');
     expect(screen.queryByText(/Can't tell how the measurement is going/)).toBeNull();
+    // The way to ask again is on the page too, for when the message has gone (#3850).
+    expect(screen.getByRole('button', { name: 'Read the measurement again' })).toBeTruthy();
     await act(async () => void (await vi.advanceTimersByTimeAsync(2100)));
     expect(await screen.findByText('Reading 60')).toBeTruthy();
     expect(toastTexts().filter((text) => /Can't tell how the measurement/.test(text))).toEqual([]);

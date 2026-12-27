@@ -628,15 +628,17 @@ describe.each([
     what: 'the chapters',
     seam: 'manuscriptChapters',
     skeleton: true,
+    button: 'Read the chapters again',
     line: (reason: string) => new RegExp(`The chapters could not be read, so the files keep their file names: ${reason}`),
   },
   {
     what: 'the delivery profile',
     seam: 'deliveryProfiles',
     skeleton: false,
+    button: 'Read the delivery profile again',
     line: (reason: string) => new RegExp(`The delivery profile could not be read: ${reason}`),
   },
-] as const)('Master & QC: a failed read of $what offers Retry', ({ seam, line, skeleton }) => {
+] as const)('Master & QC: a failed read of $what offers Retry', ({ seam, line, skeleton, button }) => {
   const region = () => screen.queryByRole('group', { name: 'Loading the delivery package checks' });
   const retry = async (reason: string) => {
     const toast = await findToast(line(reason));
@@ -675,6 +677,17 @@ describe.each([
     await act(async () => release());
     await waitFor(() => expect(region()).toBeNull());
     expect(toastTexts()).toEqual([]);
+  });
+
+  it('keeps a button on the page once the message has gone, which reads again (#3850)', async () => {
+    mountWith(steps([fail('first'), fail('second'), real]));
+    const toast = await findToast(line('first'));
+    act(() => overlay.dismissToast(toast.id));
+    await userEvent.click(screen.getByRole('button', { name: button }));
+    await findToast(line('second'));
+    await userEvent.click(await screen.findByRole('button', { name: button }));
+    await waitFor(() => expect(toastTexts()).toEqual([]));
+    await waitFor(() => expect(screen.queryByRole('button', { name: button })).toBeNull());
   });
 
   it('toasts the new reason when the second read fails too', async () => {

@@ -26,6 +26,7 @@ import { isListableChapter } from '../../../state';
 import { CreditsSetupDialog } from '../../credits/CreditsSetupDialog';
 import { LoadError } from '../../layout/LoadError';
 import { retailSampleRange } from '../../manuscript/retailSampleRange';
+import { keepFocusOnRemoval } from '../../layout/keepFocusOnRemoval';
 import { IconButton } from '../../primitives/IconButton';
 import { KeyHints } from '../../primitives/KeyHints';
 import { ScriptSkeleton } from './layout/ScriptSkeleton';
@@ -227,7 +228,8 @@ function ScriptWorkspace({
     failedReads.retry();
     lines.retry();
   }, [failedReads, lines]);
-  useErrorToast(failedReads.message || (lines.error ? describeApiError(lines.error) : ''), retryFailed);
+  const unread = failedReads.message !== '' || Boolean(lines.error);
+  const sayUnread = useErrorToast(failedReads.message || (lines.error ? describeApiError(lines.error) : ''), retryFailed);
   const commands = useScriptCommands();
   const bookmarks = useBookmarks();
   const credits = useScriptCredits();
@@ -775,6 +777,18 @@ function ScriptWorkspace({
         aria-expanded={drawer === 'rail'}
         onClick={() => toggleDrawer('rail')}
       />
+      {/* The message goes after a while; the way to read again stays (#3850). */}
+      {unread && (
+        <IconButton
+          ref={keepFocusOnRemoval}
+          action="retry"
+          label="Read again what could not be read"
+          onClick={() => {
+            retryFailed();
+            sayUnread();
+          }}
+        />
+      )}
       <IconButton action="attributeSpeakers" pending={attributing} onClick={attributeSpeakers} />
       <TextSettingsPopover prefs={prefs} onChange={setPrefs} />
     </>

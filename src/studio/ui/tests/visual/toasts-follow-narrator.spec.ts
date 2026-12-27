@@ -1,4 +1,4 @@
-// A toast follows the narrator (#3706, #3857, #4295): it goes with the page whose read it is about, a stack under the narrator's pointer stays, and a key held on its
+// A toast follows the narrator (#3706, #3857, #3850, #4295): it goes with the page whose read it is about, a stack under the narrator's pointer stays, and a key held on its
 // button presses nothing behind it.
 import { expect, test, type Page } from '@playwright/test';
 import { goToPage } from './drivers/shared';
@@ -93,5 +93,21 @@ for (const [start, sentence] of [
     await expect(drawn(page, sentence)).toBeVisible();
     await goToPage(page, 'Production');
     await expect(drawn(page, sentence)).toHaveCount(0);
+  });
+}
+
+for (const [start, sentence, button] of [
+  ['/master?mockProfileRead=fails', /delivery profile/, 'Read the delivery profile again'],
+  ['/script?mockCuesRead=fails', /speaks|cues/, 'Read again what could not be read'],
+] as const) {
+  test(`${start}: the message goes after its 20 s and the page keeps a way to read again (#3850)`, async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 700 });
+    await page.goto(start);
+    await expect(drawn(page, sentence)).toBeVisible();
+    await expect(drawn(page, sentence)).toHaveCount(0, { timeout: 25_000 });
+    await page.getByRole('button', { name: button }).click();
+    await expect(drawn(page, sentence)).toBeVisible();
+    // The way to read again is on screen and whole in a narrow window.
+    await expect(page.getByRole('button', { name: button })).toBeInViewport({ ratio: 1 });
   });
 }

@@ -16,6 +16,7 @@ import { MasterToSpecPanel } from '../../master/MasterToSpecPanel';
 import { ReportExportPanel } from '../../master/ReportExportPanel';
 import { useExportJobs } from '../../master/useExportJobs';
 import { Button } from '../../primitives/Button';
+import { keepFocusOnRemoval } from '../../layout/keepFocusOnRemoval';
 import { IconButton } from '../../primitives/IconButton';
 import { ChapterStepper } from '../../primitives/ChapterStepper';
 import { HeaderChip } from '../../primitives/HeaderChip';
@@ -103,7 +104,7 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
   const [chaptersRead, setChaptersRead] = useState(held !== undefined);
   const profilesPort = usePort('deliveryProfiles');
   const run = useMeasureRun();
-  useMeasureErrors(run);
+  const sayUnheard = useMeasureErrors(run);
   const jobs = useExportJobs();
   const mastering = useMasteringProviders();
   const [chosen, setChosen] = useState<DeliveryProfile>();
@@ -292,6 +293,22 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
               );
               const controls = (
                 <>
+                  {/* Each failed read's message goes after a while; the way to read again stays, first in the row so no other button moves (#3850). */}
+                  {profileProblem && profileReadFailed && (
+                    <IconButton ref={keepFocusOnRemoval} action="retry" label="Read the delivery profile again" onClick={retryProfile} />
+                  )}
+                  {chaptersProblem && <IconButton ref={keepFocusOnRemoval} action="retry" label="Read the chapters again" onClick={retryChapters} />}
+                  {run.jobError && (
+                    <IconButton
+                      ref={keepFocusOnRemoval}
+                      action="retry"
+                      label="Read the measurement again"
+                      onClick={() => {
+                        run.checkAgain();
+                        sayUnheard();
+                      }}
+                    />
+                  )}
                   {/* Picks the files for Master to spec below (no mock equivalent, kept as built): the secondary way in, beside Check files…;
                     the card's own labelled "Choose files to master…" is the primary (#2931). */}
                   <IconButton

@@ -92,6 +92,8 @@ export const ERROR_STATES: ErrorState[] = [
           .getByText(/delivery profiles? could not be read/)
           .waitFor();
     },
+    // The button that stays once the message has gone (#3850): it comes first in its row, so no other button moves.
+    slot: 'span:has(> button[aria-label="Read the delivery profile again"])',
   },
   {
     // A refused save is a toast: the row draws no line and the page no card, so the page is as it was before the press. The same switch, pane and row

@@ -299,4 +299,16 @@ describe('a failed read of the diagnostics state', () => {
     pressToastAction(await findToast('The diagnostics could not be read'));
     await waitFor(() => expect(diagnosticsState).toHaveBeenCalledTimes(2));
   });
+
+  it('keeps a button in the card once the message has gone, until the read answers (#3850)', async () => {
+    const diagnosticsState = vi
+      .fn<NarrationApi['diagnosticsState']>()
+      .mockRejectedValueOnce(new Error('the host did not answer'))
+      .mockResolvedValue(contract('diagnostics-idle.json'));
+    await openDiagnostics({ overrides: { diagnosticsState } });
+    await findToast('The diagnostics could not be read');
+    await userEvent.click(screen.getByRole('button', { name: 'Read the diagnostics again' }));
+    await waitFor(() => expect(diagnosticsState).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Read the diagnostics again' })).toBeNull());
+  });
 });
