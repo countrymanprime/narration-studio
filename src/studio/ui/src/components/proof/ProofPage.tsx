@@ -473,6 +473,17 @@ export function ProofPage({
     },
     [select],
   );
+  // A note the address names while Proof is already open is selected too: Keep editing on the leave question goes to a finding this way (#4810).
+  // It waits for the list that has the note, since another chapter's list is in hand until the named one is read, and says it once per move.
+  const named = params.get('finding');
+  const namedListed = findings.some((f) => f.id === named);
+  const wentTo = useRef<string>(undefined);
+  useEffect(() => {
+    if (!named || !namedListed || wentTo.current === locationKey) return;
+    wentTo.current = locationKey;
+    if (named !== selectedRef.current) guarded(() => select(named));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a move to an address says this; a note chosen since is not undone.
+  }, [named, namedListed, locationKey]);
   const pickChapter = useCallback(
     (next: string) => {
       if (next !== (scopeRef.current.all ? ALL_CHAPTERS : scopeRef.current.scope)) guarded(() => choose(next));
