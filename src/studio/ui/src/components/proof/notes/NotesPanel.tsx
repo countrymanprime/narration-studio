@@ -133,7 +133,7 @@ export function NotesPanel({
       if (!frame.current?.contains(at)) frame.current?.focus({ preventScroll: true });
       return;
     }
-    const row = frame.current?.querySelector<HTMLElement>('tr[aria-selected="true"]');
+    const row = frame.current?.querySelector<HTMLElement>('tr[aria-current="true"]');
     if (!row) return;
     held.current = false;
     row.focus({ preventScroll: true });
@@ -229,7 +229,7 @@ export function NotesPanel({
     const at = document.activeElement;
     const followed = rowFocused.current && (focusIsLost() || at?.closest('[data-toast-region]') || root.current?.contains(at));
     if (!keyMove && !followed) return;
-    root.current?.querySelector<HTMLElement>('tr[aria-selected="true"]')?.focus();
+    root.current?.querySelector<HTMLElement>('tr[aria-current="true"]')?.focus();
   }, [selectedId, keyMoved]);
 
   return (

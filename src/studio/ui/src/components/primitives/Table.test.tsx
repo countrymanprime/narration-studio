@@ -116,10 +116,10 @@ describe('Table', () => {
 
   it('marks the selected row and leaves a plain row alone', () => {
     renderTable({ selected: true });
-    expect(screen.getByRole('row', { name: /wonder/ }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('row', { name: /wonder/ }).getAttribute('aria-current')).toBe('true');
     const plain = screen.getByRole('row', { name: 'Plain row' });
     expect(plain.getAttribute('tabindex')).toBeNull();
-    expect(plain.hasAttribute('aria-selected')).toBe(false);
+    expect(plain.hasAttribute('aria-current')).toBe(false);
   });
 
   it('aligns a numeric column to the right in its cells, under a centred header', () => {
@@ -202,7 +202,7 @@ describe('Table', () => {
     const highlight = screen.getByRole('row', { name: 'failing' });
     expect(highlight.className).toContain('bg-[var(--row-selected)]');
     // A highlight is the look alone: it is not a selection a screen reader should hear.
-    expect(highlight.hasAttribute('aria-selected')).toBe(false);
+    expect(highlight.hasAttribute('aria-current')).toBe(false);
   });
 
   it('sets the body text at 14 px, and a flush table reaches the edges of the panel it sits in', () => {
@@ -417,7 +417,7 @@ describe('TableRow tree (#2643)', () => {
     const row = screen.getByRole('row');
     expect(row.getAttribute('data-tree-row')).toBe('a');
     expect(row.hasAttribute('data-row')).toBe(false);
-    expect(row.hasAttribute('aria-selected')).toBe(false);
+    expect(row.hasAttribute('aria-current')).toBe(false);
   });
 
   it('cannot be given the props its branch would drop', () => {

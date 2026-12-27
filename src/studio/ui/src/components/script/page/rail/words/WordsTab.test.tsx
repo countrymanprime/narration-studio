@@ -92,13 +92,13 @@ describe('list-shows-the-chapters-words-with-a-play-button', () => {
     expect(hear(row(words[1]!))).toBeNull();
     expect(within(row(words[1]!)).queryByLabelText(/^Source:/)).toBeNull();
     expect(screen.queryByRole('columnheader', { name: 'Status' })).toBeNull();
-    expect(first.getAttribute('aria-selected')).toBe('false');
+    expect(first.getAttribute('aria-current')).toBe(null);
     await userEvent.click(first);
-    expect(row(words[0]!).getAttribute('aria-selected')).toBe('true');
+    expect(row(words[0]!).getAttribute('aria-current')).toBe('true');
     row(words[1]!).focus();
     await userEvent.keyboard('{Enter}');
-    expect(row(words[1]!).getAttribute('aria-selected')).toBe('true');
-    expect(row(words[0]!).getAttribute('aria-selected')).toBe('false');
+    expect(row(words[1]!).getAttribute('aria-current')).toBe('true');
+    expect(row(words[0]!).getAttribute('aria-current')).toBe(null);
   });
 
   it("a character or place in the text is a row like any word, its value the entry's, and opens the same card (#2595)", async () => {
@@ -107,7 +107,7 @@ describe('list-shows-the-chapters-words-with-a-play-button', () => {
     expect(hear(rabbit)).not.toBeNull();
     expect(within(rabbit).queryByText(/ˈræbɪt/)).toBeNull();
     await userEvent.click(rabbit);
-    expect(rabbit.getAttribute('aria-selected')).toBe('true');
+    expect(rabbit.getAttribute('aria-current')).toBe('true');
     expect(await screen.findByRole('group', { name: 'Word: White Rabbit' })).toBeTruthy();
   });
 

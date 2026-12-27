@@ -1072,7 +1072,7 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
     expect(window.location.hash).toBe(`#file=${chapter.id}`);
     const bar = await screen.findByRole('button', { name: /^Chapter: / });
     await waitFor(() => expect(bar.getAttribute('aria-label')).toContain(chapter.title));
-    const selected = (await screen.findAllByRole('row')).filter((row) => row.getAttribute('aria-selected') === 'true');
+    const selected = (await screen.findAllByRole('row')).filter((row) => row.getAttribute('aria-current') === 'true');
     expect(selected).toHaveLength(1);
     expect(selected[0]!.textContent).toContain(chapter.title);
   });

@@ -592,7 +592,7 @@ describe('coming-back-from-the-booth', () => {
     cleanup();
     renderPage();
     await waitFor(() => expect(document.activeElement?.getAttribute('data-pk')).toBe(id));
-    expect(document.activeElement?.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement?.getAttribute('aria-current')).toBe('true');
   });
 
   it('returns to the chapter the narrator had picked, not to all chapters', async () => {

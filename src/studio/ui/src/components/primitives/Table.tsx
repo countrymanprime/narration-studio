@@ -112,7 +112,7 @@ const ROW_EMPHASIS = { current: 'font-semibold', highlight: 'bg-[var(--row-selec
 
 // A row. With `onActivate` it is a control: it takes a tab stop, Enter or Space on the row activates it (a press on a button
 // or link inside it does not, by key or by pointer: that control acts on its own), the pointer shows it is pressable, and `selected` marks the
-// current one (`aria-selected`) and fills it with `--row-selected`; `tabStop={false}` takes it out of the tab order (the rows of a
+// current one (`aria-current`: a plain table is not a grid, where `aria-selected` would mean something, #4892) and fills it with `--row-selected`; `tabStop={false}` takes it out of the tab order (the rows of a
 // `navigable` body share one stop and the arrow keys reach the rest). Without `onActivate` it is a plain row. `data-row` marks a pressable row for the
 // visual suite's drivers.
 type TreePlace = { id: string; level: number; posInSet: number; setSize: number; expanded?: boolean; active: boolean };
@@ -194,7 +194,7 @@ export function TableRow(props: PlainRowProps | TreeRowProps) {
       data-row=""
       aria-rowindex={rowIndex}
       tabIndex={tabStop ? 0 : -1}
-      aria-selected={selected}
+      aria-current={selected || undefined}
       onClick={onClick}
       onKeyDown={onKeyDown}
       className={`cursor-pointer hover:*:bg-[var(--surface-2)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)] ${selected ? 'bg-[var(--row-selected)]' : ''} ${emphasisClass} ${className}`}

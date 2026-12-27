@@ -157,7 +157,7 @@ describe('show-where-and-fine-as-read-on-a-selected-line', () => {
     // The two clicks of a double click, without the word it selects (which alone would keep the line open).
     for (const detail of [1, 2]) fireEvent.click(screen.getByText('00:00:44', { selector: 'td' }), { detail });
     expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
-    expect(rowOf('00:00:44').getAttribute('aria-selected')).toBe('true');
+    expect(rowOf('00:00:44').getAttribute('aria-current')).toBe('true');
   });
 
   it('closes the open line on a second press, and opens it on a third (#4386)', async () => {
@@ -166,7 +166,7 @@ describe('show-where-and-fine-as-read-on-a-selected-line', () => {
     expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
     await user.click(screen.getByText('00:00:44', { selector: 'td' }));
     expect(screen.queryByRole('region', { name: 'Where 00:00:44 is' })).toBeNull();
-    expect(rowOf('00:00:44').getAttribute('aria-selected')).toBe('false');
+    expect(rowOf('00:00:44').getAttribute('aria-current')).toBe(null);
     await user.click(screen.getByText('00:00:44', { selector: 'td' }));
     expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
   });
@@ -249,8 +249,8 @@ describe('PickupsTable', () => {
     rows[0].focus();
     await user.keyboard('{ArrowDown}');
     expect(document.activeElement).toBe(rows[1]);
-    expect(rows[1].getAttribute('aria-selected')).toBe('true');
-    expect(rows[0].getAttribute('aria-selected')).toBe('false');
+    expect(rows[1].getAttribute('aria-current')).toBe('true');
+    expect(rows[0].getAttribute('aria-current')).toBe(null);
     expect(rows.filter((r) => r.tabIndex === 0)).toEqual([rows[1]]);
     await user.keyboard(' ');
     expect(onSetIncluded).toHaveBeenCalledWith(NO_SCORE.id, false);

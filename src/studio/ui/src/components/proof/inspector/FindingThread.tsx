@@ -143,6 +143,7 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
   const movedToBox = useRef(false);
   const add = async (button: Element) => {
     if (!(await action.run('add', saveReply))) return;
+    overlay.announce('Note added.');
     if (!focusIsLost() && document.activeElement !== button) return;
     movedToBox.current = true;
     removal.ref.current?.querySelector<HTMLElement>('[data-row-add] textarea')?.focus();

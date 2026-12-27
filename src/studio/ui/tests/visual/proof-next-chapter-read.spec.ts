@@ -58,7 +58,7 @@ for (const [width, height] of [
     const reading = await place(page);
     await page.evaluate(() => (window as unknown as Host).__answer!());
     await expect(rows(page)).toHaveCount(1);
-    await expect(rows(page).first()).toHaveAttribute('aria-selected', 'true');
+    await expect(rows(page).first()).toHaveAttribute('aria-current', 'true');
     expect(await place(page)).toBe(reading);
   });
 }

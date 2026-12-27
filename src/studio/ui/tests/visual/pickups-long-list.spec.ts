@@ -287,11 +287,11 @@ for (const size of [
     await row(0).focus();
     await page.keyboard.press('End');
     await expect(row(LINES - 1)).toBeFocused();
-    await expect(row(LINES - 1)).toHaveAttribute('aria-selected', 'true');
+    await expect(row(LINES - 1)).toHaveAttribute('aria-current', 'true');
     await expect(row(LINES - 1).locator('xpath=following-sibling::tr[1]')).toBeInViewport({ ratio: 1 });
     await page.keyboard.press('Home');
     await expect(row(0)).toBeFocused();
-    await expect(row(0)).toHaveAttribute('aria-selected', 'true');
+    await expect(row(0)).toHaveAttribute('aria-current', 'true');
     // Down to the foot of the window: each line it stops on shows its Show where too.
     for (let i = 1; i <= 8; i++) {
       await page.keyboard.press('ArrowDown');
@@ -358,7 +358,7 @@ for (const size of [
       const seen = new Set(await inSight());
       for (let press = 0; press < 10; press++) {
         await page.keyboard.press(key);
-        await expect(page.locator('tr[data-pk][aria-selected="true"]')).toBeFocused();
+        await expect(page.locator('tr[data-pk][aria-current="true"]')).toBeFocused();
         await page.waitForTimeout(400);
         await settleFrames(page);
         for (const line of await inSight()) seen.add(line);
@@ -400,7 +400,7 @@ for (const size of [
       .first()
       .click();
     await expect(line).toBeInViewport();
-    await expect(line).toHaveAttribute('aria-selected', 'true');
+    await expect(line).toHaveAttribute('aria-current', 'true');
     await expect(line).not.toBeFocused();
   });
 }

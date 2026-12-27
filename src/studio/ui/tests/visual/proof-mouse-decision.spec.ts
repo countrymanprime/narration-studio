@@ -4,7 +4,7 @@ import { goToPage } from './drivers/shared';
 import { settlePage } from './helpers/settle';
 
 const rows = (page: Page) => page.locator('section[aria-label="Notes"] tbody tr[data-row]');
-const selected = (page: Page) => page.locator('section[aria-label="Notes"] tr[aria-selected="true"]');
+const selected = (page: Page) => page.locator('section[aria-label="Notes"] tr[aria-current="true"]');
 const decision = (page: Page, name: string) => page.getByRole('group', { name: 'Resolution' }).getByRole('button', { name: new RegExp(`^${name}`) });
 const hearing = (page: Page) => page.getByRole('button', { name: /^Stop hearing/ });
 const scrolled = (page: Page) => page.evaluate(() => [...document.querySelectorAll('main, main *')].reduce((sum, el) => sum + el.scrollTop, window.scrollY));
@@ -14,7 +14,7 @@ async function proof(page: Page, size: { width: number; height: number }): Promi
   await page.goto('/');
   await settlePage(page);
   await goToPage(page, 'Proof');
-  await page.locator('tbody tr[aria-selected]', { hasText: '00:00:12.400' }).click();
+  await page.locator('tbody tr[data-row]', { hasText: '00:00:12.400' }).click();
 }
 
 /** Space plays the selected note and decides nothing: it is still to review, and still the selected one. */

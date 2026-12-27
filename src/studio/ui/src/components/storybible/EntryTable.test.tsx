@@ -131,7 +131,7 @@ describe('a-row-per-entry', () => {
 describe('opening-an-entry', () => {
   it('opens by click and by Enter, and marks the open entry selected', async () => {
     const { props } = setup([entry('a', 'Alice'), entry('b', 'Bob')], { openId: 'b' });
-    expect(bodyRows().map((row) => row.getAttribute('aria-selected'))).toEqual(['false', 'true']);
+    expect(bodyRows().map((row) => row.getAttribute('aria-current'))).toEqual([null, 'true']);
     await userEvent.click(bodyRows()[0]!);
     expect(props.onOpen).toHaveBeenLastCalledWith('a');
     bodyRows()[1]!.focus();
@@ -198,7 +198,7 @@ describe('suggestions-with-no-entry-yet', () => {
   });
   it('marks the chosen one selected and gives it the tab stop', () => {
     setup([entry('a', 'Alice')], { loose, looseId: 'x1' });
-    expect(bodyRows().map((row) => [row.getAttribute('aria-selected'), row.tabIndex])).toEqual([
+    expect(bodyRows().map((row) => [row.getAttribute('aria-current'), row.tabIndex])).toEqual([
       ['true', 0],
       ['false', -1],
     ]);

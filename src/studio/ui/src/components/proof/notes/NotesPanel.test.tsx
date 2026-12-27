@@ -161,7 +161,7 @@ describe('in-view-keeps-the-selected-note', () => {
     const outside = all.find((finding) => (finding.time_range?.start ?? 0) > window.start + window.len)!;
     render(<Harness all={false} window={window} initial={outside.id} />);
     expect(dataRows()).toHaveLength(listed + 1);
-    expect(dataRows().filter((row) => row.getAttribute('aria-selected') === 'true')).toHaveLength(1);
+    expect(dataRows().filter((row) => row.getAttribute('aria-current') === 'true')).toHaveLength(1);
   });
 });
 
@@ -207,11 +207,11 @@ describe('selection-and-keys', () => {
     render(<Harness />);
     expect(dataRows().filter((r) => r.tabIndex === 0)).toHaveLength(1);
     await userEvent.click(dataRows()[0]);
-    expect(dataRows()[0].getAttribute('aria-selected')).toBe('true');
+    expect(dataRows()[0].getAttribute('aria-current')).toBe('true');
     expect(dataRows().filter((r) => r.tabIndex === 0)).toEqual([dataRows()[0]]);
     dataRows()[3].focus();
     await userEvent.keyboard('{Enter}');
-    expect(dataRows()[3].getAttribute('aria-selected')).toBe('true');
+    expect(dataRows()[3].getAttribute('aria-current')).toBe('true');
   });
   it('leaves the keys to the find field while typing', async () => {
     render(<Harness />);
@@ -242,7 +242,7 @@ describe('focus-follows-a-selection-the-page-moves', () => {
     act(() => rows[0].focus());
     expect(document.activeElement).toBe(rows[0]);
     view.rerender(<Moved selectedId={second} />);
-    expect(document.activeElement).toBe(screen.getAllByRole('row').find((r) => r.getAttribute('aria-selected') === 'true'));
+    expect(document.activeElement).toBe(screen.getAllByRole('row').find((r) => r.getAttribute('aria-current') === 'true'));
   });
 
   it('leaves focus alone when it was not on a row (the Inspector, the sort box)', () => {
@@ -321,7 +321,7 @@ describe('ctrl-f-is-the-jump-menus-on-proof', () => {
     const field = await screen.findByRole('textbox', { name: 'Find in notes' });
     expect((field as HTMLInputElement).value).toBe('rowan');
     expect(dataRows()).toHaveLength(1);
-    expect(dataRows()[0]?.getAttribute('aria-selected')).toBe('true');
+    expect(dataRows()[0]?.getAttribute('aria-current')).toBe('true');
   });
 
   it('offers nothing once the panel is gone', () => {

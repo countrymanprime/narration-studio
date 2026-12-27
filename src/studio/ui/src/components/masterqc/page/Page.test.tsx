@@ -72,7 +72,7 @@ describe('Master & QC page body', () => {
   it('Alt+Down and Alt+Up step from a chapter arrow, and from a table row the keyboard follows, one chapter a press (#4703)', async () => {
     withChapters(ALL_PASS);
     const user = userEvent.setup();
-    const rowNow = () => document.querySelector<HTMLElement>('tr[data-row][aria-selected="true"]')!;
+    const rowNow = () => document.querySelector<HTMLElement>('tr[data-row][aria-current="true"]')!;
     const next = await screen.findByRole('button', { name: 'Next chapter' });
     await user.click(next);
     const label = () => bar().getAttribute('aria-label');
@@ -107,7 +107,7 @@ describe('Master & QC page body', () => {
     const said = vi.spyOn(overlay, 'announce');
     withChapters(ALL_PASS);
     const user = userEvent.setup();
-    const rowNow = () => document.querySelector<HTMLElement>('tr[data-row][aria-selected="true"]')!;
+    const rowNow = () => document.querySelector<HTMLElement>('tr[data-row][aria-current="true"]')!;
     await user.click(await screen.findByRole('button', { name: 'Next chapter' }));
     await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
     rowNow().focus();
@@ -190,7 +190,7 @@ describe('Master & QC page body', () => {
     expect(bar().getAttribute('aria-label')).toContain('Chapter 3');
     // The bar moves the file the other way; a chapter with no file reads Not mastered yet.
     await user.click(screen.getByRole('button', { name: 'Previous chapter' }));
-    expect(screen.getByRole('row', { name: /Chapter 2: The Pool of Tears/ }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('row', { name: /Chapter 2: The Pool of Tears/ }).getAttribute('aria-current')).toBe('true');
   });
 
   it('lists the opening credits first and the closing credits last in the table, and steps to them with the chapter bar', async () => {

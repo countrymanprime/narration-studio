@@ -35,7 +35,7 @@ export function useMasterSelection({
     const table = container.current?.querySelector('table');
     table?.setAttribute('role', 'grid');
     const all = [...(container.current?.querySelectorAll<HTMLElement>('tr[data-row]') ?? [])];
-    const stop = all.find((tr) => tr.getAttribute('aria-selected') === 'true') ?? all[0];
+    const stop = all.find((tr) => tr.getAttribute('aria-current') === 'true') ?? all[0];
     for (const tr of all) tr.tabIndex = tr === stop ? 0 : -1;
     // A step from the keyboard moves the selection under a focused row: the keyboard goes with it.
     const moved = drawn.current !== current;
