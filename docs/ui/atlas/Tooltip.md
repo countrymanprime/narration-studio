@@ -79,6 +79,7 @@ Storybook title: `Primitives/Tooltip`. Source: `src/components/primitives/Toolti
 - `src/components/proof/CompareRun.tsx`
 - `src/components/proof/PreviewPanel.tsx`
 - `src/components/proof/frame/WaveformWindow.tsx`
+- `src/components/proof/inspector/DecisionButtons.tsx`
 - `src/components/proof/notes/NotesTable.tsx`
 - `src/components/recordingcheck/CheckRecordingsButton.tsx`
 - `src/components/schedule/MilestoneTable.tsx`
