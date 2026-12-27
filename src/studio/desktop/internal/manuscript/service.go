@@ -457,6 +457,14 @@ func (s *Service) runCommit(job *ImportJob, confirmedReset bool, choices Choices
 		s.fail(job, err)
 		return
 	}
+	// Everything that can fail is done first: a file that has gone, a full disk or a refused write leaves the project as it was (#4952).
+	report := func(percent int, message string) { s.report(job, percent, message) }
+	next, err := stage(project, job.Source, draft, choices.SectionKinds, report)
+	if err != nil {
+		s.fail(job, err)
+		return
+	}
+	defer next.discard()
 	var carry evidence.CarryOver
 	if confirmedReset {
 		// The old links name chapter ids the re-import renumbers, so they are
@@ -464,21 +472,20 @@ func (s *Service) runCommit(job *ImportJob, confirmedReset bool, choices Choices
 		// (and the auto-links the narrator undid) for chapter sync to re-link by
 		// title.
 		carry = evidence.ReadCarryOver(project)
-		s.report(job, 8, "Clearing everything made from the old manuscript")
+		s.report(job, 75, "Clearing everything made from the old manuscript")
 		s.changing(job)
 		if err := resetDerived(project); err != nil {
 			s.fail(job, err)
 			return
 		}
 	}
-	report := func(percent int, message string) { s.report(job, percent, message) }
-	canonical, encoded, err := commit(project, job.Source, draft, choices.SectionKinds, report)
-	if err != nil {
+	if err := next.activate(); err != nil {
 		s.fail(job, err)
 		return
 	}
+	canonical := next.canonical
 	s.changing(job)
-	s.put(encoded)
+	s.put(next.encoded)
 	if documentID, _ := canonical["documentId"].(string); documentID != "" {
 		// Losing the carry only means linking again by hand, so it never fails the import.
 		_ = evidence.NewMappingStore(project).Carry(documentID, carry)
@@ -516,72 +523,104 @@ func (s *Service) Cancel(id string) error {
 	return nil
 }
 
-// commit writes the draft as the narrator corrected it (runCommit has applied the subtitle choices), each section as the kind chosen.
-// It returns the canonical manuscript and the bytes of manuscript.json it wrote.
-func commit(project, source string, draft importer.Draft, kinds map[string]string, report func(percent int, message string)) (map[string]any, []byte, error) {
+// stagedSuffix names a manuscript that is built and on disk beside manuscript.json, not yet in its place.
+const stagedSuffix = ".next"
+
+// stagedImport is an import that is ready to replace the manuscript: the copy of its source in the project and the new
+// manuscript.json beside the old one. activate puts it in place; discard, after it or instead of it, removes what was not used.
+type stagedImport struct {
+	canonical       map[string]any
+	encoded         []byte
+	target, sources string
+	activated       bool
+}
+
+func (s *stagedImport) activate() error {
+	if err := persist.Rename(s.target+stagedSuffix, s.target); err != nil {
+		return fmt.Errorf("could not put the new manuscript in place: %w", err)
+	}
+	s.activated = true
+	return nil
+}
+
+func (s *stagedImport) discard() {
+	if s.activated {
+		return
+	}
+	// Best effort: the import has already failed with its own reason, and the next one writes over the staged file.
+	_ = os.Remove(s.target + stagedSuffix)
+	_ = os.RemoveAll(s.sources)
+}
+
+// stage copies the source into the project and writes the draft as the narrator corrected it (runCommit has applied the subtitle
+// choices), each section as the kind chosen, beside manuscript.json. A failure leaves the project as it was.
+func stage(project, source string, draft importer.Draft, kinds map[string]string, report func(percent int, message string)) (_ *stagedImport, err error) {
 	if report == nil {
 		report = func(int, string) {}
 	}
 	if project == "" {
-		return nil, nil, fmt.Errorf("no project folder to store the manuscript in")
+		return nil, fmt.Errorf("no project folder to store the manuscript in")
 	}
 	name := filepath.Base(source)
 	info, err := os.Stat(source)
 	if err != nil {
-		return nil, nil, fmt.Errorf("could not open the selected manuscript: %w", err)
+		return nil, fmt.Errorf("could not open the selected manuscript: %w", err)
 	}
 	if info.IsDir() {
-		return nil, nil, fmt.Errorf("the selected manuscript %s is a folder, not a file", name)
+		return nil, fmt.Errorf("the selected manuscript %s is a folder, not a file", name)
 	}
 	input, err := os.Open(source)
 	if err != nil {
-		return nil, nil, fmt.Errorf("could not open the selected manuscript: %w", err)
+		return nil, fmt.Errorf("could not open the selected manuscript: %w", err)
 	}
 	defer func() { _ = input.Close() }() // read-only source
 	report(15, fmt.Sprintf("Copying %s (%d KB) into the project and computing its checksum", name, info.Size()/1024))
 	sourceDir := filepath.Join(project, brand.ProjectFolder, "manuscript", "sources", newID())
+	defer func() {
+		if err != nil {
+			_ = os.RemoveAll(sourceDir) // nothing uses the copy of an import that failed
+		}
+	}()
 	if err := os.MkdirAll(sourceDir, 0o755); err != nil {
-		return nil, nil, fmt.Errorf("could not create manuscript storage: %w", err)
+		return nil, fmt.Errorf("could not create manuscript storage: %w", err)
 	}
 	stored := filepath.Join(sourceDir, name)
 	output, err := os.OpenFile(stored, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
-		_ = os.Remove(sourceDir) // nothing was stored; do not leave the empty folder
-		return nil, nil, fmt.Errorf("could not store the selected manuscript: %w", err)
+		return nil, fmt.Errorf("could not store the selected manuscript: %w", err)
 	}
 	digest := sha256.New()
 	if _, err = io.Copy(io.MultiWriter(output, digest), input); err != nil {
 		_ = output.Close() // the copy already failed; report that error
-		_ = os.RemoveAll(sourceDir)
-		return nil, nil, fmt.Errorf("could not store the selected manuscript: %w", err)
+		return nil, fmt.Errorf("could not store the selected manuscript: %w", err)
 	}
 	if err = output.Close(); err != nil {
-		return nil, nil, fmt.Errorf("could not store the selected manuscript: %w", err)
+		return nil, fmt.Errorf("could not store the selected manuscript: %w", err)
 	}
 	relative, err := filepath.Rel(project, stored)
 	if err != nil {
-		return nil, nil, fmt.Errorf("could not locate project-owned manuscript storage: %w", err)
+		return nil, fmt.Errorf("could not locate project-owned manuscript storage: %w", err)
 	}
 	checksum := hex.EncodeToString(digest.Sum(nil))
 	report(40, fmt.Sprintf("Stored the original file (sha256 %s…)", checksum[:12]))
 	report(50, fmt.Sprintf("Building the canonical manuscript: %d paragraphs", len(draft.Paragraphs)))
 	canonical, err := canonicalize(draft, name, filepath.ToSlash(relative), checksum, kinds)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	report(70, "Writing manuscript.json")
 	target := filepath.Join(project, brand.ProjectFolder, "manuscript", "manuscript.json")
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	encoded, err := json.MarshalIndent(canonical, "", "  ")
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	if err := persist.WriteFile(target, encoded, 0o600); err != nil {
-		return nil, nil, err
+	if err := persist.WriteFile(target+stagedSuffix, encoded, 0o600); err != nil {
+		return nil, fmt.Errorf("could not write the new manuscript: %w", err)
 	}
-	return canonical, encoded, nil
+	return &stagedImport{canonical: canonical, encoded: encoded, target: target, sources: sourceDir}, nil
 }
 
 func canonicalize(draft importer.Draft, name, storedPath, sha string, kinds map[string]string) (map[string]any, error) {
