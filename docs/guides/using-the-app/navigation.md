@@ -175,12 +175,12 @@ the project you left.
 
 Back and Forward respect the same checks the nav does: leaving unsaved changes in [Settings](settings.md) asks
 first, and leaving a chapter's [Proof view](proof.md#the-chapter-view) while a comparison is under way or
-showing results resets it the same way. They only move between pages — closing a slide-over, the previous
-chapter, or the previous Story Bible entry are not Back steps.
+showing results resets it the same way. Otherwise they only move between pages: the previous
+chapter, or the previous Story Bible entry, is not a Back step.
 
 During a take in the [Booth](booth.md), Back and Forward ask **Stop recording?** first. The question does not name a page, because a step in the history does not know where it lands ("Leaving the Booth stops it and saves the take.").
 
-A browser Back (or Alt+Left) while a dialog is open does not leave the page: the dialog and what you typed stay.
+With a panel, dialog, menu or popover open, Back and Forward close the top one, as `Esc` or its Close button would, and you stay on the page. This goes for `Alt+Left` and `Alt+Right`, the mouse's buttons and the browser's own Back and Forward; focus goes where `Esc` sends it, and what asks before it drops your text on `Esc` asks here too. The next press moves as usual. A question (**Stop recording?**, **Unsaved changes**) stays as it is, and so does a dialog that cannot be closed while it works. Some forms would drop what you typed on `Esc` with no question (**Define how you mark up**, the replace-audio, chapter tags, render and "Who is in this chapter" dialogs): Back and Forward leave those open. A held key moves once. After a press that closed something or met a question, a second press within half a second does nothing, so a double press closes a panel and never also leaves the page; with nothing open, two quick presses are two steps. A side panel that is part of a page is not one of these: Back leaves the page.
 
 A box that saves when you click or Tab out of it saves what you typed before any of these moves, even when the move comes from a key and the cursor is still in the box.
 

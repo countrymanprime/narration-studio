@@ -135,7 +135,14 @@ export function MarksDialog({ saveMarkTypes, onClose }: { saveMarkTypes: SaveMar
   };
 
   return (
-    <Dialog dismissOnOutsidePress={true} title="Define how you mark up" onClose={close} actionsAlign="end" actions={<Button onClick={onClose}>Done</Button>}>
+    <Dialog
+      backStays
+      dismissOnOutsidePress={true}
+      title="Define how you mark up"
+      onClose={close}
+      actionsAlign="end"
+      actions={<Button onClick={onClose}>Done</Button>}
+    >
       <div ref={rows.ref} className="contents">
         <div className={GRID}>
           <div aria-hidden="true" className={`${ROW_GRID} mb-1.5 max-[639px]:hidden`}>

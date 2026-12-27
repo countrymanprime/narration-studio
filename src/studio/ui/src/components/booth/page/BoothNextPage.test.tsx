@@ -402,6 +402,20 @@ describe('every-way-out-asks-while-recording', () => {
     expect(toast.mock.calls.map(([text]) => String(text)).filter((text) => /REAPER stopped recording/.test(text))).toEqual([]);
   });
 
+  it('a stop of the app’s own that lands with the question open is said as saved (#4770)', async () => {
+    const page = renderPage();
+    await record(page);
+    let answer!: () => void;
+    page.daw.recordStop.mockImplementation(() => new Promise((resolve) => (answer = () => resolve({ ok: true, changed: true, message: '', undoSteps: 1 }))));
+    await space();
+    await waitFor(() => expect(page.daw.recordStop).toHaveBeenCalledTimes(1));
+    await press('Escape');
+    expect(page.dialog()?.spec.title).toBe('Stop recording?');
+    await act(async () => answer());
+    await waitFor(() => expect(page.dialog()?.spec.body).toBe('The take is saved.'));
+    expect(page.navigate).not.toHaveBeenCalled();
+  });
+
   it('Stop and leave whose stop throws (the bridge is down) does not leave and raises no unhandled error', async () => {
     const page = renderPage();
     await record(page);

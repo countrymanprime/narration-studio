@@ -131,6 +131,7 @@ export function ChapterTagsDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog
+      backStays
       dismissOnOutsidePress={false}
       title="Embed chapter tags"
       onClose={embedding ? undefined : onClose}

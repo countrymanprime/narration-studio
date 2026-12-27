@@ -16,6 +16,13 @@ import { loadChapterPlace, loadLastPlace } from './components/booth/page/lastPla
 import { loadSharedChapter as loadEditingChapter, saveSharedChapter } from './sharedChapter';
 
 configure({ asyncUtilTimeout: 12_000 });
+/** A question over the page that nothing here answers or takes away: a Back leaves it, and the sheet would now close on one (#4771). */
+const standingQuestion = (): HTMLElement => document.body.appendChild(Object.assign(document.createElement('div'), { role: 'alertdialog' }));
+
+// These cases press Back and Forward one after another far faster than a narrator: each press stands for a later one. The half second between two is
+// App.backLayers.test.tsx's (#4771).
+vi.mock('./input/stepGap', () => ({ STEP_GAP_MS: 0, tooSoon: () => false, layerStepped: () => {}, forgetSteps: () => {} }));
+
 const OTHER = 'C:/Projects/Voltage-and-the-Undercroft';
 
 // The first mount of Editing in a process pays for loading the page and its first chapter read, far more than the 12 s a case waits (a case run alone, or first, would fail where the same case run
@@ -839,7 +846,7 @@ describe('the chapter in the address is not carried into another project (#4059)
     });
 
     // The order the test above meets on a loaded machine (#4317): the host answers for the new project before the Back arrives, so the Booth writes its chapter while
-    // history is on the entry behind it and the sheet's hold has not yet restored it.
+    // history is on the entry behind it and the question's hold has not yet restored it.
     it('a Booth chapter written while a held Back has history away lands on the Booth\u2019s entry, and the entry behind keeps its own', async () => {
       const { api } = await openAt('/script');
       await screen.findByRole('heading', { level: 1, name: 'Script' });
@@ -847,8 +854,7 @@ describe('the chapter in the address is not carried into another project (#4059)
       await jumpTo('Booth');
       await waitFor(() => expect(address()).toBe('/booth?chapter=chapter-2'));
       seedOther('booth', 'chapter-3');
-      fireEvent.keyDown(document, { key: '?', code: 'Slash', shiftKey: true });
-      await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+      const question = standingQuestion();
       // The order is held by hand, so no timer decides it: the address is cut for the new project, the Back arrives before the Booth has read that project's
       // chapters (so before it writes its own), and the restore of the held Back runs only once it has written.
       let restore = () => {};
@@ -891,8 +897,7 @@ describe('the chapter in the address is not carried into another project (#4059)
       } finally {
         held.mockRestore();
       }
-      fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape' });
-      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull());
+      question.remove();
       await back();
       await screen.findByRole('heading', { level: 1, name: 'Script' });
       expect(address()).toBe('/script');
@@ -907,8 +912,7 @@ describe('the chapter in the address is not carried into another project (#4059)
       await onChapter(/^Chapter: Chapter 2:/);
       await waitFor(() => expect(address()).toBe('/booth?chapter=chapter-2'));
       const next = screen.getByRole('button', { name: 'Next chapter' });
-      fireEvent.keyDown(document, { key: '?', code: 'Slash', shiftKey: true });
-      await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+      const question = standingQuestion();
       let restore = () => {};
       let arrived = () => {};
       const backArrived = new Promise<void>((resolve) => (arrived = resolve));
@@ -939,9 +943,10 @@ describe('the chapter in the address is not carried into another project (#4059)
         window.history.back();
         await new Promise((resolve) => setTimeout(resolve, 100));
       });
-      // The sheet still holds the page: the Booth, not Script.
+      // The question still holds the page: the Booth, not Script.
       expect(screen.queryByRole('heading', { level: 1, name: 'Script' })).toBeNull();
       expect(window.location.pathname).toBe('/booth');
+      question.remove();
     });
 
     it('a Back the app\u2019s guard stops, with the switch landing before it restores history, leaves the page rendered', async () => {
