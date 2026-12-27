@@ -7,8 +7,7 @@ import { openingId, type FileRow } from './rows';
  * until it has one this reports the opening file and asks for it once, so the chapter bar says so too. A selection that names
  * no row (a chapter with no file) is kept: nothing is selected then.
  *
- * `Table` has no roving tabindex or grid role of its own, so `bind` puts both on the table it holds: one row in the tab order,
- * the selected one, and `role="grid"`.
+ * `Table grid` has no roving tabindex of its own, so `bind` puts one row of the table it holds in the tab order: the selected one.
  */
 export function useMasterSelection({
   rows,
@@ -32,10 +31,8 @@ export function useMasterSelection({
   }, [selected, opening, onSelect, onOpening]);
 
   useEffect(() => {
-    const table = container.current?.querySelector('table');
-    table?.setAttribute('role', 'grid');
     const all = [...(container.current?.querySelectorAll<HTMLElement>('tr[data-row]') ?? [])];
-    const stop = all.find((tr) => tr.getAttribute('aria-current') === 'true') ?? all[0];
+    const stop = all.find((tr) => tr.getAttribute('aria-selected') === 'true') ?? all[0];
     for (const tr of all) tr.tabIndex = tr === stop ? 0 : -1;
     // A step from the keyboard moves the selection under a focused row: the keyboard goes with it.
     const moved = drawn.current !== current;

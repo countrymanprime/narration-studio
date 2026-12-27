@@ -676,7 +676,7 @@ export function ProofPage({
           entry,
           topic: 'proof-decision',
         });
-      }
+      } else if (decided && byMenu.current) toRowFromMenu.current(); // the decision the note already had: saved, with nothing to undo or step past
       announcePickupListChanged();
     },
     [order, replace, select, overlay, journal, guarded, saidOnArrival, afterMenu],
@@ -1073,6 +1073,7 @@ export function ProofPage({
                 pageToasts={noteToasts}
                 decisionGuard={{ lastId: decidedId, window: decisionWindow }}
                 onMoving={moving}
+                onRefused={() => byMenu.current && toRowFromMenu.current()}
                 onOpenScript={goToScript}
                 onOpenBooth={goToBooth}
                 onOpenEditing={(chapterId, findingId) => goToEditing(chapterId, findingId)}

@@ -89,6 +89,18 @@ for (const size of [
     await expect(note(page)).toHaveValue('Typed but not saved.');
   });
 
+  test(`the decision the note already has leaves the keyboard on its row (${at})`, async ({ page }) => {
+    await proof(page, size);
+    await fineFromTheMenu(page);
+    await expect(rows(page).nth(1)).toHaveAttribute('aria-current', 'true');
+    // A press in the moment after a saved decision is ignored (#3114).
+    await page.waitForTimeout(500);
+    await rows(page).first().click();
+    await note(page).focus();
+    await fineFromTheMenu(page);
+    await expect(rows(page).first()).toBeFocused();
+  });
+
   test(`Add note says it saved (${at})`, async ({ page }) => {
     await proof(page, size);
     await note(page).fill('Check the name.');

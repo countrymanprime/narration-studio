@@ -48,7 +48,7 @@ describe('Master & QC files', () => {
     const onSelected = vi.fn();
     mount({ onSelected });
     await waitFor(() => expect(onSelected).toHaveBeenCalledWith(failingTwo().path));
-    expect(row('Chapter 04').getAttribute('aria-current')).toBe('true');
+    expect(row('Chapter 04').getAttribute('aria-selected')).toBe('true');
     expect(openingId(rowsOf(ALL_PASS))).toBe(ALL_PASS[0]!.path);
   });
 
@@ -166,7 +166,7 @@ describe('Master & QC files', () => {
     cleanup();
     mount({ initial: 'C:/Renders/none.wav' });
     expect(screen.getByText('Not mastered yet.')).toBeTruthy();
-    expect(document.querySelector('tr[aria-current="true"]')).toBeNull();
+    expect(document.querySelector('tr[aria-selected="true"]')).toBeNull();
   });
 
   it('selecting-a-file-moves-the-shared-chapter-and-arrow-keys-move-between-files: roving tabindex, Enter selects', async () => {

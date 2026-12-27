@@ -122,6 +122,26 @@ describe('Table', () => {
     expect(plain.hasAttribute('aria-current')).toBe(false);
   });
 
+  it('marks its rows with aria-selected in a grid, where the attribute means something (#4892)', () => {
+    render(
+      <Table grid label="Files">
+        <TableBody>
+          <TableRow selected onActivate={() => undefined}>
+            <TableCell>one</TableCell>
+          </TableRow>
+          <TableRow onActivate={() => undefined}>
+            <TableCell>two</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>,
+    );
+    expect(screen.getByRole('grid', { name: 'Files' })).toBeTruthy();
+    const [first, second] = screen.getAllByRole('row');
+    expect(first!.getAttribute('aria-selected')).toBe('true');
+    expect(second!.getAttribute('aria-selected')).toBe('false');
+    expect(first!.hasAttribute('aria-current')).toBe(false);
+  });
+
   it('aligns a numeric column to the right in its cells, under a centred header', () => {
     renderTable();
     expect(screen.getByRole('cell', { name: '0:04' }).className).toContain('text-right');

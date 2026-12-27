@@ -101,6 +101,7 @@ export function Inspector({
   typeControl,
   decisionGuard,
   onMoving,
+  onRefused,
   pageToasts,
 }: {
   finding: Finding;
@@ -121,6 +122,8 @@ export function Inspector({
   decisionGuard?: { lastId: { current: string }; window: QuietWindow };
   /** A press that moves to another note, or means to (a decision, Reopen, Previous and Next note), before it does. The page says where the keyboard goes. */
   onMoving?: (move: InspectorMove) => void;
+  /** A decision or Reopen that was not saved, once it has answered. */
+  onRefused?: () => void;
   /** The page's own toasts, for a failure that outlives this note's Inspector. */
   pageToasts?: ReturnType<typeof useOwnToasts>;
 }) {
@@ -153,6 +156,7 @@ export function Inspector({
       decisionGuard.lastId.current = shown.id;
       decisionGuard.window.start();
     }
+    if (!result.ok) onRefused?.();
     setOutcome(result.ok ? { message: savedMessage(status, chosen ?? fix), failed: false } : { message: result.message, failed: true });
   };
   // A re-check can land while the narrator is down at the takes: the banner that says why the row is off is at the top of the note, so go there.
