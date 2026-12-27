@@ -1416,10 +1416,16 @@ describe('the notes of the chapter just left', () => {
   it('are not listed while the next chapter is read, and are not left there by a failed read', async () => {
     const api = createMockApi();
     const list = api.findingsList.bind(api);
-    let fail = () => {};
-    vi.spyOn(api, 'findingsList').mockImplementation((query) =>
-      chapterTwo(query) ? new Promise((_, reject) => (fail = () => reject(new Error('The notes file is busy.')))) : list(query),
-    );
+    // One gate for every read of the next chapter, as below: each fails, whenever it starts.
+    let held = 0;
+    let fail = (_: Error) => {};
+    const gate = new Promise<never>((_, reject) => (fail = reject));
+    gate.catch(() => {});
+    vi.spyOn(api, 'findingsList').mockImplementation((query) => {
+      if (!chapterTwo(query)) return list(query);
+      held += 1;
+      return gate;
+    });
     const user = userEvent.setup();
     renderPage({ api, at: '/proof?chapter=chapter-1' });
     await noteRows();
@@ -1429,7 +1435,8 @@ describe('the notes of the chapter just left', () => {
     expect(await screen.findByText('Reading the notes…')).toBeTruthy();
     const off = within(screen.getByRole('group', { name: 'Resolution' })).getByRole('button', { name: /^Fine as read/ });
     expect(off.getAttribute('aria-disabled')).toBe('true');
-    await act(async () => fail());
+    await waitFor(() => expect(held).toBeGreaterThan(0));
+    await act(async () => fail(new Error('The notes file is busy.')));
     const notes = screen.getByRole('region', { name: 'Notes' });
     expect(await within(notes).findByText('The notes could not be read')).toBeTruthy();
     expect(within(notes).getByRole('button', { name: 'Retry' })).toBeTruthy();
@@ -1439,8 +1446,8 @@ describe('the notes of the chapter just left', () => {
   it('keep an undone note chosen while its own chapter is read again', async () => {
     const api = createMockApi();
     const list = api.findingsList.bind(api);
-    // One gate for every read: the undo starts several, and under load one can start after the URL has moved. Keeping only the last read's release left
-    // an earlier or a later one held for ever, so the note never showed.
+    // One gate for every read: the undo starts several, and under load the page's own can start after the URL has moved. Keeping only the last read's
+    // release then left it held for ever, so the note never showed.
     let hold = false;
     let held = 0;
     let release = () => {};
