@@ -45,7 +45,7 @@ function DecisionButton({
     // The hint of a button that is off says why, and is the button's own.
     <TooltipTarget text={wrapped && !disabledReason ? `${label} (${chord})` : ''} className="flex min-w-0">
       <Button {...button} disabledReason={disabledReason} variant="secondary" size="lg" className={`min-w-0 grow ${className}`}>
-        <span className="flex min-w-0 grow flex-wrap items-center justify-between gap-x-1.5">
+        <span className="flex min-w-0 grow flex-wrap items-center justify-center gap-x-1.5">
           <span ref={name}>{label}</span>
           {keys && (
             // Under the name it takes no height, so none of it shows; it keeps its width, so it comes back when there is room.

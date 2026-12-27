@@ -14,7 +14,9 @@ async function rebind(page: Page, chords: ReadonlyArray<readonly [string, string
     await page.getByRole('button', { name: 'Replace all keys' }).click();
   }
   await goToPage(page, 'Proof');
-  return page.getByRole('group', { name: 'Resolution' }).getByRole('button');
+  const buttons = page.getByRole('group', { name: 'Resolution' }).getByRole('button');
+  await expect(buttons).toHaveCount(4);
+  return buttons;
 }
 
 /** How much of each cap shows: all of it, none, or a part. */
