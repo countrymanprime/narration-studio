@@ -183,3 +183,16 @@ func dropSparrow(t *testing.T, s *Service) {
 		t.Fatal(err)
 	}
 }
+
+// The app lets an Undo step go by these exact words (NEVER_PUT_BACK, ui/src/api/contracts/storyBible.ts): change both together.
+func TestTheRefusalsThatCanNeverSucceedKeepTheirWords(t *testing.T) {
+	for err, words := range map[error]string{
+		errAliasThere:  "it is already in the list",
+		errEntryGone:   "the entry is no longer in the Story Bible.",
+		errRemovalGone: "that removal is not kept any more",
+	} {
+		if err.Error() != words {
+			t.Errorf("err = %q, want %q", err, words)
+		}
+	}
+}
