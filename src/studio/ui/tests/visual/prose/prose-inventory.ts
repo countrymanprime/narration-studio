@@ -33,20 +33,11 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   {
     file: 'components/booth/ResumePrompt.tsx',
-    text: 'Checking where REAPER and your last reading are… You can press Play now to start from the top.',
-    class: 'state',
-  },
-  {
-    file: 'components/booth/ResumePrompt.tsx',
     text: 'Finding where you stopped listens to the end of your recording with the … Whisper model, which is not downloaded yet. Until then reading starts from the top.',
     class: 'state',
   },
   { file: 'components/booth/ResumePrompt.tsx', text: 'This chapter is recorded to the end. Play reads from the top.', class: 'state' },
-  {
-    file: 'components/booth/UnresolvedCreditsWarning.tsx',
-    text: 'will show as written, in brackets. You can still start reading; fill them in under Settings &gt; … first so the recording says the right thing.',
-    class: 'state',
-  },
+  { file: 'components/booth/ResumePrompt.tsx', text: 'Not checked: the text was not read.', class: 'state' },
   {
     file: 'components/booth/frame/LevelsMenu.tsx',
     text: 'Seconds before the word that “Punch from here” starts, for every project. Also in Settings.',

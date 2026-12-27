@@ -688,3 +688,36 @@ describe('the sample under the review', () => {
     expect(sample.getByRole('heading').textContent).toBe('Chapter Two: The Pool of Tears');
   });
 });
+
+describe('a second press while the host has not answered (#3318)', () => {
+  it('commits the import once, and says the press was heard', async () => {
+    let commit = vi.fn();
+    const { dialog } = await openReview((api) => void (commit = vi.spyOn(api, 'manuscriptImportCommit').mockReturnValue(new Promise(() => {}))));
+    const confirm = dialog.getByRole('button', { name: 'Import' });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(confirm.getAttribute('aria-busy')).toBe('true'));
+    fireEvent.click(confirm);
+    expect(commit).toHaveBeenCalledOnce();
+  });
+
+  it('registers the offered manuscript once, and says the press was heard', async () => {
+    const api = createMockApi({}, { manuscriptCandidate: { path: '/tmp/book.docx', name: 'book.docx' }, noManuscript: true });
+    const begin = vi.spyOn(api, 'manuscriptBeginImport').mockReturnValue(new Promise(() => {}));
+    const data: Bootstrap = await api.bootstrap();
+    render(
+      <MemoryRouter>
+        <ApiProvider api={api}>
+          <ImportHarness data={data} go={() => {}} notify={() => {}} refreshBootstrap={async () => {}} />
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+    const offer = within(await screen.findByRole('alertdialog', { name: 'Import manuscript?' }));
+    const confirm = offer.getByRole('button', { name: 'Import' });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(confirm.getAttribute('aria-busy')).toBe('true'));
+    fireEvent.click(confirm);
+    expect(begin).toHaveBeenCalledOnce();
+  });
+});

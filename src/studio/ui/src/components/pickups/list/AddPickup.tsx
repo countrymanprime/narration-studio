@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { Button } from '../../primitives/Button';
 import { Field } from '../../primitives/Field';
@@ -156,10 +156,16 @@ export function AddPickup({
   const listed = useRef(false);
   listed.current ||= everyChapter || target !== chapterId;
   const choose = chapters.length > 1 && listed.current;
+  // A refused send leaves the keyboard on the box it is about, whichever box Enter was pressed in (#4395).
+  const fields = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (problem) fields.current?.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus();
+  }, [problem]);
 
   return (
     /* As wide as 18 rem, never wider than the window less the popover's margins (XPK-9). */
     <form
+      ref={fields}
       className="flex w-[min(18rem,calc(100vw-3rem))] flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault();

@@ -83,6 +83,29 @@ describe('BackgroundChecks', () => {
     expect(toast).toHaveBeenCalledWith(expect.stringContaining('Settings › Speech to text › Background checks'));
   });
 
+  it.each(['Not now', 'Check in the background'])('%s closes the notice once saved, before the host has reported it (#4395)', async (name) => {
+    const { saveSettings } = mount({ backgroundChecks: 'confirm' });
+    await screen.findByRole('alertdialog');
+    // The desktop host saves and says so at its next look, not with the answer.
+    saveSettings.mockImplementation(async () => ({}) as never);
+    fireEvent.click(screen.getByRole('button', { name }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  });
+
+  it.each(['Not now', 'Check in the background'])('a refused save leaves the keyboard on %s (#4395)', async (name) => {
+    const { saveSettings, toast } = mount({ backgroundChecks: 'confirm' });
+    await screen.findByRole('alertdialog');
+    let refuse!: (error: Error) => void;
+    saveSettings.mockImplementation(() => new Promise((_, reject) => (refuse = reject)) as never);
+    const button = screen.getByRole('button', { name });
+    button.focus();
+    fireEvent.click(button);
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    refuse(new Error('the disk is full'));
+    await waitFor(() => expect(toast).toHaveBeenCalled());
+    expect(document.activeElement).toBe(button);
+  });
+
   it('shows a running check with its models and queue, and toasts its start once', async () => {
     const { toast } = mount({ backgroundChecks: 'running' });
     const status = await details();

@@ -15,7 +15,7 @@ import { unexplained } from './ratchetReasons';
 
 const CEILING: Record<string, number> = {
   'src/components/booth/CompanionShell.tsx': 2,
-  'src/components/booth/ResumePrompt.tsx': 6,
+  'src/components/booth/ResumePrompt.tsx': 5,
   'src/components/engine/EnginePanel.tsx': 2,
   'src/components/layout/AppShell.tsx': 6,
   'src/components/layout/LoadError.tsx': 2,

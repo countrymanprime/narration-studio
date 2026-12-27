@@ -14,6 +14,8 @@ import { TextField } from '../primitives/TextField';
 import { useJumpSearch, type SearchFailure } from './useJumpSearch';
 import { COMMANDS_HEADING, PAGE_HEADING, hitEntries, pageEntries, pageGroupRows, pageHeading, rankEntries, type Entry, type GroupRef } from './jumpMenuModel';
 import { plural } from '../../plural';
+import { notePick } from '../../input/pickHold';
+import { pressAgeMs } from '../primitives/echoGuard';
 
 type JumpMenuProps = {
   /** The narrator's gestures, so a catalogue row draws the key it is really bound to. */
@@ -303,6 +305,10 @@ function JumpMenu({
               setActive(Math.max(0, activeIndex - 1));
             } else if (event.key === 'Enter') {
               event.preventDefault();
+              // A row that closes the menu may open the Booth, where the second press of a double Enter must not start a take (#4400). Only the take keys
+              // read the hold, so a row that goes elsewhere arms nothing anyone sees. A row that stays, goes back or is off keeps the menu, and holds nothing.
+              if (activeEntry && !activeEntry.disabledReason && !activeEntry.waiting && !activeEntry.opens && !activeEntry.staysOpen)
+                notePick(performance.now() - pressAgeMs());
               choose(activeEntry);
             } else if (event.key === 'Backspace' && !query && group) {
               event.preventDefault();
@@ -339,6 +345,7 @@ function JumpMenu({
             ) : undefined
           }
           flush
+          replacesPressed
         />
       </div>
       {/* The last row keeps an inset above the dialog's edge when the list scrolls (alignment audit XSL-16, R3SL-7). */}
