@@ -11,6 +11,7 @@ Storybook title: `Layout/UnreadLine`. Source: `src/components/layout/UnreadLine.
 
 ## Used by
 
+- `src/components/production/CreditsRowPanel.tsx`
 - `src/components/settings/CreditsPanel.tsx`
 - `src/components/settings/DeliveryProfilesPanel.tsx`
 - `src/components/settings/RetailSamplePanel.tsx`

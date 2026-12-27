@@ -5,13 +5,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiErrorMessage, describeApiError, readableFailure } from '../../api/errorMessage';
 import type { ChapterStatus } from '../../api/contracts/manuscript';
 import type { ProductionOverview, ProductionPlan, ProductionTotals } from '../../api/contracts/production';
-import { useOwnToasts } from '../../hooks/useErrorToast';
+import { useErrorToast, useOwnToasts } from '../../hooks/useErrorToast';
 import { useOpenPickups } from '../pickups/useOpenPickups';
+import { overlay } from '../../overlay/overlayService';
 import { usePort } from '../../ports/usePort';
 import type { Bootstrap } from '../../types';
 import { creditsCheckKind } from './recordingCheckText';
 import { useCreditsRows } from '../credits/useCreditsRows';
 import { LoadError } from '../layout/LoadError';
+import { useBusyUntilAnswered } from '../layout/useBusyUntilAnswered';
+import { keepFocusOnRemoval } from '../layout/keepFocusOnRemoval';
+import { IconButton } from '../primitives/IconButton';
 import { Panel } from '../primitives/Panel';
 import { StatStrip } from '../primitives/StatStrip';
 import { retryAction } from '../primitives/Toast';
@@ -188,17 +192,25 @@ export function ProductionPage({
   // A list that cannot be read takes Next up's Pickup session row with it, so the page says so and offers to read again.
   const [pickupsFailed, setPickupsFailed] = useState(false);
   const ownToasts = useOwnToasts();
+  const readPickups = useRef<() => Promise<void>>(async () => {});
+  // The message goes after a while; the page keeps this Retry until the list is read (#3850).
+  const pickupsAgain = useBusyUntilAnswered(() => readPickups.current());
   const openLines = useOpenPickups((error, retry) => {
+    readPickups.current = retry;
     setPickupsFailed(true);
     notify(
       `The pickups could not be read: ${readableFailure(error, 'The host gave no reason.')}`,
       'error',
-      retryAction(retry),
+      retryAction(pickupsAgain.run),
       undefined,
       undefined,
       ownToasts.topic,
     );
   });
+  const pickupsRead = openLines !== undefined;
+  useEffect(() => {
+    if (pickupsRead) overlay.dismissTopic(ownToasts.topic);
+  }, [pickupsRead, ownToasts]);
   const openPickups = openLines?.length ?? 0;
   const sessionIds = useMemo(() => (openLines ?? []).filter((line) => line.included).map((line) => line.id), [openLines]);
 
@@ -267,13 +279,14 @@ export function ProductionPage({
   // The credits are chapters of the overview, so they are rows, counts and hours like any chapter. The credits rows are read only for what a chapter
   // does not carry: the credits panel.
   const credits = useCreditsRows(manuscriptKey, (error, retry) => notify(describeApiError(error), 'error', retryAction(retry)));
+  const sayCreditsUnread = useErrorToast(found && credits.failure ? `The credits could not be read: ${credits.failure}` : '', () => void credits.retry());
   const pipelineRows = narrated;
 
   // The pipeline row a Confirm, a Revert or a Restore just changed is highlighted once (changeHighlight.ts).
   const changedRow = useJustChanged();
   const tools = useChapterTools({
     rows: pipelineRows,
-    credits,
+    credits: { ...credits, retry: () => credits.retry().then(sayCreditsUnread) },
     notify,
     go: { script: (id) => goToScript(id), booth: (id) => goToBooth(id), proof: (id) => go(proofAt(id)), master: (id) => go(masterAt(id)) },
     active: found,
@@ -473,7 +486,22 @@ export function ProductionPage({
               chart pair comes first, under the figures, so what to do next is not 2000 px down the page (alignment audit R4TA-3). */}
           <div className="grid grid-cols-[minmax(0,1fr)] items-stretch gap-4 min-[1281px]:grid-cols-[minmax(0,1fr)_22.5rem]">
             <div className="flex min-w-0 flex-col gap-4">
-              <Panel title="Chapter pipeline" flush className="min-[1281px]:flex-1">
+              <Panel
+                title="Chapter pipeline"
+                flush
+                className="min-[1281px]:flex-1"
+                actions={
+                  tools.linksRetry.shown && (
+                    <IconButton
+                      ref={keepFocusOnRemoval}
+                      action="retry"
+                      label="Read the chapters’ track links again"
+                      pending={tools.linksRetry.busy}
+                      onClick={tools.linksRetry.run}
+                    />
+                  )
+                }
+              >
                 <div {...{ [PIPELINE_AREA]: '' }}>
                   <PipelineTable
                     rows={rows}
@@ -495,7 +523,15 @@ export function ProductionPage({
               {tools.panels}
             </div>
             <div className="flex min-w-0 flex-col gap-4 max-[1281px]:order-first min-[640px]:max-[1281px]:grid min-[640px]:max-[1281px]:grid-cols-2 min-[640px]:max-[1281px]:items-stretch">
-              <Panel title="Next up">
+              <Panel
+                title="Next up"
+                actions={
+                  // Where the Pickup session would be listed, in the card's title so nothing moves for it.
+                  (pickupsAgain.busy || (pickupsFailed && !openLines)) && (
+                    <IconButton ref={keepFocusOnRemoval} action="retry" label="Read the pickups again" pending={pickupsAgain.busy} onClick={pickupsAgain.run} />
+                  )
+                }
+              >
                 <NextUp
                   inputs={{
                     recording: recordingChapter

@@ -1711,6 +1711,7 @@
         "src/components/primitives/SearchField.tsx",
         "src/components/primitives/SlideOver.tsx",
         "src/components/primitives/TreeCaret.tsx",
+        "src/components/production/ProductionPage.tsx",
         "src/components/production/overview/ProgressChart.tsx",
         "src/components/production/pipeline/NoManuscript.tsx",
         "src/components/production/pipeline/PageHeader.tsx",
@@ -4639,6 +4640,7 @@
         "Unread"
       ],
       "consumers": [
+        "src/components/production/CreditsRowPanel.tsx",
         "src/components/settings/CreditsPanel.tsx",
         "src/components/settings/DeliveryProfilesPanel.tsx",
         "src/components/settings/RetailSamplePanel.tsx",

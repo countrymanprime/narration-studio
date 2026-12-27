@@ -50,8 +50,11 @@ export type ChapterTrackState = {
   applyMappings: (next: TrackMapping[], documentId?: string) => void;
   /** The manuscript document the links belong to (what a check is started against): the last links answer's, read now when none has come yet. */
   readDocumentId: () => Promise<string>;
-  /** Reads the links alone now and answers them (a change made here, a panel told they changed); rejects when the read fails. */
-  refreshLinks: () => Promise<TrackMapping[]>;
+  /**
+   * Reads the links alone now and answers them (a change made here, a panel told they changed); rejects when the read fails. With `detail`, for the
+   * screen that draws `details`, it rejects too when only those could not be read.
+   */
+  refreshLinks: (options?: { detail?: boolean }) => Promise<TrackMapping[]>;
   /** The tracks without their items: from this run's read when one answered, else from the copy of an earlier run (`fromCopy`); undefined before either. Counts and spans are as of the last save. */
   outline?: { path: string; tracks: ChapterTrackSummary[] };
   /**
@@ -76,6 +79,8 @@ export type ChapterTrackState = {
   stale: boolean;
   /** The host keeps answering for another document, so the links cannot be read; the toast said so, and the page shows no banner for it. */
   linksRefused: boolean;
+  /** The last read of the links, or of the detail a screen asked for with them, failed: the links or their detail may be missing or out of date. */
+  linksFailed: boolean;
   /** Reads the tracks and the links now as a press does (a button, a toast's Retry): a failure toasts and the status line spins. */
   refresh: () => void;
   /** Reads them now quietly, as the timer does: a changed read key (the linked file, Check again, a relink). */
@@ -111,6 +116,7 @@ const EMPTY: ChapterTrackState = {
   detailPending: false,
   stale: false,
   linksRefused: false,
+  linksFailed: false,
   refresh: () => {},
   reread: () => {},
   applyMappings: () => {},
@@ -259,6 +265,8 @@ export function ChapterTrackStateProvider({
   // Whether the last links read failed: a run of failed reads is one toast, and a failed read marks everything shown as from `readAt`.
   const linksFailing = useRef(false);
   const retryPressed = useRef(false);
+  // Why the last links read that answered could not be shown whole (its detail failed, or it is for another document); undefined when it could.
+  const partFailure = useRef<unknown>(undefined);
   const [linksStale, setLinksStale] = useState(false);
   // The host keeps answering for another document: the links are unreadable and the toast said so. Not `linksStale`, which shows in the page as a banner above the script.
   const [linksRefused, setLinksRefused] = useState(false);
@@ -321,11 +329,16 @@ export function ChapterTrackStateProvider({
       let stampOf: Stamper | undefined;
       // The tracks answers this read's detail can be set against: those before it started (one that comes while it is out may have changed the tracks the detail names).
       let epochAtStart = tracksEpoch.current;
+      let detailReason: unknown;
+      const detailFailed = (reason: unknown) => {
+        detailReason = reason;
+        return null;
+      };
       // An unforced read lets the stamp settle first (bounded), so the first read of a launch keeps one; a forced one never waits for it.
       const issue = () => {
         stampOf = freshness.startStamp();
         epochAtStart = tracksEpoch.current;
-        const detailRead = wantsDetail ? trackMap.chapterTrackLinks().catch(() => null) : Promise.resolve(undefined);
+        const detailRead = wantsDetail ? trackMap.chapterTrackLinks().catch(detailFailed) : Promise.resolve(undefined);
         return Promise.all([trackMap.chapterTrackMapList(), detailRead]);
       };
       const issueIfWanted = () => {
@@ -337,6 +350,8 @@ export function ChapterTrackStateProvider({
         taken = (await stampOf?.()) ?? null;
         return answer;
       });
+      const sayFailed = (reason: unknown) =>
+        notify(cutHostWords(describeApiError(reason)), 'error', retryAction(retryRef.current), undefined, undefined, TRACKS_READ_TOPIC);
       const apply = ([answer, detail]: Awaited<typeof both>) => {
         // An answer for another document than the page's is the old manuscript's: nothing of it is shown, held or written.
         // An answer with no document id (an older host) names none, so it is taken for the page's own.
@@ -347,6 +362,7 @@ export function ChapterTrackStateProvider({
           refused.current += 1;
           if (refused.current >= REFUSED_ANSWERS_SETTLE) {
             setLinksRefused(true);
+            partFailure.current = new Error(LINKS_UNREADABLE);
             if (pressed || !linksFailing.current) notify(LINKS_UNREADABLE, 'error', retryAction(retryRef.current), undefined, undefined, TRACKS_READ_TOPIC);
             linksFailing.current = true;
           }
@@ -369,7 +385,10 @@ export function ChapterTrackStateProvider({
         setLinksRead(true);
         abandons.current = 0;
         window.clearTimeout(retryTimer.current);
-        linksFailing.current = false;
+        partFailure.current = detail === null ? detailReason : undefined;
+        // The detail is what Production draws: a failure of it alone is said as one of the links is, once for a run of them.
+        if (detail === null && mode === 'toast' && (pressed || !linksFailing.current)) sayFailed(detailReason);
+        linksFailing.current = detail === null && (mode === 'toast' || linksFailing.current);
         setLinksStale(detail === null);
         // The same links again are not new ones: what depends on the array (the outline, a screen's effects) is not run for them.
         if (!sameLinks) {
@@ -411,8 +430,7 @@ export function ChapterTrackStateProvider({
           }
           setLinksStale(true);
           // A caller that shows the failure itself (`refreshLinks`) asks for none from here.
-          if (mode === 'toast' && (pressed || !linksFailing.current))
-            notify(cutHostWords(describeApiError(reason)), 'error', retryAction(retryRef.current), undefined, undefined, TRACKS_READ_TOPIC);
+          if (mode === 'toast' && (pressed || !linksFailing.current)) sayFailed(reason);
           // Only a read that toasted counts as a run of failures: a caller that showed the failure itself must not silence the next toast.
           if (mode === 'toast') linksFailing.current = true;
           // The state's own reads end here (the toast said it); a caller that asked to show the failure gets it.
@@ -667,7 +685,14 @@ export function ChapterTrackStateProvider({
     [readLinks],
   );
   // The links alone, now: for the screen that made a change or was told one was made. A failure is the caller's to show.
-  const refreshLinks = useCallback(() => readLinks(true, 'throw'), [readLinks]);
+  const refreshLinks = useCallback(
+    async ({ detail = false }: { detail?: boolean } = {}) => {
+      const links = await readLinks(true, 'throw');
+      if (detail && partFailure.current !== undefined) throw partFailure.current;
+      return links;
+    },
+    [readLinks],
+  );
   const readDocumentId = useCallback(async () => {
     if (!documentIdRef.current) await readLinks(true, 'throw');
     // A read given up (it is quiet) leaves no document to start a check against: this press is the one that says so.
@@ -678,7 +703,7 @@ export function ChapterTrackStateProvider({
   // A screen asking for the detail after the links were already being read gets its first answer now.
   const needDetail = wantDetail && readingLinks && details === undefined && mappingsAt !== null;
   useEffect(() => {
-    if (needDetail) readLinks(true, 'throw').catch(() => {});
+    if (needDetail) void readLinks(true);
   }, [needDetail, readLinks]);
 
   const copyTracks = live.readAt === null ? seed?.tracks : undefined;
@@ -719,6 +744,7 @@ export function ChapterTrackStateProvider({
             detailPending: readingLinks && !linksStale && !linksRefused && wantDetail && details === undefined,
             stale: live.stale || linksStale,
             linksRefused,
+            linksFailed: linksStale || linksRefused,
             refresh,
             reread,
             applyMappings,
