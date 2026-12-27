@@ -7,6 +7,23 @@ import { shortened } from '../visibleText';
 export const TOAST_ERROR_MAX_CHARS = 240;
 
 /**
+ * The toasts of the component that calls this, by their `topic`: they go when it does, since their Retry would act for a page that is gone (#3857). A read that can
+ * fail after that asks `alive` first. For a failure said where it happens; one held as a message uses `useErrorToast`. A newer message on the topic replaces the last.
+ */
+export function useOwnToasts(): { readonly topic: string; readonly alive: { current: boolean } } {
+  const id = useId();
+  const [own] = useState(() => ({ topic: `error:${id}`, alive: { current: true } }));
+  useEffect(() => {
+    own.alive.current = true;
+    return () => {
+      own.alive.current = false;
+      overlay.dismissTopic(own.topic);
+    };
+  }, [own]);
+  return own;
+}
+
+/**
  * Tells the narrator an error as a toast, once each time the message changes to a new sentence, instead of drawing it in the page's flow, where
  * it moves what is under it (docs/design/design-system.md#errors). An empty message says nothing. The toast goes when the message clears; a press on Retry raises it again until then. `retry`, when the failure is safe to repeat,
  * becomes the toast's Retry button; the latest `retry` runs, and a new function alone does not raise the toast again.
@@ -21,17 +38,9 @@ export function useErrorToast(message: string | null | undefined, retry?: () => 
   const retryable = retry !== undefined;
   // One topic per caller: its newer message replaces its older one, and the toast goes once the error is no longer true (a read that
   // answers again), instead of staying up as a stale fact.
-  const topic = `error:${useId()}`;
+  // Before the effect that raises: effects run again in this order.
+  const { topic, alive } = useOwnToasts();
   const [asks, setAsks] = useState(0);
-  const alive = useRef(true);
-  // Declared before the effect that raises: effects run again in this order.
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-      overlay.dismissTopic(topic);
-    };
-  }, [topic]);
   useEffect(() => {
     if (!message) {
       overlay.dismissTopic(topic);
@@ -56,6 +65,6 @@ export function useErrorToast(message: string | null | undefined, retry?: () => 
       });
     };
     raise();
-  }, [message, retryable, topic, asks]);
+  }, [message, retryable, topic, alive, asks]);
   return useCallback(() => setAsks((count) => count + 1), []);
 }

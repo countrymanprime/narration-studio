@@ -343,7 +343,7 @@ describe('a bookmarks list that could not be read (#4608)', () => {
     ] as const) {
       toast.mockClear();
       act(() => keys.press(key, [...modifiers]));
-      expect(toast).toHaveBeenCalledWith(sentence, expect.objectContaining({ tone: 'error', topic: 'bookmarks-read' }));
+      expect(toast).toHaveBeenCalledWith(sentence, expect.objectContaining({ tone: 'error', topic: expect.any(String) }));
     }
     expect(onNone).not.toHaveBeenCalled();
     expect(onHere).not.toHaveBeenCalled();
@@ -355,12 +355,13 @@ describe('a bookmarks list that could not be read (#4608)', () => {
     const { action } = toast.mock.calls[0]![1] as { action: { onAction: () => void } };
     toast.mockClear();
     await act(async () => action.onAction());
-    expect(toast).toHaveBeenCalledWith(sentence, expect.objectContaining({ topic: 'bookmarks-read' }));
+    expect(toast).toHaveBeenCalledWith(sentence, expect.objectContaining({ topic: expect.any(String) }));
+    const { topic } = toast.mock.calls[0]![1] as { topic: string };
     read.mockRestore();
     const dismiss = vi.spyOn(overlay, 'dismissTopic');
     await act(async () => void (await row()!.run()));
     await waitFor(() => expect(result.current.model.failure).toBeUndefined());
     expect(row()).toBeUndefined();
-    expect(dismiss).toHaveBeenCalledWith('bookmarks-read');
+    expect(dismiss).toHaveBeenCalledWith(topic);
   });
 });

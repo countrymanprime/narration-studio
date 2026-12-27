@@ -7,6 +7,7 @@ import { IconButton } from '../../../primitives/IconButton';
 import { NumberInput } from '../../../primitives/NumberInput';
 import { SectionLabel } from '../../../primitives/SectionLabel';
 import { Select } from '../../../primitives/Select';
+import { useOwnToasts } from '../../../../hooks/useErrorToast';
 import { overlay } from '../../../../overlay/overlayService';
 import { retryAction } from '../../../primitives/Toast';
 import { clock } from '../../../../clock';
@@ -73,6 +74,7 @@ export interface ReplaceDialogProps {
  */
 export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, words, start, end, dawName, onCancel, onConfirm, exitGuard }: ReplaceDialogProps) {
   const [narrators, setNarrators] = useState<Narrator[] | null>(null);
+  const ownToasts = useOwnToasts();
   const [narratorId, setNarratorId] = useState('');
   const [fileId, setFileId] = useState('');
   // The choice the dialog made itself, or that came with an addition the host already has: anything else is the narrator's pick.
@@ -235,7 +237,7 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
           take(list.narrators, { narrator: chosen.current.narratorId, file: chosen.current.fileId }, true);
         } catch (again) {
           // The list stays as it was; the failed re-read is said too, so a stale button state is not trusted silently.
-          overlay.toast(why(again), { tone: 'error', action: retryAction(() => void reread()) });
+          if (ownToasts.alive.current) overlay.toast(why(again), { tone: 'error', topic: ownToasts.topic, action: retryAction(() => void reread()) });
         }
       };
       await reread();

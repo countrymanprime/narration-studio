@@ -221,7 +221,12 @@ describe("the Booth's voices", () => {
     };
     const { notify, hook } = await mount({}, false, api);
     expect(hook.current.voices.map((voice) => voice.name)).toEqual(['Narrator', 'White Rabbit', 'Extras']);
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining('The host did not answer.'), 'error', expect.objectContaining({ label: 'Retry' }));
+    expect(notify).toHaveBeenCalledWith(
+      expect.stringContaining('The host did not answer.'),
+      'error',
+      expect.objectContaining({ label: 'Retry' }),
+      expect.any(String),
+    );
   });
 
   it('a number past nine (Shift+1 is 11) asks who is in it when the folder has no such voice, and chooses nothing', async () => {

@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { linkFailureSentence } from '../chapterTracks/linkFailure';
+import { useOwnToasts } from '../../hooks/useErrorToast';
 import { useApi } from '../../api/ApiContext';
 import { describeApiError } from '../../api/errorMessage';
 import { useChapterSync } from '../../hooks/useChapterSync';
@@ -64,19 +65,24 @@ export function ChapterSyncPanel({
   const [toggling, setToggling] = useState(false);
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [linkingChapterId, setLinkingChapterId] = useState('');
+  const ownToasts = useOwnToasts();
 
   // Reading the preview changes nothing, so a failed read is an error toast with Retry (issue #2919).
   const loadPreview = useCallback(async (): Promise<void> => {
     try {
       setPreview(await api.chapterSyncPreview());
     } catch (error) {
-      notify(
-        describeApiError(error),
-        'error',
-        retryAction(() => void loadPreview()),
-      );
+      if (ownToasts.alive.current)
+        notify(
+          describeApiError(error),
+          'error',
+          retryAction(() => void loadPreview()),
+          undefined,
+          undefined,
+          ownToasts.topic,
+        );
     }
-  }, [api, notify]);
+  }, [api, notify, ownToasts]);
 
   useEffect(() => {
     if (state?.consent === 'on' && state.project === 'ready') void loadPreview();

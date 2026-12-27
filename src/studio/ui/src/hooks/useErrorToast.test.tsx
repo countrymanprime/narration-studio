@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { overlay } from '../overlay/overlayService';
 import { toasts, toastTexts } from '../fixtures/toasts';
-import { TOAST_ERROR_MAX_CHARS, useErrorToast } from './useErrorToast';
+import { TOAST_ERROR_MAX_CHARS, useErrorToast, useOwnToasts } from './useErrorToast';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -72,5 +72,20 @@ describe('useErrorToast', () => {
     expect(toastTexts()).not.toContain('Left behind.');
     held.action!.onAction();
     expect(toastTexts()).not.toContain('Left behind.');
+  });
+});
+
+describe('useOwnToasts (#3857)', () => {
+  it('takes a failure said where it happened away with the component, and says the component is gone', () => {
+    const { result, unmount } = renderHook(() => useOwnToasts());
+    const own = result.current;
+    overlay.toast('Read failed.', { tone: 'error', topic: own.topic });
+    overlay.toast("Another's.", { tone: 'error', topic: 'other' });
+    expect(own.alive.current).toBe(true);
+    unmount();
+    expect(own.alive.current).toBe(false);
+    expect(toastTexts()).not.toContain('Read failed.');
+    expect(toastTexts()).toContain("Another's.");
+    overlay.dismissTopic('other');
   });
 });

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { describeApiError } from '../../api/errorMessage';
 import type { GuideEntity } from '../../api/contracts/storyBible';
 import type { VoiceTracksLayout, VoiceTracksState } from '../../api/contracts/voiceTracks';
+import { useOwnToasts } from '../../hooks/useErrorToast';
 import type { Notify } from '../primitives/Toast';
 import { retryAction } from '../primitives/Toast';
 import { usePort } from '../../ports/usePort';
@@ -26,6 +27,7 @@ export function useVoiceTracks(notify: Notify, { characters: wantCharacters = tr
 
   // A failed read of the characters is an error toast with Retry, which reads them again (issue #2919).
   const [attempt, setAttempt] = useState(0);
+  const ownToasts = useOwnToasts();
   useEffect(() => {
     // The Settings row needs only the layout, so it never reads the Story Bible (and never toasts one of its failures).
     if (!wantCharacters) return;
@@ -39,12 +41,15 @@ export function useVoiceTracks(notify: Notify, { characters: wantCharacters = tr
             describeApiError(reason),
             'error',
             retryAction(() => setAttempt((n) => n + 1)),
+            undefined,
+            undefined,
+            ownToasts.topic,
           ),
       );
     return () => {
       active = false;
     };
-  }, [storyBible, notify, wantCharacters, attempt]);
+  }, [storyBible, notify, wantCharacters, attempt, ownToasts]);
 
   // Each change shows at once, built on the last one even before the host answers, so two quick ticks keep both (qa-breaker B3). A host
   // answer is taken only for the newest save on this setup (the provider counts them across every place that saves, and a project switch

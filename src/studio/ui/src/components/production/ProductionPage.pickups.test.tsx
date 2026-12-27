@@ -130,7 +130,16 @@ describe('Production’s pickup chapters', () => {
       if (failing) throw new Error('the list file is locked');
       return { pickups: [line('c1')], leftOut: [] };
     });
-    await waitFor(() => expect(notify).toHaveBeenCalledWith('The pickups could not be read: the list file is locked', 'error', expect.anything()));
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        'The pickups could not be read: the list file is locked',
+        'error',
+        expect.anything(),
+        undefined,
+        undefined,
+        expect.any(String),
+      ),
+    );
     // A dash and "Not read", never 0: zero says there is nothing to do.
     const tile = () => within(screen.getByRole('list', { name: 'Production figures' })).getByRole('button', { name: /Open pickups/ });
     await waitFor(() => expect(tile().textContent).toBe('Open pickups—Not read'));

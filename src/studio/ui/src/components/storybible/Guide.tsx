@@ -1,3 +1,4 @@
+import { useOwnToasts } from '../../hooks/useErrorToast';
 import { withoutCredits } from '../../chapterKinds';
 import { subscribePronunciationChanged } from '../../studio/commands/pronounce';
 import { LoadError } from '../layout/LoadError';
@@ -146,6 +147,7 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
   const [chaptersFailed, setChaptersFailed] = useState(false);
   const [typesFailed, setTypesFailed] = useState(false);
   const [readNonce, setReadNonce] = useState(0);
+  const ownToasts = useOwnToasts();
   const [pendingNewEntity, setPendingNewEntity] = useState<{ name: string; n: number; keptKey?: string }>();
   // Each new entry gets its own panel, so a late answer for the one before finds it gone (#4522).
   const drafts = useRef(0);
@@ -171,16 +173,20 @@ function GuideLoaded({ notify, goToManuscript }: Pick<GuideProps, 'notify' | 'go
         if (selectId !== undefined) setUnknownEntity(next.some((row) => row.id === selectId) ? undefined : selectId);
         setSelectedId((current) => (next.find((row) => row.id === (selectId ?? current)) || next.find((row) => row.category !== 'Draft'))?.id);
       } catch (error) {
+        if (!ownToasts.alive.current) return;
         if (loadedOnce.current)
           notify(
             describeApiError(error),
             'error',
             retryAction(() => void load(selectId)),
+            undefined,
+            undefined,
+            ownToasts.topic,
           );
         else setLoadError(describeApiError(error));
       }
     },
-    [api, notify],
+    [api, notify, ownToasts],
   );
   useEffect(() => {
     void load(entityId);

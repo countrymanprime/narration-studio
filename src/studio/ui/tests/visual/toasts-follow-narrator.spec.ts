@@ -1,6 +1,7 @@
-// A toast follows the narrator (#3706, #4295): a stack under the narrator's pointer stays, and a key held on its
+// A toast follows the narrator (#3706, #3857, #4295): it goes with the page whose read it is about, a stack under the narrator's pointer stays, and a key held on its
 // button presses nothing behind it.
 import { expect, test, type Page } from '@playwright/test';
+import { goToPage } from './drivers/shared';
 import { raiseToast } from './helpers/raiseToast';
 import { settlePage } from './helpers/settle';
 import { projectDrivers } from './drivers/project';
@@ -82,3 +83,15 @@ test('the same message said again comes in again, so a second press is answered 
   await raiseToast(page, 'Said twice.');
   await expect.poll(() => page.evaluate(() => (window as unknown as { __started: string[] }).__started)).toContain('toast-in');
 });
+
+for (const [start, sentence] of [
+  ['/master?mockProfileRead=fails', /delivery profile/],
+  ['/script?mockCuesRead=fails', /speaks|cues/],
+] as const) {
+  test(`${start}: the failed read's toast goes with its page (#3857)`, async ({ page }) => {
+    await page.goto(start);
+    await expect(drawn(page, sentence)).toBeVisible();
+    await goToPage(page, 'Production');
+    await expect(drawn(page, sentence)).toHaveCount(0);
+  });
+}

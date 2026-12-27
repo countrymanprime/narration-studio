@@ -1,4 +1,5 @@
 import type { Finding } from '../../../types';
+import { useOwnToasts } from '../../../hooks/useErrorToast';
 import { IconButton } from '../../primitives/IconButton';
 import { ALREADY_TREATED, addEquivalence, oneWordMisread, useEquivalencePending, useEquivalenceTreated, type EquivalenceApi } from './equivalence';
 
@@ -22,6 +23,7 @@ export function TreatAsSame({
   onNoteRead: (finding: Finding) => void;
 }) {
   const pending = useEquivalencePending(finding.id);
+  const ownToasts = useOwnToasts();
   const treated = useEquivalenceTreated(finding);
   if (!oneWordMisread(finding)) return null;
   return (
@@ -30,7 +32,7 @@ export function TreatAsSame({
       disabled={inert}
       pending={pending}
       disabledReason={treated ? ALREADY_TREATED : undefined}
-      onClick={() => void addEquivalence(api, finding, onNoteRead)}
+      onClick={() => void addEquivalence(api, finding, onNoteRead, ownToasts)}
     />
   );
 }

@@ -1,3 +1,4 @@
+import type { useOwnToasts } from '../../../hooks/useErrorToast';
 import { useCallback, useSyncExternalStore } from 'react';
 import { equivalencePair } from '../../../api/equivalenceWords';
 import { apiErrorMessage } from '../../../api/errorMessage';
@@ -84,7 +85,12 @@ export function resetEquivalenceRequests(): void {
  * the note pressed, whichever note is shown by then. With no answer in `EQUIVALENCE_WAIT_MS` the button is free again and a late answer is
  * dropped.
  */
-export async function addEquivalence(api: EquivalenceApi, finding: Finding, onNoteRead: (finding: Finding) => void): Promise<void> {
+export async function addEquivalence(
+  api: EquivalenceApi,
+  finding: Finding,
+  onNoteRead: (finding: Finding) => void,
+  ownToasts: ReturnType<typeof useOwnToasts>,
+): Promise<void> {
   const findingId = finding.id;
   if (inFlight.has(findingId)) return;
   const token = ++lastToken;
@@ -109,7 +115,7 @@ export async function addEquivalence(api: EquivalenceApi, finding: Finding, onNo
         onNoteRead(await api.findingsGet(findingId));
       } catch (again) {
         // The note stays as shown; the failed re-read is said too, so a stale button is not trusted silently.
-        overlay.toast(apiErrorMessage(again), { tone: 'error', action: retryAction(() => void reread()) });
+        if (ownToasts.alive.current) overlay.toast(apiErrorMessage(again), { tone: 'error', topic: ownToasts.topic, action: retryAction(() => void reread()) });
       }
     };
     await reread();

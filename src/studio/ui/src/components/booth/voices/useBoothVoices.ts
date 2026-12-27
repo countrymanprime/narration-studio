@@ -6,6 +6,7 @@ import { PRESS_NOTE_TOPIC } from '../record/pressLimits';
 import { calledOffOut, sayCalledOffAgain } from '../record/calledOffStart';
 import { COLD_READ_NO_VOICE_REASON, NARRATOR_OFF_REASON } from '../../../input/hints';
 import { claimFocusForPage, releaseFocusToPage } from '../releaseFocusToPage';
+import { useOwnToasts } from '../../../hooks/useErrorToast';
 import { retryAction, type ToastAction } from '../../primitives/Toast';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useOrderedDawRead } from '../useOrderedDawRead';
@@ -183,6 +184,7 @@ export function useBoothVoices({
     setRevision((n) => n + 1);
   }, [refreshTracks]);
   const retryPressed = useRef(false);
+  const ownToasts = useOwnToasts();
   const failed = useCallback(
     (reason: unknown, pressed: boolean) => {
       if (pressed || !failing.current)
@@ -193,10 +195,11 @@ export function useBoothVoices({
             retryPressed.current = true;
             setRevision((n) => n + 1);
           }),
+          ownToasts.topic,
         );
       failing.current = true;
     },
-    [notify],
+    [notify, ownToasts],
   );
 
   // Counts the changes this page made to the voice the host records on and to the voices it added (a choice, an add). A read of the host
@@ -611,13 +614,15 @@ export function useBoothVoices({
           voiceTracks
             .voiceTracksGet()
             .then(replace)
-            .catch((reason: unknown) =>
-              notify(
-                `The track was added, but its characters could not be read back: ${describeApiError(reason)}`,
-                'error',
-                retryAction(() => void readBack()),
-              ),
-            );
+            .catch((reason: unknown) => {
+              if (ownToasts.alive.current)
+                notify(
+                  `The track was added, but its characters could not be read back: ${describeApiError(reason)}`,
+                  'error',
+                  retryAction(() => void readBack()),
+                  ownToasts.topic,
+                );
+            });
         await readBack();
         refreshAll();
         return { guid };
@@ -626,7 +631,7 @@ export function useBoothVoices({
         return undefined;
       }
     },
-    [voiceTracks, chapterId, notify, replace, setup.tracks, characters, refreshAll, refusedForStart],
+    [voiceTracks, chapterId, notify, replace, setup.tracks, characters, refreshAll, refusedForStart, ownToasts],
   );
   const add = useCallback(async (name: string, characterIds: string[]) => (await addOne(name, characterIds)) !== undefined, [addOne]);
   // Makes the tracks the chapter's characters lack (#4228): a Narrator first when the folder has none, then one per character, stopping at the first refusal.
