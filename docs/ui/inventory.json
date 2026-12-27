@@ -1994,7 +1994,8 @@
         "Default",
         "Few Hints",
         "Off Hint",
-        "Is A Note Region"
+        "Is A Note Region",
+        "Control Has The Keyboard"
       ],
       "consumers": [
         "src/components/booth/frame/BoothFooter.tsx",

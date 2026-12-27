@@ -50,6 +50,8 @@ describe('footerHints', () => {
   it('shows the Notes keys a slider does not take, and nothing when a command has none left (#4833)', () => {
     const base = defaultKeymap();
     expect(proofHint(base, 'proof.note.prev')?.held?.window).toEqual({ keys: ['J', 'K'], label: 'Notes' });
+    const rebound = { ...base, 'proof.note.prev': [gesture('keyboard', 'KeyZ')], 'proof.note.next': [gesture('keyboard', 'KeyX')] };
+    expect(proofHint(rebound, 'proof.note.prev')?.held?.window).toEqual({ keys: ['Z', 'X'], label: 'Notes' });
     const arrowsOnly = { ...base, 'proof.note.next': base['proof.note.next']!.slice(0, 1) };
     expect(proofHint(arrowsOnly, 'proof.note.prev')?.held).toEqual({ window: null, 'window-edge': null });
   });

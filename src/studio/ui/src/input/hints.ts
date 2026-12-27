@@ -199,10 +199,13 @@ const sliderTakes = (gesture: Gesture): boolean =>
   }) !== null;
 
 /** `held` for a hint beside a slider: the commands' first keys that still reach the page there, or `null` when one of them has none left.
- * Two letters read in the alphabet's order, so Previous and Next on K and J are drawn "J K". */
+ * A command's own first key keeps Previous before Next, as the strip draws them anywhere else. Two letters that stand in for it read in the alphabet's
+ * order, so the default K and J are drawn "J K". */
 function besideSliderHeld(keymap: Keymap, ids: readonly CommandId[], strips: readonly KeyStrip[], label: string): KeyHintItem['held'] {
   const left = ids.map((id) => keymap[id]?.find((gesture) => !sliderTakes(gesture)));
-  const letters = left.every((gesture) => gesture?.source === 'keyboard' && gesture.modifiers.length === 0 && gesture.code.startsWith('Key'));
+  const letters =
+    left.some((gesture, i) => gesture !== keymap[ids[i]!]?.[0]) &&
+    left.every((gesture) => gesture?.source === 'keyboard' && gesture.modifiers.length === 0 && gesture.code.startsWith('Key'));
   const keys = left.every(Boolean) ? chordKeys(left as Gesture[]) : null;
   const stands = keys && { keys: letters ? [...keys].sort() : keys, label };
   return Object.fromEntries(strips.map((strip) => [strip, stands]));
