@@ -349,7 +349,8 @@ file a line such as an epigraph goes back into the chapter's text so it is narra
 If you press **Import** and it turns out the project already has a manuscript the page did not know about, the app asks **Replace the
 manuscript?** before anything changes, with the keyboard on **Keep the current manuscript**. **Replace and reset** clears everything made from the old manuscript: the Story Bible and its voice references, notes, bookmarks,
 marks, script prep, the pickup list, statuses, editing records, recording checks, Proof findings, comparison results, vocabulary hints, words treated as the same, which rendered file
-each chapter uses, and the links to chapter tracks. The audio in REAPER and your rendered files are not changed. It cannot be undone.
+each chapter uses, and the links to chapter tracks. The audio in REAPER, your rendered files, your voice samples and your
+dictionary are not changed. It cannot be undone.
 
 **Chapters** lists every chapter the importer found in two columns, each with a switch to the left of
 its name. Switch a chapter off to leave it out of the recording. The chapter's subtitle sits under its
@@ -367,7 +368,15 @@ list's last line fades out while more lies below it. Resting the pointer on a ch
 under the box, a fixed size so it never jumps, set in the same title and subtitle lines.
 
 The footer has one secondary action, **Back**, and the import itself. The Close button at the top
-cancels. **Close when the import finishes** (on by default, an app setting also under Settings, App &
+cancels. Once you press **Import** the import has started and cannot be stopped: **Back**, the Close
+button and Escape are off until the app answers. If it has not answered after 10 seconds, a line says it
+is taking longer than it should, and you can close the review with the Close button or Escape; the import
+may still finish. A message then says how it ended, and pressing **Import manuscript** while it still runs
+shows its progress; **Continue in background** or Escape closes that again.
+
+![The import review 10 seconds after Import with no answer: a line says it is taking longer than it should, the Close button is on and Back is off](../../images/ui/production-import-overdue.webp)
+
+**Close when the import finishes** (on by default, an app setting also under Settings, App &
 updates) closes the import window as soon as the manuscript is written; turn it off to read the
 activity log until you press Close. When the project's Story Bible has no entries yet, the import then builds
 it ([Story Bible](story-bible.md#built-after-an-import)) and a message says what it made; turn **Build the

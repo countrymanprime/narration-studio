@@ -1,4 +1,4 @@
-import { REPLACE_CLEARS } from '../../production/replaceClears';
+import { CLEAR_DATA_SAYS, REPLACE_CLEARS } from '../../production/replaceClears';
 import type { AssetRef, OptionNote, SettingMeta } from './types';
 import { plural } from '../../../plural';
 import { FOLLOW_CHAPTER_NOTE } from '../followChapterNote';
@@ -938,8 +938,8 @@ export const ROWS: readonly SettingMeta[] = [
     label: 'Clear derived data',
     scope: 'project',
     def: '',
-    desc: 'Removes this project’s imported data.',
-    more: 'Removes the imported manuscript and its stored source, the Story Bible and proofing data, reader notes and saved comparison results. Settings and recordings stay.',
+    desc: 'Removes this project’s manuscript and all made from it.',
+    more: CLEAR_DATA_SAYS,
     used: ['proof', 'pickups'],
     advanced: true,
   },

@@ -4,14 +4,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { useManuscriptImport } from './ManuscriptImport';
+import { endImport, leftImport, takeLeftImport } from './leftImport';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import type { MockImportKind } from '../../api/mockImportPreview';
 import { OverlayProvider } from '../../overlay/OverlayProvider';
 import { createOverlayService } from '../../overlay/overlayService';
-import type { Bootstrap, NarrationApi } from '../../types';
+import type { Bootstrap, NarrationApi, WorkJob } from '../../types';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  takeLeftImport();
+  vi.useRealTimers();
+});
 
 // The hook as the Production home places it: the choose button, then the dialogs and the credits banner.
 function ImportHarness(props: Parameters<typeof useManuscriptImport>[0]) {
@@ -844,5 +849,147 @@ describe('a reset the narrator was not told of', () => {
     fireEvent.click(reset);
     await waitFor(() => expect(commit.mock.calls.filter((call) => call[1].confirmedReset)).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  });
+});
+
+describe('leaving the review after Import was pressed (#4940)', () => {
+  // The review with Import pressed and the host silent until the test answers.
+  async function pressed(notify = vi.fn(), reads?: WorkJob) {
+    let answer!: (job: WorkJob) => void;
+    let refuse!: (error: Error) => void;
+    const calls = { commit: vi.fn(), cancel: vi.fn(), choose: vi.fn() };
+    const { dialog } = await openReview(
+      (api) => {
+        calls.commit = vi.spyOn(api, 'manuscriptImportCommit').mockImplementation(
+          () =>
+            new Promise<WorkJob>((resolve, reject) => {
+              answer = resolve;
+              refuse = reject;
+            }),
+        );
+        calls.cancel = vi.spyOn(api, 'manuscriptImportCancel');
+        calls.choose = vi.spyOn(api, 'selectManuscript');
+        const state = vi.spyOn(api, 'manuscriptImportState');
+        // By default the host reads as it does before it takes the commit up: the preview, ready.
+        if (!reads) return;
+        state.mockImplementation(async () => reads);
+      },
+      'docx',
+      notify,
+    );
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(dialog.getByRole('button', { name: 'Import' }));
+    const job: WorkJob = { id: 'mock-import', kind: 'manuscript_import', phase: 'committing', message: 'Importing…', percent: 5, logs: [], elapsed: 1 };
+    return { dialog, calls, notify, job, answer: (next: WorkJob) => act(async () => answer(next)), refuse: (error: Error) => act(async () => refuse(error)) };
+  }
+  const off = (button: HTMLElement) => [button.getAttribute('aria-disabled'), button.getAttribute('aria-description')];
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  it('switches Back and the close button off and ignores Escape until the answer, and the import finishes once', async () => {
+    const { dialog, calls, job, answer } = await pressed();
+    for (const name of ['Back', 'Close']) expect(off(dialog.getByRole('button', { name }))).toEqual(['true', 'The import has started']);
+    fireEvent.click(dialog.getByRole('button', { name: 'Back' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
+    fireEvent.keyDown(dialog.getByRole('button', { name: /Import$/ }), { key: 'Escape' });
+    await wait(9_000);
+    expect(screen.getByRole('alertdialog', { name: /^Import Alice\./ })).toBeTruthy();
+    expect(dialog.queryByText(/This is taking longer/)).toBeNull();
+    expect(calls.cancel).not.toHaveBeenCalled();
+    await answer({ ...job, phase: 'success', percent: 100 });
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(calls.commit).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['the close button', 'Escape'])(
+    'after 10 s lets the narrator out by %s, with Back still off, and the late answer brings nothing back',
+    async (way) => {
+      const { dialog, calls, job, answer } = await pressed();
+      await wait(10_000);
+      expect(dialog.getByRole('status').textContent).toBe('This is taking longer than it should. You can close this; it may still finish.');
+      expect(off(dialog.getByRole('button', { name: 'Back' }))).toEqual(['true', 'The import has started']);
+      expect(dialog.getByRole('button', { name: /Import$/ }).getAttribute('aria-busy')).toBe('true');
+      expect(off(dialog.getByRole('button', { name: 'Close' }))).toEqual([null, null]);
+      if (way === 'Escape') fireEvent.keyDown(dialog.getByRole('button', { name: 'Back' }), { key: 'Escape' });
+      else fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(calls.cancel).not.toHaveBeenCalled();
+      expect(leftImport('mock-import')).toBeDefined();
+      await answer(job);
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    },
+  );
+
+  it('shows the progress of the import left running when Import manuscript is pressed again, and starts no second one', async () => {
+    const { dialog, calls } = await pressed();
+    await wait(10_000);
+    fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Import manuscript' }));
+    expect(await screen.findByRole('dialog', { name: 'Import manuscript' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Choose a file…' })).toBeNull();
+    expect(calls.choose).toHaveBeenCalledTimes(1);
+  });
+
+  const job = (patch: Partial<WorkJob>): WorkJob => ({
+    id: 'mock-import',
+    kind: 'manuscript_import',
+    phase: 'ready',
+    message: '',
+    percent: 100,
+    logs: [],
+    elapsed: 1,
+    ...patch,
+  });
+  // Left after 10 s, then the choose button pressed again.
+  async function reopened(notify = vi.fn(), reads = job({ preview: undefined })) {
+    const review = await pressed(notify, reads);
+    await wait(10_000);
+    fireEvent.click(review.dialog.getByRole('button', { name: 'Close' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Import manuscript' }));
+    await wait(600);
+    return review;
+  }
+
+  it('keeps the progress up while the host still reads ready, and lets it be left again', async () => {
+    await reopened();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    const progress = within(screen.getByRole('dialog', { name: 'Import manuscript' }));
+    fireEvent.click(progress.getByRole('button', { name: 'Continue in background' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(leftImport('mock-import')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Import manuscript' }));
+    fireEvent.keyDown(await screen.findByRole('button', { name: 'Continue in background' }), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('closes the progress and says why when the host then asks for a reset, without the review or the question', async () => {
+    const { notify, answer } = await reopened();
+    await answer(job({ requiresReset: true }));
+    await wait(600);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(notify.mock.calls).toEqual([['The manuscript was not imported: this project already has a manuscript.', 'error']]);
+  });
+
+  it('says an import that ended before the review was closed', async () => {
+    const { dialog, notify } = await pressed();
+    await wait(10_000);
+    expect(
+      endImport({ id: 'mock-import', kind: 'manuscript_import', outcome: 'success', message: 'The manuscript was imported.', durationMs: 1 }),
+    ).toBeUndefined();
+    fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(notify.mock.calls).toEqual([['The manuscript was imported.', 'info']]);
+    expect(leftImport()).toBeUndefined();
+  });
+
+  it('says a refusal that arrives after the narrator left, once', async () => {
+    const { dialog, notify, refuse } = await pressed();
+    await wait(10_000);
+    fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
+    await refuse(new Error('the project folder is read-only'));
+    expect(notify.mock.calls).toEqual([['The manuscript was not imported: the project folder is read-only', 'error']]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(leftImport()).toBeUndefined();
   });
 });
