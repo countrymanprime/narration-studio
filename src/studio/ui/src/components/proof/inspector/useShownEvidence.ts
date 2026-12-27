@@ -102,7 +102,7 @@ export function useShownEvidence({
             latest: finding,
             shown: versionOf(state.shown) === versionOf(finding) ? finding : state.shown,
             // A re-check keeps what the narrator typed; a saved note that moved (an undo put the earlier one back) is what the box shows.
-            note: (finding.review.note ?? '') === (state.prop.review.note ?? '') ? state.note : (finding.review.note ?? ''),
+            note: (finding.review.note ?? '') === (state.prop.review.note ?? '') ? state.note : (typedFor(finding) ?? finding.review.note ?? ''),
           };
     setState(current);
   }
@@ -131,7 +131,14 @@ export function useShownEvidence({
           note: current.note.trim(),
           ...(fix ? { fix } : {}),
         });
-        drafts.saved(drafts.keyFor(noteKey(decided.id)));
+        // Text typed while this was being saved did not go with it: it stays kept, over the note just saved, so it shows again and a close asks.
+        const key = drafts.keyFor(noteKey(decided.id));
+        const entry = drafts.kept(key);
+        const typed = entry?.text as TypedNote | undefined;
+        const over = decided.review.note ?? '';
+        if (entry && typed && typed.note.trim() !== current.note.trim())
+          drafts.keep(key, { ...entry, text: { note: typed.note, over } satisfies TypedNote }, drafts.savedCount(key));
+        else drafts.saved(key);
         setState((s) => ({ ...s, shown: decided, latest: decided }));
         onChanged(decided, true);
         return { ok: true };
