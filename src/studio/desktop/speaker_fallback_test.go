@@ -261,7 +261,6 @@ func TestOverlappingRunsOfOneLocalModelFallbackKeepTheirOwnAnswers(t *testing.T)
 	}
 }
 
-// slowAsker answers like the fake after a wait, or with the context's error when the run's time ends first.
 // stallingAsker answers its first question at once and holds every later one until the run's time is up.
 type stallingAsker struct{ asked *int }
 
