@@ -120,10 +120,16 @@ export function usePipelineSources(
 
   const reads = [prepAgain, proofAgain, measuredAgain];
   const readAgain = useReadsMessage(reads, 'the chapter pipeline');
+  // An earlier reading goes for good with the read that failed after it: it must not come back while a later key is being read.
+  useEffect(() => {
+    if (proofAgain.unread) setProofRead(undefined);
+  }, [proofAgain.unread]);
+  useEffect(() => {
+    if (prepAgain.unread) setPrepRead(undefined);
+  }, [prepAgain.unread]);
   const missing = reads.filter((read) => read.unread);
-  // An earlier reading goes with the read that failed after it.
-  const proof = proofRead?.generation === generation && !proofAgain.unread ? proofRead.value : undefined;
-  const prep = prepRead?.generation === generation && !prepAgain.unread ? prepRead.value : undefined;
+  const proof = proofRead?.generation === generation ? proofRead.value : undefined;
+  const prep = prepRead?.generation === generation ? prepRead.value : undefined;
   const current = pair?.tag === tag ? pair : undefined;
   // Once the pair is the current one the list follows the store's slot: a refresh of it (a rename, a recovery after a failed read) re-pairs the cells.
   const chapters = store ? (current ? held : undefined) : current?.chapters;

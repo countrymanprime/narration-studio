@@ -4,6 +4,7 @@ import { hasVisibleText } from '../../visibleText';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiErrorMessage, describeApiError, readableFailure } from '../../api/errorMessage';
 import type { ChapterStatus } from '../../api/contracts/manuscript';
+import { stageDone } from '../../chapterStatus';
 import type { ProductionOverview, ProductionPlan, ProductionTotals } from '../../api/contracts/production';
 import { useErrorToast, useOwnToasts } from '../../hooks/useErrorToast';
 import { useOpenPickups } from '../pickups/useOpenPickups';
@@ -383,7 +384,7 @@ export function ProductionPage({
     return buildPipelineRows(pipelineRows, {
       proof: proofSource,
       master: masterSource,
-      unread: { proof: proofUnread, master: masterUnread, prep: prepUnread },
+      unread: { proof: proofUnread, master: masterUnread, prep: prepUnread, pickups: pickupsUnread },
       wph,
       lengthLimit,
       layout,
@@ -416,14 +417,20 @@ export function ProductionPage({
     proofUnread,
     masterUnread,
     prepUnread,
+    pickupsUnread,
     wph,
     layout,
     lengthLimit,
   ]);
 
-  const boardAgain = [tools.linksFailed && tools.linksRetry, (creditsFailure || creditsAgain.busy) && creditsAgain, pipelineSources.again].filter(
-    (read) => !!read,
-  );
+  // The pickups are read by the Retry in Next up too, the same run; here only while a Pickups cell misses them.
+  const pickupCells = pickupsUnread && narrated.some((c) => stageDone(c.status, 'rec'));
+  const boardAgain = [
+    tools.linksFailed && tools.linksRetry,
+    (creditsFailure || creditsAgain.busy) && creditsAgain,
+    pickupCells && pickupsAgain,
+    pipelineSources.again,
+  ].filter((read) => !!read);
 
   const record = canRecord(caps);
   const narrationIds = new Set(narrated.map((c) => c.id));
@@ -549,7 +556,7 @@ export function ProductionPage({
                 flush
                 className="min-[1281px]:flex-1"
                 actions={
-                  // One Retry for what the board misses: the track links, the credits, which have no row while their templates are unread, and the cells' own reads.
+                  // One Retry for what the board misses: the track links, the credits, which have no row while their templates are unread, the pickups, and the cells' own reads.
                   boardAgain.length > 0 && (
                     <IconButton
                       ref={focusPipeline}

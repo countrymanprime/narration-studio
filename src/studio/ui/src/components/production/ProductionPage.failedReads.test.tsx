@@ -11,7 +11,7 @@ import { OverlayHost } from '../../overlay/OverlayHost';
 import { overlay } from '../../overlay/overlayService';
 import { contextItemsFor } from '../../registries/context';
 import { StudioProvider } from '../../studio/StudioProvider';
-import type { NarrationApi } from '../../types';
+import type { ChapterStatus, NarrationApi } from '../../types';
 import { ChapterTrackStateProvider } from '../chapterTracks/ChapterTrackState';
 import { TooltipProvider } from '../primitives/Tooltip';
 import type { Notify } from '../primitives/Toast';
@@ -308,3 +308,67 @@ it('an unread delivery check is not said to be unmeasured in the figures', async
   await card('Chapter pipeline').findByRole('button', PIPELINE_RETRY);
   expect(screen.getByRole('button', { name: /Delivery check/ }).textContent).toBe('Delivery check—Not read');
 });
+
+it('the pickups cells of the recorded chapters say "Not read", and the pipeline\'s Retry and Next up\'s are one read of them (#4906)', async () => {
+  const host = heldRead('pickupsList');
+  const findingsSummary = vi.fn(createMockApi().findingsSummary);
+  await page({ ...host.overrides, findingsSummary });
+  const button = await card('Chapter pipeline').findByRole('button', PIPELINE_RETRY);
+  const nextUp = card('Next up').getByRole('button', { name: 'Read the pickups again' });
+  expect(unreadCells('Pickups').length).toBeGreaterThan(0);
+  host.hold();
+  const before = host.read.mock.calls.length;
+  const notesRead = findingsSummary.mock.calls.length;
+  await userEvent.click(button);
+  expect(nextUp.getAttribute('aria-busy')).toBe('true');
+  await userEvent.click(nextUp);
+  expect(host.read.mock.calls.length).toBe(before + 1);
+  await host.settle('resolve');
+  await waitFor(() => expect(button.isConnected).toBe(false));
+  expect(nextUp.isConnected).toBe(false);
+  expect(unreadCells('Pickups')).toEqual([]);
+  expect(findingsSummary.mock.calls.length).toBe(notesRead);
+});
+
+/** The book with every chapter at one stage. */
+const allAt = (status: ChapterStatus): Partial<NarrationApi> => {
+  const base = createMockApi();
+  return {
+    manuscriptChapters: async () => {
+      const list = await base.manuscriptChapters();
+      return { ...list, chapters: list.chapters.map((chapter) => ({ ...chapter, status })) };
+    },
+  };
+};
+
+it('unread pickups leave the pipeline without a Retry while no chapter is recorded: no cell of it misses them', async () => {
+  await page({ ...heldRead('pickupsList').overrides, ...allAt('not_started') });
+  await card('Next up').findByRole('button', { name: 'Read the pickups again' });
+  expect(card('Chapter pipeline').queryAllByLabelText(/: Pickups not read$/)).toEqual([]);
+  expect(card('Chapter pipeline').queryByRole('button', PIPELINE_RETRY)).toBeNull();
+});
+
+it('an empty Next up says the delivery check could not be read, not that nothing is left', async () => {
+  await page({ ...heldRead('measureState').overrides, ...allAt('not_started'), pickupsList: async () => ({ pickups: [], leftOut: [] }) });
+  expect(await card('Next up').findByText('The delivery check could not be read.')).toBeTruthy();
+});
+
+it.each(['chapterTrackLinks', 'creditsStatuses', 'pickupsList'] as const)(
+  'the Retry can be pressed for a cell read that failed while the read of %s is still out',
+  async (method) => {
+    const other = heldRead(method);
+    const notes = heldRead('findingsSummary');
+    await page({ ...other.overrides, ...notes.overrides });
+    const button = await card('Chapter pipeline').findByRole('button', PIPELINE_RETRY);
+    await waitFor(() => expect(messages()).toHaveLength(2));
+    other.hold();
+    notes.hold();
+    await userEvent.click(button);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    await notes.settle('reject');
+    await waitFor(() => expect(button.getAttribute('aria-busy')).not.toBe('true'));
+    const before = [other.read.mock.calls.length, notes.read.mock.calls.length];
+    await userEvent.click(button);
+    expect([other.read.mock.calls.length, notes.read.mock.calls.length]).toEqual([before[0], before[1]! + 1]);
+  },
+);

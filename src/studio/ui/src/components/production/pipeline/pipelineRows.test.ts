@@ -61,6 +61,12 @@ it('says "Not read", not "Not measured yet", for a cell whose read failed (#4906
   expect(done!.cells.proof).toMatchObject({ kind: 'done', state: 'done, notes not read', tip: 'Proofed · Notes: Not read' });
 });
 
+it('says "Not read" for the pickups of a recorded chapter when their list could not be read, and still waits for the others (#4906)', () => {
+  const [waiting, recorded] = rowsOf([chapter('c1', { status: 'recording' }), chapter('c2', { status: 'editing' })], { unread: { pickups: true } });
+  expect(recorded!.cells.pickups).toMatchObject({ kind: 'none', state: 'not read', tip: 'Not read' });
+  expect(waiting!.cells.pickups.tip).toBe('Waits for the full recording');
+});
+
 describe('prep-cell-reads-the-prep-record', () => {
   it('draws prepped as a tick, in progress as a half disc and not started as a dash, as before the empty circle (#1748) that read as a checkbox', () => {
     const rows = rowsOf([chapter('a'), chapter('b'), chapter('c')], { prep: { a: 'prepped', b: 'progress', c: 'none' } });

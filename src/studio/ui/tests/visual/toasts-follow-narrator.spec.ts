@@ -256,13 +256,14 @@ test('the Booth at 960: a read that fails during a take says so behind "Take sav
 // Production's reads say their own failure, each with its Retry in the title of the card that misses something.
 for (const [read, card, name] of [
   ['pickupsList', 'Next up', 'Read the pickups again'],
+  ['pickupsList', 'Chapter pipeline', 'Read again what could not be read'],
   ['chapterTrackMapList', 'Chapter pipeline', 'Read again what could not be read'],
   ['chapterTrackLinks', 'Chapter pipeline', 'Read again what could not be read'],
   ['findingsSummary', 'Chapter pipeline', 'Read again what could not be read'],
   ['measureState', 'Chapter pipeline', 'Read again what could not be read'],
   ['scriptPrepList', 'Chapter pipeline', 'Read again what could not be read'],
 ] as const) {
-  test(`Production, ${read}: the Retry outlasts the message, keeps the keyboard and moves no control (#3850)`, async ({ page }) => {
+  test(`Production, ${read} in ${card}: the Retry outlasts the message, keeps the keyboard and moves no control (#3850)`, async ({ page }) => {
     await refuseSlowly(page, read);
     await page.goto('/');
     const button = page.getByRole('region', { name: card }).getByRole('button', { name });

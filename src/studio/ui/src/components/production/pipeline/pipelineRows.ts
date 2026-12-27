@@ -89,7 +89,7 @@ export type PipelineSources = {
   /** The delivery review per chapter: whether it is mastered and the QC verdict ("PASS" or the failing verdict). */
   master?: Readonly<Record<string, { mastered: boolean; qc: string | null }>>;
   /** The sources that could not be read: their cells say "Not read", not "Not measured yet". `master` is the Master and QC cells'. */
-  unread?: Readonly<Record<'proof' | 'prep' | 'master', boolean>>;
+  unread?: Readonly<Partial<Record<'proof' | 'prep' | 'master' | 'pickups', boolean>>>;
   /** Words per finished hour of the schedule's basis (`useEffectiveWph`); the standard when absent. */
   wph?: number;
   /** The project's Voice folders layout, for the words that name what a chapter links to (a track, or a folder); flat when absent. */
@@ -314,9 +314,10 @@ function prepCell(prep: 'prepped' | 'progress' | 'none' | undefined, unread?: bo
   return unknown('prep', 'script');
 }
 
-function pickupsCell(chapter: ProductionChapter, open: number | undefined): PipelineCell {
+function pickupsCell(chapter: ProductionChapter, open: number | undefined, unread?: boolean): PipelineCell {
   // Pickups wait for a chapter recorded to the end: until then nothing is left to pick up.
   if (!stageDone(chapter.status, 'rec')) return cell('pickups', 'pickups', 'none', DASH, 'waiting for the recording', 'Waits for the full recording', false);
+  if (unread) return notRead('pickups', 'pickups');
   if (open === undefined) return cell('pickups', 'pickups', 'none', DASH, 'not measured yet', 'Pickups are counted for the whole project');
   if (open === 0) return cell('pickups', 'pickups', 'done', '0', '0 open', 'No open pickups');
   return cell('pickups', 'pickups', 'open', String(open), `${open} open`, `${open} open pickups`);
@@ -357,7 +358,7 @@ export function buildPipelineRows(chapters: readonly ProductionChapter[], source
       record: recordCell(chapter, sources.checks?.[chapter.id], wph, layout),
       edit: editCell(chapter),
       proof: proofCell(chapter, sources.proof?.[chapter.id], sources.unread?.proof),
-      pickups: pickupsCell(chapter, open),
+      pickups: pickupsCell(chapter, open, sources.unread?.pickups),
       master: masterCell(review, sources.unread?.master),
       qc: qcCell(review, sources.unread?.master),
     };
