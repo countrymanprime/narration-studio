@@ -3,7 +3,6 @@ package manuscript
 import (
 	"crypto/rand"
 	"crypto/sha256"
-	"desktop/internal/brand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -17,6 +16,7 @@ import (
 	"time"
 
 	"desktop/internal/bookmarks"
+	"desktop/internal/brand"
 	"desktop/internal/chaptersync"
 	"desktop/internal/character"
 	"desktop/internal/coverage"
@@ -56,6 +56,9 @@ type ImportJob struct {
 	started       time.Time
 	ended         time.Time
 	busy          bool
+	// Replaced is a commit over a manuscript the project already had; Changed, one that has cleared or written something.
+	Replaced bool `json:"-"`
+	Changed  bool `json:"-"`
 	// writing is a commit in progress, from its start until its end has been reported, whatever Phase says: Cancel does not stop it.
 	writing bool
 }
@@ -250,6 +253,13 @@ func (s *Service) report(job *ImportJob, percent int, message string) {
 	job.Logs = append(job.Logs, message)
 }
 
+// changing records that the commit has touched the project: a failure from here on stopped part way.
+func (s *Service) changing(job *ImportJob) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	job.Changed = true
+}
+
 func (s *Service) fail(job *ImportJob, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -331,6 +341,10 @@ func (s *Service) runPreview(job *ImportJob, heading int) {
 	preview := previewPayload(draft)
 	s.report(job, 99, fmt.Sprintf("Preview ready: %d paragraphs, %d chapters, %d character suggestions", len(draft.Paragraphs), len(draft.ChapterTitles), len(draft.CharacterCandidates)))
 	s.mu.Lock()
+	if job.Phase == "cancelled" {
+		s.mu.Unlock()
+		return
+	}
 	job.Draft = &draft
 	job.Preview = preview
 	job.Phase = "ready"
@@ -404,12 +418,17 @@ func (s *Service) beginCommit(id string, confirmedReset bool) (*ImportJob, error
 	if job.busy {
 		return nil, fmt.Errorf("this manuscript import is still working")
 	}
-	if _, err := os.Stat(target); err == nil && !confirmedReset {
+	if job.Phase == "cancelled" {
+		return nil, fmt.Errorf("this manuscript import was cancelled")
+	}
+	_, statErr := os.Stat(target)
+	if statErr == nil && !confirmedReset {
 		job.RequiresReset = true
 		job.Message = "Replacing a manuscript clears its derived review data. Confirm to continue."
 		return nil, nil
 	}
 	job.busy, job.writing, job.Phase, job.Percent, job.Error = true, true, "committing", 0, ""
+	job.Replaced, job.Changed = statErr == nil, false
 	job.started, job.ended = time.Now(), time.Time{}
 	return job, nil
 }
@@ -443,6 +462,7 @@ func (s *Service) runCommit(job *ImportJob, confirmedReset bool, choices Choices
 		// title.
 		carry = evidence.ReadCarryOver(project)
 		s.report(job, 8, "Clearing everything made from the old manuscript")
+		s.changing(job)
 		if err := resetDerived(project); err != nil {
 			s.fail(job, err)
 			return
@@ -454,6 +474,7 @@ func (s *Service) runCommit(job *ImportJob, confirmedReset bool, choices Choices
 		s.fail(job, err)
 		return
 	}
+	s.changing(job)
 	s.put(encoded)
 	if documentID, _ := canonical["documentId"].(string); documentID != "" {
 		// Losing the carry only means linking again by hand, so it never fails the import.
@@ -474,12 +495,18 @@ func (s *Service) runCommit(job *ImportJob, confirmedReset bool, choices Choices
 	s.mu.Unlock()
 }
 
+// Cancel drops an import that has not begun to write; a cancelled job is never committed. Once a commit has started it is
+// refused, finished or not, so that no page can claim to have stopped it (#4940).
 func (s *Service) Cancel(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	job := s.jobs[id]
 	if job == nil {
 		return fmt.Errorf("unknown manuscript import")
+	}
+	if job.writing || job.Phase == "success" {
+		//nolint:staticcheck // a whole sentence the narrator reads, as the designer wrote it
+		return errors.New("This import is already writing to the project, so it cannot be stopped.")
 	}
 	job.Phase = "cancelled"
 	job.Message = "Manuscript import cancelled."
