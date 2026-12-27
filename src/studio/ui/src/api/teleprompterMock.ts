@@ -767,6 +767,18 @@ export function createTeleprompterMock(deps: Deps): TeleprompterApi {
       if (gate) return { outcome: 'refused', reason: gate.reason === 'unavailable' ? 'failed' : gate.reason, message: gate.message };
       return answer;
     },
+    // The mock keeps no last stop, so a start from the end is a plain one.
+    readAloudRecordStartAtEnd: async (chapterId) => {
+      await deps.ready;
+      const target = recordTarget(chapterId);
+      if (!target) throw new Error('that chapter is not part of the current manuscript');
+      // The host refuses before anything starts: the seed's refusal comes first, so the mock DAW never starts a take the answer then refuses.
+      const answer = mockReadAloudRecording(seedFor(chapterId), 'start', target.title);
+      if (answer.outcome === 'refused') return answer;
+      const gate = deps.dawRecord?.('start');
+      if (gate) return { outcome: 'refused', reason: gate.reason === 'unavailable' ? 'failed' : gate.reason, message: gate.message };
+      return answer;
+    },
     // ReadAloudRecordStartAt checks the time before anything else, then answers as a start does, from the punch.
     readAloudRecordStartAt: async (chapterId, at) => {
       await deps.ready;

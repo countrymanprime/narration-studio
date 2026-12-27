@@ -885,6 +885,7 @@ export const wailsClient: NarrationApi = {
   readAloudReaperState: (chapterId) => decode(readAloudReaperStateSchema, 'ReadAloudReaperState', host.ReadAloudReaperState(chapterId)),
   readAloudRecordStart: (chapterId) => decode(readAloudRecordingSchema, 'ReadAloudRecordStart', host.ReadAloudRecordStart(chapterId)),
   readAloudRecordStartAt: (chapterId, at) => decode(readAloudRecordingSchema, 'ReadAloudRecordStartAt', host.ReadAloudRecordStartAt(chapterId, at)),
+  readAloudRecordStartAtEnd: (chapterId) => decode(readAloudRecordingSchema, 'ReadAloudRecordStartAtEnd', host.ReadAloudRecordStartAtEnd(chapterId)),
   readAloudRecordStop: () => decode(readAloudRecordingSchema, 'ReadAloudRecordStop', host.ReadAloudRecordStop()),
   teleprompterReaperInput: (chapterId) => decode(teleprompterReaperInputSchema, 'TeleprompterReaperInput', host.TeleprompterReaperInput(chapterId)),
   teleprompterLocate: (chapterId, options) =>

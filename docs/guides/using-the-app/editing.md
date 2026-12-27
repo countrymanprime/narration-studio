@@ -256,7 +256,7 @@ edge of what is on screen, a range can cross from one line to the next, and it n
 end of any heard word). A tap without a drag puts the cursor on the word under it.
 
 With a handle focused, **←** and **→** move that edge by a hundredth of what is showing (at least 10 ms), **Shift** by ten times
-that, and **Alt** to the next word boundary. **↑** and **↓** do as **→** and **←**, **Page Up** and **Page Down** take the large step, and **Home** and **End** take the edge as far as it goes; every other key, **Space** too, works as anywhere else on the page. The handles are sliders named "Start of range" and "End of range"; each announces its time, the range, its length
+that, and **Alt** to the next word boundary. **↑** and **↓** do as **→** and **←**, **Page Up** and **Page Down** take the large step, and **Home** and **End** take the edge as far as it goes; every other key, **Space** too, works as anywhere else on the page. While a handle has the keyboard, the keys at the foot of the page read **← → Edge** and **Shift ← → Edge, large step** where they read **Word** and **Select words**. The handles are sliders named "Start of range" and "End of range"; each announces its time, the range, its length
 and its words. Letting go of a drag announces the range with its length, then how many words are selected, with their own times where those differ; keys on a handle leave it to the slider to say its value.
 
 **Zoom in** and **Zoom out** step the view from the whole chapter down to one second; **Ctrl+wheel** (or a trackpad pinch) zooms about the

@@ -365,6 +365,8 @@ export type ReadAloudRecordReason =
   | 'not_our_recording'
   | 'timeout'
   | 'bad_time'
+  // Record from the end with a bridge script older than the app, which does not know that start rule.
+  | 'script_outdated'
   // The built-in recorder's (bindings_booth_record.go): the capability's own refusals and the microphone's.
   | 'unsupported'
   | 'not_yet'
@@ -442,6 +444,8 @@ export interface TeleprompterApi {
   /** Record as `readAloudRecordStart` does, but from `at` (project seconds, the narrator's punch) instead of the end of the track's last
    * item. A time that is not a finite, non-negative number of seconds is refused (`bad_time`) before anything is armed or moved. */
   readAloudRecordStartAt(chapterId: string, at: number): Promise<ReadAloudRecording>;
+  /** `readAloudRecordStart` for "Record from the end": the take starts after the chapter's last item wherever the DAW's cursor stands. */
+  readAloudRecordStartAtEnd(chapterId: string): Promise<ReadAloudRecording>;
   /** Stop a recording this app started, putting the narrator's own arms back; a recording it did not start is left alone. */
   readAloudRecordStop(): Promise<ReadAloudRecording>;
   /** Ask REAPER, once, which of the microphones it records from, to preselect it only when sure; read-only. */

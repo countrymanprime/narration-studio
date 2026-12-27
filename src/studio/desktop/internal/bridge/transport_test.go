@@ -421,3 +421,38 @@ func TestRecordStartLeavesOutAMarkedGUIDThatHoldsACommaSoItIsNeverReadAsTwo(t *t
 		t.Fatalf("list %q, want nothing so no argument is sent", got)
 	}
 }
+
+func TestRecordStartEndOnlyRulesAreSentAsTheirOwnWords(t *testing.T) {
+	actions, client, dir := newActionsSession(t, true)
+	var mu sync.Mutex
+	var sent [][]string
+	startFakeReaper(t, client, dir, func(command []string) [][]string {
+		mu.Lock()
+		defer mu.Unlock()
+		sent = append(sent, command)
+		return [][]string{{"RECORD_STARTED", run(command), testTrack, "9.000000"}}
+	})
+	for _, opts := range []RecordOptions{{Start: AtEndOnly}, {Start: ChapterEndOnly, Folder: "{F}"}} {
+		if _, err := actions.RecordStart(context.Background(), testTrack, opts); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if got := sent[0][len(sent[0])-1]; got != "end_only" {
+		t.Errorf("AtEndOnly sent %q", got)
+	}
+	if got := sent[1][len(sent[1])-2:]; got[0] != "chapter_end_only" || got[1] != "{F}" {
+		t.Errorf("ChapterEndOnly sent %v, want the rule then the folder", got)
+	}
+}
+
+func TestAScriptThatDoesNotKnowAStartRuleReadsAsOutdated(t *testing.T) {
+	actions, client, dir := newActionsSession(t, true)
+	startFakeReaper(t, client, dir, func(command []string) [][]string {
+		return [][]string{{"ERROR", run(command), "Unknown start rule: end_only."}}
+	})
+	if _, err := actions.RecordStart(context.Background(), testTrack, RecordOptions{Start: AtEndOnly}); !errors.Is(err, ErrScriptOutdated) {
+		t.Fatalf("err = %v, want ErrScriptOutdated", err)
+	}
+}

@@ -8,12 +8,15 @@ import { IconButton } from '../primitives/IconButton';
 import { ConfirmDialog } from '../primitives/ConfirmDialog';
 import { Select } from '../primitives/Select';
 import { type Notify, retryAction } from '../primitives/Toast';
+import { StatusBadge } from '../primitives/StatusBadge';
+import { HelpButton } from '../primitives/HelpButton';
+import { useErrorToast } from '../../hooks/useErrorToast';
+import { overlay } from '../../overlay/overlayService';
 import { deliveryProfileKey, deliveryProfileTitle } from '../master/deliveryProfile';
 import { DeliveryProfileEditor } from './DeliveryProfileEditor';
+import { UnreadLine } from '../layout/UnreadLine';
 import { plural } from '../../plural';
 import { SaveTimeout, withinSaveLimit } from '../../studio/drafts/unsavedDrafts';
-
-const MUTED = { color: 'var(--text-muted)' };
 
 /** A select option's value: a built-in at its version, a custom profile by its id alone (it always judges with its latest revision). */
 export const optionValue = (ref: DeliveryProfileRef | DeliveryProfile) =>
@@ -52,6 +55,19 @@ function describe(profile: DeliveryProfile, base?: DeliveryProfile): string {
 export const DELIVERY_PROFILES_CHANGED = 'narration:delivery-profiles-changed';
 const CHANGED = DELIVERY_PROFILES_CHANGED;
 
+// Several rows of Settings read the profiles at once, so one topic says a failed read once, whichever of them asked; it goes with the last of them.
+const READ_TOPIC = 'delivery-profiles-read';
+let readers = 0;
+// Every row's read, so a Retry in one row reads again for all of them.
+const loaders = new Set<() => Promise<void>>();
+const readAll = () => Promise.all([...loaders].map((load) => load()));
+const sayUnread = (why: string) =>
+  overlay.toast(`The delivery profiles could not be read: ${why}`, {
+    tone: 'error',
+    topic: READ_TOPIC,
+    action: retryAction(() => window.dispatchEvent(new Event(CHANGED))),
+  });
+
 /**
  * The delivery profiles as the host answers them, and every action on them: choose the Global default, duplicate, edit, delete. Each action
  * answers with the profiles again and tells the other users of this hook on the page (the project's choice, the default, the list are separate
@@ -69,33 +85,53 @@ export function useDeliveryProfiles(notify: Notify) {
   // Each read of the profiles takes a number, and only the latest read's answer is drawn: a slow read that is overtaken (or one that began before a save landed) would put a row back
   // at an older revision (#3461 round 10 P2).
   const reads = useRef(0);
-  const load = useCallback(() => {
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    readers += 1;
+    return () => {
+      mounted.current = false;
+      readers -= 1;
+      if (readers === 0) overlay.dismissTopic(READ_TOPIC);
+    };
+  }, []);
+  /** The read failed: the toast has Retry while there is something here for it to fill. */
+  const failed = useCallback((why: string) => {
+    setLoadError(why);
+    if (mounted.current) sayUnread(why);
+  }, []);
+  const load = useCallback((): Promise<void> => {
     const mine = ++reads.current;
-    api
+    return api
       .deliveryProfiles()
       .then((next) => {
         if (mine !== reads.current) return;
         setState(next);
         setLoadError(undefined);
+        overlay.dismissTopic(READ_TOPIC);
       })
       .catch((error) => {
-        if (mine === reads.current) setLoadError(apiErrorMessage(error));
+        if (mine === reads.current) failed(apiErrorMessage(error));
       });
-  }, [api]);
+  }, [api, failed]);
   useEffect(() => {
-    load();
+    void load();
     window.addEventListener(CHANGED, load);
-    return () => window.removeEventListener(CHANGED, load);
+    loaders.add(load);
+    return () => {
+      window.removeEventListener(CHANGED, load);
+      loaders.delete(load);
+    };
   }, [load]);
 
   /** Runs an action that changed the profiles: tells the other users of this hook to read again, and shows a refusal as a toast. */
-  const run = async (action: () => Promise<void>) => {
+  const run = async (refusal: string, action: () => Promise<void>) => {
     setBusy(true);
     try {
       await action();
       window.dispatchEvent(new Event(CHANGED));
     } catch (error) {
-      notify(apiErrorMessage(error), 'error');
+      notify(`${refusal}: ${apiErrorMessage(error)}`, 'error');
     } finally {
       setBusy(false);
     }
@@ -113,7 +149,7 @@ export function useDeliveryProfiles(notify: Notify) {
   };
 
   const chooseDefault = (value: string) =>
-    run(async () => {
+    run('The default profile was not changed', async () => {
       const profile = state?.profiles.find((candidate) => optionValue(candidate) === value);
       if (!profile) return;
       setState(await api.deliverySelectProfile('global', profile.id, profile.builtIn ? profile.version : ''));
@@ -121,14 +157,15 @@ export function useDeliveryProfiles(notify: Notify) {
     });
   /** The project's own choice (the Delivery page's profile card saves it the same way). */
   const chooseProject = (profile: DeliveryProfile) =>
-    run(async () => {
+    run('The delivery profile was not changed', async () => {
       setState(await api.deliverySelectProfile('project', profile.id, profile.builtIn ? profile.version : ''));
     });
   /** Copies a profile; `edit` opens the copy in the editor at once. */
   const duplicate = (profile: DeliveryProfile, edit = true) =>
-    run(async () => {
+    run('The profile was not duplicated', async () => {
       const copy = await api.deliveryDuplicateProfile(profile.id, profile.builtIn ? profile.version : '');
-      setState(await api.deliveryProfiles());
+      // The copy was made: a list that cannot be read now is the read's own failure, said by the reread that follows.
+      await api.deliveryProfiles().then(setState, () => undefined);
       // The profile name field is a plain input (left to right), so the toast draws the name the same way (#4129).
       notify(`Duplicated as "${isolatedIfRtl(copy.name, 'ltr')}".`);
       if (edit) {
@@ -159,12 +196,11 @@ export function useDeliveryProfiles(notify: Notify) {
         if (mine !== reads.current) return;
         setState(next);
         setLoadError(undefined);
+        overlay.dismissTopic(READ_TOPIC);
       })
       .catch((error) => {
         if (mine !== reads.current) return;
-        const why = error instanceof SaveTimeout ? 'the host did not answer' : apiErrorMessage(error);
-        setLoadError(why);
-        notify(`The delivery profiles could not be read: ${why}`, 'error', retryAction(load));
+        failed(error instanceof SaveTimeout ? 'the host did not answer' : apiErrorMessage(error));
       });
   };
   const save = (change: DeliveryProfileEdit) => {
@@ -200,7 +236,7 @@ export function useDeliveryProfiles(notify: Notify) {
     return true;
   };
   const remove = (profile: DeliveryProfile) =>
-    run(async () => {
+    run('The profile was not deleted', async () => {
       setState(await api.deliveryDeleteProfile(profile.id));
       setDeleting(undefined);
       notify(`Deleted "${isolatedIfRtl(profile.name, 'ltr')}".`);
@@ -209,6 +245,7 @@ export function useDeliveryProfiles(notify: Notify) {
   return {
     state,
     loadError,
+    load,
     busy,
     editing,
     setEditing,
@@ -228,23 +265,10 @@ export function useDeliveryProfiles(notify: Notify) {
 }
 export type DeliveryProfilesController = ReturnType<typeof useDeliveryProfiles>;
 
-/** The sentence while the profiles are read or could not be, or `undefined` once there is a state to draw. */
-function Gate({ ctl }: { ctl: DeliveryProfilesController }) {
-  if (ctl.loadError) {
-    return (
-      <p role="alert" className="text-sm" style={{ color: 'var(--danger-text)' }}>
-        The delivery profiles could not be read: {ctl.loadError}
-      </p>
-    );
-  }
-  if (!ctl.state) {
-    return (
-      <p className="text-sm" style={MUTED}>
-        Reading the delivery profiles…
-      </p>
-    );
-  }
-  return null;
+/** What stands in for the profiles while they are read or could not be, or `null` once there is a state to draw. The failure itself is a toast. */
+export function ProfilesGate({ ctl }: { ctl: DeliveryProfilesController }) {
+  if (ctl.state) return null;
+  return <UnreadLine failed={Boolean(ctl.loadError)} reading="Reading the delivery profiles…" unread="No delivery profiles to show." retry={readAll} />;
 }
 
 /** The profile editor and the delete question, when one is open. */
@@ -280,14 +304,17 @@ function ProfileDialogs({ ctl }: { ctl: DeliveryProfilesController }) {
 /** The select for the Global default profile, every project that has not chosen its own is judged against it. */
 export function DefaultProfileSelect({ ctl, label = 'Default delivery profile' }: { ctl: DeliveryProfilesController; label?: string }) {
   const { state } = ctl;
-  if (!state) return <Gate ctl={ctl} />;
+  useErrorToast(state?.notice);
+  if (!state) return <ProfilesGate ctl={ctl} />;
   const options = state.profiles.map((profile) => ({
     value: optionValue(profile),
     label: `${deliveryProfileTitle(profile)} · ${profile.builtIn ? 'built in' : 'custom'}`,
   }));
   return (
-    <>
-      <div className="max-w-md">
+    // What the host could not read lasts, so a badge beside the select keeps it after the toast has gone.
+    // The badge goes under the select where there is no room beside it, so the select keeps its width.
+    <div className="flex w-full flex-wrap items-center gap-2">
+      <div className="w-full max-w-md min-w-0">
         <Select
           label={label}
           value={optionValue(state.globalDefault)}
@@ -298,11 +325,12 @@ export function DefaultProfileSelect({ ctl, label = 'Default delivery profile' }
         />
       </div>
       {state.notice && (
-        <p role="status" style={{ color: 'var(--warn-text)' }}>
-          {state.notice}
-        </p>
+        <span className="flex items-center gap-2">
+          <StatusBadge tone="warning" label="Profile problem" />
+          <HelpButton label="What is wrong with the delivery profiles">{state.notice}</HelpButton>
+        </span>
       )}
-    </>
+    </div>
   );
 }
 
@@ -312,7 +340,7 @@ export function DefaultProfileSelect({ ctl, label = 'Default delivery profile' }
  */
 export function CustomProfileList({ ctl }: { ctl: DeliveryProfilesController }) {
   const { state, busy } = ctl;
-  if (!state) return <Gate ctl={ctl} />;
+  if (!state) return <ProfilesGate ctl={ctl} />;
   const custom = state.profiles.filter((profile) => !profile.builtIn);
   const builtIns = state.profiles.filter((profile) => profile.builtIn);
   return (

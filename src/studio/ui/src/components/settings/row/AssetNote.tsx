@@ -1,3 +1,4 @@
+import { isolatedIfRtl } from '../../../visibleText';
 import { useErrorToast } from '../../../hooks/useErrorToast';
 import { assetOfOption } from '../registry/rows';
 import { useAssetsStore } from '../models/AssetsStore';
@@ -18,7 +19,7 @@ export function AssetNote({ row, value, kindOf }: { row: SettingMeta; value: str
   const { showCategory } = useSettingsNav();
   const ref = assetOfOption(row.options?.[value], kindOf);
   const view = ref ? store.viewOf(ref) : undefined;
-  useErrorToast(view?.status === 'failed' ? view.failure : undefined);
+  useErrorToast(view?.status === 'failed' ? `${isolatedIfRtl(view.item.displayName)} was not downloaded: ${view.failure}` : undefined);
   if (!view || view.status === 'installed') return null;
   const { item } = view;
   const name = row.options?.[value]?.label ?? item.displayName;

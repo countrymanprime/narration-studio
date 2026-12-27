@@ -337,6 +337,7 @@ export const readAloudRecordingSchema = z.object({
       'not_our_recording',
       'timeout',
       'bad_time',
+      'script_outdated',
       'unsupported',
       'not_yet',
       'no_microphone',

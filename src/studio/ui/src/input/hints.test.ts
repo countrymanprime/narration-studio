@@ -40,6 +40,20 @@ describe('gestureKeys', () => {
 });
 
 describe('footerHints', () => {
+  const proofHint = (keys: ReturnType<typeof defaultKeymap>, id: string) => footerHints('proof', keys).find((hint) => hint.id === `hint-${id}`);
+
+  it('keeps a place for Window and Edge when Chapter has no key, drawn only while a slider has the keyboard (#4833)', () => {
+    const none = { ...defaultKeymap(), 'proof.chapter.next': [] };
+    expect(proofHint(none, 'proof.chapter.prev')).toMatchObject({ keys: [], held: { window: { keys: ['←', '→'], label: 'Window' } } });
+  });
+
+  it('shows the Notes keys a slider does not take, and nothing when a command has none left (#4833)', () => {
+    const base = defaultKeymap();
+    expect(proofHint(base, 'proof.note.prev')?.held?.window).toEqual({ keys: ['K', 'J'], label: 'Notes' });
+    const arrowsOnly = { ...base, 'proof.note.next': base['proof.note.next']!.slice(0, 1) };
+    expect(proofHint(arrowsOnly, 'proof.note.prev')?.held).toEqual({ window: null, 'window-edge': null });
+  });
+
   const keymap = defaultKeymap(COMMAND_CATALOG, false);
 
   it('footer-specs-name-real-commands: every id in every spec is a catalogue row', () => {

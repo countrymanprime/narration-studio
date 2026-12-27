@@ -10,7 +10,7 @@ import type { DawMockControl } from './dawMock';
 
 type Deps = {
   /** The REAPER-shaped answers, for every project that does not record in the app. */
-  delegate: Pick<TeleprompterApi, 'readAloudRecordStart' | 'readAloudRecordStartAt' | 'readAloudRecordStop'>;
+  delegate: Pick<TeleprompterApi, 'readAloudRecordStart' | 'readAloudRecordStartAt' | 'readAloudRecordStartAtEnd' | 'readAloudRecordStop'>;
   capabilities: () => Promise<DawCapabilities>;
   control: Pick<DawMockControl, 'record'>;
   recorder: Pick<RecordingApi, 'recorderState' | 'recorderDevices'> & Pick<RecorderMockControl, 'startTake' | 'stopTake'>;
@@ -30,7 +30,9 @@ const WIRE_REASONS: Record<DawCapabilityReason, ReadAloudRecordReason> = {
 };
 const wireReason = (reason: DawCapabilityReason | undefined): ReadAloudRecordReason => (reason ? WIRE_REASONS[reason] : 'failed');
 
-export function createBuiltinBoothRecordMock(deps: Deps): Pick<TeleprompterApi, 'readAloudRecordStart' | 'readAloudRecordStartAt' | 'readAloudRecordStop'> {
+export function createBuiltinBoothRecordMock(
+  deps: Deps,
+): Pick<TeleprompterApi, 'readAloudRecordStart' | 'readAloudRecordStartAt' | 'readAloudRecordStartAtEnd' | 'readAloudRecordStop'> {
   const inApp = async () => (await deps.capabilities()).daw === 'Built-in';
   // The host's order: the capability's own refusal, then the microphone, then the device.
   const microphone = async (): Promise<{ device: string } | ReadAloudRecording> => {
@@ -43,7 +45,12 @@ export function createBuiltinBoothRecordMock(deps: Deps): Pick<TeleprompterApi, 
     if (devices.length === 0) return refused('no_microphone', error ?? 'No microphone found. Plug one in, then press Record again.');
     return refused('choose_microphone', 'Choose the microphone in Record options, then press Record.');
   };
-  return {
+  const api: ReturnType<typeof createBuiltinBoothRecordMock> = {
+    // The app's own recorder always goes on from the end of its audio.
+    readAloudRecordStartAtEnd: async (chapterId) => {
+      if (!(await inApp())) return deps.delegate.readAloudRecordStartAtEnd(chapterId);
+      return api.readAloudRecordStart(chapterId);
+    },
     readAloudRecordStart: async (chapterId) => {
       if (!(await inApp())) return deps.delegate.readAloudRecordStart(chapterId);
       const record = (await deps.capabilities()).capabilities.record;
@@ -75,4 +82,5 @@ export function createBuiltinBoothRecordMock(deps: Deps): Pick<TeleprompterApi, 
       return { outcome: 'stopped' };
     },
   };
+  return api;
 }
