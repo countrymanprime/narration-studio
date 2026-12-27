@@ -408,3 +408,20 @@ describe('a missing track while REAPER did not answer (#3416)', () => {
     });
   });
 });
+
+describe('a chapter longer than one delivery file may be (#3788)', () => {
+  const lengthLimit = { minutes: 120, owner: 'ACX’s' };
+  const long = chapter('c1', { status: 'not_started', wordCount: WPH * 3 });
+
+  it('says so for its Est. cell, with the minutes shown and the profile’s limit', () => {
+    const [row] = rowsOf([long], { lengthLimit });
+    expect(row!.tooLong).toBe('About 180 min, over ACX’s 120 min limit for one file. Plan where to split it.');
+  });
+
+  it('says nothing without a limit, for a shorter chapter, for credits or once it is recorded', () => {
+    expect(rowsOf([long])[0]!.tooLong).toBeUndefined();
+    expect(rowsOf([chapter('c1', { status: 'not_started', wordCount: WPH })], { lengthLimit })[0]!.tooLong).toBeUndefined();
+    expect(rowsOf([creditsChapter('opening', { status: 'not_started', wordCount: WPH * 3 })], { lengthLimit })[0]!.tooLong).toBeUndefined();
+    expect(rowsOf([{ ...long, status: 'editing' }], { lengthLimit })[0]!.tooLong).toBeUndefined();
+  });
+});

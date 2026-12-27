@@ -48,7 +48,7 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
   const [start, setStart] = useState<End>({ chapterId: '', line: '1' });
   const [end, setEnd] = useState<End>({ chapterId: '', line: '1' });
   const [loadError, setLoadError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'save' | 'clear'>();
 
   const load = useCallback(async () => {
     try {
@@ -82,8 +82,8 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
   };
   const chapterOptions = chapters.map((chapter) => ({ value: chapter.id, label: headingName(chapter) }));
 
-  const save = async (startId: string, endId: string, done: string, refusal: string) => {
-    setBusy(true);
+  const save = async (what: 'save' | 'clear', startId: string, endId: string, done: string, refusal: string) => {
+    setBusy(what);
     try {
       setAnswer(await api.saveCreditsRetailSample(startId, endId));
       setLoadError('');
@@ -92,7 +92,7 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
     } catch (saveError) {
       notify(`${refusal}: ${apiErrorMessage(saveError)}`, 'error', undefined, undefined, undefined, SAVE_TOPIC);
     } finally {
-      setBusy(false);
+      setBusy(undefined);
     }
   };
 
@@ -157,17 +157,19 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
                   ? 'There is no chapter to pick a sample from.'
                   : 'Reading the chapters…'
           }
-          pending={busy}
-          onClick={() => void save(paragraphId(start), paragraphId(end), 'Retail sample saved.', 'The retail sample was not saved')}
+          pending={busy === 'save'}
+          disabled={busy !== undefined}
+          onClick={() => void save('save', paragraphId(start), paragraphId(end), 'Retail sample saved.', 'The retail sample was not saved')}
         >
           Save sample
         </Button>
         <Button
           variant="secondary"
           type="button"
-          disabled={busy}
+          pending={busy === 'clear'}
+          disabled={busy !== undefined}
           disabledReason={sample || answer?.problem ? '' : answer ? 'There is no sample to clear.' : 'The saved sample has not been read.'}
-          onClick={() => void save('', '', 'Retail sample cleared.', 'The retail sample was not cleared')}
+          onClick={() => void save('clear', '', '', 'Retail sample cleared.', 'The retail sample was not cleared')}
         >
           Clear sample
         </Button>

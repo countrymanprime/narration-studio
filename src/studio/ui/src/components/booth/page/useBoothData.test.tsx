@@ -151,13 +151,13 @@ describe('useBoothData after an Undo (#4765)', () => {
       </ApiProvider>
     );
     const { result } = renderHook(() => useBoothData(null), { wrapper });
-    await waitFor(() => expect(result.current.cues.length).toBeGreaterThan(0));
-    const before = result.current.cues[0]!;
-    await act(async () => result.current.correctCue(before.id, 'unknown'));
-    expect(result.current.cues[0]!.corrected).toBe(true);
+    await waitFor(() => expect(result.current.storyBible.cues?.length).toBeGreaterThan(0));
+    const before = result.current.storyBible.cues![0]!;
+    await act(async () => result.current.storyBible.correctCue(before.id, 'unknown'));
+    expect(result.current.storyBible.cues![0]!.corrected).toBe(true);
     await act(async () => void (await journal.undoLast()));
-    await waitFor(() => expect(result.current.cues[0]!.corrected).toBe(before.corrected));
-    expect(result.current.cues[0]!.speaker_entity_id).toBe(before.speaker_entity_id);
+    await waitFor(() => expect(result.current.storyBible.cues![0]!.corrected).toBe(before.corrected));
+    expect(result.current.storyBible.cues![0]!.speaker_entity_id).toBe(before.speaker_entity_id);
   });
 
   it('drops an older read that answers after a newer one', async () => {
@@ -169,8 +169,8 @@ describe('useBoothData after an Undo (#4765)', () => {
       </ApiProvider>
     );
     const { result } = renderHook(() => useBoothData(null), { wrapper });
-    await waitFor(() => expect(result.current.cues.length).toBeGreaterThan(0));
-    const now = result.current.cues;
+    await waitFor(() => expect(result.current.storyBible.cues?.length).toBeGreaterThan(0));
+    const now = result.current.storyBible.cues!;
     const stale = now.map((cue) => ({ ...cue, speaker_entity_id: null, corrected: true }));
     let answerFirst = () => {};
     vi.spyOn(api, 'guideDialogueCues')
@@ -180,6 +180,6 @@ describe('useBoothData after an Undo (#4765)', () => {
     await act(async () => void (await journal.act(command)));
     await act(async () => void (await journal.undoLast()));
     await act(async () => answerFirst());
-    expect(result.current.cues).toEqual(now);
+    expect(result.current.storyBible.cues!).toEqual(now);
   });
 });

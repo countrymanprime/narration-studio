@@ -95,7 +95,7 @@ export function DeleteStoryBibleData({ projectName, notify }: { projectName?: st
     });
   return (
     <>
-      <Button variant="danger" disabled={reading.isPending('read')} onClick={() => void open()}>
+      <Button variant="danger" pending={reading.isPending('read')} onClick={() => void open()}>
         Delete Story Bible data…
       </Button>
       {counts && <DeleteStoryBibleDataDialog projectName={projectName} {...counts} notify={notify} onClose={() => setCounts(null)} />}
