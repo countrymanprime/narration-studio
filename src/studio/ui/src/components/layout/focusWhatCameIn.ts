@@ -12,7 +12,16 @@ const usable = (scope: ParentNode): HTMLElement[] =>
  * `within` names. Without one: the Settings row's "?", the row, the page. As `keepFocusOnRemoval` does, it acts on removal and not on the press, so
  * a failed read leaves focus on the button.
  */
-export function focusWhatCameIn({ fromStart = false, within }: { fromStart?: boolean; within?: string }) {
+export function focusWhatCameIn({
+  fromStart = false,
+  within,
+  otherwise,
+}: {
+  fromStart?: boolean;
+  within?: string;
+  /** Where the keyboard goes when nothing came in, in place of the row and the page: a drawer is not the page. */
+  otherwise?: () => HTMLElement | null;
+}) {
   return (button: HTMLButtonElement | null) => {
     if (!button) return undefined;
     return () => {
@@ -20,14 +29,17 @@ export function focusWhatCameIn({ fromStart = false, within }: { fromStart?: boo
       const scope = within ? button.closest('section') : button.closest('[data-unread-line]')?.parentElement;
       const row = button.closest<HTMLElement>('[data-row]');
       const page = button.closest<HTMLElement>('[role="dialog"], main');
-      const before = new Set(scope && !within && !fromStart ? usable(scope) : []);
+      // The line's box may be a wrapper that goes with it, so what stays is looked for up to the page, and what was already there is not new.
+      const boxes: Element[] = [];
+      for (let box = scope; box && box !== page?.parentElement; box = box.parentElement) boxes.push(box);
+      const before = new Set(scope && !within && !fromStart ? usable(page ?? scope) : []);
       const ask = askFocus();
       // After the whole commit: what replaces the line is not in the page yet.
       queueMicrotask(() => {
         ask.give(() => {
-          const part = within ? scope?.querySelector(within) : scope;
+          const part = within ? scope?.querySelector(within) : boxes.find((box) => box.isConnected);
           const came = part?.isConnected ? usable(part).find((el) => !before.has(el)) : undefined;
-          return came ?? row?.querySelector<HTMLElement>('[data-help-button]') ?? row ?? page;
+          return came ?? otherwise?.() ?? row?.querySelector<HTMLElement>('[data-help-button]') ?? row ?? page;
         });
         ask.cancel();
       });

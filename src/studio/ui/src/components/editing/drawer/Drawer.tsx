@@ -15,7 +15,7 @@ export interface DrawerProps {
   /** The tabs on offer with their labels. */
   tabs: ReadonlyArray<readonly [DrawerTab, string]>;
   /** The count each tab wears; Clean up defaults to what the Found list counts, and the page adds the audio proposals to it. */
-  counts?: Partial<Record<DrawerTab, number>>;
+  counts?: Partial<Record<DrawerTab, number | null>>;
   onTab: (tab: DrawerTab) => void;
   onClose: () => void;
   /** The kind the text is stepping through, or null. */
@@ -33,7 +33,7 @@ export const flagTotal = (doc: ChapterDoc): number => doc.counts.extra + doc.cou
 
 /** The clean-up and effects drawer: tabs by capability, each tab a panel of the sections that registered for it. */
 export function Drawer({ doc, chapterId, tab, tabs, counts = {}, onTab, onClose, flagKind, onReview, strip, onKeyDown }: DrawerProps) {
-  const count = (k: DrawerTab): number => counts[k] ?? (k === 'cleanup' ? flagTotal(doc) : 0);
+  const count = (k: DrawerTab): number | null => (counts[k] === undefined ? (k === 'cleanup' ? flagTotal(doc) : 0) : counts[k]);
   useSyncExternalStore(subscribeSections, sectionsVersion);
   const sections = drawSections(tab, { doc, chapterId });
   let body: ReactNode;

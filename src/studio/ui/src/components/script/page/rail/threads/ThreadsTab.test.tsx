@@ -129,7 +129,7 @@ describe('every-mark-of-the-chapter-is-a-threaded-note', () => {
 });
 
 describe('a failed read and Retry', () => {
-  it('keeps focus on the page when Retry removes the error it was pressed on', async () => {
+  it('keeps the keyboard in the notes when Retry removes the error it was pressed on', async () => {
     let fail = true;
     const base = api;
     api = { ...base, marksList: () => (fail ? Promise.reject(new Error('The marks file could not be read.')) : base.marksList()) };
@@ -138,7 +138,8 @@ describe('a failed read and Retry', () => {
     fail = false;
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.queryByText('The notes could not be read.')).toBeNull());
-    expect(document.activeElement).toBe(screen.getByRole('main'));
+    expect(document.activeElement).not.toBe(screen.getByRole('main'));
+    expect(screen.getByRole('main').contains(document.activeElement)).toBe(true);
   });
 });
 

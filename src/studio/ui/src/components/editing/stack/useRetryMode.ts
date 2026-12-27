@@ -30,7 +30,7 @@ export function useRetryMode(level: RetryLevel, chapterId: string, passageId: st
         setAnswer(a);
         setError(null);
       },
-      (e: unknown) => live && setError(why(e)),
+      (e: unknown) => live && setError(`How retries are kept could not be read: ${why(e)}`),
     );
     return () => {
       live = false;
@@ -46,7 +46,7 @@ export function useRetryMode(level: RetryLevel, chapterId: string, passageId: st
         setError(null);
         onChange?.(a);
       } catch (e) {
-        setError(why(e));
+        setError(`How retries are kept was not changed: ${why(e)}`);
       }
     },
     [log, level, chapterId, passageId, onChange],

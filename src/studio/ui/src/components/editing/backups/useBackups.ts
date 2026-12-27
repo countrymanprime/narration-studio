@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { notifyCleanupChanged } from '../cleanup/cleanupChanged';
 import type { DawBackup, DawCapabilities, DawResult } from '../../../api/contracts/daw';
 import { useOwnToasts } from '../../../hooks/useErrorToast';
 import { overlay } from '../../../overlay/overlayService';
@@ -50,6 +51,8 @@ export interface BackupsState {
   restore: (id: string) => Promise<void>;
   /** Reads the table again, for after the host pruned it. */
   reload: () => void;
+  /** Reads a table that was never read, and settles once it has answered; absent once it has been, or while the first read is out. */
+  reread?: () => Promise<void>;
 }
 
 /**
@@ -63,18 +66,36 @@ export function useBackups(journal: Pick<Journal, 'act'>, chapterId: string): Ba
   const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
   const [version, setVersion] = useState(0);
   const ownToasts = useOwnToasts();
+  // Whether a read has ever answered, and whether one failed before any did.
+  const read = useRef(false);
+  const [unread, setUnread] = useState(false);
+  // Only the newest read's answer counts.
+  const reads = useRef(0);
 
-  useEffect(() => {
-    let live = true;
-    daw.backups().then(
-      (all) => live && setRows(all.filter((b) => b.chapterId === chapterId)),
-      // Reading the table changes nothing, so Retry reads it again (issue #2919).
-      (e) => live && overlay.toast(why(e), { tone: 'error', topic: ownToasts.topic, action: retryAction(() => setVersion((v) => v + 1)) }),
+  const load = useCallback((): Promise<void> => {
+    const mine = ++reads.current;
+    return daw.backups().then(
+      (all) => {
+        if (mine !== reads.current) return;
+        setRows(all.filter((b) => b.chapterId === chapterId));
+        overlay.dismissTopic(ownToasts.topic);
+        const first = !read.current;
+        read.current = true;
+        setUnread(false);
+        // The tab's count was read apart: it reads again with this one.
+        if (first) notifyCleanupChanged();
+      },
+      (e) => {
+        if (mine !== reads.current || !ownToasts.alive.current) return;
+        setUnread(!read.current);
+        // Reading the table changes nothing, so Retry reads it again (issue #2919).
+        overlay.toast(`The backups could not be read: ${why(e)}`, { tone: 'error', topic: ownToasts.topic, action: retryAction(() => void load()) });
+      },
     );
-    return () => {
-      live = false;
-    };
-  }, [daw, chapterId, version, ownToasts]);
+  }, [daw, chapterId, ownToasts]);
+  useEffect(() => {
+    void load();
+  }, [load, version]);
 
   const gate = gateOf(caps);
   const dawName = caps?.daw ?? 'the DAW';
@@ -97,5 +118,5 @@ export function useBackups(journal: Pick<Journal, 'act'>, chapterId: string): Ba
 
   const reload = useCallback(() => setVersion((v) => v + 1), []);
 
-  return { list: rows, gate, missing, restore, reload };
+  return { list: rows, gate, missing, restore, reload, reread: unread ? load : undefined };
 }

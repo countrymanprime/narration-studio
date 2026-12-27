@@ -3,7 +3,7 @@ import { GuardedLink } from '../../studio/drafts/unsavedDrafts';
 import { EnginePanelLink } from '../engine/EnginePanelContext';
 import { headingName } from '../../chapterHeading';
 import { useApi } from '../../api/ApiContext';
-import { describeApiError } from '../../api/errorMessage';
+import { apiErrorMessage, describeApiError, reasonSentence } from '../../api/errorMessage';
 import { useErrorToast } from '../../hooks/useErrorToast';
 import { usePendingAction } from '../../hooks/usePendingAction';
 import { UnreadLine } from '../layout/UnreadLine';
@@ -41,7 +41,6 @@ import {
   type EditingCandidateClass,
 } from './editingCheckText';
 import { addressPath } from '../../navigation/address';
-import { capitalised } from '../../studio/dawNames';
 import { plural, formatCount } from '../../plural';
 import { SectionLabel } from '../primitives/SectionLabel';
 
@@ -197,6 +196,8 @@ export function EditingCheckPanel({
   const action = usePendingAction();
   const [job, setJob] = useState<EditingState>();
   const [refusal, setRefusal] = useState<{ reason: EditingRefusalReason; message: string }>();
+  // The dialog that asks for a track link; closed, the refusal still stands until a check answers otherwise.
+  const [linkAsked, setLinkAsked] = useState(false);
   const [signals, setSignals] = useState<StageSignal[]>();
   const [candidates, setCandidates] = useState<Finding[]>([]);
   const [candidatesError, setCandidatesError] = useState('');
@@ -204,6 +205,8 @@ export function EditingCheckPanel({
   const [now, setNow] = useState(() => Date.now());
   const [sourceChoice, setSourceChoice] = useState<EditingSourceChoice>('items');
   const [sourceChoiceError, setSourceChoiceError] = useState('');
+  const [jobError, setJobError] = useState('');
+  const [sourceReadError, setSourceReadError] = useState('');
   const documentIdRef = useRef<string | undefined>(undefined);
   // The document the links belong to comes from the shared chapter-track state, like the links the unmapped refusal offers (#3413).
   const trackState = useChapterTrackState({ enabled: true, tracks: false });
@@ -215,7 +218,7 @@ export function EditingCheckPanel({
       setCandidatesError('');
       setCandidatesRead(true);
     } catch (error) {
-      setCandidatesError(describeApiError(error));
+      setCandidatesError(apiErrorMessage(error));
     }
   }, [api, chapter.id]);
 
@@ -230,17 +233,37 @@ export function EditingCheckPanel({
     }
   }, [api, chapter.id]);
 
+  const loadJob = useCallback(
+    () =>
+      api.editingState().then(
+        (next) => {
+          setJob(next);
+          setJobError('');
+        },
+        (error: unknown) => setJobError(apiErrorMessage(error)),
+      ),
+    [api],
+  );
+
+  const loadSourceChoice = useCallback(
+    () =>
+      api.editingSourceChoice(chapter.id).then(
+        (choice) => {
+          setSourceChoice(choice);
+          setSourceReadError('');
+        },
+        // The default (items) stays shown; the choice control still works from there.
+        (error: unknown) => setSourceReadError(apiErrorMessage(error)),
+      ),
+    [api, chapter.id],
+  );
+
   useEffect(() => {
     void loadCandidates();
     void loadSignals();
-    void api.editingState().then(setJob);
-    void api
-      .editingSourceChoice(chapter.id)
-      .then(setSourceChoice)
-      .catch(() => {
-        // A read failure leaves the default (items) shown; the choice control still works from there.
-      });
-  }, [loadCandidates, loadSignals, api, chapter.id]);
+    void loadJob();
+    void loadSourceChoice();
+  }, [loadCandidates, loadSignals, loadJob, loadSourceChoice]);
 
   const switchSource = (choice: EditingSourceChoice) =>
     void action.run('source', async () => {
@@ -249,7 +272,7 @@ export function EditingCheckPanel({
         setSourceChoice(await api.editingSetSourceChoice(chapter.id, choice));
         await loadSignals();
       } catch (error) {
-        setSourceChoiceError(describeApiError(error));
+        setSourceChoiceError(apiErrorMessage(error));
       }
     });
 
@@ -260,7 +283,10 @@ export function EditingCheckPanel({
     if (!thisChapterRunning) return;
     let active = true;
     const timer = window.setInterval(() => {
-      void api.editingState().then((next) => active && setJob(next));
+      void api.editingState().then(
+        (next) => active && setJob(next),
+        (error: unknown) => active && setJobError(apiErrorMessage(error)),
+      );
     }, POLL_MS);
     return () => {
       active = false;
@@ -289,8 +315,10 @@ export function EditingCheckPanel({
       try {
         if (!documentIdRef.current) documentIdRef.current = await trackState.readDocumentId();
         const answer = await api.editingStart(documentIdRef.current, chapter.id, chapter.title);
-        if (answer.status === 'refused') setRefusal({ reason: answer.reason, message: answer.message });
-        else setJob(answer.state);
+        if (answer.status === 'refused') {
+          setRefusal({ reason: answer.reason, message: answer.message });
+          setLinkAsked(true);
+        } else setJob(answer.state);
       } catch (error) {
         notify(
           describeApiError(error),
@@ -316,10 +344,12 @@ export function EditingCheckPanel({
 
   // Each failure is an error toast, so nothing in the panel moves; a refusal for want of a track link asks in its own dialog.
   useErrorToast(sourceChoiceError && `The source choice could not be saved: ${sourceChoiceError}`);
-  useErrorToast(refusal && !mappingRefusal ? (NON_MAPPING_REFUSAL[refusal.reason] ?? refusal.message) : '');
+  useErrorToast(jobError && `The editing check’s progress could not be read: ${jobError}`, () => void loadJob());
+  useErrorToast(sourceReadError && `The source choice could not be read: ${sourceReadError}`, () => void loadSourceChoice());
+  useErrorToast(refusal && !mappingRefusal ? (NON_MAPPING_REFUSAL[refusal.reason] ?? `The chapter was not checked: ${refusal.message}`) : '');
   const sayUnread = useErrorToast(candidatesError && `The last check could not be read: ${candidatesError}`, () => void loadCandidates());
   // Nothing was read and no signal says more: an empty result would claim there are no candidates.
-  const resultsUnread = !candidatesRead && candidatesError !== '' && !signals?.length;
+  const resultsUnread = !candidatesRead && !signals?.length;
 
   return (
     <SlideOver open title="Editing check" subtitle={headingName(chapter)} size={size} onClose={close} returnFocus={returnFocus}>
@@ -348,10 +378,10 @@ export function EditingCheckPanel({
           </p>
         </div>
 
-        {refusal && mappingRefusal && (
-          <Dialog title="This chapter can’t be checked yet" onClose={() => setRefusal(undefined)} dismissOnOutsidePress actions={null}>
+        {refusal && mappingRefusal && linkAsked && (
+          <Dialog title="This chapter can’t be checked yet" onClose={() => setLinkAsked(false)} dismissOnOutsidePress actions={null}>
             <div className="mt-3 space-y-3 text-sm">
-              <p>{capitalised(refusal.message)}</p>
+              <p>{reasonSentence(refusal.message)}</p>
               {refusal.reason === 'multiple_tracks' ? (
                 <EnginePanelLink onOpen={close} />
               ) : (
@@ -411,14 +441,23 @@ export function EditingCheckPanel({
           </p>
         )}
 
-        {resultsUnread ? (
-          <UnreadLine failed reading="Reading the last check…" unread="The last check could not be read." retry={() => loadCandidates().then(sayUnread)} />
+        {mappingRefusal ? (
+          <p data-unchecked style={{ color: 'var(--text-muted)' }}>
+            {reasonSentence(refusal.message)}
+          </p>
+        ) : resultsUnread ? (
+          <UnreadLine
+            failed={candidatesError !== ''}
+            reading="Reading the last check…"
+            unread="The last check could not be read."
+            retry={() => loadCandidates().then(sayUnread)}
+          />
         ) : (
           <Results chapterId={chapter.id} signals={signals} candidates={candidates} now={now} running={thisChapterRunning} close={close} />
         )}
 
         {/* Item gain: its own row, below the results. */}
-        <CleanupAction chapterId={chapter.id} notify={notify} />
+        {!mappingRefusal && <CleanupAction chapterId={chapter.id} notify={notify} />}
       </div>
     </SlideOver>
   );

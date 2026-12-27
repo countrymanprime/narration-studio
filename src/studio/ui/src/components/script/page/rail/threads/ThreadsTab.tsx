@@ -21,6 +21,7 @@ export type ThreadsTabProps = {
 /** The Notes tab of the Script rail: the chapter's marks, over the page's data layer. */
 export function ThreadsTab({ chapterId, lineOf, onShowInText }: ThreadsTabProps) {
   const marks = useMarks();
+  const box = useRef<HTMLDivElement>(null);
   const commands = useScriptCommands();
   const journal = useJournal();
   const [selectedId, update] = useScriptView((state) => state.sel);
@@ -116,12 +117,14 @@ export function ThreadsTab({ chapterId, lineOf, onShowInText }: ThreadsTabProps)
   // Marks never read: an empty list would say there are no notes. The page's toast says why they could not be.
   if (marks.value === undefined && marks.status !== 'ready') {
     return (
-      <div className="p-3">
+      // The same box as the notes' below, so the Retry that brings them in can hand the keyboard to them.
+      <div ref={box} tabIndex={-1} className="p-3">
         <UnreadLine
           failed={marks.status === 'error'}
           reading="Reading the notes…"
           unread="The notes could not be read."
           retry={() => Promise.resolve(marks.retry())}
+          otherwise={() => box.current}
         />
       </div>
     );
@@ -129,7 +132,7 @@ export function ThreadsTab({ chapterId, lineOf, onShowInText }: ThreadsTabProps)
   const panel = <ThreadsPanel marks={shown} types={marks.types} selectedId={selectedId} editing={editing} lineOf={lineOf} actions={actions} />;
   // The list is held on another chapter than the one in view for as long as the typed text is: said on the list itself, not only in a toast that goes (#3458, round 3).
   return (
-    <div className="flex flex-col gap-2">
+    <div ref={box} tabIndex={-1} className="flex flex-col gap-2">
       {/* A fixed slot: the line comes and goes with the held text and the list below does not move (rule 7). */}
       <p className="m-0 min-h-[1.25rem] text-[0.8rem] text-[var(--text-muted)]">{shownChapter !== chapterId ? 'Showing the chapter you are typing in.' : ''}</p>
       {panel}

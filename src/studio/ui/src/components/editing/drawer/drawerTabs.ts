@@ -29,5 +29,5 @@ export function resolveTab(want: DrawerTab, offered: ReadonlyArray<readonly [Dra
   return offered.some(([k]) => k === want) ? want : 'cleanup';
 }
 
-/** The label a tab wears: its name and its count, except the timeline, which has none. */
-export const tabLabel = (tab: DrawerTab, label: string, count: number): string => (tab === 'timeline' ? label : `${label} · ${count}`);
+/** The label a tab wears: its name and its count, except the timeline, which has none, and a count that could not be read (null). */
+export const tabLabel = (tab: DrawerTab, label: string, count: number | null): string => (tab === 'timeline' || count === null ? label : `${label} · ${count}`);

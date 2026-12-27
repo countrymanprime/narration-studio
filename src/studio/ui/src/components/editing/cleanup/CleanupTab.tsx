@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
-import { describeApiError } from '../../../api/errorMessage';
+import { apiErrorMessage } from '../../../api/errorMessage';
 import type { Finding } from '../../../api/contracts/findings';
 import { overlay } from '../../../overlay/overlayService';
 import { usePort } from '../../../ports/usePort';
@@ -16,7 +16,7 @@ import { NO_PLAYBACK, usePreviewPlay, windowOf, type PreviewPlayback } from './u
 import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
 import { RepairInReaperButton } from '../../engine/RepairInReaperButton';
 import { focusIsLost } from '../../../hooks/focusIsLost';
-import { focusDrawerTab } from '../drawer/focusDrawerTab';
+import { drawerTab, focusDrawerTab } from '../drawer/focusDrawerTab';
 import { useErrorToast } from '../../../hooks/useErrorToast';
 import { UnreadLine } from '../../layout/UnreadLine';
 
@@ -62,15 +62,16 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
         setRead(true);
       })
       .catch((reason: unknown) => {
-        if (mine === reads.current) setReadError(describeApiError(reason));
+        if (mine === reads.current) setReadError(apiErrorMessage(reason));
       });
   }, [findingsPort, editing, chapterId]);
   useEffect(() => {
     void readFindings();
   }, [readFindings, version]);
-  const sayUnread = useErrorToast(readError, () => void readFindings());
+  const sayUnread = useErrorToast(readError && `The findings could not be read: ${readError}`, () => void readFindings());
   const rereadFindings = () => readFindings().then(sayUnread);
-  const unread = !read && readError !== null;
+  // One line while the first read is out and once it failed, so the failure moves nothing below it.
+  const unread = !read;
 
   // What the DAW can do for the chosen operation is the inspector's to say; here only whether it is running.
   const { caps: dawCaps, failed: dawFailed } = useDawCapabilities();
@@ -143,7 +144,13 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
       </div>
       {unread ? (
         <div className="pt-3">
-          <UnreadLine failed reading="Reading the findings…" unread="The findings could not be read." retry={rereadFindings} />
+          <UnreadLine
+            failed={readError !== null}
+            reading="Reading the findings…"
+            unread="The findings could not be read."
+            retry={rereadFindings}
+            otherwise={drawerTab}
+          />
         </div>
       ) : (
         <>

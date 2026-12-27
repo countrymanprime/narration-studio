@@ -132,7 +132,7 @@ describe('Choose in the DAW', () => {
     };
     mount({ chooseFxForRange: async (r) => (chose.push(r), no) });
     await start();
-    expect(toast).toHaveBeenCalledWith('REAPER is recording. Stop recording first.', { tone: 'error' });
+    expect(toast).toHaveBeenCalledWith('The DAW’s FX window was not opened: REAPER is recording. Stop recording first.', { tone: 'error' });
     expect(fx.chooser.state.phase).toBe('idle');
     cleanup();
     chose = [];
@@ -152,7 +152,7 @@ describe('Choose in the DAW', () => {
       },
     });
     await start();
-    await waitFor(() => expect(fx.chooser.state).toMatchObject({ phase: 'choosing', problem: 'no answer' }));
+    await waitFor(() => expect(fx.chooser.state).toMatchObject({ phase: 'choosing', problem: 'What is chosen in the DAW could not be read: no answer' }));
     fail = false;
     const before = reads;
     await act(async () => fx.chooser.check());

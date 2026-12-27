@@ -49,14 +49,14 @@ export function TakeCompare(props: TakeCompareArgs) {
             <Select label="First take to compare" value={c.aId} options={options} onChange={c.setA} />
             <Select label="Second take to compare" value={c.bId} options={options} onChange={c.setB} />
             {/* While A then B plays, the same button stops it, as Play every take does. */}
-            <TooltipTarget text={abWhy ?? apart}>
+            <TooltipTarget text={abWhy ? '' : apart}>
               <Button
                 variant="secondary"
                 data-abplay
                 data-tstop={c.running === 'ab' ? true : undefined}
-                aria-disabled={abWhy ? true : undefined}
-                aria-description={(abWhy ?? apart) || undefined}
-                onClick={() => (c.running === 'ab' ? c.stop() : c.abReason ? undefined : c.playAB())}
+                disabledReason={abWhy ?? ''}
+                aria-description={abWhy ?? (apart || undefined)}
+                onClick={() => (c.running === 'ab' ? c.stop() : c.playAB())}
               >
                 {c.running === 'ab' ? 'Stop comparing' : 'A then B'}
               </Button>

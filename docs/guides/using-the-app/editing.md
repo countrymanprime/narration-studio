@@ -304,16 +304,17 @@ Effects tab lists them.
 ![Editing - the word menu's Add FX list on four selected words](../../images/ui/editing-word-menu-fx.webp)
 
 The Effects tab shows how much of the chapter effects cover against a cap, 10% unless you change it in the tab's **Cap**
-field (a whole percent from 1 to 100, kept for the project). Over the cap the figure is marked **Over the cap**; the question **Add effect** opens then says what
+field (a whole percent from 1 to 100, kept for the project). Over the cap the figure is marked **Over the cap**; the question **Add effect** opens then says first what
 coverage goes from and to, and its button reads **Add anyway**. Turning a bypassed effect back on over the cap asks first too.
 With no words selected, or when the DAW cannot add one to them, **Add effect** and **Choose in REAPER…** are off and their
-hints say why. A failure here (a cap, a favourite or the DAW's list not read or not saved) is a message, with **Retry** for
-a read.
+hints say why. A failure here (a cap, a favourite or the DAW's list not read or not saved) is a message that says which,
+with **Retry** for a read. While the cap has not been read its field is empty and off, nothing is judged against it, and a
+**Retry** button stands beside the coverage; favourites that have not been read have their own under the list.
 
 **FX in REAPER** lists the plug-ins on the project's tracks and its master track as REAPER holds them now: where each one
 sits, its name, and whether it is switched on there. It reads REAPER and changes nothing, so a plug-in you add or bypass in
 REAPER shows here when you come back to the app or press **Check again**; the list says when REAPER last answered. If REAPER
-cannot be read the section says why instead of showing an old list. The **?** beside the heading says how a plug-in gets onto words:
+cannot be read a message says why: a list already read stays, under the time it was read. The **?** beside the heading says how a plug-in gets onto words:
 use **Choose in REAPER…** (below), or save it in REAPER as an FX chain, which **Add an effect** then lists.
 
 ### Choose any plug-in in REAPER
@@ -429,7 +430,7 @@ recording ends.
 
 ## Takes
 
-Click a line's takes chip or its badge (T steps to the next take) to open its takes under it. Escape folds them again and leaves focus on the chip. A take that reads its line twice says so at the top of the takes, with where the second read starts. The suggested take comes first, with
+When the takes, or their measurements, cannot be read, a message says so, with **Retry**. Click a line's takes chip or its badge (T steps to the next take) to open its takes under it. Escape folds them again and leaves focus on the chip. A take that reads its line twice says so at the top of the takes, with where the second read starts. The suggested take comes first, with
 why it is suggested and the steps that would make the comparison surer: **Trim white space**, **Trim breaths** and
 **Normalise**, each asking before it changes anything in the DAW. Then each take, with its waveform, what share of the
 script it read as written, and its pause, level, noise, clarity and breaths. A take's second line says where it begins, how long it lasts and what the DAW calls it
@@ -465,7 +466,8 @@ button if you pressed the button.
 **Clean up** lists what was found in the chapter (words not in the script, not read, misread and of low confidence, each
 with the kind's sample mark and **Review** to step through them) and, under **In the audio**, the clean-up findings by kind: gaps,
 breaths, clicks, plosives and noise. The tab's count adds the words found to the findings that pass the thresholds, and the
-Backups tab counts this chapter's backups.
+Backups tab counts this chapter's backups. When the backups cannot be read, the tab has no count and says so, with
+**Retry**, never that there are none.
 The kinds sit in three equal columns; under them, the chosen kind's heading says how many are left to fix, then its
 findings. Two items that share an item ID (a track copied in from another project) still get findings of their own, each on its own recording. The app tells the two apart by their order in the project, so if you delete or reorder one, check the decisions on the other. Pick a strength, **Preview** to hear the first three findings with two seconds either side, and apply the change to
 the findings you selected. **Preview** and **Apply** stay at the foot of the drawer while the settings above them scroll. A gap reads **Fixed** once the chapter's cuts hold its trim (from here or from **Trim the gap**

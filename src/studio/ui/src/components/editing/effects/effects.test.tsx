@@ -409,7 +409,12 @@ describe('the tab', () => {
     await waitFor(() => expect(field().disabled).toBe(false));
     fireEvent.change(field(), { target: { value: '50' } });
     // A toast, which the re-read of the stored cap does not take away.
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('setting fx_cap_pct must be between 1 and 100 %', expect.objectContaining({ tone: 'error' })));
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        'The effect cap was not saved: setting fx_cap_pct must be between 1 and 100 %',
+        expect.objectContaining({ tone: 'error' }),
+      ),
+    );
     fireEvent.blur(field());
     await waitFor(() => expect(field().value).toBe('10'));
     expect(screen.getByText('Over the cap')).toBeTruthy();

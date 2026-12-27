@@ -70,7 +70,7 @@ export function EffectsTab({ doc, effects, cuts, total, selected, fx, onSelectWo
         total={total}
         selectedId={current?.id ?? null}
         onSelect={setPick}
-        cap={fxCap.cap}
+        cap={fxCap.ready ? fxCap.cap : null}
         onCapChange={fxCap.ready ? fxCap.setCap : undefined}
         capError={fxCap.error}
         onRetryCap={fxCap.retry}

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useErrorToast } from '../../../hooks/useErrorToast';
 import type { FxList } from '../../../ports/daw';
+import { UnreadLine } from '../../layout/UnreadLine';
 import { Button } from '../../primitives/Button';
 import { SectionLabel } from '../../primitives/SectionLabel';
 import { fmtPct, type Impact } from './effectsMath';
@@ -69,7 +70,8 @@ export function AddEffect({
   const note = !hasSelection ? SELECT_FIRST : reason;
   const chooseWhy = !hasSelection ? SELECT_FIRST : (choose?.reason ?? '');
   // A favourite list that was never read would be saved over with the one name starred, so the stars wait for it.
-  useErrorToast(favourites?.error, favourites?.retry);
+  const sayUnread = useErrorToast(favourites?.error, favourites?.retry && (() => void favourites.retry?.()));
+  const rereadFavourites = favourites?.retry;
   return (
     <section ref={section} aria-label="Add an effect" className="flex flex-col gap-2">
       <SectionLabel>Add an effect</SectionLabel>
@@ -118,7 +120,7 @@ export function AddEffect({
                       size="sm"
                       aria-label={`Favourite ${c.name}`}
                       aria-pressed={starred}
-                      disabledReason={favourites.retry ? 'The favourites could not be read.' : ''}
+                      disabledReason={rereadFavourites ? 'The favourites could not be read.' : ''}
                       onClick={() => favourites.toggle(c.name)}
                     >
                       {starred ? '★ Favourite' : 'Favourite'}
@@ -128,7 +130,12 @@ export function AddEffect({
               );
             })}
           </ul>
-          {favourites ? <p className="m-0 text-[length:var(--font-size-sm)] text-[var(--text-muted)]">Favourites apply to every project.</p> : null}
+          {/* Its message goes after a while: the way to read them again stays here until they are read. */}
+          {rereadFavourites ? (
+            <UnreadLine failed reading="Reading the favourites…" unread="The favourites could not be read." retry={() => rereadFavourites().then(sayUnread)} />
+          ) : favourites ? (
+            <p className="m-0 text-[length:var(--font-size-sm)] text-[var(--text-muted)]">Favourites apply to every project.</p>
+          ) : null}
         </div>
       ) : null}
     </section>

@@ -1,7 +1,11 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useErrorToast } from '../../../hooks/useErrorToast';
 import { TooltipTarget } from '../../primitives/Tooltip';
 import type { WordFx } from '../../../api/contracts/wordFx';
+import { focusWhatCameIn } from '../../layout/focusWhatCameIn';
+import { drawerTab } from '../drawer/focusDrawerTab';
+import { useBusyUntilAnswered } from '../../layout/useBusyUntilAnswered';
+import { IconButton } from '../../primitives/IconButton';
 import { NumberInput } from '../../primitives/NumberInput';
 import { SectionLabel } from '../../primitives/SectionLabel';
 import { StatusBadge, type StatusTone } from '../../primitives/StatusBadge';
@@ -42,18 +46,20 @@ export function CoverageStrip({
   total: number;
   selectedId: string | null;
   onSelect: (id: string) => void;
-  /** The cap in percent of the chapter (Editing.fx_cap_pct). */
-  cap?: number;
+  /** The cap in percent of the chapter (Editing.fx_cap_pct); null while it has not been read, when nothing is judged against it. */
+  cap?: number | null;
   onCapChange?: (pct: number) => void;
   /** Why the cap could not be read or saved, or '': said as an error toast. */
   capError?: string;
-  /** Reads the cap again, the toast's Retry, when the read is what failed. */
-  onRetryCap?: () => void;
+  /** Reads the cap again, when the read is what failed: the toast's Retry, and a button in the judgement's place while the cap is unread. */
+  onRetryCap?: () => Promise<void>;
 }) {
-  useErrorToast(capError, onRetryCap);
+  const sayUnread = useErrorToast(capError, onRetryCap && (() => void onRetryCap()));
+  const reread = useBusyUntilAnswered(() => (onRetryCap ? onRetryCap().then(sayUnread) : Promise.resolve()));
   const on = useMemo(() => liveEffects(effects).map((f) => ({ id: f.id, name: f.chainName, ...spanOf(f, cuts, total) })), [effects, cuts, total]);
   const cov = useMemo(() => coverageOf(on, total), [on, total]);
-  const [tone, state] = CAP_PILL[capState(cov.pct, cap)];
+  const [retryRef] = useState(() => focusWhatCameIn({ otherwise: drawerTab }));
+  const pill = cap === null ? null : CAP_PILL[capState(cov.pct, cap)];
   /** The effect a click on a stretch selects: the last one to start there. */
   const topAt = (mid: number) => [...on].filter((r) => r.start <= mid && mid < r.end).sort((a, b) => b.start - a.start)[0];
   const at = (x: number): string => `${(x / total) * 100}%`;
@@ -62,7 +68,14 @@ export function CoverageStrip({
       <div className="flex flex-wrap items-center gap-2">
         <SectionLabel>Coverage</SectionLabel>
         <b data-cover-figure>Effects cover {fmtPct(cov.pct)} of this chapter</b>
-        <StatusBadge tone={tone} label={state} />
+        {pill ? (
+          <StatusBadge tone={pill[0]} label={pill[1]} />
+        ) : onRetryCap ? (
+          // The cap box takes the keyboard once the read lets it in.
+          <span data-unread-line>
+            <IconButton ref={retryRef} action="retry" size="sm" label="Read the cap again" pending={reread.busy} onClick={reread.run} />
+          </span>
+        ) : null}
         <span className="flex-1" />
         <label className="flex items-center gap-2 text-[length:var(--font-size-sm)] text-[var(--text-muted)]">
           <SectionLabel>Cap</SectionLabel>
@@ -71,12 +84,15 @@ export function CoverageStrip({
               data-fxcap
               label={FX_CAP_LABEL}
               className="w-[76px]"
+              allowEmpty
               value={cap}
               min={FX_CAP_MIN}
               max={FX_CAP_MAX}
               step={1}
               disabled={!onCapChange}
-              onValueChange={(pct) => onCapChange?.(pct)}
+              onValueChange={(pct) => {
+                if (pct !== null) onCapChange?.(pct);
+              }}
             />
           </TooltipTarget>
           %

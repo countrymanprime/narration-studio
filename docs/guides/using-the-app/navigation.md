@@ -476,8 +476,9 @@ found. **Check editing** (**Check again** once one has run) runs the scan with r
 **Cancel** on the same line as the progress; items already checked are cached, so re-checking after a small edit is
 fast. A cancelled check says how far it got ("Stopped after 1 of 3 items"), and while a check runs the results under it
 are headed **Previous result**. When the chapter has no linked track, or more than one, **Check editing** asks for the link in a dialog of its own over
-the panel. A source choice that cannot be saved, a refused check and a last result that cannot be read are messages; a
-result never read says so with **Retry**.
+the panel; with the dialog closed, the reason stands where the results would be, and **Check editing** asks again. A source
+choice that cannot be saved or read, a refused check, a check's progress and a last result that cannot be read are
+messages; a result never read says so with **Retry**.
 A line under the source choice says what the analysis includes: for items, "Analysis
 of source audio; take FX, item gain and fades are not applied", since REAPER's own processing isn't part of what's
 analyzed.

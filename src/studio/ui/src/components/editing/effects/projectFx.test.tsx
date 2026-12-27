@@ -86,7 +86,7 @@ describe('the FX in the DAW now', () => {
     await waitFor(() => expect(within(section()).getByText('The FX in REAPER could not be read.')).toBeTruthy());
     expect(within(section()).queryByRole('alert')).toBeNull();
     expect(within(section()).queryByRole('table')).toBeNull();
-    const said = () => toast.mock.calls.filter(([text]) => text === 'REAPER is not connected to this app');
+    const said = () => toast.mock.calls.filter(([text]) => text === 'The FX in REAPER could not be read: REAPER is not connected to this app');
     expect(said()).toHaveLength(1);
     expect(said()[0]![1]).toMatchObject({ tone: 'error', action: { label: 'Retry' } });
     // A Check again that fails in the same words is answered again.
@@ -104,7 +104,7 @@ describe('the FX in the DAW now', () => {
       { dawCapabilities: async () => ({ ...(await api.dawCapabilities()), reachable: false }) },
     );
     await waitFor(() => expect(within(section()).getByText('The FX in REAPER could not be read.')).toBeTruthy());
-    const said = () => toast.mock.calls.filter(([text]) => text === 'REAPER is not connected to this app');
+    const said = () => toast.mock.calls.filter(([text]) => text === 'The FX in REAPER could not be read: REAPER is not connected to this app');
     await act(async () => {});
     expect(said()).toHaveLength(0);
     fireEvent.click(within(section()).getByRole('button', { name: 'Check again' }));

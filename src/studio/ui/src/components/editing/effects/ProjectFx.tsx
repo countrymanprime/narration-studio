@@ -33,13 +33,16 @@ export function ProjectFx({ state, dawName }: { state: ProjectFxState; dawName: 
   const { chain, reading, error, readAt, checkAgain } = state;
   const rows = chain ? projectFxRows(chain) : [];
   // One line in place of the table: reading, nothing there, or not read (the toast says why).
-  const line = error ? `The FX in ${dawName} could not be read.` : reading && !chain ? READING_PROJECT_FX : rows.length ? null : `${dawName} ${NO_PROJECT_FX}`;
+  const line =
+    error && !chain ? `The FX in ${dawName} could not be read.` : reading && !chain ? READING_PROJECT_FX : rows.length ? null : `${dawName} ${NO_PROJECT_FX}`;
   // Its own press keeps the button focusable while it reads (#4513); a read it did not ask for switches it off as before.
   const [pressed, setPressed] = useState(false);
   // A DAW that is not answering has its own message (the DAW's state is a toast), so this one waits unless the narrator asks.
   const { caps } = useDawCapabilities();
   const [asked, setAsked] = useState(false);
-  const sayAgain = useErrorToast(error, checkAgain, caps?.reachable === false && !asked);
+  const sayAgain = useErrorToast(error && `The FX in ${dawName} could not be read: ${error}`, checkAgain, {
+    held: caps?.reachable === false && !asked,
+  });
   useEffect(() => {
     if (reading || !pressed) return;
     setPressed(false);

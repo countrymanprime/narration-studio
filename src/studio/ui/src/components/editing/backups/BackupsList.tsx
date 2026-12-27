@@ -1,4 +1,6 @@
 import type { DawBackup } from '../../../api/contracts/daw';
+import { UnreadLine } from '../../layout/UnreadLine';
+import { drawerTab } from '../drawer/focusDrawerTab';
 import { IconButton } from '../../primitives/IconButton';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../primitives/Table';
@@ -20,6 +22,7 @@ export function BackupsList({
   selectedId,
   onSelect,
   onRestore,
+  reread,
 }: {
   list: readonly DawBackup[];
   gate: BackupsGate;
@@ -27,7 +30,10 @@ export function BackupsList({
   selectedId: string | null;
   onSelect: (id: string) => void;
   onRestore: (id: string) => void;
+  /** Set while the table could not be read: the list's place says so and reads again. */
+  reread?: () => Promise<void>;
 }) {
+  if (reread) return <UnreadLine failed reading="Reading the backups…" unread="The backups could not be read." retry={reread} otherwise={drawerTab} />;
   if (!list.length) {
     return (
       <div className="rounded-[var(--radius-card)] border border-[var(--border)] px-3 py-8 text-center">

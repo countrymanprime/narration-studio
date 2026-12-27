@@ -61,6 +61,7 @@ export interface ChooseInDawOptions {
 }
 
 const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+const unreadChoice = (reason: string): string => `What is chosen in the DAW could not be read: ${reason}`;
 export const NOTHING_CHOSEN = 'Nothing is chosen in the DAW yet. Choose an effect in its FX window, or press Cancel.';
 
 /**
@@ -88,11 +89,11 @@ export function useChooseInDaw({ journal, daw, log, chapterId, locator, plan, pl
               ...s,
               choice: choice.result.ok ? choice : s.choice,
               heardAt: Date.now(),
-              problem: s.stepFailed ? s.problem : choice.result.ok ? '' : (choice.result.refused ?? choice.result.message),
+              problem: s.stepFailed ? s.problem : choice.result.ok ? '' : unreadChoice(choice.result.refused ?? choice.result.message),
             },
       );
     } catch (e) {
-      if (target.current === at) setState((s) => (s.phase === 'choosing' ? { ...s, problem: why(e) } : s));
+      if (target.current === at) setState((s) => (s.phase === 'choosing' ? { ...s, problem: unreadChoice(why(e)) } : s));
     }
   }, [daw, chapterId]);
 
@@ -109,7 +110,7 @@ export function useChooseInDaw({ journal, daw, log, chapterId, locator, plan, pl
         .then((res) => {
           if (!res.ok) {
             setState({ phase: 'idle' });
-            return overlay.toast(res.refused ?? res.message, { tone: 'error' });
+            return overlay.toast(`The DAW’s FX window was not opened: ${res.refused ?? res.message}`, { tone: 'error' });
           }
           target.current = { range, ...tokens };
           setState({ phase: 'choosing', text: range.text, choice: null, heardAt: null, problem: '', busy: false });
@@ -137,7 +138,10 @@ export function useChooseInDaw({ journal, daw, log, chapterId, locator, plan, pl
     void journal
       .act(keepChosenCommand({ daw, log, onEffects }, acting, { chapterId, range: at.range, label, source: `Chosen in ${acting.dawName}`, locator }))
       .then((result) => {
-        if (!result.ok) return setState((s) => (s.phase === 'choosing' ? { ...s, busy: false, problem: result.refusal.reason, stepFailed: true } : s));
+        if (!result.ok)
+          return setState((s) =>
+            s.phase === 'choosing' ? { ...s, busy: false, problem: `The effect was not kept: ${result.refusal.reason}`, stepFailed: true } : s,
+          );
         finish();
         const { id, value } = result.value;
         overlay.toastUndo(value.message, () => journal.undo(id), { entry: id });
@@ -151,7 +155,10 @@ export function useChooseInDaw({ journal, daw, log, chapterId, locator, plan, pl
     daw
       .removeFxFromRange({ chapterId, firstToken: at.firstToken, lastToken: at.lastToken, chainName: DAW_CHOSEN_CHAIN })
       .then((res) => {
-        if (!res.ok) return setState((s) => (s.phase === 'choosing' ? { ...s, busy: false, problem: res.refused ?? res.message, stepFailed: true } : s));
+        if (!res.ok)
+          return setState((s) =>
+            s.phase === 'choosing' ? { ...s, busy: false, problem: `The effect was not taken off: ${res.refused ?? res.message}`, stepFailed: true } : s,
+          );
         finish();
         overlay.toast(res.message);
       })

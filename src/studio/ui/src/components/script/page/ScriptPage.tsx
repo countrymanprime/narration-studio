@@ -26,7 +26,7 @@ import { isListableChapter } from '../../../state';
 import { CreditsSetupDialog } from '../../credits/CreditsSetupDialog';
 import { LoadError } from '../../layout/LoadError';
 import { retailSampleRange } from '../../manuscript/retailSampleRange';
-import { keepFocusOnRemoval } from '../../layout/keepFocusOnRemoval';
+import { focusWhatCameIn } from '../../layout/focusWhatCameIn';
 import { useBusyUntilAnswered } from '../../layout/useBusyUntilAnswered';
 import { IconButton } from '../../primitives/IconButton';
 import { KeyHints } from '../../primitives/KeyHints';
@@ -97,7 +97,7 @@ import { TextSettingsPopover } from './tools/text/TextSettings';
 import { readerVars } from './tools/text/readerText';
 import { useTextPrefs } from './tools/text/useTextPrefs';
 import { useParagraphIds, withLines } from '../../../studio/useParagraphIds';
-import { describeApiError } from '../../../api/errorMessage';
+import { apiErrorMessage } from '../../../api/errorMessage';
 
 export type ScriptPageProps = {
   notify: Notify;
@@ -230,7 +230,11 @@ function ScriptWorkspace({
   const retryFailed = useCallback(() => Promise.all([failedReads.retry(), lines.retry()]), [failedReads, lines]);
   const unreadAgain = useBusyUntilAnswered(retryFailed);
   const unread = failedReads.message !== '' || Boolean(lines.error);
-  const sayUnread = useErrorToast(failedReads.message || (lines.error ? describeApiError(lines.error) : ''), () => void retryFailed());
+  const sayUnread = useErrorToast(
+    failedReads.message || (lines.error ? `The line numbers could not be read: ${apiErrorMessage(lines.error)}` : ''),
+    () => void retryFailed(),
+  );
+  const [retryFocus] = useState(() => focusWhatCameIn({ fromStart: true }));
   const commands = useScriptCommands();
   const bookmarks = useBookmarks();
   const credits = useScriptCredits();
@@ -779,16 +783,19 @@ function ScriptWorkspace({
     <>
       {/* The message goes after a while; the way to read again stays, first in the group so no other button moves (#3850). */}
       {(unread || unreadAgain.busy) && (
-        <IconButton
-          ref={keepFocusOnRemoval}
-          action="retry"
-          label="Read again what could not be read"
-          pending={unreadAgain.busy}
-          onClick={() => {
-            unreadAgain.run();
-            sayUnread();
-          }}
-        />
+        // Once everything is read the button goes: the keyboard goes to the group's next control.
+        <span data-unread-line className="contents">
+          <IconButton
+            ref={retryFocus}
+            action="retry"
+            label="Read again what could not be read"
+            pending={unreadAgain.busy}
+            onClick={() => {
+              unreadAgain.run();
+              sayUnread();
+            }}
+          />
+        </span>
       )}
       {/* Hidden by a box of its own: a hidden button in its tooltip's box still takes a gap of the row. */}
       <span className="inline-flex min-[1180px]:hidden">

@@ -73,7 +73,7 @@ export function usePronunciationCandidates(word: string, enabled = true): Candid
   );
   // Reading changes nothing, so the failure's toast offers Retry (#2919); it goes once a read answers.
   const sayAgain = useRef<() => void>(undefined);
-  sayAgain.current = useErrorToast(failure, () => void retry());
+  sayAgain.current = useErrorToast(failure && `The dictionaries could not be read: ${failure}`, () => void retry());
   return { ...view, retry };
 }
 

@@ -94,26 +94,41 @@ export function DefinitionBlock({
     source !== 'web' && answer?.kind === 'failed' ? `${label} cannot be reached. The web links below still work. ${answer.message}` : '',
     () => void again(),
   );
+  // One box in every state, so the Retry that brings the answer in can hand the keyboard to it.
+  const box = useRef<HTMLDivElement>(null);
   if (source === 'web' || !answer) return null;
+  const inBox = (child: ReactNode) => (
+    <div ref={box} tabIndex={-1}>
+      {child}
+    </div>
+  );
   // One line for looking up and for a failed look-up, so the failure moves nothing below it.
   if (answer.kind === 'loading' || answer.kind === 'failed')
-    return <UnreadLine failed={answer.kind === 'failed'} reading={`${label}: looking up “${word}”…`} unread={`${label} cannot be reached.`} retry={again} />;
+    return inBox(
+      <UnreadLine
+        failed={answer.kind === 'failed'}
+        reading={`${label}: looking up “${word}”…`}
+        unread={`${label} cannot be reached.`}
+        retry={again}
+        otherwise={() => box.current}
+      />,
+    );
   if (answer.kind === 'gate') {
-    return (
+    return inBox(
       <Notice>
         <b>{label}</b> is not installed.
         {host.installPrompt?.(answer.gate, again)}
-      </Notice>
+      </Notice>,
     );
   }
   if (answer.kind === 'entries') {
     if (answer.entries.length === 0)
-      return (
+      return inBox(
         <div className="text-sm text-[var(--text-muted)]">
           {label}: no entry for “{word}”.
-        </div>
+        </div>,
       );
-    return (
+    return inBox(
       <InsetCard fill className="space-y-2 text-sm">
         <div className="text-[var(--text-muted)]">{label}</div>
         {answer.entries.map((entry) => (
@@ -122,14 +137,14 @@ export function DefinitionBlock({
           </div>
         ))}
         <div className="text-xs text-[var(--text-muted)]">{answer.attribution}</div>
-      </InsetCard>
+      </InsetCard>,
     );
   }
   if (answer.rows.length === 0) {
     const hint = answer.suggestions.length > 0 ? ` It suggests: ${answer.suggestions.join(', ')}.` : '';
-    return <div className="text-sm text-[var(--text-muted)]">{`${label}: no entry for “${word}”.${hint}`}</div>;
+    return inBox(<div className="text-sm text-[var(--text-muted)]">{`${label}: no entry for “${word}”.${hint}`}</div>);
   }
-  return (
+  return inBox(
     <InsetCard fill className="space-y-2 text-sm">
       <div className="text-[var(--text-muted)]">
         {label} · {answer.notation}
@@ -145,6 +160,6 @@ export function DefinitionBlock({
           )}
         </div>
       ))}
-    </InsetCard>
+    </InsetCard>,
   );
 }

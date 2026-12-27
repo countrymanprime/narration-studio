@@ -64,7 +64,7 @@ export function useBackupSettings(onRetentionSaved?: () => void): BackupSettings
         setSettings(read);
         setError(read ? '' : NO_SETTINGS);
       },
-      (e) => live && setError(why(e)),
+      (e) => live && setError(`The backup settings could not be read: ${why(e)}`),
     );
     return () => {
       live = false;
@@ -80,7 +80,7 @@ export function useBackupSettings(onRetentionSaved?: () => void): BackupSettings
           setVersion((v) => v + 1);
           if (key === RETENTION_KEY) onRetentionSaved?.();
         },
-        (e) => setError(why(e)),
+        (e) => setError(`The backup settings were not saved: ${why(e)}`),
       );
     },
     [system, onRetentionSaved],

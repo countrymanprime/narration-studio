@@ -11,8 +11,8 @@ export type FxFavourites = {
   names: string[];
   /** Why the list could not be read or saved, or ''. */
   error: string;
-  /** Reads the list again; present only while it has never been read, when a star would save over it. */
-  retry?: () => void;
+  /** Reads the list again and settles once it has answered; present only while it has never been read, when a star would save over it. */
+  retry?: () => Promise<void>;
   /** Stars `name`, or takes the star off. */
   toggle: (name: string) => void;
 };
@@ -30,16 +30,17 @@ export function useFxFavourites(): FxFavourites & { ready: boolean } {
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
   const [unread, setUnread] = useState(false);
-  const retry = useCallback(() => setVersion((v) => v + 1), []);
+  // Only the newest read's answer counts.
+  const reads = useRef(0);
   const everRead = useRef(false);
   // A starred chain moves to the top, so the second press of a double click would land on another chain.
   const pressed = useQuietWindow();
 
-  useEffect(() => {
-    let live = true;
-    system.settingsForScope('global').then(
+  const read = useCallback(() => {
+    const mine = ++reads.current;
+    return system.settingsForScope('global').then(
       (fields) => {
-        if (!live) return;
+        if (mine !== reads.current) return;
         const field = (fields[TOOL] ?? []).find((f) => f.key === KEY);
         setNames(parseFavourites(field?.effectiveValue ?? ''));
         setReady(true);
@@ -48,16 +49,16 @@ export function useFxFavourites(): FxFavourites & { ready: boolean } {
         setUnread(false);
       },
       (e) => {
-        if (!live) return;
-        setError(why(e));
+        if (mine !== reads.current) return;
+        setError(`The favourites could not be read: ${why(e)}`);
         setReady(true);
         setUnread(!everRead.current);
       },
     );
-    return () => {
-      live = false;
-    };
-  }, [system, version]);
+  }, [system]);
+  useEffect(() => {
+    void read();
+  }, [read, version]);
 
   const toggle = useCallback(
     (name: string) => {
@@ -68,11 +69,11 @@ export function useFxFavourites(): FxFavourites & { ready: boolean } {
       if (name.includes(',')) return setError(`“${name}” has a comma in its name, which the favourites list cannot keep.`);
       system.saveSettings(TOOL, 'global', { [KEY]: joinFavourites(toggledFavourites(names, name)) }).then(
         () => setVersion((v) => v + 1),
-        (e) => setError(why(e)),
+        (e) => setError(`The favourites were not changed: ${why(e)}`),
       );
     },
     [system, names, pressed],
   );
 
-  return { names, error, toggle, ready, retry: unread ? retry : undefined };
+  return { names, error, toggle, ready, retry: unread ? read : undefined };
 }

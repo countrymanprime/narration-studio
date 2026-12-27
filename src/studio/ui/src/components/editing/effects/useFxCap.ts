@@ -24,8 +24,8 @@ export interface FxCapState {
   ready: boolean;
   /** Why the cap could not be read or saved, or ''. */
   error: string;
-  /** Reads the cap again, after a read that failed; absent while the last read answered. */
-  retry?: () => void;
+  /** Reads the cap again, after a read that failed, and settles once it has answered; absent while the last read answered. */
+  retry?: () => Promise<void>;
   setCap: (pct: number) => void;
 }
 
@@ -43,7 +43,8 @@ export function useFxCap(): FxCapState {
   const [readError, setReadError] = useState('');
   const [saveError, setSaveError] = useState('');
   const [version, setVersion] = useState(0);
-  const retry = useCallback(() => setVersion((v) => v + 1), []);
+  // Only the newest read's answer counts.
+  const reads = useRef(0);
   const saves = useRef(0);
 
   // The setting lives in the host and can change elsewhere (Settings has the same row), and a read that failed has no other way back, so the
@@ -54,21 +55,23 @@ export function useFxCap(): FxCapState {
     return () => window.removeEventListener('focus', again);
   }, []);
 
-  useEffect(() => {
-    let live = true;
-    system.settingsForScope('project').then(
+  const read = useCallback(() => {
+    const mine = ++reads.current;
+    return system.settingsForScope('project').then(
       (fields) => {
-        if (!live) return;
+        if (mine !== reads.current) return;
         setLocal(fxCapOf(fields));
         setReady(true);
         setReadError('');
       },
-      (e) => live && setReadError(why(e)),
+      (e) => {
+        if (mine === reads.current) setReadError(why(e));
+      },
     );
-    return () => {
-      live = false;
-    };
-  }, [system, version]);
+  }, [system]);
+  useEffect(() => {
+    void read();
+  }, [read, version]);
 
   const setCap = useCallback(
     (pct: number) => {
@@ -89,5 +92,6 @@ export function useFxCap(): FxCapState {
     [system],
   );
 
-  return { cap, ready, error: saveError || readError, retry: readError ? retry : undefined, setCap };
+  const error = saveError ? `The effect cap was not saved: ${saveError}` : readError ? `The effect cap could not be read: ${readError}` : '';
+  return { cap, ready, error, retry: readError ? read : undefined, setCap };
 }
