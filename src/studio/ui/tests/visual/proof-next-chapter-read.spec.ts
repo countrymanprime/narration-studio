@@ -119,3 +119,44 @@ test('after a failed read, Retry in the list reads the notes', async ({ page }) 
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).first()).toBeFocused();
 });
+
+// #4831: the Recording check card says it is reading, and keeps the height its answer takes.
+for (const [width, height] of [
+  [960, 640],
+  [1440, 900],
+] as const) {
+  test(`the check card never says "Not checked" on the way to a checked chapter, and the notes list stays put, at ${width} x ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(() => {
+      const host = window as unknown as { __NARRATION_MOCK_BASE__: { coverageResult: (id: string) => Promise<unknown> } } & Record<string, unknown>;
+      host.__NARRATION_MOCK_OVERRIDES__ = {
+        coverageResult: async (id: string) => {
+          if (id === 'chapter-2') await new Promise((resolve) => setTimeout(resolve, 1500));
+          return host.__NARRATION_MOCK_BASE__.coverageResult(id);
+        },
+      };
+    });
+    await page.goto('/proof?chapter=chapter-1');
+    await settlePage(page);
+    await page.mouse.move(width - 10, height / 2);
+    const card = page.getByRole('region', { name: 'Recording check' });
+    await expect(card).toHaveAttribute('data-check-state', /current|stale|none/);
+    // Every text the card shows from here on, so a "Not checked" that lasts one frame is caught.
+    await card.evaluate((element) => {
+      const seen = window as unknown as { __said: string[] };
+      seen.__said = [];
+      new MutationObserver(() => seen.__said.push(document.querySelector('section[aria-label="Recording check"]')?.textContent ?? '')).observe(
+        element.closest('main')!,
+        { subtree: true, childList: true, characterData: true },
+      );
+    });
+    await page.getByRole('button', { name: 'Next chapter' }).click();
+    await expect(card).toHaveAttribute('data-check-state', 'reading');
+    await expect(card.getByText('Reading…')).toHaveCount(2);
+    await expect(rows(page)).toHaveCount(1);
+    const reading = await place(page);
+    await expect(card).toHaveAttribute('data-check-state', 'current');
+    expect(await place(page)).toBe(reading);
+    expect(await page.evaluate(() => (window as unknown as { __said: string[] }).__said.filter((text) => text.includes('Not checked')))).toEqual([]);
+  });
+}

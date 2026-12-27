@@ -9,6 +9,7 @@ import { StatusBadge } from '../primitives/StatusBadge';
 import { Field } from '../primitives/Field';
 import { ToolResult } from './ToolResult';
 import type { ChapterTagsPreview } from '../../types';
+import { useExitGuard } from '../../studio/drafts/exitGuard';
 
 const IDLE: ChapterTagsPreview = { chapters: [], ready: false };
 /** How long an Embed waits for the host before it says so and frees the dialog: a copy of one book's MP3 takes seconds, not minutes. */
@@ -33,6 +34,7 @@ export function ChapterTagsDialog({ onClose }: { onClose: () => void }) {
   const [inFlight, setInFlight] = useState(false);
   const [outputPath, setOutputPath] = useState('');
   const [embedError, setEmbedError] = useState('');
+  const [sentPath, setSentPath] = useState('');
   const mounted = useRef(true);
   const loadRun = useRef(0);
   const resultRef = useRef<HTMLDivElement>(null);
@@ -84,6 +86,12 @@ export function ChapterTagsDialog({ onClose }: { onClose: () => void }) {
 
   // After the deadline the first call may still be writing: a second press would write to the same file at the same time.
   const held = inFlight && !embedding;
+  // Once it is sent or written, nothing entered is lost by closing.
+  const leave = useExitGuard(
+    undefined,
+    (destPath.trim() !== '' || confirmed) && !((outputPath || inFlight) && destPath.trim() === sentPath),
+    'what you entered',
+  );
   // Why Embed is off, as its tooltip: the button never sits disabled with nothing to say (#3276).
   const embedWhy = embedding
     ? ''
@@ -101,6 +109,7 @@ export function ChapterTagsDialog({ onClose }: { onClose: () => void }) {
     if (inFlight) return;
     setEmbedError('');
     setOutputPath('');
+    setSentPath(destPath.trim());
     setEmbedding(true);
     setInFlight(true);
     // A host that never answers must not trap the dialog: after the deadline it says so and Close and Escape work again; a late answer is still shown.
@@ -131,16 +140,15 @@ export function ChapterTagsDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog
-      backStays
       dismissOnOutsidePress={false}
       title="Embed chapter tags"
-      onClose={embedding ? undefined : onClose}
+      onClose={embedding ? undefined : () => leave(onClose)}
       escapeCloses={!embedding}
       description="Add ID3 chapter markers to a copy of an already-rendered MP3, using the chapter names and lengths from your last chapter render. The file you choose below is never changed; a new, tagged copy is written beside it."
       actions={
         <>
           {/* The header's Close is the dialog's only "Close"; this button is Cancel until the tagged copy is written, then Done, the next step (ENX-28). */}
-          <Button variant={outputPath ? 'primary' : 'secondary'} onClick={onClose} disabled={embedding}>
+          <Button variant={outputPath ? 'primary' : 'secondary'} onClick={() => leave(onClose)} disabled={embedding}>
             {outputPath ? 'Done' : 'Cancel'}
           </Button>
           <Button variant={outputPath ? 'secondary' : 'primary'} onClick={embed} pending={embedding} disabledReason={embedWhy}>

@@ -85,8 +85,13 @@ size and the strip scrolls sideways, with a shadow on the side that has more; **
 A chapter shows its **Recording check** card and its recording:
 
 - The card says whether the chapter's check is current, stale (and what changed since), running or not done yet; how much
+<<<<<<< HEAD
   is recorded against the script's estimate (worked out at the same pace as [Production](production.md): the standard rate, or your own once you choose it there); and what the check counted, against the script and in the audio. **Check
   recordings** runs it (with **Stop checking** while it runs). Under **Last check** it says what the last check found and when. It is off, with the reason, when the chapter has no recording or
+=======
+  is recorded against the script's estimate; and what the check counted, against the script and in the audio. **Check
+  recordings** runs it (with **Stop checking** while it runs). Under **Last check** it says what the last check found and when. While the chapter's check is still being read, the card says **Reading…** and shows no counts. It is off, with the reason, when the chapter has no recording or
+>>>>>>> origin/main
   no text, or the DAW is not reachable. A chapter with no measured recording shows no check result, only why (no track
   linked, more than one, the linked track not in the saved project, or no saved project; a Voice folders project says folder
   for track), with **Link track** (**Link folder**) where a link fixes it: it opens the same
@@ -106,7 +111,7 @@ A chapter shows its **Recording check** card and its recording:
   A decision keeps its own tone: **Needs pickup** copper, **Fix in edit** blue, **Fine as read** green, **Defer** grey.
 - The waveform window draws the chapter's recording with a pin at each note that has a time. Press a pin to select its
   note. It opens on a minute of the chapter; zoom in and out, or drag the window's edges, to see more or less of it. Zooming, with the buttons or by dragging an edge, never selects another note; the buttons also keep a selected note in view. Moving the whole window off the selected note selects the earliest note there. A press on a pin asks first when you have text that is not sent, and moving the window then leaves your note selected. The
-  window follows the selected note. With the window or one of its edges focused, the arrows move it (Shift for a large step), **Page Up** and **Page Down** take a large step, and **Home** and **End** go to the start and the end; every other key, **Space** and the decision keys too, works as anywhere else on the page. While the window is moved off that note, a button after the times shows its time and an
+  window follows the selected note. A press or drag anywhere on the overview, on the window or beside it, moves the window there and gives it the keyboard. With the window or one of its edges focused, the arrows move it (Shift for a large step), **Page Up** and **Page Down** take a large step, and **Home** and **End** go to the start and the end; every other key, **Space** and the decision keys too, works as anywhere else on the page. The keys at the foot of the page then read **← → Window** (**Edge** on an edge) where they read **Chapter**, and **K J** for **Notes**. While the window is moved off that note, a button after the times shows its time and an
   arrow for which way it lies; press it to bring the window back. A press on a pin scrolls the list to the note, never the page.
   Pins that would lie over each other are one pin with a count; its tooltip names the times and which is selected, and each
   press selects the next note in it. In a window narrower than 1180 px the line above the waveform also names the selected

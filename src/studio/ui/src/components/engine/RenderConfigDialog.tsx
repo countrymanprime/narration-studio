@@ -8,6 +8,7 @@ import { ToolResult } from './ToolResult';
 import { Kbd } from '../primitives/Kbd';
 import type { RenderConfigState } from '../../types';
 import { plural } from '../../plural';
+import { useExitGuard } from '../../studio/drafts/exitGuard';
 
 const IDLE: RenderConfigState = { phase: 'idle', message: '', folder: '', targets: [], count: 0 };
 
@@ -19,22 +20,33 @@ export function RenderConfigDialog({ onClose, onCreateRegions }: { onClose: () =
   const api = useApi();
   const [state, setState] = useState<RenderConfigState>(IDLE);
   const [folder, setFolder] = useState('');
+  // The folder the render is set to, or the suggested one: any other is the narrator's own and not configured yet.
+  const [known, setKnown] = useState('');
   const [requestError, setRequestError] = useState('');
 
   useEffect(() => {
-    const unsubscribe = api.subscribeRenderConfig(setState);
+    const offer = (next: string) => {
+      if (!next) return;
+      setKnown(next);
+      setFolder((current) => current || next);
+    };
+    const unsubscribe = api.subscribeRenderConfig((next) => {
+      setState(next);
+      if (next.folder) setKnown(next.folder);
+    });
     void api
       .renderConfigState()
       .then((fetched) => {
         setState(fetched);
-        setFolder((current) => current || fetched.folder);
-        if (!fetched.folder) return api.renderConfigSuggestFolder().then((suggested) => setFolder((current) => current || suggested.folder));
+        offer(fetched.folder);
+        if (!fetched.folder) return api.renderConfigSuggestFolder().then((suggested) => offer(suggested.folder));
       })
       .catch(() => {});
     return unsubscribe;
   }, [api]);
 
   const running = state.phase === 'configuring';
+  const leave = useExitGuard(undefined, folder.trim() !== known.trim(), 'your change to the output folder');
   const configured = state.phase === 'success' && state.count > 0;
 
   const configure = () => {
@@ -44,16 +56,15 @@ export function RenderConfigDialog({ onClose, onCreateRegions }: { onClose: () =
 
   return (
     <Dialog
-      backStays
       dismissOnOutsidePress={false}
       title="Prepare chapter render"
-      onClose={running ? undefined : onClose}
+      onClose={running ? undefined : () => leave(onClose)}
       escapeCloses={!running}
       description="Set the render bounds to every chapter region and name each file after its region. This does not render anything: you press Render in REAPER yourself."
       actions={
         <>
           {/* Once the render is configured, Close is the next step (ENX-28). */}
-          <Button variant={configured ? 'primary' : 'secondary'} onClick={onClose} disabled={running}>
+          <Button variant={configured ? 'primary' : 'secondary'} onClick={() => leave(onClose)} disabled={running}>
             Close
           </Button>
           <Button variant={configured ? 'secondary' : 'primary'} onClick={configure} disabled={!folder.trim()} pending={running}>
@@ -93,7 +104,7 @@ export function RenderConfigDialog({ onClose, onCreateRegions }: { onClose: () =
           <ToolResult tone="warning" message="No chapter regions were found yet, so there is nothing to render. Create them, then configure the render again.">
             {onCreateRegions && (
               <div className="mt-2">
-                <Button variant="secondary" onClick={onCreateRegions}>
+                <Button variant="secondary" onClick={() => leave(onCreateRegions)}>
                   Create chapter regions…
                 </Button>
               </div>

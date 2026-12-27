@@ -11,13 +11,20 @@ import { clock } from '../../../clock';
 import { hasAudio } from '../../../recordedThrough';
 import { plural } from '../../../plural';
 
-export type CardState = 'none' | 'checking' | 'current' | 'stale';
+/** `reading` is the card before the chapter's check has been read: it is not "Not checked". */
+export type CardState = 'reading' | 'none' | 'checking' | 'current' | 'stale';
 export type StaleWhy = 'text' | 'recording' | 'save';
 export type ReviewStatus = 'todo' | 'accepted' | 'ignored';
 
 /** The state as a word and a shape (never colour alone): the mock's labels, with a glyph that differs per state. */
-export const CARD_LABEL: Record<CardState, string> = { none: 'Not checked', checking: 'Checking', current: 'Up to date', stale: 'Out of date' };
-export const CARD_GLYPH: Record<CardState, string> = { none: '○', checking: '◐', current: '✓', stale: '▲' };
+export const CARD_LABEL: Record<CardState, string> = {
+  reading: 'Reading…',
+  none: 'Not checked',
+  checking: 'Checking',
+  current: 'Up to date',
+  stale: 'Out of date',
+};
+export const CARD_GLYPH: Record<CardState, string> = { reading: '', none: '○', checking: '◐', current: '✓', stale: '▲' };
 
 export const STALE_TEXT: Record<StaleWhy, string> = {
   text: 'The text changed since this check: check again',
@@ -30,8 +37,9 @@ export function runningFor(run: CoverageState | undefined, chapterId: string): C
   return run && run.phase === 'running' && run.chapterId === chapterId ? run : undefined;
 }
 
-export function cardState(result: CoverageResult | undefined, running: boolean): CardState {
+export function cardState(result: CoverageResult | undefined, running: boolean, reading = false): CardState {
   if (running) return 'checking';
+  if (reading) return 'reading';
   if (!result || result.state === 'never') return 'none';
   return result.state;
 }

@@ -119,8 +119,6 @@ type DialogProps = {
   stayOnBody?: boolean;
   /** Enter and Space do nothing in the dialog while this is true (a press that reaches a button is not taken): for a question whose first moments must not be answered by the second press of a double press. */
   holdEnter?: boolean;
-  /** Back and Forward do nothing over this dialog, as over a question: its Escape drops typed text without asking, and one press of a mouse's side button must not (#4771, until #4826). */
-  backStays?: boolean;
   /** No button in the dialog takes a click while this is true: for a question that replaced another under the pointer (#4770). */
   holdClicks?: boolean;
   /**
@@ -214,7 +212,6 @@ export function Dialog({
   stayOnBody = false,
   holdEnter = false,
   holdClicks = false,
-  backStays = false,
   takeKey,
   children,
 }: DialogProps) {
@@ -473,7 +470,6 @@ export function Dialog({
             // Present while Enter and Space are held back (`holdEnter`): what a test waits on instead of a guessed delay. Not exposed to assistive technology.
             data-enter-held={holdEnter ? '' : undefined}
             data-take-key={takeKey ?? saidTakeKey}
-            data-back-stays={backStays ? '' : undefined}
             // The jump menu leaves the toasts as they are and keeps focus to itself, so a toast over it could not be reached: they wait for it to close (`Toast.tsx`, #4246).
             data-toasts-wait={width === 'palette' ? '' : undefined}
             initialFocus={initialFocus}

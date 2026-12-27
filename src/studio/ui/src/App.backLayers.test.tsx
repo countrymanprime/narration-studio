@@ -95,20 +95,6 @@ describe('Back over a layer (#4771)', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/script'));
   });
 
-  it('leaves a form that would drop typed text open (`backStays`)', async () => {
-    await onScript();
-    act(() => {
-      overlay.open({ kind: 'dialog', title: 'A form', dismissOnOutsidePress: false, backStays: true, render: () => <p>Words</p> });
-    });
-    await screen.findByRole('dialog', { name: 'A form' });
-    mouseBack();
-    later();
-    back();
-    await act(async () => {});
-    expect(screen.getByRole('dialog', { name: 'A form' })).toBeTruthy();
-    expect(window.location.pathname).toBe('/script');
-  });
-
   it('counts the half second from a press that found something over the page', () => {
     const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
     expect(tooSoon()).toBe(false);
