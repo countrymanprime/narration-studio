@@ -611,6 +611,7 @@ export const boothDrivers: Record<string, Driver> = {
     // Reached with the keyboard and pressed with Shift+Enter, as a narrator without a mouse would (plain Enter is the take key in the Booth, owner rule #4175).
     for (let i = 0; i < 40 && !(await info.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
     await page.keyboard.press('Shift+Enter');
+    // A short window's menu scrolls, and the note opens under its last row: without the scroll the capture is the closed state's (#4846).
     await menu.getByText(/Pre-roll: Toggle pre-roll on record/).scrollIntoViewIfNeeded();
   },
   'room-tone-kept': async (page) => {
