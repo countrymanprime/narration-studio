@@ -75,6 +75,7 @@ import { ScriptPage } from './components/script/page/ScriptPage';
 import { creditsKindOfId } from './components/credits/creditsEntries';
 import { NeedManuscript } from './components/layout/NeedManuscript';
 import { NeedManuscriptImport } from './components/layout/NeedManuscriptImport';
+import { takeLeftImport } from './components/production/leftImport';
 import { registerCommandProvider } from './input/commandProviders';
 import { ProjectPicker } from './components/project/ProjectPicker';
 import { Guide } from './components/storybible/Guide';
@@ -868,7 +869,13 @@ function AppRoutes() {
   useEffect(() => {
     if (!hasBootstrap) return;
     return api.subscribeJobEnded((event) => {
-      const announcement = toastForJobEnd(event, pathnameRef.current);
+      // An import the narrator closed before it answered (#4940): its end is said here, once, and the pages read the new manuscript.
+      const left = event.kind === 'manuscript_import' ? takeLeftImport(event.id) : undefined;
+      if (left) {
+        if (event.outcome === 'success') left.onImported();
+        void refreshBootstrap();
+      }
+      const announcement = toastForJobEnd(event, pathnameRef.current, Boolean(left));
       if (announcement) {
         if (shouldQueueJobEndAnnouncement(announcement, boothRecordingRef.current)) queuedAnnouncements.current.push(announcement);
         else announce(announcement);
@@ -878,7 +885,7 @@ function AppRoutes() {
         void api.systemNotify(event.kind, title, body);
       }
     });
-  }, [api, hasBootstrap, setNotice, announce]);
+  }, [api, hasBootstrap, setNotice, announce, refreshBootstrap]);
   useEffect(() => {
     if (boothRecording || queuedAnnouncements.current.length === 0) return;
     const queued = queuedAnnouncements.current;

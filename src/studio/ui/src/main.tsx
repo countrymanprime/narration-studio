@@ -610,6 +610,7 @@ const mockInitial = {
   ...(mockInvalidPayload ? { invalidPayload: mockInvalidPayload } : {}),
   ...(mockNoManuscript ? { noManuscript: true } : {}),
   ...(mockUnseenManuscript ? { unseenManuscript: true } : {}),
+  ...(mockParams.has('mockImportHangs') ? { importHangs: true } : {}),
   ...(mockPickupList ? { pickupList: mockPickupList } : {}),
   ...(mockPickupChapters ? { pickupChapters: 'many' as const } : {}),
   ...(mockNoDaw ? { dawFileLinked: false } : {}),

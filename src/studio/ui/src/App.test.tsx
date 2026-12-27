@@ -5,6 +5,7 @@ import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } f
 import { createRoot } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { App } from './App';
+import { leaveImport } from './components/production/leftImport';
 import { headingName } from './chapterHeading';
 import { ApiProvider } from './api/ApiContext';
 import { createMockApi } from './api/mockApi';
@@ -1702,6 +1703,28 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
 
 // Connect test: every app-wide command the jump menu lists does something when its row is run. "Open Settings" listed a row the shell never
 // handled, so choosing it did nothing while Ctrl+, worked (docs/research/ui-function-audit.md, cluster 4).
+describe('App and an import the narrator left (#4940)', () => {
+  it('says how it ended, once, and runs what waited for it', async () => {
+    const listeners = new Set<(event: JobEnded) => void>();
+    const announce = (event: JobEnded) => act(() => listeners.forEach((each) => each(event)));
+    renderApp({
+      subscribeJobEnded: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Production' });
+    const onImported = vi.fn();
+    leaveImport({ jobId: 'left-1', onImported });
+    const event: JobEnded = { id: 'left-1', kind: 'manuscript_import', outcome: 'success', message: 'The manuscript was replaced.', durationMs: 900 };
+    announce(event);
+    expect(await screen.findByText('The manuscript was replaced.')).toBeTruthy();
+    announce(event);
+    expect(onImported).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByText('The manuscript was replaced.')).toHaveLength(1);
+  });
+});
+
 describe('App jump-menu rows', () => {
   // What each app-wide row must do. `null` marks a row another suite already drives (Back and Forward need history; the zoom rows call the host).
   const EFFECT: Record<string, (() => Promise<unknown>) | null> = {

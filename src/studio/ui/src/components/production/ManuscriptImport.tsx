@@ -4,6 +4,7 @@ import { useApi } from '../../api/ApiContext';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import { calendarDay } from '../../calendarDay';
 import { usePendingAction } from '../../hooks/usePendingAction';
+import { useSaidLate } from '../../hooks/useSaidLate';
 import { useWorkJob } from '../../hooks/useWorkJob';
 import type { CreditsSetupState, DeliveryProfilesState, ManuscriptImportSelection, WorkJob } from '../../types';
 import type { Bootstrap } from '../../types';
@@ -17,6 +18,7 @@ import { Checkbox } from '../primitives/Checkbox';
 import { ImportChooseDialog, type DroppedManuscript } from './ImportChooseDialog';
 import { ImportReview, importDescription } from './ImportReview';
 import { REPLACE_CLEARS } from './replaceClears';
+import { leaveImport, leftImport, takeLeftImport, type LeftImport } from './leftImport';
 import { subtitleOverridesToCommit, type ReviewGroupKey, type ReviewGroupOpen } from './importReviewModel';
 import { ConfirmDialog } from '../primitives/ConfirmDialog';
 import { Dialog } from '../primitives/Dialog';
@@ -30,6 +32,11 @@ const IMPORT_POLL_MS = 200;
 const RESET_QUESTION = `This project already has a manuscript. Importing this one replaces it and ${REPLACE_CLEARS}`;
 // The press that raised the question may be pressed again: no Enter or Space answers it for this long.
 const RESET_IGNORES_ENTER_MS = 600;
+// From the press on Import until the answer, the review cannot be left: the host does not stop an import that writes (#4940).
+const STARTED_HINT = 'The import has started';
+// The way out when no answer comes, in the words and after the wait of #4913. Back stays off.
+const OVERDUE_MS = 10_000;
+const OVERDUE_LINE = 'This is taking longer than it should. You can close this; it may still finish.';
 // Candidate manuscripts the user has said no to. Module scope, not storage, so a
 // declined offer stays quiet for the rest of the session and is offered again
 // the next time the app starts.
@@ -138,7 +145,7 @@ export function useManuscriptImport({
       .catch(() => setProfiles(undefined));
   }, [api, reviewing, found]);
   const candidate = data.manuscriptCandidate;
-  const offerCandidate = !found && candidate && !declinedCandidates.has(candidate.path) && !importJob;
+  const offerCandidate = !found && candidate && !declinedCandidates.has(candidate.path) && !importJob && !leftImport();
   // The "Set up the credits" prompt: CreditsSetupState
   // is not part of Bootstrap, so it is read here, keyed on the same manuscript identity as the effect below - it is
   // re-read on first load, after an import commits (data.manuscript?.importedAt changes once refreshBootstrap runs) and
@@ -172,10 +179,14 @@ export function useManuscriptImport({
       notify(`Manuscript imported. The delivery profile was not saved: ${apiErrorMessage(error)}`, 'error');
     }
   }, [api, notify, profiles]);
+  // A left import whose progress was opened again: what waited for it is run when it goes through.
+  const carried = useRef<LeftImport>(undefined);
   useEffect(() => {
     if (importJob?.phase !== 'success') return;
     void refreshBootstrap();
     void saveProfile();
+    carried.current?.onImported();
+    carried.current = undefined;
     if (closeWhenDoneRef.current) setImportJob(undefined);
   }, [importJob?.phase, refreshBootstrap, saveProfile, setImportJob]);
   const beginImportPreview = async (jobId: string) => {
@@ -216,12 +227,13 @@ export function useManuscriptImport({
   const commitImport = async (confirmedReset = replacing || Boolean(importJob?.requiresReset)) => {
     if (!importJob?.id) return;
     profileToSave.current = asksProfile ? profileChoice : null;
+    const jobId = importJob.id;
     try {
       const selectedCharacterCandidateIds =
         importSelection.characterCandidateIds ?? importJob.preview?.characterCandidates?.map((candidate) => candidate.id) ?? [];
       // Returns at once: the job is 'committing' and polling shows its real
       // stages, or it is still 'ready' with requiresReset asking for a confirm.
-      const answer = await api.manuscriptImportCommit(importJob.id, {
+      const answer = await api.manuscriptImportCommit(jobId, {
         confirmedReset,
         selection: {
           sectionKinds: importSelection.sectionKinds,
@@ -233,12 +245,39 @@ export function useManuscriptImport({
       // The host found a manuscript the page did not know of. It is asked in a question of its own, and the review is left as it was, so
       // its button never turns into the confirmation under the keyboard (#4922).
       const unannounced = answer.phase === 'ready' && Boolean(answer.requiresReset) && !confirmedReset;
+      // The narrator left before this answer: the review never comes back, and the app says the end when it comes.
+      if (leftImport(jobId)) {
+        if (unannounced && takeLeftImport(jobId)) notify('The manuscript was not imported: this project already has a manuscript.', 'error');
+        return;
+      }
+      if (leftRef.current === jobId) return;
       setImportJob(unannounced ? { ...answer, requiresReset: false } : answer);
       if (unannounced) void askReset();
     } catch (error) {
       const message = apiErrorMessage(error);
+      if (takeLeftImport(jobId)) return notify(`The manuscript was not imported: ${message}`, 'error');
+      if (leftRef.current === jobId) return;
       setImportJob((current) => (current ? { ...current, phase: 'error', error: message, message } : current));
     }
+  };
+  // The job the narrator left: its late answer is not put back on screen.
+  const leftRef = useRef<string>(undefined);
+  const committing = acting.isPending('commit') && reviewing;
+  const overdue = useSaidLate(committing, importJob?.id ?? '', OVERDUE_MS);
+  // Closes the review without cancelling anything: the host is writing, or may yet.
+  const leave = () => {
+    if (!importJob?.id) return;
+    leftRef.current = importJob.id;
+    leaveImport({ jobId: importJob.id, onImported: () => void saveProfile() });
+    setImportJob(undefined);
+  };
+  // The choose button and the jump menu: step 1, or the progress of an import left running, so that no second one starts.
+  const open = () => {
+    const running = takeLeftImport();
+    if (!running) return setStep1Open(true);
+    leftRef.current = undefined;
+    carried.current = running;
+    setImportJob({ id: running.jobId, kind: 'manuscript_import', phase: 'committing', message: 'Importing manuscript…', percent: 0, logs: [], elapsed: 0 });
   };
   // The question goes with its review: when the page leaves or another file is chosen it is answered No.
   const question = useRef<AbortController>(undefined);
@@ -310,7 +349,7 @@ export function useManuscriptImport({
   // Replacing clears what the narrator has built on the manuscript, so the button says so before anything opens: the
   // mock's danger "Replace manuscript…" (Settings, its one place), with the ellipsis of a control that asks before it acts.
   const button = (
-    <Button variant={found ? 'danger' : 'primary'} onClick={() => setStep1Open(true)}>
+    <Button variant={found ? 'danger' : 'primary'} onClick={open}>
       {found ? 'Replace manuscript…' : 'Import manuscript'}
     </Button>
   );
@@ -357,12 +396,14 @@ export function useManuscriptImport({
           size="wide"
           variant="alert"
           dismissOnOutsidePress={false}
-          onClose={cancelImport}
+          onClose={overdue ? leave : cancelImport}
+          closeHeld={committing && !overdue ? STARTED_HINT : ''}
           description={importDescription(replacing || Boolean(importJob.requiresReset))}
           actions={
             <>
               <Button
                 variant="secondary"
+                disabledReason={committing ? STARTED_HINT : ''}
                 onClick={() => {
                   cancelImport();
                   setStep1Open(true);
@@ -380,6 +421,11 @@ export function useManuscriptImport({
               >
                 {replacing || importJob.requiresReset ? 'Replace and reset' : 'Import'}
               </Button>
+              {/* Always there, so that it is announced when the words arrive; it takes no room until then. Drawn above the buttons, and
+                  last in the row's order so that Back stays the row's first. */}
+              <p role="status" className={overdue ? 'order-first basis-full text-sm text-[var(--text-muted)]' : 'sr-only'}>
+                {overdue ? OVERDUE_LINE : ''}
+              </p>
             </>
           }
         >
@@ -435,5 +481,5 @@ export function useManuscriptImport({
       )}
     </>
   );
-  return { chooseButton, dialogs, creditsBanner, open: () => setStep1Open(true), busy: step1Open || importJob !== undefined };
+  return { chooseButton, dialogs, creditsBanner, open, busy: step1Open || importJob !== undefined };
 }

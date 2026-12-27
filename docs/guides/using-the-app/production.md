@@ -367,7 +367,13 @@ list's last line fades out while more lies below it. Resting the pointer on a ch
 under the box, a fixed size so it never jumps, set in the same title and subtitle lines.
 
 The footer has one secondary action, **Back**, and the import itself. The Close button at the top
-cancels. **Close when the import finishes** (on by default, an app setting also under Settings, App &
+cancels. Once you press **Import** the import has started and cannot be stopped: **Back**, the Close
+button and Escape are off until the app answers. If it has not answered after 10 seconds, a line says it
+is taking longer than it should, and you can close the review with the Close button or Escape; the import
+may still finish. A message then says how it ended, and pressing **Import manuscript** while it still runs
+shows its progress.
+
+![The import review 10 seconds after Import with no answer: a line says it is taking longer than it should, the Close button is on and Back is off](../../images/ui/production-import-overdue.webp) **Close when the import finishes** (on by default, an app setting also under Settings, App &
 updates) closes the import window as soon as the manuscript is written; turn it off to read the
 activity log until you press Close. When the project's Story Bible has no entries yet, the import then builds
 it ([Story Bible](story-bible.md#built-after-an-import)) and a message says what it made; turn **Build the

@@ -374,6 +374,8 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/production/ManuscriptImport.tsx#6': no(DS),
   'src/components/production/ManuscriptImport.tsx#7': no(DS),
   'src/components/production/ManuscriptImport.tsx#8': no(DS),
+  'src/components/production/ManuscriptImport.tsx#9': no(DS),
+  'src/components/production/ManuscriptImport.tsx#10': no(DS),
   'src/components/production/ProductionPage.tsx#1': yes('A read of the pickup list; Retry reads it again.'),
   'src/components/production/ProductionPage.tsx#2': yes('Setting the same credits status again writes the same value; Retry sets it again.'),
   'src/components/production/ProductionPage.tsx#3': yes('A read of the credits; Retry reads them again.'),
