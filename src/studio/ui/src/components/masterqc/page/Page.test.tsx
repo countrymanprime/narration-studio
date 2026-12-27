@@ -1,3 +1,4 @@
+import { currentPageContext, type PageItem } from '../../../input/pageCommands';
 // @vitest-environment jsdom
 import { overlay } from '../../../overlay/overlayService';
 import { resetOpenOnce } from '../../connection/useOpenOnce';
@@ -191,6 +192,19 @@ describe('Master & QC page body', () => {
     // The bar moves the file the other way; a chapter with no file reads Not mastered yet.
     await user.click(screen.getByRole('button', { name: 'Previous chapter' }));
     expect(screen.getByRole('row', { name: /Chapter 2: The Pool of Tears/ }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  // #4273: "Go to Chapter N" from here selects that chapter here; the shell's own entry would have left for the Script.
+  it('takes the jump menu’s chapters for itself and shows the one chosen', async () => {
+    window.localStorage.clear();
+    withChapters(ALL_PASS);
+    await waitFor(() => expect(bar()).toBeTruthy());
+    const context = currentPageContext()!;
+    expect(context.supersedes).toContain('Chapters');
+    const third = context.items.find((item: PageItem) => /Chapter 3/.test(item.label))!;
+    act(() => void third.run());
+    await waitFor(() => expect(bar().getAttribute('aria-label')).toContain('Chapter 3'));
+    expect(currentPageContext()!.items.find((item: PageItem) => item.id === third.id)!.disabledReason).toBe('Already showing this chapter.');
   });
 
   it('lists the opening credits first and the closing credits last in the table, and steps to them with the chapter bar', async () => {
