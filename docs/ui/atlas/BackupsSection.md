@@ -10,7 +10,6 @@ Storybook title: `Settings/BackupsSection`. Source: `src/components/settings/Bac
 - Project Override
 - Hidden Reason
 - Load Error
-- Save Refused
 
 ## Used by
 

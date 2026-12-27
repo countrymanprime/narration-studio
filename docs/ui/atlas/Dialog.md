@@ -50,6 +50,7 @@ Storybook title: `Primitives/Dialog`. Source: `src/components/primitives/Dialog.
 - `src/components/primitives/WorkDialog.tsx`
 - `src/components/production/ImportChooseDialog.tsx`
 - `src/components/production/ManuscriptImport.tsx`
+- `src/components/production/report/ReportDialog.tsx`
 - `src/components/project/NewProjectDialog.tsx`
 - `src/components/proof/proofOptions/ProofOptions.tsx`
 - `src/components/recordingcheck/CheckRecordingsDialog.tsx`
