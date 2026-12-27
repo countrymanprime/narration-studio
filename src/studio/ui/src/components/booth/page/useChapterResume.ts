@@ -19,6 +19,8 @@ type Args = {
   explicit: boolean;
   recordedThrough: RecordedThrough | undefined;
   nothingRecorded?: boolean;
+  /** The chapter's track holds audio, so a remembered start is not used. */
+  hasAudio?: boolean;
   /** The reading's position now, kept as the last place once the chapter is placed. */
   position: { paragraphId: string; word: number } | undefined;
   /** A take is being listened to: when it ends, how far each chapter is recorded is read again. */
@@ -51,6 +53,7 @@ export function useChapterResume({
   explicit,
   recordedThrough,
   nothingRecorded,
+  hasAudio,
   position,
   listening,
   refreshRecorded,
@@ -70,7 +73,7 @@ export function useChapterResume({
     if (!chapter) return setBack(true);
     if (unitCount === 0) return;
     const kept = returnTo?.paragraphId ? returnTo : projectFolder ? loadChapterPlace(projectFolder, chapter.id) : null;
-    const chosen = projectFolder && !tookThisRun(projectFolder, chapter.id) ? chosenStartOf(projectFolder, chapter.id) : null;
+    const chosen = projectFolder && !hasAudio && !tookThisRun(projectFolder, chapter.id) ? chosenStartOf(projectFolder, chapter.id) : null;
     const start = resumeStart({ paragraphs, explicit, recorded: recordedThrough, kept, chosen, nothingRecorded });
     const opened = openedResume(start);
     if (start.place && opened) {
@@ -81,7 +84,23 @@ export function useChapterResume({
     }
     setBack(true);
     onReturned();
-  }, [back, returnTo, chapter, unitCount, paragraphs, projectFolder, explicit, recordedThrough, nothingRecorded, seek, choose, place, setOpened, onReturned]);
+  }, [
+    back,
+    returnTo,
+    chapter,
+    unitCount,
+    paragraphs,
+    projectFolder,
+    explicit,
+    recordedThrough,
+    nothingRecorded,
+    hasAudio,
+    seek,
+    choose,
+    place,
+    setOpened,
+    onReturned,
+  ]);
 
   // A take just ended (its listening session stopped): how far each chapter is recorded is read again, so a chapter the narrator comes
   // back to opens where this take ended.
