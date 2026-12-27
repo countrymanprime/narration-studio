@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useErrorToast } from '../../../hooks/useErrorToast';
+import { useSaidAfterTake } from '../useSaidAfterTake';
 import { overlay } from '../../../overlay/overlayService';
 import type { GuideEntity } from '../../../api/contracts/storyBible';
 import type { VoiceSample } from '../../../api/contracts/voiceSamples';
@@ -18,6 +19,8 @@ export type BoothSamplesOptions = {
   inChapter: ReadonlySet<string>;
   /** `control.recording`: a take is recording. */
   recording: boolean;
+  /** A take starts, runs or is being told: no new failed read is said until that is over. */
+  hush?: boolean;
   /** Why a play is refused while a take records, when it is not "Not while recording": a take the DAW started is stopped there. */
   recordingWhy?: string;
   /** Whether the DAW has gone quiet, so the page cannot tell if a take is recording, and when it was last heard. */
@@ -70,8 +73,9 @@ export type BoothSamples = {
 export function useBoothSamples(options: BoothSamplesOptions): BoothSamples {
   const { characters, inChapter, recording, recorder, listening } = options;
   const { read, refresh } = useVoiceSamples();
-  // Held back while a take records, so it covers no line being read.
-  useErrorToast(read.status === 'failed' ? `The voice samples were not read: ${read.message}` : null, () => void refresh(), recording);
+  // Held back while a take records, so it covers no line being read; a read that fails then is said behind "Take saved".
+  const { said, plain } = useSaidAfterTake(read.status === 'failed' ? `The voice samples were not read: ${read.message}` : '', options.hush ?? recording);
+  useErrorToast(said, () => void refresh(), { held: recording, plain });
   const list = read.status === 'ready' ? read.samples : read.status === 'failed' ? read.samples : undefined;
   const player = useSamplePlayer({
     guard: {

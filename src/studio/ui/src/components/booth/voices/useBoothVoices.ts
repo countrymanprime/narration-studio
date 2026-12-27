@@ -24,7 +24,6 @@ import { addMissingTracks } from './addMissingTracks';
 import { shortName } from '../../../studio/drafts/draftSentence';
 import type { BoothVoiceTrack } from '../../../api/contracts/voiceTracks';
 import { chapterLink } from '../../chapterTracks/chapterLink';
-import { isCharacter } from '../../../storyBibleTypes.selectors';
 
 /** A name in that message, cut so the two sentences stay within a toast's two lines. */
 const cut = (name: string) => shortName(name, 18);
@@ -103,6 +102,8 @@ export function useBoothVoices({
   recording,
   coldRead = false,
   notify,
+  characters,
+  readCharacters,
   stopTake,
   startTake,
   echoesStop,
@@ -117,6 +118,9 @@ export function useBoothVoices({
   /** The main button reads Cold read and no take runs (#3430): no voice is chosen, no lane is set and no arm is read at the DAW. */
   coldRead?: boolean;
   notify: (text: string, tone?: 'error' | 'info', action?: ToastAction, topic?: string) => void;
+  /** The Story Bible's characters, the page's one copy, and how it is read again with the tracks; the page says when that fails. */
+  characters: readonly GuideEntity[];
+  readCharacters: () => Promise<unknown>;
   /** Stops the take this app runs, as the Stop press does (the take is kept); resolves true once it has stopped. */
   stopTake?: () => Promise<boolean>;
   /** A take the DAW started runs (adopted): the bridge switches the voice of a take it started only, so no voice is chosen meanwhile and this sentence says where to do it. */
@@ -135,14 +139,12 @@ export function useBoothVoices({
   startOut?: () => boolean;
 }): BoothVoices {
   const teleprompter = usePort('teleprompter');
-  const storyBible = usePort('storyBible');
   const voiceTracks = usePort('voiceTracks');
   const { setup, replace } = useVoiceSetup();
   // The tracks and the links every screen shares (#3269): REAPER's live list over the saved file, read on window focus and every few seconds
   // while a screen watches, so a voice renamed, added or deleted in REAPER is seen before a save and the Booth never disagrees with the Engine.
   // The voices are the tracks' names and nesting, so the outline is enough: the Booth paints from the copy of an earlier run while REAPER's items are not read.
   const trackState = useChapterTrackState({ items: false });
-  const [characters, setCharacters] = useState<GuideEntity[]>([]);
   // The voice the host records this chapter on (BoothVoiceGet), read with the tracks: never a voice the page assumed, so a choice made
   // before the Booth was left, or the voice a refused switch kept, is what the control shows.
   const [hostVoice, setHostVoice] = useState<{ chapterId: string; guid: string; added: BoothVoiceTrack[] }>({ chapterId: '', guid: '', added: [] });
@@ -221,46 +223,37 @@ export function useBoothVoices({
       failing.current = false;
       return;
     }
-    let reported = false;
-    const report = (reason: unknown) => {
-      if (reported) return;
-      reported = true;
-      failed(reason, pressed);
-    };
-    let hostFailed = false;
-    const work = Promise.all([
-      storyBible.guideEntities(),
-      storyBible.guideTypes(),
+    void readCharacters();
+    const work = voiceTracks
+      .boothVoiceGet(chapterId)
+      .then((voice) => {
+        if (live) failing.current = false;
+        return voice;
+      })
       // A failed read is a toast; the voices are still listed, and the control shows the Narrator voice a start with no choice uses.
-      voiceTracks.boothVoiceGet(chapterId).catch((reason: unknown) => {
-        if (live) {
-          hostFailed = true;
-          report(reason);
-        }
+      .catch((reason: unknown) => {
+        if (live) failed(reason, pressed);
         return undefined;
-      }),
-    ]).then(([entities, types, voice]) => {
-      if (!live) return;
-      if (!hostFailed) failing.current = false;
-      setCharacters(entities.filter((entity) => isCharacter(types, entity.category)));
-      if (localChanges.current !== startedAt) return;
-      setHostVoice({
-        chapterId,
-        guid: voice?.outcome === 'selected' || voice?.outcome === 'switched' ? (voice.trackGuid ?? '') : '',
-        added: voice?.added ?? [],
+      })
+      .then((voice) => {
+        if (!live || localChanges.current !== startedAt) return;
+        setHostVoice({
+          chapterId,
+          guid: voice?.outcome === 'selected' || voice?.outcome === 'switched' ? (voice.trackGuid ?? '') : '',
+          added: voice?.added ?? [],
+        });
       });
-    });
     // A slow read is not a failure: it waits. One that never returns is given up quietly (the next read of the shared tracks starts another).
     // The wait ends with the effect, so its timer never outlives the page it was for.
     const stop = new AbortController();
     void untilAbandoned(work, stop.signal).catch((reason: unknown) => {
-      if (live && !(reason instanceof AbandonedRead)) report(reason);
+      if (live && !(reason instanceof AbandonedRead)) failed(reason, pressed);
     });
     return () => {
       live = false;
       stop.abort();
     };
-  }, [chapterId, link, trackState.readAt, storyBible, voiceTracks, failed, revision]);
+  }, [chapterId, link, trackState.readAt, readCharacters, voiceTracks, failed, revision]);
 
   // REAPER's arms, read on the voice the host records on (ReadAloudReaperState reads the chosen voice of a folder): again after a choice,
   // and when a take starts or stops, which arms and puts back. A failed read is unknown, never the last answer given as fact.

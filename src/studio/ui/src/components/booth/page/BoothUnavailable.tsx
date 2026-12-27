@@ -1,13 +1,14 @@
 import { useCommand } from '../../../input/useCommand';
 import { Button } from '../../primitives/Button';
+import { LoadError } from '../../layout/LoadError';
 import { CommandScope } from '../../../input/router';
-import { BoothMessage } from './BoothMessage';
+import { BoothGutter, BoothMessage } from './BoothMessage';
 import { CREDITS_LABEL } from '../readerModel';
 import type { BoothUnavailable as Unavailable } from './useBoothData';
 
 /**
- * What the Booth shows when the page asked for has nothing to read: credits whose template is missing or empty, or a chapter the book does not
- * have. The Booth fills the window, so with nothing drawn there is no sidebar and no button: this says what is missing and how to go on. The
+ * What the Booth shows when the page asked for has nothing to read: credits whose template is missing or empty, credits that
+ * could not be read (Retry stays until they are), or a chapter the book does not have. The Booth fills the window, so with nothing drawn there is no sidebar and no button: this says what is missing and how to go on. The
  * chapters button leaves for the chapter list, as Escape does, rather than reopening the Booth on a chapter.
  */
 export function BoothUnavailable({
@@ -22,6 +23,21 @@ export function BoothUnavailable({
   onExit: () => void;
 }) {
   useCommand('booth.exit', onExit);
+  if (why.kind === 'credits-unread')
+    return (
+      <CommandScope kind="booth">
+        <BoothGutter>
+          <LoadError
+            title="Booth"
+            what="The credits could not be read"
+            message={why.reason}
+            retry={why.retry}
+            busy={why.busy}
+            exit={{ label: 'Back to the chapters', onClick: onChapters }}
+          />
+        </BoothGutter>
+      </CommandScope>
+    );
   const credits = why.kind === 'credits';
   return (
     <CommandScope kind="booth">
