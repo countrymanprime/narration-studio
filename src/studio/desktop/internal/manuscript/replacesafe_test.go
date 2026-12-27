@@ -137,3 +137,26 @@ func TestAClearThatFailsHalfWayKeepsTheOldManuscriptAndSaysSo(t *testing.T) {
 		t.Errorf("the staged manuscript was left behind: %v", err)
 	}
 }
+
+// The last step can still fail, after the clear (on Windows, a program holding manuscript.json): the old manuscript stays.
+func TestARenameThatFailsAfterTheClearKeepsWhatIsThereAndSaysSo(t *testing.T) {
+	project, service, job, _ := workedProject(t)
+	// A folder with something in it where manuscript.json goes: a file cannot be renamed over it.
+	target := manuscriptFile(project)
+	if err := os.Remove(target); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(target, "in the way"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	got := replaceWith(t, service, job, Choices{})
+	if got.Phase != "error" || !got.Changed {
+		t.Fatalf("phase = %q changed = %v (%s)", got.Phase, got.Changed, got.Error)
+	}
+	if _, err := os.Stat(filepath.Join(target, "in the way")); err != nil {
+		t.Errorf("what was in place is gone: %v", err)
+	}
+	if _, err := os.Stat(target + stagedSuffix); !os.IsNotExist(err) {
+		t.Errorf("the staged manuscript was left behind: %v", err)
+	}
+}
