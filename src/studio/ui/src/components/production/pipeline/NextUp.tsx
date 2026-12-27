@@ -16,6 +16,8 @@ import { hasVisibleText } from '../../../visibleText';
 
 type Props = {
   inputs: NextUpInputs;
+  /** The pickup list could not be read, so an empty list does not mean nothing is left to do. */
+  pickupsUnread?: boolean;
   onGo: (target: GoTarget, chapterId?: string) => void;
   /** The stage timer. A timer is started from the item of the chapter being recorded and hidden while one runs. */
   timer: { running: boolean; starting?: string; onStart: (chapterId: string, stage: ChapterStatus) => void };
@@ -101,7 +103,7 @@ function Item({ icon, status, title, sub, children }: { icon: string; status: ke
   );
 }
 
-function Rendered({ item, onGo, timer }: Omit<Props, 'inputs'> & { item: NextItem }) {
+function Rendered({ item, onGo, timer }: Omit<Props, 'inputs' | 'pickupsUnread'> & { item: NextItem }) {
   switch (item.kind) {
     case 'rec': {
       // "about" belongs before a figure, not before "<": under a minute reads "<0h 01m of finished audio left".
@@ -165,14 +167,17 @@ function Rendered({ item, onGo, timer }: Omit<Props, 'inputs'> & { item: NextIte
 }
 
 /** What to do next, ranked by risk to the due date (the mock's NextUp). */
-export function NextUp({ inputs, onGo, timer }: Props) {
+export function NextUp({ inputs, pickupsUnread = false, onGo, timer }: Props) {
   const items = rankNextUp(inputs);
   // With Next up empty, focus kept here lands on the wrapper, which shows the global ring (#4309).
   const keeper = useKeptFocus();
   return (
-    <div {...keeper}>
+    // As tall as its one line when empty, whichever sentence that is.
+    <div {...keeper} className="min-h-15">
       {items.length === 0 ? (
-        <p className="py-5 text-center text-[0.875rem] text-[var(--text-muted)]">Nothing needs you right now.</p>
+        <p className="py-5 text-center text-[0.875rem] text-[var(--text-muted)]">
+          {pickupsUnread ? 'The pickups could not be read.' : 'Nothing needs you right now.'}
+        </p>
       ) : (
         <ol aria-label="Next up">
           {items.map((item) => (

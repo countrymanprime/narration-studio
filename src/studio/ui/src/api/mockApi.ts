@@ -200,7 +200,8 @@ export function createMockApi(
   // Every read of the chapter list holds the credits (a credits file is a chapter): the Production overview, the pages and the host agree.
   const listWithCredits = async () => {
     const list = await manuscript.bindings.manuscriptChapters();
-    return { project: list.project, chapters: credits.withCreditsChapters(list.chapters) };
+    // The host lists the credits from the template library and none when that cannot be read (creditschapters.go), so a refused read of it drops them here too.
+    return { project: list.project, chapters: initial.creditsRead === 'fails' ? list.chapters : credits.withCreditsChapters(list.chapters) };
   };
   const chaptersWithCredits = async () => (await listWithCredits()).chapters;
   const assets = createAssetsMock(initial);

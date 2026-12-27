@@ -1,40 +1,7 @@
 import { useState } from 'react';
-import { askFocus } from '../../hooks/focusIsLost';
+import { focusWhatCameIn } from './focusWhatCameIn';
 import { IconButton } from '../primitives/IconButton';
 import { useBusyUntilAnswered } from './useBusyUntilAnswered';
-
-const CONTROLS = 'a[href], button, input, select, textarea, [tabindex]';
-const usable = (scope: ParentNode): HTMLElement[] =>
-  [...scope.querySelectorAll<HTMLElement>(CONTROLS)].filter(
-    (el) => el.tabIndex >= 0 && !el.matches(':disabled, [aria-disabled="true"]') && !el.closest('[inert]'),
-  );
-
-/**
- * A `ref` for the line's Retry, which goes with the line once the read answers. If it still has focus then, focus moves to the first
- * control that came in (`fromStart`: the first control beside the line, come in or not), else the Settings row's "?", the row, the page.
- * As `keepFocusOnRemoval` does, it acts on removal and not on the press, so a failed read leaves focus on the button.
- */
-function focusWhatCameIn(fromStart: boolean) {
-  return (button: HTMLButtonElement | null) => {
-    if (!button) return undefined;
-    return () => {
-      if (document.activeElement !== button) return;
-      const scope = button.closest('[data-unread-line]')?.parentElement;
-      const row = button.closest<HTMLElement>('[data-row]');
-      const page = button.closest<HTMLElement>('[role="dialog"], main');
-      const before = new Set(scope ? usable(scope) : []);
-      const ask = askFocus();
-      // After the whole commit: what replaces the line is not in the page yet.
-      queueMicrotask(() => {
-        ask.give(() => {
-          const came = scope?.isConnected ? usable(scope).find((el) => fromStart || !before.has(el)) : undefined;
-          return came ?? row?.querySelector<HTMLElement>('[data-help-button]') ?? row ?? page;
-        });
-        ask.cancel();
-      });
-    };
-  };
-}
 
 /**
  * The line of a part of a page that has nothing to show: still reading, or the read failed and Retry reads again. The failure itself is
@@ -58,7 +25,7 @@ export function UnreadLine({
   fromStart?: boolean;
 }) {
   const { busy, run } = useBusyUntilAnswered(retry);
-  const [ref] = useState(() => focusWhatCameIn(fromStart));
+  const [ref] = useState(() => focusWhatCameIn({ fromStart }));
   // A caller may clear its failure while it reads again: the line keeps its Retry, busy, so the keyboard stays on it.
   const shown = failed || busy;
   return (

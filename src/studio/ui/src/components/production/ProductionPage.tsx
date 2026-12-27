@@ -5,13 +5,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiErrorMessage, describeApiError, readableFailure } from '../../api/errorMessage';
 import type { ChapterStatus } from '../../api/contracts/manuscript';
 import type { ProductionOverview, ProductionPlan, ProductionTotals } from '../../api/contracts/production';
-import { useOwnToasts } from '../../hooks/useErrorToast';
+import { useErrorToast, useOwnToasts } from '../../hooks/useErrorToast';
 import { useOpenPickups } from '../pickups/useOpenPickups';
+import { overlay } from '../../overlay/overlayService';
 import { usePort } from '../../ports/usePort';
 import type { Bootstrap } from '../../types';
 import { creditsCheckKind } from './recordingCheckText';
 import { useCreditsRows } from '../credits/useCreditsRows';
 import { LoadError } from '../layout/LoadError';
+import { useBusyUntilAnswered } from '../layout/useBusyUntilAnswered';
+import { focusWhatCameIn } from '../layout/focusWhatCameIn';
+import { IconButton } from '../primitives/IconButton';
 import { Panel } from '../primitives/Panel';
 import { StatStrip } from '../primitives/StatStrip';
 import { retryAction } from '../primitives/Toast';
@@ -43,7 +47,7 @@ import { ProgressChart } from './overview/ProgressChart';
 import { StageBar } from './overview/StageBar';
 import { WeekCard } from './overview/WeekCard';
 import { composeOverview, type ProductionChapter } from './composeOverview';
-import { useChapters } from '../../studio/useChapters';
+import { useChapters, useOnChapterListChange, useReadChapters } from '../../studio/useChapters';
 import { useOptionalStoreHandle } from '../../studio/StudioProvider';
 import { useDawConnection } from '../connection/useDawConnection';
 import { useDawStatus } from '../connection/useDawStatus';
@@ -70,6 +74,10 @@ const DANGER = { color: 'var(--danger-text)' };
 const CHART_MAX_HEIGHT = 'max-h-[28rem]';
 
 type Load = { status: 'loading' } | { status: 'ready'; overview: ProductionOverview } | { status: 'error'; message: string };
+
+/** After a Retry that worked the keyboard is on the first control of what it is about, in the same card. */
+const focusNextUp = focusWhatCameIn({ within: 'ol' });
+const focusPipeline = focusWhatCameIn({ within: 'tbody' });
 
 /** Proof on one chapter's notes (`?chapter=`), or on all of them. */
 const proofAt = (chapterId?: string) => addressPath({ page: 'proof', chapter: chapterId });
@@ -188,17 +196,26 @@ export function ProductionPage({
   // A list that cannot be read takes Next up's Pickup session row with it, so the page says so and offers to read again.
   const [pickupsFailed, setPickupsFailed] = useState(false);
   const ownToasts = useOwnToasts();
+  const readPickups = useRef<() => Promise<void>>(async () => {});
+  // The message goes after a while; the page keeps this Retry until the list is read (#3850).
+  const pickupsAgain = useBusyUntilAnswered(() => readPickups.current());
   const openLines = useOpenPickups((error, retry) => {
+    readPickups.current = retry;
     setPickupsFailed(true);
     notify(
       `The pickups could not be read: ${readableFailure(error, 'The host gave no reason.')}`,
       'error',
-      retryAction(retry),
+      retryAction(pickupsAgain.run),
       undefined,
       undefined,
       ownToasts.topic,
     );
   });
+  const pickupsRead = openLines !== undefined;
+  const pickupsUnread = pickupsFailed && !pickupsRead;
+  useEffect(() => {
+    if (pickupsRead) overlay.dismissTopic(ownToasts.topic);
+  }, [pickupsRead, ownToasts]);
   const openPickups = openLines?.length ?? 0;
   const sessionIds = useMemo(() => (openLines ?? []).filter((line) => line.included).map((line) => line.id), [openLines]);
 
@@ -267,13 +284,38 @@ export function ProductionPage({
   // The credits are chapters of the overview, so they are rows, counts and hours like any chapter. The credits rows are read only for what a chapter
   // does not carry: the credits panel.
   const credits = useCreditsRows(manuscriptKey, (error, retry) => notify(describeApiError(error), 'error', retryAction(retry)));
+  // With no template read the host lists no credits chapters (creditschapters.go), so a Retry reads the chapter list after the credits: their rows come back.
+  const readChapters = useReadChapters();
+  const [rowsFailure, setRowsFailure] = useState('');
+  useOnChapterListChange(() => setRowsFailure(''));
+  const creditsFailure = found ? (credits.failure ?? rowsFailure) : '';
+  const creditsOut = useRef<Promise<void>>(undefined);
+  // The message, the pipeline's Retry and the credits panel's are one read: a press while it is out joins it.
+  const readCreditsAgain = () =>
+    (creditsOut.current ??= (async () => {
+      if (await credits.retry()) {
+        try {
+          await readChapters('afterWrite');
+          setRowsFailure('');
+          tools.reload();
+          await read();
+        } catch (error) {
+          setRowsFailure(apiErrorMessage(error));
+        }
+      }
+      sayCreditsUnread();
+    })().finally(() => {
+      creditsOut.current = undefined;
+    }));
+  const creditsAgain = useBusyUntilAnswered(readCreditsAgain);
+  const sayCreditsUnread = useErrorToast(creditsFailure && `The credits could not be read: ${creditsFailure}`, creditsAgain.run);
   const pipelineRows = narrated;
 
   // The pipeline row a Confirm, a Revert or a Restore just changed is highlighted once (changeHighlight.ts).
   const changedRow = useJustChanged();
   const tools = useChapterTools({
     rows: pipelineRows,
-    credits,
+    credits: { ...credits, retry: readCreditsAgain },
     notify,
     go: { script: (id) => goToScript(id), booth: (id) => goToBooth(id), proof: (id) => go(proofAt(id)), master: (id) => go(masterAt(id)) },
     active: found,
@@ -322,7 +364,7 @@ export function ProductionPage({
   // The pipeline's rows, built once per input that changes rather than on every render: a 5000-chapter book re-rendered all of them each time
   // any hook of the page resolved (#1764). The lookups are indexed, so building is linear in the chapters, not quadratic.
   const trackLinkRows = tools.trackLinks?.chapters;
-  const linksPending = tools.linksPending;
+  const { linksPending, linksUnread } = tools;
   const syncRows = sync?.chapters;
   const { proof: proofSource, master: masterSource, prep: prepSource } = pipelineSources;
   const rows = useMemo(() => {
@@ -348,11 +390,14 @@ export function ProductionPage({
       checks: Object.fromEntries(
         narrated.map((c) => {
           const syncRow = syncOf.get(c.id);
-          return [c.id, chapterCheckStatus(linkOf.get(c.id), syncRow, syncRow?.checking ?? false, undefined, undefined, { reading: linksPending })];
+          return [
+            c.id,
+            chapterCheckStatus(linkOf.get(c.id), syncRow, syncRow?.checking ?? false, undefined, undefined, { reading: linksPending, unread: linksUnread }),
+          ];
         }),
       ),
     });
-  }, [openLines, narrated, pipelineRows, trackLinkRows, linksPending, syncRows, proofSource, masterSource, prepSource, wph, layout]);
+  }, [openLines, narrated, pipelineRows, trackLinkRows, linksPending, linksUnread, syncRows, proofSource, masterSource, prepSource, wph, layout]);
 
   const record = canRecord(caps);
   const narrationIds = new Set(narrated.map((c) => c.id));
@@ -454,7 +499,7 @@ export function ProductionPage({
             today={today}
             book={book}
             due={due}
-            openPickups={openLines ? openPickups : pickupsFailed ? 'unread' : 'reading'}
+            openPickups={openLines ? openPickups : pickupsUnread ? 'unread' : 'reading'}
             pickupMinutes={pickupMinutes}
             delivery={deliveryCounts([...narrationIds], pipelineSources.master)}
             onGo={(target) => onGo(target)}
@@ -473,7 +518,26 @@ export function ProductionPage({
               chart pair comes first, under the figures, so what to do next is not 2000 px down the page (alignment audit R4TA-3). */}
           <div className="grid grid-cols-[minmax(0,1fr)] items-stretch gap-4 min-[1281px]:grid-cols-[minmax(0,1fr)_22.5rem]">
             <div className="flex min-w-0 flex-col gap-4">
-              <Panel title="Chapter pipeline" flush className="min-[1281px]:flex-1">
+              <Panel
+                title="Chapter pipeline"
+                flush
+                className="min-[1281px]:flex-1"
+                actions={
+                  // One Retry for what the board misses: the track links, and the credits, which have no row while their templates are unread.
+                  (tools.linksFailed || creditsFailure || creditsAgain.busy) && (
+                    <IconButton
+                      ref={focusPipeline}
+                      action="retry"
+                      label="Read again what could not be read"
+                      pending={(tools.linksFailed && tools.linksRetry.busy) || creditsAgain.busy}
+                      onClick={() => {
+                        if (tools.linksFailed) tools.linksRetry.run();
+                        if (creditsFailure) creditsAgain.run();
+                      }}
+                    />
+                  )
+                }
+              >
                 <div {...{ [PIPELINE_AREA]: '' }}>
                   <PipelineTable
                     rows={rows}
@@ -495,8 +559,17 @@ export function ProductionPage({
               {tools.panels}
             </div>
             <div className="flex min-w-0 flex-col gap-4 max-[1281px]:order-first min-[640px]:max-[1281px]:grid min-[640px]:max-[1281px]:grid-cols-2 min-[640px]:max-[1281px]:items-stretch">
-              <Panel title="Next up">
+              <Panel
+                title="Next up"
+                actions={
+                  // Where the Pickup session would be listed, in the card's title so nothing moves for it.
+                  pickupsUnread && (
+                    <IconButton ref={focusNextUp} action="retry" label="Read the pickups again" pending={pickupsAgain.busy} onClick={pickupsAgain.run} />
+                  )
+                }
+              >
                 <NextUp
+                  pickupsUnread={pickupsUnread}
                   inputs={{
                     recording: recordingChapter
                       ? {
