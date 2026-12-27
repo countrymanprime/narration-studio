@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { type RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ShowInDawButton } from '../../engine/ShowInDaw';
 import type { PickupItem } from '../../../api/contracts/pickups';
 import { useOverlay } from '../../../overlay/OverlayProvider';
@@ -20,7 +20,7 @@ import { useRowWindow, type RowSizes, scrollerOf } from '../../../hooks/rowWindo
 import { AddPickup, useAddPickup } from './AddPickup';
 import { pickupTime, groupByChapter, inScope, sourceLabel, sourceTitle, pickupKind, typeLabel, ALL_SCOPE, type ChapterRef } from './pickupRows';
 import { reasonSentence } from '../../../api/errorMessage';
-import { useStuckHead } from './useStuckHead';
+import { usePlace, useStuckHeights } from './useStuckHead';
 import { formatCount } from '../../../plural';
 import { ScriptLine } from './ScriptLine';
 import { FINE_LABEL, fineUnavailable, NO_NOTE, PICKUP_ROW, usePickupsContextMenu } from './usePickupsContextMenu';
@@ -169,13 +169,23 @@ const ESTIMATE: Record<Line['kind'], number> = { band: 39, pickup: 71, where: 18
 
 /* The title row and the headings stay at the top of the page area (past its padding, which the rows would show through) where the card has
    column headings and the window has the room for them (#4386). A row moved to stops below them (`scroll-margin`). */
-const STUCK_TITLE = '[@media(min-height:30rem)]:@min-[46rem]/card:sticky top-[calc(var(--page-gutter)*-1)] z-20 bg-[var(--surface)]';
+const STUCK_TITLE = '[@media(min-height:30rem)]:@min-[46rem]/card:sticky top-[calc(var(--page-gutter)*-1)] z-[2] bg-[var(--surface)]';
 const STUCK_HEADINGS =
-  '[@media(min-height:30rem)]:@min-[46rem]/card:sticky top-[calc(var(--pickup-title,0px)-var(--page-gutter))] z-10 bg-[var(--surface)] shadow-[0_1px_0_var(--border)]';
+  '[@media(min-height:30rem)]:@min-[46rem]/card:sticky top-[calc(var(--pickup-title,0px)-var(--page-gutter))] z-[1] bg-[var(--surface)] shadow-[0_1px_0_var(--border)]';
 const STUCK_ROWS =
   '[&_tbody_:is(tr,button,a,input)]:scroll-mt-[var(--pickup-head,0px)] [&_tbody_[role=checkbox]]:scroll-mt-[var(--pickup-head,0px)] ' +
   // A chapter's first line stops a band lower (its 39 px, `ESTIMATE.band`), so the chapter's name is in sight with it.
   '[&_tbody_tr[data-window-key^=band]+tr]:scroll-mt-[calc(var(--pickup-head,0px)+39px)]';
+
+/** "Line 412 of 1,700" in the headings row. Hidden from a screen reader, which would read it as part of the column's name. */
+function PickupPlace({ card, order, selected }: { card: RefObject<HTMLElement | null>; order: readonly string[]; selected: string | null }) {
+  const place = usePlace(card, order, selected);
+  return place > 0 ? (
+    <span data-pickup-place="" aria-hidden className="whitespace-nowrap">
+      Line {formatCount(place)} of {formatCount(order.length)}
+    </span>
+  ) : null;
+}
 
 /** A line left out of the session (its box cleared) is drawn muted, so unticking it visibly changes it (R3PK-7, XPK-17). */
 const leftOut = (pickup: PickupItem): boolean => !pickup.included && !pickup.done;
@@ -302,7 +312,7 @@ export function PickupsTable({
   const order = useMemo(() => lines.flatMap((line) => (line.kind === 'pickup' ? [line.pickup.id] : [])), [lines]);
   const latestOrder = useRef(order);
   latestOrder.current = order;
-  const place = useStuckHead(region, order, closed ? null : selected);
+  useStuckHeights(region);
   // Kept drawn wherever the view is: the row being moved to, else the row with focus or with the focused control (a pickup's, or its Show where),
   // else the list's tab stop.
   const kept = [target && `pickup:${target}`, focused, tabbable && `pickup:${tabbable}`].reduce<number>(
@@ -625,11 +635,7 @@ export function PickupsTable({
                   custom={
                     <span className="flex items-baseline justify-between gap-3">
                       <span>Line to re-record</span>
-                      {place > 0 && (
-                        <span data-pickup-place="" aria-hidden className="whitespace-nowrap">
-                          Line {formatCount(place)} of {formatCount(order.length)}
-                        </span>
-                      )}
+                      <PickupPlace card={region} order={order} selected={closed ? null : selected} />
                     </span>
                   }
                 />
