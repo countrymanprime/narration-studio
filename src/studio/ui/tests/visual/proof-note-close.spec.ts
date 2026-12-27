@@ -82,10 +82,15 @@ for (const size of [
       await open(page);
       await holdNote(page, elsewhere);
       const asked = page.waitForEvent('dialog');
-      void page.close({ runBeforeUnload: true });
+      const closing = page.close({ runBeforeUnload: true });
       const dialog = await asked;
       expect(dialog.type()).toBe('beforeunload');
       await dialog.dismiss();
+      // Both waited for: left to run, the close could still be going when the test ended, and the clean-up ran into it (#4863).
+      await closing;
+      // The narrator stayed, and the page still answers, with the note where it was typed.
+      if (!elsewhere) await expect(box(page)).toHaveValue(TYPED);
+      else await expect(page.locator('section[aria-label="Notes"]')).toBeVisible();
     });
   }
 }
