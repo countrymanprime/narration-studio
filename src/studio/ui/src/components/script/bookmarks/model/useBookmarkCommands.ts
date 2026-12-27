@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { BOOKMARKS_UNREAD, type BookmarksFailure } from './useBookmarks';
 import { retryAction } from '../../../primitives/Toast';
+import { useOwnToasts } from '../../../../hooks/useErrorToast';
 import { overlay } from '../../../../overlay/overlayService';
 import type { Bookmark } from '../../../../api/contracts/bookmarks';
 import { EDITABLE } from '../../../../input/targets';
@@ -10,7 +11,6 @@ import { useSearchSource, type SearchHit, type SearchSource } from '../../../../
 import { bookmarkListTitle, bookmarkMenuLabel, bookmarkSnippet, nowhereToGo, stepBookmarksWrapped, type LineText, type Spot } from './selectors';
 
 const BOOKMARKS_GROUP = 'Bookmarks';
-const FAILURE_TOPIC = 'bookmarks-read';
 /** The one topic of everything a bookmark step says: each replaces the one before (#4788). */
 export const BOOKMARK_STEP_TOPIC = 'bookmark-step';
 
@@ -44,6 +44,7 @@ export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
   const { bookmarks: read, chapters, lineText, onGoTo, onHere, stepFrom, onNone, onWrapped, failure } = options;
   const bookmarks = read ?? NONE;
   const canStep = stepFrom !== undefined;
+  const ownToasts = useOwnToasts();
   const sayFailure = useCallback(() => {
     if (!failure) return;
     // Retry takes the message away, and a read that fails again with the same words draws nothing new: it is said again with the press, and goes when
@@ -51,18 +52,18 @@ export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
     const raise = () =>
       overlay.toast(failure.message, {
         tone: 'error',
-        topic: FAILURE_TOPIC,
+        topic: ownToasts.topic,
         action: retryAction(() => {
           void failure.retry();
           raise();
         }),
       });
     raise();
-  }, [failure]);
+  }, [failure, ownToasts]);
   // The list was read: a message still up saying it could not be goes.
   useEffect(() => {
-    if (!failure) overlay.dismissTopic(FAILURE_TOPIC);
-  }, [failure]);
+    if (!failure) overlay.dismissTopic(ownToasts.topic);
+  }, [failure, ownToasts]);
 
   // A bookmark added or deleted makes what a step said before it ("No bookmarks yet.", "your only bookmark") untrue. Only a change of the count
   // does: the first read, and a page drawn again for another chapter (the Booth), keep what a step has just said (#4824).

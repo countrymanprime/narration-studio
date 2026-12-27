@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiErrorMessage, describeApiError, readableFailure } from '../../api/errorMessage';
 import type { ChapterStatus } from '../../api/contracts/manuscript';
 import type { ProductionOverview, ProductionPlan, ProductionTotals } from '../../api/contracts/production';
+import { useOwnToasts } from '../../hooks/useErrorToast';
 import { useOpenPickups } from '../pickups/useOpenPickups';
 import { usePort } from '../../ports/usePort';
 import type { Bootstrap } from '../../types';
@@ -186,9 +187,17 @@ export function ProductionPage({
   // The open lines of the Pickups page's list, so the tile, Next up and the pickup hours count what that page lists.
   // A list that cannot be read takes Next up's Pickup session row with it, so the page says so and offers to read again.
   const [pickupsFailed, setPickupsFailed] = useState(false);
+  const ownToasts = useOwnToasts();
   const openLines = useOpenPickups((error, retry) => {
     setPickupsFailed(true);
-    notify(`The pickups could not be read: ${readableFailure(error, 'The host gave no reason.')}`, 'error', retryAction(retry));
+    notify(
+      `The pickups could not be read: ${readableFailure(error, 'The host gave no reason.')}`,
+      'error',
+      retryAction(retry),
+      undefined,
+      undefined,
+      ownToasts.topic,
+    );
   });
   const openPickups = openLines?.length ?? 0;
   const sessionIds = useMemo(() => (openLines ?? []).filter((line) => line.included).map((line) => line.id), [openLines]);

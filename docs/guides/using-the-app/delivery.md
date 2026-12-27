@@ -84,8 +84,8 @@ measurement is running, from here or from Master & QC, the panel says so and Bui
 chapters, the credits and the measurement have each been read.
 
 If any of them cannot be read, Delivery does not guess. It shows an error message at the bottom right of the window,
-"Can't tell which chapters pass" with the reason, and offers **Retry**, which reads all three again. Nothing is added to the page, so
-nothing under it moves. It reads the measurement again by itself every two seconds while the message is up, and the
+"Can't tell which chapters pass" with the reason, and offers **Retry**, which reads all three again. The message leaves after about 20 seconds;
+**Read the chapters and the measurement again** stays in the title of **Before you build** until the read works, and nothing under it moves. It reads the measurement again by itself every two seconds while the message is up, and the
 chapters when you return to the window. If a list was already showing, it stays, and the message adds "The list below
 may be out of date".
 
@@ -133,7 +133,7 @@ is a chapter whose title makes a file name longer than Windows allows.
 ![Delivery after the host refused the build: its reason in an error message, and nothing written](../../images/ui/delivery-build-failed.webp)
 
 If the host stops answering while a build runs, Delivery shows an error message, "Can't tell how the build is going"
-with the reason, and **Retry** on it. **Retry** reads again at once, and the message goes when the host answers. The build keeps running on the host and **Cancel** is still there. Beside Build the
+with the reason, and **Retry** on it. **Retry** reads again at once, and the message goes when the host answers. When the message has left by itself, **Ask how the build is going again** beside Build does the same. The build keeps running on the host and **Cancel** is still there. Beside Build the
 sentence about the build ("Building the package…") is left out until the host answers again.
 
 ![Delivery with a running build and a host that no longer answers: the line beside Build, with the error message at the corner](../../images/ui/delivery-host-quiet.webp)

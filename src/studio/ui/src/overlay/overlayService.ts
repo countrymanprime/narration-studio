@@ -274,7 +274,9 @@ export function createOverlayService(): OverlayService {
     const answerAt = snapshot.toasts.findIndex(answered);
     const place = answerAt < 0 ? snapshot.toasts.findIndex(again) : answerAt;
     const replaced = place < 0 ? undefined : snapshot.toasts[place];
-    const newest = replaced ? { ...message, replaces: replaced.id } : message;
+    // The very same message keeps the toast on screen, its button with it, so a press that began before it was said again still lands (#4295).
+    const same = replaced?.text === text && replaced.tone === tone && replaced.action?.label === options.action?.label && Boolean(replaced.answer) === answer;
+    const newest = replaced ? { ...message, replaces: replaced.id, ...(same ? { sameAs: replaced.sameAs ?? replaced.id } : {}) } : message;
     const queue = snapshot.toasts.filter((old, index) => index === place || !again(old)).map((old) => (again(old) ? newest : old));
     if (place < 0) queue.push(newest);
     while (queue.length > OVERLAY_TOAST_LIMIT) {

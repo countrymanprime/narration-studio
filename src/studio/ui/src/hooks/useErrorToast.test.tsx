@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { overlay } from '../overlay/overlayService';
 import { toasts, toastTexts } from '../fixtures/toasts';
-import { useErrorToast } from './useErrorToast';
+import { TOAST_ERROR_MAX_CHARS, useErrorToast, useOwnToasts } from './useErrorToast';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -54,6 +54,16 @@ describe('useErrorToast', () => {
     expect(toast).toHaveBeenCalledTimes(2);
   });
 
+  it('cuts a long message without splitting an emoji across the cut (#3862)', () => {
+    const { unmount } = renderHook(() => useErrorToast(`${'a'.repeat(TOAST_ERROR_MAX_CHARS - 1)}${'😀'.repeat(20)}`));
+    const text = toastTexts().find((toast) => toast.startsWith('aaa'))!;
+    expect(text.endsWith('…')).toBe(true);
+    // A lone half of a surrogate pair is drawn as a replacement box.
+    expect(text).not.toMatch(/\p{Surrogate}/u);
+    expect(Array.from(text).length).toBeLessThanOrEqual(TOAST_ERROR_MAX_CHARS);
+    unmount();
+  });
+
   it('takes its toast away with the component, and a Retry held past that raises nothing', () => {
     const retry = vi.fn();
     const { unmount } = renderHook(() => useErrorToast('Left behind.', retry));
@@ -62,5 +72,20 @@ describe('useErrorToast', () => {
     expect(toastTexts()).not.toContain('Left behind.');
     held.action!.onAction();
     expect(toastTexts()).not.toContain('Left behind.');
+  });
+});
+
+describe('useOwnToasts (#3857)', () => {
+  it('takes a failure said where it happened away with the component, and says the component is gone', () => {
+    const { result, unmount } = renderHook(() => useOwnToasts());
+    const own = result.current;
+    overlay.toast('Read failed.', { tone: 'error', topic: own.topic });
+    overlay.toast("Another's.", { tone: 'error', topic: 'other' });
+    expect(own.alive.current).toBe(true);
+    unmount();
+    expect(own.alive.current).toBe(false);
+    expect(toastTexts()).not.toContain('Read failed.');
+    expect(toastTexts()).toContain("Another's.");
+    overlay.dismissTopic('other');
   });
 });

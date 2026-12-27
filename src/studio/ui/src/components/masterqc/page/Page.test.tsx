@@ -274,7 +274,7 @@ describe('Master & QC page body', () => {
     expect(within(screen.getByRole('row', { name: /^Chapter 1: / })).getByText('Waiting on 1 pickup · not mastered')).toBeTruthy();
   });
 
-  it('draws the title, the chapter bar, the profile as a pill and one refresh icon in the table panel', async () => {
+  it('draws the title, the chapter bar, the profile as a pill and one check-again icon in the table panel', async () => {
     const onOpenDelivery = vi.fn();
     withChapters(TWO_FAIL, { onOpenDelivery });
     const panel = (await screen.findByRole('grid', { name: 'Per-file checks' })).closest('section')!;
@@ -637,6 +637,7 @@ describe.each([
     line: (reason: string) => new RegExp(`The delivery profile could not be read: ${reason}`),
   },
 ] as const)('Master & QC: a failed read of $what offers Retry', ({ seam, line, skeleton }) => {
+  const button = 'Read again what could not be read';
   const region = () => screen.queryByRole('group', { name: 'Loading the delivery package checks' });
   const retry = async (reason: string) => {
     const toast = await findToast(line(reason));
@@ -677,6 +678,17 @@ describe.each([
     expect(toastTexts()).toEqual([]);
   });
 
+  it('keeps a button on the page once the message has gone, which reads again (#3850)', async () => {
+    mountWith(steps([fail('first'), fail('second'), real]));
+    const toast = await findToast(line('first'));
+    act(() => overlay.dismissToast(toast.id));
+    await userEvent.click(screen.getByRole('button', { name: button }));
+    await findToast(line('second'));
+    await userEvent.click(await screen.findByRole('button', { name: button }));
+    await waitFor(() => expect(toastTexts()).toEqual([]));
+    await waitFor(() => expect(screen.queryByRole('button', { name: button })).toBeNull());
+  });
+
   it('toasts the new reason when the second read fails too', async () => {
     mountWith(steps([fail('first'), fail('second')]));
     await retry('first');
@@ -712,4 +724,31 @@ describe.each([
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
   });
+});
+
+it('Master & QC: one button reads again every read that failed, and is busy until each has answered (#3850)', async () => {
+  const failed = () => Promise.reject(new Error('unreadable'));
+  const chapters = vi.fn(failed);
+  const profiles = vi.fn(failed);
+  const measurement = vi.fn(failed);
+  mount(ALL_PASS, acx, { manuscriptChapters: chapters, deliveryProfiles: profiles, measureState: measurement } as Partial<NarrationApi>);
+  await findToast(/The delivery profile could not be read/);
+  await findToast(/The chapters could not be read/);
+  await findToast(/Can't tell how the measurement is going/);
+  const button = screen.getByRole('button', { name: 'Read again what could not be read' });
+  // One picture, one meaning: checking the files again is not drawn as reading again.
+  const drawing = (name: string) => screen.getByRole('button', { name }).querySelector('svg')!.innerHTML;
+  expect(drawing('Check the files again')).not.toBe(drawing('Read again what could not be read'));
+  let refuse: (reason: Error) => void = () => undefined;
+  chapters.mockImplementation(() => new Promise((_, reject) => (refuse = reject)));
+  const reads = [chapters, profiles, measurement];
+  const before = reads.map((read) => read.mock.calls.length);
+  button.focus();
+  await userEvent.keyboard('{Enter}');
+  expect(reads.map((read) => read.mock.calls.length)).toEqual(before.map((calls) => calls + 1));
+  expect(button.getAttribute('aria-busy')).toBe('true');
+  expect(document.activeElement).toBe(button);
+  await act(async () => refuse(new Error('unreadable')));
+  await waitFor(() => expect(button.getAttribute('aria-busy')).toBeNull());
+  expect(document.activeElement).toBe(button);
 });

@@ -26,6 +26,8 @@ import { isListableChapter } from '../../../state';
 import { CreditsSetupDialog } from '../../credits/CreditsSetupDialog';
 import { LoadError } from '../../layout/LoadError';
 import { retailSampleRange } from '../../manuscript/retailSampleRange';
+import { keepFocusOnRemoval } from '../../layout/keepFocusOnRemoval';
+import { useBusyUntilAnswered } from '../../layout/useBusyUntilAnswered';
 import { IconButton } from '../../primitives/IconButton';
 import { KeyHints } from '../../primitives/KeyHints';
 import { ScriptSkeleton } from './layout/ScriptSkeleton';
@@ -224,11 +226,10 @@ function ScriptWorkspace({
   const failedReads = useFailedReads();
   // The chapter list carries no paragraph ids (#3811): the retail marker, "Go to line" links and a search hit's line number read them apart.
   const lines = useParagraphIds();
-  const retryFailed = useCallback(() => {
-    failedReads.retry();
-    lines.retry();
-  }, [failedReads, lines]);
-  useErrorToast(failedReads.message || (lines.error ? describeApiError(lines.error) : ''), retryFailed);
+  const retryFailed = useCallback(() => Promise.all([failedReads.retry(), lines.retry()]), [failedReads, lines]);
+  const unreadAgain = useBusyUntilAnswered(retryFailed);
+  const unread = failedReads.message !== '' || Boolean(lines.error);
+  const sayUnread = useErrorToast(failedReads.message || (lines.error ? describeApiError(lines.error) : ''), () => void retryFailed());
   const commands = useScriptCommands();
   const bookmarks = useBookmarks();
   const credits = useScriptCredits();
@@ -773,14 +774,26 @@ function ScriptWorkspace({
 
   const toolbar: ReactNode = (
     <>
-      <IconButton action="chapters" label="Chapters" className="min-[1180px]:hidden" aria-expanded={drawer === 'ch'} onClick={() => toggleDrawer('ch')} />
-      <IconButton
-        action="sidePanel"
-        label={RAIL_LABEL}
-        className="min-[1281px]:hidden"
-        aria-expanded={drawer === 'rail'}
-        onClick={() => toggleDrawer('rail')}
-      />
+      {/* The message goes after a while; the way to read again stays, first in the group so no other button moves (#3850). */}
+      {(unread || unreadAgain.busy) && (
+        <IconButton
+          ref={keepFocusOnRemoval}
+          action="retry"
+          label="Read again what could not be read"
+          pending={unreadAgain.busy}
+          onClick={() => {
+            unreadAgain.run();
+            sayUnread();
+          }}
+        />
+      )}
+      {/* Hidden by a box of its own: a hidden button in its tooltip's box still takes a gap of the row. */}
+      <span className="inline-flex min-[1180px]:hidden">
+        <IconButton action="chapters" label="Chapters" aria-expanded={drawer === 'ch'} onClick={() => toggleDrawer('ch')} />
+      </span>
+      <span className="inline-flex min-[1281px]:hidden">
+        <IconButton action="sidePanel" label={RAIL_LABEL} aria-expanded={drawer === 'rail'} onClick={() => toggleDrawer('rail')} />
+      </span>
       <IconButton action="attributeSpeakers" pending={attributing} onClick={attributeSpeakers} />
       <TextSettingsPopover prefs={prefs} onChange={setPrefs} />
     </>

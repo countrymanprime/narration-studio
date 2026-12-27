@@ -87,7 +87,14 @@ describe('a failed read says so, with a way forward', () => {
     const read = vi.spyOn(api, 'guideEntities').mockRejectedValueOnce(new Error('The Story Bible file is locked by another program.'));
     reload();
     await vi.waitFor(() =>
-      expect(notify).toHaveBeenCalledWith(expect.stringContaining('locked by another program'), 'error', expect.objectContaining({ label: 'Retry' })),
+      expect(notify).toHaveBeenCalledWith(
+        expect.stringContaining('locked by another program'),
+        'error',
+        expect.objectContaining({ label: 'Retry' }),
+        undefined,
+        undefined,
+        expect.any(String),
+      ),
     );
     const failed = notify.mock.calls.find((call) => call[1] === 'error')!;
     failed[2].onAction();

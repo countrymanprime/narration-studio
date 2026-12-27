@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../../api/ApiContext';
 import { createMockApi } from '../../../../api/mockApi';
+import { findToast, toastTexts } from '../../../../fixtures/toasts';
 import { overlay } from '../../../../overlay/overlayService';
 import { useImportPrompts } from './useImportPrompts';
 
@@ -23,5 +24,15 @@ describe('a failed read of the import prompts', () => {
     expect(options).toMatchObject({ tone: 'error', action: { label: 'Retry' } });
     options!.action!.onAction();
     await waitFor(() => expect(Object.keys(result.current).length).toBeGreaterThan(0));
+  });
+
+  it('goes when what asked for them does (#3857)', async () => {
+    const api = createMockApi();
+    vi.spyOn(api, 'extractionImportPrompt').mockRejectedValueOnce(new Error('the prompts were not read'));
+    const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider>;
+    const { unmount } = renderHook(() => useImportPrompts(), { wrapper });
+    await findToast('the prompts were not read');
+    unmount();
+    expect(toastTexts().join()).not.toContain('the prompts were not read');
   });
 });

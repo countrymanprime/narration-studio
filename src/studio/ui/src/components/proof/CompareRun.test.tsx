@@ -828,6 +828,9 @@ describe('CompareRun vocabulary hints feedback', () => {
         'The saved vocabulary hints could not be loaded: the saved vocabulary hints file is not a valid list. Hints you add now will replace them.',
         'error',
         expect.objectContaining({ label: 'Retry' }),
+        undefined,
+        undefined,
+        expect.any(String),
       ),
     );
     expect(screen.getByText('Vocabulary hints')).toBeTruthy();
@@ -838,7 +841,14 @@ describe('CompareRun vocabulary hints feedback', () => {
     const transcriptHints = vi.fn().mockRejectedValueOnce('the saved vocabulary hints file is not a valid list').mockResolvedValue([]);
     const notify = renderHints({ transcriptHints });
     await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith(expect.stringContaining('could not be loaded'), 'error', expect.objectContaining({ label: 'Retry' })),
+      expect(notify).toHaveBeenCalledWith(
+        expect.stringContaining('could not be loaded'),
+        'error',
+        expect.objectContaining({ label: 'Retry' }),
+        undefined,
+        undefined,
+        expect.any(String),
+      ),
     );
     notify.mock.calls.find((call) => call[1] === 'error')![2].onAction();
     await waitFor(() => expect(transcriptHints).toHaveBeenCalledTimes(2));

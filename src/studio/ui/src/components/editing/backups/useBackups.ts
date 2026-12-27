@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { DawBackup, DawCapabilities, DawResult } from '../../../api/contracts/daw';
+import { useOwnToasts } from '../../../hooks/useErrorToast';
 import { overlay } from '../../../overlay/overlayService';
 import { retryAction } from '../../primitives/Toast';
 import type { DawClient } from '../../../ports/daw';
@@ -61,18 +62,19 @@ export function useBackups(journal: Pick<Journal, 'act'>, chapterId: string): Ba
   const [rows, setRows] = useState<readonly DawBackup[]>([]);
   const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
   const [version, setVersion] = useState(0);
+  const ownToasts = useOwnToasts();
 
   useEffect(() => {
     let live = true;
     daw.backups().then(
       (all) => live && setRows(all.filter((b) => b.chapterId === chapterId)),
       // Reading the table changes nothing, so Retry reads it again (issue #2919).
-      (e) => live && overlay.toast(why(e), { tone: 'error', action: retryAction(() => setVersion((v) => v + 1)) }),
+      (e) => live && overlay.toast(why(e), { tone: 'error', topic: ownToasts.topic, action: retryAction(() => setVersion((v) => v + 1)) }),
     );
     return () => {
       live = false;
     };
-  }, [daw, chapterId, version]);
+  }, [daw, chapterId, version, ownToasts]);
 
   const gate = gateOf(caps);
   const dawName = caps?.daw ?? 'the DAW';

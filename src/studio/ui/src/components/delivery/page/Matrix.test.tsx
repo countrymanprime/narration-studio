@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
+import { overlay } from '../../../overlay/overlayService';
 import { findToast, pressToastAction, toasts, toastTexts } from '../../../fixtures/toasts';
 import { MOCK_ACX, mockCustomProfile } from '../../../api/deliveryProfilesMock';
 import { createMockApi } from '../../../api/mockApi';
@@ -354,6 +355,10 @@ describe('D5 and D6 a running build', () => {
     await waitFor(() => expect(packageState.mock.calls.length).toBeGreaterThan(calls));
     await findToast(/Can't tell how the build is going/);
     expect(toastTexts().filter((text) => /Can't tell how the build is going/.test(text))).toHaveLength(1);
+    // The same ask is on the page for when the message has gone (#3850).
+    const asked = packageState.mock.calls.length;
+    act(() => screen.getByRole('button', { name: 'Ask how the build is going again' }).click());
+    await waitFor(() => expect(packageState.mock.calls.length).toBeGreaterThan(asked));
   });
 
   it('Cancel against a quiet host: says the cancel is unconfirmed, keeps the quiet notice and never says cancelled', async () => {
@@ -478,6 +483,22 @@ describe('D10 Check again and the host events', () => {
     act(() => pressToastAction(toast));
     expect(await screen.findByText('4 of 4')).toBeTruthy();
     await waitFor(() => expect(toastTexts().filter((text) => /Can't tell which chapters pass/.test(text))).toEqual([]));
+  });
+
+  it('a read that failed keeps a button in the card once the message has gone (#3850)', async () => {
+    let fail = true;
+    mount({
+      measureState: async () => {
+        if (fail) throw new Error('the measurement could not be read');
+        return measureJob(PASSING);
+      },
+    });
+    const toast = await findToast("Can't tell which chapters pass");
+    act(() => overlay.dismissToast(toast.id));
+    fail = false;
+    act(() => screen.getByRole('button', { name: 'Read the chapters and the measurement again' }).click());
+    expect(await screen.findByText('4 of 4')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Read the chapters and the measurement again' })).toBeNull();
   });
 
   it('stale: a read that fails after one succeeded keeps the list and marks it out of date', async () => {
