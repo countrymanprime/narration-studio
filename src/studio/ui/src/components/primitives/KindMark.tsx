@@ -22,10 +22,14 @@ type Props = {
   tint?: boolean;
   /** Draw the words in `--text`: the kind's colour is not measured over other kinds' fills (`planTints`). */
   plainText?: boolean;
+  /** How many marks with lines of their own are drawn over the same words inside this one (`tintStack`). */
+  over?: number;
+  /** How far under the text this mark's underline goes, where it shares its words (`underlineOffsets`). */
+  offset?: number;
 };
 
-export function KindMark({ kind, children, colour, onActivate, label, description, tint = true, plainText = false }: Props) {
-  const style = kindMarkStyle(kind, colour, { tint, plainText });
+export function KindMark({ kind, children, colour, onActivate, label, description, tint = true, plainText = false, over, offset }: Props) {
+  const style = kindMarkStyle(kind, colour, { tint, plainText, over, offset });
   if (!style) return <>{children}</>;
   if (!onActivate)
     return (

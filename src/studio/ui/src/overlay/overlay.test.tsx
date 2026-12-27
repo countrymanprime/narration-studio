@@ -622,6 +622,17 @@ describe('an Undo toast goes when its change is no longer there to undo', () => 
 });
 
 describe('overlay.announce', () => {
+  it('says the same sentence again, and leaves a cleared region empty (#4867)', () => {
+    const service = createOverlayService();
+    const said = () => service.getSnapshot().announcement;
+    service.announce('Last note.');
+    service.announce('Last note.');
+    expect(said()).toBe('Last note.\u00a0');
+    service.announce('');
+    service.announce('');
+    expect(said()).toBe('');
+  });
+
   it('writes to one polite region outside any dialog, and a second announcement replaces the first', async () => {
     mount();
     const region = () => document.querySelectorAll('[data-overlay-announcer]');

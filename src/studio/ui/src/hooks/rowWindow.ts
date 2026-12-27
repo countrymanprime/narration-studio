@@ -168,7 +168,9 @@ export function useRowWindow(count: number, keep: number, sizes?: RowSizes) {
       // A focused row already out of sight (End on a button in a row far from the end) holds nothing back. A pixel is rounding.
       const top = focused?.getBoundingClientRect().top;
       const areaTop = scrolling.getBoundingClientRect().top - 1;
-      if (top === undefined || top < areaTop || top - down >= areaTop) scrolling.scrollTop = scrolling.scrollHeight;
+      // Where the row's top may not pass: below whatever is stuck at the area's top, which the row's scroll margin says.
+      const clear = areaTop + (focused ? parseFloat(getComputedStyle(focused).scrollMarginTop) || 0 : 0);
+      if (top === undefined || top < areaTop || top - down >= clear) scrolling.scrollTop = scrolling.scrollHeight;
     }
     anchor.current = anchorIn(body, scrolling);
     if (box) box.style.minHeight = `${box.offsetHeight}px`;
