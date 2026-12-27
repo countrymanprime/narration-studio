@@ -14,10 +14,9 @@ import { useErrorToast } from '../../hooks/useErrorToast';
 import { overlay } from '../../overlay/overlayService';
 import { deliveryProfileKey, deliveryProfileTitle } from '../master/deliveryProfile';
 import { DeliveryProfileEditor } from './DeliveryProfileEditor';
+import { UnreadLine } from '../layout/UnreadLine';
 import { plural } from '../../plural';
 import { SaveTimeout, withinSaveLimit } from '../../studio/drafts/unsavedDrafts';
-
-const MUTED = { color: 'var(--text-muted)' };
 
 /** A select option's value: a built-in at its version, a custom profile by its id alone (it always judges with its latest revision). */
 export const optionValue = (ref: DeliveryProfileRef | DeliveryProfile) =>
@@ -59,6 +58,9 @@ const CHANGED = DELIVERY_PROFILES_CHANGED;
 // Several rows of Settings read the profiles at once, so one topic says a failed read once, whichever of them asked; it goes with the last of them.
 const READ_TOPIC = 'delivery-profiles-read';
 let readers = 0;
+// Every row's read, so a Retry in one row reads again for all of them.
+const loaders = new Set<() => Promise<void>>();
+const readAll = () => Promise.all([...loaders].map((load) => load()));
 const sayUnread = (why: string) =>
   overlay.toast(`The delivery profiles could not be read: ${why}`, {
     tone: 'error',
@@ -115,17 +117,21 @@ export function useDeliveryProfiles(notify: Notify) {
   useEffect(() => {
     void load();
     window.addEventListener(CHANGED, load);
-    return () => window.removeEventListener(CHANGED, load);
+    loaders.add(load);
+    return () => {
+      window.removeEventListener(CHANGED, load);
+      loaders.delete(load);
+    };
   }, [load]);
 
   /** Runs an action that changed the profiles: tells the other users of this hook to read again, and shows a refusal as a toast. */
-  const run = async (action: () => Promise<void>) => {
+  const run = async (refusal: string, action: () => Promise<void>) => {
     setBusy(true);
     try {
       await action();
       window.dispatchEvent(new Event(CHANGED));
     } catch (error) {
-      notify(apiErrorMessage(error), 'error');
+      notify(`${refusal}: ${apiErrorMessage(error)}`, 'error');
     } finally {
       setBusy(false);
     }
@@ -143,7 +149,7 @@ export function useDeliveryProfiles(notify: Notify) {
   };
 
   const chooseDefault = (value: string) =>
-    run(async () => {
+    run('The default profile was not changed', async () => {
       const profile = state?.profiles.find((candidate) => optionValue(candidate) === value);
       if (!profile) return;
       setState(await api.deliverySelectProfile('global', profile.id, profile.builtIn ? profile.version : ''));
@@ -151,14 +157,15 @@ export function useDeliveryProfiles(notify: Notify) {
     });
   /** The project's own choice (the Delivery page's profile card saves it the same way). */
   const chooseProject = (profile: DeliveryProfile) =>
-    run(async () => {
+    run('The delivery profile was not changed', async () => {
       setState(await api.deliverySelectProfile('project', profile.id, profile.builtIn ? profile.version : ''));
     });
   /** Copies a profile; `edit` opens the copy in the editor at once. */
   const duplicate = (profile: DeliveryProfile, edit = true) =>
-    run(async () => {
+    run('The profile was not duplicated', async () => {
       const copy = await api.deliveryDuplicateProfile(profile.id, profile.builtIn ? profile.version : '');
-      setState(await api.deliveryProfiles());
+      // The copy was made: a list that cannot be read now is the read's own failure, said by the reread that follows.
+      await api.deliveryProfiles().then(setState, () => undefined);
       // The profile name field is a plain input (left to right), so the toast draws the name the same way (#4129).
       notify(`Duplicated as "${isolatedIfRtl(copy.name, 'ltr')}".`);
       if (edit) {
@@ -229,7 +236,7 @@ export function useDeliveryProfiles(notify: Notify) {
     return true;
   };
   const remove = (profile: DeliveryProfile) =>
-    run(async () => {
+    run('The profile was not deleted', async () => {
       setState(await api.deliveryDeleteProfile(profile.id));
       setDeleting(undefined);
       notify(`Deleted "${isolatedIfRtl(profile.name, 'ltr')}".`);
@@ -261,15 +268,7 @@ export type DeliveryProfilesController = ReturnType<typeof useDeliveryProfiles>;
 /** What stands in for the profiles while they are read or could not be, or `null` once there is a state to draw. The failure itself is a toast. */
 export function ProfilesGate({ ctl }: { ctl: DeliveryProfilesController }) {
   if (ctl.state) return null;
-  return (
-    // As tall as the Retry button whether it is there or not, so a failed read moves nothing.
-    <div className="flex min-h-8 items-center gap-2">
-      <span className="text-sm" style={MUTED}>
-        {ctl.loadError ? 'No delivery profiles to show.' : 'Reading the delivery profiles…'}
-      </span>
-      {ctl.loadError && <IconButton action="retry" size="sm" onClick={() => void ctl.load()} />}
-    </div>
-  );
+  return <UnreadLine failed={Boolean(ctl.loadError)} reading="Reading the delivery profiles…" unread="No delivery profiles to show." retry={readAll} />;
 }
 
 /** The profile editor and the delete question, when one is open. */
@@ -313,8 +312,9 @@ export function DefaultProfileSelect({ ctl, label = 'Default delivery profile' }
   }));
   return (
     // What the host could not read lasts, so a badge beside the select keeps it after the toast has gone.
-    <div className="flex w-full items-center gap-2">
-      <div className="max-w-md min-w-0 flex-1">
+    // The badge goes under the select where there is no room beside it, so the select keeps its width.
+    <div className="flex w-full flex-wrap items-center gap-2">
+      <div className="w-full max-w-md min-w-0">
         <Select
           label={label}
           value={optionValue(state.globalDefault)}
@@ -325,10 +325,10 @@ export function DefaultProfileSelect({ ctl, label = 'Default delivery profile' }
         />
       </div>
       {state.notice && (
-        <>
-          <StatusBadge tone="warning" label="Profiles not read" />
-          <HelpButton label="Why some profiles are missing">{state.notice}</HelpButton>
-        </>
+        <span className="flex items-center gap-2">
+          <StatusBadge tone="warning" label="Profile problem" />
+          <HelpButton label="What is wrong with the delivery profiles">{state.notice}</HelpButton>
+        </span>
       )}
     </div>
   );

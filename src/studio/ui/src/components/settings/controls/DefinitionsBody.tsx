@@ -4,6 +4,7 @@ import { Radio } from '../../primitives/RadioGroup';
 import { IconButton } from '../../primitives/IconButton';
 import { HelpButton } from '../../primitives/HelpButton';
 import { useErrorToast } from '../../../hooks/useErrorToast';
+import { overlay } from '../../../overlay/overlayService';
 import { statusLabel, statusTone } from '../../../kinds/statusTone';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { installPill } from '../installPill';
@@ -18,6 +19,8 @@ import { useMwKeyStatus, useNetwork } from './mwKeyStatus';
 type LocalDictionaryState = AssetStatus | 'absent';
 /** The online service: `online`, `offline` (no network), or `no_key` (online, but no key is saved for it). */
 type OnlineServiceState = 'online' | 'offline' | 'no_key';
+
+const REMOVE_TOPIC = 'dictionary-remove';
 
 const SOURCES: { value: DefinitionSource; label: string }[] = [
   { value: 'web', label: 'Web page. Opens the dictionary site.' },
@@ -110,7 +113,6 @@ export function DefinitionsBody() {
   const network = useNetwork();
   const { status: key } = useMwKeyStatus();
   const [removing, setRemoving] = useState(false);
-  const [problem, setProblem] = useState('');
   const { global } = store.fieldsOf(row);
   const source = computerValue(row, global) as DefinitionSource;
   const view = assets.views.find((candidate) => candidate.item.kind === 'dictionary');
@@ -125,7 +127,7 @@ export function DefinitionsBody() {
   }, [view?.status, notify]);
 
   const failure = view?.status === 'failed' ? `The local dictionary could not be downloaded: ${view.failure}` : '';
-  const sayProblem = useErrorToast(problem || failure);
+  useErrorToast(failure);
 
   if (!global) return null;
   const state: LocalDictionaryState = view?.status ?? (listed ? 'absent' : 'missing');
@@ -133,12 +135,11 @@ export function DefinitionsBody() {
   const remove = async () => {
     if (!view || removing) return;
     setRemoving(true);
-    setProblem('');
+    overlay.dismissTopic(REMOVE_TOPIC);
     const refused = await assets.remove(view.item);
-    if (refused) {
-      setProblem(`The local dictionary could not be removed: ${refused}`);
-      sayProblem();
-    } else notify('Local dictionary removed.');
+    // Raised here and not by the row, so a refusal that lands after the narrator left is still told.
+    if (refused) overlay.toast(`The local dictionary could not be removed: ${refused}`, { tone: 'error', topic: REMOVE_TOPIC });
+    else notify('Local dictionary removed.');
     setRemoving(false);
   };
 
@@ -150,7 +151,7 @@ export function DefinitionsBody() {
       percent={view?.status === 'downloading' ? view.percent : undefined}
       busy={removing || !listed}
       onDownload={() => {
-        setProblem('');
+        overlay.dismissTopic(REMOVE_TOPIC);
         if (view) void assets.install(view.item);
       }}
       onRemove={() => void remove()}

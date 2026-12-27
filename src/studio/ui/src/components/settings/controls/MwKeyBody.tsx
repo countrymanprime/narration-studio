@@ -5,7 +5,8 @@ import { usePort } from '../../../ports/usePort';
 import { Button } from '../../primitives/Button';
 import { HelpButton } from '../../primitives/HelpButton';
 import { Field } from '../../primitives/Field';
-import { IconButton } from '../../primitives/IconButton';
+import { UnreadLine } from '../../layout/UnreadLine';
+import { overlay } from '../../../overlay/overlayService';
 import { useErrorToast } from '../../../hooks/useErrorToast';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { useSettingsHost } from '../row/SettingsHost';
@@ -18,6 +19,8 @@ const FAILED = {
   signup: 'The sign-up page did not open',
 };
 
+const ACTION_TOPIC = 'mw-key-action';
+
 /**
  * The body of "Merriam-Webster key": the narrator's own key for online lookups. It goes to the host once and never comes back; this only ever
  * knows whether one is saved, so a saved key shows as dots with Test key and Remove key. Test key asks the host for one plain word. What a
@@ -29,22 +32,23 @@ export function MwKeyBody() {
   const network = useNetwork();
   const { status, error: readError, reload } = useMwKeyStatus();
   const [draft, setDraft] = useState('');
-  // What the last try answered when it failed: the toast says it, and a refused save also marks the box.
-  const [error, setError] = useState<{ what: NonNullable<typeof busy>; message: string }>();
-  const sayAgain = useErrorToast(error?.message);
+  // A refused save marks the box until the key is changed.
+  const [refused, setRefused] = useState(false);
   const sayUnread = useErrorToast(!status && readError ? `The key’s state could not be read: ${readError}` : '', () => void reload());
   const [result, setResult] = useState('');
   const [busy, setBusy] = useState<'save' | 'remove' | 'test' | 'signup'>();
 
   const run = async (what: NonNullable<typeof busy>, action: () => Promise<void>): Promise<boolean> => {
     setBusy(what);
-    setError(undefined);
+    overlay.dismissTopic(ACTION_TOPIC);
+    setRefused(false);
     try {
       await action();
       return true;
     } catch (failure) {
-      setError({ what, message: `${FAILED[what]}: ${apiErrorMessage(failure)}` });
-      sayAgain();
+      setRefused(what === 'save');
+      // Raised here and not by the page, so a refusal that lands after the narrator left is still told.
+      overlay.toast(`${FAILED[what]}: ${apiErrorMessage(failure)}`, { tone: 'error', topic: ACTION_TOPIC });
       return false;
     } finally {
       setBusy(undefined);
@@ -77,11 +81,12 @@ export function MwKeyBody() {
 
   if (!status) {
     return (
-      // As tall as the Retry button whether it is there or not, so a failed read moves nothing.
-      <div className="flex min-h-8 items-center gap-2">
-        <span className="text-[0.8125rem] text-[var(--text-muted)]">{readError ? 'The key’s state is not known.' : 'Reading the key’s state…'}</span>
-        {readError && <IconButton action="retry" size="sm" onClick={() => void reload().then(sayUnread)} />}
-      </div>
+      <UnreadLine
+        failed={Boolean(readError)}
+        reading="Reading the key’s state…"
+        unread="The key’s state is not known."
+        retry={() => reload().then(sayUnread)}
+      />
     );
   }
   return (
@@ -105,7 +110,10 @@ export function MwKeyBody() {
             <Field
               label="Merriam-Webster key"
               value={draft}
-              onChange={setDraft}
+              onChange={(value) => {
+                setDraft(value);
+                setRefused(false);
+              }}
               secret
               onEnter={() => {
                 // As the Save key button: off with an empty box, and here it says why.
@@ -113,7 +121,7 @@ export function MwKeyBody() {
                 else if (busy === undefined) void save();
               }}
               placeholder="Paste your key here"
-              invalid={error?.what === 'save'}
+              invalid={refused}
               readOnly={busy !== undefined}
             />
           </div>

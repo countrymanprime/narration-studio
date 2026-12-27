@@ -104,7 +104,7 @@ project as it was. Use it only when the DAW cannot be used at all; the **?** bes
 
 ![Settings - Recording: the confirm before a project linked to REAPER switches to the built-in recorder](../../images/ui/settings-recording-builtin-confirm.webp)
 
-Under it, **Connection** says what the app can reach right now, with **Test connection**; after a test it says when it last checked ("Last checked 12 s ago").
+Under it, **Connection** says what the app can reach right now, with **Test connection**; what a test finds comes up as a message ("Connected. Answered in 40 ms.", or "No answer from REAPER."), and a choice or link that is refused says first what was not changed.
 
 You set nothing up in REAPER. The app puts its bridge in REAPER's Scripts folder by itself, and REAPER starts it each
 time it opens; the **?** beside **Record with** says so, and when something stopped it a message says what, and the card shows a **Bridge problem** badge with a **?** that keeps the sentence. When a project linked to REAPER opens and
@@ -481,9 +481,9 @@ If the app will not start after an update and the program file is missing from i
 - While the settings are read, the pane shows grey blocks under its title and says **Reading your settings…**.
 - If the settings file cannot be read, a message says **Your settings could not be read** and the controls are disabled until **Retry** works; a **Settings not read** badge (its **?** says why) and a **Retry** button stay beside the search box.
 - If a change cannot be saved, a message names the setting and says why; the previous value is still in use.
-- If a row cannot read what it shows (how the project records, the delivery profiles, the credits summary, the retail sample, whether a Merriam-Webster key is saved), a message says why with **Retry**, and the row keeps a line saying there is nothing to show, with its own **Retry**.
+- If a row cannot read what it shows (how the project records, the delivery profiles, the credits summary, the retail sample, whether a Merriam-Webster key is saved), a message says why with **Retry**, and the row keeps a line saying there is nothing to show, with its own **Retry**; once that read answers, the keyboard moves to what appeared. If only the saved retail sample cannot be read, the chapter and line choices are still offered. A change the app could not make says first what did not happen ("The retail sample was not saved: …").
 - If an action in a row is refused (a key not saved or removed, a project file not linked, the dictionary not removed), a message says which did not happen and why. A failed dictionary download keeps **Download failed** with a **?** that says why.
-- A models folder the app cannot use shows a message and a **Folder problem** badge beside **Change location…**; delivery profiles the app could not read show **Profiles not read** beside **Default profile for new projects**. The **?** beside each says what is wrong.
+- A models folder the app cannot use shows a message and a **Folder problem** badge beside **Change location…**; a problem with the delivery profiles (custom ones that could not be read, a chosen one that is gone, old limits that could not be moved) shows **Profile problem** beside **Default profile for new projects**, or under it in a narrow window. The **?** beside each says what is wrong.
 - If the list of downloads cannot be read, a message says so with **Retry**; your downloads are not touched.
 - If moving the models folder fails or you cancel it, your models are still in the folder they were in. The dialog says why; choose another folder, or free some space, and try again. If the new folder is on a disk that is later unplugged, the models read as not downloaded until it is back.
 

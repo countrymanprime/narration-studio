@@ -556,7 +556,8 @@ describe('KeyboardPanel', () => {
     const group = await openRecorderFor('Record or stop');
     keydown({ code: 'KeyJ' });
     fireEvent.click(group.getByRole('button', { name: 'Replace all keys' }));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.any(String), 'error', expect.anything(), undefined, undefined, 'shortcuts-error'));
+    const said = 'The shortcut was not saved: the host refused it';
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(said, 'error', expect.anything(), undefined, undefined, 'shortcuts-error'));
     dismiss.mockClear();
     cleanup();
     expect(dismiss).toHaveBeenCalledWith('shortcuts-error');

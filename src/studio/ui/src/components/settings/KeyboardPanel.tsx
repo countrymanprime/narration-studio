@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { plural, pluralWord } from '../../plural';
-import { describeApiError } from '../../api/errorMessage';
+import { apiErrorMessage } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import { scrollerOf } from '../../hooks/rowWindow';
@@ -448,7 +448,7 @@ export function KeyboardPanel({
         // The same keymap saved again sets the same values, so it is safe to repeat.
         // A panel that is gone says it with no Retry: the press would save for a page the narrator has left.
         notify(
-          describeApiError(error),
+          `The shortcut was not saved: ${apiErrorMessage(error)}`,
           'error',
           mounted.current ? retryAction(() => void persist(nextKeymap, { message, undoTo, keepOpen })) : undefined,
           undefined,

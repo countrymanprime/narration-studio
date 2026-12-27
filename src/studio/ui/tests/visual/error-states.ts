@@ -50,6 +50,8 @@ export interface ErrorState {
    * `after-open` state the spec has already waited for every failing method's call to settle.
    */
   ready: (page: Page, failing: boolean) => Promise<void>;
+  /** The window widths to compare at, when not the spec's own. */
+  widths?: number[];
   /** The error's own slot: it and what is in it may change. Elements with role status or alert, toasts and fixed layers are never measured. */
   slot?: string;
   /** While set, the spec expects `neighbour`, an element outside the error, to move by at least a pixel; `pr` is the #4045 pull request that stops it. */
@@ -181,6 +183,28 @@ export const ERROR_STATES: ErrorState[] = [
         await page
           .locator('[data-toast-stack]')
           .getByText(/The project file is read-only/)
+          .waitFor();
+    },
+  },
+  {
+    // What a connection test finds is a toast: the card and its buttons stay under the pointer, so a second press is the same press.
+    name: 'settings / a connection test answers',
+    widths: [1100, 360],
+    failing: {},
+    failFrom: 'start',
+    open: async (page) => {
+      await openSettings(page, 'Recording & DAW');
+      await page.getByRole('button', { name: 'Test connection' }).scrollIntoViewIfNeeded();
+    },
+    provoke: async (page) => {
+      await page.getByRole('button', { name: 'Test connection' }).click();
+    },
+    provokeOnlyFailing: true,
+    ready: async (page, failing) => {
+      if (failing)
+        await page
+          .locator('[data-toast-stack]')
+          .getByText(/^Connected\. Answered in/)
           .waitFor();
     },
   },

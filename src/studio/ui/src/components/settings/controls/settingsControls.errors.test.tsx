@@ -53,6 +53,8 @@ function renderWith(api: NarrationApi, ui: React.ReactNode) {
   );
 }
 
+const noKey = async () => ({ ...(await createMockApi().pronunciationOnlineKeyStatus()), present: false });
+
 const retryButton = () => screen.getByRole('button', { name: 'Retry' });
 
 describe('Merriam-Webster key: the key’s state cannot be read', () => {
@@ -112,6 +114,81 @@ describe('Delivery profiles that cannot be read', () => {
   });
 });
 
+describe('Delivery profiles: one Retry for every row', () => {
+  it('a Retry in one row reads again for them all', async () => {
+    const { api, recover } = failingOnce('deliveryProfiles');
+    renderWith(
+      api,
+      <SettingsHostProvider value={{ notify, data: { projectFolder: 'book' } } as never}>
+        <DeliveryDefaultBody />
+        <DeliveryCustomBody />
+      </SettingsHostProvider>,
+    );
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(2));
+    recover();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Retry' })[0]!);
+    await waitFor(() => expect(screen.queryByText('No delivery profiles to show.')).toBeNull());
+  });
+});
+
+describe('Delivery profiles: a refusal and a notice', () => {
+  const host = (ui: React.ReactNode) => <SettingsHostProvider value={{ notify, data: { projectFolder: 'book' } } as never}>{ui}</SettingsHostProvider>;
+
+  it('says what was not done before the host’s sentence', async () => {
+    const api = createMockApi({ deliveryDuplicateProfile: () => Promise.reject(new Error('the file is read-only')) });
+    renderWith(api, host(<DeliveryCustomBody />));
+    fireEvent.click((await screen.findAllByRole('button', { name: /^Duplicate / }))[0]!);
+    await findToast('The profile was not duplicated: the file is read-only');
+  });
+
+  it('badges any notice as a profile problem', async () => {
+    const state = await createMockApi().deliveryProfiles();
+    const api = createMockApi({ deliveryProfiles: async () => ({ ...state, notice: 'The chosen profile is no longer there.' }) });
+    renderWith(api, host(<DeliveryDefaultBody />));
+    expect(await screen.findByText('Profile problem')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'What is wrong with the delivery profiles' })).toBeTruthy();
+  });
+});
+
+describe('A refusal that lands after the narrator left the category', () => {
+  it('is still told', async () => {
+    let refuse!: (reason: Error) => void;
+    const set = vi.fn(() => new Promise<never>((_, reject) => (refuse = reject)));
+    const view = renderWith(
+      createMockApi({ pronunciationOnlineKeyStatus: noKey, pronunciationOnlineKeySet: set }),
+      <SettingsHostProvider value={{ notify, data: { projectFolder: 'book' } } as never}>
+        <MwKeyBody />
+      </SettingsHostProvider>,
+    );
+    fireEvent.change(await screen.findByLabelText('Merriam-Webster key'), { target: { value: 'abc' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save key' }));
+    view.unmount();
+    refuse(new Error('the disk is full'));
+    await findToast('The key was not saved: the disk is full');
+  });
+});
+
+describe('Merriam-Webster key: a refused save', () => {
+  it('marks the box until the key is changed', async () => {
+    const api = createMockApi({
+      pronunciationOnlineKeyStatus: noKey,
+      pronunciationOnlineKeySet: () => Promise.reject(new Error('the disk is full')),
+    });
+    renderWith(
+      api,
+      <SettingsHostProvider value={{ notify, data: { projectFolder: 'book' } } as never}>
+        <MwKeyBody />
+      </SettingsHostProvider>,
+    );
+    const box = await screen.findByLabelText('Merriam-Webster key');
+    fireEvent.change(box, { target: { value: 'abc' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save key' }));
+    await waitFor(() => expect(box.getAttribute('aria-invalid')).toBe('true'));
+    fireEvent.change(box, { target: { value: 'abcd' } });
+    expect(box.getAttribute('aria-invalid')).not.toBe('true');
+  });
+});
+
 describe('Credits summary that cannot be read', () => {
   it('is a toast with Retry and a line with Retry', async () => {
     const { api, recover } = failingOnce('creditsRetailSample');
@@ -146,6 +223,23 @@ describe('Retail sample that cannot be read', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull());
     await waitFor(() => expect(toastTexts()).toEqual([]));
     view.unmount();
+  });
+
+  it('still offers the chapters, and Clear sample says why it is off', async () => {
+    const { api } = failingOnce('creditsRetailSample');
+    renderWith(api, <RetailSamplePanel notify={notify} />);
+    expect(await screen.findByRole('combobox', { name: 'Sample starts in' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Clear sample' }).getAttribute('aria-description')).toBe('The saved sample has not been read.');
+    // The Retry is on the line, not among the buttons it would push along.
+    expect(retryButton().closest('[data-unread-line]')).toBeTruthy();
+  });
+
+  it('a refused save says first what did not happen', async () => {
+    renderWith(createMockApi({ saveCreditsRetailSample: () => Promise.reject(new Error('the file is read-only')) }), <RetailSamplePanel notify={notify} />);
+    const save = await screen.findByRole('button', { name: 'Save sample' });
+    await waitFor(() => expect(save.getAttribute('aria-disabled')).toBeNull());
+    fireEvent.click(save);
+    await findToast('The retail sample was not saved: the file is read-only');
   });
 });
 

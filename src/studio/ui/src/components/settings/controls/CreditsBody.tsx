@@ -3,7 +3,7 @@ import { usePort } from '../../../ports/usePort';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import type { CreditsRenderResult, CreditTemplate, RetailSample } from '../../../types';
 import { Button } from '../../primitives/Button';
-import { IconButton } from '../../primitives/IconButton';
+import { UnreadLine } from '../../layout/UnreadLine';
 import { useErrorToast } from '../../../hooks/useErrorToast';
 import { InsetCard } from '../../primitives/InsetCard';
 import { StatusBadge } from '../../primitives/StatusBadge';
@@ -114,10 +114,7 @@ export function CreditsRowBody() {
               </div>
             </div>
           ) : (
-            <div className="flex min-h-8 items-center gap-2">
-              <span className="text-[var(--text-muted)]">{problem ? 'No credits summary to show.' : 'Reading the credits…'}</span>
-              {problem && <IconButton action="retry" size="sm" onClick={() => void read().then(sayUnread)} />}
-            </div>
+            <UnreadLine failed={Boolean(problem)} reading="Reading the credits…" unread="No credits summary to show." retry={() => read().then(sayUnread)} />
           )}
         </>
       )}

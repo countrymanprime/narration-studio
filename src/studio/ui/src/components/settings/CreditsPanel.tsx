@@ -9,6 +9,7 @@ import { useGuardedAction, useSharedSave, useUnsavedDraft, withinSaveLimit, Save
 import { projectDataChanged } from './data/projectDataSignal';
 import { CREDITS_FIELDS, CREDITS_HEADING, CREDITS_SECTION } from './creditsLayout';
 import { RetailSamplePanel } from './RetailSamplePanel';
+import { UnreadLine } from '../layout/UnreadLine';
 import { Button } from '../primitives/Button';
 import { IconButton } from '../primitives/IconButton';
 import { ConfirmDialog } from '../primitives/ConfirmDialog';
@@ -657,10 +658,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
           Templates
         </h3>
         {!templatesLoaded && (
-          <div role="status" className="flex min-h-8 items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
-            {templatesFailed ? 'No templates to show.' : 'Reading the templates…'}
-            {templatesFailed && <IconButton action="retry" size="sm" onClick={() => void readTemplates(true)} />}
-          </div>
+          <UnreadLine failed={templatesFailed} reading="Reading the templates…" unread="No templates to show." retry={() => readTemplates(true)} />
         )}
         {/* The template's short fields keep a field's width, not the row's, now the editor spans the row (XSE2-11). */}
         <div ref={editor} className={`${CREDITS_FIELDS} flex flex-col gap-3`} data-credits-fields>
@@ -784,12 +782,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
         <h3 id="credits-values-heading" className={CREDITS_HEADING}>
           Project values
         </h3>
-        {!valuesLoaded && (
-          <div role="status" className="flex min-h-8 items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
-            {valuesFailed ? 'No values to show.' : 'Reading this project’s values…'}
-            {valuesFailed && <IconButton action="retry" size="sm" onClick={() => void readValues()} />}
-          </div>
-        )}
+        {!valuesLoaded && <UnreadLine failed={valuesFailed} reading="Reading this project’s values…" unread="No values to show." retry={readValues} />}
         {/* Two short fields to a line once the editor has room for them (XSE2-11). */}
         <div ref={valueFields} aria-busy={!valuesLoaded} className={`grid gap-3 @lg:grid-cols-2 ${valuesLoaded ? '' : 'opacity-60'}`}>
           {VALUE_FIELDS.map(({ key, label }) => {

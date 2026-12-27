@@ -274,7 +274,10 @@ describe('Settings: Models & downloads', () => {
     fireEvent.click(within(voice).getByRole('button', { name: /^Download LJ Speech/ }));
     await waitFor(() => expect(within(asset('tts/en_US-ljspeech-high')).getByText('Download failed')).toBeTruthy(), SLOW);
     await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith(expect.stringContaining('did not match the approved one'), expect.objectContaining({ tone: 'error' })),
+      expect(toast).toHaveBeenCalledWith(
+        expect.stringMatching(/LJ Speech.* was not downloaded: .*did not match the approved one/),
+        expect.objectContaining({ tone: 'error' }),
+      ),
     );
     expect(within(asset('tts/en_US-ljspeech-high')).getByRole('button', { name: /again$/ })).toBeTruthy();
   });

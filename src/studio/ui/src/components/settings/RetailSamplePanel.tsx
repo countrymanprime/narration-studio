@@ -7,7 +7,7 @@ import type { RetailSampleAnswer } from '../../types';
 import { formatMinutesSeconds } from '../../state';
 import { CREDITS_FIELDS, CREDITS_HEADING, CREDITS_SECTION } from './creditsLayout';
 import { Button } from '../primitives/Button';
-import { IconButton } from '../primitives/IconButton';
+import { UnreadLine } from '../layout/UnreadLine';
 import { useErrorToast } from '../../hooks/useErrorToast';
 import { overlay } from '../../overlay/overlayService';
 import { Select } from '../primitives/Select';
@@ -31,9 +31,6 @@ function LabelledSelect(props: { label: string; value: string; onChange: (value:
   );
 }
 
-// The host's messages start in lower case (Go convention); the panel shows them as sentences.
-const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-
 const SAVE_TOPIC = 'retail-sample-save';
 
 /**
@@ -55,14 +52,17 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
 
   const load = useCallback(async () => {
     try {
-      const [nextChapters, nextAnswer] = await Promise.all([readChapters(loads.current++ > 0), api.creditsRetailSample()]);
-      const narration = nextChapters.filter(isNumberedChapter);
+      // Read apart: the chapters that were read are offered even when the saved sample was not.
+      const [chaptersRead, sampleRead] = await Promise.allSettled([readChapters(loads.current++ > 0), api.creditsRetailSample()]);
+      if (chaptersRead.status === 'rejected') throw chaptersRead.reason;
+      const narration = chaptersRead.value.filter(isNumberedChapter);
       setChapters(narration);
-      setAnswer(nextAnswer);
       const first = narration[0]?.id ?? '';
-      const sample = nextAnswer.sample;
+      const sample = sampleRead.status === 'fulfilled' ? sampleRead.value.sample : null;
       setStart(sample ? { chapterId: sample.startChapterId, line: String(sample.startLine) } : { chapterId: first, line: '1' });
       setEnd(sample ? { chapterId: sample.endChapterId, line: String(sample.endLine) } : { chapterId: first, line: '1' });
+      if (sampleRead.status === 'rejected') throw sampleRead.reason;
+      setAnswer(sampleRead.value);
       setLoadError('');
     } catch (failure) {
       setLoadError(apiErrorMessage(failure));
@@ -73,7 +73,6 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
     return () => overlay.dismissTopic(SAVE_TOPIC);
   }, [load]);
   const sayUnread = useErrorToast(loadError ? `The retail sample could not be read: ${loadError}` : '', () => void load());
-  const unread = loadError !== '' && !answer;
 
   const byId = useMemo(() => new Map(chapters.map((chapter) => [chapter.id, chapter])), [chapters]);
   const paragraphId = (at: End) => byId.get(at.chapterId)?.paragraphIds?.[Number(at.line) - 1]?.id ?? '';
@@ -83,14 +82,15 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
   };
   const chapterOptions = chapters.map((chapter) => ({ value: chapter.id, label: headingName(chapter) }));
 
-  const save = async (startId: string, endId: string, done: string) => {
+  const save = async (startId: string, endId: string, done: string, refusal: string) => {
     setBusy(true);
     try {
       setAnswer(await api.saveCreditsRetailSample(startId, endId));
+      setLoadError('');
       overlay.dismissTopic(SAVE_TOPIC);
       notify(done);
     } catch (saveError) {
-      notify(sentence(apiErrorMessage(saveError)), 'error', undefined, undefined, undefined, SAVE_TOPIC);
+      notify(`${refusal}: ${apiErrorMessage(saveError)}`, 'error', undefined, undefined, undefined, SAVE_TOPIC);
     } finally {
       setBusy(false);
     }
@@ -108,15 +108,23 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
         Retail sample
       </h3>
       <p style={{ color: 'var(--text-muted)' }}>Up to 5 minutes, and it adds no time to the estimate.</p>
-      <p aria-live="polite" className="m-0 text-[0.8125rem]">
-        {sample
-          ? `${rangeOf(sample)} (${plural(sample.words, 'word')}, about ${formatMinutesSeconds(sample.seconds)}).`
-          : answer?.problem
-            ? `The saved sample cannot be shown: ${answer.problem}.`
-            : unread
-              ? 'No retail sample to show.'
+      {answer ? (
+        <p aria-live="polite" className="m-0 text-[0.8125rem]">
+          {sample
+            ? `${rangeOf(sample)} (${plural(sample.words, 'word')}, about ${formatMinutesSeconds(sample.seconds)}).`
+            : answer.problem
+              ? `The saved sample cannot be shown: ${answer.problem}.`
               : 'No retail sample picked yet.'}
-      </p>
+        </p>
+      ) : (
+        <UnreadLine
+          failed={loadError !== ''}
+          reading="Reading the retail sample…"
+          unread="No retail sample to show."
+          retry={() => load().then(sayUnread)}
+          fromStart
+        />
+      )}
       {chapters.length > 0 && (
         // The chapter takes the row's width and its line a short field beside it, so a chapter's name is not cut while the page has room (XSE2-5).
         <div className={`${CREDITS_FIELDS} grid grid-cols-[minmax(0,1fr)_6rem] gap-3`}>
@@ -137,17 +145,30 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        {unread && <IconButton action="retry" size="sm" onClick={() => void load().then(sayUnread)} />}
         <Button
           variant="primary"
           type="button"
-          disabled={busy || chapters.length === 0}
+          disabledReason={
+            chapters.length > 0
+              ? ''
+              : loadError
+                ? 'The chapters could not be read.'
+                : answer
+                  ? 'There is no chapter to pick a sample from.'
+                  : 'Reading the chapters…'
+          }
           pending={busy}
-          onClick={() => void save(paragraphId(start), paragraphId(end), 'Retail sample saved.')}
+          onClick={() => void save(paragraphId(start), paragraphId(end), 'Retail sample saved.', 'The retail sample was not saved')}
         >
           Save sample
         </Button>
-        <Button variant="secondary" type="button" disabled={busy || (!sample && !answer?.problem)} onClick={() => void save('', '', 'Retail sample cleared.')}>
+        <Button
+          variant="secondary"
+          type="button"
+          disabled={busy}
+          disabledReason={sample || answer?.problem ? '' : answer ? 'There is no sample to clear.' : 'The saved sample has not been read.'}
+          onClick={() => void save('', '', 'Retail sample cleared.', 'The retail sample was not cleared')}
+        >
           Clear sample
         </Button>
       </div>

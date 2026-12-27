@@ -7,6 +7,13 @@ import { HelpButton } from './HelpButton';
 afterEach(cleanup);
 
 describe('HelpButton', () => {
+  it('breaks a long path anywhere, so it is not cut off', async () => {
+    const user = userEvent.setup();
+    render(<HelpButton label="About the folder">{'C:\\Users\\narrator\\AppData\\Local\\NarrationStudio\\models'}</HelpButton>);
+    await user.click(screen.getByRole('button', { name: 'About the folder' }));
+    expect((await screen.findByText(/AppData/)).className).toContain('[overflow-wrap:anywhere]');
+  });
+
   it('shows its note only once pressed, and Escape closes it', async () => {
     const user = userEvent.setup();
     render(<HelpButton label="About Zoom">Scales the whole window.</HelpButton>);

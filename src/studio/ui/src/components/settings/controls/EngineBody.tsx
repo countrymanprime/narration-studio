@@ -1,6 +1,6 @@
 import { startingDetail, startingLabel, startingSentence, startingTitle } from '../../../daw/dawSession';
 import { isolatedIfRtl } from '../../../visibleText';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ChoosableDaw, DawChoice, DawChoiceOption } from '../../../api/contracts/daw';
 import { apiErrorMessage, describeApiError } from '../../../api/errorMessage';
 import { useDawSession } from '../../../daw/useDawSession';
@@ -17,9 +17,14 @@ import { engineChangeStarted } from '../data/engineSignal';
 import { AudacityLinkCard } from '../../engine/AudacityLinkCard';
 import { useAudacityLink } from '../../engine/useAudacityLink';
 import { HelpButton } from '../../primitives/HelpButton';
-import { IconButton } from '../../primitives/IconButton';
+import { UnreadLine } from '../../layout/UnreadLine';
+import { overlay } from '../../../overlay/overlayService';
 import { useErrorToast } from '../../../hooks/useErrorToast';
 import { useSettingsHost } from '../row/SettingsHost';
+
+const TEST_TOPIC = 'daw-connection-test';
+const ACTION_TOPIC = 'daw-choice-action';
+const NOT_CHANGED = 'The recording choice was not changed';
 
 /** What the "?" under a radio that cannot record yet says: the press still switches the project. */
 const choosingHelp = (daw: string) => `${daw} cannot record yet, but choosing it still switches this project to ${daw} and shows its connection card.`;
@@ -139,8 +144,6 @@ export function EngineBody() {
   const audacity = useAudacityLink();
   // The one holder of the project's choice (the header chip's and the Booth's too): this card reads it, asks it again, and shows why a read failed.
   const { choice, error: readError, reread: read } = useProjectDawChoiceState();
-  const [actionError, setError] = useState<string>();
-  const sayActionFailed = useErrorToast(actionError);
   const sayUnread = useErrorToast(readError, () => void read());
   // The app's bridge in REAPER, as the host reports it: installed and started by REAPER itself is the usual state (the "?" on Record with says so), and only a problem is told.
   const bridgeProblem = choice?.daw === 'REAPER' ? (choice.bridge?.problem ?? '') : '';
@@ -148,8 +151,18 @@ export function EngineBody() {
   const [busy, setBusy] = useState(false);
   const [starting, setStarting] = useState(false);
   const [confirmBuiltIn, setConfirmBuiltIn] = useState(false);
-  const [test, setTest] = useState<{ phase: 'idle' | 'testing' | 'ok' | 'bad'; text: string; file?: string | null; at?: number }>({ phase: 'idle', text: '' });
-  const testedFor = useSecondsSince(test.at);
+  const [testing, setTesting] = useState(false);
+  // The project file the last test was about: its result goes once another is linked.
+  const testedFile = useRef<string | null>(undefined);
+  const dismissTest = useCallback(() => {
+    testedFile.current = undefined;
+    overlay.dismissTopic(TEST_TOPIC);
+  }, []);
+  const shownFile = choice?.daw === 'REAPER' ? choice.linkedFile : null;
+  useEffect(() => {
+    if (testedFile.current !== undefined && testedFile.current !== shownFile) dismissTest();
+  }, [shownFile, dismissTest]);
+  useEffect(() => dismissTest, [dismissTest]);
   const startedAt = choice?.starting ? Date.parse(choice.starting.since) : undefined;
   const startedFor = useSecondsSince(startedAt !== undefined && Number.isFinite(startedAt) ? startedAt : undefined);
 
@@ -158,49 +171,52 @@ export function EngineBody() {
     void read();
   }, [read, data.dawFileLinked]);
 
+  /** `refusal`: what did not happen, said before the host's sentence. */
   const act = useCallback(
-    async (call: () => Promise<DawChoice>) => {
+    async (call: () => Promise<DawChoice>, refusal: string) => {
       setBusy(true);
       try {
         const announce = engineChangeStarted();
         announce(await call());
-        setError(undefined);
-        setTest({ phase: 'idle', text: '' });
+        overlay.dismissTopic(ACTION_TOPIC);
+        dismissTest();
       } catch (failure) {
-        setError(apiErrorMessage(failure));
-        sayActionFailed();
+        // Raised here and not by the card, so a refusal that lands after the narrator left is still told.
+        overlay.toast(`${refusal}: ${apiErrorMessage(failure)}`, { tone: 'error', topic: ACTION_TOPIC });
       } finally {
         setBusy(false);
       }
     },
-    [sayActionFailed],
+    [dismissTest],
   );
 
   const start = async () => {
     setStarting(true);
     const started = await startDaw({ project, system }, choice?.daw ?? 'none');
     if (started.ok) notify(`Started ${choice?.daw ?? 'the DAW'} (${isolatedIfRtl(started.path, 'ltr')}).`);
-    else notify(started.message, 'error');
+    else notify(`${choice?.daw ?? 'The DAW'} was not started: ${started.message}`, 'error');
     setStarting(false);
   };
 
   const check = async () => {
-    setTest({ phase: 'testing', text: 'Testing…' });
+    // The button stays focusable while busy, so a second press is ignored here.
+    if (testing) return;
+    setTesting(true);
+    dismissTest();
     const began = performance.now();
     // The one check route: the report is read again for every screen, and the header's facts follow it.
     void session.checkConnection();
     const next = await read();
-    // The same trouble as before changes nothing for the toasts to see, so the press says it again.
+    setTesting(false);
+    // The same trouble as before changes nothing for the toasts to see, so the press says it again. A failed read is that trouble.
     sayUnread();
     sayBridge();
-    if (!next) return setTest({ phase: 'bad', text: 'The connection could not be read.' });
-    setError(undefined);
-    const file = next.daw === 'REAPER' ? next.linkedFile : null;
-    setTest(
-      next.state === 'connected'
-        ? { phase: 'ok', text: `Connected. Answered in ${Math.max(1, Math.round(performance.now() - began))} ms.`, file, at: Date.now() }
-        : { phase: 'bad', text: `No answer from ${next.daw}.`, file, at: Date.now() },
-    );
+    if (!next) return;
+    overlay.dismissTopic(ACTION_TOPIC);
+    testedFile.current = next.daw === 'REAPER' ? next.linkedFile : null;
+    // A toast, so what the test found moves nothing under the press.
+    if (next.state === 'connected') overlay.toast(`Connected. Answered in ${Math.max(1, Math.round(performance.now() - began))} ms.`, { topic: TEST_TOPIC });
+    else overlay.toast(`No answer from ${next.daw}.`, { tone: 'error', topic: TEST_TOPIC });
   };
 
   const getIt = async () => {
@@ -209,17 +225,18 @@ export function EngineBody() {
       const entry = entries.find((candidate) => candidate.name === choice?.daw) ?? entries[0];
       if (entry) await catalog.dawCatalogOpenDownloadPage(entry.id);
     } catch (failure) {
-      notify(describeApiError(failure), 'error');
+      notify(`The download page did not open: ${describeApiError(failure)}`, 'error');
     }
   };
 
   if (!choice) {
     return (
-      // As tall as the Retry button whether it is there or not, so a failed read moves nothing.
-      <div className="flex min-h-8 items-center gap-2">
-        <span className="text-[0.8125rem] text-[var(--text-muted)]">{readError ? 'No recording choice to show.' : 'Reading how this project records…'}</span>
-        {readError && <IconButton action="retry" size="sm" onClick={() => void read().then(sayUnread)} />}
-      </div>
+      <UnreadLine
+        failed={Boolean(readError)}
+        reading="Reading how this project records…"
+        unread="No recording choice to show."
+        retry={() => read().then(sayUnread)}
+      />
     );
   }
 
@@ -234,7 +251,7 @@ export function EngineBody() {
   const linkable = state === 'not_linked' || linkedFile !== null;
   const choose = (next: ChoosableDaw) => {
     if (next === 'Built-in' && next !== daw && dawLinked(choice)) setConfirmBuiltIn(true);
-    else void act(() => dawChoice.dawChoose(next));
+    else void act(() => dawChoice.dawChoose(next), NOT_CHANGED);
   };
 
   return (
@@ -254,7 +271,7 @@ export function EngineBody() {
       {daw === 'Audacity' && state !== 'app' && <AudacityLinkCard view={audacity} notify={notify} />}
       {daw !== 'Audacity' && status && (
         // The card is on the card surface with a border, so a neutral badge's own fill shows (alignment audit XSE2-7). Its buttons are one row in
-        // one order, the step that moves the project on first and Test connection last; what a test found is beside the status badge (XSE2-6).
+        // one order, the step that moves the project on first and Test connection last (XSE2-6).
         <InsetCard role="group" aria-label="Connection" data-daw-status={state} className="flex flex-col items-start gap-2 text-[0.8125rem]">
           <span className="flex min-h-6 flex-wrap items-center gap-2">
             <StatusBadge tone={status.tone} label={status.title} />
@@ -264,16 +281,11 @@ export function EngineBody() {
                 <HelpButton label="What is wrong with the bridge">{bridgeProblem}</HelpButton>
               </span>
             )}
-            {/* What a test found, in the badge's row, which is there in every state: nothing moves and no line is kept empty for it (#4227). */}
-            <span className="flex flex-wrap gap-x-2 text-[var(--text-muted)]">
-              <span role="status">{test.phase === 'testing' || test.file === linkedFile ? test.text : ''}</span>
-              {test.at !== undefined && test.phase !== 'testing' && test.file === linkedFile && <span>Last checked {testedFor} s ago.</span>}
-            </span>
           </span>
           <span className="max-w-[60ch] text-[var(--text-muted)]">{status.detail}</span>
           <div className="flex flex-wrap items-center gap-2">
             {!notInstalled && state === 'not_linked' && foundFiles.length === 1 && (
-              <Button variant="primary" size="sm" disabled={busy} onClick={() => void act(() => dawChoice.dawLinkFound())}>
+              <Button variant="primary" size="sm" disabled={busy} onClick={() => void act(() => dawChoice.dawLinkFound(), 'The project file was not linked')}>
                 Link {foundFiles[0]}
               </Button>
             )}
@@ -292,8 +304,9 @@ export function EngineBody() {
                 {linkedFile ? 'Change linked file' : 'Choose a project file'}
               </Button>
             )}
+            {/* Busy without a spinner: one would widen the button, and can wrap it onto another line under the pointer. */}
             {state !== 'app' && (
-              <Button variant="secondary" size="sm" disabled={test.phase === 'testing'} onClick={() => void check()}>
+              <Button variant="secondary" size="sm" aria-busy={testing || undefined} aria-disabled={testing || undefined} onClick={() => void check()}>
                 {notInstalled ? 'Check again' : 'Test connection'}
               </Button>
             )}
@@ -322,7 +335,7 @@ export function EngineBody() {
           focusCancel
           confirm={() => {
             setConfirmBuiltIn(false);
-            void act(() => dawChoice.dawChoose('Built-in'));
+            void act(() => dawChoice.dawChoose('Built-in'), NOT_CHANGED);
           }}
           cancel={() => setConfirmBuiltIn(false)}
         />

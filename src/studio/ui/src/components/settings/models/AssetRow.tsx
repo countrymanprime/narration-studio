@@ -1,3 +1,4 @@
+import { isolatedIfRtl } from '../../../visibleText';
 import { useRef } from 'react';
 import { useErrorToast } from '../../../hooks/useErrorToast';
 import { useKeepFocusInside } from '../../../hooks/useKeepFocusInside';
@@ -72,7 +73,7 @@ export function AssetRow({ view, pages, inUse, removeRefusal = '', go, install, 
   // With no project open the pages that use a model are named, not linked: there is no page to go to.
   const hasProject = useHasProject();
   const { item, status, checking } = view;
-  useErrorToast(status === 'failed' ? view.failure : undefined);
+  useErrorToast(status === 'failed' ? `${isolatedIfRtl(item.displayName)} was not downloaded: ${view.failure}` : undefined);
   const name = item.displayName;
   // A check of an installed asset draws the download's checking look, in its own words, with nothing to cancel.
   const pill = installPill(checking ? 'verifying' : status);

@@ -172,8 +172,9 @@ describe('Recording & DAW: Record with', () => {
     expect(card.textContent).not.toMatch(/another recorder|built-in|action list|Load ReaScript/i);
     expect(screen.getByRole('radio', { name: /^REAPER\./ }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
-    expect(await screen.findByText('No answer from REAPER.')).toBeTruthy();
-    expect(screen.getByText(/^Last checked \d+ s ago\.$/)).toBeTruthy();
+    expect((await findToast('No answer from REAPER.')).tone).toBe('error');
+    // A toast, not text in the card: nothing moves under the press.
+    expect(card.textContent).not.toContain('No answer');
   });
 
   it('drops a failed Test connection result once another project file is linked, since it was about the old one', async () => {
@@ -186,12 +187,24 @@ describe('Recording & DAW: Record with', () => {
     await renderPage({ api, category: 'Recording & DAW' });
     expect(await screen.findByText('Not answering')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
-    expect(await screen.findByText('No answer from REAPER.')).toBeTruthy();
+    await findToast('No answer from REAPER.');
     const current = await api.dawChoice();
     vi.spyOn(api, 'dawChoice').mockResolvedValue({ ...current, linkedFile: 'Other.rpp' });
     update?.();
     expect(await screen.findByText(/Linked to Other\.rpp/)).toBeTruthy();
-    expect(screen.queryByText('No answer from REAPER.')).toBeNull();
+    await waitFor(() => expect(toastTexts()).not.toContain('No answer from REAPER.'));
+  });
+
+  it('a refused choice says first that it was not changed, and the button under test is busy without a spinner', async () => {
+    const api = createMockApi({ dawChoose: () => Promise.reject(new Error('the project file is read-only')) });
+    await renderPage({ api, category: 'Recording & DAW' });
+    fireEvent.click(await screen.findByRole('radio', { name: /^Audacity/ }));
+    await findToast('The recording choice was not changed: the project file is read-only');
+    const test = screen.getByRole('button', { name: 'Test connection' });
+    fireEvent.click(test);
+    expect(test.getAttribute('aria-busy')).toBe('true');
+    expect(test.querySelector('svg')).toBeNull();
+    await waitFor(() => expect(test.getAttribute('aria-busy')).toBeNull());
   });
 
   it('Test connection reads the host again and says when it answered', async () => {
@@ -201,8 +214,7 @@ describe('Recording & DAW: Record with', () => {
     expect(await screen.findByText('REAPER linked')).toBeTruthy();
     const before = read.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
-    expect(await screen.findByText(/^Connected\. Answered in \d+ ms\.$/)).toBeTruthy();
-    expect(screen.getByText(/^Last checked \d+ s ago\.$/)).toBeTruthy();
+    await waitFor(() => expect(toastTexts()).toContainEqual(expect.stringMatching(/^Connected\. Answered in \d+ ms\.$/)));
     expect(read.mock.calls.length).toBeGreaterThan(before);
   });
 
