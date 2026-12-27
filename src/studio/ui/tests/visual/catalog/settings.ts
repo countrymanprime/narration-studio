@@ -443,7 +443,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'project-data-confirm',
     description:
-      'Settings, Project, Advanced: the danger confirm "Clear derived project data?" opened from Clear derived data…, naming what is removed and that settings remain',
+      'Settings, Project, Advanced: the danger confirm "Clear this project\'s data?" opened from Clear derived data…, naming everything that goes and that settings stay',
     ...REFLOW,
   },
   {

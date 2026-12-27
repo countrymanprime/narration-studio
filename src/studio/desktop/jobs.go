@@ -99,9 +99,25 @@ func (h *Host) publishJobEnded(event jobEnded) {
 	}
 }
 
+// importEndMessage says what a finished commit did to the project: the app shows it when the narrator has left the review (#4940).
+func importEndMessage(job manuscript.ImportJob) string {
+	switch {
+	case job.Phase == "error" && job.Changed:
+		return "The import stopped part way: " + job.Message
+	case job.Phase == "error":
+		return "The manuscript was not imported: " + job.Message
+	case job.Phase == "success" && job.Replaced:
+		return "The manuscript was replaced."
+	case job.Phase == "success":
+		return "The manuscript was imported."
+	default:
+		return job.Message
+	}
+}
+
 // importJobEnded is the manuscript service's callback: a commit finished, well or badly.
 func (h *Host) importJobEnded(job manuscript.ImportJob) {
-	if event, ok := endedJob(job.ID, jobKindManuscriptImport, job.Phase, job.Message, time.Now().Add(-time.Duration(job.Elapsed*float64(time.Second)))); ok {
+	if event, ok := endedJob(job.ID, jobKindManuscriptImport, job.Phase, importEndMessage(job), time.Now().Add(-time.Duration(job.Elapsed*float64(time.Second)))); ok {
 		h.publishJobEnded(event)
 	}
 	if job.Phase == "success" {

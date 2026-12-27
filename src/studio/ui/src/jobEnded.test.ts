@@ -158,3 +158,11 @@ describe('notificationForJobEnd', () => {
     });
   });
 });
+
+describe('an import the narrator left (#4940)', () => {
+  const imported = ended({ kind: 'manuscript_import', message: 'The manuscript was replaced.' });
+  it('is said by the app, and one whose dialog is up is not', () => {
+    expect(toastForJobEnd(imported)).toBeUndefined();
+    expect(toastForJobEnd(imported, '/', true)).toEqual({ text: 'The manuscript was replaced.', tone: 'info' });
+  });
+});
