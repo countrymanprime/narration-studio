@@ -18,7 +18,7 @@ import { statusLabel, statusTone } from '../../../kinds/statusTone';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableSpacer } from '../../primitives/Table';
 import { useRowWindow, type RowSizes, scrollerOf } from '../../../hooks/rowWindow';
 import { AddPickup, useAddPickup } from './AddPickup';
-import { pickupTime, groupByChapter, inScope, sourceLabel, sourceTitle, pickupKind, typeLabel, ALL_SCOPE, type ChapterRef } from './pickupRows';
+import { lineText, pickupTime, groupByChapter, inScope, sourceLabel, sourceTitle, pickupKind, typeLabel, ALL_SCOPE, type ChapterRef } from './pickupRows';
 import { reasonSentence } from '../../../api/errorMessage';
 import { TooltipTarget } from '../../primitives/Tooltip';
 import { usePlace, useStuckHeights } from './useStuckHead';
@@ -178,35 +178,38 @@ const STUCK_ROWS =
   // A chapter's first line stops a band lower (its 39 px, `ESTIMATE.band`), so the chapter's name is in sight with it.
   '[&_tbody_tr[data-window-key^=band]+tr]:scroll-mt-[calc(var(--pickup-head,0px)+39px)]';
 
-/** A row button's name: what it does, then which line it does it to, by its time and first words. Its hint stays the action alone. */
-function named(action: string, pickup: PickupItem): string {
-  const words = pickup.script.trim().split(/\s+/);
-  const first = words.slice(0, 5).join(' ') + (words.length > 5 ? '…' : '');
-  return `${action}: ${pickupTime(pickup.time)} ${first}`;
+/** Which line a row button acts on: its time and first words, as they are read (no script markup). Text with no spaces is cut by length. */
+function lineOf(pickup: PickupItem): string {
+  const words = lineText(pickup).trim().split(/\s+/);
+  const letters = [...words.slice(0, 5).join(' ')];
+  const cut = words.length > 5 || letters.length > 40;
+  return `${pickupTime(pickup.time)} ${letters.slice(0, 40).join('')}${cut ? '…' : ''}`.trim();
 }
 
-/** Why a recorded line's box is off. */
-const RECORDED_OUT = 'This line is recorded, so it is not in a session. Mark it open again to include it.';
+/** A row button's name: what it does, then which line it does it to. Its hint stays the action alone. */
+const named = (action: string, pickup: PickupItem): string => `${action}: ${lineOf(pickup)}`;
 
-/** The row's "in the session" box. A recorded line's is off, and says why on hover, on focus and to a screen reader. */
+/** Why a recorded line's box is off. */
+const recordedOut = (pickup: PickupItem): string => `${pickupTime(pickup.time)} is recorded, so it is not in a session. Mark it open again to include it.`;
+
+/**
+ * The row's "in the session" box. A recorded line's is off, and says why on hover, on focus and to a screen reader. The same elements either way, so
+ * the box keeps the keyboard when the line is marked recorded.
+ */
 function IncludeBox({ pickup, onChange }: { pickup: PickupItem; onChange: (included: boolean) => void }) {
   const why = useId();
-  const box = (
-    <Checkbox
-      checked={pickup.included && !pickup.done}
-      disabled={pickup.done}
-      aria-label={`Include ${pickupTime(pickup.time)} in the session`}
-      aria-describedby={pickup.done ? why : undefined}
-      onChange={onChange}
-    />
-  );
-  if (!pickup.done) return box;
   return (
     <>
-      <TooltipTarget text={RECORDED_OUT}>{box}</TooltipTarget>
-      <span id={why} className="sr-only">
-        {RECORDED_OUT}
-      </span>
+      <TooltipTarget text={pickup.done ? recordedOut(pickup) : ''}>
+        <Checkbox checked={pickup.included && !pickup.done} disabled={pickup.done} aria-describedby={pickup.done ? why : undefined} onChange={onChange}>
+          <span className="sr-only">Include {pickupTime(pickup.time)} in the session</span>
+        </Checkbox>
+      </TooltipTarget>
+      {pickup.done && (
+        <span id={why} className="sr-only">
+          {recordedOut(pickup)}
+        </span>
+      )}
     </>
   );
 }
@@ -789,7 +792,7 @@ export function PickupsTable({
                           onClick={() => onOpenInBooth([pickup])}
                         />
                         {/* The one Show in {DAW} every page mounts (#2826), over the note the line came from. */}
-                        <ShowInDawButton target={{ kind: 'pickup', findingId: pickup.findingId }} when={pickupTime} />
+                        <ShowInDawButton target={{ kind: 'pickup', findingId: pickup.findingId }} when={pickupTime} line={lineOf(pickup)} />
                         <IconButton
                           action={pickup.done ? 'markedDone' : 'markDone'}
                           label={named(pickup.done ? 'Mark open again' : 'Mark recorded', pickup)}

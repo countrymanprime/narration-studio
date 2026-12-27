@@ -608,7 +608,7 @@ describe('coming-back-from-the-booth', () => {
     renderPage();
     const stepper = await screen.findByRole('button', { name: /^Chapter: .*\. Change chapter$/ });
     expect(stepper.getAttribute('aria-label')).toMatch(/Chapter 3/);
-    await waitFor(() => expect(document.activeElement?.getAttribute('data-pk')).toBe(line.getAttribute('data-pk')));
+    expect(document.activeElement?.getAttribute('data-pk')).toBe(line.getAttribute('data-pk'));
   });
 
   it('puts focus back on Open N in Booth after the whole session was opened', async () => {
@@ -629,7 +629,7 @@ describe('a-pickup-row-shows-its-note-in-the-daw', () => {
     const goTo = vi.spyOn(api, 'findingsGoTo').mockResolvedValue({ outcome: 'navigated', projectTime: 74 } as never);
     const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => '' as never);
     renderPage(api);
-    const buttons = await screen.findAllByRole('button', { name: 'Show in REAPER' });
+    const buttons = await screen.findAllByRole('button', { name: /^Show in REAPER:/ });
     await userEvent.setup().click(buttons[0]);
     await waitFor(() => expect(goTo).toHaveBeenCalled());
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^Moved to .* in REAPER\.$/)));

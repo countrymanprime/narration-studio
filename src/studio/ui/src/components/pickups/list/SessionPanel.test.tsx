@@ -218,6 +218,7 @@ describe('SessionPanel says which and why (#4395)', () => {
 
   it('a length that is not measured says why on a hint', async () => {
     const { user } = setup({ seconds: { ok: false, reason: 'No recording has been measured for these lines.' } });
+    expect(screen.getByText('Length not measured: No recording has been measured for these lines.')).toBeTruthy();
     await user.hover(screen.getByText('not measured yet'));
     expect(await screen.findByRole('tooltip', { name: 'No recording has been measured for these lines.' })).toBeTruthy();
   });

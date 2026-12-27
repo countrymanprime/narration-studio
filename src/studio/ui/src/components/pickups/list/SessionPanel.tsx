@@ -112,6 +112,8 @@ export function SessionPanel({
             </TooltipTarget>
           )}
         </SessionRow>
+        {/* The hint on "not measured yet" opens under the mouse only, so its reason is in the page for a screen reader too. */}
+        {known && count > 0 && !minutes.ok && <p className="sr-only">Length not measured: {minutes.reason}</p>}
         {/* The Booth button and the markers button share a row (XPK-4). An empty session's Booth button is outlined, not a faded fill,
             so its label keeps its contrast (R3PK-3). */}
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
@@ -164,10 +166,6 @@ function Figure({ children }: { children: ReactNode }) {
 }
 
 /** A status in words ("not measured yet", "not known"): muted and regular, so it does not shout like a number (XPK-14). */
-function Said({ children, ...rest }: { children: ReactNode }) {
-  return (
-    <span {...rest} className="text-[var(--text-muted)]">
-      {children}
-    </span>
-  );
+function Said({ children }: { children: ReactNode }) {
+  return <span className="text-[var(--text-muted)]">{children}</span>;
 }

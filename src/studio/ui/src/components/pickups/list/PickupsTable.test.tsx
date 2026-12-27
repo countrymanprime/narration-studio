@@ -280,7 +280,7 @@ describe('PickupsTable', () => {
       'Hear the original in context: 00:05:12 The first question of course…',
       'Open in Booth at this line: 00:05:12 The first question of course…',
     ]);
-    expect(buttons[2]).toMatch(/^Show in /);
+    expect(buttons[2]).toMatch(/^Show in .+: 00:05:12 The first question of course…$/);
     // A chip is the badge primitive: the type a tag (capitals), the status a pill (fully rounded).
     expect(within(row).getByText('Misread').className).toContain('uppercase');
     expect(within(row).getByText('Open').className).toContain('rounded-full');
@@ -406,7 +406,7 @@ describe('PickupsTable', () => {
   it('Show in REAPER goes to the pickup’s note in the DAW', async () => {
     const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => '' as never);
     const { user, goTo } = setup();
-    await user.click(await within(rowOf('00:00:12')).findByRole('button', { name: 'Show in REAPER' }));
+    await user.click(await within(rowOf('00:00:12')).findByRole('button', { name: /^Show in REAPER:/ }));
     expect(goTo).toHaveBeenCalledWith('f9');
     await waitFor(() => expect(toast).toHaveBeenCalledWith('Moved to 00:03:41 in REAPER.'));
     toast.mockRestore();
@@ -415,7 +415,7 @@ describe('PickupsTable', () => {
   it('Show in REAPER is off for a line with no note, and asks the DAW nothing', async () => {
     const { user, goTo } = setup();
     const row = within(rowOf('00:00:44'));
-    const button = await row.findByRole('button', { name: 'Show in REAPER' });
+    const button = await row.findByRole('button', { name: /^Show in REAPER:/ });
     expect(button.getAttribute('aria-disabled')).toBe('true');
     await user.click(button);
     expect(goTo).not.toHaveBeenCalled();
@@ -605,7 +605,7 @@ describe('PickupsTable names its lines (#4395)', () => {
     const box = screen.getByRole('checkbox', { name: /^Include .* in the session$/ });
     expect(box.getAttribute('aria-disabled') ?? box.getAttribute('data-disabled')).not.toBeNull();
     const why = document.getElementById(box.getAttribute('aria-describedby')!);
-    expect(why?.textContent).toBe('This line is recorded, so it is not in a session. Mark it open again to include it.');
+    expect(why?.textContent).toMatch(/^\d\d:\d\d:\d\d is recorded, so it is not in a session\. Mark it open again to include it\.$/);
   });
 
   it('a row button says which line it acts on, and its hint the action alone', async () => {
@@ -613,5 +613,13 @@ describe('PickupsTable names its lines (#4395)', () => {
     const remove = screen.getByRole('button', { name: /^Remove from pickups: \d\d:\d\d:\d\d Alice was beginning to get…$/ });
     await user.hover(remove);
     expect(await screen.findByRole('tooltip', { name: 'Remove from pickups' })).toBeTruthy();
+  });
+
+  it('a name is the line as read: no script markup, and text with no spaces is cut', () => {
+    setup({ pickups: [{ ...SPEECH, script: 'She walked past the <b>orchard</b> wall' }] });
+    expect(screen.getByRole('button', { name: /^Remove from pickups: \S+ She walked past the orchard…$/ })).toBeTruthy();
+    cleanup();
+    setup({ pickups: [{ ...SPEECH, script: '語'.repeat(300) }] });
+    expect(screen.getByRole('button', { name: /^Remove from pickups: \S+ 語{40}…$/ })).toBeTruthy();
   });
 });
