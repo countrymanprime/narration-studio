@@ -91,12 +91,14 @@ export function BoothTop({
   paused = false,
   startedIn,
   coldRead = false,
+  readAgain,
   panelOpen,
   onTogglePanel,
   panelId,
   pickups,
   text,
   checkSlot,
+  noticeSlot,
 }: {
   /** The open book's name; absent or empty draws nothing. */
   project?: string;
@@ -113,6 +115,8 @@ export function BoothTop({
   startedIn?: string;
   /** A cold read listens: the microphone is in use, as in a take, though nothing records (the REC tone, dashed). */
   coldRead?: boolean;
+  /** The page's Retry while something the text shows could not be read. */
+  readAgain?: ReactNode;
   panelOpen: boolean;
   onTogglePanel: () => void;
   /** The id of the side panel this button opens; absent while no panel is mounted, so the button names nothing it does not control. */
@@ -123,6 +127,8 @@ export function BoothTop({
   text?: BoothTextChoice;
   /** Where a recording check's chip goes, as in the app header (BackgroundChecks). */
   checkSlot?: (element: HTMLElement | null) => void;
+  /** Where a setup notice's chip goes (`NoticeSlot`). */
+  noticeSlot?: (element: HTMLElement | null) => void;
 }) {
   const drawer = useSidePanelDrawer();
   return (
@@ -157,6 +163,8 @@ export function BoothTop({
       ) : null}
       {/* The bar's tools are one group kept at the right edge: when the bar wraps they move to the next row together, never under Previous. */}
       <div data-booth-tools="" className="ml-auto flex flex-none items-center gap-2.5 whitespace-nowrap">
+        {/* First in the group, so a chip that comes or goes moves none of the tools after it. */}
+        {noticeSlot ? <span ref={noticeSlot} className="contents" /> : null}
         {checkSlot ? <span ref={checkSlot} className="contents" /> : null}
         {recording || stopping ? (
           <Badge
@@ -166,6 +174,7 @@ export function BoothTop({
           />
         ) : null}
         {coldRead && !recording && !stopping ? <Badge shape="pill" label="Mic on · cold read" colors={COLD_COLORS} look="outline" /> : null}
+        {readAgain}
         {setup}
         {text ? <TextPopover {...text} /> : null}
         <IconButton

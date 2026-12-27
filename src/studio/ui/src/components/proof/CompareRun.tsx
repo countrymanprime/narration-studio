@@ -265,8 +265,12 @@ export function CompareRun({
     }
   };
 
+  // One start or export at a time (#3318): the state event that changes the phase can be a moment behind the answer, and a second press
+  // would ask the host again.
+  const acting = usePendingAction();
+  const startKey = (title: string | undefined) => `start:${title}`;
   // The chapter view names its own chapter, so the host never has to guess it from the track name.
-  const start = async (title: string | undefined = chapterTitle) => {
+  const startNow = async (title: string | undefined) => {
     try {
       const result = await api.transcriptStart({
         model,
@@ -284,6 +288,16 @@ export function CompareRun({
       notify(describeApiError(error), 'error');
     }
   };
+  const start = (title: string | undefined = chapterTitle) => acting.run(startKey(title), () => startNow(title));
+  const exportMarkers = () =>
+    acting.run('export', async () => {
+      try {
+        await api.transcriptExportMarkers();
+        notify(`Exporting ${plural(pendingMarkers, 'marker')} to ${dawName}…`);
+      } catch (error) {
+        notify(describeApiError(error), 'error');
+      }
+    });
   const closeWhisperPrompt = () => {
     setWhisperPrompt(undefined);
     whisperInstall.reset();
@@ -561,7 +575,7 @@ export function CompareRun({
                 </span>
               ) : null}
               <CapabilityGate capability={gate}>
-                <Button variant="primary" onClick={() => void start()}>
+                <Button variant="primary" pending={acting.isPending(startKey(chapterTitle))} onClick={() => void start()}>
                   <FontAwesomeIcon icon={faPlay} />
                   Start comparison
                 </Button>
@@ -574,7 +588,7 @@ export function CompareRun({
         <Panel title="Choose manuscript chapter" subtitle="The track name did not confidently match a chapter.">
           <div {...phaseProps} className="flex flex-wrap gap-2">
             {state.chapters.map((chapter) => (
-              <Button variant="secondary" key={chapter} onClick={() => void start(chapter)}>
+              <Button variant="secondary" key={chapter} pending={acting.isPending(startKey(chapter))} onClick={() => void start(chapter)}>
                 {chapter}
               </Button>
             ))}
@@ -653,18 +667,14 @@ export function CompareRun({
                   {exportHint}
                 </span>
               ) : null}
-              <TooltipTarget text={exportHint}>
+              {/* Off with `aria-disabled`, never natively: the press that starts an export would otherwise drop the keyboard on the page
+                  (#3318). The outer hint is for when the button is on; off, the button's own says why. */}
+              <TooltipTarget text={exportBlocked ? '' : exportHint}>
                 <Button
                   variant="primary"
-                  disabled={!canExportMarkers || pendingMarkers === 0 || exporting}
-                  onClick={async () => {
-                    try {
-                      await api.transcriptExportMarkers();
-                      notify(`Exporting ${plural(pendingMarkers, 'marker')} to ${dawName}…`);
-                    } catch (error) {
-                      notify(describeApiError(error), 'error');
-                    }
-                  }}
+                  pending={exporting || acting.isPending('export')}
+                  disabledReason={exportBlocked ? exportHint : ''}
+                  onClick={() => void exportMarkers()}
                 >
                   <FontAwesomeIcon icon={faFileExport} />
                   {exporting ? 'Exporting…' : `Export ${plural(pendingMarkers, 'marker')}`}

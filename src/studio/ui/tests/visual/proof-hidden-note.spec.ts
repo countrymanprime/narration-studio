@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { goToPage } from './drivers/shared';
 import { settlePage } from './helpers/settle';
 
-const selected = (page: Page) => page.locator('tr[aria-selected="true"]');
+const selected = (page: Page) => page.locator('tr[aria-current="true"]');
 const marked = (page: Page) => page.locator('[data-toast-text]', { hasText: /Fine as read/i });
 const panelTime = (page: Page) => page.locator('aside[aria-label="Note"]').innerText();
 

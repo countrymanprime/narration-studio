@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildChapterRows, openingId, SAMPLE_ROW_ID } from './rows';
+import { buildChapterRows, openingId, SAMPLE_ROW_ID, sharedWaiting } from './rows';
 import { CHAPTERS, failingTwo, passing, profile } from './testFiles';
 import { makeChapters } from '../../../fixtures/chapters';
 import type { ManuscriptChapter } from '../../../types';
@@ -19,6 +19,26 @@ describe('buildChapterRows: one row per chapter and the retail sample, measured 
     expect(rows[0]!.waiting).toBe('Waiting on 3 pickups');
     expect(rows[1]!.waiting).toBe('Waiting on 1 pickup');
     expect(rows[2]!.waiting).toBe('No file measured yet');
+  });
+
+  it('says of the rows with no file that none was measured for them, not for the whole book (#4273)', () => {
+    const [group] = sharedWaiting(buildChapterRows([passing('Chapter 01.wav')], profile, chapters));
+    expect(group!.line).toMatch(/^\d+ rows marked Waiting: no file measured for them yet · not mastered\.$/);
+  });
+
+  it('gives each failed check the stage that puts it right, and a passing one none (#3792)', () => {
+    const checks = buildChapterRows([failingTwo('Chapter 04.wav')], profile, chapters)[3]!.checks;
+    expect(checks.filter((check) => !check.passed).map((check) => check.fix?.owner)).not.toContain(undefined);
+    expect(checks.filter((check) => check.passed && check.fix)).toEqual([]);
+  });
+
+  it('tells a long retail sample to choose another passage, never to split (#3792)', () => {
+    const long = passing('Retail sample.wav');
+    const rules = long.rules.map((result) =>
+      result.ruleId === 'acx.file_length' ? { ...result, status: 'not_met' as const, value: 7500, violation: 'above_max' as const } : result,
+    );
+    const sample = buildChapterRows([{ ...long, rules }], profile, chapters).at(-1)!;
+    expect(sample.checks.find((check) => check.ruleId === 'acx.file_length')!.fix!.text).toBe('Choose a shorter passage for the sample, then re-check.');
   });
 
   it('puts a chapter’s measured file on its row, in the chapter’s place, and keeps the others waiting', () => {

@@ -81,7 +81,7 @@ describe('pickups-route-draws-the-mock-page', () => {
     renderPage();
     expect(await screen.findByRole('heading', { name: 'Pickups' })).toBeTruthy();
     expect(await screen.findByRole('heading', { name: 'Pickup session' })).toBeTruthy();
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Open in Booth at this line' }).length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Open in Booth at this line:/ }).length).toBeGreaterThan(0));
   });
 
   it('the chapter the narrator works the pickups of becomes the project\u2019s last chapter, which Editing and the others open on (#4099)', async () => {
@@ -129,7 +129,7 @@ describe('pickups-route-draws-the-mock-page', () => {
   it('"Open in Booth at this line" goes to the Booth with that pickup', async () => {
     const { goTo } = renderPage();
     const user = userEvent.setup();
-    await user.click((await screen.findAllByRole('button', { name: 'Open in Booth at this line' }))[0]);
+    await user.click((await screen.findAllByRole('button', { name: /^Open in Booth at this line:/ }))[0]);
     expect(goTo).toHaveBeenCalledWith(boothSessionPath([MIXED[0]]));
     expect(goTo.mock.calls[0][0]).toContain(`pickups=${encodeURIComponent(MIXED[0].id)}`);
   });
@@ -155,10 +155,10 @@ describe('pickups-route-draws-the-mock-page', () => {
     const setDone = vi.spyOn(api, 'pickupsSetDone').mockResolvedValue({ ...LIST, pickups: LIST.pickups.map((p) => ({ ...p, done: true })) });
     renderPage(api);
     const user = userEvent.setup();
-    const row = (await screen.findAllByRole('button', { name: 'Mark recorded' }))[0];
+    const row = (await screen.findAllByRole('button', { name: /^Mark recorded:/ }))[0];
     await user.click(row);
     expect(setDone).toHaveBeenCalledWith(expect.any(String), true);
-    await waitFor(() => expect(screen.queryAllByRole('button', { name: 'Mark recorded' })).toHaveLength(0));
+    await waitFor(() => expect(screen.queryAllByRole('button', { name: /^Mark recorded:/ })).toHaveLength(0));
   });
 });
 
@@ -225,7 +225,7 @@ describe('fine-not-a-pickup-and-show-where', () => {
     const mine = pickup({ id: 'you:1', chapterId: 'c1', source: 'you', time: 30, script: 'my line' });
     const { api, remove, user, journal } = await setupFine(mine);
     const add = vi.spyOn(api, 'pickupsAdd').mockResolvedValue({ pickups: [mine], leftOut: [] });
-    await user.click(screen.getByRole('button', { name: 'Remove from pickups' }));
+    await user.click(screen.getByRole('button', { name: /^Remove from pickups:/ }));
     await waitFor(() => expect(remove).toHaveBeenCalledWith('you:1'));
     await waitFor(async () => expect(await journal.entries()).toHaveLength(1));
     const [row] = await journal.entries();
@@ -265,7 +265,7 @@ describe('the-list-read-failing-and-going-stale', () => {
     const before = again.mock.calls.length;
     await userEvent.setup().click(within(alert).getByRole('button', { name: 'Retry' }));
     expect(again.mock.calls.length).toBe(before + 1);
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Open in Booth at this line' }).length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Open in Booth at this line:/ }).length).toBeGreaterThan(0));
     expect(screen.queryByText('The pickup list could not be read')).toBeNull();
   });
 
@@ -286,21 +286,21 @@ describe('the-list-read-failing-and-going-stale', () => {
 
   it('loaded: the busy region is gone', async () => {
     renderPage(createMockApi({ pickupsList: () => Promise.resolve(LIST) }));
-    await screen.findAllByRole('button', { name: 'Open in Booth at this line' });
+    await screen.findAllByRole('button', { name: /^Open in Booth at this line:/ });
     expect(screen.queryByRole('group', { name: 'Loading the pickups' })).toBeNull();
   });
 
   it('stale: a later read that fails keeps the list and says when it was read', async () => {
     let read: () => Promise<PickupList> = () => Promise.resolve(LIST);
     renderPage(createMockApi({ pickupsList: () => read() }));
-    await screen.findAllByRole('button', { name: 'Open in Booth at this line' });
+    await screen.findAllByRole('button', { name: /^Open in Booth at this line:/ });
     read = () => Promise.reject(new Error('the DAW did not answer'));
     act(() => {
       fireEvent.focus(window);
     });
     const note = await screen.findByText(/Can’t tell if this list is current\. The DAW did not answer\./);
     expect(note.textContent).toMatch(/Last read at /);
-    expect(screen.getAllByRole('button', { name: 'Open in Booth at this line' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /^Open in Booth at this line:/ }).length).toBeGreaterThan(0);
     read = () => Promise.resolve(LIST);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Check again' }));
     await waitFor(() => expect(screen.queryByText(/Can’t tell if this list is current/)).toBeNull());
@@ -309,7 +309,7 @@ describe('the-list-read-failing-and-going-stale', () => {
   it('out of order: an answer to an older request does not overwrite a newer one', async () => {
     const api = createMockApi({ pickupsList: () => Promise.resolve(LIST) });
     renderPage(api);
-    const rows = await screen.findAllByRole('button', { name: 'Mark recorded' });
+    const rows = await screen.findAllByRole('button', { name: /^Mark recorded:/ });
     let late: (list: PickupList) => void = () => {};
     const first = new Promise<PickupList>((resolve) => (late = resolve));
     const second = { ...LIST, pickups: LIST.pickups.filter((p) => p.id !== MIXED[0].id) };
@@ -397,7 +397,7 @@ describe('a-huge-list', () => {
 describe('narrator-walkthrough-fixes', () => {
   it('Alt+Down and Alt+Up step the chapter, as the stepper tips say', async () => {
     renderPage();
-    await screen.findAllByRole('button', { name: 'Open in Booth at this line' });
+    await screen.findAllByRole('button', { name: /^Open in Booth at this line:/ });
     const user = userEvent.setup();
     await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
     await screen.findByRole('button', { name: /^Chapter: Chapter 1/ });
@@ -416,7 +416,7 @@ describe('narrator-walkthrough-fixes', () => {
       credits('credits-closing', 'Closing credits'),
     ];
     renderPage(undefined, chapters);
-    await screen.findAllByRole('button', { name: 'Open in Booth at this line' });
+    await screen.findAllByRole('button', { name: /^Open in Booth at this line:/ });
     const user = userEvent.setup();
     await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
     await screen.findByRole('button', { name: /^Chapter: Chapter 1/ });
@@ -431,7 +431,7 @@ describe('narrator-walkthrough-fixes', () => {
     const heard = vi.fn();
     const stop = onPickupListChanged(heard);
     renderPage();
-    await screen.findAllByRole('button', { name: 'Open in Booth at this line' });
+    await screen.findAllByRole('button', { name: /^Open in Booth at this line:/ });
     expect(heard).toHaveBeenCalled();
     stop();
   });
@@ -583,7 +583,7 @@ describe('coming-back-from-the-booth', () => {
   it('puts the selection and focus back on the line that was opened', async () => {
     const first = renderPage();
     const user = userEvent.setup();
-    const rows = await screen.findAllByRole('row', { selected: false });
+    const rows = await screen.findAllByRole('row');
     const line = rows.filter((row) => row.hasAttribute('data-pk'))[1];
     line.focus();
     await user.keyboard('{Enter}');
@@ -592,7 +592,7 @@ describe('coming-back-from-the-booth', () => {
     cleanup();
     renderPage();
     await waitFor(() => expect(document.activeElement?.getAttribute('data-pk')).toBe(id));
-    expect(document.activeElement?.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement?.getAttribute('aria-current')).toBe('true');
   });
 
   it('returns to the chapter the narrator had picked, not to all chapters', async () => {
@@ -629,7 +629,7 @@ describe('a-pickup-row-shows-its-note-in-the-daw', () => {
     const goTo = vi.spyOn(api, 'findingsGoTo').mockResolvedValue({ outcome: 'navigated', projectTime: 74 } as never);
     const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => '' as never);
     renderPage(api);
-    const buttons = await screen.findAllByRole('button', { name: 'Show in REAPER' });
+    const buttons = await screen.findAllByRole('button', { name: /^Show in REAPER:/ });
     await userEvent.setup().click(buttons[0]);
     await waitFor(() => expect(goTo).toHaveBeenCalled());
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^Moved to .* in REAPER\.$/)));

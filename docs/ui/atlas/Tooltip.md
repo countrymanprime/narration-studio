@@ -26,12 +26,14 @@ Storybook title: `Primitives/Tooltip`. Source: `src/components/primitives/Toolti
 - `src/App.tsx`
 - `src/components/booth/ReaderText.tsx`
 - `src/components/booth/bookmarks/BookmarkRibbons.tsx`
+- `src/components/booth/frame/BoothFooter.tsx`
 - `src/components/booth/page/CreditsWarning.tsx`
 - `src/components/booth/reading/BoothText.tsx`
 - `src/components/booth/reading/SpeakerChip.tsx`
 - `src/components/booth/resume/RecordedThroughChip.tsx`
 - `src/components/booth/voices/VoiceControl.tsx`
 - `src/components/chapterTracks/SavedProjectChip.tsx`
+- `src/components/connection/ConnectionIndicator.tsx`
 - `src/components/editing/bar/SelectionActionButton.tsx`
 - `src/components/editing/page/EditingHeader.tsx`
 - `src/components/editing/ribbon/RibbonControls.tsx`
@@ -51,6 +53,8 @@ Storybook title: `Primitives/Tooltip`. Source: `src/components/primitives/Toolti
 - `src/components/master/DiagnosticsSection.tsx`
 - `src/components/master/MasteringApprovalDialog.tsx`
 - `src/components/master/MasteringChain.tsx`
+- `src/components/pickups/list/PickupsTable.tsx`
+- `src/components/pickups/list/SessionPanel.tsx`
 - `src/components/primitives/ActivityPanel.tsx`
 - `src/components/primitives/Button.tsx`
 - `src/components/primitives/CapabilityGate.tsx`
@@ -60,6 +64,7 @@ Storybook title: `Primitives/Tooltip`. Source: `src/components/primitives/Toolti
 - `src/components/primitives/IconButton.tsx`
 - `src/components/primitives/NavButton.tsx`
 - `src/components/primitives/Pill.tsx`
+- `src/components/primitives/Popover.tsx`
 - `src/components/primitives/RadioGroup.tsx`
 - `src/components/primitives/SearchField.tsx`
 - `src/components/primitives/SplitButton.tsx`

@@ -83,6 +83,8 @@ else the chapter you last had open in the Script, else the first chapter with te
 opens on All chapters when that was your last choice there); Master & QC to its first failing file, else its first file (with nothing measured nothing is selected and no chapter bar shows). Pickups opens on All chapters, or on the chapter you left it on when you come Back to it from the Booth; a chapter chosen on Pickups is saved for the other pages, but Pickups itself reopens on All chapters.
 A chapter named only by a typed or pasted address, or reached with Back or Forward, is shown but not remembered.
 
+A page you open from the navigation, the jump menu or a link starts at its top. Back and Forward return to the place you were on it.
+
 In [Settings](settings.md), edited fields and the settings panels (such as **Recording check rules** under Speech to text), a key pasted into the Merriam-Webster box, a [credit template](settings.md#credits) edited and not yet saved, and credit project values still waiting to be saved (a slow or failed save), are held this way. Changing the category, the search or the filter, or closing **Advanced**, over one of them asks too (**Unsaved changes**, "... before you continue?"), and **Keep editing** keeps the text, with the Search box showing what the results are for.
 
 On [Proof](proof.md), a note typed on a finding and not yet added, or an edit of one not yet saved, is held this way.
@@ -100,7 +102,7 @@ There are no Back and Forward, Undo or History buttons, folder icon or always-vi
 ### Jump to or run
 
 Jump to or run… opens the jump menu: type to find a page, a chapter or a command, or type `>` to list commands only. In `Ctrl+K`, a page whose name you type (from three letters, or a short whole word such as "qc") comes before anything found in the text. Escape, or a press anywhere outside the menu,
-closes it, and focus returns to where it was. The menu is a list box: a screen reader hears the page's name when it opens ("On the Script page"), then the number of results as you type. The header has no other buttons, so everything else you might look for there is a command in the menu, with its key beside it; a command that cannot run now stays listed, off, with the reason under it. The menu draws the first 100 matches and says "Showing 100 of 5000" below them when a long book has more; type more of the name to narrow the list. A name too long for its row is cut at the row's edge. With no project open the menu offers Settings and no page or chapter, and the commands that need a project (Import and Replace manuscript, Open Companion) are off with the reason "Open a project first". Over the project picker, choosing a page, a chapter or Settings closes the picker and opens it:
+closes it, and focus returns to where it was. A second Enter within half a second of picking a row does not start a take in a Booth the row opens; the Booth says it was ignored. The menu is a list box: a screen reader hears the page's name when it opens ("On the Script page"), then the number of results as you type. The header has no other buttons, so everything else you might look for there is a command in the menu, with its key beside it; a command that cannot run now stays listed, off, with the reason under it. The menu draws the first 100 matches and says "Showing 100 of 5000" below them when a long book has more; type more of the name to narrow the list. A name too long for its row is cut at the row's edge. With no project open the menu offers Settings and no page or chapter, and the commands that need a project (Import and Replace manuscript, Open Companion) are off with the reason "Open a project first". Over the project picker, choosing a page, a chapter or Settings closes the picker and opens it:
 
 | Command                                              | Key                                                                           | Off when                                                                    |
 | ---------------------------------------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
@@ -120,6 +122,8 @@ If the bookmarks cannot be read on Script or in the Booth, the menu shows **The 
 **Ctrl+S** saves a Story Bible entry you are editing and the DAW project together. The entry stays open, with your cursor where it was, and afterwards counts as saved. One message says both, the problem first: **Saved “Alice” and the project in REAPER.**, or for example **“Alice” was not saved: …** with the field marked, while the project is still saved. With no REAPER project linked it says so. Other unsaved text is not saved by it, and the message says which ("Your reply is not sent yet."). With nothing typed it saves the project, as before.
 
 ![The jump menu open over the page: type to find a page, a chapter or a command](../../images/ui/nav-jump-menu.webp)
+
+A group opens in place of the list. The second click of a double click on a group, or on the way back, chooses nothing.
 
 ### On this page
 

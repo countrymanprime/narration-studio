@@ -26,8 +26,10 @@ Storybook title: `Primitives/IconButton`. Source: `src/components/primitives/Ico
 ## Used by
 
 - `src/components/booth/CompanionShell.tsx`
+- `src/components/booth/frame/BoothFooter.tsx`
 - `src/components/booth/frame/BoothTop.tsx`
 - `src/components/booth/frame/LevelsMenu.tsx`
+- `src/components/booth/page/BoothNextPage.tsx`
 - `src/components/booth/pickups/PickupSession.tsx`
 - `src/components/booth/reading/SpeakerPickList.tsx`
 - `src/components/booth/side/BoothSidePanel.tsx`
@@ -92,6 +94,7 @@ Storybook title: `Primitives/IconButton`. Source: `src/components/primitives/Ico
 - `src/components/primitives/SearchField.tsx`
 - `src/components/primitives/SlideOver.tsx`
 - `src/components/primitives/TreeCaret.tsx`
+- `src/components/production/ProductionPage.tsx`
 - `src/components/production/overview/ProgressChart.tsx`
 - `src/components/production/pipeline/NoManuscript.tsx`
 - `src/components/production/pipeline/PageHeader.tsx`

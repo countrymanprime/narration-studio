@@ -98,6 +98,40 @@ export const ERROR_STATES: ErrorState[] = [
     slot: 'span:has(> button[aria-label="Read again what could not be read"])',
   },
   {
+    // Story Bible names that cannot be read are a toast with Retry; the text is read without them, so it and the side panel's lists are the slot, with the
+    // tools group whose box grows to its left for the Retry that stays (#4879). That its buttons keep their places, and what 960 px does, is in toasts-follow-narrator.spec.ts.
+    name: 'booth / the names cannot be read',
+    failing: { guideEntities: READ_FAILURE },
+    failFrom: 'start',
+    open: async (page) => {
+      await goToPage(page, 'Booth');
+    },
+    ready: async (page, failing) => {
+      await page.locator('[data-booth-text] [data-word]').first().waitFor();
+      if (failing)
+        await page
+          .locator('[data-toast-stack]')
+          .getByText(/The Story Bible could not be read/)
+          .waitFor();
+      else await page.locator('[data-speaker-chip]').first().waitFor({ state: 'attached' });
+    },
+    slot: '[data-booth-text] > *, #booth-side > *, [data-booth-tools]',
+  },
+  {
+    // The board draws without the chapters' track links: a toast says so, and the Retry that stays is in the card's title (#3850).
+    name: 'production / the chapters’ track links cannot be read',
+    failing: { chapterTrackMapList: READ_FAILURE },
+    failFrom: 'start',
+    open: async (page) => {
+      await page.getByRole('table', { name: 'Chapter pipeline' }).waitFor();
+    },
+    ready: async (page, failing) => {
+      if (failing) await page.getByRole('button', { name: 'Read again what could not be read' }).waitFor();
+    },
+    // The card's title row: its title's box gives way to the button. A row that grew would move the table under it, which is measured.
+    slot: 'section:has([data-pipeline]) > div:first-child',
+  },
+  {
     // A refused save is a toast: the row draws no line and the page no card, so the page is as it was before the press. The same switch, pane and row
     // as the catalog's settings 'save-failed' (drivers/settings.ts).
     name: 'settings / a save is refused',
@@ -242,5 +276,38 @@ export const ERROR_STATES: ErrorState[] = [
       if (failing) await page.getByText(/Couldn't read the schedule again/).waitFor();
     },
     expectShift: { pr: 'PR 8', neighbour: 'h1' },
+  },
+  {
+    // The DAW input listening failing to start is a toast and the Record options dot: the footer draws no sentence, so the text stays put.
+    name: 'booth / no microphone to follow the voice',
+    failQuery: '?mockNoDevices=1',
+    failFrom: 'start',
+    widths: [1440, 960, 360],
+    open: async (page) => {
+      await goToPage(page, 'Booth');
+    },
+    ready: async (page, failing) => {
+      if (failing) await page.locator('#blisten-why').filter({ hasText: 'No microphone found' }).waitFor({ state: 'attached' });
+    },
+    // The dot is the lasting mark, over the side button; the level bar with no microphone to draw is the meter's own state.
+    slot: '#blevels > span, .order-3.ml-auto',
+  },
+  {
+    // The DAW going quiet is a message with Check again, and from 1024 px a sentence in the controls' own row: no row is added at any width.
+    name: 'booth / the DAW has gone quiet',
+    failing: { dawCapabilities: 'The audio engine did not answer.' },
+    failFrom: 'after-open',
+    widths: [1440, 960, 360],
+    open: async (page) => {
+      await goToPage(page, 'Booth');
+      await page.getByRole('button', { name: 'Record', exact: true }).waitFor();
+    },
+    provoke: async (page) => {
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    },
+    ready: async (page, failing) => {
+      if (failing) await page.locator('#brec-why').filter({ hasText: 'is ready' }).waitFor({ state: 'attached' });
+    },
+    slot: '[data-record-why]',
   },
 ];

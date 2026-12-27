@@ -11,6 +11,7 @@ import type { RibbonLayout } from './ribbonLayout';
 import { RangeOverlay } from './RangeOverlay';
 import { type Span } from './rangeMath';
 import { ScrollEnd, ZoomRow } from './RibbonControls';
+import { NO_LINE_AUDIO, WAVEFORM_UNREAD } from './useRibbonPeaks';
 import { useRangeInteraction } from './useRangeInteraction';
 import type { RangeWords } from './rangeMath';
 import { useRibbonView } from './useRibbonView';
@@ -276,7 +277,7 @@ export function RibbonView({
       }
     : {};
 
-  const why = reason ?? 'This line lies outside the audio the host read.';
+  const why = reason ?? NO_LINE_AUDIO;
   const t0Shown = shownLayout.t0;
   const t1Shown = shownLayout.t1;
   const description = describe ? describe(t0Shown, t1Shown) : layout.description;
@@ -286,7 +287,7 @@ export function RibbonView({
     </div>
   ) : empty ? (
     <p className="m-0 flex min-w-0 flex-1 items-center px-3 text-xs text-[var(--text-muted)]" style={{ minHeight: HEIGHT }} data-ribbon-empty>
-      No audio to draw. {why}
+      {why === WAVEFORM_UNREAD ? why : `No audio to draw. ${why}`}
     </p>
   ) : (
     <div
@@ -356,14 +357,15 @@ export function RibbonView({
       data-ribbon-pid={layout.pid}
       data-wave-dock
     >
-      {bare ? (
-        <div className="flex h-8 flex-none items-center gap-1.5 px-3 text-xs text-[var(--text-muted)]">
-          {headRow}
-          {placeholder ? <span data-ribbon-reading>{why}</span> : null}
-        </div>
-      ) : (
-        <ZoomRow t0={layout.t0} ribbon={ribbon} head={headRow} gestures={GESTURES} />
-      )}
+      {/* One row in every state, so a zoom button keeps its place and the keyboard while there is nothing to zoom (#3696). */}
+      <ZoomRow
+        t0={layout.t0}
+        ribbon={ribbon}
+        head={headRow}
+        gestures={GESTURES}
+        off={bare ? (placeholder ? 'Reading the waveform' : 'No audio to draw') : undefined}
+        note={placeholder ? <span data-ribbon-reading>{why}</span> : null}
+      />
       <div className="flex min-h-0 items-stretch gap-1 px-2 py-1">
         <ScrollEnd dir={-1} ribbon={ribbon} />
         <div className="flex min-w-0 flex-1 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)]">{lane}</div>

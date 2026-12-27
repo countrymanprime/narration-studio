@@ -102,7 +102,7 @@ export const boothStates: StateEntry[] = [
     page: 'booth',
     state: 'record-unlinked-closed',
     description:
-      'The same Booth after the dialog was closed: the "Not linked to a track" chip under the text reopens it, Record looks off (its description, not drawn in the footer while the chip is up, says the chapter has no track to record on and that Record links one); a press of Record reopens the dialog',
+      'The same Booth after the dialog was closed: the "Not linked to a track" chip on the top bar reopens it, Record looks off (its description, not drawn in the footer while the chip is up, says the chapter has no track to record on and that Record links one); a press of Record reopens the dialog',
     ...REFLOW,
   },
   {
@@ -130,7 +130,7 @@ export const boothStates: StateEntry[] = [
     page: 'booth',
     state: 'record-track-missing-closed',
     description:
-      'The same Booth after the dialog was closed: the "Track missing" chip under the text reopens it, the top-bar setup chip reads "REAPER · track missing", and Record looks off',
+      'The same Booth after the dialog was closed: the "Track missing" chip on the top bar reopens it, the top-bar setup chip reads "REAPER · track missing", and Record looks off',
     ...REFLOW,
   },
   {
@@ -158,7 +158,7 @@ export const boothStates: StateEntry[] = [
     page: 'booth',
     state: 'record-connect-closed',
     description:
-      'The same Booth after the dialog was closed with its X: a "REAPER is not connected." toast with Show details says it and reopens it (nothing is drawn under the text); Record stays disabled, described by the capability\'s sentence, which the footer does not draw while the setup is up',
+      'The same Booth after the dialog was closed with its X: a "REAPER is not connected." toast with Show details says it and reopens it (nothing is drawn under the text for it); Record stays disabled, described by the capability\'s sentence, which the footer does not draw while the setup is up',
     ...REFLOW,
   },
   {
@@ -172,7 +172,7 @@ export const boothStates: StateEntry[] = [
     page: 'booth',
     state: 'record-other-project',
     description:
-      'Booth after REAPER was started from its connect notice and answered with another project open (?mockDaw=different, Record turned on and the project linked first): the "REAPER has a different project open" dialog opens by itself, saying a take would not land in the linked project, with Link the open project and its caption, DAW settings on its own line, what it waits for and when it last checked, and Check again; behind it the chip under the text, the top bar\'s setup chip warning "REAPER · other project", Record off and no repeat of the reason in the footer',
+      'Booth after REAPER was started from its connect notice and answered with another project open (?mockDaw=different, Record turned on and the project linked first): the "REAPER has a different project open" dialog opens by itself, saying a take would not land in the linked project, with Link the open project and its caption, DAW settings on its own line, what it waits for and when it last checked, and Check again; behind it the chip on the top bar, the top bar\'s setup chip warning "REAPER · other project", Record off and no repeat of the reason in the footer',
     ...REFLOW,
   },
   {
@@ -291,7 +291,7 @@ export const boothStates: StateEntry[] = [
     page: 'booth',
     state: 'listening-no-mic',
     description:
-      'Booth with no microphone listed (?mockNoDevices=1): the footer says in the warning colour that the text cannot follow the voice and why; Record still records',
+      'Booth with no microphone listed (?mockNoDevices=1): Record options wears a dot (its tooltip says why the text cannot follow the voice), the footer draws no sentence; Record still records',
     ...REFLOW,
   },
   {
@@ -491,6 +491,20 @@ export const boothStates: StateEntry[] = [
     state: 'credits-missing',
     description:
       'Booth on the closing credits with no closing template (?credits=closing&mockCreditsMissing=1): a panel says "The closing credits are not set up" and offers Set up credits in Settings and Back to the chapters (Escape leaves the Booth), instead of a blank window',
+    ...REFLOW,
+  },
+  {
+    page: 'booth',
+    state: 'credits-unread',
+    description:
+      'Booth on the opening credits when their templates cannot be read: a panel says "The credits could not be read" with the reason, Retry (it stays until they are read) and Back to the chapters, never the set-up panel',
+    ...REFLOW,
+  },
+  {
+    page: 'booth',
+    state: 'names-unread',
+    description:
+      'Booth when the Story Bible entries cannot be read: the text without its names, "The names could not be read." in the side panel, a message with the reason and Retry, and "Read again what could not be read" first among the tools of the top bar, where it stays until the read works',
     ...REFLOW,
   },
   {

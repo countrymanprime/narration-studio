@@ -14,7 +14,7 @@ function Harness({ onStore }: { onStore: (store: ReturnType<typeof useStoreHandl
   onStore(useStoreHandle());
   const tools = useChapterTools({
     rows: [],
-    credits: {},
+    credits: { retry: async () => {} },
     notify: () => {},
     go: (() => {}) as never,
     active: true,

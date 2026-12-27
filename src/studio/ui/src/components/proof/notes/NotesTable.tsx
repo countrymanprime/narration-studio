@@ -171,11 +171,11 @@ export function NotesTable({
     const moved = rows.some((r) => r.id === before.current.id);
     before.current.id = selectedId;
     if (byPin) {
-      const row = body.current?.querySelector<HTMLElement>('tr[aria-selected="true"]');
+      const row = body.current?.querySelector<HTMLElement>('tr[aria-current="true"]');
       if (row) revealInList(row);
       return;
     }
-    const reveal = () => body.current?.querySelector('tr[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+    const reveal = () => body.current?.querySelector('tr[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' });
     if (selectedId === linked && !moved) return revealUntilTouched(body.current, reveal);
     if (moved || selectedId === linked) reveal();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs for a change of selection or of chapter, not of the list around it

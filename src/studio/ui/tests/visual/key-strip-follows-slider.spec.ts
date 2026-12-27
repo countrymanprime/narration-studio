@@ -14,7 +14,7 @@ async function proof(page: Page): Promise<void> {
   await page.goto('/');
   await settlePage(page);
   await goToPage(page, 'Proof');
-  await page.locator('tbody tr[aria-selected]', { hasText: '00:00:12.400' }).click();
+  await page.locator('tbody tr[data-row]', { hasText: '00:00:12.400' }).click();
   for (let presses = 0; presses < 2; presses += 1) await page.getByRole('button', { name: 'Zoom out' }).click({ force: true });
 }
 
@@ -80,7 +80,7 @@ test('Proof: J and K on the window change the note and leave the keyboard there'
   await proof(page);
   const slider = page.getByRole('slider', { name: 'Window', exact: true });
   await slider.focus();
-  const selected = page.locator('tbody tr[aria-selected="true"]');
+  const selected = page.locator('tbody tr[aria-current="true"]');
   const first = await selected.innerText();
   await page.keyboard.press('j');
   await expect.poll(() => selected.innerText()).not.toBe(first);

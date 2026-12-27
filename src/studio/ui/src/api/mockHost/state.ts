@@ -150,6 +150,8 @@ export type MockApiSeed = {
   profileRead?: 'fails';
   /** `?mockCuesRead=`: the read of the dialogue cues of the chapters a reader draws fails (`fails`), so Script says so and offers Retry. */
   cuesRead?: 'fails';
+  /** The credit template library cannot be read, so the chapter list holds no credits either (creditschapters.go). */
+  creditsRead?: 'fails';
   /** `?mockGuideSave=fails`: an entry's Save is refused a moment after it is pressed, so a failure can land once the narrator has moved on. */
   guideSave?: 'fails';
   /** `?mockSettings=`: how the settings file behaves (see `MockSettingsSeed`). */
@@ -271,7 +273,7 @@ export type MockApiSeed = {
    * subtitle, a long subtitle, a title already ending in a colon - for chapterName()/TitleSubtitle.
    * Off by default so every existing screenshot is unchanged.
    */
-  mockManuscript?: 'mixed';
+  mockManuscript?: 'mixed' | 'long';
   /** Boots with a custom delivery profile chosen for the project; ACX judges otherwise. */
   deliveryProfile?: MockDeliveryProfileSeed;
   /** Seeds the DAW capabilities mock (which DAW, reachability, per-capability toggles), see `DawMockSeed`. */

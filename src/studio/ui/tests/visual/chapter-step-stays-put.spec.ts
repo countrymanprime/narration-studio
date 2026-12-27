@@ -55,7 +55,7 @@ test('Down in the Proof notes list still brings the selected note into view', as
   await rows.first().focus();
   const count = await rows.count();
   for (let i = 1; i < count; i += 1) await page.keyboard.press('ArrowDown');
-  await expect(page.locator('tr[aria-selected="true"]')).toBeInViewport();
+  await expect(page.locator('tr[aria-current="true"]')).toBeInViewport();
 });
 
 // A link to a chapter's row shows it once; stepping away and back keeps the page still, and leaving the page works.
@@ -87,7 +87,7 @@ for (const { width, height, presses } of [
     await goToPage(page, 'Proof');
     await page.getByRole('button', { name: 'Next chapter' }).click();
     await expect(picker(page)).toHaveAttribute('aria-label', /Chapter 1/);
-    const row = page.locator('tr[aria-selected="true"]');
+    const row = page.locator('tr[aria-current="true"]');
     await expect(row).toBeAttached();
     const marked = page.locator('[data-toast-text]', { hasText: /Fine as read/i });
     for (let press = 1; press < presses; press += 1) {

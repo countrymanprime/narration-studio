@@ -1,4 +1,5 @@
 import { aboutHours } from '../productionFormat';
+import { SPLIT_ADVICE, minutesOverLimit, overLimitHeadline, type FileLengthLimit } from '../../master/fileLength';
 import { audibleSeconds, hasAudio, recordedAtOf, recordedPercent, throughPercent } from '../../../recordedThrough';
 import type { ChapterStatus, RecordedThrough, RecordedUnavailable } from '../../../api/contracts/manuscript';
 import type { ProductionChapter } from '../composeOverview';
@@ -54,6 +55,8 @@ export type PipelineRow = {
   recorded: RecordedFigure;
   /** The estimated finished length of the chapter from its words at the planning rate, or a dash. */
   estimate: string;
+  /** Set when the estimate is over the delivery profile's longest file: the sentence the Est. cell's tip says (#3788). */
+  tooLong?: string;
   /** The column of the stage the chapter is in: the readiness chip sits on it. */
   current: PipelineColumn;
   cells: Record<PipelineColumn, PipelineCell>;
@@ -89,6 +92,8 @@ export type PipelineSources = {
   wph?: number;
   /** The project's Voice folders layout, for the words that name what a chapter links to (a track, or a folder); flat when absent. */
   layout?: VoiceTracksLayout;
+  /** The longest file the delivery profile takes; absent while unread or when it sets none. */
+  lengthLimit?: FileLengthLimit;
 };
 
 export const NOT_MEASURED = 'Not measured yet';
@@ -347,12 +352,16 @@ export function buildPipelineRows(chapters: readonly ProductionChapter[], source
     };
     const name = headingName(chapter);
     const estimate = chapter.wordCount > 0 ? hm(chapter.wordCount / wph) : DASH;
+    const over = minutesOverLimit(chapter, wph, sources.lengthLimit);
     return {
       id: chapter.id,
       name,
       parts: chapterParts(chapter),
       recorded: recordedFigure(name, chapter, estimate, layout, !!sources.notSaved?.has(chapter.id), sources.unchecked?.get(chapter.id)),
       estimate,
+      ...(over !== undefined && sources.lengthLimit
+        ? { tooLong: `About ${over} min, o${overLimitHeadline(sources.lengthLimit).slice(1, -1)}. ${SPLIT_ADVICE}` }
+        : {}),
       current: currentColumn(chapter.status, open),
       cells,
     };

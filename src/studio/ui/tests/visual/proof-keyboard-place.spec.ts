@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
 
 const rows = (page: Page) => page.locator('section[aria-label="Notes"] tbody tr[data-row]');
-const selected = (page: Page) => page.locator('section[aria-label="Notes"] tr[aria-selected="true"]');
+const selected = (page: Page) => page.locator('section[aria-label="Notes"] tr[aria-current="true"]');
 const panel = (page: Page) => page.locator('aside[aria-label="Note"]');
 const decision = (page: Page, name: string) => panel(page).getByRole('button', { name: new RegExp(`^${name}`) });
 /** A live region that says exactly this. */
@@ -48,7 +48,7 @@ for (const size of [
       // The panel is drawn again for the next note: the keyboard is back on its Next before the next press.
       await expect(next).toBeFocused();
     }
-    await expect(rows(page).last()).toHaveAttribute('aria-selected', 'true');
+    await expect(rows(page).last()).toHaveAttribute('aria-current', 'true');
     await expect(next).toBeFocused();
     await expect(next).toHaveAttribute('aria-disabled', 'true');
     await expect(next).toHaveAccessibleDescription('This is the last note.');
@@ -88,7 +88,7 @@ for (const size of [
     await expect(said(page, 'Next note: misread, 00:00:12.400.')).toHaveCount(1);
     await selected(page).focus();
     await page.keyboard.press('j');
-    await expect(rows(page).nth(2)).toHaveAttribute('aria-selected', 'true');
+    await expect(rows(page).nth(2)).toHaveAttribute('aria-current', 'true');
     await expect(said(page, '00:00:31.900')).toHaveCount(0);
   });
 
@@ -116,14 +116,21 @@ for (const size of [
   });
 
   test(`a held note key says only where it stops (${at})`, async ({ page }) => {
+    await page.clock.install();
     await proof(page, size);
     await decision(page, 'Defer').focus();
     const heard = await listen(page);
+    // The page's clock is the test's while the key is held, so the repeats are a held key's 33 ms apart however long the machine takes over each: the app
+    // says a note once it has stood for 100 ms (`SAID_AFTER_MS`), and on a loaded runner two `down`s here can be further apart than that.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000));
     // Each further `down` of a key already held is its repeat.
-    for (let press = 0; press < 3; press += 1) await page.keyboard.down('j');
+    for (let press = 0; press < 3; press += 1) {
+      await page.keyboard.down('j');
+      await expect(rows(page).nth(press + 1)).toHaveAttribute('aria-current', 'true');
+      await page.clock.runFor(33);
+    }
     await page.keyboard.up('j');
-    await expect(rows(page).nth(3)).toHaveAttribute('aria-selected', 'true');
-    await page.waitForTimeout(300);
+    await page.clock.runFor(1000);
     expect((await heard()).filter((text) => text.startsWith('Next note:'))).toHaveLength(1);
   });
 
@@ -175,7 +182,7 @@ for (const size of [
     await page.getByRole('button', { name: /Jump to or run/ }).click();
     await page.getByRole('dialog').getByRole('textbox').or(page.getByRole('dialog').getByRole('combobox')).first().fill('Fine as read');
     await page.getByRole('option', { name: /^Fine as read/ }).click();
-    await expect(rows(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(rows(page).nth(1)).toHaveAttribute('aria-current', 'true');
     await expect(selected(page)).toBeFocused();
   });
 

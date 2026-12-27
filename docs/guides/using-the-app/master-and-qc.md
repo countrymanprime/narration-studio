@@ -55,12 +55,12 @@ measurement it kept. A file that changed in any way is measured again.
 
 ![A check in progress, with its real progress and Cancel](../../images/ui/master-running.webp)
 
-The chapter stepper (Alt+Up and Alt+Down) reaches the opening and closing credits like any chapter, and stepping scrolls the table to the chapter's file without moving the page; a double click on one of its arrows moves one chapter. A screen reader hears the new chapter's name once when the bar moves to another chapter. The table is 26 rem tall at most and scrolls inside its card once its rows fill that, under a header that stays put; in a card narrower than 44 rem (a narrow window) each file is a block, its name and **Result** on one line and its measurements, each labelled, under them. The files table has a row per chapter, then one for the opening and closing credits and one for the retail
+The chapter stepper (Alt+Up and Alt+Down) reaches the opening and closing credits like any chapter, and stepping scrolls the table to the chapter's file without moving the page; a double click on one of its arrows moves one chapter. **Go to** a chapter from the jump menu (Ctrl+K) shows it here too, without leaving Master & QC, with the keyboard on its row so the arrow keys go on from there. A screen reader hears the new chapter's name once when the bar moves to another chapter. The table is 26 rem tall at most and scrolls inside its card once its rows fill that, under a header that stays put; in a card narrower than 44 rem (a narrow window) each file is a block, its name and **Result** on one line and its measurements, each labelled, under them. The files table has a row per chapter, then one for the opening and closing credits and one for the retail
 sample, whether or not each has a file, so it is never empty. A row with no file shows a neutral **Waiting**
 pill and says what it waits on in place of its values: **Waiting on 3 pickups · not mastered** when the
 chapter has open pickups (the number the Pickups page lists), else **No file measured yet · not mastered**.
 What several rows have in common is said once, above the table, not on each row: **Nothing measured yet**
-before any check, then lines such as **12 rows marked Waiting: no file measured yet · not mastered.** or,
+before any check, then lines such as **12 rows marked Waiting: no file measured for them yet · not mastered.** or,
 after a check that stopped, **2 rows marked Not measured: the check stopped before these files**. A row
 whose reason is its own (its pickups, a file that could not be read) keeps it in the row.
 A row with a file shows its **Length**, **RMS**, **Peak**, **Noise floor** and the room
@@ -87,7 +87,17 @@ selects one. Right-click a row for the same actions as the buttons below it.
 
 Below the table, the selected file shows **Why it fails** (or **Checks** when it passes, **Not mastered**
 when it has no measurements): every rule the app measured for it with **Pass** or **Fail**, the value
-measured and the profile's limit. A rule the app could not measure has no row here. Of the buttons
+measured and the profile's limit. A rule the app could not measure has no row here. Under a failed check, one line names the stage
+that puts it right and says how:
+
+| The line starts with | For a failed |
+| - | - |
+| **Mastering** | RMS or peak level ([Mastering to spec](#mastering-to-spec)) |
+| **Recording** | noise floor, which mastering does not lower |
+| **Editing** | room tone at the head or tail, or a length: split a long chapter, choose another passage for the retail sample |
+| **Render** | sample rate or channels: render the file again |
+
+Of the buttons
 beside the heading, **Play the quietest 5 s** plays the 5 seconds around the quietest stretch the measurement found, through your DAW
 without adding anything to the project, and **Open in** your DAW shows the file in the DAW's own file browser without
 importing it. Both are on while the DAW is linked and answering; while it is not, or with a DAW that cannot do it, they stay

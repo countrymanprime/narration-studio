@@ -449,6 +449,20 @@
   },
   {
     "page": "booth",
+    "state": "credits-unread",
+    "viewport": "desktop",
+    "docName": "booth-credits-unread",
+    "caption": "Booth - credits that could not be read: the panel with the reason and Retry"
+  },
+  {
+    "page": "booth",
+    "state": "names-unread",
+    "viewport": "desktop",
+    "docName": "booth-names-unread",
+    "caption": "Booth - the Story Bible's names could not be read: the text without them, a message that says why, and the button in the top bar that reads them again"
+  },
+  {
+    "page": "booth",
     "state": "record-unlinked",
     "viewport": "desktop",
     "docName": "booth-record-unlinked",
@@ -466,7 +480,7 @@
     "state": "record-unlinked-closed",
     "viewport": "desktop",
     "docName": "booth-record-unlinked-closed",
-    "caption": "Booth - the dialog closed: the Not linked to a track chip under the text, which reopens it"
+    "caption": "Booth - the dialog closed: the Not linked to a track chip on the top bar, which reopens it"
   },
   {
     "page": "booth",
@@ -1670,7 +1684,7 @@
     "state": "listening-no-mic",
     "viewport": "desktop",
     "docName": "booth-no-mic",
-    "caption": "Booth with no microphone listed: the footer says the text cannot follow the voice"
+    "caption": "Booth with no microphone listed: Record options wears a dot because the text cannot follow the voice"
   },
   {
     "page": "booth",

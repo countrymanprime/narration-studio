@@ -100,7 +100,7 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
     'The chapter list is read when the row opens; the narrator is in Settings and opens the row again when it matters.',
   ),
   'src/components/chapterTracks/ChapterTrackState.tsx#1': yes(
-    'The chapter links read changes nothing; Retry reads the tracks and the links again (one toast for a run of failed reads).',
+    'The read of the chapter links, or of their detail, changes nothing; Retry reads the tracks and the links again (one toast for a run of failed reads).',
   ),
   'src/components/connection/ChapterLinkDialog.tsx#1': no(
     'Check again, in the dialog the message is about, reads them again; a second button for it would do the same thing.',
@@ -112,10 +112,10 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/connection/ChapterLinkDialog.tsx#4': no(RF),
   'src/components/connection/ChapterLinkDialog.tsx#5': no(ED),
   'src/components/mapping/ChapterTrackLinkFix.tsx#1': no(ED),
-  'src/components/chapterTracks/ChapterTrackState.tsx#2': yes(
+  'src/components/chapterTracks/ChapterTrackState.tsx#3': yes(
     'The links read of the check on a link the chapter already has changes nothing; Retry reads the tracks and the links again.',
   ),
-  'src/components/chapterTracks/ChapterTrackState.tsx#3': yes(
+  'src/components/chapterTracks/ChapterTrackState.tsx#2': yes(
     'The links read that kept being answered for another document changes nothing; Retry reads the tracks and the links again (one toast for the run).',
   ),
   'src/components/storybible/source/NamePronunciation.tsx#1': yes(
@@ -141,6 +141,12 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   ),
   'src/components/booth/bookmarks/useBoothBookmarks.ts#1': no(RF),
   'src/components/booth/bookmarks/useBoothBookmarks.ts#2': no(RF),
+  'src/components/booth/CompanionShell.tsx#1': no('Pinning is asked once as the Companion opens; Full app and opening it again asks again.'),
+  'src/components/booth/CompanionShell.tsx#2': yes('The chapter text read changes nothing; Retry reads it again.'),
+  'src/components/booth/CompanionShell.tsx#3': no('Play starts the listening again, and is on screen beside the toast.'),
+  'src/components/booth/ResumePrompt.tsx#1': yes('Finding where the narrator stopped only reads; Retry asks again.'),
+  'src/components/booth/frame/BoothFooter.tsx#1': no('The next take, or Space, starts the listening again.'),
+  'src/components/booth/samples/useBoothSamples.ts#1': yes('The voice samples list read changes nothing; Retry reads it again.'),
   'src/components/booth/frame/LevelsMenu.tsx#1': yes("The Booth's built-in input read: Retry reads it again."),
   'src/components/booth/frame/recorderMeter.ts#1': no(BT),
   'src/components/booth/page/BoothNextPage.tsx#1': yes('A take waited for text that could not be read: Retry reads the chapter again, which changes nothing.'),
@@ -154,7 +160,8 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   ),
   'src/components/booth/record/useRecordControl.ts#3': no(RC),
   'src/components/booth/page/BoothNextPage.tsx#5': yes("The Booth's setup notice: Check again reads the DAW afresh, which changes nothing."),
-  'src/components/booth/page/BoothNextPage.tsx#6': no(
+  'src/components/booth/page/BoothNextPage.tsx#6': yes('Why Record is off: Check again reads the DAW afresh, which changes nothing.'),
+  'src/components/booth/page/BoothNextPage.tsx#7': no(
     "Says that the DAW would not arm the chapter's voice on entry or put its monitoring back on leaving: the voice list's own press arms again and the setup notice's Check again reads the DAW afresh, so a retry here would repeat a call the narrator has already moved past (#3428).",
   ),
   'src/components/booth/page/useBoothPage.ts#1': no(
@@ -203,6 +210,7 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/booth/suspected/useSuspectedPickups.ts#2': no(
     'Says the take is saved and that its lines are on Proof, where they are reviewed; the step runs once, from lines the app has let go of.',
   ),
+  'src/components/booth/page/useBoothStoryBible.ts#1': yes('Reading the Story Bible again changes nothing; Retry reads all of it that failed.'),
   'src/components/booth/voices/useBoothVoices.ts#1': yes(
     "The host's voice read changes nothing; Retry reads it again with the shared tracks (one toast for a run of failed reads).",
   ),
@@ -339,6 +347,9 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   ),
   'src/playback/appAudio.ts#1': no("The app's audio was stopped because the DAW records: playing again would be refused until the take is stopped."),
   'src/playback/appAudio.ts#2': no('A play refused because the DAW records: a Retry would be refused the same way until the take is stopped.'),
+  'src/components/proof/inspector/Inspector.tsx#1': no(
+    'A decision or Reopen that was not saved (#4892): the decision buttons and Reopen stay in the Note panel and are the retry, and where the evidence moved the narrator reads it first.',
+  ),
   'src/components/proof/inspector/HearIt.tsx#1': yes(
     "Hear it's clip could not be played in the app: Retry plays the note again (the conditional toast that says why a play did not happen, with the same Retry, is raised by a different call the scanner does not list).",
   ),
@@ -365,6 +376,7 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/production/ManuscriptImport.tsx#8': no(DS),
   'src/components/production/ProductionPage.tsx#1': yes('A read of the pickup list; Retry reads it again.'),
   'src/components/production/ProductionPage.tsx#2': yes('Setting the same credits status again writes the same value; Retry sets it again.'),
+  'src/components/production/ProductionPage.tsx#3': yes('A read of the credits; Retry reads them again.'),
   'src/components/production/useChapterSyncToast.ts#1': na(NA),
   'src/components/production/useChapterTools.tsx#1': no(ED),
   'src/components/production/useChapterTools.tsx#2': yes(

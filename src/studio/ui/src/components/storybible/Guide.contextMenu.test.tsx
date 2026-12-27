@@ -68,7 +68,7 @@ describe('the entry row menu', () => {
       .find((item) => item.label === 'Open')!
       .onSelect();
     expect(await screen.findByRole('heading', { name: 'Hatter' })).toBeTruthy();
-    expect(row('Hatter').getAttribute('aria-selected')).toBe('true');
+    expect(row('Hatter').getAttribute('aria-current')).toBe('true');
   });
 
   it("Find in the manuscript opens the Script's Find on the name", async () => {

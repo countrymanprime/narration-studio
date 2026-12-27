@@ -18,7 +18,7 @@ afterEach(() => {
 function Harness({ notify }: { notify: () => void }) {
   const tools = useChapterTools({
     rows: [],
-    credits: {},
+    credits: { retry: async () => {} },
     notify,
     go: (() => {}) as never,
     active: true,

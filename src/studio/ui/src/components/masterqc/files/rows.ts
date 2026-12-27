@@ -6,7 +6,7 @@ import type { DeliveryProfile, DeliveryRule, DeliveryRuleResult, ManuscriptChapt
 import { chapterForFile, fileOf } from '../../master/chapterFile';
 import { formatLevel } from '../../master/deliveryFormat';
 import { formatBound, formatRuleValue } from '../../master/deliveryProfile';
-import { fileVerdict, type FileVerdict } from '../../master/fileVerdict';
+import { fileVerdict, suggestedFix, type FileVerdict, type Fix } from '../../master/fileVerdict';
 import { clock } from '../../../clock';
 import { plural } from '../../../plural';
 
@@ -29,7 +29,7 @@ function textCell(match: TextMatch | undefined, slotId?: string): Cell {
     : NOT_CHECKED;
 }
 
-type CheckRow = { ruleId: string; label: string; passed: boolean; value: string; limit: string };
+type CheckRow = { ruleId: string; label: string; passed: boolean; value: string; limit: string; fix?: Fix };
 
 export type FileRow = {
   /** The file's path, which the host keys its results by. */
@@ -108,7 +108,9 @@ function checkRows(file: MeasureFileResult, profile: DeliveryProfile): CheckRow[
       result.value === null
         ? DASH
         : `${formatRuleValue(rule, result.value)}${rule.unit && rule.metric !== 'duration_seconds' && rule.metric !== 'sample_rate' && rule.metric !== 'channels' ? ` ${rule.unit}` : ''}`;
-    return [{ ruleId: rule.id, label: rule.label, passed: result.status === 'met', value, limit: formatBound(rule) }];
+    const passed = result.status === 'met';
+    const fix = passed ? undefined : suggestedFix(rule, result, isSampleFile(file));
+    return [{ ruleId: rule.id, label: rule.label, passed, value, limit: formatBound(rule), ...(fix ? { fix } : {}) }];
   });
 }
 
@@ -187,7 +189,8 @@ export function buildChapterRows(
     verdict: 'none',
     waiting: noFileText(open),
     waitingPill: 'Waiting',
-    waitingShared: noFileText(open).toLowerCase(),
+    // Said of several rows at once, it names them: other files may well have been measured (#4273).
+    waitingShared: open ? noFileText(open).toLowerCase() : 'no file measured for them yet',
     noFile: true,
     checks: [],
   });
@@ -206,7 +209,7 @@ export function buildChapterRows(
 }
 
 /**
- * The waiting messages two or more rows share, each said once for the table ("14 rows marked Waiting: no file measured yet · not
+ * The waiting messages two or more rows share, each said once for the table ("14 rows marked Waiting: no file measured for them yet · not
  * mastered."), so a row repeats none of them; a row whose message is its own keeps it in the row.
  */
 export function sharedWaiting(rows: readonly FileRow[]): { text: string; line: string }[] {

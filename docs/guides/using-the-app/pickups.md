@@ -45,7 +45,7 @@ exported on [Proof](proof.md#the-notes).
 The chapter stepper at the top shows every chapter or one (Alt+Up and Alt+Down step it, and a double click on one of its arrows moves one chapter; from All chapters a step goes to the chapter this page last had, else the project's last chapter). A screen reader hears the new chapter's name, or **All chapters**, once after a step. In a very narrow window the bar has a line of its own and a long name is cut, so the arrows do not move. Choosing a chapter here saves it as the project's last chapter for the other pages, but Pickups itself reopens on All chapters. The opening and closing credits are chapters in the stepper too, named by title, and show no pickup lines because a credits file has no text to re-read. Chapters are named by number and
 title ("Chapter 3: A Caucus-Race and a Long Tale"). The lines are grouped by chapter, each group with how many lines are open, and each line has:
 
-- a box that includes it in the next session, or leaves it out (Space on a selected line does the same); a line left out has its time and words greyed;
+- a box that includes it in the next session, or leaves it out (Space on a selected line does the same); a line left out has its time and words greyed, and a recorded line's box is off and says why;
 - its time in the recording, its type, the line to re-record, where it came from (a speech check's score under **Speech**) and its status (**Open** or
   **Recorded**). The type is drawn as that kind is everywhere in the app: a misread, a left-out line, extra words,
   a repeat and a long silence are red; a breath, click, noise or plosive is amber; a pronunciation is blue. **Open** is amber, a thing
@@ -61,6 +61,8 @@ As a long list scrolls, the card's head (the chapter stepper and its buttons) an
 the page, and the headings say where you are, "Line 412 of 1,700": the selected line while it is on screen, else the first
 line on screen. In a window too narrow for column headings, or a very short one, they scroll away with the list. While the
 chapter stepper has the keyboard, Home and End do not scroll the page.
+
+A screen reader hears each row button with its line's time and first words ("Mark recorded: 00:05:12 Alice was beginning to get…"), so tabbing down the list says which line a button acts on.
 
 On a very wide window the page stays one centred column about 1,500 px wide, the same width as Master & QC and Delivery, so a line's
 status and buttons stay beside its words instead of at the far edge of the screen.
@@ -128,7 +130,7 @@ recording (`00:05:12`, or `5:12`; seconds run 00 to 59; a time typed with tenths
 adds it to the chapter in view (with every chapter shown, a **Chapter** list under the title starts on the last chapter you
 stepped to, or the first, and you can pick another); with one chapter in view the form names it, and **Close** or Escape leaves it. What you typed stays in the form when it closes and is there when you open it again, still for the chapter you typed it for (the **Chapter** list shows if you have since stepped to another). Leaving Pickups with something typed there asks first: **Save & continue** adds the line, **Discard & continue** drops it, **Keep editing** stays. If **Save & continue** cannot add the line (no time, say), you stay on Pickups and the form opens again with what is missing marked. The time box shows the shape, `hh:mm:ss`, in
 grey until you type, and `5:12` becomes `00:05:12` when you leave the box. A line over 500 characters is refused under its box. A time or line the app cannot use is said once, under its box, which is marked as wrong until you change
-it; the form keeps what you typed. If the app refuses a line that looks right, a short message says why.
+it; the keyboard goes to that box and the form keeps what you typed. If the app refuses a line that looks right, a short message says why.
 
 ![Pickups - Add a pickup by hand: the time in the recording and the line to re-record](../../images/ui/pickups-add.webp)
 
@@ -143,12 +145,12 @@ for this chapter**. If a chapter you were viewing is no longer in the manuscript
 
 The **Pickup session** panel beside the list counts the open lines in view that are not left out: **Lines** (**not known** while the list cannot be read), and
 **Length**, about how many minutes they take to record, from the recordings' measured times (it says when there is no measured
-figure, or **no lines** when the session is empty). In a wide window the panel stands beside the list and stays in view as you scroll; in a narrower one it is a band
+figure, or **no lines** when the session is empty; hold the pointer on **not measured yet** to read why). In a wide window the panel stands beside the list and stays in view as you scroll; in a narrower one it is a band
 above the list, so its buttons are on screen without scrolling. From there:
 
 - **Open N in Booth** opens the Booth on those lines, starting with the first line's chapter (see
   [A pickup session](booth.md#a-pickup-session)). With no lines in the session it is off (outlined). Its tooltip and a screen
-  reader's description say why, and beside the list so does a line under the buttons: there are no pickups yet, every line in view is recorded, or every open line is left out.
+  reader's description say why, and beside the list so does a line under the buttons: there are no pickups yet (with one chapter chosen that has none: **No pickups in** that chapter), every line in view is recorded, or every open line is left out.
 - **Add N as markers in** the DAW (the same button as **Add marker in** on [Proof](proof.md#going-to-a-note-in-the-daw) and on Editing's flag cards), the flag beside it, puts a pickup marker at each line's place and says "Pickup markers for N lines are in
   REAPER." (or that those markers were already there). It is off, with the reason, when the DAW cannot add markers, and with REAPER when no project file is linked (its tooltip and a screen reader's description say "Link a REAPER project (.rpp) file to add markers.", the same ask as the top bar's badge). With
   Audacity the markers are labels on a label track named "<!-- brand:identity.audacityLabelTrack -->Narration Studio<!-- /brand -->", written `[nu:pickup open] …` (and

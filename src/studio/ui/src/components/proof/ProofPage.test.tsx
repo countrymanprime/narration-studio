@@ -1,5 +1,6 @@
 import { currentPageContext, type PageItem } from '../../input/pageCommands';
 // @vitest-environment jsdom
+import { STALE_DECISION_SENTENCE } from './inspector/useShownEvidence';
 import { resetOpenOnce } from '../connection/useOpenOnce';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -536,14 +537,14 @@ describe('proof-route-draws-the-mock-page', () => {
     renderPage({ at: '/proof?chapter=chapter-1' });
     const rows = () => [...screen.getByRole('region', { name: 'Notes' }).querySelectorAll<HTMLElement>('tr[data-row]')];
     await noteRows();
-    await waitFor(() => expect(rows()[0].getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(rows()[0].getAttribute('aria-current')).toBe('true'));
     press('j', 'KeyJ');
-    await waitFor(() => expect(rows()[1].getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(rows()[1].getAttribute('aria-current')).toBe('true'));
     fireEvent.change(await screen.findByRole('textbox', { name: 'Note with the decision (optional)' }), { target: { value: 'Say it slower' } });
     cleanup();
     renderPage({ at: '/proof?chapter=chapter-1' });
     await noteRows();
-    await waitFor(() => expect(rows()[1].getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(rows()[1].getAttribute('aria-current')).toBe('true'));
     expect((await screen.findByRole('textbox', { name: 'Note with the decision (optional)' })).getAttribute('value') ?? '').toBe('');
     expect((screen.getByRole('textbox', { name: 'Note with the decision (optional)' }) as HTMLTextAreaElement).value).toBe('Say it slower');
   });
@@ -552,7 +553,7 @@ describe('proof-route-draws-the-mock-page', () => {
     renderPage();
     await noteRows();
     const selectedAt = (index: number) =>
-      (screen.getByRole('region', { name: 'Notes' }).querySelectorAll('tr[data-row]')[index] as HTMLElement).getAttribute('aria-selected');
+      (screen.getByRole('region', { name: 'Notes' }).querySelectorAll('tr[data-row]')[index] as HTMLElement).getAttribute('aria-current');
     await waitFor(() => expect(selectedAt(0)).toBe('true'));
     press('j', 'KeyJ');
     await waitFor(() => expect(selectedAt(1)).toBe('true'));
@@ -572,9 +573,9 @@ describe('proof-route-draws-the-mock-page', () => {
     renderPage();
     await noteRows();
     const fresh = () => [...screen.getByRole('region', { name: 'Notes' }).querySelectorAll<HTMLElement>('tr[data-row]')];
-    await waitFor(() => expect(fresh()[0].getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(fresh()[0].getAttribute('aria-current')).toBe('true'));
     press('j', 'KeyJ');
-    await waitFor(() => expect(fresh()[1].getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(fresh()[1].getAttribute('aria-current')).toBe('true'));
     expect(where()).toBe('/proof');
     const row = fresh().find((candidate) => /pink eyes/.test(candidate.textContent ?? ''))!;
     fireEvent.click(row);
@@ -585,7 +586,7 @@ describe('proof-route-draws-the-mock-page', () => {
     renderPage();
     await noteRows();
     const fresh = () => [...screen.getByRole('region', { name: 'Notes' }).querySelectorAll<HTMLElement>('tr[data-row]')];
-    await waitFor(() => expect(fresh()[0].getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(fresh()[0].getAttribute('aria-current')).toBe('true'));
     expect(where()).toBe('/proof');
     fireEvent.click(fresh()[0]);
     await waitFor(() => expect(where()).toMatch(/^\/proof\?chapter=chapter-\d+$/));
@@ -652,7 +653,7 @@ describe('proof-keys-follow-the-visible-list', () => {
     for (let n = 0; n < all.length + 2; n++) {
       press('ArrowDown', 'ArrowDown');
     }
-    await waitFor(() => expect(shown().filter((row) => row.getAttribute('aria-selected') === 'true')).toHaveLength(1));
+    await waitFor(() => expect(shown().filter((row) => row.getAttribute('aria-current') === 'true')).toHaveLength(1));
     // Waive what is selected: it must be a note on the list, so the list loses exactly one row.
     const before = shown().length;
     press('w', 'KeyW');
@@ -723,7 +724,7 @@ describe('proof-decisions-and-undo', () => {
     const at = rows.findIndex((row) => row.textContent?.includes('To review'));
     await user.click(rows[at]);
     const selected = () =>
-      [...screen.getByRole('region', { name: 'Notes' }).querySelectorAll('tr[data-row][aria-selected="true"]')].map((row) => row.getAttribute('data-row'));
+      [...screen.getByRole('region', { name: 'Notes' }).querySelectorAll('tr[data-row][aria-current="true"]')].map((row) => row.getAttribute('data-row'));
     const before = selected();
     expect(before).toHaveLength(1);
 
@@ -742,7 +743,7 @@ describe('proof-decisions-and-undo', () => {
     const rows = await noteRows();
     const at = rows.findIndex((row) => row.textContent?.includes('To review'));
     const selectedAt = (index: number) =>
-      (screen.getByRole('region', { name: 'Notes' }).querySelectorAll('tr[data-row]')[index] as HTMLElement).getAttribute('aria-selected');
+      (screen.getByRole('region', { name: 'Notes' }).querySelectorAll('tr[data-row]')[index] as HTMLElement).getAttribute('aria-current');
     await user.click(rows[at]);
     press('w', 'KeyW');
     await waitFor(() => expect(review).toHaveBeenCalledTimes(1));
@@ -766,7 +767,7 @@ describe('proof-decisions-and-undo', () => {
     const rows = await noteRows();
     const at = rows.findIndex((row) => row.textContent?.includes('To review'));
     const selectedAt = (index: number) =>
-      (screen.getByRole('region', { name: 'Notes' }).querySelectorAll('tr[data-row]')[index] as HTMLElement).getAttribute('aria-selected');
+      (screen.getByRole('region', { name: 'Notes' }).querySelectorAll('tr[data-row]')[index] as HTMLElement).getAttribute('aria-current');
     await user.click(rows[at]);
     press('w', 'KeyW');
     await waitFor(() => expect(review).toHaveBeenCalledTimes(1));
@@ -843,7 +844,7 @@ describe('proof-decisions-and-undo', () => {
     expect((await journal.undoLast()).ok).toBe(true);
     await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-1'));
     const back = await noteRows();
-    await waitFor(() => expect(back[at].getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(back[at].getAttribute('aria-current')).toBe('true'));
     expect(back[at].textContent).toContain('To review');
   });
 
@@ -884,7 +885,9 @@ describe('proof-decisions-and-undo', () => {
     await user.clear(within(inspector).getByRole('textbox', { name: /Note with the decision/ }));
     await user.type(within(inspector).getByRole('textbox', { name: /Note with the decision/ }), 'kept');
     await user.click(within(inspector).getByRole('button', { name: /Defer/ }));
-    expect(await within(inspector).findByRole('alert')).toBeTruthy();
+    // Said in the floating message, not a line of the panel (#4892).
+    expect(await screen.findByText(STALE_DECISION_SENTENCE)).toBeTruthy();
+    expect(within(inspector).queryByText(STALE_DECISION_SENTENCE)).toBeNull();
     expect((within(inspector).getByRole('textbox', { name: /Note with the decision/ }) as HTMLTextAreaElement).value).toBe('kept');
   });
 
@@ -1043,7 +1046,7 @@ describe('check-recordings-opens-from-proof', () => {
 });
 
 describe('where the keyboard goes after a press (#4858)', () => {
-  const selectedRow = () => document.querySelector('section[aria-label="Notes"] tr[aria-selected="true"]');
+  const selectedRow = () => document.querySelector('section[aria-label="Notes"] tr[aria-current="true"]');
 
   it('goes to the selected note’s row when a decision pressed with the mouse is refused', async () => {
     const api = createMockApi();
@@ -1070,7 +1073,7 @@ describe('where the keyboard goes after a press (#4858)', () => {
 
 describe('the note keys in the list are the narrator’s own (#4857)', () => {
   const rows = () => [...document.querySelectorAll<HTMLElement>('section[aria-label="Notes"] tbody tr[data-row]')];
-  const at = () => rows().findIndex((row) => row.getAttribute('aria-selected') === 'true');
+  const at = () => rows().findIndex((row) => row.getAttribute('aria-current') === 'true');
   const rebound = async (changes: Keymap) => {
     renderPage({ keymap: { ...defaultKeymap(), ...changes } });
     await noteRows();
@@ -1397,7 +1400,7 @@ describe('a-decision-while-the-chapter-is-read (#4814)', () => {
     const own = (await list({})).findings.filter((finding) => finding.manuscript?.chapter_id === 'chapter-1');
     await waitFor(async () => expect(await noteRows()).toHaveLength(own.length));
     await user.click(within(screen.getByRole('complementary', { name: 'Note' })).getByRole('button', { name: /^Fine as read/ }));
-    await waitFor(async () => expect((await noteRows())[1]!.getAttribute('aria-selected')).toBe('true'));
+    await waitFor(async () => expect((await noteRows())[1]!.getAttribute('aria-current')).toBe('true'));
   });
 });
 
