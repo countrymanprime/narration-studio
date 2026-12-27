@@ -305,6 +305,36 @@ describe('Dialog is a real modal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  // #3739: only a popup over the dialog takes the press. The one the dialog was opened from lies under it, and must not keep the backdrop dead.
+  it('closes on a backdrop press with a popover under it, and not with one over it', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const popup = () => {
+      const element = document.createElement('div');
+      element.setAttribute('data-popover-popup', '');
+      return element;
+    };
+    const under = popup();
+    document.body.prepend(under);
+    render(
+      <main>
+        <Dialog title="Palette" headerless dismissOnOutsidePress actions={null} onClose={onClose}>
+          <p>Body</p>
+        </Dialog>
+      </main>,
+    );
+    await screen.findByRole('dialog', { name: 'Palette' });
+    await outwaitEcho();
+    const over = popup();
+    document.body.append(over);
+    await user.click(document.querySelector('[data-dialog-backdrop]') as HTMLElement);
+    expect(onClose).not.toHaveBeenCalled();
+    over.remove();
+    await user.click(document.querySelector('[data-dialog-backdrop]') as HTMLElement);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    under.remove();
+  });
+
   it('does not close on a press inside the popup when it opts in to outside dismissal', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
