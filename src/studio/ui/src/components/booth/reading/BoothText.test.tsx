@@ -647,3 +647,32 @@ describe('a list opened from a speaker chip', () => {
     expect(onBackground).not.toHaveBeenCalled();
   });
 });
+
+describe('BoothText with several marks on a word (#4377)', () => {
+  const span = { paragraphId: 'p1', start: 0, end: 5 };
+  const marks = (count: number) =>
+    (['underline', 'double', 'dotted', 'wavy'] as const)
+      .slice(0, count)
+      .map((style) => ({ ...span, kind: 'mark' as const, colour: 'info' as const, style, title: style }));
+  const paragraphs = [{ id: 'p1', text: 'Alice sat down.' }];
+
+  it('draws each further mark as a line inside the word and keeps its words', () => {
+    const { container } = setup({ paragraphs, position: undefined, decorations: marks(3), notes: [] });
+    const word = container.querySelector('[data-word="0"]')!;
+    expect(word.querySelectorAll('[data-mark-line]')).toHaveLength(2);
+    expect(word.textContent).toBe('Alice');
+    expect(word.getAttribute('title')).toBe('underline, double, dotted');
+    expect(container.querySelector('[data-more-marks]')).toBeNull();
+  });
+
+  it('says how many marks it had no room for under the paragraph', () => {
+    const { container } = setup({ paragraphs, position: undefined, decorations: marks(4), notes: [] });
+    expect(container.querySelector('[data-more-marks]')?.textContent).toBe('+1 mark');
+  });
+
+  it('counts two alike marks as two', () => {
+    const twice = [...marks(3), { ...marks(1)[0]!, title: 'query' }, { ...marks(1)[0]!, title: 'query' }];
+    const { container } = setup({ paragraphs, position: undefined, decorations: twice, notes: [] });
+    expect(container.querySelector('[data-more-marks]')?.textContent).toBe('+2 marks');
+  });
+});

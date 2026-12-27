@@ -479,6 +479,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   },
   { file: 'components/stages/StageEvidence.tsx', text: 'Based on the saved REAPER project, file modified … …. Read ….', class: 'state' },
   { file: 'components/storybible/AppearsIn.tsx', text: 'Not listed yet. Build the Story Bible again to list the chapters.', class: 'empty' },
+  { file: 'components/storybible/Guide.tsx', text: 'No entries yet. Add one, or scan the manuscript from More actions.', class: 'empty' },
   {
     file: 'components/storybible/Guide.tsx',
     text: 'This link points to an entry that is not in the Story Bible. It may have been deleted or merged since the link was made.',

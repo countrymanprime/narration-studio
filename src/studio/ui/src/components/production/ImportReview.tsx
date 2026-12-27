@@ -27,6 +27,7 @@ import {
   type ReviewGroupOpen,
 } from './importReviewModel';
 import { pluralWord, plural, formatCount } from '../../plural';
+import { REPLACE_CLEARS } from './replaceClears';
 
 // The heading as it will be written: the title and, when it keeps one, the subtitle, the way the reader writes them ("Chapter One — Down
 // the Rabbit-Hole"), and a line turned off that returns to the text, said as such.
@@ -42,7 +43,7 @@ const TEXT_LINE_NOTE = 'is read as text';
 /** What the dialog's message says: what a replacement clears, or how to leave a chapter out. The counts are the chips', not repeated here. */
 export function importDescription(requiresReset: boolean): string {
   return requiresReset
-    ? 'This replaces the active manuscript and clears Story Bible, notes, bookmarks, statuses, and saved comparison results.'
+    ? `This project has a manuscript. Importing this one replaces it and ${REPLACE_CLEARS}`
     : 'Switch off any chapter to leave it out of the recording.';
 }
 /** A card that holds one switch row: every chapter and character has the same shape, and one switched off is dimmed. */

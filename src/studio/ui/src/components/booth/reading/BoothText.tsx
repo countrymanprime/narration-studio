@@ -12,8 +12,8 @@ import {
   type WordDecoration,
 } from './boothUnits';
 import type { EntityColour } from '../../../kinds/entityColour';
-import { kindMarkStyle } from '../../../kinds/markStyle';
-import { markToken, narratorMarkStyle } from '../../../kinds/narratorMark';
+import { markToken } from '../../../kinds/narratorMark';
+import { wordMarks, type WordMarks } from './wordMarks';
 import { positionOf, unitAtPosition, type ReadingPosition } from './readingPosition';
 import { ReaderColumn } from '../../primitives/ReaderColumn';
 import { DEFAULT_TEXT_PREFS, readerColumn } from '../../script/page/tools/text/readerText';
@@ -24,6 +24,7 @@ import { tabGoesBack, tabIsMovingFocus } from '../../primitives/echoGuard';
 import { outOfTabSight, tabStopPast } from '../../primitives/tabbables';
 import { PressKeyContext, withPressKey, type PressKey } from '../../../input/pressKey';
 import { clamp } from '../../../clamp';
+import { plural } from '../../../plural';
 
 /** The Booth text sizes: 24 to 72 px in steps of 4. */
 export const TEXT_SIZE = { min: 24, max: 72, step: 4 } as const;
@@ -110,19 +111,16 @@ type Token = UnitWords['words'][number];
 const GHOST =
   'outline-dashed outline-[0.06em] outline-offset-[0.04em] outline-[var(--text-muted)] bg-[color-mix(in_srgb,var(--text-muted)_14%,transparent)] after:absolute after:top-[-0.34em] after:left-1/2 after:h-[0.22em] after:-translate-x-1/2 after:border-l-[0.07em] after:border-dashed after:border-[var(--text-muted)] after:content-[""]';
 
-// What a word is drawn with beyond its position: an entry's name as the registry's entity mark in the entry's colour, a narrator's mark in
-// the colour and line style its type chose (D8), a name under a mark both (the mark's own keys win). The word being read keeps its own
-// fill and text colour, and a word already read is dimmed.
-function wordLook(token: Token, now: boolean, said: boolean): CSSProperties | undefined {
-  const entity = token.entity?.kind === 'entity' ? kindMarkStyle('entity', token.entity.colour) : undefined;
-  const mark = token.mark?.kind === 'mark' ? narratorMarkStyle(token.mark.colour, token.mark.style) : undefined;
+// What a word is drawn with beyond its position: the marks on it (`wordMarks`) and a search match. The word being read keeps its own fill
+// and text colour, and a word already read is dimmed.
+function wordLook(token: Token, marks: WordMarks, now: boolean, said: boolean): CSSProperties | undefined {
   // A search match: the accent tint, and the one chosen is ringed. It wins over a name's tint so the match is what the eye finds.
   const find: CSSProperties | undefined =
     token.find?.kind === 'find'
       ? { background: 'var(--accent-soft)', color: 'var(--text)', ...(token.find.current ? { boxShadow: '0 0 0 0.08em var(--accent)' } : {}) }
       : undefined;
-  if (!entity && !mark && !find) return undefined;
-  const look: CSSProperties = { ...entity, ...mark, ...find };
+  if (!marks.base && !find) return undefined;
+  const look: CSSProperties = { ...marks.base, ...find };
   if (now) {
     delete look.background;
     delete look.color;
@@ -210,7 +208,8 @@ const UnitView = memo(function UnitView({ unit, index, mode, wcur, ghost, words,
           const said = mode === 'cur' && token.index < wcur;
           const read = mode === 'done' || said;
           const heard = token.index === ghost;
-          const look = wordLook(token, now, said);
+          const marked = wordMarks(token.marks, token.entities, now, token.find);
+          const look = wordLook(token, marked, now, said);
           return (
             <Fragment key={token.index}>
               <span
@@ -221,7 +220,7 @@ const UnitView = memo(function UnitView({ unit, index, mode, wcur, ghost, words,
                 data-find={token.find ? (token.find.kind === 'find' && token.find.current ? 'current' : 'match') : undefined}
                 aria-current={now ? 'true' : undefined}
                 aria-description={[now ? 'Current word' : heard ? 'Cold read: heard here' : ''].filter(Boolean).join('. ') || undefined}
-                title={token.mark?.title}
+                title={token.marks.map((mark) => mark.title).join(', ') || undefined}
                 style={look}
                 className={`relative rounded-[0.12em] motion-ok:transition-colors ${
                   now
@@ -229,7 +228,14 @@ const UnitView = memo(function UnitView({ unit, index, mode, wcur, ghost, words,
                     : ''
                 } ${said ? 'text-[var(--text-muted)]' : ''} ${heard ? GHOST : ''}`}
               >
-                {token.text}
+                {marked.lines.reduceRight<ReactNode>(
+                  (inner, line) => (
+                    <span data-mark-line="" style={line}>
+                      {inner}
+                    </span>
+                  ),
+                  token.text,
+                )}
               </span>
               {token.gap}
             </Fragment>
@@ -309,6 +315,20 @@ export function BoothText({
     for (const unit of units) byParagraph[unit.paragraphIndex]?.push(unit);
     return byParagraph;
   }, [paragraphs, units]);
+  // Per paragraph, how many marks some word of it has no room to draw: the row under the paragraph says so (#4377).
+  const moreMarks = useMemo(() => {
+    // A mark is counted by itself (two alike are two), a name once however many of its names match the words.
+    const hidden = paragraphs.map(() => new Set<WordDecoration | string>());
+    units.forEach((unit, i) => {
+      for (const token of words[i]!.words) {
+        // One mark in its own look and two lines: only a word with more than three can have one left over.
+        if (token.marks.length + token.entities.length <= 3) continue;
+        for (const mark of wordMarks(token.marks, token.entities, false).hidden)
+          hidden[unit.paragraphIndex]?.add(mark.kind === 'entity' ? `name:${mark.title}` : mark);
+      }
+    });
+    return hidden.map((set) => set.size);
+  }, [paragraphs, units, words]);
   const readingParagraph = units[at.cur]?.paragraphIndex ?? -1;
   const ghostParagraph = ghostAt ? (units[ghostAt.cur]?.paragraphIndex ?? -1) : -1;
 
@@ -453,6 +473,11 @@ export function BoothText({
                     />
                   );
                 })}
+                {moreMarks[paragraphIndex] ? (
+                  <span data-more-marks="" className="mt-2 block w-fit px-[0.8em] text-[0.42em] font-medium text-[var(--text-muted)]">
+                    +{plural(moreMarks[paragraphIndex], 'mark')}
+                  </span>
+                ) : null}
                 {notes
                   .filter((note) => note.paragraphId === paragraph.id)
                   .map((note) => (
