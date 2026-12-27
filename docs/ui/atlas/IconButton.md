@@ -94,6 +94,7 @@ Storybook title: `Primitives/IconButton`. Source: `src/components/primitives/Ico
 - `src/components/primitives/SearchField.tsx`
 - `src/components/primitives/SlideOver.tsx`
 - `src/components/primitives/TreeCaret.tsx`
+- `src/components/production/ProductionPage.tsx`
 - `src/components/production/overview/ProgressChart.tsx`
 - `src/components/production/pipeline/NoManuscript.tsx`
 - `src/components/production/pipeline/PageHeader.tsx`

@@ -253,6 +253,97 @@ test('the Booth at 960: a read that fails during a take says so behind "Take sav
   await expect(drawn(page, /The Story Bible could not be read/)).toBeVisible({ timeout: 25_000 });
 });
 
+// Production's reads say their own failure, each with its Retry in the title of the card that misses something.
+for (const [read, card, name] of [
+  ['pickupsList', 'Next up', 'Read the pickups again'],
+  ['chapterTrackMapList', 'Chapter pipeline', 'Read again what could not be read'],
+  ['chapterTrackLinks', 'Chapter pipeline', 'Read again what could not be read'],
+] as const) {
+  test(`Production, ${read}: the Retry outlasts the message, keeps the keyboard and moves no control (#3850)`, async ({ page }) => {
+    await refuseSlowly(page, read);
+    await page.goto('/');
+    const button = page.getByRole('region', { name: card }).getByRole('button', { name });
+    await expect(button).toBeVisible();
+    await expect(drawn(page, /could not be read from this project/)).toBeVisible();
+    await expect(drawn(page, /could not be read from this project/)).toHaveCount(0, { timeout: 25_000 });
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(button).toHaveAttribute('aria-busy', 'true');
+    await expect(button).toBeFocused();
+    await expect(button).not.toHaveAttribute('aria-busy', 'true');
+    await expect(button).toBeFocused();
+    await expect(drawn(page, /could not be read from this project/)).toBeVisible();
+
+    await settlePage(page);
+    for (const width of [960, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      // Where every other control of the page is, with the Retry drawn and with it taken out.
+      const places = (without: boolean) =>
+        button.evaluate((el, without) => {
+          const slot = el.parentElement!.parentElement!;
+          slot.style.display = without ? 'none' : '';
+          const boxes = [...document.querySelectorAll('main button, main a')]
+            .filter((other) => other !== el)
+            .map((other) => {
+              const { x, y, width, height } = other.getBoundingClientRect();
+              return [other.getAttribute('aria-label') ?? other.textContent, x, y, width, height].join(' ');
+            });
+          slot.style.display = '';
+          return boxes;
+        }, without);
+      expect(await places(false)).toEqual(await places(true));
+    }
+  });
+}
+
+test('Production, the credits: the panel keeps a Retry in their place, with the keyboard on it (#3850)', async ({ page }) => {
+  await refuseSlowly(page, 'creditsStatuses');
+  await page.goto('/');
+  await expect(drawn(page, /The credits could not be read/)).toBeVisible();
+  await page.getByRole('row', { name: /Opening credits/ }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Credits…' }).click();
+  const panel = page.getByRole('dialog', { name: 'Opening credits' });
+  await expect(panel.getByText('The credits could not be read.')).toBeVisible();
+  const button = panel.getByRole('button', { name: 'Retry' });
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await expect(button).toHaveAttribute('aria-busy', 'true');
+  await expect(button).toBeFocused();
+  await expect(button).not.toHaveAttribute('aria-busy', 'true');
+  await expect(button).toBeFocused();
+});
+
+test('Production, credit templates that cannot be read: the rows are gone and the pipeline keeps the Retry (#3850)', async ({ page }) => {
+  await page.goto('/?mockCreditsRead=fails');
+  await expect(drawn(page, /The credits could not be read/)).toBeVisible();
+  const pipeline = page.getByRole('region', { name: 'Chapter pipeline' });
+  await expect(pipeline.getByRole('row', { name: /credits/ })).toHaveCount(0);
+  await expect(pipeline.getByRole('button', { name: READ_AGAIN })).toBeVisible();
+});
+
+test('Production at 960: after a Retry that works the keyboard is on the first control of the same card (#3850)', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, Record<string, () => Promise<unknown>> | boolean>;
+    w.__FAILING__ = true;
+    const read = (name: string) => () =>
+      w.__FAILING__ ? Promise.reject(new Error('It could not be read.')) : (w.__NARRATION_MOCK_BASE__ as Record<string, () => Promise<unknown>>)[name]!();
+    w.__NARRATION_MOCK_OVERRIDES__ = { pickupsList: read('pickupsList'), chapterTrackLinks: read('chapterTrackLinks') };
+  });
+  await page.goto('/');
+  const pickups = page.getByRole('button', { name: 'Read the pickups again' });
+  const links = page.getByRole('region', { name: 'Chapter pipeline' }).getByRole('button', { name: READ_AGAIN });
+  await expect(pickups).toBeVisible();
+  await expect(links).toBeVisible();
+  await page.evaluate(() => ((window as unknown as Record<string, boolean>).__FAILING__ = false));
+  await pickups.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('list', { name: 'Next up' }).getByRole('button').first()).toBeFocused();
+  await links.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('table', { name: 'Chapter pipeline' }).locator('tbody').locator('a[href], button').first()).toBeFocused();
+});
+
 // A Retry that says the same message keeps its button: the mouse must not leave the keyboard on it, where it would hold the toast for good (#4295).
 test('a mouse press on Retry that fails again leaves no focus on the toast', async ({ page }) => {
   await page.goto('/script?mockCuesRead=fails');

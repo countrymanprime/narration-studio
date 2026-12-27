@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { cutHostWords } from '../chapterTracks/chapterLink';
+import { cutHostWords, LINKS_UNREAD } from '../chapterTracks/chapterLink';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { usePort } from '../../ports/usePort';
@@ -83,7 +83,7 @@ export function useDawToolsSource(opened: number): DawToolsSource {
             ? // Already a whole sentence when the host refused the read (LINKS_UNREADABLE): not prefixed with itself.
               links.unreadable
               ? links.error
-              : `The chapter links could not be read: ${cutHostWords(links.error)}`
+              : `${LINKS_UNREAD}: ${cutHostWords(links.error)}`
             : status.off;
   return {
     links,

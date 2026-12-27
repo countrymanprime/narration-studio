@@ -118,6 +118,20 @@ export const ERROR_STATES: ErrorState[] = [
     slot: '[data-booth-text] > *, #booth-side > *, [data-booth-tools]',
   },
   {
+    // The board draws without the chapters' track links: a toast says so, and the Retry that stays is in the card's title (#3850).
+    name: 'production / the chapters’ track links cannot be read',
+    failing: { chapterTrackMapList: READ_FAILURE },
+    failFrom: 'start',
+    open: async (page) => {
+      await page.getByRole('table', { name: 'Chapter pipeline' }).waitFor();
+    },
+    ready: async (page, failing) => {
+      if (failing) await page.getByRole('button', { name: 'Read again what could not be read' }).waitFor();
+    },
+    // The card's title row: its title's box gives way to the button. A row that grew would move the table under it, which is measured.
+    slot: 'section:has([data-pipeline]) > div:first-child',
+  },
+  {
     // A refused save is a toast: the row draws no line and the page no card, so the page is as it was before the press. The same switch, pane and row
     // as the catalog's settings 'save-failed' (drivers/settings.ts).
     name: 'settings / a save is refused',
