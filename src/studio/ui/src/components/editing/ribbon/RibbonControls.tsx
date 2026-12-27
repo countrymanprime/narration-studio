@@ -65,6 +65,7 @@ export function ScrollEnd({ dir, ribbon }: { dir: 1 | -1; ribbon: RibbonView }) 
     <IconButton
       action={dir < 0 ? 'scrollWaveBack' : 'scrollWaveForward'}
       repeats
+      data-acts-on-press="" // it scrolls while held, so a press dragged off keeps the keyboard (#4891)
       size="lane"
       disabledReason={able ? undefined : dir < 0 ? 'The start of the recording is showing' : 'The end of the recording is showing'}
       onPointerDown={(event) => {

@@ -3,12 +3,15 @@ import { cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGiveBackUnclickedPress } from './useGiveBackUnclickedPress';
 
-// A press dragged off a control: the keyboard goes back to where it was before the press (#4867).
+// A press dragged off a control: the keyboard goes back to where it was before the press (#4867, #4891).
 describe('useGiveBackUnclickedPress', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    document.body.innerHTML = '<input id="field" /><button id="moving" data-moving>Next</button><button id="other">Other</button><p id="words">words</p>';
-    renderHook(() => useGiveBackUnclickedPress('[data-moving]'));
+    document.body.innerHTML =
+      '<input id="field" /><button id="moving">Next</button><button id="other">Other</button><a id="link" href="#x">Link</a>' +
+      '<div id="tab" role="tab" tabindex="0">Tab</div><div id="slider" role="slider" tabindex="0">Window</div><button id="held" data-acts-on-press>Scroll</button>' +
+      '<button id="menu">Menu</button><button id="pick" role="combobox">Pick</button><p id="words" tabindex="0">words</p>';
+    renderHook(() => useGiveBackUnclickedPress());
   });
   afterEach(() => {
     cleanup();
@@ -53,13 +56,52 @@ describe('useGiveBackUnclickedPress', () => {
     expect(document.activeElement).toBe(at('other'));
   });
 
+  it.each(['link', 'tab'])('gives the keyboard back from a %s too', (id) => {
+    at('field').focus();
+    press(id);
+    expect(document.activeElement).toBe(at('field'));
+  });
+
   it.each([
-    ['a control the selector does not name', 'other', 0],
+    ['a slider', 'slider', 0],
+    ['a button that acts while held', 'held', 0],
+    ["a drop-down's trigger", 'pick', 0],
+    ['what is not a control', 'words', 0],
     ['another mouse button', 'moving', 2],
   ])('does nothing for %s', (_case, id, button) => {
     at('field').focus();
     press(id, { button });
     expect(document.activeElement).toBe(at(id));
+  });
+
+  it('leaves a button that opened its menu as it was pressed', () => {
+    at('field').focus();
+    pointer('pointerdown', at('menu'));
+    at('menu').focus();
+    at('menu').setAttribute('aria-expanded', 'true');
+    pointer('pointerup', document.body);
+    vi.runAllTimers();
+    expect(document.activeElement).toBe(at('menu'));
+  });
+
+  it('moves nothing once the narrator has pressed a key', () => {
+    at('field').focus();
+    pointer('pointerdown', at('moving'));
+    at('moving').focus();
+    at('moving').dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    pointer('pointerup', document.body);
+    vi.runAllTimers();
+    expect(document.activeElement).toBe(at('moving'));
+  });
+
+  it('gives the page the keyboard where what had it is gone', () => {
+    at('field').focus();
+    pointer('pointerdown', at('moving'));
+    at('moving').focus();
+    at('field').remove();
+    pointer('pointerup', document.body);
+    vi.runAllTimers();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('ignores a press on nothing that is an element', () => {
