@@ -88,7 +88,7 @@ for (const size of [
       await dialog.dismiss();
       // Both waited for: left to run, the close could still be going when the test ended, and the clean-up ran into it (#4863).
       await closing;
-      // The narrator stayed, and the page still answers, with the note where it was typed.
+      // The narrator stayed: the page still answers. A note on screen still holds what was typed; one off screen is not read here.
       if (!elsewhere) await expect(box(page)).toHaveValue(TYPED);
       else await expect(page.locator('section[aria-label="Notes"]')).toBeVisible();
     });
