@@ -80,6 +80,9 @@ export function MarksDialog({ saveMarkTypes, onClose }: { saveMarkTypes: SaveMar
   // Names typed and not sent yet, by mark key: Enter leaves the narrator in the box, so the host's answer and the re-read after it must not put the sent name
   // back over what is being typed (#3495).
   const typed = useRef(new Map<string, string>());
+  // A name typed on a new mark before the host has given it a key, and a Save from the question that the host has not answered.
+  const typedNew = useRef(false);
+  const saving = useRef(false);
   const keepTyped = (fromHost: MarkType[]): MarkType[] =>
     fromHost.map((row) => {
       const name = typed.current.get(row.key);
@@ -102,6 +105,7 @@ export function MarksDialog({ saveMarkTypes, onClose }: { saveMarkTypes: SaveMar
   const commit = async (next: MarkType[], removeUses = false): Promise<boolean> => {
     const turn = ++turns.current.sent;
     typed.current.clear();
+    typedNew.current = false;
     setTypes(next);
     const answer = await saveMarkTypes(next, removeUses);
     turns.current.answered += 1;
@@ -116,11 +120,14 @@ export function MarksDialog({ saveMarkTypes, onClose }: { saveMarkTypes: SaveMar
   const rename = (index: number, name: string): void => {
     const key = types[index]?.key;
     if (key) typed.current.set(key, name);
+    else typedNew.current = true;
     setRows((rows) => ({ ...rows, types: rows.types.map((row, i) => (i === index ? { ...row, name } : row)) }));
   };
   // A rename commits when its field is left. Escape and Back close the dialog with the field not left, so a name typed there is asked about (#4826).
   const close = (): void => {
-    const unsent = [...typed.current].some(([key, name]) => name !== stored.find((row) => row.key === key)?.name);
+    // Closing now would drop the name if the host then refuses it; Done still closes, so a host that never answers holds nobody.
+    if (saving.current) return;
+    const unsent = typedNew.current || [...typed.current].some(([key, name]) => name !== stored.find((row) => row.key === key)?.name);
     if (!unsent) return onClose();
     held.current = true;
     setAsking(true);
@@ -132,7 +139,8 @@ export function MarksDialog({ saveMarkTypes, onClose }: { saveMarkTypes: SaveMar
   const saveAndClose = async (): Promise<void> => {
     keepEditing();
     const names = [...typed.current];
-    const kept = await commit(types);
+    saving.current = true;
+    const kept = await commit(types).finally(() => (saving.current = false));
     if (kept && typed.current.size === 0) return onClose();
     if (kept) return;
     // The host refused (it has said why): the name stays in its box, unless more was typed meanwhile.

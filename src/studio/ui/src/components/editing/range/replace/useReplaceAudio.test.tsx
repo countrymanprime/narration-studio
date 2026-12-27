@@ -194,6 +194,15 @@ describe("Replace with another narrator's audio", () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     });
 
+    it.each(['9999', ''])('a From the box has not accepted (%j) is asked about too', async (text) => {
+      const dialog = await openQuestion();
+      const from = within(dialog).getByLabelText<HTMLInputElement>('From (seconds)');
+      act(() => from.focus());
+      fireEvent.input(from, { target: { value: text } });
+      fireEvent.keyDown(from, { key: 'Escape' });
+      expect(await question()).toBeTruthy();
+    });
+
     it.each(ways)('%s with nothing changed closes at once', async (_way, leave) => {
       leave(await openQuestion());
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

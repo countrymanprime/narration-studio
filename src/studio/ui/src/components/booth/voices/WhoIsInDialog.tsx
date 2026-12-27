@@ -130,7 +130,7 @@ export function WhoIsInDialog({ ask, voices, narratorOff = false, cast, onAdd, o
   const changed =
     choice !== firstChoice ||
     existing !== firstExisting ||
-    (typed !== firstTyped && typed !== ownName) ||
+    (typed !== null && typed !== (firstTyped ?? ownName)) ||
     ticked.size !== firstTicked.size ||
     [...ticked].some((id) => !firstTicked.has(id));
   const leave = useExitGuard(undefined, changed, 'your choices');

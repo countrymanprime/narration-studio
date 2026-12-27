@@ -178,6 +178,28 @@ describe('define-marks-edits-the-types', () => {
     expect(await screen.findByRole('alertdialog', { name: 'Unsaved changes' })).toBeTruthy();
   });
 
+  it('a second Escape while Save is waiting keeps the dialog, so a refusal keeps the name (#4826)', async () => {
+    const { name, answer } = await renameAndEscape(await openDialog());
+    let refuse!: () => void;
+    save.mockImplementationOnce(() => new Promise((_resolve, reject) => (refuse = () => reject(new Error('refused')))));
+    await answer('Save');
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: 'Define how you mark up' })).toBeTruthy();
+    await act(async () => refuse());
+    await waitFor(() => expect(name.value).toBe('Stress'));
+  });
+
+  it('a name typed on a new mark the host has not answered for is asked about (#4826)', async () => {
+    const dialog = await openDialog();
+    save.mockImplementationOnce(() => new Promise(() => {}));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add a mark' }));
+    await waitFor(() => expect(within(dialog).getAllByLabelText('Mark name')).toHaveLength(7));
+    await userEvent.type(within(dialog).getAllByLabelText('Mark name')[6]!, 'zz');
+    await userEvent.keyboard('{Escape}');
+    expect(await screen.findByRole('alertdialog', { name: 'Unsaved changes' })).toBeTruthy();
+  });
+
   it('adds a mark the host names', async () => {
     const dialog = await openDialog();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add a mark' }));

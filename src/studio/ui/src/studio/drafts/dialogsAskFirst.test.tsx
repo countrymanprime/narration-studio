@@ -185,6 +185,29 @@ it('a tick or a choice changed in Who is in this chapter asks as typed text does
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
 });
 
+it('a track name given with the question and retyped to the default is a change (#4826)', async () => {
+  const each = {
+    ...cases[0]!,
+    dialog: (onClose: () => void) => (
+      <WhoIsInDialog
+        ask={{ kind: 'key', key: 5, name: 'Extras' }}
+        voices={[]}
+        cast={castOf({ inThisChapter: [], characters: [], lines: new Map(), voices: [] })}
+        onAdd={async () => true}
+        onUse={async () => true}
+        onNarrator={() => {}}
+        onClose={onClose}
+      />
+    ),
+  };
+  const { onClose, box } = await open(each);
+  await userEvent.clear(await box());
+  await userEvent.type(await box(), 'Extras 2');
+  await escape();
+  await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Keep editing' }));
+  expect(onClose).not.toHaveBeenCalled();
+});
+
 it('an approval with nothing to type is a question: Back leaves it (#4771)', async () => {
   const onCancel = vi.fn();
   render(

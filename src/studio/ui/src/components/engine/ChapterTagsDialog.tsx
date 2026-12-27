@@ -34,6 +34,7 @@ export function ChapterTagsDialog({ onClose }: { onClose: () => void }) {
   const [inFlight, setInFlight] = useState(false);
   const [outputPath, setOutputPath] = useState('');
   const [embedError, setEmbedError] = useState('');
+  const [sentPath, setSentPath] = useState('');
   const mounted = useRef(true);
   const loadRun = useRef(0);
   const resultRef = useRef<HTMLDivElement>(null);
@@ -86,7 +87,11 @@ export function ChapterTagsDialog({ onClose }: { onClose: () => void }) {
   // After the deadline the first call may still be writing: a second press would write to the same file at the same time.
   const held = inFlight && !embedding;
   // Once it is sent or written, nothing entered is lost by closing.
-  const leave = useExitGuard(undefined, (destPath.trim() !== '' || confirmed) && !outputPath && !inFlight, 'what you entered');
+  const leave = useExitGuard(
+    undefined,
+    (destPath.trim() !== '' || confirmed) && !outputPath && !(inFlight && destPath.trim() === sentPath),
+    'what you entered',
+  );
   // Why Embed is off, as its tooltip: the button never sits disabled with nothing to say (#3276).
   const embedWhy = embedding
     ? ''
@@ -104,6 +109,7 @@ export function ChapterTagsDialog({ onClose }: { onClose: () => void }) {
     if (inFlight) return;
     setEmbedError('');
     setOutputPath('');
+    setSentPath(destPath.trim());
     setEmbedding(true);
     setInFlight(true);
     // A host that never answers must not trap the dialog: after the deadline it says so and Close and Escape work again; a late answer is still shown.

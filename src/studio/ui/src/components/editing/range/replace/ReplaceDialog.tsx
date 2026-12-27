@@ -128,7 +128,18 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
   const narrator = narrators?.find((n) => n.id === narratorId);
   const file = narrator?.files.find((f) => f.id === fileId);
   const firstTo = (length: number): number => round(Math.min(length, Math.max(mine, REPLACE_MIN_SECONDS)));
+  // Text a number box has not accepted yet (out of range, emptied, not a number) reverts with the box and never reaches the values below (#4826).
+  const [halfTyped, setHalfTyped] = useState(false);
+  const atFocus = useRef('');
+  const numberBoxes = {
+    onFocus: (event: { target: EventTarget }) => {
+      atFocus.current = (event.target as HTMLInputElement).value;
+    },
+    onInput: (event: { target: EventTarget }) => setHalfTyped((event.target as HTMLInputElement).value !== atFocus.current),
+    onBlur: () => setHalfTyped(false),
+  };
   const changed =
+    halfTyped ||
     hasVisibleText(newName) ||
     narratorId !== offered.narratorId ||
     fileId !== offered.fileId ||
@@ -359,7 +370,7 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
               setTo(round(b));
             }}
           />
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-wrap items-end gap-3" {...numberBoxes}>
             <Captioned caption="From (seconds)">
               <NumberInput label="From (seconds)" value={from} min={0} max={file.length} step={0.01} onValueChange={(v) => setFrom(round(v))} />
             </Captioned>
@@ -405,7 +416,7 @@ export function ReplaceDialog({ api, chapterId, firstToken, lastToken, text, wor
                 : `The later audio on this track moves ${sec(Math.abs(shift))} ${shift < 0 ? 'earlier' : 'later'}.`}
             </dd>
           </dl>
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-wrap items-end gap-3" {...numberBoxes}>
             <Captioned caption="Level change (dB)">
               <NumberInput
                 label="Level change (dB)"
