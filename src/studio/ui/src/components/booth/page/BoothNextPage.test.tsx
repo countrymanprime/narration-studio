@@ -1851,6 +1851,31 @@ describe('the reference in the side panel', () => {
     expect(current()).toBe('2');
   });
 
+  it('a word with several marks lists every one, and a note under the paragraph still shows its own (#4907)', async () => {
+    const several: Marks = {
+      types: [
+        ...MARKS.types,
+        { key: 'breath', name: 'Breath', colour: 'info', style: 'dotted', asks: false },
+        { key: 'pace', name: 'Pace', colour: 'warn', style: 'underline', asks: false },
+        { key: 'tone', name: 'Tone', colour: 'copper', style: 'double', asks: false },
+      ],
+      marks: [
+        mark({}),
+        mark({ id: 'm2', type: 'breath', text: 'Before it.', thread: [] }),
+        mark({ id: 'm3', type: 'pace', text: '', thread: [] }),
+        mark({ id: 'm4', type: 'tone', text: 'Low.', thread: [] }),
+      ],
+    };
+    renderPage({ api: { marksList: async () => several } });
+    await ready();
+    await waitFor(() => expect(word(1, 3).title).not.toBe(''));
+    await userEvent.click(word(1, 3));
+    const listed = () => [...reference()!.querySelectorAll('[data-ref="note"] b')].map((name) => name.textContent);
+    expect(listed()).toEqual(['Word stress', 'Breath', 'Pace', 'Tone']);
+    await userEvent.click(screen.getByRole('button', { name: 'Breath: Before it.' }));
+    expect(listed()).toEqual(['Breath']);
+  });
+
   it('above 1280 clicking the text does not close the inline panel', async () => {
     renderPage();
     await ready();

@@ -53,15 +53,15 @@ function Entry({
   );
 }
 
-/** What was clicked in the text: the Story Bible entry and/or the note on a marked word. Read-only; the entry opens in the Story Bible. */
+/** What was clicked in the text: the Story Bible entry and/or the notes on a marked word. Read-only; the entry opens in the Story Bible. */
 export function Reference({ reference, onOpenEntry }: { reference: BoothReference | null; onOpenEntry: (id: string) => void }) {
-  if (!reference || (!reference.entry && !reference.note)) return null;
-  const { entry, note } = reference;
+  if (!reference || (!reference.entry && !reference.notes?.length)) return null;
+  const { entry, notes = [] } = reference;
   return (
     <SideSection title="Reference" id="booth-reference">
       {entry ? <Entry entry={entry} character={reference.character ?? false} colour={reference.colour} onOpenEntry={onOpenEntry} /> : null}
-      {note ? (
-        <div className="flex flex-col gap-1.5" data-ref="note">
+      {notes.map((note, i) => (
+        <div key={i} className="flex flex-col gap-1.5" data-ref="note">
           <div className="flex items-baseline gap-2">
             <b>{note.name}</b>
             <span className={DIM_CLASS}>“{note.quote}”</span>
@@ -73,7 +73,7 @@ export function Reference({ reference, onOpenEntry }: { reference: BoothReferenc
             </div>
           ))}
         </div>
-      ) : null}
+      ))}
     </SideSection>
   );
 }
