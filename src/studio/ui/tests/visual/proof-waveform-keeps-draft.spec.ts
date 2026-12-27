@@ -13,7 +13,7 @@ async function proof(page: Page): Promise<void> {
   await page.goto('/');
   await settlePage(page);
   await goToPage(page, 'Proof');
-  await page.locator('tbody tr[aria-selected]', { hasText: '00:00:12.400' }).click();
+  await page.locator('tbody tr[data-row]', { hasText: '00:00:12.400' }).click();
   await expect(panel(page)).toContainText('00:00:12.400');
 }
 
@@ -64,7 +64,7 @@ for (const size of [
       await box(page, 'Note with the decision').fill('half a thought');
       await pins(page).first().click();
       await expect(panel(page)).not.toContainText('00:00:12.400');
-      await page.locator('tbody tr[aria-selected]', { hasText: '00:00:12.400' }).click();
+      await page.locator('tbody tr[data-row]', { hasText: '00:00:12.400' }).click();
       await expect(box(page, 'Note with the decision')).toHaveValue('half a thought');
     });
 
@@ -88,7 +88,7 @@ for (const size of [
       await pins(page).first().click();
       await expect(panel(page)).not.toContainText('00:00:12.400');
       await expect(question(page)).toHaveCount(0);
-      await page.locator('tbody tr[aria-selected]', { hasText: '00:00:12.400' }).click();
+      await page.locator('tbody tr[data-row]', { hasText: '00:00:12.400' }).click();
       await moves['by key']!(page);
       await expect(panel(page)).not.toContainText('00:00:12.400');
     });

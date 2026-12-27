@@ -116,7 +116,7 @@ describe('PickupsTable with a long list', () => {
     expect(rowOf(4000)).toBeNull();
     view.rerender({ reveal: { id: 'you:c1-4000', n: 1 } });
     await waitFor(() => expect(focusedId()).toBe('you:c1-4000'));
-    expect(rowOf(4000)!.getAttribute('aria-selected')).toBe('true');
+    expect(rowOf(4000)!.getAttribute('aria-current')).toBe('true');
   });
 
   it('goes back to the line left in the Booth, however far down', async () => {

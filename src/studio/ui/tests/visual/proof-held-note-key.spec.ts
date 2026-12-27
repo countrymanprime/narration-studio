@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
 
 const rows = (page: Page) => page.locator('section[aria-label="Notes"] tbody tr[data-row]');
-const selected = (page: Page) => page.locator('section[aria-label="Notes"] tr[aria-selected="true"]');
+const selected = (page: Page) => page.locator('section[aria-label="Notes"] tr[aria-current="true"]');
 
 async function proof(page: Page): Promise<void> {
   await page.setViewportSize({ width: 960, height: 640 });
@@ -27,7 +27,7 @@ test('holding ↓ on a row walks to the last note with the keyboard, and no pres
     window.addEventListener('keydown', (event) => ((window as unknown as { taken: boolean[] }).taken ??= []).push(event.defaultPrevented)),
   );
   await hold(page, 'ArrowDown', 20);
-  await expect(rows(page).last()).toHaveAttribute('aria-selected', 'true');
+  await expect(rows(page).last()).toHaveAttribute('aria-current', 'true');
   await expect(selected(page)).toBeFocused();
   expect(await page.evaluate(() => (window as unknown as { taken: boolean[] }).taken)).toEqual(Array(20).fill(true));
 });

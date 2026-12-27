@@ -211,7 +211,7 @@ const measureToasts = () => {
   // A clickable label is a control too (#4246): a <label> bound to one, and a radio, checkbox or switch row; so is a table row a narrator presses (`Table`'s
   // `data-row`, a selectable row: designer review of ebc0c6ecb on #4253).
   for (const b of document.querySelectorAll(
-    'button, a[href], [role="button"], label, [role="radio"], [role="checkbox"], [role="switch"], tr[data-row], tr[aria-selected], [role="row"][aria-selected]',
+    'button, a[href], [role="button"], label, [role="radio"], [role="checkbox"], [role="switch"], tr[data-row], tr[data-pk], [role="row"][aria-selected]',
   )) {
     if (b.closest('[data-toast-region]') || b.closest('[hidden], [inert], [aria-hidden="true"]')) continue;
     if (b instanceof HTMLLabelElement && !b.control) continue;

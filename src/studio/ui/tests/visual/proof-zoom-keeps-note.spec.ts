@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { goToPage } from './drivers/shared';
 import { settlePage } from './helpers/settle';
 
-const selected = (page: Page) => page.locator('tr[aria-selected="true"]');
+const selected = (page: Page) => page.locator('tr[aria-current="true"]');
 const zoom = (page: Page, name: 'Zoom in' | 'Zoom out') => page.getByRole('button', { name, exact: true });
 /** The pressed mark on the waveform: the selected note's own pin, or the group of pins that holds it (#4799). */
 const pressed = (page: Page) => page.locator('[data-pin][aria-pressed="true"], [data-cluster][aria-pressed="true"]');
@@ -36,7 +36,7 @@ for (const size of [
       await goToPage(page, 'Proof');
       await expect(selected(page)).toBeAttached();
       const press = async (name: 'Zoom in' | 'Zoom out') => (by === 'mouse' ? zoom(page, name).click() : zoom(page, name).press('Enter'));
-      const rows = page.locator('tbody tr[aria-selected]');
+      const rows = page.locator('tbody tr[data-row]');
       expect(await rows.count()).toBeGreaterThan(1);
       // Counted at each turn: the list fills in as the chapter's checks are read.
       for (let index = 0; index < (await rows.count()); index += 1) {
@@ -64,7 +64,7 @@ for (const [side, key, back] of [
       await settlePage(page);
       await goToPage(page, 'Proof');
       await expect(selected(page)).toBeAttached();
-      const rows = page.locator('tbody tr[aria-selected]');
+      const rows = page.locator('tbody tr[data-row]');
       // The note at 12.4 s from the start's side, the one at 31.9 s from the end's.
       const time = side === 'Window start' ? '00:00:12.400' : '00:00:31.900';
       await rows.filter({ hasText: time }).click();

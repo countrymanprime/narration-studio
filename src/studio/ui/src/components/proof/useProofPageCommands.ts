@@ -3,9 +3,8 @@ import { usePageCommands, type PageItem } from '../../input/pageCommands';
 import type { ManuscriptChapter } from '../../types';
 import { ALL_CHAPTERS } from '../primitives/ChapterStepper';
 import { CHECK_RECORDINGS_LABEL } from '../recordingcheck/CheckRecordingsButton';
-import { DECISIONS, press } from './useProofKeys';
+import { DECISIONS } from './useProofKeys';
 import { plural } from '../../plural';
-import { lastPressWasPointer } from '../primitives/inputModality';
 
 const DECIDE = [
   { id: 'note.pickup', label: DECISIONS.pickup, icon: 'record' },
@@ -29,8 +28,8 @@ export function useProofPageCommands(page: {
   /** Why the DAW cannot check recordings now (the shared button's gate), or undefined. */
   checkReason?: string;
   onCheck: (chapterIds: string[]) => void;
-  /** A decision picked in the menu with the mouse, which would leave the keyboard on the header's button (#4867). */
-  onPointerDecision: () => void;
+  /** Makes a decision picked in the menu: the menu has closed, so the page says where the keyboard goes (#4892). */
+  decide: (label: string) => void;
 }): void {
   usePageCommands({ id: 'proof', label: 'Proof', supersedes: ['Chapters'] }, () => {
     const all = page.scope === ALL_CHAPTERS;
@@ -65,12 +64,7 @@ export function useProofPageCommands(page: {
         group: 'Selected note',
         icon: decision.icon,
         disabledReason: none,
-        run: () => {
-          // Asked before the press, which is a scripted click and reads as the keyboard.
-          const byPointer = lastPressWasPointer();
-          press(decision.label);
-          if (byPointer) page.onPointerDecision();
-        },
+        run: () => page.decide(decision.label),
       });
     }
 

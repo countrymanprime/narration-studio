@@ -37,7 +37,9 @@ export function BackgroundChecks({
   const coverage = usePort('coverage');
   const system = usePort('system');
   const [running, setRunning] = useState<CoverageState>();
-  const [answering, setAnswering] = useState(false);
+  const [answering, setAnswering] = useState<'allow' | 'later' | null>(null);
+  /* The notice's answer is saved: it closes on that, not on the host's next report of its state, which can be a while (#4395). */
+  const [answered, setAnswered] = useState(false);
   const [paused, setPaused] = useState(false);
   // Chapters background checks finished since the corner was last empty, and whether the "done" line is still showing.
   const [done, setDone] = useState(0);
@@ -116,13 +118,14 @@ export function BackgroundChecks({
     if (project?.isSet) await system.saveSettings(TOOL, 'project', { background_checks: null });
   };
   const answer = (allow: boolean) => {
-    setAnswering(true);
+    setAnswering(allow ? 'allow' : 'later');
     void save(allow ? { background_checks_confirmed: 'true' } : { background_checks_confirmed: 'true', background_checks: 'false' })
       .then(() => {
+        setAnswered(true);
         if (!allow) overlay.toast('Background checks are off. Turn them on in Settings › Speech to text › Background checks.');
       })
       .catch((error) => overlay.toast(describeApiError(error), { tone: 'error' }))
-      .finally(() => setAnswering(false));
+      .finally(() => setAnswering(null));
   };
   const resume = () =>
     void saveOnOff(null)
@@ -181,8 +184,8 @@ export function BackgroundChecks({
         onResume={resume}
         chipInto={chipInto}
       />
-      {background && needsNotice(background) && !chapterSync?.ask && (
-        <BackgroundChecksNotice background={background} busy={answering} onAllow={() => answer(true)} onNotNow={() => answer(false)} />
+      {background && needsNotice(background) && !answered && !chapterSync?.ask && (
+        <BackgroundChecksNotice background={background} answering={answering} onAllow={() => answer(true)} onNotNow={() => answer(false)} />
       )}
     </>
   );

@@ -126,16 +126,16 @@ export const RowsActivateFromTheKeyboard: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const [first, second] = canvas.getAllByRole('row').slice(1);
-    await expect(first).toHaveAttribute('aria-selected', 'false');
+    await expect(first).not.toHaveAttribute('aria-current');
     first.focus();
     await expect(first).toHaveFocus();
     await userEvent.keyboard('{Enter}');
-    await expect(first).toHaveAttribute('aria-selected', 'true');
+    await expect(first).toHaveAttribute('aria-current', 'true');
     await userEvent.tab();
     await expect(second).toHaveFocus();
     await userEvent.keyboard(' ');
-    await expect(second).toHaveAttribute('aria-selected', 'true');
-    await expect(first).toHaveAttribute('aria-selected', 'false');
+    await expect(second).toHaveAttribute('aria-current', 'true');
+    await expect(first).not.toHaveAttribute('aria-current');
   },
 };
 
@@ -207,7 +207,7 @@ export const MatchesTheMock: Story = {
     const table = canvas.getByRole('table', { name: 'Per-file checks' });
     const failing = canvas.getByRole('row', { name: /04 The Rabbit Sends/ });
     // A highlight is the look alone: a screen reader does not hear it as selected.
-    await expect(failing).not.toHaveAttribute('aria-selected');
+    await expect(failing).not.toHaveAttribute('aria-current');
     // The sizes need layout: the atlas's browser has it, the stories' jsdom run (stories.test.tsx) lays nothing out.
     if (canvasElement.getBoundingClientRect().width === 0) return;
     // Measured once the web fonts are in: a fallback face sets different line boxes.

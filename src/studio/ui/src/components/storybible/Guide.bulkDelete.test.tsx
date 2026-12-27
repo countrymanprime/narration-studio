@@ -175,7 +175,7 @@ describe('ticking entries to delete them together', () => {
     expect(
       entryRows()
         .find((r) => rowName(r) === 'Hatter')!
-        .getAttribute('aria-selected'),
+        .getAttribute('aria-current'),
     ).not.toBe('true');
   });
 });

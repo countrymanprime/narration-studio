@@ -72,6 +72,21 @@ const ready = () => waitFor(() => expect(items('Chapters').length).toBeGreaterTh
 const notesLoaded = () => waitFor(() => expect(document.querySelectorAll('section[aria-label="Notes"] tr[data-row]').length).toBeGreaterThan(0));
 
 describe('proof-page-commands', () => {
+  it('stops asking for the row after a menu decision once the page is gone (#4892)', async () => {
+    const api = createMockApi();
+    const saved = vi.spyOn(api, 'findingsReview');
+    const { unmount } = renderPage({ api, at: '/proof?chapter=chapter-1' });
+    await notesLoaded();
+    await waitFor(() => expect(byId('note.waive').disabledReason).toBeUndefined());
+    act(() => byId('note.waive').run());
+    await waitFor(() => expect(saved).toHaveBeenCalled());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 80)));
+    unmount();
+    const asked = vi.spyOn(document, 'querySelector');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(asked).not.toHaveBeenCalledWith('section[aria-label="Notes"] tr[aria-current="true"]');
+  });
+
   it('registers-as-Proof-replacing-the-global-chapter-rows-and-goes-when-the-page-unmounts', async () => {
     const { unmount } = renderPage();
     await ready();
