@@ -29,6 +29,20 @@ function mount(props: Partial<React.ComponentProps<typeof ChapterCard>> = {}) {
 }
 
 describe('chapter card', () => {
+  it('says on a card still to be recorded that it is over the longest file, and nothing on one that is not (#3788)', () => {
+    const lengthLimit = { minutes: 120, owner: 'ACX’s' };
+    const long = { ...TWO, wordCount: 20_800, status: 'not_started' as const };
+    mount({ chapter: long, lengthLimit });
+    const line = screen.getByText('Over ACX’s 120 min limit for one file.').closest('p')!;
+    expect(line.textContent).toContain('Plan where to split it.');
+    cleanup();
+    mount({ chapter: { ...long, status: 'editing' }, lengthLimit });
+    expect(screen.queryByText(/limit for one file/)).toBeNull();
+    cleanup();
+    mount({ lengthLimit });
+    expect(screen.queryByText(/limit for one file/)).toBeNull();
+  });
+
   it('shows the boundary, label, title, words, finished minutes and the facts line', async () => {
     mount();
     expect(screen.getByText('End of Chapter 1 · 3,182 words')).toBeTruthy();

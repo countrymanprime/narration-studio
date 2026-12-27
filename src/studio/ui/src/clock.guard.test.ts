@@ -79,8 +79,6 @@ describe('one way to write a range of positions', () => {
 // already has a duration is a new call and fails here. A stale entry fails, so the list only shrinks. `clockTenths` (a fine reading with tenths) is not used there at all.
 const FINE = /^components\/(editing|proof)\//;
 const DURATIONS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  'components/editing/backups/BackupsInspector.tsx': { 'clock(total)': "the chapter's whole length beside a backup's span" },
-  'components/editing/bar/SelectionBar.tsx': { 'clock(end)': "the chapter's length after the transport position" },
   'components/editing/takes/TakeLines.tsx': {
     'clock(take.sourceLength)': "a take's source length",
     'clock(played.of)': 'the length of what plays of a take',

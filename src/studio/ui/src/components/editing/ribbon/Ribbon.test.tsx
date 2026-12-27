@@ -162,9 +162,9 @@ describe('one waveform, docked', () => {
 
 describe('the waveform while the tracks are still read', () => {
   it('says the tracks are being read, not that the host has no audio', async () => {
-    page(marksDoc(), withPeaks(undefined, 'The host has no audio for this chapter.'), undefined, true);
+    page(marksDoc(), withPeaks(undefined, 'This chapter has no audio.'), undefined, true);
     await waitFor(() => expect(document.querySelector('[data-ribbon-reading]')?.textContent).toBe('Reading tracks…'));
-    expect(document.body.textContent).not.toMatch(/No audio to draw|The host has no audio/);
+    expect(document.body.textContent).not.toMatch(/No audio to draw|This chapter has no audio/);
   });
 
   it('says the tracks are being read even when the host has peaks, so a held chapter announces it as the others do', async () => {
@@ -174,19 +174,19 @@ describe('the waveform while the tracks are still read', () => {
   });
 
   it('says the tracks are being read over a chapter that has no words with times yet, not that nothing was transcribed', async () => {
-    page(docFromHeard(PARAS, notTranscribed()), withPeaks(undefined, 'The host has no audio for this chapter.'), undefined, true);
+    page(docFromHeard(PARAS, notTranscribed()), withPeaks(undefined, 'This chapter has no audio.'), undefined, true);
     await waitFor(() => expect(document.querySelector('[data-ribbon-reading]')?.textContent).toBe('Reading tracks…'));
     expect(document.body.textContent).not.toMatch(/No audio to draw|transcribed/);
   });
 
   it('says the tracks could not be read, as Play does, not that the host has no audio, when their read failed', async () => {
-    page(marksDoc(), withPeaks(undefined, 'The host has no audio for this chapter.'), undefined, false, 'The tracks could not be read: REAPER went away');
+    page(marksDoc(), withPeaks(undefined, 'This chapter has no audio.'), undefined, false, 'The tracks could not be read: REAPER went away');
     await waitFor(() => expect(screen.getByText(/No audio to draw\./).textContent).toContain('The tracks could not be read: REAPER went away'));
-    expect(document.body.textContent).not.toContain('The host has no audio');
+    expect(document.body.textContent).not.toContain('This chapter has no audio');
   });
 
   it('still says there is no audio once the tracks were read', async () => {
-    page(marksDoc(), withPeaks(undefined, 'The host has no audio for this chapter.'), undefined, false);
+    page(marksDoc(), withPeaks(undefined, 'This chapter has no audio.'), undefined, false);
     await waitFor(() => expect(screen.getByText(/No audio to draw/)).toBeTruthy());
   });
 });

@@ -273,7 +273,7 @@ export type MockApiSeed = {
    * subtitle, a long subtitle, a title already ending in a colon - for chapterName()/TitleSubtitle.
    * Off by default so every existing screenshot is unchanged.
    */
-  mockManuscript?: 'mixed';
+  mockManuscript?: 'mixed' | 'long';
   /** Boots with a custom delivery profile chosen for the project; ACX judges otherwise. */
   deliveryProfile?: MockDeliveryProfileSeed;
   /** Seeds the DAW capabilities mock (which DAW, reachability, per-capability toggles), see `DawMockSeed`. */

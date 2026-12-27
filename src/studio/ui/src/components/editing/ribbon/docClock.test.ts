@@ -89,7 +89,7 @@ describe('shifts', () => {
     ]);
     const got = pickEntries(state, clocks, 18.79, 23.14);
     expect('peaks' in got && got.peaks.map((d) => d.piece.shift)).toEqual([-3.41, -18.5]);
-    expect(pickEntries(state, clocks, 18.79, 23.14, [2])).toEqual({ reason: 'This line lies outside the audio the host read.' });
+    expect(pickEntries(state, clocks, 18.79, 23.14, [2])).toEqual({ reason: 'This line has no audio in the chapter’s recording.' });
   });
 
   it('a piece clips the entry to its stretch of the document clock', () => {

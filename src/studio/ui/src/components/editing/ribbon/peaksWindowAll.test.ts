@@ -62,7 +62,7 @@ describe('pickEntries', () => {
 
   it('says why there is none, as before', () => {
     expect(pickEntries({ status: 'loading' }, clocks, 0, 1)).toEqual({ reason: 'Reading the waveform.' });
-    expect(pickEntries(ready(entry(0, [1])), clocks, 5, 6)).toEqual({ reason: 'This line lies outside the audio the host read.' });
+    expect(pickEntries(ready(entry(0, [1])), clocks, 5, 6)).toEqual({ reason: 'This line has no audio in the chapter’s recording.' });
   });
 });
 
@@ -104,7 +104,7 @@ describe("pickEntries by the line's items", () => {
     expect(starts(pickEntries(state, clocks, 1, 3, [0, 3]))).toEqual([0]);
   });
   it('says the line is outside the audio when the window misses all of its items', () => {
-    expect(pickEntries(state, clocks, 10, 12, [0, 1])).toEqual({ reason: 'This line lies outside the audio the host read.' });
+    expect(pickEntries(state, clocks, 10, 12, [0, 1])).toEqual({ reason: 'This line has no audio in the chapter’s recording.' });
   });
   it('keeps the time match when the line has no known item', () => {
     expect(pickEntries(state, clocks, 1, 3)).toEqual(pickEntries(state, clocks, 1, 3, []));

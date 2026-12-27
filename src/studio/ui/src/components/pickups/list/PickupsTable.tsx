@@ -18,8 +18,9 @@ import { statusLabel, statusTone } from '../../../kinds/statusTone';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableSpacer } from '../../primitives/Table';
 import { useRowWindow, type RowSizes, scrollerOf } from '../../../hooks/rowWindow';
 import { AddPickup, useAddPickup } from './AddPickup';
-import { pickupTime, groupByChapter, inScope, sourceLabel, sourceTitle, pickupKind, typeLabel, ALL_SCOPE, type ChapterRef } from './pickupRows';
+import { lineText, pickupTime, groupByChapter, inScope, sourceLabel, sourceTitle, pickupKind, typeLabel, ALL_SCOPE, type ChapterRef } from './pickupRows';
 import { reasonSentence } from '../../../api/errorMessage';
+import { TooltipTarget } from '../../primitives/Tooltip';
 import { usePlace, useStuckHeights } from './useStuckHead';
 import { formatCount } from '../../../plural';
 import { ScriptLine } from './ScriptLine';
@@ -176,6 +177,42 @@ const STUCK_ROWS =
   '[&_tbody_:is(tr,button,a,input)]:scroll-mt-[var(--pickup-head,0px)] [&_tbody_[role=checkbox]]:scroll-mt-[var(--pickup-head,0px)] ' +
   // A chapter's first line stops a band lower (its 39 px, `ESTIMATE.band`), so the chapter's name is in sight with it.
   '[&_tbody_tr[data-window-key^=band]+tr]:scroll-mt-[calc(var(--pickup-head,0px)+39px)]';
+
+/** Which line a row button acts on: its time and first words, as they are read (no script markup). Text with no spaces is cut by length. */
+function lineOf(pickup: PickupItem): string {
+  const words = lineText(pickup).trim().split(/\s+/);
+  const letters = [...words.slice(0, 5).join(' ')];
+  const cut = words.length > 5 || letters.length > 40;
+  return `${pickupTime(pickup.time)} ${letters.slice(0, 40).join('')}${cut ? '…' : ''}`.trim();
+}
+
+/** A row button's name: what it does, then which line it does it to. Its hint stays the action alone. */
+const named = (action: string, pickup: PickupItem): string => `${action}: ${lineOf(pickup)}`;
+
+/** Why a recorded line's box is off. */
+const recordedOut = (pickup: PickupItem): string => `${pickupTime(pickup.time)} is recorded, so it is not in a session. Mark it open again to include it.`;
+
+/**
+ * The row's "in the session" box. A recorded line's is off, and says why on hover, on focus and to a screen reader. The same elements either way, so
+ * the box keeps the keyboard when the line is marked recorded.
+ */
+function IncludeBox({ pickup, onChange }: { pickup: PickupItem; onChange: (included: boolean) => void }) {
+  const why = useId();
+  return (
+    <>
+      <TooltipTarget text={pickup.done ? recordedOut(pickup) : ''}>
+        <Checkbox checked={pickup.included && !pickup.done} disabled={pickup.done} aria-describedby={pickup.done ? why : undefined} onChange={onChange}>
+          <span className="sr-only">Include {pickupTime(pickup.time)} in the session</span>
+        </Checkbox>
+      </TooltipTarget>
+      {pickup.done && (
+        <span id={why} className="sr-only">
+          {recordedOut(pickup)}
+        </span>
+      )}
+    </>
+  );
+}
 
 /** "Line 412 of 1,700" in the headings row. Hidden from a screen reader, which would read it as part of the column's name. */
 function PickupPlace({ card, order, selected }: { card: RefObject<HTMLElement | null>; order: readonly string[]; selected: string | null }) {
@@ -704,9 +741,7 @@ export function PickupsTable({
                   >
                     <TableCell valign="top" className={CELL_TOP}>
                       <span className={LINE_BOX}>
-                        <Checkbox checked={pickup.included && !pickup.done} disabled={pickup.done} onChange={(checked) => setIncluded(pickup.id, checked)}>
-                          <span className="sr-only">Include {pickupTime(pickup.time)} in the session</span>
-                        </Checkbox>
+                        <IncludeBox pickup={pickup} onChange={(checked) => setIncluded(pickup.id, checked)} />
                       </span>
                     </TableCell>
                     <TableCell numeric align="left" valign="top" className={`${CELL_TOP} leading-9 ${leftOut(pickup) ? LEFT_OUT_TEXT : ''}`}>
@@ -738,7 +773,8 @@ export function PickupsTable({
                         {/* The reason a line cannot be played is read with the button, not only shown on focus as a hint. */}
                         <IconButton
                           action={original?.playingId === pickup.id ? 'stop' : 'play'}
-                          label={original?.playingId === pickup.id ? 'Stop the original' : 'Hear the original in context'}
+                          label={named(original?.playingId === pickup.id ? 'Stop the original' : 'Hear the original in context', pickup)}
+                          hint={original?.playingId === pickup.id ? 'Stop the original' : 'Hear the original in context'}
                           pending={original?.pendingId === pickup.id}
                           disabledReason={original ? original.unavailable(pickup) : PLAY_OFF}
                           aria-describedby={(original ? original.unavailable(pickup) : PLAY_OFF) ? `${playOffId}-${pickup.id}` : undefined}
@@ -749,17 +785,29 @@ export function PickupsTable({
                             {original ? original.unavailable(pickup) : PLAY_OFF}
                           </span>
                         )}
-                        <IconButton action="openInBooth" label="Open in Booth at this line" onClick={() => onOpenInBooth([pickup])} />
+                        <IconButton
+                          action="openInBooth"
+                          label={named('Open in Booth at this line', pickup)}
+                          hint="Open in Booth at this line"
+                          onClick={() => onOpenInBooth([pickup])}
+                        />
                         {/* The one Show in {DAW} every page mounts (#2826), over the note the line came from. */}
-                        <ShowInDawButton target={{ kind: 'pickup', findingId: pickup.findingId }} when={pickupTime} />
+                        <ShowInDawButton target={{ kind: 'pickup', findingId: pickup.findingId }} when={pickupTime} line={lineOf(pickup)} />
                         <IconButton
                           action={pickup.done ? 'markedDone' : 'markDone'}
-                          label={pickup.done ? 'Mark open again' : 'Mark recorded'}
+                          label={named(pickup.done ? 'Mark open again' : 'Mark recorded', pickup)}
+                          hint={pickup.done ? 'Mark open again' : 'Mark recorded'}
                           onClick={() => setDone(pickup.id, !pickup.done)}
                         />
                         {/* Remove, the one action that takes a line away, is set apart from the three beside it by a rule (XPK-16). */}
                         <span aria-hidden className="mx-1 h-6 w-px flex-none bg-[var(--border)]" />
-                        <IconButton action="remove" label="Remove from pickups" variant="danger" onClick={(event) => remove(pickup, event)} />
+                        <IconButton
+                          action="remove"
+                          label={named('Remove from pickups', pickup)}
+                          hint="Remove from pickups"
+                          variant="danger"
+                          onClick={(event) => remove(pickup, event)}
+                        />
                       </div>
                     </TableCell>
                   </tr>
