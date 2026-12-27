@@ -1,6 +1,9 @@
 import { useLayoutEffect, useRef } from 'react';
 
-/** The history entry on screen: its key, and whether Back or Forward brought it. */
+/**
+ * The history entry on screen: what tells it from every other entry, and whether Back or Forward brought it. The router's key alone does not: an
+ * entry it did not make (a typed hash) has the key of the first one loaded, so the caller adds the entry's position.
+ */
 export type HistoryEntry = { key: string; popped: boolean };
 
 /** How long a page is held at the place it is being put back to, while it fills. */

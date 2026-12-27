@@ -96,6 +96,21 @@ test('Back and Forward to Master & QC stay at the place left, though the page dr
   }
 });
 
+test('an entry the router did not make (a typed address) is no Back: the page is not held at its top', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 });
+  await page.goto('/production');
+  await settlePage(page);
+  await page.evaluate(() => {
+    window.history.pushState(null, '', '/master');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(page.getByRole('heading', { name: 'Master & QC' })).toBeVisible();
+  await settlePage(page);
+  await scroll(page, 200);
+  await page.waitForTimeout(500);
+  expect(await scroll(page)).toBeGreaterThanOrEqual(200);
+});
+
 test('a chapter chosen in the jump menu takes the keyboard to its row', async ({ page }) => {
   await page.goto('/master');
   await settlePage(page);

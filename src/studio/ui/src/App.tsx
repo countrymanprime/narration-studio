@@ -939,6 +939,8 @@ function AppRoutes() {
   // The router's `location.state` does not follow a stamp written afterwards, so the entry on screen keeps the project it was first rendered under here.
   const shownUnder = useRef<{ key: string; project: string; idx: unknown } | undefined>(undefined);
   const navigationType = useNavigationType();
+  // Read as the address changes, when history stands on its entry: a render while a stopped pop is being put back must not see another.
+  const entryKey = useMemo(() => `${historyIdx()}:${location.key}`, [location]);
   const owner = shownUnder.current?.key === location.key ? shownUnder.current.project : (location.state as { project?: unknown } | null)?.project;
   const bareAddress = addressWithoutProject(location);
   const addressStale =
@@ -1939,7 +1941,7 @@ function AppRoutes() {
                 <VoiceLayoutContext.Provider value={dawKind === 'Audacity' ? 'flat' : null}>
                   <TooltipProvider>
                     <AppShell
-                      historyEntry={{ key: location.key, popped: navigationType === 'POP' }}
+                      historyEntry={{ key: entryKey, popped: navigationType === 'POP' }}
                       pathname={location.pathname}
                       navigate={guardedNavigate}
                       projectName={data.projectName}
