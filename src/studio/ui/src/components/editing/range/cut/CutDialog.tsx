@@ -4,7 +4,7 @@ import { Checkbox } from '../../../primitives/Checkbox';
 import { RadioGroup } from '../../../primitives/RadioGroup';
 import { SectionLabel } from '../../../primitives/SectionLabel';
 import { Select } from '../../../primitives/Select';
-import { clock } from '../../../../clock';
+import { clock, clockRangeShown } from '../../../../clock';
 import { isLow, laterAudio, summarize, type ChapterDoc, type CutSpan, type DocItem, type SelSummary } from '../../model';
 import type { RangeLocator, SnappedEnd } from '../common/locate';
 import { snapText } from '../common/locate';
@@ -101,7 +101,7 @@ export function CutDialog({ doc, keys, stays = [], cuts, mute, plan, chapterName
       {r ? <Strips items={doc.items.filter((i) => i.pid === r.pid)} start={r.start} end={r.end} keys={r.keys} closeGap={mode === 'close'} /> : null}
       <dl className={FACTS}>
         <Fact label="Cut range" className={FACT_VALUE_MONO} data-cut-range>
-          {r ? `${clock(sum.start, { full: true })} to ${clock(sum.end, { full: true })} · ${sec(sum.len)}` : '—'}
+          {r ? `${clockRangeShown(sum.start, sum.end, { full: true })} · ${sec(sum.len)}` : '—'}
         </Fact>
         <SubWordRow span={span} items={sum.audible} attr="data-cut-subword" />
         {ends ? (

@@ -336,7 +336,7 @@ describe('the selection summary', () => {
     mount();
     dispatch({ type: 'select', anchor: 'p-1:0', head: 'p-1:1' });
     const summary = screen.getByText('2 words').closest('[data-bar-summary]')!;
-    expect(summary.textContent).toMatch(/\d{2}:\d{2}:\d{2}\.\d{3} to \d{2}:\d{2}:\d{2}\.\d{3} · \d\.\d s/);
+    expect(summary.textContent).toMatch(/\d{2}:\d{2}:\d{2}\.\d{3} to\s\d{2}:\d{2}:\d{2}\.\d{3} · \d\.\d s/);
     expect(summary.textContent).toContain('In the script');
     expect(screen.getByRole('toolbar', { name: 'Playback and selection' }).querySelector('[aria-live]')).toBeNull();
   });

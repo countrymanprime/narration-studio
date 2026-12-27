@@ -2,7 +2,7 @@ import type { DawBackup } from '../../../api/contracts/daw';
 import { IconButton } from '../../primitives/IconButton';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../primitives/Table';
-import { clock } from '../../../clock';
+import { clockRangeShown } from '../../../clock';
 import { BACKUPS_TEXT, dayOf, putBackOn } from './backupsText';
 import type { BackupsGate } from './useBackups';
 
@@ -55,7 +55,7 @@ export function BackupsList({
             </TableCell>
             <TableCell>{b.label ?? ''}</TableCell>
             <TableCell numeric align="left">
-              {clock(b.start, { full: true })}–{clock(b.end, { full: true })}
+              {clockRangeShown(b.start, b.end, { full: true })}
             </TableCell>
             <TableCell>
               <Status backup={b} missing={missing.has(b.id)} />

@@ -10,7 +10,7 @@ import { Select } from '../primitives/Select';
 import { StatusBadge } from '../primitives/StatusBadge';
 import { TextField } from '../primitives/TextField';
 import type { Notify } from '../primitives/Toast';
-import { clock } from '../../clock';
+import { clockRangeShown } from '../../clock';
 
 /**
  * One character's (or Narration's) approved voice references: the region list to approve one from, and the
@@ -116,7 +116,7 @@ export function VoiceReferencesSection({
                   {reference.snapshot.name}
                 </div>
                 <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  {clock(reference.snapshot.start)}–{clock(reference.snapshot.end)}
+                  {clockRangeShown(reference.snapshot.start, reference.snapshot.end)}
                   {reference.note ? ` · ${reference.note}` : ''}
                 </div>
               </div>
