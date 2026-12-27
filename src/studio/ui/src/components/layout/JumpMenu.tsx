@@ -345,6 +345,7 @@ function JumpMenu({
             ) : undefined
           }
           flush
+          replacesPressed
         />
       </div>
       {/* The last row keeps an inset above the dialog's edge when the list scrolls (alignment audit XSL-16, R3SL-7). */}
