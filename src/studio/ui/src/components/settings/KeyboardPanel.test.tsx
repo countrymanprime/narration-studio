@@ -639,6 +639,8 @@ describe('KeyboardPanel', () => {
   it('removing the last key closes the recorder and puts focus on Change', async () => {
     renderPanel();
     const group = await openRecorderFor('Record or stop');
+    // The clock stands still, so the second press below is the double press's however long a loaded machine took to draw the close.
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
     for (const [index, key] of ['Enter', 'Space', 'Num Enter'].entries()) {
       const remove = group.getByRole('button', { name: `Remove ${key}` });
       remove.focus();
@@ -651,6 +653,7 @@ describe('KeyboardPanel', () => {
     // The second Enter of a double press does not reopen it.
     fireEvent.click(change);
     expect(screen.queryByRole('group', { name: 'Change "Record or stop"' })).toBeNull();
+    clock.mockRestore();
   });
 
   it('refuses a key Windows keeps', async () => {
