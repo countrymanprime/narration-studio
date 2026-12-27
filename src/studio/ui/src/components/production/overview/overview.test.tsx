@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -388,7 +388,7 @@ describe('CheckCountsCard', () => {
     expect(open).toHaveBeenCalledWith(['c3', 'c4', 'c5'], expect.anything());
   });
 
-  it('a state with no chapters is plain text, and focus stays in the card when the open one empties', () => {
+  it('a state with no chapters is plain text, and focus stays in the card when the open one empties', async () => {
     const card = (stale: string[]) => (
       <ApiProvider api={createMockApi()}>
         <PortOverrides clients={{}}>
@@ -402,7 +402,25 @@ describe('CheckCountsCard', () => {
     expect(screen.queryByRole('button', { name: /^Out of date/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Not checked yet/ })).toBeNull();
     expect(screen.getByText('Out of date')).toBeTruthy();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Checked, as of last save 1' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Checked, as of last save 1' })));
+  });
+
+  it('leaves the keyboard where the narrator put it after a press on empty page, when the card’s data changes (#4936)', async () => {
+    const card = (stale: string[]) => (
+      <ApiProvider api={createMockApi()}>
+        <PortOverrides clients={{}}>
+          <CheckCountsCard counts={{ current: ['c1'], stale, never: [] }} nameOf={nameOf} />
+        </PortOverrides>
+      </ApiProvider>
+    );
+    const { rerender } = view(card(['c3']));
+    const button = screen.getByRole('button', { name: 'Out of date 1' });
+    act(() => button.focus());
+    fireEvent.pointerDown(document.body);
+    act(() => button.blur());
+    rerender(<TooltipProvider>{card([])}</TooltipProvider>);
+    await act(() => new Promise((done) => setTimeout(done)));
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('is disabled when the DAW cannot review, or nothing needs a check', async () => {

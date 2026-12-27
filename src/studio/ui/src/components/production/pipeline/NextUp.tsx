@@ -9,7 +9,7 @@ import { rankNextUp, type NextItem, type NextUpInputs } from './nextUpRanking';
 import type { GoTarget } from './pipelineRows';
 import { nameList, plural } from '../../../plural';
 import { ChapterNames } from '../ChapterNames';
-import { useKeptFocus } from '../useKeptFocus';
+import { useKeepFocusInside } from '../../../hooks/useKeepFocusInside';
 import { isolatedIfRtl } from '../../../visibleText';
 import { UNTITLED_CHAPTER } from '../../../chapterHeading';
 import { hasVisibleText } from '../../../visibleText';
@@ -170,10 +170,11 @@ function Rendered({ item, onGo, timer }: Omit<Props, 'inputs' | 'pickupsUnread'>
 export function NextUp({ inputs, pickupsUnread = false, onGo, timer }: Props) {
   const items = rankNextUp(inputs);
   // With Next up empty, focus kept here lands on the wrapper, which shows the global ring (#4309).
-  const keeper = useKeptFocus();
+  const card = useRef<HTMLDivElement>(null);
+  useKeepFocusInside(card);
   return (
     // As tall as its one line when empty, whichever sentence that is.
-    <div {...keeper} className="min-h-15">
+    <div ref={card} tabIndex={-1} className="min-h-15">
       {items.length === 0 ? (
         <p className="py-5 text-center text-[0.875rem] text-[var(--text-muted)]">
           {pickupsUnread ? 'The pickups could not be read.' : 'Nothing needs you right now.'}

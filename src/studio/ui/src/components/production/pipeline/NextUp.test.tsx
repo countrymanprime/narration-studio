@@ -241,17 +241,34 @@ describe('the Pickup session row', () => {
     it.each([
       ['the count', () => screen.getByRole('button', { name: '12 chapters' })],
       ['the list', () => screen.getByRole('list', { name: 'Chapters with open pickups' })],
-    ])('keeps focus in Next up when %s goes because the chapters drop to three or fewer, or the row goes', (_, target) => {
+    ])('keeps focus in Next up when %s goes because the chapters drop to three or fewer, or the row goes', async (_, target) => {
       for (const next of [['Chapter 1', 'Chapter 2', 'Chapter 3'], ['Chapter 1', 'Chapter 2'], null]) {
         const { rerender } = render(view(names(12)));
+        // As a press does in a browser: the button takes the keyboard, then opens the list.
+        act(() => screen.getByRole('button', { name: '12 chapters' }).focus());
         fireEvent.click(screen.getByRole('button', { name: '12 chapters' }));
         act(() => target().focus());
         expect(document.activeElement).toBe(target());
         rerender(view(next));
-        expect(document.activeElement, `after ${next?.length ?? 'no'} chapters`).not.toBe(document.body);
+        await waitFor(() => expect(document.activeElement, `after ${next?.length ?? 'no'} chapters`).not.toBe(document.body));
         if (next) expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Review pickups' }));
         // With Next up empty it is the card's wrapper that takes focus: it keeps the global ring (#4309).
         else expect((document.activeElement as HTMLElement).className).not.toContain('outline-none');
+        cleanup();
+      }
+    });
+
+    it('leaves the keyboard where the narrator put it, after a press on empty page or a blur, when the data changes (#4936)', async () => {
+      for (const leave of [() => fireEvent.pointerDown(document.body), () => undefined]) {
+        const { rerender } = render(view(names(12)));
+        const trigger = screen.getByRole('button', { name: '12 chapters' });
+        act(() => trigger.focus());
+        leave();
+        act(() => trigger.blur());
+        await act(() => new Promise((done) => setTimeout(done)));
+        rerender(view(['Chapter 1', 'Chapter 2']));
+        await act(() => new Promise((done) => setTimeout(done)));
+        expect(document.activeElement).toBe(document.body);
         cleanup();
       }
     });

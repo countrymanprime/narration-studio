@@ -18,6 +18,9 @@ const enabled = (el: HTMLElement) => !(el as HTMLButtonElement).disabled && el.g
  * pressed - is never touched). The Inspector lives under the panel's own `key`, so this watches the panel, not the Inspector. The panel
  * is not drawn while the page loads, so it is looked up when something happens, never once at mount.
  *
+ * With nothing of the same name, `data-focus-fallback` takes it, else the first control, else the panel itself where it has a `tabIndex` (a card
+ * whose list and buttons all went, #4936).
+ *
  * A row of actions that replace one another is such a panel too (a model's Download becomes Cancel, then Check the files, #4468): there,
  * `preventScroll` keeps a download that ends later from pulling the page back to the row.
  */
@@ -64,7 +67,11 @@ export function useKeepFocusInside(panel: RefObject<HTMLElement | null>, { preve
       // Its stand-in by name keeps the keyboard even when it is off with a reason ("This is the last note."): taking another button instead would
       // turn one more press into a different action (#4867).
       const sameName = [...(scope ?? root).querySelectorAll<HTMLButtonElement>('button')].find((b) => !b.disabled && nameOf(b) === held?.name);
-      const next = (gone ? sameName : held.el) ?? candidates[0];
+      const next =
+        (gone ? sameName : held.el) ??
+        root.querySelector<HTMLElement>('[data-focus-fallback]') ??
+        candidates[0] ??
+        (root.hasAttribute('tabindex') ? root : undefined);
       if (!next || !next.isConnected) return;
       lost = false;
       next.focus({ preventScroll });
@@ -77,6 +84,17 @@ export function useKeepFocusInside(panel: RefObject<HTMLElement | null>, { preve
       leaveBe();
       if (event.target instanceof Element && elsewhere(event.target)) held = null;
     };
+    // A blur that leaves the control standing and on is the narrator's too (a press dragged off it, the keyboard given to the page): the hold ends,
+    // so a later change does not call them back. One from a control going or being switched off is told apart a task later, when that has happened.
+    const onFocusOut = (event: FocusEvent) => {
+      const left = event.target;
+      if (event.relatedTarget) return;
+      window.setTimeout(() => {
+        if (!held || held.el !== left || !held.el.isConnected || !enabled(held.el)) return;
+        if (!document.activeElement || document.activeElement === document.body) held = null;
+      });
+    };
+    document.addEventListener('focusout', onFocusOut);
     document.addEventListener('pointerdown', onPointerDown, true);
     document.addEventListener('keydown', leaveBe, true);
     document.addEventListener('wheel', leaveBe, { capture: true, passive: true });
@@ -84,6 +102,7 @@ export function useKeepFocusInside(panel: RefObject<HTMLElement | null>, { preve
     const watch = new MutationObserver(settle);
     watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'aria-disabled'] });
     return () => {
+      document.removeEventListener('focusout', onFocusOut);
       document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('keydown', leaveBe, true);
       document.removeEventListener('wheel', leaveBe, true);

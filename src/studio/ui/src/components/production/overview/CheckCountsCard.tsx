@@ -1,8 +1,9 @@
+import { useRef } from 'react';
 import { CheckRecordingsButton } from '../../recordingcheck/CheckRecordingsButton';
 import { Panel } from '../../primitives/Panel';
 import { Icon } from '../../primitives/Icon';
 import { CHEVRON_CLASS, ChapterNames } from '../ChapterNames';
-import { useKeptFocus } from '../useKeptFocus';
+import { useKeepFocusInside } from '../../../hooks/useKeepFocusInside';
 import type { CheckCounts } from './overviewFigures';
 
 type Props = {
@@ -37,7 +38,8 @@ function Row({ label, ids, nameOf, warn }: { label: string; ids: readonly string
 export function CheckCountsCard({ counts, nameOf }: Props) {
   const needs = [...counts.stale, ...counts.never];
   // A check running in the background empties a state, and its button with it.
-  const keeper = useKeptFocus();
+  const card = useRef<HTMLDivElement>(null);
+  useKeepFocusInside(card);
   const reason = needs.length ? undefined : 'Every chapter is checked as of the last save';
   return (
     <Panel
@@ -46,7 +48,7 @@ export function CheckCountsCard({ counts, nameOf }: Props) {
       // The one Check recordings (#2833), an icon button here for want of room: its DAW gate is shared, the card's own reason is that nothing needs checking.
       actions={<CheckRecordingsButton variant="icon" chapterIds={needs} reason={reason} />}
     >
-      <div {...keeper} className="flex flex-col gap-2">
+      <div ref={card} tabIndex={-1} className="flex flex-col gap-2">
         <Row label="Checked, as of last save" ids={counts.current} nameOf={nameOf} />
         <Row label="Out of date" ids={counts.stale} nameOf={nameOf} warn />
         <Row label="Not checked yet" ids={counts.never} nameOf={nameOf} />
