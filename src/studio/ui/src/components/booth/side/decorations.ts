@@ -54,10 +54,10 @@ function markDecorations(own: readonly Mark[], marks: Marks): WordDecoration[] {
     });
 }
 
-/** The notes drawn under a paragraph: a mark that carries text, and is not a question to the author (as the mock's `paragraphNotes`). */
+/** The notes drawn under a paragraph: every mark that carries text, a question to the author included (#4377). */
 function paragraphNotes(own: readonly Mark[], marks: Marks): ParagraphNote[] {
   return own
-    .filter((mark) => mark.text.trim() !== '' && !marks.types.find((type) => type.key === mark.type)?.asks)
+    .filter((mark) => mark.text.trim() !== '')
     .map((mark) => ({
       id: mark.id,
       paragraphId: mark.paragraphId,

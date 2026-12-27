@@ -110,8 +110,6 @@ Storybook title: `Primitives/Toast`. Source: `src/components/primitives/Toast.ts
 - `src/components/storybible/VoiceDataPanel.tsx`
 - `src/components/storybible/VoiceReferencesSection.tsx`
 - `src/components/storybible/source/NamePronunciation.tsx`
-- `src/components/storybible/suggested/import/useImportPrompts.ts`
-- `src/components/storybible/suggested/panel/useSuggestions.ts`
 - `src/components/storybible/useBulkDelete.tsx`
 - `src/components/storybible/useHearEntry.ts`
 - `src/components/storybible/usePreviewAudio.ts`

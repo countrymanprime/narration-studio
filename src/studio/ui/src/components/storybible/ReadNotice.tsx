@@ -1,10 +1,10 @@
 import { Button } from '../primitives/Button';
 
 /**
- * A read the page could not complete, said in a sentence with a way forward (the definition of done: a failed host call is never silent).
- * The page keeps working on what it has; Retry reads once more.
+ * A read the page could not complete, said in a sentence (the definition of done: a failed host call is never silent). The page keeps working on
+ * what it has. Its Retry reads once more; without `checkAgain` the card has one Retry for all it could not read.
  */
-export function ReadNotice({ what, effect, checkAgain }: { what: string; effect: string; checkAgain: () => void }) {
+export function ReadNotice({ what, effect, checkAgain }: { what: string; effect: string; checkAgain?: () => void }) {
   return (
     <div
       role="status"
@@ -14,9 +14,11 @@ export function ReadNotice({ what, effect, checkAgain }: { what: string; effect:
       <span>
         Could not read {what}. {effect}
       </span>
-      <Button variant="secondary" size="sm" onClick={checkAgain}>
-        Retry
-      </Button>
+      {checkAgain && (
+        <Button variant="secondary" size="sm" onClick={checkAgain}>
+          Retry
+        </Button>
+      )}
     </div>
   );
 }
