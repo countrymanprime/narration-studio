@@ -419,12 +419,13 @@ describe('undo of a removed mark type', () => {
     );
   }
 
-  async function removeFirstUsed() {
+  // A type from the middle of the list, so that its place is part of what comes back.
+  async function removeUsedType() {
     const first = (await api.manuscriptParagraphs('chapter-1'))[0]!;
-    await api.marksAdd(first.chapterId, first.id, 0, 5, 'stress', 'n');
-    await api.marksAdd(first.chapterId, first.id, 6, 9, 'stress', '');
+    await api.marksAdd(first.chapterId, first.id, 0, 5, 'pace', 'n');
+    await api.marksAdd(first.chapterId, first.id, 6, 9, 'pace', '');
     const before = await api.marksList();
-    const type = before.types.find((row) => row.key === 'stress')!;
+    const type = before.types.find((row) => row.key === 'pace')!;
     const index = before.types.indexOf(type);
     const offered = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
     render(
@@ -442,7 +443,7 @@ describe('undo of a removed mark type', () => {
   }
 
   it('puts the type and its marks back as they were, after the dialog was closed and opened too', async () => {
-    const { before, type, offered } = await removeFirstUsed();
+    const { before, type, offered } = await removeUsedType();
     expect(offered.mock.calls[0]![0]).toContain(`Removed “${type.name}” and `);
     expect((await api.marksList()).types.some((row) => row.key === type.key)).toBe(false);
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
@@ -454,7 +455,7 @@ describe('undo of a removed mark type', () => {
   });
 
   it('goes back beside another of its name, as saving allows', async () => {
-    const { type, offered } = await removeFirstUsed();
+    const { type, offered } = await removeUsedType();
     const now = await api.marksList();
     await api.marksSaveTypes([...now.types, { key: '', name: type.name, colour: 'ok', style: 'box', asks: false }], false);
     await act(async () => void (await offered.mock.calls[0]![1]()));
@@ -463,7 +464,7 @@ describe('undo of a removed mark type', () => {
 
   it('keeps the step when the text has changed, and says what was not put back', async () => {
     vi.spyOn(api, 'marksRestoreType').mockRejectedValue(new Error('the text under one of its marks has changed'));
-    const { type, offered } = await removeFirstUsed();
+    const { type, offered } = await removeUsedType();
     const undo = offered.mock.calls[0]![1];
     const refused = { ok: false, refusal: { code: 'host_refused', reason: `“${type.name}” was not put back: the text under one of its marks has changed.` } };
     expect(await undo()).toMatchObject(refused);
@@ -471,7 +472,7 @@ describe('undo of a removed mark type', () => {
   });
 
   it('lets the step go once the type is there again', async () => {
-    const { before, offered } = await removeFirstUsed();
+    const { before, offered } = await removeUsedType();
     await api.marksSaveTypes(before.types, false);
     const undo = offered.mock.calls[0]![1];
     expect(await undo()).toMatchObject({ ok: false, refusal: { reason: expect.stringContaining('was not put back: it is already in the list.') } });
@@ -480,7 +481,7 @@ describe('undo of a removed mark type', () => {
 
   it('keeps the step when the refusal can be put right', async () => {
     vi.spyOn(api, 'marksRestoreType').mockRejectedValue(new Error('a project can keep at most 24 mark types'));
-    const { offered } = await removeFirstUsed();
+    const { offered } = await removeUsedType();
     const undo = offered.mock.calls[0]![1];
     await undo();
     expect(await undo()).toMatchObject({ ok: false, refusal: { code: 'host_refused' } });
@@ -489,7 +490,7 @@ describe('undo of a removed mark type', () => {
   it('names the type and its marks in History', async () => {
     const journal = createJournal({ dawName: () => 'the DAW', dawLastAction: async () => 'unknown' });
     vi.spyOn(studio, 'useJournalOrOwn').mockReturnValue(journal);
-    const { type } = await removeFirstUsed();
+    const { type } = await removeUsedType();
     expect(journal.newest()?.label).toBe(`Removed the mark type “${type.name}” and 2 marks`);
   });
 
