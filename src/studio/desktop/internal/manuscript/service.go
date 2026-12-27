@@ -442,7 +442,7 @@ func (s *Service) runCommit(job *ImportJob, confirmedReset bool, choices Choices
 		// (and the auto-links the narrator undid) for chapter sync to re-link by
 		// title.
 		carry = evidence.ReadCarryOver(project)
-		s.report(job, 8, "Clearing derived data: Story Bible, notes, bookmarks, chapter statuses and proofing results")
+		s.report(job, 8, "Clearing everything made from the old manuscript")
 		if err := resetDerived(project); err != nil {
 			s.fail(job, err)
 			return
@@ -664,11 +664,17 @@ func sourceMetadataFields(metadata *importer.SourceMetadata) map[string]any {
 	return fields
 }
 
+// derivedPaths is what a replace or a Clear removes: everything made from the manuscript. The narrator is told of it in one
+// sentence (the UI's REPLACE_CLEARS), so a path added here is set against those words first (TestDerivedPathsAreAllAnnounced).
+func derivedPaths(project string) []string {
+	return []string{filepath.Join(project, "ManuscriptGuide"), filepath.Join(project, "TranscriptCompare"), filepath.Join(project, brand.ProjectFolder, "manuscript-notes.json"), filepath.Join(project, ".narration-last-comparison.json"), filepath.Join(project, filepath.FromSlash(findings.Dir)), evidence.LedgerDir(project), evidence.CacheDir(project), evidence.MappingFile(project), chaptersync.File(project), coverage.Dir(project), stages.DecisionsFile(project), character.Dir(project), proofing.Dir(project), preview.PinFile(project), editing.ChoiceDir(project), editlog.AcceptedFile(project), editlog.CutsFile(project), editlog.WordFxFile(project), editlog.StacksFile(project), editlog.ReplacementsFile(project), bookmarks.File(project), gapreview.File(project), pickuplist.File(project), passagemap.File(project), marks.File(project), scriptprep.File(project), scriptprep.BackupFile(project)}
+}
+
 func resetDerived(project string) error {
 	defer persist.Advance()
 	// Findings are anchored to manuscript chapter and paragraph ids, so a
 	// replace or Clear that invalidates those ids clears findings too.
-	paths := []string{filepath.Join(project, "ManuscriptGuide"), filepath.Join(project, "TranscriptCompare"), filepath.Join(project, brand.ProjectFolder, "manuscript-notes.json"), filepath.Join(project, ".narration-last-comparison.json"), filepath.Join(project, filepath.FromSlash(findings.Dir)), evidence.LedgerDir(project), evidence.CacheDir(project), evidence.MappingFile(project), chaptersync.File(project), coverage.Dir(project), stages.DecisionsFile(project), character.Dir(project), proofing.Dir(project), preview.PinFile(project), editing.ChoiceDir(project), editlog.AcceptedFile(project), editlog.CutsFile(project), editlog.WordFxFile(project), editlog.StacksFile(project), editlog.ReplacementsFile(project), bookmarks.File(project), gapreview.File(project), pickuplist.File(project), passagemap.File(project), marks.File(project), scriptprep.File(project), scriptprep.BackupFile(project)}
+	paths := derivedPaths(project)
 	backups, err := scriptprep.BackupFiles(project)
 	if err != nil {
 		return fmt.Errorf("could not clear project data: %w", err)
