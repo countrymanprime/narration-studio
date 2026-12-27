@@ -109,3 +109,33 @@ test('a decision that first asks about typed text: Keep editing goes back to it'
   await page.getByRole('alertdialog').getByRole('button', { name: 'Keep editing' }).click();
   await expect(box).toBeFocused();
 });
+
+test('after Discard & continue, the keyboard is on the newly selected note, and Space plays it', async ({ page }) => {
+  await proof(page, { width: 1440, height: 900 });
+  const decided = await selected(page).innerText();
+  await page.getByRole('textbox', { name: 'Add a note' }).fill('Say it slower');
+  await decision(page, 'Defer').click();
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: /Discard/ })
+    .click();
+  await expect.poll(() => selected(page).innerText()).not.toBe(decided);
+  await expect(selected(page)).toBeFocused();
+  await spacePlays(page);
+});
+
+for (const way of ['the mouse', 'Enter']) {
+  test(`after Defer from a row's menu with ${way}, the keyboard is on the newly selected note`, async ({ page }) => {
+    await proof(page, { width: 1440, height: 900 });
+    const decided = await selected(page).innerText();
+    await selected(page).click({ button: 'right' });
+    const item = page.getByRole('menuitem', { name: /^Defer/ });
+    if (way === 'Enter') {
+      await item.focus();
+      await page.keyboard.press('Enter');
+    } else await item.click();
+    await expect.poll(() => selected(page).innerText()).not.toBe(decided);
+    await expect(selected(page)).toBeFocused();
+    await spacePlays(page);
+  });
+}

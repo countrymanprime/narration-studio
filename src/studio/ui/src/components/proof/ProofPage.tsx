@@ -95,6 +95,7 @@ const noteName = (finding: Finding): string => {
 
 /** The row of the selected note in the list. */
 const SELECTED_ROW = 'section[aria-label="Notes"] tr[aria-selected="true"]';
+const OTHER_ROW = 'section[aria-label="Notes"] tr[data-row][aria-selected="false"]';
 
 /** A note as the page holds it: its review copied, so Undo knows the decision before, whatever the client does with the object it returned. */
 const held = (finding: Finding): Finding => ({ ...finding, review: { ...finding.review } });
@@ -692,7 +693,8 @@ export function ProofPage({
     let tries = 40;
     const give = () => {
       if (scopeRef.current.scope === next && !readingRef.current)
-        ask.give(() => document.querySelector<HTMLElement>(SELECTED_ROW), {
+        // A chapter with no notes has no row: the page takes the keyboard, so its keys still work.
+        ask.give(() => document.querySelector<HTMLElement>(SELECTED_ROW) ?? pagePlace(), {
           also: (at) => !!at.closest('[role="menu"], [data-chapter-picker]'),
         });
       if (tries-- > 0) window.setTimeout(give, 50);
@@ -700,6 +702,23 @@ export function ProofPage({
     };
     window.setTimeout(give, 50);
   };
+  // A question or a menu that closes after the selection has moved hands the keyboard back to the row it was opened from, now another note's: it
+  // goes on to the selected one (#4858), or Space would play the old note.
+  useEffect(() => {
+    const ask = askFocus();
+    let tries = 20;
+    let timer = 0;
+    const follow = () => {
+      if (document.activeElement?.matches(OTHER_ROW)) ask.give(() => document.querySelector<HTMLElement>(SELECTED_ROW), { also: () => true });
+      if (tries-- > 0) timer = window.setTimeout(follow, 50);
+      else ask.cancel();
+    };
+    timer = window.setTimeout(follow);
+    return () => {
+      window.clearTimeout(timer);
+      ask.cancel();
+    };
+  }, [selectedId]);
   const keyNotice = useProofKeys({ order, selectedId, select: pickNote, step: pickStep, allChapters: all, toAllChapters: () => pickChapter(ALL_CHAPTERS) });
   useProofPageCommands({
     chapters,
