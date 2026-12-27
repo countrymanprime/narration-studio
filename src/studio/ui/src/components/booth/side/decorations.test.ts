@@ -24,8 +24,10 @@ describe('decorations come from the real data', () => {
     ]);
   });
 
-  it('shows a mark that carries text as a note under its paragraph, but not a question to the author', () => {
-    expect(notes).toEqual([{ id: 'm1', paragraphId: 'p1', name: 'Word stress', text: 'lean on it', colour: 'copper' }]);
+  it('shows every mark that carries text as a note under its paragraph, a question to the author included (#4377)', () => {
+    expect(notes[0]).toEqual({ id: 'm1', paragraphId: 'p1', name: 'Word stress', text: 'lean on it', colour: 'copper' });
+    expect(notes).toHaveLength(2);
+    expect(notes[1]).toMatchObject({ name: 'Query for author' });
   });
 
   it('finds the mark on a clicked word, and none on a plain word or a stale mark', () => {
