@@ -97,3 +97,42 @@ describe('the allow-list still holds', () => {
     expect(() => readFileSync(join(uiRoot, file), 'utf8')).not.toThrow();
   });
 });
+
+// #4361: a page shows a chapter's name as `headingName` does (colon, a numbered heading's own separator). The dash form `chapterName` joins is what
+// `chapterHeading` reads the parts from and what the sidecars share, so no component asks for it: only the short and plain forms.
+export function countDashNames(source: string, fileName = 'probe.tsx'): number {
+  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  // The names the formatter is imported as: a component's own helper of the same name is not it.
+  const imported = new Set<string>();
+  let count = 0;
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportSpecifier(node) && (node.propertyName ?? node.name).text === 'chapterName') imported.add(node.name.text);
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && imported.has(node.expression.text)) {
+      const form = node.arguments[1];
+      if (!form || !ts.isStringLiteral(form) || form.text === 'full') count += 1;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return count;
+}
+
+describe('no page shows the dash-joined chapter name', () => {
+  test('nothing asks chapterName() for a form that joins with a dash', () => {
+    // The two modules that make the names read the dash form's parts.
+    const formatters = [join(uiRoot, 'src', 'chapterHeading.ts'), join(uiRoot, 'src', 'chapterName.ts')];
+    const dashed = sourceFiles(join(uiRoot, 'src'))
+      .filter((file) => !formatters.includes(file))
+      .filter((file) => countDashNames(readFileSync(file, 'utf8'), file) > 0)
+      .map((file) => relative(uiRoot, file));
+    expect(dashed, 'show the name through headingName() (chapterHeading.ts)').toEqual([]);
+  });
+
+  test('the guard sees the default, the full and the context forms, and passes the short and plain ones', () => {
+    const from = "import { chapterName, context } from '../chapterName';\n";
+    expect(countDashNames(`${from}chapterName(c); chapterName(c, 'full'); chapterName(c, context('A'));`)).toBe(3);
+    expect(countDashNames(`${from}chapterName(c, 'short'); chapterName(c, 'plain');`)).toBe(0);
+    expect(countDashNames("import { chapterName as named } from '../chapterName'; named(c);")).toBe(1);
+    expect(countDashNames('const chapterName = (id: string) => id; chapterName(x);')).toBe(0);
+  });
+});

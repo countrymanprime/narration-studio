@@ -41,7 +41,6 @@ export function RecordingRulesBody() {
           title="Recording check"
           tool="RecordingCoverage"
           scopes={scopes}
-          pageSaysReadError
           inRow
           filter={coverageOnly}
           notify={notify}
@@ -57,16 +56,7 @@ export function CompareColoursBody() {
   return (
     <Scoped>
       {(scopes) => (
-        <ScopedFieldsPanel
-          id="compare"
-          title="Compare marker colours"
-          tool="TranscriptCompare"
-          scopes={scopes}
-          pageSaysReadError
-          inRow
-          filter={colourOnly}
-          notify={notify}
-        />
+        <ScopedFieldsPanel id="compare" title="Compare marker colours" tool="TranscriptCompare" scopes={scopes} inRow filter={colourOnly} notify={notify} />
       )}
     </Scoped>
   );
@@ -76,46 +66,26 @@ export function FavouriteEffectsBody() {
   const { notify } = useSettingsHost();
   return (
     <Scoped>
-      {(scopes) => (
-        <ScopedFieldsPanel id="fx" title="Favourite effects" tool="DAW" scopes={scopes} pageSaysReadError inRow filter={favouritesOnly} notify={notify} />
-      )}
+      {(scopes) => <ScopedFieldsPanel id="fx" title="Favourite effects" tool="DAW" scopes={scopes} inRow filter={favouritesOnly} notify={notify} />}
     </Scoped>
   );
 }
 
 export function SilenceCleanupBody() {
   const { notify } = useSettingsHost();
-  return (
-    <Scoped>
-      {(scopes) => <ScopedFieldsPanel id="cleanup" title="Silence cleanup" tool="Cleanup" scopes={scopes} pageSaysReadError inRow notify={notify} />}
-    </Scoped>
-  );
+  return <Scoped>{(scopes) => <ScopedFieldsPanel id="cleanup" title="Silence cleanup" tool="Cleanup" scopes={scopes} inRow notify={notify} />}</Scoped>;
 }
 
 export function PreviewSuggestionBody() {
   const { notify } = useSettingsHost();
-  return (
-    <Scoped>
-      {(scopes) => <ScopedFieldsPanel id="preview" title="Preview suggestion" tool="Preview" scopes={scopes} pageSaysReadError inRow notify={notify} />}
-    </Scoped>
-  );
+  return <Scoped>{(scopes) => <ScopedFieldsPanel id="preview" title="Preview suggestion" tool="Preview" scopes={scopes} inRow notify={notify} />}</Scoped>;
 }
 
 export function StageSuggestionsBody() {
   const { notify } = useSettingsHost();
   return (
     <Scoped labelWidth="19rem">
-      {(scopes) => (
-        <ScopedFieldsPanel
-          id="stage-suggestions"
-          title="Stage suggestions"
-          tool="StageRecommendations"
-          scopes={scopes}
-          pageSaysReadError
-          inRow
-          notify={notify}
-        />
-      )}
+      {(scopes) => <ScopedFieldsPanel id="stage-suggestions" title="Stage suggestions" tool="StageRecommendations" scopes={scopes} inRow notify={notify} />}
     </Scoped>
   );
 }

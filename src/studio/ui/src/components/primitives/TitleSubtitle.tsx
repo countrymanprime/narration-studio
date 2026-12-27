@@ -20,6 +20,7 @@ export function TitleSubtitle({
   subtitle,
   layout = 'inline',
   truncate = false,
+  inHeader = false,
   className = '',
 }: {
   // Markup is for the Booth's reading heading, whose words are tracked spans; the truncate tooltip needs plain strings.
@@ -30,6 +31,8 @@ export function TitleSubtitle({
   // itself is cut. Stacked: each line clips on its own; the title and, when it is the one that runs out of room, the
   // subtitle stay each on one line rather than wrapping to a second.
   truncate?: boolean;
+  // Stacked under an overlay's title bar: the title keeps the bar's own size, as every other overlay title, and the two lines fit the 52 px bar.
+  inHeader?: boolean;
   className?: string;
 }) {
   if (layout === 'stacked') {
@@ -37,14 +40,18 @@ export function TitleSubtitle({
     // not "Title : Subtitle"; the bare space keeps the join in a renderer that does not.
     return (
       <span className={`normal-case ${className}`}>
-        <span data-title="" className={`block text-[1.2em] leading-tight font-semibold ${truncate ? 'truncate' : ''}`}>
+        <span data-title="" className={`block ${inHeader ? 'leading-[1.1]' : 'text-[1.2em] leading-tight'} font-semibold ${truncate ? 'truncate' : ''}`}>
           {title}
           {subtitle && <span className="text-[0px] select-none">:</span>}
         </span>
         {subtitle && (
           <>
             {' '}
-            <span className={`block text-[0.8em] leading-tight font-normal text-[var(--text-muted)] ${truncate ? 'truncate' : ''}`}>{subtitle}</span>
+            <span
+              className={`block ${inHeader ? 'text-[0.65em]' : 'text-[0.8em]'} leading-tight font-normal text-[var(--text-muted)] ${truncate ? 'truncate' : ''}`}
+            >
+              {subtitle}
+            </span>
           </>
         )}
       </span>

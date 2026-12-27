@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { clearToasts, findToast, toastTexts } from '../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
@@ -7,7 +8,10 @@ import type { NarrationApi, UpdateStatus } from '../../types';
 import { UpdatesPanel } from './UpdatesPanel';
 import { brand } from '../../brand.gen';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  clearToasts();
+});
 
 function renderPanel(seed: MockUpdateSeed | undefined, overrides: Partial<NarrationApi> = {}) {
   const api = createMockApi(overrides, seed ? { update: seed } : {});
@@ -46,8 +50,10 @@ describe('UpdatesPanel', () => {
   it('says why a check failed and keeps the button to try again', async () => {
     renderPanel('failed');
     // The failure of an earlier check is remembered state, read out politely, not an alert raised each time the page opens.
-    expect((await screen.findByText('Could not reach GitHub to check for updates.')).closest('[role="status"]')).toBeTruthy();
+    // The badge is in the status region; the reason is behind its "?".
+    expect((await screen.findByText('Check failed')).closest('[role="status"]')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
+    expect((await findToast('Could not reach GitHub to check for updates.')).action?.label).toBe('Retry');
     expect(screen.getByRole('button', { name: 'Check now' })).toBeTruthy();
   });
 
@@ -96,7 +102,7 @@ describe('UpdatesPanel', () => {
         throw new Error('the host did not answer');
       },
     });
-    expect((await screen.findByRole('alert')).textContent).toContain('the host did not answer');
+    await findToast('the host did not answer');
   });
 });
 
@@ -108,7 +114,7 @@ describe('UpdatesPanel, more', () => {
       },
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Check now' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('the host stopped answering');
+    await findToast('the host stopped answering');
     expect((screen.getByRole('button', { name: 'Check now' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -119,7 +125,7 @@ describe('UpdatesPanel, more', () => {
       },
     });
     fireEvent.click(await screen.findByRole('button', { name: /Release notes/ }));
-    expect((await screen.findByRole('alert')).textContent).toContain('no browser');
+    await findToast('no browser');
   });
 
   it('says so, and offers no check, on a computer that has no release', async () => {
@@ -172,7 +178,7 @@ describe('UpdatesPanel, more', () => {
         failure: 'GitHub answered the update check with status 502.',
       }),
     });
-    expect(await screen.findByText(/status 502/)).toBeTruthy();
+    expect(await screen.findByText('Check failed')).toBeTruthy();
     expect(screen.queryByText(/You have the latest version/)).toBeNull();
   });
 });
@@ -234,13 +240,13 @@ describe('UpdatesPanel, layout', () => {
     expect([...row.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['Install and restart', 'Release notes', 'Check now']);
   });
 
-  it('shows a failure under the headline, above the buttons, whatever failed', async () => {
+  it('tells a refusal in a toast, never as a line in the panel', async () => {
     renderPanel('install-refused');
     fireEvent.click(await screen.findByRole('button', { name: 'Install and restart' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Install and restart' }));
-    const alert = await screen.findByRole('alert');
-    const check = screen.getByRole('button', { name: 'Check now' });
-    expect(alert.compareDocumentPosition(check) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await findToast('The app is busy');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/The app is busy/)).toBeNull();
   });
 });
 
@@ -270,7 +276,7 @@ describe('UpdatesPanel, installing', () => {
     renderPanel('install-refused');
     fireEvent.click(await screen.findByRole('button', { name: 'Install and restart' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Install and restart' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('The app is busy');
+    await findToast('The app is busy');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('button', { name: 'Install and restart' })).toBeTruthy();
   });
@@ -307,6 +313,33 @@ describe('UpdatesPanel, installing', () => {
       },
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Show the downloaded file' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('explorer is not available');
+    await findToast('explorer is not available');
+  });
+});
+
+describe('UpdatesPanel, a check that fails again', () => {
+  it('says the same failure again on each Check now, with the reason behind a "?"', async () => {
+    renderPanel('failed');
+    const failure = 'Could not reach GitHub to check for updates.';
+    await findToast(failure);
+    clearToasts();
+    const why = screen.getByRole('button', { name: 'Why the update check failed' });
+    why.focus();
+    fireEvent.click(why);
+    expect(await screen.findByText(failure)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Check now' }));
+    await findToast(failure);
+  });
+
+  it('takes its toast away with the panel, and a check that fails after that raises nothing', async () => {
+    let fail: (reason: Error) => void = () => undefined;
+    const updateCheck = vi.fn(() => new Promise<UpdateStatus>((_, reject) => (fail = reject)));
+    renderPanel('failed', { updateCheck });
+    const toast = await findToast('Could not reach GitHub');
+    act(() => toast.action!.onAction());
+    cleanup();
+    expect(toastTexts()).toEqual([]);
+    await act(async () => fail(new Error('the host stopped answering')));
+    expect(toastTexts()).toEqual([]);
   });
 });

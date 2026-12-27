@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
+import { useErrorToast } from '../../../hooks/useErrorToast';
+import { overlay } from '../../../overlay/overlayService';
 import { usePort } from '../../../ports/usePort';
 import { formatSize } from '../../assets/AssetFacts';
 import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
 import { HelpButton } from '../../primitives/HelpButton';
-import { InsetCard } from '../../primitives/InsetCard';
 import { ConfirmDialog } from '../../primitives/ConfirmDialog';
 import { Panel } from '../../primitives/Panel';
 import { LoadingRegion, Skeleton } from '../../primitives/Skeleton';
@@ -27,7 +28,11 @@ import { RowOf } from './RowOf';
 import { plural } from '../../../plural';
 
 type Filter = 'all' | AssetGroup;
-type Notice = { tone: 'alert' | 'status'; text: string };
+type Notice = { tone: 'error' | 'info'; text: string };
+
+/** One toast topic for what an action on this pane answered, so a newer answer replaces the older one. */
+const TOPIC = 'models-pane';
+const tell = ({ tone, text }: Notice) => overlay.toast(text, { tone, topic: TOPIC });
 
 const list = (names: readonly string[]): string => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : (names[0] ?? ''));
 
@@ -53,20 +58,8 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
   const [filter, setFilter] = useState<Filter>('all');
   const [removing, setRemoving] = useState<AssetView>();
   const [removePending, setRemovePending] = useState(false);
-  const [notice, setNotice] = useState<Notice>();
-  const noticeCard = notice && (
-    <InsetCard
-      as="p"
-      role={notice.tone === 'alert' ? 'alert' : 'status'}
-      tone={notice.tone === 'alert' ? 'danger' : 'neutral'}
-      fill={notice.tone !== 'alert'}
-      className="m-0 text-[0.875rem] text-pretty"
-    >
-      {notice.text}
-    </InsetCard>
-  );
   const openFolder = () => {
-    api.assetsOpenFolder().catch((failure) => setNotice({ tone: 'alert', text: `The folder could not be opened: ${apiErrorMessage(failure)}` }));
+    api.assetsOpenFolder().catch((failure) => tell({ tone: 'error', text: `The folder could not be opened: ${apiErrorMessage(failure)}` }));
   };
 
   const { catalog, loadError } = assets;
@@ -75,6 +68,10 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
   const shown = rows.filter((view) => filter === 'all' || GROUP_OF_KIND[view.item.kind] === filter);
   const installed = assets.views.filter((view) => view.status === 'installed').length;
   const usesFor = (view: AssetView) => usesOf(view.item, fieldsOf);
+  const sayUnread = useErrorToast(
+    !catalog && loadError ? `The list of models could not be read. ${loadError} Your downloads are not touched.` : '',
+    () => void assets.refresh(),
+  );
 
   if (!catalog && !loadError) {
     return (
@@ -87,18 +84,15 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
     );
   }
   if (!catalog) {
+    // The toast says why; the frame keeps the list's place, with a line that stays and the ways on.
     return (
       <div className="flex flex-col gap-3">
         <Heading category={category} />
-        <InsetCard tone="danger" role="alert" className="flex flex-col items-start gap-1.5 text-[0.875rem]">
-          <b>The list of models could not be read.</b>
-          <span>{loadError} Your downloads are not touched.</span>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            <IconButton action="retry" size="sm" onClick={() => void assets.refresh()} />
-            <IconButton action="openFolder" size="sm" onClick={openFolder} />
-          </div>
-        </InsetCard>
-        {noticeCard}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-[var(--text-muted)]">No models to show.</span>
+          <IconButton action="retry" size="sm" onClick={() => void assets.refresh().then(sayUnread)} />
+          <IconButton action="openFolder" size="sm" onClick={openFolder} />
+        </div>
       </div>
     );
   }
@@ -116,8 +110,8 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
     const plan = planRemoval(usesFor(target), target.item, fieldsOf, assets.viewOf);
     if (plan.blocked.length > 0) {
       setRemoving(undefined);
-      setNotice({
-        tone: 'alert',
+      tell({
+        tone: 'error',
         text: `${name} was not removed. It is the only installed choice for ${list(plan.blocked.map((row) => row.label))}. Download another one first, then remove this one.`,
       });
       return;
@@ -125,7 +119,7 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
     setRemovePending(true);
     const refused = await assets.remove(target.item);
     if (refused !== undefined) {
-      setNotice({ tone: 'alert', text: `${name} was not removed. ${refused}` });
+      tell({ tone: 'error', text: `${name} was not removed. ${refused}` });
     } else {
       const moved: string[] = [];
       const failed: string[] = [];
@@ -143,7 +137,7 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
       ]
         .filter(Boolean)
         .join(' ');
-      setNotice({ tone: failed.length > 0 ? 'alert' : 'status', text });
+      tell({ tone: failed.length > 0 ? 'error' : 'info', text });
     }
     setRemovePending(false);
     setRemoving(undefined);
@@ -176,7 +170,6 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
           <RowOf row={folderRow} flash={lit === folderRow.id} />
         </Panel>
       )}
-      {noticeCard}
       {rows.every((view) => view.status !== 'installed') && (
         <Panel label="Nothing is downloaded yet">
           <div className="flex flex-col items-start gap-2.5">
@@ -228,7 +221,7 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
                 install={() => void assets.install(view.item)}
                 cancel={() => void assets.cancel(view.item)}
                 remove={() => {
-                  setNotice(undefined);
+                  overlay.dismissTopic(TOPIC);
                   setRemoving(view);
                 }}
                 dismiss={() => assets.dismissFailure(view.item)}

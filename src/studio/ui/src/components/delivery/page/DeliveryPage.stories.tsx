@@ -113,7 +113,7 @@ export const NumberedHeadings: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText('1. — Down the Rabbit-Hole')).toBeTruthy();
+    await expect(await canvas.findByText('1. Down the Rabbit-Hole')).toBeTruthy();
     await expect(canvas.getByText('0 of 4')).toBeTruthy();
   },
 };

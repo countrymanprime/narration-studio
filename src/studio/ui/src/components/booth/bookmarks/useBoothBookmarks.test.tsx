@@ -295,6 +295,45 @@ describe('next-and-previous-move-the-reading-position', () => {
   });
 });
 
+describe('a step from a chapter’s title or the credits starts where the narrator is (#4824)', () => {
+  const credits = (id: string) => ({ id, name: id });
+  const book = () => [credits('opening'), chapters[0], chapters[1], credits('closing')];
+  // One bookmark in the chapter of the title and one in the chapter before it would hide the start: here they stand before and after.
+  const marks = () => [held('a', chapters[0].id, paragraphs[0].id, 0, 1), held('b', chapters[1].id, 'q1', 99, 3)];
+  const back = 'That was the first bookmark: on to the last.';
+  const round = 'That was the last bookmark: back to the first.';
+  const title = { paragraphId: 'title', word: 0 };
+
+  it('from a title: ] goes on from the start of that chapter and [ to the one before it', async () => {
+    const toast = vi.spyOn(overlay, 'toast');
+    await setup({ chapterId: chapters[1].id, chapters: book() }, title, marks());
+    press('BracketRight', ['Alt']);
+    expect(goToChapter).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalledWith(round, expect.anything());
+    press('BracketLeft', ['Alt']);
+    expect(goToChapter).toHaveBeenCalledWith(chapters[0].id, { paragraphId: paragraphs[0].id, offset: 1 });
+    expect(toast).not.toHaveBeenCalledWith(back, expect.anything());
+  });
+
+  for (const [where, key, sentence, to] of [
+    ['opening', 'BracketRight', undefined, 0],
+    ['opening', 'BracketLeft', back, 1],
+    ['closing', 'BracketRight', round, 0],
+    ['closing', 'BracketLeft', undefined, 1],
+  ] as const) {
+    it(`from the ${where} credits, ${key === 'BracketRight' ? 'on' : 'back'}`, async () => {
+      const toast = vi.spyOn(overlay, 'toast');
+      // The page passes no chapter for the credits, and no position.
+      const hook = await setup({ chapterId: '', openChapterId: where, chapters: book(), position: undefined }, undefined, marks());
+      press(key, ['Alt']);
+      const mark = hook.result.current.bookmarks![to]!;
+      expect(goToChapter).toHaveBeenCalledWith(mark.chapterId, { paragraphId: mark.paragraphId, offset: mark.offset });
+      if (sentence) expect(toast).toHaveBeenCalledWith(sentence, { topic: 'bookmark-step' });
+      else expect(toast).not.toHaveBeenCalledWith(expect.stringMatching(/last bookmark|first bookmark/), expect.anything());
+    });
+  }
+});
+
 describe('choosing a bookmark in the jump menu puts the reading position there in its chapter', () => {
   const choose = (label: RegExp) => {
     const command = providedCommands().find((item) => label.test(item.label));

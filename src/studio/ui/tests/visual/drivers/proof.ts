@@ -291,6 +291,14 @@ export const proofDrivers: Record<string, Driver> = {
     await page.getByText('Notes', { exact: true }).waitFor();
     await page.getByRole('listbox', { name: 'Jump menu results' }).getByRole('option').first().waitFor();
   },
+  'decision-note-leave-confirm': async (page) => {
+    await openProof(page);
+    await inspector(page)
+      .getByRole('textbox', { name: /^Note with the decision/ })
+      .fill('Say it slower.');
+    await page.getByRole('button', { name: /, switch project$/ }).click();
+    await confirmDialog(page, 'Unsaved changes').waitFor();
+  },
   'evidence-changed': async (page) => {
     // The seed's analyzer runs again once the page has read the notes, so opening the note's chapter reads it with new evidence: the
     // Inspector keeps the evidence it showed, puts up the banner and holds every decision until the new evidence is taken.

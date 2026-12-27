@@ -674,6 +674,7 @@ function BoothSession({
   const bookmarks = useBoothBookmarks({
     undoKey: bookmarkUndoKey,
     chapterId: chapter?.id ?? '',
+    openChapterId: chapterId,
     chapters: chapterLabels,
     paragraphs,
     units,

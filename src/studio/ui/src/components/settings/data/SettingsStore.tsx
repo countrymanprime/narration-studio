@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
+import { overlay } from '../../../overlay/overlayService';
+import { rowOf } from '../registry/rows';
 import { usePort } from '../../../ports/usePort';
 import type { Scope, ScopedSettingField } from '../../../types';
 import type { SettingMeta } from '../registry/types';
@@ -27,9 +29,8 @@ export type SettingsStore = {
   saved: { row: string; n: number } | null;
   /** Why a row's last save was not kept, by row id. */
   rowErrors: Record<string, string>;
+  /** Keeps a row's reason, or clears it. Each reason set is also told in a toast, so a second refusal of the same row is said again. */
   setRowError: (rowId: string, message: string | undefined) => void;
-  /** The last save failed: the page says changes may not be kept until one succeeds. */
-  failing: boolean;
   /** The sentence the live region reads. */
   announcement: string;
   announce: (message: string) => void;
@@ -46,7 +47,6 @@ export function SettingsStoreProvider({ children }: { children: ReactNode }) {
   const { settings, errors, load } = useSettingsForms();
   const [saved, setSaved] = useState<SettingsStore['saved']>(null);
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
-  const [failing, setFailing] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const counter = useRef(0);
 
@@ -55,6 +55,10 @@ export function SettingsStoreProvider({ children }: { children: ReactNode }) {
   }, [load]);
 
   const setRowError = useCallback((rowId: string, message: string | undefined) => {
+    // Told here, once for every refusal, and not by the row: the row may not be drawn (the microphone's second setting has none).
+    const topic = `setting:${rowId}`;
+    if (message === undefined) overlay.dismissTopic(topic);
+    else overlay.toast(`${rowOf(rowId)?.label ?? 'The change'} was not saved. ${message}`, { tone: 'error', topic });
     setRowErrors((current) => {
       if (current[rowId] === message || (message === undefined && !(rowId in current))) return current;
       const rest = without(current, rowId);
@@ -70,17 +74,15 @@ export function SettingsStoreProvider({ children }: { children: ReactNode }) {
       try {
         await system.saveSettings(row.field.tool, scope, { [row.field.key]: value });
         setRowError(row.id, undefined);
-        setFailing(false);
         counter.current += 1;
         setSaved({ row: row.id, n: counter.current });
         announce(`${row.label} saved.`);
         await load(scope);
         return true;
       } catch (failure) {
-        const message = apiErrorMessage(failure);
-        setRowError(row.id, message);
-        setFailing(true);
-        announce(`${row.label} not saved. ${message}`);
+        // The error toast is announced, so the live region says nothing more.
+        announce('');
+        setRowError(row.id, apiErrorMessage(failure));
         return false;
       }
     },
@@ -91,8 +93,8 @@ export function SettingsStoreProvider({ children }: { children: ReactNode }) {
 
   const customChanged = useCustomChanged(settings);
   const value = useMemo<SettingsStore>(
-    () => ({ settings, readError: errors, reload, customChanged, fieldsOf, write, saved, rowErrors, setRowError, failing, announcement, announce }),
-    [settings, errors, reload, customChanged, fieldsOf, write, saved, rowErrors, setRowError, failing, announcement, announce],
+    () => ({ settings, readError: errors, reload, customChanged, fieldsOf, write, saved, rowErrors, setRowError, announcement, announce }),
+    [settings, errors, reload, customChanged, fieldsOf, write, saved, rowErrors, setRowError, announcement, announce],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
