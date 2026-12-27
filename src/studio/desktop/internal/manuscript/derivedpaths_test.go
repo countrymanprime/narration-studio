@@ -57,3 +57,32 @@ func TestDerivedPathsAreAllAnnounced(t *testing.T) {
 		}
 	}
 }
+
+func TestClearOnlyPathsAreAllAnnounced(t *testing.T) {
+	project := t.TempDir()
+	want := map[string]string{
+		"narration-studio/voice-samples":                 "your voice samples",
+		"narration-studio/user-dictionary.json":          "your dictionary",
+		"narration-studio/user-dictionary.json.previous": "your dictionary",
+		"narration-studio/prep/markup.json":              "marks",
+		"narration-studio/manuscript":                    "the manuscript",
+	}
+	got := map[string]bool{}
+	for _, path := range clearOnlyPaths(project) {
+		relative, err := filepath.Rel(project, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[filepath.ToSlash(relative)] = true
+	}
+	for path, said := range want {
+		if !got[path] {
+			t.Errorf("%s (%s) is no longer cleared: check the sentence and this list", path, said)
+		}
+	}
+	for path := range got {
+		if _, listed := want[path]; !listed {
+			t.Errorf("%s is removed by Clear: say it in CLEAR_DATA_SAYS if the sentence does not cover it, then list it here", path)
+		}
+	}
+}

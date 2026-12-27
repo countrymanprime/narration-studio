@@ -5,6 +5,7 @@ import { usePort } from '../../../ports/usePort';
 import { Button } from '../../primitives/Button';
 import { ConfirmDialog } from '../../primitives/ConfirmDialog';
 import type { Notify } from '../../primitives/Toast';
+import { CLEAR_DATA_SAYS } from '../../production/replaceClears';
 
 /** The Clear button and its confirm, without a panel: the Settings page's Clear derived data row draws this. */
 export function ClearProjectData({ notify, onProjectDataCleared, label }: { notify: Notify; onProjectDataCleared: () => Promise<void>; label: string }) {
@@ -18,10 +19,11 @@ export function ClearProjectData({ notify, onProjectDataCleared, label }: { noti
       </Button>
       {confirming && (
         <ConfirmDialog
-          title="Clear derived project data?"
-          body="This permanently removes the imported manuscript and stored source, Story Bible and proofing data, reader notes/bookmarks, and saved comparison results for this project. Settings will remain."
+          title="Clear this project's data?"
+          body={CLEAR_DATA_SAYS}
           confirmLabel="Clear project data"
           confirmVariant="danger"
+          focusCancel
           pending={clearing.isPending('clear')}
           confirm={() =>
             void clearing.run('clear', async () => {
