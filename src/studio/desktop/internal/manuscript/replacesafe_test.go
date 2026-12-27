@@ -160,3 +160,35 @@ func TestARenameThatFailsAfterTheClearKeepsWhatIsThereAndSaysSo(t *testing.T) {
 		t.Errorf("the staged manuscript was left behind: %v", err)
 	}
 }
+
+// Two previewed imports cannot write at once: they would share the staged manuscript.
+func TestASecondImportCannotCommitWhileOneIsWriting(t *testing.T) {
+	project, service, job, _ := workedProject(t)
+	second := previewedImport(t, service, project)
+	entered, leave := make(chan struct{}), make(chan struct{})
+	post := func(func(int, string)) error {
+		close(entered)
+		<-leave
+		return nil
+	}
+	ended := collectEnds(service)
+	if _, err := service.StartCommit(job.ID, true, Choices{}, post); err != nil {
+		t.Fatal(err)
+	}
+	<-entered
+	before, _ := os.ReadFile(manuscriptFile(project))
+	if _, err := service.StartCommit(second.ID, true, Choices{}, nil); err == nil {
+		t.Error("a second commit was taken while the first was writing")
+	}
+	if after, _ := os.ReadFile(manuscriptFile(project)); string(after) != string(before) {
+		t.Error("the refused commit changed the manuscript")
+	}
+	close(leave)
+	if got := expectEnd(t, ended); got.Phase != "success" {
+		t.Fatalf("first = %q (%s)", got.Phase, got.Error)
+	}
+	// Once the first has ended, the second goes through.
+	if _, err := service.Commit(second.ID, true, Choices{}); err != nil {
+		t.Fatal(err)
+	}
+}

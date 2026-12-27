@@ -424,6 +424,12 @@ func (s *Service) beginCommit(id string, confirmedReset bool) (*ImportJob, error
 	if job.Phase == "cancelled" {
 		return nil, fmt.Errorf("this manuscript import was cancelled")
 	}
+	// One commit at a time: two would share the staged manuscript, and one could clear what the other had just written.
+	for _, other := range s.jobs {
+		if other.writing && other.busy {
+			return nil, fmt.Errorf("another manuscript import is still writing")
+		}
+	}
 	_, statErr := os.Stat(target)
 	if statErr == nil && !confirmedReset {
 		job.RequiresReset = true
