@@ -179,7 +179,7 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
   }, [here, chapterId, openChapterId, paragraphIndex]);
 
   useBookmarkCommands({
-    bookmarks: bookmarks ?? [],
+    bookmarks,
     failure: model.failure,
     chapters,
     lineText,

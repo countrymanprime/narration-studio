@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { BOOKMARKS_UNREAD, type BookmarksFailure } from './useBookmarks';
 import { retryAction } from '../../../primitives/Toast';
 import { overlay } from '../../../../overlay/overlayService';
@@ -14,8 +14,11 @@ const FAILURE_TOPIC = 'bookmarks-read';
 /** The one topic of everything a bookmark step says: each replaces the one before (#4788). */
 export const BOOKMARK_STEP_TOPIC = 'bookmark-step';
 
+const NONE: readonly Bookmark[] = [];
+
 export type BookmarkCommandsOptions = {
-  bookmarks: readonly Bookmark[];
+  /** Undefined until the first read lands. */
+  bookmarks: readonly Bookmark[] | undefined;
   chapters: readonly { id: string; name: string }[];
   lineText: LineText;
   /** Opens a bookmark where the page shows it (the page owns scrolling and the Booth owns its reading position). */
@@ -38,7 +41,8 @@ export type BookmarkCommandsOptions = {
  * the handlers for them.
  */
 export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
-  const { bookmarks, chapters, lineText, onGoTo, onHere, stepFrom, onNone, onWrapped, failure } = options;
+  const { bookmarks: read, chapters, lineText, onGoTo, onHere, stepFrom, onNone, onWrapped, failure } = options;
+  const bookmarks = read ?? NONE;
   const canStep = stepFrom !== undefined;
   const sayFailure = useCallback(() => {
     if (!failure) return;
@@ -60,8 +64,14 @@ export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
     if (!failure) overlay.dismissTopic(FAILURE_TOPIC);
   }, [failure]);
 
-  // A bookmark added or deleted makes what a step said before it ("No bookmarks yet.", "your only bookmark") untrue.
-  useEffect(() => overlay.dismissTopic(BOOKMARK_STEP_TOPIC), [bookmarks.length]);
+  // A bookmark added or deleted makes what a step said before it ("No bookmarks yet.", "your only bookmark") untrue. Only a change of the count
+  // does: the first read, and a page drawn again for another chapter (the Booth), keep what a step has just said (#4824).
+  const count = useRef(read?.length);
+  useEffect(() => {
+    if (read === undefined) return;
+    if (count.current !== undefined && count.current !== read.length) overlay.dismissTopic(BOOKMARK_STEP_TOPIC);
+    count.current = read.length;
+  }, [read]);
 
   const step = useCallback(
     (dir: 1 | -1) => {

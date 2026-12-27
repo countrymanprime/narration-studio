@@ -413,7 +413,7 @@ function ScriptWorkspace({
     return at === null ? null : { chapterId, paragraph: at, offset: -1 };
   }, [list, place.at, paragraphs]);
   useBookmarkCommands({
-    bookmarks: list,
+    bookmarks: bookmarks.bookmarks,
     failure: bookmarks.failure,
     chapters: named,
     lineText,

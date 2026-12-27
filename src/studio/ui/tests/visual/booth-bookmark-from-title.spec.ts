@@ -44,3 +44,19 @@ test('from Chapter 2’s title, ] goes on to Chapter 3 and [ back to Chapter 1',
     await expect(page.getByText(/That was the (first|last) bookmark/)).toHaveCount(0);
   }
 });
+
+test('a step that goes round into another chapter still says so once that chapter is drawn', async ({ page }) => {
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  await bookmarkFirstLine(page);
+  await next(page);
+  await expect(chapter(page, 2)).toBeVisible();
+  await onTitle(page);
+  await page.keyboard.press('Alt+BracketRight');
+  await expect(chapter(page, 1)).toBeVisible();
+  await boothChapterReady(page);
+  await page.waitForTimeout(1000);
+  await expect(page.locator('[data-toast-region]').getByText('That was the last bookmark: back to the first.').first()).toBeVisible();
+});
