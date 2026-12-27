@@ -125,9 +125,8 @@ describe('ShortcutSheet', () => {
       .getAllByRole('listitem')
       .map((item) => [
         item.querySelector('span')!.textContent,
-        ...within(item)
-          .getAllByRole('img')
-          .map((keys) => keys.getAttribute('aria-label')),
+        // Each way's own name, not the caps drawn inside it.
+        ...[...item.querySelectorAll(':scope > span:last-child > span > [role="img"]')].map((keys) => keys.getAttribute('aria-label')),
       ]);
     expect(rows).toEqual([
       ['Previous or next line', '↑', '↓'],
