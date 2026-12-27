@@ -98,12 +98,16 @@ export function saveSentence(
   notYet: readonly string[],
 ): { text: string; failed: boolean } {
   const saved = forms.filter((form) => !form.problem).map((form) => form.name);
-  const failed = forms.filter((form) => form.problem).map((form) => `${capital(form.name)} was not saved: ${form.problem}`);
+  const failed = forms
+    .filter((form) => form.problem)
+    .map((form) => `${capital(form.name)} ${form.partly ? 'was saved, but' : 'was not saved:'} ${form.problem}`);
+  // A form saved in part says only what of it was not: the DAW's success beside it would read as if that were saved too (#3447).
+  const partly = forms.some((form) => form.partly);
   const project = `the project in ${dawName}`;
   const parts: string[] = [...failed];
   if (daw?.ok) {
     if (failed.length === 0) parts.push(`Saved ${listed([...saved, project])}.`);
-    else parts.push(`${capital(project)} was saved.`, ...(saved.length ? [`Saved ${listed(saved)}.`] : []));
+    else parts.push(...(partly ? [] : [`${capital(project)} was saved.`]), ...(saved.length ? [`Saved ${listed(saved)}.`] : []));
   } else {
     if (daw && !daw.unlinked) parts.push(`${capital(project)} was not saved${failed.length ? ' either' : ''}: ${daw.why}`);
     if (saved.length) parts[failed.length ? 'push' : 'unshift'](`Saved ${listed(saved)}.`);

@@ -1,7 +1,7 @@
 import type { DeliveryProfile } from '../../../types';
 import { Select } from '../../primitives/Select';
 import { describeCheck, deliveryProfileKey, deliveryProfileTitle, formatBound } from '../../master/deliveryProfile';
-import { CustomProfileList, DefaultProfileSelect, useDeliveryProfiles } from '../DeliveryProfilesPanel';
+import { CustomProfileList, DefaultProfileSelect, ProfilesGate, useDeliveryProfiles } from '../DeliveryProfilesPanel';
 import { useSettingsHost } from '../row/SettingsHost';
 
 /** What a profile judges, one line for each rule that is on: the label and its bound, or why the app does not measure it. */
@@ -31,15 +31,7 @@ export function DeliveryProfileBody() {
   const { notify } = useSettingsHost();
   const ctl = useDeliveryProfiles(notify);
   const { state } = ctl;
-  if (!state) {
-    return ctl.loadError ? (
-      <p role="alert" className="text-[0.8125rem] text-[var(--danger-text)]">
-        The delivery profiles could not be read: {ctl.loadError}
-      </p>
-    ) : (
-      <p className="text-[0.8125rem] text-[var(--text-muted)]">Reading the delivery profiles…</p>
-    );
-  }
+  if (!state) return <ProfilesGate ctl={ctl} />;
   const chosen = state.profiles.find((profile) => deliveryProfileKey(profile) === state.projectProfile);
   return (
     <div className="flex flex-col gap-2.5">

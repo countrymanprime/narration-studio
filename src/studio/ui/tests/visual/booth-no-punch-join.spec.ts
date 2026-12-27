@@ -3,6 +3,7 @@
 // with one host call and one sentence, and a phrase nobody recorded asks the host once. Mock app and fake recorder, not a real DAW.
 import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
+import { pastStartGuard } from './helpers/startGuard';
 import { showChapterTop } from './helpers/viewTop';
 import { chooseMicrophone, goToPage } from './drivers/shared';
 
@@ -79,13 +80,16 @@ test('a lookup that never answers ends once at the limit: one host call, one sen
   await startFromHere(page);
   await expect(record(page)).toHaveAttribute('aria-busy', 'true');
   // The limit is 8 s: on main a second wait followed (about 16 s in all) and the host was asked twice.
-  await expect(page.getByText(/did not come back in time/).first()).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/could not be read in time/).first()).toBeVisible({ timeout: 10_000 });
   await expect(record(page)).not.toHaveAttribute('aria-busy', 'true', { timeout: 1000 });
   await page.waitForTimeout(1500);
   await expect(stop(page)).toHaveCount(0);
   expect(await lookups(page)).toBe(1);
-  await page.keyboard.press('Space');
+  // The chosen start stays (#3320): the take from the end is the message's button.
+  await pastStartGuard(page);
+  await page.getByRole('button', { name: 'Record from the end' }).click();
   await expect(stop(page)).toBeVisible({ timeout: 5000 });
+  expect(await lookups(page)).toBe(1);
 });
 
 test('a phrase nobody recorded asks the host once, then the take starts from the end', async ({ page }) => {

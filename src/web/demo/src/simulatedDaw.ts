@@ -125,6 +125,10 @@ export function simulateDaw(base: NarrationApi): SimulatedDaw {
       recording = true;
       note('record', `Recording started on ${await chapterName(String(chapterId))}`);
     },
+    readAloudRecordStartAtEnd: async ([chapterId]) => {
+      recording = true;
+      note('record', `Recording started on ${await chapterName(String(chapterId))} at the end`);
+    },
     readAloudRecordStartAt: async ([chapterId, at]) => {
       recording = true;
       note('record', `Recording started on ${await chapterName(String(chapterId))} at ${clock(Number(at))}`);

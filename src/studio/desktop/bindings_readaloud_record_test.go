@@ -845,3 +845,25 @@ func TestClosingTheAppWhileReaperIsFrozenLeavesTheStop(t *testing.T) {
 		t.Fatalf("REAPER read %q, want the record_stop to have waited for it", got)
 	}
 }
+
+func TestRecordFromTheEndSendsItsOwnRuleAndSaysAnOlderScriptIsOutOfDate(t *testing.T) {
+	host, ids := newReadAloudReaperHost(t)
+	start := func(fake *fakeRecorder) ReadAloudRecording {
+		t.Helper()
+		result, err := readAloudRecordStartFrom(context.Background(), host.services(), fake, nil, &fakeTrackStates{}, ids[0], nil, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+
+	fake := &fakeRecorder{started: bridge.RecordStarted{Position: 20}}
+	if result := start(fake); result.Outcome != "started" || fake.startOpts.Start != bridge.AtEndOnly {
+		t.Fatalf("result = %+v with %+v; want a start from the end only", result, fake.startOpts)
+	}
+
+	old := start(&fakeRecorder{startErr: bridge.ErrScriptOutdated, armed: bridge.Armed{Changed: true}})
+	if old.Outcome != "refused" || old.Reason != refusedScriptOutdated || old.Message != "The app's script in REAPER is out of date. Restart REAPER, then try again." {
+		t.Fatalf("an older script answered %+v", old)
+	}
+}
