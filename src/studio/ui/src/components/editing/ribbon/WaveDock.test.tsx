@@ -198,7 +198,8 @@ describe('a right click without a drag opens the waveform’s own menu', () => {
     mount({ playFrom });
     await ready();
     fireEvent.contextMenu(surface(), { clientX: xAt(6.35), button: 2 });
-    expect(items().map((i) => i.key)).toEqual(['play-here', 'cursor-here', 'select-line', 'zoom-in', 'zoom-out', 'show-line', 'show-all']);
+    expect(items().map((i) => i.key)).toEqual(['play-here', 'make-range', 'cursor-here', 'select-line', 'zoom-in', 'zoom-out', 'show-line', 'show-all']);
+    expect(item('make-range')!.unavailable).toBe('Select words in the script first.');
     act(() => item('play-here')!.onSelect());
     expect(playFrom).toHaveBeenCalledWith(6.35);
     act(() => item('select-line')!.onSelect());
@@ -212,6 +213,19 @@ describe('a right click without a drag opens the waveform’s own menu', () => {
     expect(label()).toBe('00:00:00.000 to 00:00:08.100');
     act(() => item('show-line')!.onSelect());
     expect(label()).toBe('00:00:05.000 to 00:00:08.100');
+  });
+
+  it('makes a range over the selected words that are heard, replacing one already there (#4844)', async () => {
+    mount({ playFrom: vi.fn() });
+    await ready();
+    act(() => page.dispatch({ type: 'selectSpan', span: { start: 5.6, end: 6.2 }, anchor: 'p-1:2', head: 'p-1:3' }));
+    act(() => page.dispatch({ type: 'select', anchor: 'p-1:4', head: 'p-1:6' }));
+    fireEvent.contextMenu(surface(), { clientX: xAt(6), button: 2 });
+    act(() => item('make-range')!.onSelect());
+    const heard = ['p-1:4', 'p-1:5', 'p-1:6'].map((key) => page.doc.items[page.doc.index.get(key)!]!).filter((word) => word.t0 != null);
+    expect(page.state.span).toEqual({ start: heard[0]!.t0, end: heard.at(-1)!.t1 });
+    expect(page.state.sel).toEqual({ anchor: 'p-1:4', head: 'p-1:6' });
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-handle')).toBe('start'));
   });
 
   it('offers to play and clear a range when there is one', async () => {

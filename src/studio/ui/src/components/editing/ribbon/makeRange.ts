@@ -1,0 +1,37 @@
+// A range on the waveform made from the words selected in the script, so it needs no pointer (#4844). The waveform's menu and the jump menu
+// offer it under the same words, and are off for the same reasons.
+import { askFocus } from '../../../hooks/focusIsLost';
+import { rangeKeys, summarize } from '../model/selection';
+import type { ChapterDoc } from '../model';
+import type { PageAction, PageState } from '../script/scriptState';
+
+export const MAKE_RANGE = 'Make a range of the selected words';
+
+/** The range the selected words make, from the start of the first that is heard to the end of the last, or why there is none. */
+export function rangeOfSelection(
+  doc: ChapterDoc,
+  state: PageState,
+): { action: Extract<PageAction, { type: 'selectSpan' }>; unavailable?: undefined } | { unavailable: string } {
+  const { sel } = state;
+  if (!sel) return { unavailable: 'Select words in the script first.' };
+  const summary = summarize(doc, rangeKeys(doc, sel.anchor, sel.head), [], (s) => s);
+  if (!summary.audible.length) return { unavailable: 'The selected words have no audio.' };
+  return { action: { type: 'selectSpan', span: { start: summary.start, end: summary.end }, anchor: sel.anchor, head: sel.head } };
+}
+
+/**
+ * Puts the keyboard on the range's start handle once it is drawn (the handle brings itself into view). Asked at the press that makes the
+ * range, and given again for a few frames: the menu it was chosen in is still closing, and hands the keyboard back as it goes. A press or a
+ * key of the narrator's own ends it.
+ */
+export function focusRangeStart(): void {
+  const ask = askFocus();
+  const give = (frames: number): void => {
+    requestAnimationFrame(() => {
+      ask.give(() => document.querySelector<HTMLElement>('[data-handle="start"]'), { also: () => true });
+      if (frames > 1) give(frames - 1);
+      else ask.cancel();
+    });
+  };
+  give(30);
+}

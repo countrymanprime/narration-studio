@@ -9,6 +9,7 @@ import { flagged, stepFlag, stepKey, stepPhrase, type ChapterDoc, type DocItem }
 import { useEditingPage } from '../script/EditingPageState';
 import type { PageAction, PageState } from '../script/scriptState';
 import { openContextMenu } from '../../primitives/openContextMenu';
+import { focusRangeStart, MAKE_RANGE, rangeOfSelection } from '../ribbon/makeRange';
 
 /**
  * What the Editing page supplies for the keys whose work a later slice does (SN-E33 and after): delete, mute, FX, takes, the timeline, the drawer
@@ -70,6 +71,13 @@ function focusFlag(doc: ChapterDoc, dispatch: (a: PageAction) => void, it: DocIt
   }
   dispatch({ type: 'place', key: it.key, byKey: true, card: true });
   dispatch({ type: 'openFlag', key: it.key });
+}
+
+const onWaveform = (target: Target): boolean => target instanceof Element && target.closest('[data-ribbon-surface]') !== null;
+
+/** Asks for the menu of the waveform as the keyboard's own menu key does (button 0), so it is about the view and not a point. */
+function openWaveMenu(at: Element): void {
+  at.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 0 }));
 }
 
 /** Asks the context host for the menu of the cursor word, as a right-click on it would (the menu itself is SN-E33's). */
@@ -147,9 +155,13 @@ export function useEditingKeys({ handlers = {}, keymap }: EditingKeysOptions): v
   );
   useCommand(
     'editing.escape',
-    () => {
-      // Focus stays where it is: blurring the script text would drop the narrator on <body>, and Tab already leaves it.
-      if (state.flag || state.sel) dispatch({ type: 'clear' });
+    (e) => {
+      // Focus stays where it is: blurring the script text would drop the narrator on <body>, and Tab already leaves it. A handle of the
+      // range goes with the range, so the waveform under it takes the keyboard.
+      if (!state.flag && e.target instanceof Element && e.target.closest('[data-handle]')) {
+        e.target.closest<HTMLElement>('[data-ribbon-surface]')?.focus({ preventScroll: true });
+      }
+      if (state.flag || state.sel || state.span) dispatch({ type: 'clear' });
       else closeDrawer?.();
     },
     on,
@@ -186,7 +198,22 @@ export function useEditingKeys({ handlers = {}, keymap }: EditingKeysOptions): v
     on && takes !== undefined,
   );
   useCommand('editing.drawer', () => drawer?.(), on && drawer !== undefined);
-  useCommand('editing.menu', () => state.cursor && openWordMenu(state.cursor), on);
+  // On the waveform or a handle of its range the key asks for the waveform's menu, as the menu key does; anywhere else for the cursor word's.
+  useCommand(
+    'editing.menu',
+    (e) => {
+      if (onWaveform(e.target)) openWaveMenu(e.target as Element);
+      else if (state.cursor) openWordMenu(state.cursor);
+    },
+    on,
+  );
+  const makeRange = useCallback(() => {
+    const made = rangeOfSelection(doc, state);
+    if (made.unavailable !== undefined) return;
+    dispatch(made.action);
+    focusRangeStart();
+  }, [doc, state, dispatch]);
+  useCommand('editing.range.make', makeRange, on);
 
   // The jump menu lists the page commands with their first key while the page is mounted; a provided command carries no key of its own.
   const provider = useMemo(
@@ -205,6 +232,8 @@ export function useEditingKeys({ handlers = {}, keymap }: EditingKeysOptions): v
         );
       }
       if (play) out.push(entry('workspace.play', 'Play from the cursor or the selection', play));
+      const made = rangeOfSelection(doc, state);
+      out.push({ ...entry('editing.range.make', MAKE_RANGE, makeRange), ...(made.unavailable === undefined ? {} : { disabledReason: made.unavailable }) });
       if (voiceSample) out.push(entry('editing.voice-sample', 'Mark the selected words as a voice sample', voiceSample));
       out.push(
         entry('workspace.flag.next', 'Next flagged word', () => flag(1)),
@@ -215,7 +244,7 @@ export function useEditingKeys({ handlers = {}, keymap }: EditingKeysOptions): v
       if (hideOthers) out.push(entry('editing.hide-others', 'Hide or show the other takes', hideOthers));
       return out;
     },
-    [on, keymap, chapterStep, play, voiceSample, strip, keep, hideOthers, flag],
+    [on, keymap, chapterStep, play, voiceSample, strip, keep, hideOthers, flag, doc, state, makeRange],
   );
   useCommandProvider(provider);
 }
