@@ -63,18 +63,18 @@ const cap = (key: string): string => (key === 'Escape' ? 'Esc' : key);
 
 /**
  * The footer's hints from the narrator's keymap: the first gesture of each command, so a rebound key shows its new gesture. A chord of two
- * commands that share modifiers draws them once ("Shift ← →"). A command with no gesture leaves its hint out.
+ * commands that share modifiers draws them once ("Shift ← →"). A command with no gesture leaves its keys out, and a hint with none left is not listed.
  */
 export function editingKeyHints(keymap: Keymap, spec: readonly HintSpec[] = EDITING_FOOTER_SPEC): KeyHintItem[] {
   const hints: KeyHintItem[] = [];
   for (const { id, with: more = [], label, off, offReason, held } of spec) {
-    const gestures = [id, ...more].map((commandId) => keymap[commandId]?.[0]);
-    if (!gestures.every(Boolean)) {
+    const gestures = [id, ...more].flatMap((commandId) => keymap[commandId]?.[0] ?? []);
+    if (gestures.length === 0) {
       // A command with no key still has a place for what stands there while a handle has the keyboard.
       if (held) hints.push({ keys: [], label, id: `hint-${id}`, held });
       continue;
     }
-    const [first, ...rest] = gestures.map((gesture) => gestureKeys(gesture!));
+    const [first, ...rest] = gestures.map((gesture) => gestureKeys(gesture));
     const keys = [...first];
     for (const next of rest) {
       const shared = next.filter((k, i) => i < next.length - 1 && first.includes(k));

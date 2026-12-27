@@ -31,11 +31,11 @@ export const WORDS_FOOTER_SPEC: readonly HintSpec[] = [
 /** The way into the toolbar, which no command holds. */
 const TOOLBAR_HINT: KeyHintItem = { keys: ['Enter'], label: 'Toolbar' };
 
-/** The caps of commands drawn as one chord: a key with the modifiers of the one before is drawn without them ("Alt [ ]"). Null when a command has no gesture. */
+/** The caps of commands drawn as one chord: a key with the modifiers of the one before is drawn without them ("Alt [ ]"). A command with no gesture leaves its keys out; null when none is left. */
 function chord(commandIds: readonly CommandId[], keymap: Keymap): string[] | null {
-  const gestures = commandIds.map((id) => keymap[id]?.[0]);
-  if (!gestures.every(Boolean)) return null;
-  const rows = gestures.map((gesture) => gestureKeys(gesture!));
+  const gestures = commandIds.flatMap((id) => keymap[id]?.[0] ?? []);
+  if (gestures.length === 0) return null;
+  const rows = gestures.map((gesture) => gestureKeys(gesture));
   return rows.flatMap((keys, i) => {
     const modifiers = keys.slice(0, -1);
     const before = rows[i - 1]?.slice(0, -1);
