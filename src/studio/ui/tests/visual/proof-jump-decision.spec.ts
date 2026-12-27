@@ -136,6 +136,33 @@ for (const size of [
     });
   }
 
+  test(`a saved decision takes down the message of one that was not, the decision the note already has too (${at})`, async ({ page }) => {
+    await page.addInitScript(() => {
+      const host = window as unknown as {
+        __NARRATION_MOCK_BASE__: { findingsReview: (request: { status: string }) => Promise<unknown> };
+        __NARRATION_MOCK_OVERRIDES__: Record<string, unknown>;
+      };
+      host.__NARRATION_MOCK_OVERRIDES__ = {
+        findingsReview: async (request: { status: string }) => {
+          if (request.status === 'dismissed') throw new Error('the database is locked');
+          return host.__NARRATION_MOCK_BASE__.findingsReview(request);
+        },
+      };
+    });
+    await proof(page, size);
+    const button = (name: RegExp) => page.getByRole('button', { name });
+    const refused = page.getByText('Not saved: the database is locked').filter({ visible: true });
+    await button(/^Defer/).click();
+    await expect(rows(page).nth(1)).toHaveAttribute('aria-current', 'true');
+    // A press in the moment after a saved decision is ignored (#3114).
+    await page.waitForTimeout(500);
+    await rows(page).first().click();
+    await button(/^Fine as read/).click();
+    await expect(refused).toHaveCount(1);
+    await button(/^Defer/).click();
+    await expect(refused).toHaveCount(0);
+  });
+
   test(`Add note says it saved (${at})`, async ({ page }) => {
     await proof(page, size);
     await note(page).fill('Check the name.');

@@ -220,6 +220,8 @@ export function ProofPage({
   const menuPick = useRef(false);
   const byMenu = useRef(false);
   const toRowFromMenu = useRef<() => void>(() => {});
+  // A "Not saved" message is on screen: the next saved decision takes it down (#4892).
+  const refusalSaid = useRef(false);
   // A mouse press that moves to another note gives the keyboard to that note's row, so the next Space plays the note rather than pressing the
   // button again (#4858). A press made with the keyboard leaves it where it is. The page does not scroll for it, and no ring is drawn.
   const movedByPointer = useRef(false);
@@ -655,6 +657,10 @@ export function ProofPage({
       entryOf.current.delete(next.id);
       replace(next);
       setReload((n) => n + 1);
+      if (decided && refusalSaid.current) {
+        refusalSaid.current = false;
+        overlay.dismissTopic('proof-decision');
+      }
       if (decided && entry !== undefined) {
         const after = order[order.indexOf(next.id) + 1];
         // The decision is saved; stepping on would drop a note typed under this one, so that asks.
@@ -1073,7 +1079,10 @@ export function ProofPage({
                 pageToasts={noteToasts}
                 decisionGuard={{ lastId: decidedId, window: decisionWindow }}
                 onMoving={moving}
-                onRefused={() => byMenu.current && toRowFromMenu.current()}
+                onRefused={() => {
+                  refusalSaid.current = true;
+                  if (byMenu.current) toRowFromMenu.current();
+                }}
                 onOpenScript={goToScript}
                 onOpenBooth={goToBooth}
                 onOpenEditing={(chapterId, findingId) => goToEditing(chapterId, findingId)}
