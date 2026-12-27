@@ -120,6 +120,10 @@ function renderMarkedSegment(
   const carried = firstEnding === -1 ? layers.length : firstEnding;
   const innermost = layers.length - 1;
   const { paints, plainText, shared } = planTints(layers.map((mark) => tintRank(mark.value)));
+  // Each mark's line takes a step past the ones inside it, so no line hides another (#4394).
+  const lines = layers.map((mark) => Boolean(kindDef(markKind(mark.value).kind).mark));
+  // A flag's fill is solid: over a name or a note it would hide them, so it keeps its line and gives the fill up.
+  const covers = (layer: number) => layers[layer].value.kind === 'flag' && layers.slice(0, layer).some((mark) => mark.value.kind !== 'flag');
   const wrap = (child: ReactNode, mark: ReaderMark, layer: number): ReactNode => {
     const control = Boolean(onOpenMark) && layer === innermost;
     const hint = mark.value.kind === 'flag' ? flagHint(mark.value.flag) : undefined;
@@ -131,7 +135,8 @@ function renderMarkedSegment(
         colour={colour}
         description={hint}
         onActivate={control ? () => onOpenMark?.(mark) : undefined}
-        tint={paints[layer]}
+        tint={paints[layer] && !covers(layer)}
+        over={lines.slice(layer + 1).filter(Boolean).length}
         plainText={plainText || (colour?.hue === 'faint' && shared)}
       >
         {child}

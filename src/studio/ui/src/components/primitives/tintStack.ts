@@ -31,3 +31,14 @@ export function planTints(layers: readonly (TintRank | null)[], lit = false): Ti
   );
   return { paints: layers.map((_, index) => kept.has(index)), plainText: filled.length > MAX_TINTS, shared: filled.length > 1 };
 }
+
+// Lines on the same words would draw over each other, so each takes its own step and removing any mark changes what is drawn (#4394).
+
+/** How far under the text an underline goes when `taken` underlines are already there: a step each, and never into the next line of text. */
+export const underlineOffset = (taken: number): number => Math.min(3 + 3 * taken, 9);
+
+/** The height of a mark's bottom bar with `over` lines or boxes drawn inside it: each one makes it 2 px taller, so it shows above them. */
+export const barHeight = (over: number): number => Math.min(2 + 2 * over, 8);
+
+/** The width of a box mark with `inner` boxes drawn inside it: each one makes it 1.5 px wider, so it shows around them. */
+export const boxWidth = (inner: number): number => Math.min(1.5 + 1.5 * inner, 4.5);

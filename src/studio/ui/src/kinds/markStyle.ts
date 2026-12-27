@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import type { EntityColour } from './entityColour';
 import { kindColour, kindDef, kindFill, type KindId } from './kindMap';
+import { barHeight, underlineOffset } from '../components/primitives/tintStack';
 
 // The one text-mark recipe per kind, as inline style. It is a function of the registry and nothing else, so `KindMark` (an
 // element) and a renderer that draws thousands of words and wants a style object, not an element each, draw the same mark.
@@ -8,15 +9,15 @@ import { kindColour, kindDef, kindFill, type KindId } from './kindMap';
 const UNDERLINE_OFFSET = '0.25em';
 
 /** What a stack of highlights takes from a mark (`planTints`): its fill, and the kind's text colour for `--text`. */
-type Stacking = { tint?: boolean; plainText?: boolean };
+type Stacking = { tint?: boolean; plainText?: boolean; over?: number };
 
 /** The style of a kind's text mark; undefined for a kind that is not drawn in running text. `colour` is the entry's, for an entity kind. */
-export function kindMarkStyle(id: KindId, colour?: EntityColour, { tint = true, plainText = false }: Stacking = {}): CSSProperties | undefined {
-  const own = ownMarkStyle(id, colour);
+export function kindMarkStyle(id: KindId, colour?: EntityColour, { tint = true, plainText = false, over = 0 }: Stacking = {}): CSSProperties | undefined {
+  const own = ownMarkStyle(id, colour, over);
   return own && { ...own, ...(!tint && { background: 'transparent' }), ...(plainText && { color: 'var(--text)' }) };
 }
 
-function ownMarkStyle(id: KindId, colour?: EntityColour): CSSProperties | undefined {
+function ownMarkStyle(id: KindId, colour: EntityColour | undefined, over: number): CSSProperties | undefined {
   const { mark } = kindDef(id);
   if (!mark) return undefined;
   const { line, text } = kindColour(id, colour);
@@ -31,7 +32,7 @@ function ownMarkStyle(id: KindId, colour?: EntityColour): CSSProperties | undefi
     textDecorationStyle: style as CSSProperties['textDecorationStyle'],
     textDecorationColor: lineColour,
     textDecorationThickness: thickness,
-    textUnderlineOffset: UNDERLINE_OFFSET,
+    textUnderlineOffset: over ? `calc(${UNDERLINE_OFFSET} + ${underlineOffset(over) - underlineOffset(0)}px)` : UNDERLINE_OFFSET,
   });
   switch (mark.shape) {
     case 'wavy':
@@ -49,6 +50,6 @@ function ownMarkStyle(id: KindId, colour?: EntityColour): CSSProperties | undefi
       // Zero-width in the text: the bar sits at the left of the word it was heard before.
       return { ...base, color: `var(${text})`, boxShadow: `inset 0.14em 0 0 ${lineColour}`, paddingLeft: '0.2em' };
     case 'tint':
-      return { ...base, color: `var(${text})`, boxShadow: `inset 0 -${id === 'search' ? '1.5px' : '2px'} 0 ${lineColour}` };
+      return { ...base, color: `var(${text})`, boxShadow: `inset 0 -${over ? `${barHeight(over)}px` : id === 'search' ? '1.5px' : '2px'} 0 ${lineColour}` };
   }
 }
