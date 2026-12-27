@@ -5,6 +5,7 @@ import { overlay } from '../../../overlay/overlayService';
 import { usePort } from '../../../ports/usePort';
 import { formatSize } from '../../assets/AssetFacts';
 import { Button } from '../../primitives/Button';
+import { UnreadLine } from '../../layout/UnreadLine';
 import { IconButton } from '../../primitives/IconButton';
 import { HelpButton } from '../../primitives/HelpButton';
 import { ConfirmDialog } from '../../primitives/ConfirmDialog';
@@ -89,8 +90,7 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
       <div className="flex flex-col gap-3">
         <Heading category={category} />
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm text-[var(--text-muted)]">No models to show.</span>
-          <IconButton action="retry" size="sm" onClick={() => void assets.refresh().then(sayUnread)} />
+          <UnreadLine failed reading="Reading the models…" unread="No models to show." retry={() => assets.refresh().then(sayUnread)} />
           <IconButton action="openFolder" size="sm" onClick={openFolder} />
         </div>
       </div>

@@ -162,7 +162,15 @@ export function EngineBody() {
   useEffect(() => {
     if (testedFile.current !== undefined && testedFile.current !== shownFile) dismissTest();
   }, [shownFile, dismissTest]);
-  useEffect(() => dismissTest, [dismissTest]);
+  // A test answered after the card left raises no result there: the one already shown goes with it.
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      dismissTest();
+    };
+  }, [dismissTest]);
   const startedAt = choice?.starting ? Date.parse(choice.starting.since) : undefined;
   const startedFor = useSecondsSince(startedAt !== undefined && Number.isFinite(startedAt) ? startedAt : undefined);
 
@@ -211,7 +219,7 @@ export function EngineBody() {
     // The same trouble as before changes nothing for the toasts to see, so the press says it again. A failed read is that trouble.
     sayUnread();
     sayBridge();
-    if (!next) return;
+    if (!next || gone.current) return;
     overlay.dismissTopic(ACTION_TOPIC);
     testedFile.current = next.daw === 'REAPER' ? next.linkedFile : null;
     // A toast, so what the test found moves nothing under the press.

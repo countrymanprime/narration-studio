@@ -8,6 +8,7 @@ import { useSaveMarkTypes } from '../../script/scriptPageHost';
 import { projectDataChanged } from '../data/projectDataSignal';
 import { IconButton } from '../../primitives/IconButton';
 import { Panel } from '../../primitives/Panel';
+import { UnreadLine } from '../../layout/UnreadLine';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { Swatch } from '../../primitives/Swatch';
 
@@ -16,7 +17,7 @@ export type MarksViewProps = {
   types?: readonly MarkType[];
   /** A failed read, in the host's words: told by a toast, not drawn here. */
   error?: string;
-  onRetry?: () => void;
+  onRetry?: () => unknown;
   onEdit: () => void;
 };
 
@@ -44,20 +45,12 @@ export function MarksList({ types, error, onRetry }: Pick<MarksViewProps, 'types
         </ul>
       )}
       {!types && (
-        // As tall as the Retry button whether it is there or not, so a failed read moves nothing.
-        <div className="flex min-h-8 items-center gap-2">
-          <span className="text-sm text-[var(--text-muted)]">{error ? 'No mark types to show.' : 'Reading the mark types…'}</span>
-          {error && onRetry && (
-            <IconButton
-              action="retry"
-              size="sm"
-              onClick={() => {
-                onRetry();
-                sayAgain();
-              }}
-            />
-          )}
-        </div>
+        <UnreadLine
+          failed={Boolean(error)}
+          reading="Reading the mark types…"
+          unread="No mark types to show."
+          retry={() => Promise.resolve(onRetry?.()).then(sayAgain)}
+        />
       )}
     </>
   );

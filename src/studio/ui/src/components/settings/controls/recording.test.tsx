@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { clearToasts, findToast, toastTexts } from '../../../fixtures/toasts';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
@@ -216,6 +216,19 @@ describe('Recording & DAW: Record with', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
     await waitFor(() => expect(toastTexts()).toContainEqual(expect.stringMatching(/^Connected\. Answered in \d+ ms\.$/)));
     expect(read.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  it('a test answered after the narrator left the category raises no result there', async () => {
+    const api = createMockApi();
+    const current = await api.dawChoice();
+    await renderPage({ api, category: 'Recording & DAW' });
+    expect(await screen.findByText('REAPER linked')).toBeTruthy();
+    let answer: (value: typeof current) => void = () => undefined;
+    vi.spyOn(api, 'dawChoice').mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    cleanup();
+    await act(async () => answer(current));
+    expect(toastTexts()).not.toContainEqual(expect.stringContaining('Connected. Answered in'));
   });
 
   it('links the one .rpp found in the folder, then offers Start REAPER', async () => {

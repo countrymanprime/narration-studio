@@ -653,7 +653,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
 
   return (
     <div className="@container flex flex-col gap-4 text-sm">
-      <section aria-labelledby="credits-templates-heading" aria-busy={!templatesLoaded} className={`${CREDITS_SECTION} ${templatesLoaded ? '' : 'opacity-60'}`}>
+      <section aria-labelledby="credits-templates-heading" aria-busy={!templatesLoaded} className={CREDITS_SECTION}>
         <h3 id="credits-templates-heading" className={CREDITS_HEADING}>
           Templates
         </h3>
@@ -661,7 +661,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
           <UnreadLine failed={templatesFailed} reading="Reading the templates…" unread="No templates to show." retry={() => readTemplates(true)} />
         )}
         {/* The template's short fields keep a field's width, not the row's, now the editor spans the row (XSE2-11). */}
-        <div ref={editor} className={`${CREDITS_FIELDS} flex flex-col gap-3`} data-credits-fields>
+        <div ref={editor} className={`${CREDITS_FIELDS} flex flex-col gap-3 ${templatesLoaded ? '' : 'opacity-60'}`} data-credits-fields>
           <div className="flex flex-wrap items-end gap-2">
             <Select
               label="Template"
