@@ -14,7 +14,7 @@ While the profile and the chapters are being read, the **Delivery package** pane
 ![Master & QC before anything is checked: the ACX profile pill, Check files…, the built-in mastering chain and the delivery package](../../images/ui/master-empty.webp)
 
 The header of the files panel holds the title, the chapter bar, a pill naming the profile the files are
-judged against (**ACX** for the built-in profile, a custom profile by its name) and one refresh icon,
+judged against (**ACX** for the built-in profile, a custom profile by its name) and one icon button,
 **Check the files again**. Pressing the pill opens [Delivery](delivery.md), where the profile is chosen and
 edited. The run buttons are icon buttons beside it, named by their tooltips (**Master all to spec…**, **Check files…**; the same button is on [Delivery](delivery.md#before-you-build), over the same measurement). The main column holds the files and their checks, **Book consistency**, the
 [mastering chain](#the-mastering-chain), [Diagnostics](#diagnostics) and the [report](#exporting-a-report);
@@ -47,7 +47,7 @@ others. The bar, in the table's card under the button, shows how much of the aud
 with the file being measured (its row reads **Measuring**), and **Cancel** stops the check: files already measured keep their results. You can leave the page while it
 runs; Master & QC shows the last check when you come back. If the app stops hearing how the check is going,
 the page shows an error message, **Can't tell how the measurement is going**, with a **Retry** button, and keeps
-trying every couple of seconds (the message goes when the host answers, and **Read the measurement again** stays above the table until then); the check itself keeps running. Once files are checked its tooltip reads
+trying every couple of seconds (the message goes when the host answers, and **Read again what could not be read** stays above the table until then); the check itself keeps running. Once files are checked its tooltip reads
 **Re-check 3 files** and it checks the same files again (after a new render, say); the **Choose other files…** icon button
 picks others. With a project open, a file whose content has not changed since it was last measured is not measured again, also after you
 close and reopen the app: the app reads the whole file to make sure it is the same audio, which takes a fraction of the time, and shows the
@@ -76,7 +76,7 @@ short) is a dash, never a number, and never counted as met. A file not measured 
 be read, says so in place of its values. If the measurement itself breaks on a file, its row says the
 measurement stopped unexpectedly on that file, and the technical error goes to the app's run log, not
 the screen. A long reason wraps inside its own columns: the columns stay where they are whatever the rows say.
-If the chapters or the delivery profile cannot be read, an error message says so, with **Retry**. The message leaves after about 20 seconds; **Read the chapters again** or **Read the delivery profile again** stays above the table until the read works. The **Mastering chain** and **Diagnostics** cards keep the same kind of button when they cannot be read. With no file asked for, the page opens on the project's last chapter (the one you last chose on Editing, Proof, Master & QC, Pickups or the Booth) when the book still has it, and a link that names a file or a chapter shows it (the click that opened a link naming a chapter made it the project's last chapter; a link that names a file by its path saves no chapter, and the page itself writes nothing). With none kept, the table opens on the first file that fails, else on the first file (with nothing measured nothing is selected and no chapter bar shows), and does not remember that opening pick: only your own pick or step, or the click on a link, makes a chapter the last one; the arrow keys move between files and Enter
+If the chapters or the delivery profile cannot be read, an error message says so, with **Retry**. The message leaves after about 20 seconds; **Read again what could not be read**, one button for all of them, stays above the table until the read works, and shows that it is busy while it reads. The **Mastering chain** and **Diagnostics** cards keep the same kind of button when they cannot be read. With no file asked for, the page opens on the project's last chapter (the one you last chose on Editing, Proof, Master & QC, Pickups or the Booth) when the book still has it, and a link that names a file or a chapter shows it (the click that opened a link naming a chapter made it the project's last chapter; a link that names a file by its path saves no chapter, and the page itself writes nothing). With none kept, the table opens on the first file that fails, else on the first file (with nothing measured nothing is selected and no chapter bar shows), and does not remember that opening pick: only your own pick or step, or the click on a link, makes a chapter the last one; the arrow keys move between files and Enter
 selects one. Right-click a row for the same actions as the buttons below it.
 
 ![Three files checked against ACX: a 48 kHz render selected with why it fails](../../images/ui/master-measured.webp)

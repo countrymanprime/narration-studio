@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { askFocus } from '../../hooks/focusIsLost';
 import { IconButton } from '../primitives/IconButton';
+import { useBusyUntilAnswered } from './useBusyUntilAnswered';
 
 const CONTROLS = 'a[href], button, input, select, textarea, [tabindex]';
 const usable = (scope: ParentNode): HTMLElement[] =>
@@ -56,7 +57,7 @@ export function UnreadLine({
   /** After the read, focus the first control beside the line even if it was there already. */
   fromStart?: boolean;
 }) {
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useBusyUntilAnswered(retry);
   const [ref] = useState(() => focusWhatCameIn(fromStart));
   // A caller may clear its failure while it reads again: the line keeps its Retry, busy, so the keyboard stays on it.
   const shown = failed || busy;
@@ -65,18 +66,7 @@ export function UnreadLine({
       <span role="status" className="text-[0.8125rem] text-[var(--text-muted)]">
         {shown ? unread : reading}
       </span>
-      {shown && (
-        <IconButton
-          ref={ref}
-          action="retry"
-          size="sm"
-          pending={busy}
-          onClick={() => {
-            setBusy(true);
-            void Promise.resolve(retry()).finally(() => setBusy(false));
-          }}
-        />
-      )}
+      {shown && <IconButton ref={ref} action="retry" size="sm" pending={busy} onClick={run} />}
     </div>
   );
 }

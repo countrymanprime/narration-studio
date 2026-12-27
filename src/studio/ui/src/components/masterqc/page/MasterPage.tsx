@@ -17,6 +17,7 @@ import { ReportExportPanel } from '../../master/ReportExportPanel';
 import { useExportJobs } from '../../master/useExportJobs';
 import { Button } from '../../primitives/Button';
 import { keepFocusOnRemoval } from '../../layout/keepFocusOnRemoval';
+import { useBusyUntilAnswered } from '../../layout/useBusyUntilAnswered';
 import { IconButton } from '../../primitives/IconButton';
 import { ChapterStepper } from '../../primitives/ChapterStepper';
 import { HeaderChip } from '../../primitives/HeaderChip';
@@ -111,9 +112,9 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
   const [profileProblem, setProfileProblem] = useState<string>();
   // Whether that problem is a read that failed (Retry reads again) or a profile the project names that the list lacks (reading again would not change it).
   const [profileReadFailed, setProfileReadFailed] = useState(false);
-  // Retry counters: each failed read's Retry clears its line and bumps one, so the effect reads again and the package panel shows its skeleton.
-  const [profileAttempt, setProfileAttempt] = useState(0);
-  const [chaptersAttempt, setChaptersAttempt] = useState(0);
+  // The number of the read sent last: an answer to an older one, or one that comes after the page has gone, is dropped.
+  const profileRead = useRef(0);
+  const chapterRead = useRef(0);
   // A file's path, or a chapter's id when that chapter has no file yet. The chapter bar is read off it.
   const [picked, setPicked] = useState<string | undefined>(focusFile);
   // A link that arrives while the page is open (the narrator follows another one) moves the selection too.
@@ -123,49 +124,78 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
   // The file whose every-rule list the narrator closed; selecting another file shows its list again.
   const [rulesClosed, setRulesClosed] = useState<string>();
 
-  useEffect(() => {
-    let active = true;
-    profilesPort.deliveryProfiles().then(
+  const readProfile = useCallback(() => {
+    const mine = ++profileRead.current;
+    return profilesPort.deliveryProfiles().then(
       (state) => {
-        if (!active) return;
+        if (mine !== profileRead.current) return;
         const found = state.profiles.find((candidate) => deliveryProfileKey(candidate) === state.projectProfile);
         if (found) setChosen(found);
         else setProfileProblem(`the profile ${state.projectProfile} is not in the list`);
       },
       (error) => {
-        if (!active) return;
+        if (mine !== profileRead.current) return;
         setProfileProblem(apiErrorMessage(error));
         setProfileReadFailed(true);
       },
     );
+  }, [profilesPort]);
+  useEffect(() => {
+    void readProfile();
     return () => {
-      active = false;
+      profileRead.current += 1;
     };
-  }, [profilesPort, profileAttempt]);
-  const retryProfile = () => {
+  }, [readProfile]);
+
+  const readChapterList = useCallback(
+    (fresh: boolean) => {
+      const mine = ++chapterRead.current;
+      return readChapters(fresh).then(
+        (list) => {
+          if (mine !== chapterRead.current) return;
+          setChapters(list);
+          setChaptersRead(true);
+        },
+        (error) => {
+          if (mine !== chapterRead.current) return;
+          setChaptersProblem(apiErrorMessage(error));
+          setChaptersRead(true);
+        },
+      );
+    },
+    [readChapters],
+  );
+  useEffect(() => {
+    void readChapterList(false);
+    return () => {
+      chapterRead.current += 1;
+    };
+  }, [readChapterList]);
+
+  // A Retry clears its failure as the read starts, so the toast goes and the package panel shows its skeleton.
+  const profileAgain = useBusyUntilAnswered(() => {
     setProfileProblem(undefined);
     setProfileReadFailed(false);
-    setProfileAttempt((n) => n + 1);
-  };
-
-  useEffect(() => {
-    let live = true;
-    readChapters(chaptersAttempt > 0).then(
-      (list) => live && (setChapters(list), setChaptersRead(true)),
-      (error) => live && (setChaptersProblem(apiErrorMessage(error)), setChaptersRead(true)),
-    );
-    return () => {
-      live = false;
-    };
-  }, [readChapters, chaptersAttempt]);
-  const retryChapters = () => {
+    return readProfile();
+  });
+  const chaptersAgain = useBusyUntilAnswered(() => {
     setChaptersProblem(undefined);
     setChaptersRead(false);
-    setChaptersAttempt((n) => n + 1);
+    return readChapterList(true);
+  });
+  const measurementAgain = useBusyUntilAnswered(run.checkAgain);
+  const readingAgain = profileAgain.busy || chaptersAgain.busy || measurementAgain.busy;
+  const readAgain = () => {
+    if (profileReadFailed) profileAgain.run();
+    if (chaptersProblem) chaptersAgain.run();
+    if (run.jobError) {
+      measurementAgain.run();
+      sayUnheard();
+    }
   };
   // A read that failed is a toast, with Retry where reading again could change it, not a line that opens in the files card (rule 7, #2632).
-  useErrorToast(profileProblem && sayOnce('The delivery profile could not be read', profileProblem), profileReadFailed ? retryProfile : undefined);
-  useErrorToast(chaptersProblem && `The chapters could not be read, so the files keep their file names: ${chaptersProblem}`, retryChapters);
+  useErrorToast(profileProblem && sayOnce('The delivery profile could not be read', profileProblem), profileReadFailed ? profileAgain.run : undefined);
+  useErrorToast(chaptersProblem && `The chapters could not be read, so the files keep their file names: ${chaptersProblem}`, chaptersAgain.run);
 
   // The profile a measurement was judged against wins over the project's current choice until it is measured again.
   const profile = run.job?.profile ?? chosen;
@@ -268,7 +298,7 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
           {/* Below xl the page is one column: the files and their checks, then the delivery package (the answer to "can I deliver?",
             XMS-5), then the rest. The left column's own box gives way (`contents`) so the package can sit between its parts. */}
           <div className="flex min-w-0 flex-col gap-4 max-xl:contents">
-            {/* The mock's header row lives in the table's panel: the title, the chapter bar, the profile as a pill, then the refresh icon. The
+            {/* The mock's header row lives in the table's panel: the title, the chapter bar, the profile as a pill, then "Check the files again". The
               run controls and Master to spec have no equivalent in the mock and stay as built, beside the icon. */}
             {(() => {
               const heading = (
@@ -293,21 +323,9 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
               );
               const controls = (
                 <>
-                  {/* Each failed read's message goes after a while; the way to read again stays, first in the row so no other button moves (#3850). */}
-                  {profileProblem && profileReadFailed && (
-                    <IconButton ref={keepFocusOnRemoval} action="retry" label="Read the delivery profile again" onClick={retryProfile} />
-                  )}
-                  {chaptersProblem && <IconButton ref={keepFocusOnRemoval} action="retry" label="Read the chapters again" onClick={retryChapters} />}
-                  {run.jobError && (
-                    <IconButton
-                      ref={keepFocusOnRemoval}
-                      action="retry"
-                      label="Read the measurement again"
-                      onClick={() => {
-                        run.checkAgain();
-                        sayUnheard();
-                      }}
-                    />
+                  {/* A failed read's message goes after a while; one way to read again stays for all of them, first in the row so no other button moves (#3850). */}
+                  {(profileReadFailed || chaptersProblem || run.jobError || readingAgain) && (
+                    <IconButton ref={keepFocusOnRemoval} action="retry" label="Read again what could not be read" pending={readingAgain} onClick={readAgain} />
                   )}
                   {/* Picks the files for Master to spec below (no mock equivalent, kept as built): the secondary way in, beside Check files…;
                     the card's own labelled "Choose files to master…" is the primary (#2931). */}

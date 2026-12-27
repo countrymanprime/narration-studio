@@ -109,7 +109,7 @@ function Result({ row }: { row: FileRow }) {
 
 /**
  * The table panel's header row (the mock's `.ph`): `heading` (the page title, the chapter bar and the profile pill) at the left; at the
- * right the one refresh icon, "Check the files again". The page's run controls (`controls`, which the mock lacks) sit in a strip under it,
+ * right "Check the files again", with the icon the run button has for it (the round arrows mean "read again"). The page's run controls (`controls`, which the mock lacks) sit in a strip under it,
  * and under that the card's notices (`notices`: a run's progress, what could not be read, the lines rows share), each at the card's inset.
  */
 function FilesHeader({
@@ -129,7 +129,7 @@ function FilesHeader({
     <>
       <div className={PANEL_HEADER_CLASS}>
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">{heading}</div>
-        <IconButton action="retry" label="Check the files again" disabledReason={gate.ok ? undefined : gate.reason} onClick={actions.onRecheck} />
+        <IconButton action="recheckFiles" disabledReason={gate.ok ? undefined : gate.reason} onClick={actions.onRecheck} />
       </div>
       {controls && <div className="flex flex-wrap items-center justify-end gap-2 border-b border-[var(--border)] px-4 py-2 last:border-b-0">{controls}</div>}
       {notices.length > 0 && <div className="flex flex-col gap-2 border-b border-[var(--border)] px-4 py-3 text-sm last:border-b-0">{notices}</div>}
@@ -169,7 +169,7 @@ export function FilesTable({
   texts?: Readonly<Record<string, TextMatch>>;
   /** The page title, chapter bar and profile pill, drawn in the panel's header. */
   heading?: ReactNode;
-  /** The page's run controls, drawn beside the refresh icon. */
+  /** The page's run controls, drawn beside "Check the files again". */
   controls?: ReactNode;
   /** The page's notices for this card (a run's progress, a read that failed), drawn under the controls; a falsy one is skipped. */
   notices?: readonly ReactNode[];

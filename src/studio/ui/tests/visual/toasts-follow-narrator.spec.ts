@@ -96,21 +96,70 @@ for (const [start, sentence] of [
   });
 }
 
-for (const [start, sentence, button] of [
-  ['/master?mockProfileRead=fails', /delivery profile/, 'Read the delivery profile again'],
-  ['/script?mockCuesRead=fails', /speaks|cues/, 'Read again what could not be read'],
+const READ_AGAIN = 'Read again what could not be read';
+
+for (const [start, sentence] of [
+  ['/master?mockProfileRead=fails', /delivery profile/],
+  ['/script?mockCuesRead=fails', /speaks|cues/],
 ] as const) {
   test(`${start}: the message goes after its 20 s and the page keeps a way to read again (#3850)`, async ({ page }) => {
     await page.setViewportSize({ width: 960, height: 700 });
     await page.goto(start);
     await expect(drawn(page, sentence)).toBeVisible();
     await expect(drawn(page, sentence)).toHaveCount(0, { timeout: 25_000 });
-    await page.getByRole('button', { name: button }).click();
+    await page.getByRole('button', { name: READ_AGAIN }).click();
     await expect(drawn(page, sentence)).toBeVisible();
     // The way to read again is on screen and whole in a narrow window.
-    await expect(page.getByRole('button', { name: button })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: READ_AGAIN })).toBeInViewport({ ratio: 1 });
   });
 }
+
+/** Makes one read of the mock host refuse, 500 ms after it is asked. */
+async function refuseSlowly(page: Page, read: string): Promise<void> {
+  await page.addInitScript((read) => {
+    (window as unknown as Record<string, unknown>).__NARRATION_MOCK_OVERRIDES__ = {
+      [read]: () => new Promise((_, reject) => setTimeout(() => reject(new Error('It could not be read from this project.')), 500)),
+    };
+  }, read);
+}
+
+for (const [start, read] of [
+  ['/master', 'deliveryProfiles'],
+  ['/script', 'guideDialogueCuesIn'],
+] as const) {
+  test(`${start}: Enter on the page's Retry keeps the keyboard on it while the read is out and once it fails again (#3850)`, async ({ page }) => {
+    await refuseSlowly(page, read);
+    await page.goto(start);
+    const button = page.getByRole('button', { name: READ_AGAIN });
+    await expect(button).toBeVisible();
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(button).toHaveAttribute('aria-busy', 'true');
+    await expect(button).toBeFocused();
+    await expect(button).not.toHaveAttribute('aria-busy', 'true');
+    await expect(button).toBeFocused();
+    // The button that was pressed is the one there now, and it reads again.
+    await page.keyboard.press('Enter');
+    await expect(button).toHaveAttribute('aria-busy', 'true');
+  });
+}
+
+test("Script at 960: the page's Retry moves no other button of the toolbar (#3850)", async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  const places = async () => {
+    const boxes = [];
+    for (const name of ['Chapters', 'Words, Story Bible and marks', 'Find who speaks each line'])
+      boxes.push(await page.getByRole('button', { name, exact: true }).boundingBox());
+    return boxes;
+  };
+  await page.goto('/script');
+  await settlePage(page);
+  const before = await places();
+  await page.goto('/script?mockCuesRead=fails');
+  await expect(page.getByRole('button', { name: READ_AGAIN })).toBeVisible();
+  await settlePage(page);
+  expect(await places()).toEqual(before);
+});
 
 // A Retry that says the same message keeps its button: the mouse must not leave the keyboard on it, where it would hold the toast for good (#4295).
 test('a mouse press on Retry that fails again leaves no focus on the toast', async ({ page }) => {

@@ -111,7 +111,7 @@ export function useMeasureRun() {
     checking,
     jobError,
     lastHeard,
-    checkAgain: () => void read(),
+    checkAgain: read,
     problem,
     check: () => run(true),
     chooseOther: () => run(false),

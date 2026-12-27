@@ -8,6 +8,7 @@ import type { DiagnosticsJob, DiagnosticsSourceKind } from '../../types';
 import { useErrorToast } from '../../hooks/useErrorToast';
 import { Button } from '../primitives/Button';
 import { keepFocusOnRemoval } from '../layout/keepFocusOnRemoval';
+import { useBusyUntilAnswered } from '../layout/useBusyUntilAnswered';
 import { IconButton } from '../primitives/IconButton';
 import { Panel } from '../primitives/Panel';
 import { ProgressBar } from '../primitives/ProgressBar';
@@ -164,7 +165,8 @@ export function DiagnosticsSection({
   const [job, setJob] = useState<DiagnosticsJob>();
   const [jobError, setJobError] = useState<string>();
   const [problem, setProblem] = useState<string>();
-  const [attempt, setAttempt] = useState(0);
+  // The number of the read sent last: an answer to an older one, or one that comes after the page has gone, is dropped.
+  const stateRead = useRef(0);
   const [picking, setPicking] = useState(false);
   // The narrator's own choice for this project wins over the kind of the last check the host still holds, which only says what that check was.
   const [keptKind] = useState(() => loadDiagnosticsSource(projectFolder));
@@ -177,28 +179,33 @@ export function DiagnosticsSection({
   };
   // What went wrong is a toast, not text that opens above the tables and pushes them down (rule 7, #2632).
   // Reading the check's state changes nothing, so Retry reads it again (issue #2919).
-  const readAgain = useCallback(() => {
+  const readState = useCallback(() => {
+    const mine = ++stateRead.current;
+    return api.diagnosticsState().then(
+      (state) => {
+        if (mine !== stateRead.current) return;
+        setJob(state);
+        if (state.sourceKind && !ownChoice.current) setSourceKind(state.sourceKind);
+      },
+      (error) => {
+        if (mine === stateRead.current) setJobError(apiErrorMessage(error));
+      },
+    );
+  }, [api]);
+  const { busy: readingAgain, run: readAgain } = useBusyUntilAnswered(() => {
     setJobError(undefined);
-    setAttempt((n) => n + 1);
-  }, []);
+    return readState();
+  });
   useErrorToast(jobError && `The diagnostics could not be read: ${jobError}`, readAgain);
   useErrorToast(problem);
   useErrorToast(job?.phase === 'error' ? `${job.message} Choose the files again to check them.` : undefined);
 
   useEffect(() => {
-    let active = true;
-    api
-      .diagnosticsState()
-      .then((state) => {
-        if (!active) return;
-        setJob(state);
-        if (state.sourceKind && !ownChoice.current) setSourceKind(state.sourceKind);
-      })
-      .catch((error) => active && setJobError(apiErrorMessage(error)));
+    void readState();
     return () => {
-      active = false;
+      stateRead.current += 1;
     };
-  }, [api, attempt]);
+  }, [readState]);
 
   // A running check is read until it ends; an answer after the tab closed is dropped.
   const running = job?.phase === 'running';
@@ -249,7 +256,9 @@ export function DiagnosticsSection({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {/* The message goes after a while; the way to read again stays (#3850). */}
-            {jobError && <IconButton ref={keepFocusOnRemoval} action="retry" size="sm" label="Read the diagnostics again" onClick={readAgain} />}
+            {(jobError || readingAgain) && (
+              <IconButton ref={keepFocusOnRemoval} action="retry" size="sm" label="Read the diagnostics again" pending={readingAgain} onClick={readAgain} />
+            )}
             <Tooltip label="About diagnostics" text={`Times to listen to in ${dawName}: nothing here is changed`} />
             {measuredPaths.length > 0 && (
               <Button variant="secondary" onClick={() => void checkMeasured()} pending={picking} disabledReason={running ? CHECK_RUNNING_REASON : undefined}>
