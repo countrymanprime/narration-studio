@@ -8,33 +8,38 @@ const LINES = 1700;
 const STEP = 100;
 
 /** Makes the mock list `LINES` pickups of one, three and many lines of text, so no one estimate of a row's height fits them. */
-async function longList(page: Page, lines = LINES): Promise<void> {
-  await page.addInitScript((count) => {
-    const w = window as unknown as Record<string, unknown> & { __NARRATION_MOCK_BASE__?: { pickupsList: () => Promise<{ pickups: object[] }> } };
-    const done = new Set<string>();
-    w.__NARRATION_MOCK_OVERRIDES__ = {
-      // These lines are the test's own, which the mock host does not know.
-      pickupsSetDone: async (id: string, value: boolean) => {
-        if (value) done.add(id);
-        else done.delete(id);
-        return (w.__NARRATION_MOCK_OVERRIDES__ as { pickupsList: () => Promise<unknown> }).pickupsList();
-      },
-      pickupsList: async () => {
-        const list = await w.__NARRATION_MOCK_BASE__!.pickupsList();
-        const word = 'and the birds with draggled feathers ';
-        return {
-          ...list,
-          pickups: Array.from({ length: count }, (_, i) => ({
-            ...list.pickups[i % list.pickups.length],
-            id: `you:long-${i}`,
-            time: i,
-            script: `Line ${i} ${word.repeat([0, 0, 2, 6][(i * 7) % 4]!)}`,
-            done: done.has(`you:long-${i}`),
-          })),
-        };
-      },
-    };
-  }, lines);
+async function longList(page: Page, lines = LINES, chapters: string[] = []): Promise<void> {
+  await page.addInitScript(
+    ({ count, chapters }) => {
+      const w = window as unknown as Record<string, unknown> & { __NARRATION_MOCK_BASE__?: { pickupsList: () => Promise<{ pickups: object[] }> } };
+      const done = new Set<string>();
+      w.__NARRATION_MOCK_OVERRIDES__ = {
+        // These lines are the test's own, which the mock host does not know.
+        pickupsSetDone: async (id: string, value: boolean) => {
+          if (value) done.add(id);
+          else done.delete(id);
+          return (w.__NARRATION_MOCK_OVERRIDES__ as { pickupsList: () => Promise<unknown> }).pickupsList();
+        },
+        pickupsList: async () => {
+          const list = await w.__NARRATION_MOCK_BASE__!.pickupsList();
+          const word = 'and the birds with draggled feathers ';
+          return {
+            ...list,
+            pickups: Array.from({ length: count }, (_, i) => ({
+              ...list.pickups[i % list.pickups.length],
+              id: `you:long-${i}`,
+              time: i,
+              script: `Line ${i} ${word.repeat([0, 0, 2, 6][(i * 7) % 4]!)}`,
+              done: done.has(`you:long-${i}`),
+              // Spread in runs over these chapters, when a test names them.
+              ...(chapters.length ? { chapterId: chapters[Math.floor((i * chapters.length) / count)] } : {}),
+            })),
+          };
+        },
+      };
+    },
+    { count: lines, chapters },
+  );
 }
 
 /** The first pickup row wholly below the top bar: its id and where it stands in the window. */
@@ -363,5 +368,39 @@ for (const size of [
       expect(reached, `every line between is seen with ${key}`).toEqual(Array.from({ length: reached.length }, (_, i) => from + i));
       expect(reached.length, `${key} goes on`).toBeGreaterThan(10);
     }
+  });
+}
+
+// #4386 item 5: from All chapters to the selected line's own chapter, the line is brought into view and the keyboard stays on the chapter's control.
+for (const size of [
+  { width: 1440, height: 900 },
+  { width: 960, height: 600 },
+]) {
+  test(`Pickups / the selected line is in view after a change to its chapter / ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await longList(page, 300, ['chapter-1', 'chapter-2', 'chapter-3']);
+    await page.goto('/');
+    await settlePage(page);
+    await goToPage(page, 'Pickups');
+    await page.locator('tr[data-pk="you:long-0"]').focus();
+    await page.keyboard.press('End');
+    const line = page.locator(`tr[data-pk="you:long-299"]`);
+    await expect(line).toBeFocused();
+    // Away from it, to the top, then to its chapter from the chapter's control.
+    await page.mouse.move(size.width / 2, size.height / 2);
+    await page.mouse.wheel(0, -100_000);
+    await expect(line).not.toBeInViewport();
+    await page
+      .getByRole('button', { name: /^Chapter:|All chapters/ })
+      .first()
+      .click();
+    await page
+      .getByRole('option', { name: /^Chapter 3/ })
+      .or(page.getByRole('menuitemradio', { name: /^Chapter 3/ }))
+      .first()
+      .click();
+    await expect(line).toBeInViewport();
+    await expect(line).toHaveAttribute('aria-selected', 'true');
+    await expect(line).not.toBeFocused();
   });
 }

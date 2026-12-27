@@ -152,6 +152,13 @@ describe('show-where-and-fine-as-read-on-a-selected-line', () => {
     expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
   });
 
+  it('leaves a line open after a double click on it (#4386)', async () => {
+    const { user } = setup({ where: () => null });
+    await user.dblClick(screen.getByText('00:00:44', { selector: 'td' }));
+    expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
+    expect(rowOf('00:00:44').getAttribute('aria-selected')).toBe('true');
+  });
+
   it('closes the open line on a second press, and opens it on a third (#4386)', async () => {
     const { user } = setup({ where: () => null });
     await select(user, '00:00:44');
