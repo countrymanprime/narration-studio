@@ -57,6 +57,8 @@ const CHANGED = DELIVERY_PROFILES_CHANGED;
 
 // Several rows of Settings read the profiles at once, so one topic says a failed read once, whichever of them asked; it goes with the last of them.
 const READ_TOPIC = 'delivery-profiles-read';
+// A refused action's message goes once an action succeeds.
+const ACTION_TOPIC = 'delivery-profiles-action';
 let readers = 0;
 // Every row's read, so a Retry in one row reads again for all of them.
 const loaders = new Set<() => Promise<void>>();
@@ -131,9 +133,10 @@ export function useDeliveryProfiles(notify: Notify) {
     setRunning(key);
     try {
       await action();
+      overlay.dismissTopic(ACTION_TOPIC);
       window.dispatchEvent(new Event(CHANGED));
     } catch (error) {
-      notify(`${refusal}: ${apiErrorMessage(error)}`, 'error');
+      notify(`${refusal}: ${apiErrorMessage(error)}`, 'error', undefined, undefined, undefined, ACTION_TOPIC);
     } finally {
       setRunning(undefined);
     }
@@ -279,7 +282,7 @@ export function ProfilesGate({ ctl }: { ctl: DeliveryProfilesController }) {
 }
 
 /** The profile editor and the delete question, when one is open. */
-function ProfileDialogs({ ctl }: { ctl: DeliveryProfilesController }) {
+function ProfileDialogs({ ctl, afterDelete }: { ctl: DeliveryProfilesController; afterDelete: () => HTMLElement | null }) {
   const { editing, deleting } = ctl;
   return (
     <>
@@ -300,6 +303,7 @@ function ProfileDialogs({ ctl }: { ctl: DeliveryProfilesController }) {
           confirmLabel="Delete profile"
           confirmVariant="danger"
           pending={ctl.busy}
+          returnFocus={afterDelete}
           confirm={() => void ctl.remove(deleting)}
           cancel={() => ctl.setDeleting(undefined)}
         />
@@ -347,14 +351,21 @@ export function DefaultProfileSelect({ ctl, label = 'Default delivery profile' }
  */
 export function CustomProfileList({ ctl }: { ctl: DeliveryProfilesController }) {
   const { state, busy } = ctl;
+  const box = useRef<HTMLDivElement>(null);
+  // The row whose Delete was pressed: once it has gone, the Delete of the row in its place, else the one above, else the first Duplicate.
+  const deletedAt = useRef(0);
+  const afterDelete = () => {
+    const rows = box.current?.querySelectorAll<HTMLElement>('[data-profile-delete]');
+    return rows?.[deletedAt.current] ?? rows?.[deletedAt.current - 1] ?? box.current?.querySelector<HTMLElement>('[data-profile-duplicate]') ?? null;
+  };
   if (!state) return <ProfilesGate ctl={ctl} />;
   const custom = state.profiles.filter((profile) => !profile.builtIn);
   const builtIns = state.profiles.filter((profile) => profile.builtIn);
   return (
-    <div className="flex w-full flex-col gap-2">
+    <div ref={box} className="flex w-full flex-col gap-2">
       {custom.length > 0 ? (
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
-          {custom.map((profile) => {
+          {custom.map((profile, index) => {
             const users = ctl.usedBy(profile);
             return (
               // The name and its description on the left, the three buttons as one group at the top right, never split across lines (XSE1-9).
@@ -382,7 +393,11 @@ export function CustomProfileList({ ctl }: { ctl: DeliveryProfilesController }) 
                     variant="danger"
                     size="sm"
                     disabled={busy}
-                    onClick={() => ctl.setDeleting(profile)}
+                    data-profile-delete
+                    onClick={() => {
+                      deletedAt.current = index;
+                      ctl.setDeleting(profile);
+                    }}
                   />
                 </span>
               </li>
@@ -396,6 +411,7 @@ export function CustomProfileList({ ctl }: { ctl: DeliveryProfilesController }) 
         {builtIns.map((profile) => (
           <Button
             key={profile.id}
+            data-profile-duplicate
             variant="secondary"
             size="sm"
             pending={ctl.running === deliveryProfileKey(profile)}
@@ -406,7 +422,7 @@ export function CustomProfileList({ ctl }: { ctl: DeliveryProfilesController }) 
           </Button>
         ))}
       </div>
-      <ProfileDialogs ctl={ctl} />
+      <ProfileDialogs ctl={ctl} afterDelete={afterDelete} />
     </div>
   );
 }

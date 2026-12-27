@@ -17,6 +17,7 @@ import { engineChangeStarted } from '../data/engineSignal';
 import { AudacityLinkCard } from '../../engine/AudacityLinkCard';
 import { useAudacityLink } from '../../engine/useAudacityLink';
 import { HelpButton } from '../../primitives/HelpButton';
+import { useFocusWhatCameIn } from '../../../hooks/useFocusWhatCameIn';
 import { keepFocusOnRemoval } from '../../layout/keepFocusOnRemoval';
 import { UnreadLine } from '../../layout/UnreadLine';
 import { overlay } from '../../../overlay/overlayService';
@@ -200,7 +201,11 @@ export function EngineBody() {
   );
 
   const [linking, setLinking] = useState(false);
-  const linkFound = async () => {
+  // Link goes once the file is linked: the keyboard goes to the first button of the row, which is Start.
+  const actions = useRef<HTMLDivElement>(null);
+  const cameIn = useFocusWhatCameIn(actions, busy ? undefined : choice?.daw === 'REAPER' && choice.linkedFile !== null ? 'linked' : 'unlinked');
+  const linkFound = async (pressed: Element) => {
+    cameIn.ask('linked', pressed);
     setLinking(true);
     await act(() => dawChoice.dawLinkFound(), 'The project file was not linked');
     setLinking(false);
@@ -299,9 +304,16 @@ export function EngineBody() {
             )}
           </span>
           <span className="max-w-[60ch] text-[var(--text-muted)]">{status.detail}</span>
-          <div className="flex flex-wrap items-center gap-2">
+          <div ref={actions} className="flex flex-wrap items-center gap-2">
             {!notInstalled && state === 'not_linked' && foundFiles.length === 1 && (
-              <Button ref={keepFocusOnRemoval} variant="primary" size="sm" pending={linking} disabled={busy} onClick={() => void linkFound()}>
+              <Button
+                ref={keepFocusOnRemoval}
+                variant="primary"
+                size="sm"
+                pending={linking}
+                disabled={busy}
+                onClick={(event) => void linkFound(event.currentTarget)}
+              >
                 Link {foundFiles[0]}
               </Button>
             )}

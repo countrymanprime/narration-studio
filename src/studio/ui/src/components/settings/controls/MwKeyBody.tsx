@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { useSharedSave, useUnsavedDraft } from '../../../studio/drafts/unsavedDrafts';
 import { usePort } from '../../../ports/usePort';
@@ -6,7 +6,7 @@ import { Button } from '../../primitives/Button';
 import { HelpButton } from '../../primitives/HelpButton';
 import { Field } from '../../primitives/Field';
 import { UnreadLine } from '../../layout/UnreadLine';
-import { askFocus, type AskedFocus } from '../../../hooks/focusIsLost';
+import { useFocusWhatCameIn } from '../../../hooks/useFocusWhatCameIn';
 import { overlay } from '../../../overlay/overlayService';
 import { useErrorToast } from '../../../hooks/useErrorToast';
 import { StatusBadge } from '../../primitives/StatusBadge';
@@ -41,21 +41,7 @@ export function MwKeyBody() {
 
   // Save key and Remove key replace the controls they were pressed on: the keyboard goes to the first of what came in.
   const box = useRef<HTMLDivElement>(null);
-  const swap = useRef<{ ask: AskedFocus; present: boolean }>(undefined);
-  const endSwap = () => {
-    swap.current?.ask.cancel();
-    swap.current = undefined;
-  };
-  const askForSwap = (present: boolean) => {
-    endSwap();
-    swap.current = { ask: askFocus(), present };
-  };
-  useEffect(() => {
-    if (busy !== undefined || !swap.current || status?.present !== swap.current.present) return;
-    swap.current.ask.give(() => box.current?.querySelector<HTMLElement>('input, button'));
-    endSwap();
-  }, [status?.present, busy]);
-  useEffect(() => endSwap, []);
+  const swap = useFocusWhatCameIn(box, busy === undefined ? String(status?.present) : undefined);
 
   const run = async (what: NonNullable<typeof busy>, action: () => Promise<void>): Promise<boolean> => {
     setBusy(what);
@@ -66,7 +52,7 @@ export function MwKeyBody() {
       return true;
     } catch (failure) {
       setRefused(what === 'save');
-      endSwap();
+      swap.cancel();
       // Raised here and not by the page, so a refusal that lands after the narrator left is still told.
       overlay.toast(`${FAILED[what]}: ${apiErrorMessage(failure)}`, { tone: 'error', topic: ACTION_TOPIC });
       return false;
@@ -81,6 +67,8 @@ export function MwKeyBody() {
       setResult('Key saved.');
       notify('Merriam-Webster key saved.');
       announceKeyChanged();
+      // Busy until the row shows it: the button cannot be pressed again meanwhile, and keeps the keyboard.
+      await reload();
     });
   const save = useSharedSave(saveNow);
   // A key entered and not yet saved is held text: leaving the page asks first (#3400).
@@ -91,6 +79,7 @@ export function MwKeyBody() {
       setResult('');
       notify('Merriam-Webster key removed.');
       announceKeyChanged();
+      await reload();
     });
   const test = () =>
     run('test', async () => {
@@ -125,8 +114,8 @@ export function MwKeyBody() {
             size="sm"
             pending={busy === 'remove'}
             disabled={busy !== undefined}
-            onClick={() => {
-              askForSwap(false);
+            onClick={(event) => {
+              swap.ask('false', event.currentTarget);
               void remove();
             }}
           >
@@ -146,9 +135,10 @@ export function MwKeyBody() {
               secret
               onEnter={() => {
                 // As the Save key button: off with an empty box, and here it says why.
+                if (busy !== undefined) return;
                 if (draft.trim() === '') notify('Type or paste your key first.');
-                else if (busy === undefined) {
-                  askForSwap(true);
+                else {
+                  swap.ask('true', document.activeElement);
                   void save();
                 }
               }}
@@ -162,8 +152,8 @@ export function MwKeyBody() {
             size="sm"
             pending={busy === 'save'}
             disabled={draft.trim() === '' || busy !== undefined}
-            onClick={() => {
-              askForSwap(true);
+            onClick={(event) => {
+              swap.ask('true', event.currentTarget);
               void save();
             }}
           >

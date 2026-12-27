@@ -93,4 +93,65 @@ describe('the Merriam-Webster key box', () => {
     await new Promise((resolve) => setTimeout(resolve));
     expect(document.activeElement).toBe(about);
   });
+
+  it('holds off the second Enter of a double press on what came in, after Save key and after Remove key (#4864)', async () => {
+    const api = createMockApi();
+    const lookup = vi.spyOn(api, 'pronunciationOnlineLookup');
+    renderBody(api);
+    fireEvent.change(await screen.findByLabelText('Merriam-Webster key'), { target: { value: KEY } });
+    const save = screen.getByRole('button', { name: 'Save key' });
+    save.focus();
+    fireEvent.click(save);
+    const testKey = await screen.findByRole('button', { name: 'Test key' });
+    await waitFor(() => expect(document.activeElement).toBe(testKey));
+    // `fireEvent` answers false once the key's default (the press) is stopped.
+    expect(fireEvent.keyDown(testKey, { key: 'Enter' })).toBe(false);
+    expect(lookup).not.toHaveBeenCalled();
+    const remove = screen.getByRole('button', { name: 'Remove key' });
+    remove.focus();
+    fireEvent.click(remove);
+    const box = await screen.findByLabelText('Merriam-Webster key');
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    expect(fireEvent.keyDown(box, { key: ' ' })).toBe(true);
+  });
+
+  it.each([
+    ['Save key', 'pronunciationOnlineKeySet'],
+    ['Remove key', 'pronunciationOnlineKeyClear'],
+  ] as const)('a second press on the busy %s still ends on what came in (#4864)', async (name, method) => {
+    const api = createMockApi();
+    if (name === 'Remove key') await api.pronunciationOnlineKeySet(KEY);
+    let answer = () => {};
+    const real = api[method].bind(api) as unknown as (key?: string) => Promise<void>;
+    const call = vi
+      .spyOn(api, method as 'pronunciationOnlineKeySet')
+      .mockImplementation((key) => new Promise<void>((resolve) => (answer = resolve)).then(() => real(key)) as never);
+    renderBody(api);
+    if (name === 'Save key') fireEvent.change(await screen.findByLabelText('Merriam-Webster key'), { target: { value: KEY } });
+    const button = await screen.findByRole('button', { name });
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.keyDown(button, { key: 'Enter' });
+    fireEvent.pointerDown(button);
+    fireEvent.click(button);
+    expect(call).toHaveBeenCalledTimes(1);
+    answer();
+    const next = () => (name === 'Save key' ? screen.getByRole('button', { name: 'Test key' }) : screen.getByLabelText('Merriam-Webster key'));
+    await waitFor(() => expect(document.activeElement).toBe(next()));
+  });
+
+  it('keeps Remove key busy until the row shows the key gone, so it cannot run twice (#4864)', async () => {
+    const api = createMockApi();
+    await api.pronunciationOnlineKeySet(KEY);
+    const clear = vi.spyOn(api, 'pronunciationOnlineKeyClear');
+    renderBody(api);
+    const remove = await screen.findByRole('button', { name: 'Remove key' });
+    vi.spyOn(api, 'pronunciationOnlineKeyStatus').mockReturnValue(new Promise(() => {}));
+    fireEvent.click(remove);
+    await waitFor(() => expect(clear).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(remove.getAttribute('aria-busy')).toBe('true');
+    fireEvent.click(remove);
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
 });

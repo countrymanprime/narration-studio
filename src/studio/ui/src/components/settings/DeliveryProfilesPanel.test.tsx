@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { overlay } from '../../overlay/overlayService';
 import { findToast } from '../../fixtures/toasts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
@@ -284,5 +285,54 @@ describe('the Duplicate buttons while a copy is out (#4864)', () => {
     refuse();
     await waitFor(() => expect(button.getAttribute('aria-busy')).toBeNull());
     expect(document.activeElement).toBe(button);
+  });
+});
+
+describe('after a refused and a deleted delivery profile (#4864)', () => {
+  const renderList = (api: ReturnType<typeof createMockApi>, notify = vi.fn()) =>
+    render(
+      <ApiProvider api={api}>
+        <UnsavedDraftsProvider>
+          <TooltipProvider>
+            <Harness notify={notify} />
+          </TooltipProvider>
+        </UnsavedDraftsProvider>
+      </ApiProvider>,
+    );
+  const remove = async (button: HTMLElement) => {
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete profile' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  };
+
+  it('gives the keyboard to the next row, then to Duplicate when no row is left', async () => {
+    const api = createMockApi({}, { deliveryProfile: 'custom' });
+    const [builtIn] = (await api.deliveryProfiles()).profiles.filter((profile) => profile.builtIn);
+    await api.deliveryDuplicateProfile(builtIn!.id, builtIn!.version);
+    renderList(api);
+    const rows = await screen.findAllByRole('button', { name: /^Delete / });
+    expect(rows.length).toBeGreaterThan(1);
+    await remove(rows[0]!);
+    await waitFor(() => expect(document.activeElement?.hasAttribute('data-profile-delete')).toBe(true));
+    while (screen.queryAllByRole('button', { name: /^Delete / }).length > 0) await remove(screen.getAllByRole('button', { name: /^Delete / })[0]!);
+    await waitFor(() => expect(document.activeElement?.hasAttribute('data-profile-duplicate')).toBe(true));
+  });
+
+  it('takes a refused Duplicate’s message away once an action succeeds', async () => {
+    const api = createMockApi({}, { deliveryProfile: 'custom' });
+    const dismiss = vi.spyOn(overlay, 'dismissTopic');
+    vi.spyOn(api, 'deliveryDuplicateProfile').mockRejectedValueOnce(new Error('no'));
+    const notify = vi.fn();
+    renderList(api, notify);
+    const button = (await screen.findAllByRole('button', { name: /^Duplicate ACX/ }))[0]!;
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith('The profile was not duplicated: no', 'error', undefined, undefined, undefined, 'delivery-profiles-action'),
+    );
+    expect(dismiss).not.toHaveBeenCalledWith('delivery-profiles-action');
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBeNull());
+    fireEvent.click(button);
+    await waitFor(() => expect(dismiss).toHaveBeenCalledWith('delivery-profiles-action'));
   });
 });

@@ -16,15 +16,16 @@ const ALLOWED: Record<string, number> = {
   'DeliveryProfilesPanel.tsx': 2,
   // The recorder takes the keyboard back when a save ends (its `shown` effect), and a row's Reset hands it to Change first.
   'KeyboardPanel.tsx': 5,
-  // New starts no work of its own.
-  'CreditsPanel.tsx': 1,
+  // New starts no work of its own, and Clear credits opens a question: the saves that switch it off are of the fields the keyboard is in.
+  'CreditsPanel.tsx': 2,
   // Choose a project file opens a picker and starts no work here.
   'controls/EngineBody.tsx': 1,
   // Check now takes the keyboard back when the check ends.
   'UpdatesPanel.tsx': 2,
 };
 
-const WORK_OUT = /\b(busy|pending|isPending|saving|checking|testing|starting|reading|linking|loading|working)\b/i;
+// Part of a name counts (`savingValues`, `isPending`).
+const WORK_OUT = /busy|pending|saving|checking|testing|starting|reading|linking|loading|working|clearing|removing|switching/i;
 
 /** How many buttons of this source are switched off by work of their own. */
 export function switchedOffWhileBusy(source: string): number {
@@ -53,6 +54,7 @@ describe('Settings buttons while their work is out (#4864)', () => {
   it('finds a button switched off by its own work, and not one that is pending', () => {
     expect(switchedOffWhileBusy('<Button disabled={busy} onClick={go}>Go</Button>')).toBe(1);
     expect(switchedOffWhileBusy('<IconButton disabled={reading.isPending("a")} />')).toBe(1);
+    expect(switchedOffWhileBusy('<Button disabled={savingValues}>Go</Button>')).toBe(1);
     expect(switchedOffWhileBusy('<Button pending={mine} disabled={busy}>Go</Button>')).toBe(0);
     expect(switchedOffWhileBusy('<Button disabled={!selected}>Go</Button>')).toBe(0);
   });

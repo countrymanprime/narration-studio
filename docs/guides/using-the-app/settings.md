@@ -256,7 +256,7 @@ for longer.
 
 One list of everything the app can keep on this computer: Whisper models, Moonshine models, the preview voices, the Story Bible language models, the dictionary, the wiktionary pronunciations and the MP3 encoder. Nothing downloads by itself, and
 removing one never touches your projects. Above the list, the disk the installed ones use, and under it the **Models folder location** row, which shows the folder they are kept in, has an **Open the folder** icon to show it in the file manager and [moves them to another folder](#models-folder). When the list cannot be read, a message says why with **Retry**, and **Retry** and **Open the folder** stay under the heading.
-Which one is _used_ is chosen in the category that uses it; here you only get, check and remove them.
+Which one is *used* is chosen in the category that uses it; here you only get, check and remove them.
 
 ![Settings - Models & downloads: the disk used and each download with its state, size, what uses it and its actions](../../images/ui/settings-models.webp)
 
@@ -352,7 +352,6 @@ The reset button next to **Change location…** moves the downloads back to the 
   ![Settings - leaving with a credits template edited and not saved asks Unsaved changes, names the credit template edit, and offers Save & continue, Discard & continue and Keep editing](../../images/ui/settings-credits-leave-confirm.webp)
 
   ![Settings - Delete on a credits template asks first, names the template, and has Cancel focused](../../images/ui/settings-credits-delete-confirm.webp)
-
 - **Tokens**: bracketed tokens in the body, such as `[Title]`, `[Author]` and `[Narrator]`, are filled
   from the project values. Wrap a part in braces to drop it, punctuation and all, when a token in it has no
   value: `[Title]{: [Subtitle]}` reads just the title for a book with no subtitle.
@@ -459,7 +458,7 @@ that cannot be opened is told in a message.
   request sends nothing about you, your projects or your computer, and it never downloads anything by itself. Switch it off
   if you would rather look yourself with **Check now**. When that check finds a newer version, a message also pops up
   ("Version 0.2.7 is available. See Settings, App & updates.").
-- **Update channel** (a row above): _Candidates and stable_ (the default; every release so far is a release candidate) or _Stable only_.
+- **Update channel** (a row above): *Candidates and stable* (the default; every release so far is a release candidate) or *Stable only*.
 - **Download update** asks first, then downloads the new version with a progress bar showing the megabytes received, and
   checks it against the release's checksum. You can cancel while it downloads; the checks and unpacking after it cannot be
   cancelled, and the dialog says so. If the download fails, the dialog says why and offers **Retry** beside **Close**,
