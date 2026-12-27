@@ -139,6 +139,19 @@ async function setBoothColumnWidth(page: Page, key: 'Home' | 'End'): Promise<voi
   await page.getByRole('slider', { name: 'Column width' }).waitFor({ state: 'hidden' });
 }
 
+/** Record options opened and the pre-roll's "i" pressed from the keyboard. Nothing is scrolled here, so a spec sees what the app itself shows. */
+export async function openPrerollNote(page: Page): Promise<void> {
+  await readyToRecord(page, `?mockDawMeters=unarmed`);
+  await page.getByRole('button', { name: 'Record options' }).click();
+  const menu = page.getByRole('dialog', { name: 'Record options' });
+  await menu.getByText('Pre-roll off · 2 measures (4.0 s)').waitFor();
+  const info = menu.getByRole('button', { name: 'About REAPER’s pre-roll' });
+  // Reached with the keyboard and pressed with Shift+Enter, as a narrator without a mouse would (plain Enter is the take key in the Booth, owner rule #4175).
+  for (let i = 0; i < 40 && !(await info.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Enter');
+  await menu.getByText(/Pre-roll: Toggle pre-roll on record/).waitFor();
+}
+
 export const boothDrivers: Record<string, Driver> = {
   'address-checking': async (page) => {
     await openCheckingLink(page, '/booth?chapter=gone');
@@ -603,15 +616,12 @@ export const boothDrivers: Record<string, Driver> = {
   },
   // The pre-roll's "i" opened from the keyboard: the note, inside the menu, says what the pre-roll does and where to change it in REAPER.
   'levels-menu-preroll-about': async (page) => {
-    await readyToRecord(page, `?mockDawMeters=unarmed`);
-    await page.getByRole('button', { name: 'Record options' }).click();
-    const menu = page.getByRole('dialog', { name: 'Record options' });
-    await menu.getByText('Pre-roll off · 2 measures (4.0 s)').waitFor();
-    const info = menu.getByRole('button', { name: 'About REAPER’s pre-roll' });
-    // Reached with the keyboard and pressed with Shift+Enter, as a narrator without a mouse would (plain Enter is the take key in the Booth, owner rule #4175).
-    for (let i = 0; i < 40 && !(await info.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
-    await page.keyboard.press('Shift+Enter');
-    await menu.getByText(/Pre-roll: Toggle pre-roll on record/).waitFor();
+    await openPrerollNote(page);
+    // A short window's menu scrolls, and the note opens under its last row: without the scroll the capture is the closed state's (#4846).
+    await page
+      .getByRole('dialog', { name: 'Record options' })
+      .getByText(/Pre-roll: Toggle pre-roll on record/)
+      .scrollIntoViewIfNeeded();
   },
   'room-tone-kept': async (page) => {
     await readyToRecord(page, `?mockRoomTone=-58.6`);
