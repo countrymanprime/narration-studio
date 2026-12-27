@@ -91,7 +91,7 @@ describe('ShortcutSheet', () => {
   const SHARED = ['Back from the project picker'];
 
   it("shows each page's own rows only on that page, for every page path the app has, and never hides a row that runs on more than one page", () => {
-    const paths = ['/', '/script', '/story-bible', '/booth', '/proof', '/editing', '/master', '/settings'];
+    const paths = ['/', '/script', '/story-bible', '/booth', '/proof', '/editing', '/master', '/pickups', '/settings'];
     for (const path of paths) {
       cleanup();
       renderSheet(vi.fn(), vi.fn(), { onPage: path });
@@ -99,6 +99,33 @@ describe('ShortcutSheet', () => {
       for (const label of SHARED) expect(screen.queryAllByText(label).length > 0, `${label} on ${path}`).toBe(path === '/');
     }
   }, 60000);
+
+  // Every page with a chapter stepper runs Alt+Up and Alt+Down, so each lists them (#4395).
+  it('lists the chapter keys on every page that runs them, and on no other', () => {
+    const chapter = commandsFor('help').filter((row) => row.id.startsWith('editing.chapter.'));
+    expect(chapter).toHaveLength(2);
+    for (const path of ['/editing', '/master', '/pickups', '/script'])
+      expect(
+        chapter.every((row) => rowShowsOn(row, path)),
+        path,
+      ).toBe(true);
+    for (const path of ['/', '/booth', '/proof', '/story-bible', '/settings'])
+      expect(
+        chapter.some((row) => rowShowsOn(row, path)),
+        path,
+      ).toBe(false);
+  });
+
+  // The Pickups list's own keys are not commands, so the sheet lists them itself (#4395).
+  it('lists the Pickups line keys on Pickups only', () => {
+    renderSheet(vi.fn(), vi.fn(), { onPage: '/pickups' });
+    expect(screen.getByRole('heading', { name: 'On a line of the list' })).toBeTruthy();
+    for (const label of ['Previous or next line', 'A page of lines up or down', 'First or last line', 'Open the line in the Booth'])
+      expect(screen.getByText(label)).toBeTruthy();
+    cleanup();
+    renderSheet(vi.fn(), vi.fn(), { onPage: '/proof' });
+    expect(screen.queryByText('Open the line in the Booth')).toBeNull();
+  });
 
   it('shows the Booth rows only on the Booth and its companion', () => {
     for (const path of ['/', '/script', '/story-bible', '/editing', '/proof', '/master', '/delivery', '/schedule']) {
