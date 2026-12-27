@@ -313,8 +313,8 @@ describe('ReaderText marks on the same words (#4394)', () => {
 
   it('makes a name’s bar taller than the lines drawn inside it', () => {
     const container = draw([entityMark(0, 1), { ...noteMark(0, 1), id: 'z-note' }]);
-    expect(entries(container)[0]!.style.boxShadow).toContain('-4px');
-    expect(notes(container)[0]!.style.boxShadow).toContain('-2px');
+    expect(entries(container)[0]!.style.boxShadow).toMatch(/^0 2px 0 /);
+    expect(notes(container)[0]!.style.boxShadow).toMatch(/^inset 0 -2px 0 /);
   });
 
   it('takes a flag’s solid fill away over a name, so the name shows, and keeps its line', () => {

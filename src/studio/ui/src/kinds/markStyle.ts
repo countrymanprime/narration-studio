@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import type { EntityColour } from './entityColour';
 import { kindColour, kindDef, kindFill, type KindId } from './kindMap';
-import { barHeight } from '../components/primitives/tintStack';
+import { barShadow } from '../components/primitives/tintStack';
 
 // The one text-mark recipe per kind, as inline style. It is a function of the registry and nothing else, so `KindMark` (an
 // element) and a renderer that draws thousands of words and wants a style object, not an element each, draw the same mark.
@@ -55,6 +55,6 @@ function ownMarkStyle(id: KindId, colour: EntityColour | undefined, over: number
       // Zero-width in the text: the bar sits at the left of the word it was heard before.
       return { ...base, color: `var(${text})`, boxShadow: `inset 0.14em 0 0 ${lineColour}`, paddingLeft: '0.2em' };
     case 'tint':
-      return { ...base, color: `var(${text})`, boxShadow: `inset 0 -${over ? `${barHeight(over)}px` : id === 'search' ? '1.5px' : '2px'} 0 ${lineColour}` };
+      return { ...base, color: `var(${text})`, boxShadow: barShadow(over, lineColour, id === 'search' ? 1.5 : 2) };
   }
 }

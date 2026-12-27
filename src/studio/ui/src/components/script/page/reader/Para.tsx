@@ -5,7 +5,7 @@ import { kindChipColors, kindDef, type KindId } from '../../../../kinds/kindMap'
 import { kindMarkStyle } from '../../../../kinds/markStyle';
 import { composeLayers, type Layer, type PhraseLayer } from './layers';
 import { markStyle } from './markStyles';
-import { boxWidth, planTints, underlineOffsets, type TintRank } from '../../../primitives/tintStack';
+import { planTints, underlineOffsets, type TintRank } from '../../../primitives/tintStack';
 import { CHANGE_HIGHLIGHT_CLASSES } from '../../../primitives/changeHighlight';
 import { HIT_AREA } from '../../../primitives/hitArea';
 
@@ -83,10 +83,10 @@ const lineOf = (layer: Layer, paints: boolean): 'underline' | 'box' | 'bar' | nu
 };
 
 /** `offset` is this layer's underline's place; `boxes` those drawn inside it, and `over` counts every line inside it, which a bar has to clear. */
-type Stack = { paints: boolean; plainText: boolean; faintPlain: boolean; offset: number | undefined; boxes: number; over: number };
+type Stack = { paints: boolean; plainText: boolean; faintPlain: boolean; offset: number | undefined; boxes: number; over: number; ring: boolean };
 
 function wrap(layer: Layer, node: ReactNode, activeMarkId: string | null | undefined, stack: Stack): ReactNode {
-  const { paints, plainText, faintPlain, offset, boxes, over } = stack;
+  const { paints, plainText, faintPlain, offset, boxes, over, ring } = stack;
   switch (layer.kind) {
     case 'phrase':
       return (
@@ -116,7 +116,8 @@ function wrap(layer: Layer, node: ReactNode, activeMarkId: string | null | undef
           // A highlight with no room for its tint is drawn as an underline, so the mark does not vanish.
           style={markStyle(layer.colour, layer.style === 'highlight' && !paints ? 'underline' : layer.style, {
             offset,
-            width: boxWidth(boxes),
+            inner: boxes,
+            ring,
           })}
         >
           {node}
@@ -170,6 +171,7 @@ export const Para = memo(function Para({
           const { paints, plainText, shared } = planTints(piece.layers.map(tintRank), flash);
           // From the innermost layer out: each line takes the next step past those inside it.
           const taken = { boxes: 0, over: 0 };
+          const ring = piece.layers.some((layer) => layer.kind === 'find' && layer.current);
           // A highlight drawn as a line is a plain underline.
           const offsets = underlineOffsets(
             piece.layers.map((layer, i) =>
@@ -178,7 +180,7 @@ export const Para = memo(function Para({
           );
           for (let i = piece.layers.length - 1; i >= 0; i--) {
             const layer = piece.layers[i];
-            node = wrap(layer, node, activeMarkId, { paints: paints[i], plainText, faintPlain: flash || shared, offset: offsets[i], ...taken });
+            node = wrap(layer, node, activeMarkId, { paints: paints[i], plainText, faintPlain: flash || shared, offset: offsets[i], ring, ...taken });
             const line = lineOf(layer, paints[i]);
             if (!line) continue;
             taken.over++;

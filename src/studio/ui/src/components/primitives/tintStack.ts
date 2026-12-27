@@ -53,8 +53,15 @@ export function underlineOffsets(styles: readonly (string | null)[]): (number | 
   return offsets;
 }
 
-/** The height of a mark's bottom bar with `over` lines or boxes drawn inside it: each one makes it 2 px taller, so it shows above them. */
-export const barHeight = (over: number): number => Math.min(2 + 2 * over, 8);
+// Bars and boxes never grow over the letters, where they would cost the text its contrast: a stepped one is drawn outside its own box.
 
-/** The width of a box mark with `inner` boxes drawn inside it: each one makes it 1.5 px wider, so it shows around them. */
-export const boxWidth = (inner: number): number => Math.min(1.5 + 1.5 * inner, 4.5);
+/** A mark's bottom bar, `base` px inside its box; with `over` lines or boxes drawn inside it, it goes below the box instead, 2 px further for each. */
+export const barShadow = (over: number, colour: string, base = 2): string =>
+  over ? `0 ${Math.min(2 * over, 6)}px 0 ${colour}` : `inset 0 -${base}px 0 ${colour}`;
+
+/**
+ * A box mark's frame, 1.5 px inside its box; with `inner` boxes drawn inside it, it goes around them instead, 1.5 px wider for each, and
+ * clear of the current Find match's ring when that is one of the things inside.
+ */
+export const boxShadow = (inner: number, colour: string, ring = false): string =>
+  inner ? `0 0 0 ${Math.min(1.5 * inner, 4.5) + (ring ? 2 : 0)}px ${colour}` : `inset 0 0 0 1.5px ${colour}`;

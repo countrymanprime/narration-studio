@@ -138,18 +138,24 @@ describe('Para', () => {
       expect(new Set(lined.map((id) => style(`[data-a="${id}"]`).textUnderlineOffset)).size).toBe(2);
     });
 
-    it('widens a box around the box inside it', () => {
-      const style = drawn([styled('a', 'box'), styled('b', 'box')]);
-      expect([style('[data-a="a"]').boxShadow, style('[data-a="b"]').boxShadow].map((shadow) => /([\d.]+)px/.exec(shadow)![1]).sort()).toEqual(['1.5', '3']);
+    it('draws a second box around the first, not further into the letters, and clear of the Find ring', () => {
+      const shadows = (find: boolean) => {
+        const style = drawn([styled('a', 'box'), styled('b', 'box')], { find });
+        return [style('[data-a="a"]').boxShadow, style('[data-a="b"]').boxShadow];
+      };
+      expect(shadows(false)).toEqual(['0 0 0 1.5px var(--danger)', 'inset 0 0 0 1.5px var(--danger)']);
+      cleanup();
+      render(<Para paragraph={para} layers={layersOf({ ...base, marks: [styled('a', 'box'), styled('b', 'box')] })} find={[at('Mina')]} findCurrent={0} />);
+      expect(document.querySelector<HTMLElement>('[data-a="a"]')!.style.boxShadow).toBe('0 0 0 3.5px var(--danger)');
     });
 
-    it('makes a name’s bar taller than the lines drawn inside it', () => {
+    it('moves a name’s bar below its box when lines are drawn inside it, so nothing thickens over the letters', () => {
       const plain = drawn([], { entries: true })('[data-ent="e1"]').boxShadow;
       cleanup();
       expect(plain).toBe('inset 0 -2px 0 var(--character)');
-      expect(drawn([styled('a', 'box')], { entries: true })('[data-ent="e1"]').boxShadow).toBe('inset 0 -4px 0 var(--character)');
+      expect(drawn([styled('a', 'box')], { entries: true })('[data-ent="e1"]').boxShadow).toBe('0 2px 0 var(--character)');
       cleanup();
-      expect(drawn([styled('a', 'underline')], { entries: true, find: true })('[data-ent="e1"]').boxShadow).toBe('inset 0 -6px 0 var(--character)');
+      expect(drawn([styled('a', 'underline')], { entries: true, find: true })('[data-ent="e1"]').boxShadow).toBe('0 4px 0 var(--character)');
     });
   });
 
