@@ -16,6 +16,7 @@ import { VoiceSamplesSection } from './voicesamples/VoiceSamplesSection';
 import { mebibytes, moveChoices, orphanSamples } from './voicesamples/voiceSampleModel';
 import { VoiceReferencesSection } from './VoiceReferencesSection';
 import { plural } from '../../plural';
+import { useSameQuestion } from '../../hooks/useSameQuestion';
 
 export const ORPHAN_HEADING = 'Samples for a character that is no longer in the Story Bible';
 
@@ -76,12 +77,15 @@ function VoiceDataContent({
   const known = useMemo(() => new Set(choices.map((choice) => choice.id)), [choices]);
   const selectOrphans = useMemo(() => (all: VoiceSamples) => orphanSamples(all, known), [known]);
 
+  const sameQuestion = useSameQuestion(confirming);
+
   const removeReferences = () =>
     mutation.run('remove-all', async () => {
+      const stillAsked = sameQuestion();
       try {
         await api.characterRemoveVoiceData();
         notify('Every voice reference was removed.');
-        setConfirming(undefined);
+        if (stillAsked()) setConfirming(undefined);
         setRefreshKey((key) => key + 1);
       } catch (error) {
         notify(describeApiError(error), 'error');
@@ -90,9 +94,10 @@ function VoiceDataContent({
 
   const removeSamples = () =>
     mutation.run('remove-samples', async () => {
+      const stillAsked = sameQuestion();
       try {
         const removed = await samplesPort.voiceSamplesRemoveAll();
-        setConfirming(undefined);
+        if (stillAsked()) setConfirming(undefined);
         await source.refresh();
         notify(
           removed.removed === 0
@@ -152,7 +157,7 @@ function VoiceDataContent({
           body="Revoke every approved voice reference in this project, for every character and for Narration? This cannot be undone; the manuscript, dialogue cues and everything else in the Story Bible stay as they are."
           confirmLabel="Remove voice data"
           confirmVariant="danger"
-          pending={mutation.isPending('remove-all')}
+          pending={mutation.isBusy}
           confirm={() => void removeReferences()}
           cancel={() => setConfirming(undefined)}
         />
@@ -163,7 +168,7 @@ function VoiceDataContent({
           body={`Delete every voice sample in this project${list ? ` (${list.totals.count === 1 ? 'one sample' : plural(list.totals.count, 'sample')}, ${mebibytes(list.totals.bytes)})` : ''}, for every character and for Narration, with their audio? This cannot be undone; the recordings they were copied from are not touched.`}
           confirmLabel="Remove voice samples"
           confirmVariant="danger"
-          pending={mutation.isPending('remove-samples')}
+          pending={mutation.isBusy}
           confirm={() => void removeSamples()}
           cancel={() => setConfirming(undefined)}
         />

@@ -8,6 +8,7 @@ import { Button } from '../../primitives/Button';
 import { ConfirmDialog } from '../../primitives/ConfirmDialog';
 import type { Notify } from '../../primitives/Toast';
 import { pluralWord } from '../../../plural';
+import { useSameQuestion } from '../../../hooks/useSameQuestion';
 
 const counted = (n: number, one: string, many: string) => `${n === 1 ? 'one' : n.toLocaleString('en-US')} ${pluralWord(n, one, many)}`;
 
@@ -38,16 +39,18 @@ function DeleteStoryBibleDataDialog({
 }) {
   const storyBible = usePort('storyBible');
   const deleting = usePendingAction();
+  const sameQuestion = useSameQuestion(true);
   const project = projectName ? `“${projectName}”` : 'this project';
   const goes = [counted(entries, 'entry', 'entries'), suggestions > 0 ? counted(suggestions, 'scan suggestion', 'scan suggestions') : undefined]
     .filter(Boolean)
     .join(' and ');
   const remove = () =>
     deleting.run('delete', async () => {
+      const stillAsked = sameQuestion();
       try {
         const deleted = await storyBible.guideDeleteAll();
         projectDataChanged(); // the Changed mark of the Story Bible types reads the project again
-        onClose();
+        if (stillAsked()) onClose();
         notify(deletedMessage(deleted));
       } catch (error) {
         notify(describeApiError(error), 'error');

@@ -9,6 +9,7 @@ import type { Notify } from '../../primitives/Toast';
 import { EditVoiceSampleDialog } from './EditVoiceSampleDialog';
 import { MoveVoiceSampleDialog, type MoveChoice } from './MoveVoiceSampleDialog';
 import { sampleLength, sampleName } from './voiceSampleModel';
+import { useSameQuestion } from '../../../hooks/useSameQuestion';
 
 export type SampleActions = {
   rename: (sample: VoiceSample) => void;
@@ -52,6 +53,7 @@ export function useVoiceSampleActions({
   const mutation = usePendingAction();
   const { run } = mutation;
   const [open, setOpen] = useState<Open>();
+  const sameQuestion = useSameQuestion(open);
 
   const actions = useMemo<SampleActions>(
     () => ({
@@ -131,13 +133,14 @@ export function useVoiceSampleActions({
         body={`Delete “${name}” (${[sampleLength(sample.durationMs), sample.source.chapterTitle].filter(Boolean).join(', ')})? Its audio is removed from this project. The recording it was copied from is not touched.`}
         confirmLabel="Delete"
         confirmVariant="danger"
-        pending={mutation.isPending(`delete:${sample.id}`)}
+        pending={mutation.isBusy}
         cancel={() => close(sample)}
         confirm={() =>
           void mutation.run(`delete:${sample.id}`, async () => {
+            const stillAsked = sameQuestion();
             try {
               const removed = await port.voiceSampleRemove(sample.id);
-              setOpen(undefined);
+              if (stillAsked()) setOpen(undefined);
               onRemoved(sample);
               await refresh();
               notify(removed.removed === 0 ? 'Already deleted.' : 'Voice sample deleted.');

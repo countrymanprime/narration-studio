@@ -9,6 +9,7 @@ import { IconButton } from '../primitives/IconButton';
 import type { Notify } from '../primitives/Toast';
 import { entryRowElement } from './entryRowElement';
 import type { EntrySelection } from './useEntrySelection';
+import { useSameQuestion } from '../../hooks/useSameQuestion';
 
 /**
  * Deleting the ticked entries of the Story Bible's list in one step (#3662), for when an import pulls in junk. Returns the bar that takes the table's header row while any entry is
@@ -40,6 +41,7 @@ export function useBulkDelete({
   const targets = useMemo(() => ticked.filter((entry) => !entry.locked), [ticked]);
   const kept = ticked.length - targets.length;
 
+  const sameQuestion = useSameQuestion(asking);
   const ask = () => setAsking(true);
   // The question is dropped when nothing is ticked any more, so the next tick does not bring it back unasked.
   const anyTicked = ticked.length > 0;
@@ -54,6 +56,7 @@ export function useBulkDelete({
     } else void run();
   };
   const run = async () => {
+    const stillAsked = sameQuestion();
     setPending(true);
     let done = 0;
     let failed = 0;
@@ -70,9 +73,12 @@ export function useBulkDelete({
     try {
       await reload();
     } finally {
-      selection.clear();
       setPending(false);
-      setAsking(false);
+      // Left while it ran: the ticks may be new ones, and another question may be up.
+      if (stillAsked()) {
+        selection.clear();
+        setAsking(false);
+      }
     }
     if (failed === 0) notify(`Deleted ${plural(done, 'entry', 'entries')}.`);
     else notify(`Deleted ${formatCount(done)} of ${plural(targets.length, 'entry', 'entries')}; ${formatCount(failed)} could not be deleted: ${why}`, 'error');

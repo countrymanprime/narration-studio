@@ -12,6 +12,8 @@ import { ConsentDialog } from './ConsentDialog';
 import { ToolRow } from './ToolRow';
 import { useAnalysisPrompt } from './useAnalysisPrompt';
 import { useAnalysisTools, useComponentsPort } from './useAnalysisTools';
+import { useSameQuestion } from '../../../hooks/useSameQuestion';
+import { useOverlay } from '../../../overlay/OverlayProvider';
 
 /**
  * Settings > Story Bible analysis, the mock's panel of that name after Story Bible types: the optional tools that make the Story Bible scan better, from the asset registry. Nothing downloads until the
@@ -28,6 +30,8 @@ export function AnalysisToolsSection({ bare = false }: { bare?: boolean }) {
   const [removing, setRemoving] = useState<AssetItem>();
   const [removePending, setRemovePending] = useState(false);
   const [removeFailures, setRemoveFailures] = useState<Record<string, string>>({});
+  const sameQuestion = useSameQuestion(removing);
+  const overlay = useOverlay();
 
   const openConsent = (ids: string[]) => {
     const offered = offerable(tools.tools ?? [], ids);
@@ -36,15 +40,19 @@ export function AnalysisToolsSection({ bare = false }: { bare?: boolean }) {
   const confirmRemove = async () => {
     if (!removing || removePending) return;
     const { id, displayName } = removing;
+    const stillAsked = sameQuestion();
     setRemovePending(true);
     try {
       await tools.remove(id);
       setRemoveFailures(({ [id]: _gone, ...rest }) => rest);
     } catch (error) {
-      setRemoveFailures((current) => ({ ...current, [id]: `Could not remove ${displayName}: ${apiErrorMessage(error)}` }));
+      const failure = `Could not remove ${displayName}: ${apiErrorMessage(error)}`;
+      setRemoveFailures((current) => ({ ...current, [id]: failure }));
+      // The question was left, and maybe the page: the row alone would not be seen.
+      if (!stillAsked()) overlay.toast(failure, { tone: 'error' });
     } finally {
       setRemovePending(false);
-      setRemoving(undefined);
+      if (stillAsked()) setRemoving(undefined);
     }
   };
 

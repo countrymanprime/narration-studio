@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { Button } from './Button';
 import { Dialog } from './Dialog';
 import { Kbd } from './Kbd';
+import { OVERDUE_LINE, OVERDUE_MS } from './overdue';
+import { useSaidLate } from '../../hooks/useSaidLate';
 
 // A third action (Discard & continue) needs both its label and its handler: a button without a name is unusable to a
 // screen reader, so the type refuses one without the other.
@@ -28,6 +30,9 @@ type ConfirmDialogProps = {
   escapeCancels?: boolean;
   // The confirmed action is running: the confirm button says so and ignores a press, and nothing else in the dialog can be pressed,
   // so the action cannot be confirmed twice or walked away from half done. The caller closes the dialog when the action ends.
+  // With no answer after `OVERDUE_MS` the question can be left (#4913): Cancel reads Close, and it, the header's Close and Escape call `cancel`, which
+  // must undo nothing then; the confirm stays busy. The request goes on, so the caller says its end whether or not the question is still up, and a late
+  // answer closes only the question that asked (`useSameQuestion`).
   pending?: boolean;
   // Focus opens on the decline button, not the message: for a question whose safe answer is to stay (Keep recording).
   focusCancel?: boolean;
@@ -72,9 +77,11 @@ export function ConfirmDialog({
   returnFocus,
   children,
 }: ConfirmDialogProps) {
+  const overdue = useSaidLate(pending, title, OVERDUE_MS);
+  const held = pending && !overdue;
   const declineButton = (
-    <Button variant="secondary" disabled={pending} onClick={cancel} autoFocus={focusCancel} data-stay-button>
-      {cancelLabel}
+    <Button variant="secondary" disabled={held} onClick={cancel} autoFocus={focusCancel} data-stay-button>
+      {overdue ? 'Close' : cancelLabel}
     </Button>
   );
   return (
@@ -82,8 +89,8 @@ export function ConfirmDialog({
       title={title}
       variant="alert"
       dismissOnOutsidePress={false}
-      onClose={pending ? undefined : cancel}
-      escapeCloses={escapeCancels && !pending}
+      onClose={held ? undefined : cancel}
+      escapeCloses={overdue || (escapeCancels && !pending)}
       stayOnBody={stayOnBody}
       holdEnter={holdEnter}
       holdClicks={holdClicks}
@@ -121,6 +128,10 @@ export function ConfirmDialog({
       }
     >
       {children}
+      {/* Always there, so that it is announced when the words arrive; it takes no room until then. */}
+      <p role="status" className={overdue ? 'mt-3 text-sm text-[var(--text-muted)]' : 'sr-only'}>
+        {overdue ? OVERDUE_LINE : ''}
+      </p>
     </Dialog>
   );
 }

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConfirmDialog } from './ConfirmDialog';
+import { OVERDUE_LINE, OVERDUE_MS } from './overdue';
 import { Popover } from './Popover';
 import { TooltipTarget } from './Tooltip';
 
@@ -539,5 +540,50 @@ describe('ConfirmDialog Escape with a hint showing', () => {
     await user.keyboard('{Escape}');
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(document.querySelector('[data-hint-popup]')).toBeNull();
+  });
+});
+
+// #4913: a question whose answer does not come can be left.
+describe('ConfirmDialog whose answer is overdue', () => {
+  afterEach(() => vi.useRealTimers());
+  const ask = (cancel: () => void, extra: { escapeCancels?: boolean } = {}) => (
+    <ConfirmDialog title="Delete profile?" body="It is deleted." confirmLabel="Delete" confirm={vi.fn()} cancel={cancel} pending {...extra} />
+  );
+  const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+
+  it('holds everything for 10 s, then offers Close, the header’s Close and Escape, and says it may still finish', () => {
+    vi.useFakeTimers();
+    const cancel = vi.fn();
+    render(ask(cancel));
+    const dialog = screen.getByRole('alertdialog');
+    wait(OVERDUE_MS - 1);
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', true);
+    expect(within(dialog).queryByRole('button', { name: 'Close' })).toBeNull();
+    expect(within(dialog).getByRole('status').textContent).toBe('');
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(cancel).not.toHaveBeenCalled();
+    wait(1);
+    expect(within(dialog).getByRole('status').textContent).toBe(OVERDUE_LINE);
+    expect(within(dialog).queryByRole('button', { name: 'Cancel' })).toBeNull();
+    // The header's Close and the button that was Cancel.
+    const closes = within(dialog).getAllByRole('button', { name: 'Close' });
+    expect(closes).toHaveLength(2);
+    expect(
+      within(dialog)
+        .getByRole('button', { name: /Delete/ })
+        .getAttribute('aria-busy'),
+    ).toBe('true');
+    closes.forEach((close) => fireEvent.click(close));
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(cancel).toHaveBeenCalledTimes(3);
+  });
+
+  it('gives Escape back to a question that had turned it off', () => {
+    vi.useFakeTimers();
+    const cancel = vi.fn();
+    render(ask(cancel, { escapeCancels: false }));
+    wait(OVERDUE_MS);
+    fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' });
+    expect(cancel).toHaveBeenCalledTimes(1);
   });
 });

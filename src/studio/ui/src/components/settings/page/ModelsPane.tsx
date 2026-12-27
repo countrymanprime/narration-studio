@@ -27,6 +27,7 @@ import { useSettingsNav } from '../row/SettingsNav';
 import { PaneTitle } from './PaneTitle';
 import { RowOf } from './RowOf';
 import { plural } from '../../../plural';
+import { useSameQuestion } from '../../../hooks/useSameQuestion';
 
 type Filter = 'all' | AssetGroup;
 type Notice = { tone: 'error' | 'info'; text: string };
@@ -59,6 +60,7 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
   const [filter, setFilter] = useState<Filter>('all');
   const [removing, setRemoving] = useState<AssetView>();
   const [removePending, setRemovePending] = useState(false);
+  const sameQuestion = useSameQuestion(removing);
   const openFolder = () => {
     api.assetsOpenFolder().catch((failure) => tell({ tone: 'error', text: `The folder could not be opened: ${apiErrorMessage(failure)}` }));
   };
@@ -104,6 +106,7 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
     if (!removing || removePending) return;
     const target = removing;
     const name = target.item.displayName;
+    const stillAsked = sameQuestion();
     const plan = planRemoval(usesFor(target), target.item, fieldsOf, assets.viewOf);
     if (plan.blocked.length > 0) {
       setRemoving(undefined);
@@ -137,7 +140,7 @@ export function ModelsPane({ category, lit = null }: { category: Category; lit?:
       tell({ tone: failed.length > 0 ? 'error' : 'info', text });
     }
     setRemovePending(false);
-    setRemoving(undefined);
+    if (stillAsked()) setRemoving(undefined);
   };
 
   const removingUses = removing ? usesFor(removing) : [];
