@@ -103,7 +103,7 @@ import { dialogChapterName } from '../../chapterTracks/useChapterLinkActions';
 import { handFocusToPage } from '../../primitives/focusReturn';
 import { MODE_SETTLED, useBoothPage } from './useBoothPage';
 import type { StoppedTake } from '../pickups/usePickupSession';
-import { loadLastPlace, recordingMark, tookThisRun, type LastPlace } from './lastPlace';
+import { loadLastPlace, tookThisRun, type LastPlace } from './lastPlace';
 import { saveSharedChapter } from '../../../sharedChapter';
 import { openingChapter } from '../openingChapter';
 import { useBoothSpeakers } from './useBoothSpeakers';
@@ -588,7 +588,7 @@ function BoothSession({
     listeningReady: () => listeningReady.current,
     projectFolder,
     recordId,
-    recordingMark: recordingMark(chapter ? data.recordedAt[chapter.id] : undefined),
+    hasRecording: chapter ? data.recorded[chapter.id] !== undefined : false,
     title,
     credits: source.kind === 'credits',
     paragraphs,
@@ -730,7 +730,6 @@ function BoothSession({
     returnTo,
     explicit: !!from || pickupIds.length > 0,
     recordedThrough,
-    mark: recordingMark(chapter ? data.recordedAt[chapter.id] : undefined),
     nothingRecorded: chapter ? data.nothingRecorded.has(chapter.id) && !tookThisRun(projectFolder, chapter.id) : false,
     position: page.position,
     listening: session.active,

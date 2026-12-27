@@ -11,7 +11,7 @@ import { createOverlayService } from '../../../overlay/overlayService';
 import { forgetAppTake } from '../record/useRecordControl';
 import { BoothNextPage } from './BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
-import { loadLastPlace, noteTake } from './lastPlace';
+import { chosenStartOf, loadLastPlace, noteTake } from './lastPlace';
 import type { NarrationApi } from '../../../types';
 import { seedLastPlace } from './testLastPlace';
 
@@ -97,6 +97,30 @@ describe('the Booth returns to where the narrator left it', () => {
     window.localStorage.clear();
     open();
     await waitFor(() => expect(reading()).toBe('Chapter'));
+  });
+
+  // #3858: only a chapter with nothing recorded remembers a chosen start; where something is recorded it resumes where the recording ends.
+  it('keeps-no-chosen-start-after-a-take-or-in-a-chapter-with-something-recorded', async () => {
+    noteTake('/proj', 'c1');
+    renderPage({ search: '?chapter=c1' });
+    await waitFor(() => expect(reading()).toBe('Chapter'));
+    act(() => void screen.getByText('away.').click());
+    await waitFor(() => expect(reading()).toBe('away.'));
+    expect(chosenStartOf('/proj', 'c1')).toBeNull();
+    cleanup();
+    window.sessionStorage.clear();
+    window.localStorage.clear();
+
+    const manuscriptChapters = async () => {
+      const list = await pageApi().manuscriptChapters();
+      const recordedThrough = { paragraphId: 'p2', word: 0, percent: 30, complete: false, source: 'booth' as const, confident: true };
+      return { ...list, chapters: list.chapters.map((chapter) => (chapter.id === 'c1' ? { ...chapter, recordedThrough } : chapter)) };
+    };
+    renderPage({ search: '?chapter=c1', api: { manuscriptChapters } });
+    await waitFor(() => expect(reading()).not.toBe('Chapter'));
+    act(() => void screen.getByText('away.').click());
+    await waitFor(() => expect(reading()).toBe('away.'));
+    expect(chosenStartOf('/proj', 'c1')).toBeNull();
   });
 
   it('opens-on-another-chapter-than-the-first', async () => {

@@ -32,7 +32,7 @@ function after(paragraphs: readonly ReadingParagraph[], place: ChapterPlace): Ch
 
 /**
  * Where the Booth opens a chapter (the owner's order, #2251): an explicit target always wins and is placed by its own code; then a start
- * the narrator chose by hand and has not recorded from yet, while the paragraph and where the recording ends are as they were (#3858); then the
+ * the narrator chose by hand in a chapter with nothing recorded, while its paragraph's words are as they were (#3858); then the
  * word after the last one the recording reaches (`recordedThrough`, the host's one value), so a half-recorded chapter reopens at the
  * half; a chapter the host is sure has nothing recorded opens at its top (#3858); else the place the narrator last read to in this chapter (kept
  * per project and chapter); then the top. A complete chapter has
@@ -44,17 +44,16 @@ export function resumeStart(args: {
   explicit?: boolean;
   recorded?: RecordedThrough;
   kept?: ChapterPlace | null;
-  /** The word the narrator chose to start at, not recorded from yet. */
+  /** The word the narrator chose to start at, in a chapter with nothing recorded. */
   chosen?: ChosenStart | null;
-  /** The chapter's recording as it is now (`recordingMark`). */
-  mark?: string;
   /** The host is sure the chapter has no recording (`nothingRecorded`); false when it has one or cannot say. */
   nothingRecorded?: boolean;
 }): ResumeStart {
-  const { paragraphs, explicit, recorded, kept, chosen, mark = '', nothingRecorded } = args;
+  const { paragraphs, explicit, recorded, kept, chosen, nothingRecorded } = args;
   if (explicit) return { place: null, reason: 'explicit' };
-  const unchanged = chosen && chosen.through === mark && paragraphs.some((item) => item.id === chosen.paragraphId && item.text === chosen.paragraph);
-  if (unchanged) return { place: { paragraphId: chosen.paragraphId, word: chosen.word }, reason: 'chosen' };
+  if (!recorded && chosen && paragraphs.some((item) => item.id === chosen.paragraphId && item.text === chosen.paragraph)) {
+    return { place: { paragraphId: chosen.paragraphId, word: chosen.word }, reason: 'chosen' };
+  }
   if (recorded && !recorded.complete) {
     const last = within(paragraphs, recorded);
     if (last) return { place: after(paragraphs, last), reason: 'recorded' };

@@ -54,17 +54,16 @@ describe('where the Booth opens a chapter', () => {
     expect(resumeStart({ paragraphs: PARAGRAPHS, recorded: complete })).toEqual({ place: null, reason: 'start' });
   });
 
-  it('puts a start the narrator chose before the recording, the kept place and the top, while nothing changed under it (#3858)', () => {
-    const chosen = { paragraphId: 'p3', word: 2, paragraph: PARAGRAPHS[2]!.text, through: '' };
-    const want = { place: { paragraphId: 'p3', word: 2 }, reason: 'chosen' };
-    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen, nothingRecorded: true })).toEqual(want);
-    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen: { ...chosen, through: 'p2:3:60' }, mark: 'p2:3:60', recorded: through() })).toEqual(want);
+  it('puts a start the narrator chose in an unrecorded chapter before the kept place and the top (#3858)', () => {
+    const chosen = { paragraphId: 'p3', word: 2, paragraph: PARAGRAPHS[2]!.text };
+    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen, nothingRecorded: true })).toEqual({ place: { paragraphId: 'p3', word: 2 }, reason: 'chosen' });
     expect(resumeStart({ paragraphs: PARAGRAPHS, chosen, explicit: true }).reason).toBe('explicit');
-    // The recording moved since (a take made in the DAW), or the words did: the choice is dropped, so nothing is punched over by it.
-    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen, mark: 'p2:3:60', recorded: through() }).reason).toBe('recorded');
-    // The end stands but the track holds more audio: a retake made in the DAW.
-    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen: { ...chosen, through: 'p2:3:60' }, mark: 'p2:3:75', recorded: through() }).reason).toBe('recorded');
-    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen: { ...chosen, paragraph: 'Other words.' }, recorded: undefined }).reason).toBe('start');
+    // With anything recorded the chapter resumes where the recording ends, and edited words drop the choice.
+    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen, recorded: through() }).reason).toBe('recorded');
+    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen, recorded: through({ paragraphId: 'p3', word: 7, percent: 100, complete: true }) }).reason).toBe(
+      'start',
+    );
+    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen: { ...chosen, paragraph: 'Other words.' } }).reason).toBe('start');
     expect(resumeStart({ paragraphs: PARAGRAPHS, chosen: { ...chosen, paragraphId: 'gone' } }).reason).toBe('start');
   });
 

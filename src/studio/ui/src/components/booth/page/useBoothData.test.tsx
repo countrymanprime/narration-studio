@@ -25,10 +25,10 @@ describe('useBoothData recordedAt', () => {
     } as NarrationApi;
     const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider>;
     const { result } = renderHook(() => useBoothData(null), { wrapper });
-    await waitFor(() => expect(result.current.recordedAt['c1']).toEqual({ through: zero, audio: false, seconds: 0 }));
+    await waitFor(() => expect(result.current.recordedAt['c1']).toEqual({ through: zero, audio: false }));
     answer.seconds = 12;
     act(() => result.current.refreshRecorded());
-    await waitFor(() => expect(result.current.recordedAt['c1']).toEqual({ through: zero, audio: true, seconds: 12 }));
+    await waitFor(() => expect(result.current.recordedAt['c1']).toEqual({ through: zero, audio: true }));
     expect(result.current.recorded['c1']).toBe(result.current.recordedAt['c1']!.through);
   });
 });

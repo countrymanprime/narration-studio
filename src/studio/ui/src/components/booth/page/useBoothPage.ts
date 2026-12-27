@@ -62,7 +62,7 @@ import { bodyParagraphIndex, estimatedSpans, positionAtOffset, positionInScript,
 import type { BoothStart } from './boothQuery';
 import { timerText } from '../frame/progressLine';
 import { useTakeClock } from './useTakeClock';
-import { keepChosenStart, noteTake, type ChapterPlace } from './lastPlace';
+import { keepChosenStart, noteTake, tookThisRun, type ChapterPlace } from './lastPlace';
 import { loadColdMode, saveColdMode } from './coldMode';
 import {
   claimListening,
@@ -144,8 +144,8 @@ export type BoothPageOptions = {
   projectFolder?: string;
   /** The id the take, the passage map and the resume offer use: the chapter's, or `credits-<kind>`. */
   recordId: string;
-  /** The chapter's recording as it is now (`recordingMark`): a chosen start is remembered against it. */
-  recordingMark?: string;
+  /** Something of the chapter is recorded: a chosen start is then not remembered. */
+  hasRecording?: boolean;
   title: string;
   credits: boolean;
   paragraphs: readonly ReadingParagraph[];
@@ -235,13 +235,14 @@ let leftSession: { epoch: number; chapter: string } | null = null;
 export function useBoothPage(options: BoothPageOptions) {
   const { listeningReady, chapterOpening, leavingBooth, coldReadEnded: ended } = options;
   const { recordId, title, credits, paragraphs, session, daw, guard, overlay, from, navigate, exitTo, projectFolder = '' } = options;
-  const markRef = useRef('');
-  markRef.current = options.recordingMark ?? '';
-  /** Keeps the start the narrator chose (null lets it go), with the paragraph and the recording's end it was chosen against (#3858). */
+  const recordedRef = useRef(false);
+  recordedRef.current = options.hasRecording ?? false;
+  /** Keeps the start the narrator chose (null lets it go), only while nothing in the chapter is recorded, a take of this run included (#3858). */
   const rememberStart = useCallback(
     (place: ChapterPlace | null) => {
-      const paragraph = place && latest.current.paragraphs.find((item) => item.id === place.paragraphId);
-      keepChosenStart(projectFolder, recordId, place && paragraph ? { ...place, paragraph: paragraph.text, through: markRef.current } : null);
+      const unrecorded = !recordedRef.current && !tookThisRun(projectFolder, recordId);
+      const paragraph = place && unrecorded ? latest.current.paragraphs.find((item) => item.id === place.paragraphId) : undefined;
+      keepChosenStart(projectFolder, recordId, place && paragraph ? { ...place, paragraph: paragraph.text } : null);
     },
     [projectFolder, recordId],
   );
@@ -961,10 +962,6 @@ export function useBoothPage(options: BoothPageOptions) {
       if (!kept && startAtPress.current !== null) {
         setMovedTo(startAtPress.current);
         chosenAt.current = wordAtPress.current;
-        // A take that was taken back did not use its chosen start up. One that never recorded left the memory as it was.
-        const chosen = started && wordAtPress.current && positionOf(latest.current.paragraphs, latest.current.units, wordAtPress.current);
-        if (chosen) rememberStart(chosen);
-        startAtPress.current = null;
       }
       // The narrator fixes the microphone or the model (Levels, Settings) and presses again: the message keeps the Retry for that.
       const timedOut = 'timedOut' in heard && heard.timedOut;

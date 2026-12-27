@@ -41,19 +41,12 @@ const tookKey = (projectFolder: string, chapterId: string): string => projectSto
 
 const chosenKey = (projectFolder: string, chapterId: string): string => projectStorageKey(`booth.chosen.${chapterId}`, projectFolder);
 
-/**
- * A start the narrator chose, with what it was chosen against: the paragraph's words and where the recording ended then. Record punches over
- * the audio at the chosen word, so a change to either drops the choice (resume/resumeStart.ts).
- */
-export type ChosenStart = ChapterPlace & { paragraph: string; through: string };
-
-/** What the chapter's recording is, as one comparable value (where it ends and how much audio the saved track holds); empty when nothing says any of it is recorded. */
-export const recordingMark = (at: { through: ChapterPlace; seconds?: number } | undefined): string =>
-  at ? `${at.through.paragraphId}:${at.through.word}:${at.seconds ?? ''}` : '';
+/** A start the narrator chose, with its paragraph's words then: an edit to them drops the choice (resume/resumeStart.ts). */
+export type ChosenStart = ChapterPlace & { paragraph: string };
 
 /**
- * The word the narrator chose to start at and has not recorded from yet, kept for this run of the app so it is still chosen after they leave
- * the Booth (#3858); null lets it go.
+ * The word the narrator chose to start at in a chapter with nothing recorded, kept for this run of the app so it is still chosen after they
+ * leave the Booth (#3858); null lets it go. Where something is recorded the chapter opens where the recording ends, so nothing is kept there.
  */
 export function keepChosenStart(projectFolder: string, chapterId: string, place: ChosenStart | null): void {
   try {
@@ -67,10 +60,8 @@ export function keepChosenStart(projectFolder: string, chapterId: string, place:
 export function chosenStartOf(projectFolder: string, chapterId: string): ChosenStart | null {
   try {
     const kept = parseObject(window.sessionStorage.getItem(chosenKey(projectFolder, chapterId)));
-    const { paragraphId, word, paragraph, through } = kept ?? {};
-    return typeof paragraphId === 'string' && typeof word === 'number' && typeof paragraph === 'string' && typeof through === 'string'
-      ? { paragraphId, word, paragraph, through }
-      : null;
+    const { paragraphId, word, paragraph } = kept ?? {};
+    return typeof paragraphId === 'string' && typeof word === 'number' && typeof paragraph === 'string' ? { paragraphId, word, paragraph } : null;
   } catch {
     return null;
   }
