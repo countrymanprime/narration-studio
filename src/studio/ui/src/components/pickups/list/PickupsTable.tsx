@@ -252,7 +252,7 @@ export function PickupsTable({
   const region = useRef<HTMLElement>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  /* A press on the open line closes its Show where; the line stays selected. */
+  /* A press on the open line, or Escape, closes it: it reads as not selected, and stays the tab stop and the place the keys go on from. */
   const [closed, setClosed] = useState(false);
 
   /* The row the next render puts focus on: it may not be drawn yet (a long list), so it is asked for and focused once it is there. */
@@ -481,6 +481,11 @@ export function PickupsTable({
   const rowKey = (event: KeyboardEvent<HTMLTableRowElement>, pickup: PickupItem) => {
     // Any key on the line ends the following of the last move's Show where: a move below starts its own.
     followed.current?.();
+    if (event.key === 'Escape' && !event.defaultPrevented && pickup.id === selected && !closed) {
+      event.preventDefault();
+      setClosed(true);
+      return;
+    }
     if ((event.target as Element).closest(OWN_KEYS)) return;
     const step = lineStep(event);
     if (step !== null) {
@@ -492,6 +497,7 @@ export function PickupsTable({
     } else if (event.key === ' ') {
       event.preventDefault();
       if (!pickup.done) {
+        if (pickup.id !== selected) setClosed(false);
         setSelected(pickup.id);
         setIncluded(pickup.id, !pickup.included);
       }
@@ -653,19 +659,19 @@ export function PickupsTable({
                     data-window-key={line.key}
                     aria-rowindex={rowIndex}
                     tabIndex={pickup.id === tabbable ? 0 : -1}
-                    aria-selected={pickup.id === selected}
+                    aria-selected={pickup.id === selected && !closed}
                     onClick={(event) => {
                       if ((event.target as Element).closest(OWN_KEYS)) return;
-                      // The second press closes the line; the second click of a double click is not one.
+                      // The second press closes the line; the second click of a double click is not one, nor is the end of a drag that selected text.
                       if (pickup.id !== selected) {
                         setSelected(pickup.id);
                         setClosed(false);
-                      } else if (event.detail <= 1) setClosed((now) => !now);
+                      } else if (event.detail <= 1 && (window.getSelection()?.isCollapsed ?? true)) setClosed((now) => !now);
                       event.currentTarget.focus();
                     }}
                     onKeyDown={(event) => rowKey(event, pickup)}
                     data-left-out={leftOut(pickup) || undefined}
-                    className={`${ROW_HEIGHT} ${NARROW_ROW} cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)] ${pickup.id === selected ? 'bg-[var(--row-selected)]' : ''}`}
+                    className={`${ROW_HEIGHT} ${NARROW_ROW} cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)] ${pickup.id === selected && !closed ? 'bg-[var(--row-selected)]' : ''}`}
                   >
                     <TableCell valign="top" className={CELL_TOP}>
                       <span className={LINE_BOX}>

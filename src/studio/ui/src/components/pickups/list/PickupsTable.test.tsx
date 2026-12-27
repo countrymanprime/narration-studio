@@ -121,16 +121,23 @@ describe('show-where-and-fine-as-read-on-a-selected-line', () => {
     expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
   });
 
-  it('does not scroll when the list first arrives on the chapter left for the Booth (#4386)', () => {
+  it('scrolls up to a list above the view when a chapter change drops the selection, and not as the list first arrives (#4386)', async () => {
+    // jsdom lays nothing out: the list's top is put above the view here.
     const scrolled = vi.fn();
     const before = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = scrolled;
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return new DOMRect(0, this.getAttribute('aria-label') === 'Pickups' ? -500 : 0, 0, 0);
+    });
     onTestFinished(() => {
       Element.prototype.scrollIntoView = before;
+      box.mockRestore();
     });
     const { showScope } = setup({ read: { kind: 'loading' }, pickups: MIXED, where: () => null });
     showScope('c2', { kind: 'ready', readAt: 0 });
     expect(scrolled).not.toHaveBeenCalled();
+    showScope('c1', { kind: 'ready', readAt: 0 });
+    expect(scrolled).toHaveBeenCalledWith({ block: 'start' });
   });
 
   it('opens the line Space selects after a closed one was dropped by a chapter change (#4386)', async () => {
@@ -151,7 +158,7 @@ describe('show-where-and-fine-as-read-on-a-selected-line', () => {
     expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
     await user.click(screen.getByText('00:00:44', { selector: 'td' }));
     expect(screen.queryByRole('region', { name: 'Where 00:00:44 is' })).toBeNull();
-    expect(rowOf('00:00:44').getAttribute('aria-selected')).toBe('true');
+    expect(rowOf('00:00:44').getAttribute('aria-selected')).toBe('false');
     await user.click(screen.getByText('00:00:44', { selector: 'td' }));
     expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
   });
