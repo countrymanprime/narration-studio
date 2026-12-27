@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 /**
  * A Retry that stays on the page, busy, until its own read is answered: draw it while `failed || busy` with `pending={busy}`. A caller may clear its
@@ -19,5 +19,5 @@ export function useBusyUntilAnswered(read: () => Promise<unknown>): { busy: bool
       setBusy(false);
     });
   }, []);
-  return { busy, run };
+  return useMemo(() => ({ busy, run }), [busy, run]);
 }

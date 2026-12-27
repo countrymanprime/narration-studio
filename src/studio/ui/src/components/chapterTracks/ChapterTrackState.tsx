@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { forgetMatches } from '../connection/chapterMatchCache';
-import { cutHostWords, LINKS_UNREADABLE } from './chapterLink';
+import { LINKS_UNREADABLE, linksUnreadSentence } from './chapterLink';
 import type { TrackMapping } from '../../types';
 import type { TracksProject, TracksSource } from '../../api/contracts/tracks';
 import type { ChapterTrackLinks, ChapterTrackSummary } from '../../api/contracts/chapterTrackMap';
@@ -19,8 +19,9 @@ import {
 } from '../engine/useLiveTracks';
 import { useVoiceSetup, VoiceSetupProvider } from '../engine/voiceLayout';
 import { retryAction, type Notify } from '../primitives/Toast';
+import { useBusyUntilAnswered } from '../layout/useBusyUntilAnswered';
+import { overlay } from '../../overlay/overlayService';
 import { folderKey } from '../../projectFolder';
-import { describeApiError } from '../../api/errorMessage';
 import { useChaptersAnswered } from '../../studio/useChaptersAnswered';
 import { createCopyWriter, readTrackCopy } from './trackCopy';
 import { useTrackFreshness, type Stamper } from './useTrackFreshness';
@@ -81,6 +82,8 @@ export type ChapterTrackState = {
   linksRefused: boolean;
   /** The last read of the links, or of the detail a screen asked for with them, failed: the links or their detail may be missing or out of date. */
   linksFailed: boolean;
+  /** The one Retry of a failed links read, for a page's button and every message about it: a press while it is out joins it. It reads the tracks too, and says a failure. */
+  linksRetry: { busy: boolean; run: () => void };
   /** Reads the tracks and the links now as a press does (a button, a toast's Retry): a failure toasts and the status line spins. */
   refresh: () => void;
   /** Reads them now quietly, as the timer does: a changed read key (the linked file, Check again, a relink). */
@@ -117,6 +120,7 @@ const EMPTY: ChapterTrackState = {
   stale: false,
   linksRefused: false,
   linksFailed: false,
+  linksRetry: { busy: false, run: () => {} },
   refresh: () => {},
   reread: () => {},
   applyMappings: () => {},
@@ -198,7 +202,17 @@ export function ChapterTrackStateProvider({
   const wantDetail = detailWatchers > 0;
   const wantDetailRef = useRef(false);
   wantDetailRef.current = wantDetail;
-  const retryRef = useRef<() => void>(() => {});
+  const retryRef = useRef<() => Promise<unknown>>(async () => {});
+  const linksAgain = useBusyUntilAnswered(() => retryRef.current());
+  // The messages about the links, told from the tracks' own on the same topic by their Retry. They go when the links are read, whoever read them.
+  const dismissLinksFailure = useCallback(
+    () =>
+      overlay
+        .getSnapshot()
+        .toasts.filter((toast) => toast.action?.onAction === linksAgain.run)
+        .forEach((toast) => overlay.dismissToast(toast.id)),
+    [linksAgain.run],
+  );
   // What the freshness check decides with (`useTrackFreshness`): the stamps the copy's parts were read against.
   const verifyRef = useRef<() => void>(() => {});
   const chaptersAnswered = useChaptersAnswered();
@@ -243,7 +257,7 @@ export function ChapterTrackStateProvider({
     enabled: reading,
     readKey: folderKey(projectFolder),
     notify,
-    onRetry: () => retryRef.current(),
+    onRetry: linksAgain.run,
     gate: liveGate,
     seedRevision: seed?.tracks?.revision,
   });
@@ -298,8 +312,9 @@ export function ChapterTrackStateProvider({
     alive.current = true;
     return () => {
       alive.current = false;
+      dismissLinksFailure();
     };
-  }, []);
+  }, [dismissLinksFailure]);
 
   // The next unforced read, after the backoff of the reads in a row that gave nothing (given up, or answered for another document).
   const retryLater = useCallback(() => {
@@ -350,9 +365,10 @@ export function ChapterTrackStateProvider({
         taken = (await stampOf?.()) ?? null;
         return answer;
       });
-      const sayFailed = (reason: unknown) =>
-        notify(cutHostWords(describeApiError(reason)), 'error', retryAction(retryRef.current), undefined, undefined, TRACKS_READ_TOPIC);
+      const sayFailed = (reason: unknown) => notify(linksUnreadSentence(reason), 'error', retryAction(linksAgain.run), undefined, undefined, TRACKS_READ_TOPIC);
       const apply = ([answer, detail]: Awaited<typeof both>) => {
+        // The project was left while the read was out (the provider is keyed by it): nothing of it is shown or said.
+        if (!alive.current) return mappingsRef.current;
         // An answer for another document than the page's is the old manuscript's: nothing of it is shown, held or written.
         // An answer with no document id (an older host) names none, so it is taken for the page's own.
         if (documentNow.current && answer.documentId !== '' && answer.documentId !== documentNow.current) {
@@ -363,7 +379,7 @@ export function ChapterTrackStateProvider({
           if (refused.current >= REFUSED_ANSWERS_SETTLE) {
             setLinksRefused(true);
             partFailure.current = new Error(LINKS_UNREADABLE);
-            if (pressed || !linksFailing.current) notify(LINKS_UNREADABLE, 'error', retryAction(retryRef.current), undefined, undefined, TRACKS_READ_TOPIC);
+            if (pressed || !linksFailing.current) notify(LINKS_UNREADABLE, 'error', retryAction(linksAgain.run), undefined, undefined, TRACKS_READ_TOPIC);
             linksFailing.current = true;
           }
           return mappingsRef.current;
@@ -390,6 +406,7 @@ export function ChapterTrackStateProvider({
         if (detail === null && mode === 'toast' && (pressed || !linksFailing.current)) sayFailed(detailReason);
         linksFailing.current = detail === null && (mode === 'toast' || linksFailing.current);
         setLinksStale(detail === null);
+        if (detail !== null) dismissLinksFailure();
         // The same links again are not new ones: what depends on the array (the outline, a screen's effects) is not run for them.
         if (!sameLinks) {
           mappingsRef.current = answer.mappings;
@@ -412,7 +429,7 @@ export function ChapterTrackStateProvider({
           return apply(answered);
         })
         .catch((reason: unknown) => {
-          if (reason instanceof LeftRead) return mappingsRef.current;
+          if (reason instanceof LeftRead || !alive.current) return mappingsRef.current;
           // A read a newer one superseded is silent whatever its caller asked: its answer is not the current one, so a failure of it is no
           // news (a hung read's limit firing after the change that replaced it worked).
           if (run !== linksRun.current) return supersededAnswer();
@@ -443,7 +460,7 @@ export function ChapterTrackStateProvider({
       newestLinks.current = read;
       return read;
     },
-    [trackMap, notify, freshness, retryLater],
+    [trackMap, notify, freshness, retryLater, linksAgain.run, dismissLinksFailure],
   );
   readLinksRef.current = readLinks;
 
@@ -518,13 +535,13 @@ export function ChapterTrackStateProvider({
       (reason: unknown) => {
         // This one toasts, so it counts as a toasted failure: the poll that follows does not toast the same outage again.
         linksFailing.current = true;
-        notify(cutHostWords(describeApiError(reason)), 'error', retryAction(retryRef.current), undefined, undefined, TRACKS_READ_TOPIC);
+        notify(linksUnreadSentence(reason), 'error', retryAction(linksAgain.run), undefined, undefined, TRACKS_READ_TOPIC);
         return false;
       },
     );
     const read = await recheckLive();
     return (await linksRead) ? read : { ...read, failed: true };
-  }, [readLinks, recheckLive, notify]);
+  }, [readLinks, recheckLive, notify, linksAgain.run]);
   const reread = useCallback(() => {
     setSavedAsk((n) => n + 1);
     readLinks(true);
@@ -533,8 +550,10 @@ export function ChapterTrackStateProvider({
   const retry = useCallback(() => {
     retryPressed.current = true;
     setOneShot(true);
-    refresh();
-  }, [refresh]);
+    const links = readLinks(true);
+    refreshLive();
+    return links;
+  }, [readLinks, refreshLive]);
   retryRef.current = retry;
 
   // The one-shot read ends when the read it started has: then, with nobody watching, the reading goes off again.
@@ -688,7 +707,7 @@ export function ChapterTrackStateProvider({
   const refreshLinks = useCallback(
     async ({ detail = false }: { detail?: boolean } = {}) => {
       const links = await readLinks(true, 'throw');
-      if (detail && partFailure.current !== undefined) throw partFailure.current;
+      if (detail && alive.current && partFailure.current !== undefined) throw partFailure.current;
       return links;
     },
     [readLinks],
@@ -745,6 +764,7 @@ export function ChapterTrackStateProvider({
             stale: live.stale || linksStale,
             linksRefused,
             linksFailed: linksStale || linksRefused,
+            linksRetry: linksAgain,
             refresh,
             reread,
             applyMappings,
@@ -767,6 +787,7 @@ export function ChapterTrackStateProvider({
       checkLinks,
       linksStale,
       linksRefused,
+      linksAgain,
       mappings,
       details,
       mappingsAt,

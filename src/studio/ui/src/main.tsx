@@ -309,6 +309,8 @@ const mockChapterRead = (['fails'] as const).find((seed) => seed === mockParams.
 const mockProfileRead = (['fails'] as const).find((seed) => seed === mockParams.get('mockProfileRead'));
 // `?mockCuesRead=fails` makes the read of the dialogue cues a reader draws fail, so Script says so and offers Retry.
 const mockCuesRead = (['fails'] as const).find((seed) => seed === mockParams.get('mockCuesRead'));
+// `?mockCreditsRead=fails` makes the read of the credit templates fail, so Production lists no credits, says so and offers Retry.
+const mockCreditsRead = (['fails'] as const).find((seed) => seed === mockParams.get('mockCreditsRead'));
 // `?mockGuideSave=fails` makes a Story Bible entry's Save fail a moment after it is pressed, so a late failure can be seen.
 const mockGuideSave = (['fails'] as const).find((seed) => seed === mockParams.get('mockGuideSave'));
 // `?mockSettings=loading|unreadable|save-fails` makes the settings file never answer a read, fail every read, or refuse every save as read-only,
@@ -591,6 +593,7 @@ const mockInitial = {
   ...(mockChapterRead ? { chapterRead: mockChapterRead } : {}),
   ...(mockProfileRead ? { profileRead: mockProfileRead } : {}),
   ...(mockCuesRead ? { cuesRead: mockCuesRead } : {}),
+  ...(mockCreditsRead ? { creditsRead: mockCreditsRead } : {}),
   ...(mockGuideSave ? { guideSave: mockGuideSave } : {}),
   ...(mockPlan ? { planRead: mockPlan } : {}),
   ...(mockHold.length > 0 ? { held: mockHold } : {}),

@@ -14,13 +14,11 @@ import { TRACKS_READ_TOPIC } from '../engine/useLiveTracks';
 import { EditingCheckPanel } from '../editing/EditingCheckPanel';
 import type { ContextMenuItem } from '../primitives/ContextMenu';
 import { retryAction, type Notify } from '../primitives/Toast';
-import { overlay } from '../../overlay/overlayService';
-import { useBusyUntilAnswered } from '../layout/useBusyUntilAnswered';
 import { creditsCheckKind } from './recordingCheckText';
 import { ChapterTrackPanel } from './ChapterTrackPanel';
 import { destinationFor } from '../engine/destination';
 import { useVoiceLayout } from '../engine/voiceLayout';
-import { uncheckedList } from '../chapterTracks/chapterLink';
+import { LINKS_UNREAD, linksUnreadSentence, uncheckedList } from '../chapterTracks/chapterLink';
 import { followLiveTracks, noShowableTrackReason, showableTrackGuid } from './chapterTrackButtonState';
 import { showInDaw, showInDawLabel } from '../engine/ShowInDaw';
 import { CreditsRowPanel } from './CreditsRowPanel';
@@ -88,7 +86,7 @@ type Options = {
   /** The pipeline's rows in order, the credits chapters among them: the row menu reads a row by its index. */
   rows: readonly ProductionChapter[];
   /** The credits templates' data (`useCreditsRows`), which the credits panel shows; the credits chapters themselves are rows like any other. */
-  credits: Pick<ReturnType<typeof useCreditsRows>, 'rows' | 'failure' | 'retry'>;
+  credits: Pick<ReturnType<typeof useCreditsRows>, 'rows' | 'failure'> & { retry: () => Promise<unknown> };
   notify: Notify;
   go: RowGo;
   /** False while there is no manuscript: nothing is read. */
@@ -121,6 +119,7 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
     checkLinks,
     linksPending,
     linksFailed,
+    linksRetry,
   } = useChapterTrackState({ enabled: true, tracks: false, detail: true, when: active });
   // The links are read from the saved project; the tracks the Engine list and the Booth show are REAPER's now. A chapter linked to a track deleted or
   // renamed in REAPER since the save reads Track missing / the new name here too, on the board, in the row menu and in the track panel (#3415).
@@ -158,28 +157,22 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
   );
   // `afterWrite`: a link was just written and said so, so a failed read is "the change was made, but the list could not be read again", as every other surface says it (#3398).
   const loadTrackLinks = useCallback(
-    async (afterWrite = false): Promise<boolean> => {
+    async (afterWrite = false) => {
       try {
         await refreshLinks({ detail: true });
-        return true;
       } catch (error) {
         notify(
-          afterWrite ? linkFailureSentence('unread', error) : describeApiError(error),
+          afterWrite ? linkFailureSentence('unread', error) : linksUnreadSentence(error),
           'error',
-          retryAction(() => void loadTrackLinks(afterWrite)),
+          retryAction(linksRetry.run),
           undefined,
           undefined,
           TRACKS_READ_TOPIC,
         );
-        return false;
       }
     },
-    [notify, refreshLinks],
+    [notify, refreshLinks, linksRetry.run],
   );
-  // The message goes after a while; the page keeps this Retry until the links are read (#3850). A read that works takes the message with it.
-  const linksAgain = useBusyUntilAnswered(async () => {
-    if (await loadTrackLinks()) overlay.dismissTopic(TRACKS_READ_TOPIC);
-  });
   // The page coming back, a sync, a check that ended: the chapters are read again, the links only when the stamp says the project changed.
   const reload = useCallback(() => {
     if (!active) return;
@@ -280,8 +273,10 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
   const checkGate = useCheckRecordingsGate();
 
   // The items close over the latest state, read when the menu opens.
-  const latest = useRef({ rows, go, manuscriptChapter, trackLinks, setStatus, daw, selectTrack, checkGate, loadTrackLinks, layout });
-  latest.current = { rows, go, manuscriptChapter, trackLinks, setStatus, daw, selectTrack, checkGate, loadTrackLinks, layout };
+  // The links could not be read and none are held: what is linked is not known.
+  const linksUnread = linksFailed && !trackLinks;
+  const latest = useRef({ rows, go, manuscriptChapter, trackLinks, linksUnread, setStatus, daw, selectTrack, checkGate, loadTrackLinks, layout });
+  latest.current = { rows, go, manuscriptChapter, trackLinks, linksUnread, setStatus, daw, selectTrack, checkGate, loadTrackLinks, layout };
   const provider = useMemo<ContextProvider>(
     () => ({
       match: (target) => target.closest(`[${PIPELINE_AREA}] tbody tr`) !== null,
@@ -302,7 +297,11 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
         const trackGuid = showableTrackGuid(entry);
         // Why Show in REAPER is off says what the link is (missing, several, only suggested, none), as the panel and the Engine row say.
         // Links not read yet is not "nothing linked": the menu says it does not know yet (the board's Rec. cell still reads Not linked then, as before).
-        const noTrack = links ? noShowableTrackReason(entry, latest.current.layout) : 'The chapter links are still loading';
+        const noTrack = links
+          ? noShowableTrackReason(entry, latest.current.layout)
+          : latest.current.linksUnread
+            ? LINKS_UNREAD
+            : 'The chapter links are still loading';
         return [
           // The primitive draws no heading yet, so the chapter's name is a disabled row.
           { key: 'heading', label: headingName(row), unavailable: '', onSelect: () => {} },
@@ -319,7 +318,11 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
           {
             key: 'track',
             label: `Chapter ${destinationFor(latest.current.layout).noun}…`,
-            unavailable: linked ? undefined : `No chapter ${destinationFor(latest.current.layout).noun} is known yet: link one from the audio engine panel`,
+            unavailable: linked
+              ? undefined
+              : latest.current.linksUnread
+                ? LINKS_UNREAD
+                : `No chapter ${destinationFor(latest.current.layout).noun} is known yet: link one from the audio engine panel`,
             onSelect: () => setOpen({ kind: 'track', chapterId: row.id, opener, near: neighboursOf(list, row.id) }),
           },
           ...(credits ? [{ key: 'credits', label: 'Credits…', onSelect: () => setOpen({ kind: 'credits' as const, credits, opener }) }] : []),
@@ -416,5 +419,5 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
   const openChapterId =
     checkingId ??
     (open?.kind === 'track' ? open.chapterId : open?.kind === 'editing' ? open.chapter.id : open?.kind === 'credits' ? `credits-${open.credits}` : undefined);
-  return { panels, trackLinks, linksPending, linksRetry: { ...linksAgain, shown: linksFailed || linksAgain.busy }, reload, openEditingCheck, openChapterId };
+  return { panels, trackLinks, linksPending, linksFailed, linksUnread, linksRetry, reload, openEditingCheck, openChapterId };
 }

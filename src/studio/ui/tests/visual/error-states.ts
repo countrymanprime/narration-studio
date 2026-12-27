@@ -106,7 +106,7 @@ export const ERROR_STATES: ErrorState[] = [
       await page.getByRole('table', { name: 'Chapter pipeline' }).waitFor();
     },
     ready: async (page, failing) => {
-      if (failing) await page.getByRole('button', { name: 'Read the chapters’ track links again' }).waitFor();
+      if (failing) await page.getByRole('button', { name: 'Read again what could not be read' }).waitFor();
     },
     // The card's title row: its title's box gives way to the button. A row that grew would move the table under it, which is measured.
     slot: 'section:has([data-pipeline]) > div:first-child',

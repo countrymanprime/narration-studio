@@ -53,8 +53,8 @@ export function useCreditsRows(
   rows?: Record<CreditsKind, CreditsRow>;
   /** Why the rows could not be read, when they could not; it stays until a read works. */
   failure?: string;
-  /** Reads the rows again; it settles when that read has answered or failed. */
-  retry: () => Promise<void>;
+  /** Reads the rows again; it settles when that read has answered or failed, with whether the rows are read. */
+  retry: () => Promise<boolean>;
   setStatus: (kind: CreditsKind, status: ChapterStatus) => Promise<void>;
 } {
   const credits = usePort('credits');
@@ -94,11 +94,13 @@ export function useCreditsRows(
         setRows({ opening, closing });
         setFailure(undefined);
       }
+      return true;
     } catch (error) {
       if (mine === newest.current) {
         setRows(undefined);
         setFailure(apiErrorMessage(error));
       }
+      return false;
     }
   }, [credits, system]);
   useEffect(() => {

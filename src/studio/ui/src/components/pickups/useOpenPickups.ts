@@ -15,6 +15,9 @@ export function usePickupList(onError?: (error: unknown, retry: () => Promise<vo
   const journal = useJournalOrOwn();
   const [list, setList] = useState<PickupItem[]>();
   const readNow = useRef<() => Promise<void>>(async () => {});
+  // A Retry that is out ends once its read or a newer one has answered: a read that hangs keeps no button busy.
+  const started = useRef(0);
+  const waiting = useRef<{ read: number; done: () => void }[]>([]);
   const report = useRef(onError);
   useEffect(() => {
     report.current = onError;
@@ -26,20 +29,30 @@ export function usePickupList(onError?: (error: unknown, retry: () => Promise<vo
     const order = answerOrder();
     const read = () => {
       const answer = order();
+      const mine = ++started.current;
+      const answered = () => {
+        waiting.current.filter((retry) => retry.read <= mine).forEach((retry) => retry.done());
+        waiting.current = waiting.current.filter((retry) => retry.read > mine);
+      };
       return pickups.pickupsList().then(
         (next) => {
           if (!live || !answer.show()) return;
+          answered();
           said.current = false;
           setList(next.pickups);
         },
         (error: unknown) => {
           if (!live || !answer.show()) return;
+          answered();
           setList(undefined);
           if (said.current || !report.current) return;
           said.current = true;
           report.current(error, () => {
             said.current = false;
-            return readNow.current();
+            return new Promise<void>((resolve) => {
+              void readNow.current();
+              waiting.current.push({ read: started.current, done: resolve });
+            });
           });
         },
       );

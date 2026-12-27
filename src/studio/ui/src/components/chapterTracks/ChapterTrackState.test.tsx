@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { overlay } from '../../overlay/overlayService';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import { createOverlayService } from '../../overlay/overlayService';
@@ -1050,5 +1051,82 @@ describe('the tracks read ahead for a chapter', () => {
     list.mockResolvedValue({ ...first, project: { ...first.project!, tracks: tracks.map((track, at) => (at === 0 ? { ...track, name: 'Renamed' } : track)) } });
     await act(async () => seen.current?.reread());
     await waitFor(() => expect(cachedMatch('C:/Projects/Alice', 'c1')).toBeUndefined());
+  });
+});
+
+// #3850: what is said about the links goes when they are read, whoever reads them, and never outlives the project.
+describe('the message about links that could not be read', () => {
+  /** The app's own `notify`: a message on the overlay, by its topic. */
+  function mountSaying(api: ReturnType<typeof createMockApi>) {
+    const seen: { current?: ChapterTrackState } = {};
+    function Watcher() {
+      seen.current = useChapterTrackState({ enabled: true, tracks: false, detail: true });
+      return null;
+    }
+    const view = render(
+      <ApiProvider api={api}>
+        <ChapterTrackStateProvider
+          projectFolder="C:/Projects/Alice"
+          enabled
+          notify={(text, tone, action, _icon, _ms, topic) => overlay.toast(text, { tone, action, topic })}
+        >
+          <Watcher />
+        </ChapterTrackStateProvider>
+      </ApiProvider>,
+    );
+    return { seen, unmount: view.unmount };
+  }
+  const said = () => overlay.getSnapshot().toasts.map((toast) => toast.text);
+  afterEach(() => overlay.dismissTopic(TRACKS_READ_TOPIC));
+
+  /** The mock host with a links read a test makes fail, or holds. */
+  function host() {
+    const api = createMockApi();
+    const real = api.chapterTrackMapList.bind(api);
+    const state: { mode: 'works' | 'fails' | 'held'; fail?: () => void } = { mode: 'fails' };
+    api.chapterTrackMapList = vi.fn(() =>
+      state.mode === 'works'
+        ? real()
+        : state.mode === 'fails'
+          ? Promise.reject(new Error('locked'))
+          : new Promise<never>((_, reject) => (state.fail = () => reject(new Error('the old project is locked')))),
+    );
+    return { api, state };
+  }
+  const LOCKED = 'The chapters’ track links could not be read: locked';
+
+  it('goes when a read of another screen works', async () => {
+    const { api, state } = host();
+    const { seen } = mountSaying(api);
+    await waitFor(() => expect(said()).toEqual([LOCKED]));
+    state.mode = 'works';
+    await act(async () => void (await seen.current!.refreshLinks()));
+    expect(said()).toEqual([]);
+    expect(seen.current!.linksFailed).toBe(false);
+  });
+
+  it('leaves the message about the tracks, which shares its topic, when the links are read', async () => {
+    const { api, state } = host();
+    const { seen } = mountSaying(api);
+    await waitFor(() => expect(said()).toEqual([LOCKED]));
+    act(() => overlay.toast('REAPER is busy', { tone: 'error', topic: TRACKS_READ_TOPIC, action: { label: 'Retry', onAction: () => {} } }));
+    state.mode = 'works';
+    await act(async () => void (await seen.current!.refreshLinks()));
+    expect(said()).toEqual(['REAPER is busy']);
+  });
+
+  it('is not said by a Retry still out when the project was left, and one that is up goes with the project', async () => {
+    const { api, state } = host();
+    const { seen, unmount } = mountSaying(api);
+    await waitFor(() => expect(said()).toEqual([LOCKED]));
+    state.mode = 'held';
+    act(() => seen.current!.linksRetry.run());
+    expect(state.fail).toBeDefined();
+    const shown = seen.current!.refreshLinks({ detail: true });
+    unmount();
+    expect(said()).toEqual([]);
+    await act(async () => state.fail!());
+    await expect(shown).resolves.toBeDefined();
+    expect(said()).toEqual([]);
   });
 });
