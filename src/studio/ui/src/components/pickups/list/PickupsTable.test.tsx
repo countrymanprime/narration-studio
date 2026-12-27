@@ -282,7 +282,8 @@ describe('PickupsTable', () => {
 
   it('a key press on a Remove that is out of sight shows it first, and the next removes (#4395)', async () => {
     const user = userEvent.setup();
-    const { onRemove } = setup();
+    const { onRemove, service } = setup();
+    const announce = vi.spyOn(service, 'announce');
     const button = screen.getAllByRole('button', { name: /^Remove from pickups/ })[0]!;
     const shown = vi.fn();
     button.scrollIntoView = shown;
@@ -291,8 +292,18 @@ describe('PickupsTable', () => {
     await user.keyboard('{Enter}');
     expect(onRemove).not.toHaveBeenCalled();
     expect(shown).toHaveBeenCalled();
+    expect(announce).toHaveBeenCalledWith(expect.stringMatching(/ is in view now\. Press Remove again to take it off the list\.$/));
     away.mockRestore();
     await user.keyboard('{Enter}');
+    expect(onRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('a pointer press on a Remove removes at once, whatever the box measures (#4395)', async () => {
+    const user = userEvent.setup();
+    const { onRemove } = setup();
+    const button = screen.getAllByRole('button', { name: /^Remove from pickups/ })[0]!;
+    vi.spyOn(button, 'getBoundingClientRect').mockReturnValue({ top: 2000, bottom: 2036 } as DOMRect);
+    await user.click(button);
     expect(onRemove).toHaveBeenCalledTimes(1);
   });
 

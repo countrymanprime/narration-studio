@@ -505,8 +505,8 @@ export function PickupsTable({
       });
     });
 
-  /* A key press on a Remove scrolled out of sight shows it first: the press would take away a line nobody is looking at, and a checked line's
-     removal has no Undo (#4395). A pointer press (`detail` above 0) is on screen by its nature. */
+  /* A key press on a Remove scrolled out of sight shows it first, and takes nothing: nobody is looking at what would go, and a checked line's
+     removal has no Undo (#4395). A pointer press (`detail` above 0) is on screen by its nature; the context menu scrolls its row into view as it opens. */
   const pressRemove = (pickup: PickupItem, event: MouseEvent<HTMLButtonElement>) => {
     const button = event.currentTarget;
     if (event.detail > 0 || whollyInSight(button)) return remove(pickup, event);
@@ -555,8 +555,6 @@ export function PickupsTable({
       setClosed(true);
       return;
     }
-    // A box a button opened is drawn elsewhere and its keys reach here through React: they are its own.
-    if (!event.currentTarget.contains(event.target as Node)) return;
     const step = lineStep(event);
     if (step === null && (event.target as Element).closest(OWN_KEYS)) return;
     if (step !== null) {
