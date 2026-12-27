@@ -472,13 +472,16 @@ const oneDecimal = (seconds: number): string => seconds.toFixed(1);
 const measuresText = (measures: number): string => plural(measures, 'measure');
 
 /**
+ * The menu scrolls in a short window: a note opened under its last row is brought into view, with the line and button it belongs to, or only its
+ * first line would show. Where both do not fit, the button's row stays at the top.
+ */
+const showInView = (node: HTMLElement | null) => node?.closest('section')?.scrollIntoView?.({ block: 'nearest' });
+
+/**
  * The DAW's own pre-roll (#2251 item 11): the one the Booth punches with, so the app shows it rather than a number of its own that could disagree. It
  * is read, never set: one short line with its state and length, and an "i" that opens, inside the menu, what it does and where to change it in the
  * DAW. The note is a disclosure, not a popup: a popup portalled out of the menu would sit outside its dialog.
  */
-/** The menu scrolls in a short window: a note opened under its last row is brought into view, or only its first line would show. */
-const showInView = (node: HTMLElement | null) => node?.scrollIntoView?.({ block: 'nearest' });
-
 function DawPrerollRow({ dawName }: { dawName: string }) {
   const state = useDawPreroll();
   const [about, setAbout] = useState(false);

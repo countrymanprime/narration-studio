@@ -12,3 +12,11 @@ for (const size of [
     await expect(page.getByText(/Pre-roll: Toggle pre-roll on record/)).toBeInViewport({ ratio: 1 });
   });
 }
+
+// The narrowest window the app supports: note and button do not both fit, and the button that has the keyboard stays in view.
+test('Booth / the pre-roll note opened at 320x300 keeps its button in view, and the page still', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 300 });
+  await boothDrivers['levels-menu-preroll-about']!(page);
+  await expect(page.getByRole('button', { name: 'About REAPER’s pre-roll' })).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
