@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useLayoutEffect } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -394,6 +395,28 @@ describe('while the check is being read', () => {
     expect(await within(card()).findAllByText('Reading…')).toHaveLength(2);
     expect(within(card()).queryByText(/Not checked/)).toBeNull();
     expect([...card().querySelectorAll('[data-count] b')].map((count) => count.textContent!.trim())).toEqual(Array(6).fill(''));
+  });
+
+  it('never draws the check of the chapter just left, not even for a render', async () => {
+    const api = createMockApi({
+      coverageResult: (id: string) => (id === 'c1' ? Promise.resolve({ ...result('never'), chapterId: id }) : new Promise(() => {})),
+    });
+    const seen: (string | null)[] = [];
+    // A layout effect runs on what the card has just drawn, before its own effects can clear the last chapter's read.
+    function Drawn({ id }: { id: string }) {
+      useLayoutEffect(() => void seen.push(card().getAttribute('data-check-state')), [id]);
+      return null;
+    }
+    const page = (id: string) => (
+      <ApiProvider api={api}>
+        <CheckCard chapter={chapter({ id })} />
+        <Drawn id={id} />
+      </ApiProvider>
+    );
+    const view = render(page('c1'));
+    await waitFor(() => expect(card().getAttribute('data-check-state')).toBe('none'));
+    view.rerender(page('c2'));
+    expect(seen.at(-1)).toBe('reading');
   });
 
   it('says why a read failed, and neither "Reading…" nor "Not checked"', async () => {
