@@ -29,6 +29,8 @@ test('a press on the backdrop with the swatches open closes the swatches and kee
 });
 
 test('after a pick and Escape with the pointer at rest, no hint covers the box that was changed', async ({ page }) => {
+  // Where the pointer last was, to move it by a pixel from there.
+  await page.addInitScript(() => document.addEventListener('pointermove', (e) => Object.assign(window, { __pointer: { x: e.clientX, y: e.clientY } }), true));
   await open(page, settingsDrivers['project-type-colour']!);
   const box = page.getByRole('button', { name: /^Colour for Place: / });
   await page.locator(`${POPUP} [role="radio"]`).nth(3).click();
@@ -45,4 +47,8 @@ test('after a pick and Escape with the pointer at rest, no hint covers the box t
     changed,
   );
   expect(covering).toBe(0);
+  // And the hint is only held, not gone: a move of the pointer brings it.
+  const at = await page.evaluate(() => (window as unknown as { __pointer: { x: number; y: number } }).__pointer);
+  await page.mouse.move(at.x + 1, at.y);
+  await expect(page.locator('[data-hint-popup]').filter({ hasText: 'speaker' })).toBeVisible();
 });
