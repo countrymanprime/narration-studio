@@ -10,16 +10,18 @@ test('no figure of the stage timer’s hint is split across lines', async ({ pag
   for (const width of [320, 400, 540, 800, 880, 1024]) {
     await page.setViewportSize({ width, height: 800 });
     // Each "word 1h 30m" group is on one line: its characters share one row of client rectangles.
-    const split = await hint.evaluate((node) => {
+    // Each "word 1h 30m" group is on one line: its characters share one row of client rectangles. Any space counts, so a breaking one is caught.
+    const groups = await hint.evaluate((node) => {
       const text = node.firstChild as Text;
-      return [...text.data.matchAll(/\S+\u00a0\d+h\u00a0\d\dm/g)].filter((match) => {
+      return [...text.data.matchAll(/[a-z]+\s\d+h\s\d\dm/g)].map((match) => {
         const range = document.createRange();
         range.setStart(text, match.index);
         range.setEnd(text, match.index + match[0].length);
-        return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size > 1;
-      }).length;
+        return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+      });
     });
-    expect(split, `at ${width} px`).toBe(0);
+    expect(groups.length, 'the hint names at least one stage').toBeGreaterThan(0);
+    expect(groups.filter((rows) => rows > 1).length, `split at ${width} px`).toBe(0);
   }
 });
 
