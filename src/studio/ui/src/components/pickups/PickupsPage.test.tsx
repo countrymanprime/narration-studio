@@ -583,7 +583,7 @@ describe('coming-back-from-the-booth', () => {
   it('puts the selection and focus back on the line that was opened', async () => {
     const first = renderPage();
     const user = userEvent.setup();
-    const rows = await screen.findAllByRole('row', { selected: false });
+    const rows = await screen.findAllByRole('row');
     const line = rows.filter((row) => row.hasAttribute('data-pk'))[1];
     line.focus();
     await user.keyboard('{Enter}');
@@ -592,7 +592,7 @@ describe('coming-back-from-the-booth', () => {
     cleanup();
     renderPage();
     await waitFor(() => expect(document.activeElement?.getAttribute('data-pk')).toBe(id));
-    expect(document.activeElement?.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement?.getAttribute('aria-current')).toBe('true');
   });
 
   it('returns to the chapter the narrator had picked, not to all chapters', async () => {

@@ -95,7 +95,7 @@ describe('the-entry-list-plays-a-pronunciation', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Stop Hatter' })).toBeTruthy());
     expect(preview).toHaveBeenCalledWith('mad-hatter');
     expect(audios).toHaveLength(1);
-    expect(row('Hatter').getAttribute('aria-selected')).toBe('false');
+    expect(row('Hatter').getAttribute('aria-current')).toBe(null);
 
     fireEvent.click(screen.getByRole('button', { name: 'Stop Hatter' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Hear Hatter' })).toBeTruthy());
@@ -125,7 +125,7 @@ describe('the-entry-list-plays-a-pronunciation', () => {
     const hatter = row('Hatter');
     fireEvent.click(screen.getByRole('button', { name: 'Hear Hatter' }));
     expect(await screen.findByText(/This local voice is needed to play “Hatter”/)).toBeTruthy();
-    expect(hatter.getAttribute('aria-selected')).toBe('false');
+    expect(hatter.getAttribute('aria-current')).toBe(null);
   });
 
   it('plays the name after the voice is downloaded, and Cancel plays nothing', async () => {
@@ -167,7 +167,7 @@ describe('the-entry-list-plays-a-pronunciation', () => {
     expect(await screen.findByText(/This local voice is needed to play “Hatter”/)).toBeTruthy();
     expect(asked).toBe(0);
     expect((screen.getByRole('textbox', { name: 'Name', hidden: true }) as HTMLInputElement).value).toBe('Alice B');
-    expect(alice.getAttribute('aria-selected')).toBe('true');
+    expect(alice.getAttribute('aria-current')).toBe('true');
   });
 
   it('does not ask to leave when the row of the entry already open is pressed again', async () => {

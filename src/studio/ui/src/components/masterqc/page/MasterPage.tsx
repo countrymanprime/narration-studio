@@ -37,6 +37,7 @@ import { profileName } from './packageItems';
 import { loadSharedChapter, saveSharedChapter } from '../../../sharedChapter';
 import { PAGE_COLUMN_CLASS } from '../../primitives/pageColumn';
 import { useFileActions } from './useFileActions';
+import { useMasterPageCommands } from './useMasterPageCommands';
 import { DawConnectionChip } from '../../connection/DawConnectionChip';
 import { DawToolsButton } from '../../engine/DawToolsButton';
 import { useChapters, useReadChapters } from '../../../studio/useChapters';
@@ -269,6 +270,7 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
     setPicked(fileOf(chapter, run.files, chapters)?.path ?? chapter.id);
     remember(chapter);
   };
+  useMasterPageCommands({ chapters, current: chapterOfSelection?.id, choose: goToChapter });
   const stepChapter = (direction: -1 | 1) => {
     const next = bar[bar.findIndex((candidate) => candidate.id === chapterOfSelection?.id) + direction];
     if (next) goToChapter(next.id);

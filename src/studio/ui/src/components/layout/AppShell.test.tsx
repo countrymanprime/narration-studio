@@ -726,3 +726,40 @@ describe('AppShell page footer', () => {
     expect(pageNameFor('/nowhere')).toBeUndefined();
   });
 });
+
+// #4273: a page opens at its top, not where the last one was scrolled to.
+describe('AppShell scroll', () => {
+  it('goes to the top on a change of page, and stays put on a move within one', () => {
+    const api = createMockApi();
+    const at = (pathname: string) => (
+      <ApiProvider api={api}>
+        <TooltipProvider>
+          <EnginePanelProvider value={() => {}}>
+            <AppShell
+              pathname={pathname}
+              navigate={() => {}}
+              projectName="Alice"
+              hasManuscript
+              dawFileLinked
+              zoom={defaultZoom}
+              onOpenJump={() => {}}
+              onOpenZoomMenu={() => {}}
+              onSwitchProject={() => {}}
+            >
+              <div>page content</div>
+            </AppShell>
+          </EnginePanelProvider>
+        </TooltipProvider>
+      </ApiProvider>
+    );
+    const view = render(at('/production'));
+    const scroller = screen.getByText('page content').parentElement!;
+    scroller.scrollTop = 600;
+    view.rerender(at('/master'));
+    expect(scroller.scrollTop).toBe(0);
+    view.rerender(at('/editing/chapter-1'));
+    scroller.scrollTop = 300;
+    view.rerender(at('/editing/chapter-2'));
+    expect(scroller.scrollTop).toBe(300);
+  });
+});

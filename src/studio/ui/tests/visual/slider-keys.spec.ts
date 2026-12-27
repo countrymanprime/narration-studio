@@ -11,7 +11,7 @@ async function proof(page: Page): Promise<void> {
   await page.goto('/');
   await settlePage(page);
   await goToPage(page, 'Proof');
-  await page.locator('tbody tr[aria-selected]', { hasText: '00:00:12.400' }).click();
+  await page.locator('tbody tr[data-row]', { hasText: '00:00:12.400' }).click();
   for (let presses = 0; presses < 2; presses += 1) await page.getByRole('button', { name: 'Zoom out' }).click({ force: true });
 }
 
@@ -45,7 +45,7 @@ for (const name of sliders) {
     expect(Number(await now())).toBe(Number(await slider.getAttribute('aria-valuemax')));
     await expect(windowLabel(page)).toBeVisible();
     expect(await scrolled()).toBe(before);
-    await expect(page.locator('tbody tr[aria-selected="true"]')).toHaveCount(1);
+    await expect(page.locator('tbody tr[aria-current="true"]')).toHaveCount(1);
   });
 }
 

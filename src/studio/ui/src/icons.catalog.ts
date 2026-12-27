@@ -250,6 +250,8 @@ export const CATALOG = {
   locate: action(faLocationCrosshairs, 'locate in text', 'Show in text'),
   showAbove: action(faArrowUp, 'show what is above', 'Show what is above'),
   showBelow: action(faArrowDown, 'show what is below', 'Show what is below'),
+  // The way back to the page left (Settings' Back to <page>).
+  back: action(faArrowLeft, 'go back', 'Go back to the page you came from'),
   previous: action(faChevronUp, 'previous item', 'Go to the previous item'),
   next: action(faChevronDown, 'next item', 'Go to the next item'),
   previousChapter: action(faBackwardStep, 'previous chapter', 'Go to the previous chapter', 'Alt+Up'),
