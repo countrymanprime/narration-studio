@@ -29,10 +29,11 @@ function names(node: ts.Node, into: Set<string>): void {
 
 const isFalse = (e: ts.Expression) => e.kind === ts.SyntaxKind.FalseKeyword;
 
-function commandsWithoutADawAction(file: string): string[] {
-  const text = readFileSync(file, 'utf8');
-  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+function commandsWithoutADawAction(file: string, text = readFileSync(file, 'utf8')): string[] {
   const found: string[] = [];
+  // Only a file that writes both words can hold such a command; parsing all of them is slow on a busy runner (#4942).
+  if (!/\bdaw\b/.test(text) || !/\btouches\b/.test(text)) return found;
+  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const visit = (node: ts.Node) => {
     if (ts.isObjectLiteralExpression(node)) {
       const own = new Map<string, ts.Expression | undefined>();
@@ -57,6 +58,15 @@ function commandsWithoutADawAction(file: string): string[] {
 }
 
 describe('journal commands that touch the DAW', () => {
+  it('sees a command that has neither, and passes one that has either', () => {
+    const lines = (body: string) => commandsWithoutADawAction(join(ROOT, 'probe.ts'), `const c = { ${body} };`).length;
+    expect(lines('touches: [], daw: true, run: () => 1')).toBe(1);
+    expect(lines('touches: [], daw: kind, run() {}')).toBe(1);
+    expect(lines('touches: [], daw: true, run: () => 1, dawAction: name')).toBe(0);
+    expect(lines('touches: [], daw: true, run: () => 1, notUndoableReason: why')).toBe(0);
+    expect(lines('touches: [], daw: false, run: () => 1')).toBe(0);
+  });
+
   it('each names its dawAction or says why it cannot be undone', () => {
     const bad = sources(join(ROOT, 'src')).flatMap(commandsWithoutADawAction);
     expect(bad, 'a `daw` command with neither dawAction nor notUndoableReason is refused every time it is undone').toEqual([]);

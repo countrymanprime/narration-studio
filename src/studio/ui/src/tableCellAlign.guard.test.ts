@@ -23,6 +23,8 @@ function sources(dir: string): string[] {
 
 /** The `TableCell`/`td` elements of a source text whose attributes spell `text-center`, in source order. */
 function centredCells(text: string): number {
+  // A first look at the text: parsing every file is slow on a busy runner (#4942).
+  if (!text.includes('text-center') || !/<\s*(?:TableCell|td)\b/.test(text)) return 0;
   const file = ts.createSourceFile('x.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let found = 0;
   const visit = (node: ts.Node) => {

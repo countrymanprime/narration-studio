@@ -59,8 +59,20 @@ function attributeText(attribute: ts.JsxAttribute, file: ts.SourceFile): string 
 
 const isColourString = (node: ts.Node | undefined): boolean => Boolean(node && ts.isStringLiteralLike(node) && node.text === 'color');
 
+/* A first look at the text, since parsing every source file ran past the time limit on a busy runner (#4942). Each rule's line is what a file must
+   hold for that rule to find anything in it, so a change to a rule in `scan` changes its line here. */
+const QUOTED_COLOR = /(["'`])color\1/;
+const OPENS_A_NAME_LIST = new RegExp(String.raw`<\s*(?:${NAME_LISTS.join('|')})\b`);
+function couldOffend(source: string, inPrimitives: boolean): boolean {
+  const picker = QUOTED_COLOR.test(source);
+  const names = OPENS_A_NAME_LIST.test(source) && (SAYS_COLOUR.test(source) || USES_A_COLOUR_SET.test(source));
+  const swatch = !inPrimitives && TOKEN_AT_RUN_TIME.test(source);
+  return picker || names || swatch;
+}
+
 /** Every hand-built colour control in `source`. `inPrimitives` turns the swatch rule off: a primitive may fill itself from a token. */
 function scan(source: string, { inPrimitives = false, fileName = 'probe.tsx' } = {}): Finding[] {
+  if (!couldOffend(source, inPrimitives)) return [];
   const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const found: Finding[] = [];
   const add = (kind: Kind, node: ts.Node) => found.push({ kind, line: file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1 });

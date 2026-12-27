@@ -51,6 +51,8 @@ function sourceFiles(dir: string): string[] {
 // span - where the read reaches the screen as text - counts. A plain `.subtitle` read elsewhere (a ternary condition
 // that only decides which case to take, an object literal field) does not.
 export function countSubtitleReads(source: string, fileName = 'probe.tsx'): number {
+  // A first look at the text: parsing every file is slow on a busy runner (#4942).
+  if (!/\.\s*subtitle\b/.test(source)) return 0;
   const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let count = 0;
   const visit = (node: ts.Node, insideDisplay: boolean): void => {
@@ -101,6 +103,7 @@ describe('the allow-list still holds', () => {
 // #4361: a page shows a chapter's name as `headingName` does (colon, a numbered heading's own separator). The dash form `chapterName` joins is what
 // `chapterHeading` reads the parts from and what the sidecars share, so no component asks for it: only the short and plain forms.
 export function countDashNames(source: string, fileName = 'probe.tsx'): number {
+  if (!/\bchapterName\b/.test(source)) return 0;
   const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   // The names the formatter is imported as: a component's own helper of the same name is not it.
   const imported = new Set<string>();
