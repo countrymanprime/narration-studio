@@ -433,6 +433,9 @@ export function PickupsTable({
   const addTo = chapters.find((chapter) => chapter.id === currentChapterId && !chapter.credits) ?? chapters.find((chapter) => !chapter.credits) ?? chapters[0];
   /* The line just added: said at once, since it may land out of sight, and selected as the form closes (#4395). */
   const added = useRef<string | undefined>(undefined);
+  /* Read when the answer comes: a form closed meanwhile means the narrator has moved on, and the keyboard stays where they are. */
+  const formOpen = useRef(adding);
+  formOpen.current = adding;
   const addForm = useAddPickup({
     chapterId: addTo?.id ?? '',
     chapters: chapters.filter((chapter) => !chapter.credits),
@@ -441,10 +444,10 @@ export function PickupsTable({
       overlay.toast(`Added to ${isolatedIfRtl(chapters.find((chapter) => chapter.id === chapterId)?.name ?? 'the list')}.`);
     },
     onDone: () => {
+      const id = formOpen.current ? added.current : undefined;
       closeAdd();
-      const id = added.current;
-      // Two frames later, as for a jump-menu pick: the closing form hands the keyboard back first. A line outside the chapter in view is not waited for.
-      if (id) requestAnimationFrame(() => requestAnimationFrame(() => goTo(id)));
+      // Two frames later, as for a jump-menu pick: the closing form hands the keyboard back first. A line this view does not list leaves the selection be.
+      if (id) requestAnimationFrame(() => requestAnimationFrame(() => latestOrder.current.includes(id) && goTo(id)));
     },
     open: adding,
     onAsk: () => closeAdd(),
