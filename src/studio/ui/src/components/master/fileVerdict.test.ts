@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { MOCK_ACX } from '../../api/deliveryProfilesMock';
 import { measureJobSchema } from '../../api/schemas/measure';
 import type { DeliveryProfile, DeliveryRule, DeliveryRuleResult, MeasureFileResult } from '../../types';
-import { fileVerdict, leftToCheck, misses, missesWithLimit, suggestedFix } from './fileVerdict';
+import { fileVerdict, leftToCheck, missesWithLimit, suggestedFix } from './fileVerdict';
 
 // The host's own judged payload (bindings_measure_contract_test.go): Chapter 01 at 48 kHz, Chapter 02 silent, Chapter 03 unreadable.
 const measured = measureJobSchema.parse(
@@ -33,20 +33,47 @@ describe('fileVerdict', () => {
   });
 });
 
-describe('misses', () => {
-  it('says which rule a file missed, by how much, and what to do about it', () => {
-    const [miss, ...rest] = misses(file('Chapter 01.wav'), MOCK_ACX);
-    expect(rest).toHaveLength(0);
-    expect(miss.text).toBe('Sample rate 48 kHz: not 44.1 kHz.');
-    expect(miss.fix).toBe('Render it again at 44.1 kHz, then re-check.');
+describe('suggestedFix: which stage puts a missed rule right, and how (#3792)', () => {
+  const of = (metric: string, violation: DeliveryRuleResult['violation'], sample = false, over: Partial<DeliveryRule> = {}) => {
+    const rule = { ...MOCK_ACX.rules[0], id: 'x', metric, unit: '', min: null, max: null, oneOf: [], ...over } as DeliveryRule;
+    const found = suggestedFix(rule, { ruleId: 'x', status: 'not_met', value: 1, violation }, sample);
+    return found && `${found.owner}. ${found.text}`;
+  };
+
+  it.each([
+    ['rms_dbfs', 'below_min', 'Mastering. Master it to spec, which brings RMS into range, then re-check.'],
+    ['sample_peak_dbfs', 'above_max', 'Mastering. Master it to spec, which holds the peaks under the limit, then re-check.'],
+    ['true_peak_dbtp', 'above_max', 'Mastering. Master it to spec, which holds the peaks under the limit, then re-check.'],
+    [
+      'noise_floor_dbfs',
+      'above_max',
+      'Recording. Mastering does not lower it. Reduce the noise in your DAW, or record it again in a quieter room, then render and re-check.',
+    ],
+    ['head_room_tone_seconds', 'below_min', 'Editing. Add room tone at the start, then re-check.'],
+    ['head_room_tone_seconds', 'above_max', 'Editing. Trim the silence at the start, then re-check.'],
+    ['tail_room_tone_seconds', 'below_min', 'Editing. Add room tone at the end, then re-check.'],
+    ['tail_room_tone_seconds', 'above_max', 'Editing. Trim the silence at the end, then re-check.'],
+    ['duration_seconds', 'above_max', 'Editing. Split it into shorter files at a section break, then re-check each.'],
+    ['channels', 'not_one_of', 'Render. Render every file with the same channels (mono, as a rule), then re-check.'],
+  ] as const)('%s %s', (metric, violation, expected) => {
+    expect(of(metric, violation)).toBe(expected);
   });
 
-  it('never promises that mastering lowers a noise floor', () => {
-    const noise = MOCK_ACX.rules.find((rule) => rule.metric === 'noise_floor_dbfs');
-    if (!noise) throw new Error('no noise floor rule');
-    expect(suggestedFix(noise, { ruleId: noise.id, status: 'not_met', value: -57.8, violation: 'above_max' })).toMatch(
-      /^Mastering does not lower the noise floor/,
-    );
+  it('never splits the retail sample: it is made shorter or longer by choosing another passage', () => {
+    expect(of('duration_seconds', 'above_max', true)).toBe('Editing. Choose a shorter passage for the sample, then re-check.');
+    expect(of('duration_seconds', 'below_min', true)).toBe('Editing. Choose a longer passage for the sample, then re-check.');
+    expect(of('duration_seconds', 'below_min')).toBeUndefined();
+  });
+
+  it('takes the sample rate and bit rate from the profile', () => {
+    expect(of('sample_rate', 'not_one_of', false, { unit: 'Hz', oneOf: [44100] })).toBe('Render. Render it again at 44.1 kHz, then re-check.');
+    expect(of('sample_rate', 'not_one_of')).toBe('Render. Render it again at the required sample rate, then re-check.');
+    expect(of('mp3_format', 'not_cbr', false, { unit: 'kbps', min: 192 })).toBe('Render. Encode it again as a constant bit rate MP3 at 192 kbps or higher.');
+    expect(of('mp3_format', 'not_cbr')).toBe('Render. Encode it again as a constant bit rate MP3.');
+  });
+
+  it('says nothing for a rule it has no advice on', () => {
+    expect(of('head_digital_silence_seconds', 'below_min')).toBeUndefined();
   });
 });
 
