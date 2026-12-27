@@ -16,6 +16,9 @@ const PERMANENT: Record<string, Reason> = {
   'src/components/primitives/echoGuard.ts': {
     note: 'notes the own `timeStamp` of the click or key press being handled, in the one listener that also notes the clicks for `useEchoGuard`, so an echo guard judges a press by when it was made, not when a busy page got to it (#3633): it acts on nothing, not a command',
   },
+  'src/components/primitives/ChapterStepper.tsx': {
+    note: 'Home and End on the chapter control do not scroll the page (#4386): it only stops the browser’s own scroll, on the window so that a command bound to the key has run first, not a command',
+  },
   'src/components/primitives/inputModality.ts': { note: 'tracks the last input modality (keyboard vs pointer), not a command' },
   'src/components/primitives/Tooltip.tsx': { note: 'Escape closes the tooltip (WCAG 1.4.13), a widget key owned by the primitive, not a command' },
   'src/components/script/page/tools/select/SelectionTool.tsx': {
@@ -47,6 +50,9 @@ const PERMANENT: Record<string, Reason> = {
     note: "Home and End on a windowed list jump its own scroll box at once: the browser's animated scroll is stopped part of the way by the window putting rows back. Native scroll keys, not a command; a text box, a picker and a menu keep their own",
   },
   'src/components/booth/useFollowCursor.ts': { note: 'isScrollKey detects a hand scroll, not a command' },
+  'src/components/primitives/ChapterStepper.test.tsx': {
+    note: "a test stands in for the router: it listens on the document to prove that Home and End reach the app's keys before the chapter control stops the scroll (#4895); the router's own listener is in src/input/",
+  },
   'src/components/primitives/Menu.test.tsx': {
     note: "a test stands in for the router: it listens on the document to prove that a Ctrl+Alt+Space chord pressed on a menu item still reaches the page once (#4195); the router's own listener is in src/input/",
   },

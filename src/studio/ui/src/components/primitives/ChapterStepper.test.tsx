@@ -555,13 +555,22 @@ describe('a ChapterStepper drawn in place of another keeps the keyboard where it
 });
 
 describe('ChapterStepper keeps Home and End while it has the keyboard (#4386)', () => {
-  it.each([
-    ['Home', 'Home', false],
-    ['End', 'End', false],
-    // The number pad with Num Lock off reads as End too: it is the Booth’s lane key, which a key already taken would not reach (#4895).
-    ['End', 'Numpad1', true],
-  ])('%s from %s is left to the page: %s', (key, code, left) => {
+  it.each(['Home', 'End'])('%s does not scroll the page, and reaches the app’s keys first', (key) => {
     setup();
-    expect(fireEvent.keyDown(screen.getByRole('button', { name: 'Next chapter' }), { key, code })).toBe(left);
+    let takenBefore: boolean | undefined;
+    const app = (event: Event) => (takenBefore = event.defaultPrevented);
+    document.addEventListener('keydown', app);
+    try {
+      expect(fireEvent.keyDown(screen.getByRole('button', { name: 'Next chapter' }), { key, code: key })).toBe(false);
+      // A command rebound to the key, or the Booth's number pad (Num Lock off reads as these), would not run on a press already taken (#4895).
+      expect(takenBefore).toBe(false);
+    } finally {
+      document.removeEventListener('keydown', app);
+    }
+  });
+
+  it('leaves them to the page from anywhere else', () => {
+    setup();
+    expect(fireEvent.keyDown(document.body, { key: 'End', code: 'End' })).toBe(true);
   });
 });

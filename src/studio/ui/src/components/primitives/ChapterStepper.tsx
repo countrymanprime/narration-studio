@@ -95,6 +95,17 @@ export function ChapterStepper({
   const items: Chapter[] = [...(allowAll ? [{ id: ALL_CHAPTERS, name: 'All chapters' }] : []), ...named];
 
   const group = useRef<HTMLDivElement>(null);
+  /* Home and End are this control's while it has the keyboard: the page does not scroll away from under it (#4386). Heard on the window, after the
+     app's keys have had the press: a command bound to one of them, the number pad's with Num Lock off too, still runs, and only the scroll is left
+     to stop. */
+  useEffect(() => {
+    const keep = (event: KeyboardEvent) => {
+      if ((event.key !== 'Home' && event.key !== 'End') || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (group.current?.contains(event.target as Node)) event.preventDefault();
+    };
+    window.addEventListener('keydown', keep);
+    return () => window.removeEventListener('keydown', keep);
+  }, []);
   // The value as last drawn; undefined on a page that is only opening, which says nothing.
   const shown = useRef<string | undefined>(undefined);
   const latest = useRef(value);
@@ -197,18 +208,7 @@ export function ChapterStepper({
   );
 
   return (
-    <div
-      ref={group}
-      role="group"
-      aria-label="Chapter"
-      className="flex max-w-full min-w-0 items-center gap-1"
-      // Home and End are this control's while it has the keyboard: the page does not scroll away from under it, or from under its list (#4386).
-      // Not the number pad's, which with Num Lock off reads as the same names and is the Booth's lane keys.
-      onKeyDown={(event) => {
-        const ends = (event.key === 'Home' || event.key === 'End') && !event.code.startsWith('Numpad');
-        if (ends && !event.altKey && !event.ctrlKey && !event.metaKey) event.preventDefault();
-      }}
-    >
+    <div ref={group} role="group" aria-label="Chapter" className="flex max-w-full min-w-0 items-center gap-1">
       {arrow(-1, 'Previous chapter', 'previousChapter', stepKeys?.[0], !isAll && index <= 0)}
       {arrow(1, 'Next chapter', 'nextChapter', stepKeys?.[1], !isAll && index >= chapters.length - 1)}
       <BaseMenu.Root
