@@ -79,6 +79,53 @@ const WAITING = 'The line is recorded here. The DAW did not take the change yet;
 /** A control inside a row has its own key handling; the row's keys are for the row itself. */
 const OWN_KEYS = 'button, a, input, textarea, select, [role="checkbox"]';
 
+/** How many lines a navigation key moves from `row`, or null for another key: one, a window of lines less one that stays in sight, or past either end. */
+function lineStep(event: KeyboardEvent, row: HTMLElement): number | null {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
+  const page = () => Math.max(1, Math.floor(window.innerHeight / (row.offsetHeight || window.innerHeight)) - 1);
+  switch (event.key) {
+    case 'ArrowUp':
+      return -1;
+    case 'ArrowDown':
+      return 1;
+    case 'PageUp':
+      return -page();
+    case 'PageDown':
+      return page();
+    case 'Home':
+      return -Infinity;
+    case 'End':
+      return Infinity;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Brings the line's Show where, the row under it, into view too; when both do not fit, the line's top wins. Its text is read after it is drawn and it
+ * grows then, so this follows it until the narrator leaves the line or scrolls. Returns the way to stop.
+ */
+function showWithWhere(row: HTMLElement): (() => void) | undefined {
+  const under = row.nextElementSibling;
+  if (!under?.matches('[data-window-key^="where:"]')) return undefined;
+  const show = () => {
+    under.scrollIntoView?.({ block: 'nearest' });
+    row.scrollIntoView?.({ block: 'nearest' });
+  };
+  show();
+  if (typeof ResizeObserver === 'undefined') return undefined;
+  const watch = new ResizeObserver(() => (document.activeElement === row ? show() : stop()));
+  const stop = () => {
+    watch.disconnect();
+    window.removeEventListener('wheel', stop, true);
+    window.removeEventListener('pointerdown', stop, true);
+  };
+  window.addEventListener('wheel', stop, true);
+  window.addEventListener('pointerdown', stop, true);
+  watch.observe(under);
+  return stop;
+}
+
 /** The toast topic of a removal with no Undo; one within `REMOVED_RUN_MS` of the last counts with it (the toast lasts five seconds). */
 const REMOVED_TOPIC = 'pickups:removed';
 const REMOVED_RUN_MS = 5_000;
@@ -233,8 +280,13 @@ export function PickupsTable({
     const row = target ? rowOf(target) : null;
     if (!row) return;
     row.focus();
+    followed.current?.();
+    followed.current = showWithWhere(row);
     setTarget(null);
   }, [target, drawn, lines, order]);
+  /* Stops following the Show where of the line last moved to. */
+  const followed = useRef<() => void>(undefined);
+  useEffect(() => () => followed.current?.(), []);
   const goTo = (id: string) => {
     setSelected(id);
     setTarget(id);
@@ -368,12 +420,13 @@ export function PickupsTable({
     ...(onFine ? { onFine: fine } : {}),
   });
 
-  /* Up and Down move between lines; Space includes or leaves out; Enter opens the line in the Booth. */
+  /* Up, Down, Home, End and the Page keys move between lines, the selection with them; Space includes or leaves out; Enter opens the line in the Booth. */
   const rowKey = (event: KeyboardEvent<HTMLTableRowElement>, pickup: PickupItem) => {
     if ((event.target as Element).closest(OWN_KEYS)) return;
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    const step = lineStep(event, event.currentTarget);
+    if (step !== null) {
       event.preventDefault();
-      goTo(order[clamp(order.indexOf(pickup.id) + (event.key === 'ArrowDown' ? 1 : -1), 0, order.length - 1)]!);
+      goTo(order[clamp(order.indexOf(pickup.id) + step, 0, order.length - 1)]!);
     } else if (event.key === ' ') {
       event.preventDefault();
       if (!pickup.done) {

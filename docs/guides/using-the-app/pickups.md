@@ -83,7 +83,7 @@ says **Can't tell**, with why, instead of saying the track is gone (see
 [the audio engine panel](navigation.md#the-audio-engine-panel)).
 
 Right-click a line for the same actions (**Hear the original in context** too), **Open this chapter in Script**, **Fine, not
-a pickup** and **Go to the note in Proof** for a line that came from a note. Up and Down move between lines. When you come back from the Booth with the browser's Back button after
+a pickup** and **Go to the note in Proof** for a line that came from a note. Up and Down move between lines, Page Up and Page Down about a windowful, and Home and End to the first and last line; the selection moves with them, and the list scrolls so the line and what opens under it are in view. When you come back from the Booth with the browser's Back button after
 opening one line, that line is selected again and has the focus, on the chapter you were viewing. After **Open N in Booth** the focus is on that button.
 
 A line is recorded once its pickup marker in the DAW says so: the marker is the record of what is done, and marking a
