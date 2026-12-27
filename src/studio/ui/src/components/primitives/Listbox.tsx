@@ -1,7 +1,7 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheck } from '@fortawesome/free-solid-svg-icons';
 import { Fragment, useEffect, useRef, type ComponentPropsWithoutRef, type ReactNode } from 'react';
-import { useEchoGuard } from './echoGuard';
+import { isSecondClick, useEchoGuard } from './echoGuard';
 
 export type ListboxOption = {
   id: string;
@@ -59,7 +59,7 @@ export function Listbox({
   // Drops the frame, radius and shadow, for a list that sits inside a surface that already has them (the jump menu's dialog).
   flush?: boolean;
   // A press on a row puts other rows where it was (the jump menu's groups): as `Button`'s `replacesPressed`, the second click of a double click
-  // that lands on a row drawn by the first picks nothing (#4908).
+  // that lands on a row drawn by the first picks nothing (#4908). A single click is never ignored.
   replacesPressed?: boolean;
 }) {
   // The text box moves the active row with the arrow keys; in a list taller than its scroll box the row is brought into view, so
@@ -155,8 +155,12 @@ export function Listbox({
   );
 }
 
-/** A row's button. A component of its own so that each row knows when it appeared, which is what the echo guard asks. */
+/**
+ * A row's button. A component of its own so that each row knows when it appeared, which is what the echo guard asks. Only the second click of a double
+ * click is asked about: a single click on a row drawn a moment ago is the narrator's own, whatever left the page just before it (the jump menu's rows
+ * arrive as they are typed for, long after nothing the pointer did).
+ */
 function OptionButton({ replacesPressed, onClick, ...props }: Omit<ComponentPropsWithoutRef<'button'>, 'type'> & { replacesPressed?: boolean }) {
   const echo = useEchoGuard(replacesPressed);
-  return <button {...props} type="button" onClick={(event) => !echo(event) && onClick?.(event)} />;
+  return <button {...props} type="button" onClick={(event) => !(isSecondClick(event) && echo(event)) && onClick?.(event)} />;
 }
