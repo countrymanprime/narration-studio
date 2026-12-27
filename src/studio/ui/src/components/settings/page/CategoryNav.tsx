@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Icon } from '../../primitives/Icon';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { CATEGORIES, GROUPS, categoryLabel } from '../registry/categories';
@@ -19,6 +20,7 @@ export function CategoryNav({
   onToggle,
   onPick,
   changedIn,
+  back,
 }: {
   current: CategoryId;
   /** Search or a filter is showing results: no category is the current page. */
@@ -27,6 +29,8 @@ export function CategoryNav({
   onToggle: () => void;
   onPick: (id: CategoryId) => void;
   changedIn: (id: CategoryId) => number;
+  /** "Back to <page>", at the top of the list while it stands beside the pane: the list stays in view, so a link far down the page keeps it (#4273). */
+  back?: ReactNode;
 }) {
   // While search or a filter shows results, no category is showing, so the folded button does not name one.
   const currentLabel = browsing ? 'Search results' : categoryLabel(current);
@@ -56,6 +60,7 @@ export function CategoryNav({
       aria-label="Settings categories"
       className="flex flex-col gap-0.5 rounded-[10px] border border-[var(--border)] bg-[var(--surface)] p-2 @min-[761px]:sticky @min-[761px]:top-0"
     >
+      {back && <div className="mb-2 flex [&>*]:w-full">{back}</div>}
       {/* native-control-ok: the folded Category button spans the card and names the current category; Button does not draw that */}
       <button
         type="button"
