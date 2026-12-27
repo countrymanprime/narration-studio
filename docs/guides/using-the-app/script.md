@@ -172,7 +172,8 @@ record it in the Booth or set its prep state (**My prep** opens the states besid
   value with **Hear** and **Use**) and **Look up elsewhere**, and a change made there is one step **Undo** takes back. The card also has the **Definition**, **Forvo** and **YouGlish** pages for
   it, and its definition from where **Definitions from** says: the web page (the default), the offline dictionary
   ([Settings, Models and downloads](settings.md#models-and-downloads)) or the online service on your own key. The choice is saved
-  for every project, and Settings' **Definitions and pronunciations** panel changes the same one.
+  for every project, and Settings' **Definitions and pronunciations** panel changes the same one. A look-up that fails, or a dictionary that
+  cannot be read, is a message; the card says so on one line with **Retry**.
 - **Story Bible** lists the entries met in the chapter, one row each with its type's swatch, its type, the chapter it first appears in (**Chapter 1**) and **Hear** where the entry has a pronunciation; a row opens the entry's summary. The entry's header is one row:
   its name, its type, **first:** and its chapter, then **Find in the manuscript**, **Add a note** and **Open in Story Bible**, which goes there.
   **Look up** on selected words with no entry shows them as a card instead, with their definition from where **Definitions from** says, **Create an entry**
@@ -240,10 +241,11 @@ credit template library (Settings, This Project, [Credits](settings.md#credits))
 closing template. The reader draws them as it draws a chapter: a dashed line ending what comes before, a
 **Credits** card with the word count, the finished audio and **My prep** (kept with the project like a
 chapter's), then the credits text with the project's values filled in. A token with no value yet stays in
-brackets, in the amber of an entry still to review, and the card lists the unresolved tokens with a **Fill in** that opens the same "Set up
+brackets, in the amber of an entry still to review, and a chip beside **Credits** counts the unresolved tokens (its hint names them); press it
+to open the same "Set up
 the credits" dialog Production offers — see [Production](production.md#importing-the-manuscript) for what it asks
 and when. If you close the dialog while its save is still running, the banner and the cards catch up when the save finishes. A banner above Opening credits does the same while any token stays unresolved and setup has not been
-dismissed for the project; while it shows, the Opening credits card leaves its own list out, so the values are asked for once. The credits are read-only and are not chapters: the search does not look in them. Record the
+dismissed for the project; while it shows, the Opening credits card leaves its own chip out, so the values are asked for once. The credits are read-only and are not chapters: the search does not look in them. Record the
 credits as their own files, as ACX expects, not inside a chapter file: a chapter's Proof view compares a
 chapter's recording with that chapter's text only, so credits recorded inside it are reported as extra
 words. Each credits card has a **Record in Booth** button once it has anything to read (see below).

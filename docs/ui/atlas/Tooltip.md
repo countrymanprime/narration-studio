@@ -34,12 +34,15 @@ Storybook title: `Primitives/Tooltip`. Source: `src/components/primitives/Toolti
 - `src/components/booth/voices/VoiceControl.tsx`
 - `src/components/chapterTracks/SavedProjectChip.tsx`
 - `src/components/connection/ConnectionIndicator.tsx`
+- `src/components/editing/backups/BackupsInspector.tsx`
 - `src/components/editing/bar/SelectionActionButton.tsx`
+- `src/components/editing/effects/CoverageStrip.tsx`
 - `src/components/editing/page/EditingHeader.tsx`
 - `src/components/editing/ribbon/RibbonControls.tsx`
 - `src/components/editing/stack/RetryBar.tsx`
 - `src/components/editing/stack/StackControls.tsx`
 - `src/components/editing/strip/TimelineStrip.tsx`
+- `src/components/editing/takes/TakeCompare.tsx`
 - `src/components/editing/takes/prep/PrepControls.tsx`
 - `src/components/editing/takes/split/SplitButton.tsx`
 - `src/components/engine/AudacityLinkCard.tsx`
@@ -89,6 +92,7 @@ Storybook title: `Primitives/Tooltip`. Source: `src/components/primitives/Toolti
 - `src/components/recordingcheck/CheckRecordingsButton.tsx`
 - `src/components/schedule/MilestoneTable.tsx`
 - `src/components/script/bookmarks/ui/BookmarkRibbon.tsx`
+- `src/components/script/page/chapters/CreditsSection.tsx`
 - `src/components/script/page/tools/select/KindMenu.tsx`
 - `src/components/script/page/tools/select/MarkMenu.tsx`
 - `src/components/script/page/tools/select/harness.tsx`

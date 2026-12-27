@@ -161,6 +161,23 @@ describe('Choose in the DAW', () => {
     expect(fx.chooser.state).toMatchObject({ phase: 'choosing', problem: '' });
   });
 
+  it('a Keep it that failed stays said while the DAW is read, and is not tried again by itself', async () => {
+    let tries = 0;
+    log.editingWordFxRecord = async () => {
+      tries++;
+      throw new Error('The record could not be written.');
+    };
+    mount({ chosenFxForRange: async () => (reads++, { ...FX_CHOSEN, chainOpen: false }) });
+    await start();
+    await waitFor(() => expect(fx.chooser.state).toMatchObject({ phase: 'choosing', stepFailed: true }));
+    const before = reads;
+    await act(async () => fx.chooser.check());
+    await flush();
+    expect(reads).toBeGreaterThan(before);
+    expect(fx.chooser.state.phase === 'choosing' && fx.chooser.state.problem).toBeTruthy();
+    expect(tries).toBe(1);
+  });
+
   it('words across two paragraphs are refused before the DAW is asked', async () => {
     mount();
     await start(['p-1:0', 'p-2:0']);

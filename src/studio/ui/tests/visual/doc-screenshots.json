@@ -1026,7 +1026,7 @@
     "state": "unsaved-take",
     "viewport": "desktop",
     "docName": "editing-unsaved-take",
-    "caption": "Editing - a chapter whose recording is still unsaved in REAPER: the note says so, with Save in REAPER and read beside Read again"
+    "caption": "Editing - a chapter whose recording is still unsaved in REAPER: the header's mark opens a dialog that says so, with Save in REAPER and read beside Read again"
   },
   {
     "page": "editing",

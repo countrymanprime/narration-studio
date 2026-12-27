@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePort } from '../../../ports/usePort';
 import { useQuietWindow } from '../../../quietWindow';
 import { joinFavourites, parseFavourites, toggledFavourites } from './favourites';
@@ -11,6 +11,8 @@ export type FxFavourites = {
   names: string[];
   /** Why the list could not be read or saved, or ''. */
   error: string;
+  /** Reads the list again; present only while it has never been read, when a star would save over it. */
+  retry?: () => void;
   /** Stars `name`, or takes the star off. */
   toggle: (name: string) => void;
 };
@@ -27,6 +29,9 @@ export function useFxFavourites(): FxFavourites & { ready: boolean } {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
+  const [unread, setUnread] = useState(false);
+  const retry = useCallback(() => setVersion((v) => v + 1), []);
+  const everRead = useRef(false);
   // A starred chain moves to the top, so the second press of a double click would land on another chain.
   const pressed = useQuietWindow();
 
@@ -39,11 +44,14 @@ export function useFxFavourites(): FxFavourites & { ready: boolean } {
         setNames(parseFavourites(field?.effectiveValue ?? ''));
         setReady(true);
         setError('');
+        everRead.current = true;
+        setUnread(false);
       },
       (e) => {
         if (!live) return;
         setError(why(e));
         setReady(true);
+        setUnread(!everRead.current);
       },
     );
     return () => {
@@ -55,6 +63,8 @@ export function useFxFavourites(): FxFavourites & { ready: boolean } {
     (name: string) => {
       if (pressed.quiet()) return;
       pressed.start();
+      // A second refusal in the same words is said again.
+      setError('');
       if (name.includes(',')) return setError(`“${name}” has a comma in its name, which the favourites list cannot keep.`);
       system.saveSettings(TOOL, 'global', { [KEY]: joinFavourites(toggledFavourites(names, name)) }).then(
         () => setVersion((v) => v + 1),
@@ -64,5 +74,5 @@ export function useFxFavourites(): FxFavourites & { ready: boolean } {
     [system, names, pressed],
   );
 
-  return { names, error, toggle, ready };
+  return { names, error, toggle, ready, retry: unread ? retry : undefined };
 }

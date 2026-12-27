@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import userEvent from '@testing-library/user-event';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { overlay } from '../../../overlay/overlayService';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import type { WorkspaceProjectFxResult } from '../../../api/contracts/workspace';
@@ -31,8 +32,8 @@ function Harness() {
   return <ProjectFx state={useProjectFx()} dawName="REAPER" />;
 }
 
-const mount = (answer: () => Promise<WorkspaceProjectFxResult>) => {
-  const api = { ...createMockApi(), workspaceProjectFx: answer };
+const mount = (answer: () => Promise<WorkspaceProjectFxResult>, over: Partial<ReturnType<typeof createMockApi>> = {}) => {
+  const api = { ...createMockApi(), ...over, workspaceProjectFx: answer };
   return render(
     <ApiProvider api={api}>
       <Harness />
@@ -78,11 +79,37 @@ describe('the FX in the DAW now', () => {
     await waitFor(() => expect(within(section()).getByText(`REAPER ${NO_PROJECT_FX}`)).toBeTruthy());
   });
   it('says what failed and shows no list when the DAW cannot be read', async () => {
+    const toast = vi.spyOn(overlay, 'toast');
     mount(async () => {
       throw new Error('REAPER is not connected to this app');
     });
-    await waitFor(() => expect(within(section()).getByRole('alert').textContent).toContain('REAPER is not connected to this app'));
+    await waitFor(() => expect(within(section()).getByText('The FX in REAPER could not be read.')).toBeTruthy());
+    expect(within(section()).queryByRole('alert')).toBeNull();
     expect(within(section()).queryByRole('table')).toBeNull();
+    const said = () => toast.mock.calls.filter(([text]) => text === 'REAPER is not connected to this app');
+    expect(said()).toHaveLength(1);
+    expect(said()[0]![1]).toMatchObject({ tone: 'error', action: { label: 'Retry' } });
+    // A Check again that fails in the same words is answered again.
+    fireEvent.click(within(section()).getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(said()).toHaveLength(2));
+    toast.mockRestore();
+  });
+  it('leaves a DAW that is not answering to the DAW’s own message, until Check again asks', async () => {
+    const toast = vi.spyOn(overlay, 'toast');
+    const api = createMockApi();
+    mount(
+      async () => {
+        throw new Error('REAPER is not connected to this app');
+      },
+      { dawCapabilities: async () => ({ ...(await api.dawCapabilities()), reachable: false }) },
+    );
+    await waitFor(() => expect(within(section()).getByText('The FX in REAPER could not be read.')).toBeTruthy());
+    const said = () => toast.mock.calls.filter(([text]) => text === 'REAPER is not connected to this app');
+    await act(async () => {});
+    expect(said()).toHaveLength(0);
+    fireEvent.click(within(section()).getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(said().length).toBeGreaterThan(0));
+    toast.mockRestore();
   });
   it('reads again on Check again and when the window is focused', async () => {
     let reads = 0;

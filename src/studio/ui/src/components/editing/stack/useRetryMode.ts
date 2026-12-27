@@ -9,6 +9,8 @@ export interface RetryModeChoice {
   choose: (mode: RetryMode | '') => Promise<void>;
   /** The host's sentence when it refused to read or store the choice. */
   error: string | null;
+  /** Reads the choice again, after a read that failed; absent while there is an answer. */
+  retry?: () => void;
 }
 
 const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -18,18 +20,26 @@ export function useRetryMode(level: RetryLevel, chapterId: string, passageId: st
   const log = usePort('editStacks');
   const [answer, setAnswer] = useState<RetryModeAnswer | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
+  const retry = useCallback(() => setVersion((v) => v + 1), []);
   useEffect(() => {
     let live = true;
     log.editingRetryModeGet(level, chapterId, passageId).then(
-      (a) => live && setAnswer(a),
+      (a) => {
+        if (!live) return;
+        setAnswer(a);
+        setError(null);
+      },
       (e: unknown) => live && setError(why(e)),
     );
     return () => {
       live = false;
     };
-  }, [log, level, chapterId, passageId]);
+  }, [log, level, chapterId, passageId, version]);
   const choose = useCallback(
     async (mode: RetryMode | '') => {
+      // So a second refusal in the same words is said again.
+      setError(null);
       try {
         const a = await log.editingRetryModeSet(level, chapterId, passageId, mode);
         setAnswer(a);
@@ -41,5 +51,5 @@ export function useRetryMode(level: RetryLevel, chapterId: string, passageId: st
     },
     [log, level, chapterId, passageId, onChange],
   );
-  return { answer, choose, error };
+  return { answer, choose, error, retry: answer === null && error !== null ? retry : undefined };
 }

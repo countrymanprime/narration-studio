@@ -12,7 +12,7 @@ import { useProjectFx } from './useProjectFx';
 import { CoverageStrip } from './CoverageStrip';
 import { EffectInspector } from './EffectInspector';
 import { EffectsList } from './EffectsList';
-import { impactOf } from './effectsMath';
+import { impactOf, overCapSentence } from './effectsMath';
 import { OnWords } from './OnWords';
 import { useFxCap } from './useFxCap';
 
@@ -73,6 +73,7 @@ export function EffectsTab({ doc, effects, cuts, total, selected, fx, onSelectWo
         cap={fxCap.cap}
         onCapChange={fxCap.ready ? fxCap.setCap : undefined}
         capError={fxCap.error}
+        onRetryCap={fxCap.retry}
       />
       <EffectsList effects={effects} cuts={cuts} total={total} selectedId={current?.id ?? null} onSelect={setPick} />
       {current ? (
@@ -90,10 +91,10 @@ export function EffectsTab({ doc, effects, cuts, total, selected, fx, onSelectWo
         hasSelection={selected.length > 0}
         reason={summary ? fx.refusalOf(summary) : ''}
         impact={impact}
-        cap={fxCap.cap}
         list={fx.list}
         favourites={fx.favourites}
-        onAdd={() => fx.ask(selected)}
+        // Over the cap the question before the effect goes on says so, and its button reads "Add anyway".
+        onAdd={() => fx.ask(selected, undefined, (range) => overCapSentence(effects, cuts, total, range, fxCap.cap))}
         choose={
           // REAPER's own FX window lists every plug-in REAPER has (#2251); no other DAW the app drives has one it can open for words.
           fx.chooser && kind === 'REAPER'

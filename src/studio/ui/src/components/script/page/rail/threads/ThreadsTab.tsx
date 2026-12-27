@@ -2,13 +2,12 @@ import { useEffect, useMemo, useRef } from 'react';
 import type { Mark } from '../../../../../api/contracts/marks';
 import { overlay } from '../../../../../overlay/overlayService';
 import { useJournal } from '../../../../../studio/StudioProvider';
-import { Button } from '../../../../primitives/Button';
+import { UnreadLine } from '../../../../layout/UnreadLine';
 import { SAVE_LIMIT_MS, useGuardedAction, useUnsavedDrafts } from '../../../../../studio/drafts/unsavedDrafts';
 import { useMarks, useScriptCommands, useScriptView } from '../../data/useScriptData';
 import type { NoteActions } from './NoteCard';
 import { copyQuery } from './copyQuery';
 import { ThreadsPanel } from './ThreadsPanel';
-import { keepFocusOnRemoval } from '../../../../layout/keepFocusOnRemoval';
 
 export type ThreadsTabProps = {
   chapterId: string;
@@ -114,13 +113,16 @@ export function ThreadsTab({ chapterId, lineOf, onShowInText }: ThreadsTabProps)
     [commands, journal, update, onShowInText, shownChapter, lineOf, guarded],
   );
 
-  if (marks.status === 'error' && marks.value === undefined) {
+  // Marks never read: an empty list would say there are no notes. The page's toast says why they could not be.
+  if (marks.value === undefined && marks.status !== 'ready') {
     return (
-      <div role="alert" className="flex flex-col items-start gap-2 p-3 text-[0.88rem]">
-        <span>{marks.message}</span>
-        <Button ref={keepFocusOnRemoval} variant="secondary" size="sm" onClick={marks.retry}>
-          Retry
-        </Button>
+      <div className="p-3">
+        <UnreadLine
+          failed={marks.status === 'error'}
+          reading="Reading the notes…"
+          unread="The notes could not be read."
+          retry={() => Promise.resolve(marks.retry())}
+        />
       </div>
     );
   }

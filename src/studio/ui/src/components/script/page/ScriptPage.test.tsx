@@ -554,7 +554,7 @@ describe('credits-cards-and-banner-stay', () => {
     mount();
     const opening = await waitFor(() => card('Opening credits'));
     await within(opening).findByText(/unresolved token/);
-    fireEvent.click(within(opening).getByRole('button', { name: 'Fill in' }));
+    fireEvent.click(within(opening).getByRole('button', { name: /unresolved token.*Fill in$/ }));
     expect(await screen.findByRole('dialog', { name: 'Set up the credits' })).toBeTruthy();
   });
 

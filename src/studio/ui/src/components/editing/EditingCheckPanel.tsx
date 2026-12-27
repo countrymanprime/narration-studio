@@ -4,7 +4,10 @@ import { EnginePanelLink } from '../engine/EnginePanelContext';
 import { headingName } from '../../chapterHeading';
 import { useApi } from '../../api/ApiContext';
 import { describeApiError } from '../../api/errorMessage';
+import { useErrorToast } from '../../hooks/useErrorToast';
 import { usePendingAction } from '../../hooks/usePendingAction';
+import { UnreadLine } from '../layout/UnreadLine';
+import { Dialog } from '../primitives/Dialog';
 import type {
   EditingRefusalReason,
   EditingSourceChoice,
@@ -197,6 +200,7 @@ export function EditingCheckPanel({
   const [signals, setSignals] = useState<StageSignal[]>();
   const [candidates, setCandidates] = useState<Finding[]>([]);
   const [candidatesError, setCandidatesError] = useState('');
+  const [candidatesRead, setCandidatesRead] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [sourceChoice, setSourceChoice] = useState<EditingSourceChoice>('items');
   const [sourceChoiceError, setSourceChoiceError] = useState('');
@@ -207,8 +211,9 @@ export function EditingCheckPanel({
 
   const loadCandidates = useCallback(async () => {
     try {
-      setCandidatesError('');
       setCandidates(await api.editingCandidates(chapter.id));
+      setCandidatesError('');
+      setCandidatesRead(true);
     } catch (error) {
       setCandidatesError(describeApiError(error));
     }
@@ -309,6 +314,13 @@ export function EditingCheckPanel({
   const checked = job?.phase === 'complete' || job?.phase === 'cancelled' || job?.phase === 'failed';
   const stopped = job?.phase === 'cancelled' && job.chapterId === chapter.id;
 
+  // Each failure is an error toast, so nothing in the panel moves; a refusal for want of a track link asks in its own dialog.
+  useErrorToast(sourceChoiceError && `The source choice could not be saved: ${sourceChoiceError}`);
+  useErrorToast(refusal && !mappingRefusal ? (NON_MAPPING_REFUSAL[refusal.reason] ?? refusal.message) : '');
+  const sayUnread = useErrorToast(candidatesError && `The last check could not be read: ${candidatesError}`, () => void loadCandidates());
+  // Nothing was read and no signal says more: an empty result would claim there are no candidates.
+  const resultsUnread = !candidatesRead && candidatesError !== '' && !signals?.length;
+
   return (
     <SlideOver open title="Editing check" subtitle={headingName(chapter)} size={size} onClose={close} returnFocus={returnFocus}>
       <div className="space-y-4 text-sm">
@@ -334,97 +346,79 @@ export function EditingCheckPanel({
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
             {SOURCE_NOTE[sourceChoice]}
           </p>
-          {sourceChoiceError && (
-            <p role="alert" style={{ color: 'var(--danger-text)' }}>
-              The source choice could not be saved: {sourceChoiceError}
-            </p>
-          )}
         </div>
 
-        {refusal && !mappingRefusal && (
-          <p role="alert" style={{ color: 'var(--danger-text)' }}>
-            {NON_MAPPING_REFUSAL[refusal.reason] ?? refusal.message}
+        {refusal && mappingRefusal && (
+          <Dialog title="This chapter can’t be checked yet" onClose={() => setRefusal(undefined)} dismissOnOutsidePress actions={null}>
+            <div className="mt-3 space-y-3 text-sm">
+              <p>{capitalised(refusal.message)}</p>
+              {refusal.reason === 'multiple_tracks' ? (
+                <EnginePanelLink onOpen={close} />
+              ) : (
+                <ChapterTrackLinkFix
+                  chapter={chapter}
+                  notify={(text, tone) => (tone ? notify(text, tone) : notify(text))}
+                  onNavigate={close}
+                  onLinked={() => {
+                    setRefusal(undefined);
+                    void loadSignals();
+                  }}
+                />
+              )}
+            </div>
+          </Dialog>
+        )}
+        {otherRunning && (
+          <p role="status" style={{ color: 'var(--text-muted)' }}>
+            Another chapter is being checked. Check this one when it finishes.
           </p>
         )}
-        {refusal && mappingRefusal && (
-          <InsetCard tone="danger" fill className="space-y-2">
-            <p className="font-semibold" style={{ color: 'var(--danger-text)' }}>
-              This chapter can&rsquo;t be checked yet
-            </p>
-            <p>{capitalised(refusal.message)}</p>
-            {refusal.reason === 'multiple_tracks' ? (
-              <EnginePanelLink onOpen={close} />
-            ) : (
-              <ChapterTrackLinkFix
-                chapter={chapter}
-                notify={(text, tone) => (tone ? notify(text, tone) : notify(text))}
-                onNavigate={close}
-                onLinked={() => {
-                  setRefusal(undefined);
-                  void loadSignals();
-                }}
-              />
-            )}
-          </InsetCard>
-        )}
-        {/* An unlinked chapter shows only the link step: no Check editing that cannot run, no results it cannot have (R3EN1-6). */}
-        {!mappingRefusal && (
-          <>
-            {otherRunning && (
-              <p role="status" style={{ color: 'var(--text-muted)' }}>
-                Another chapter is being checked. Check this one when it finishes.
+
+        {thisChapterRunning && job && (
+          <div className="space-y-2">
+            <div className="flex items-center gap-3">
+              <p role="status" className="min-w-0 flex-1">
+                {job.message}
               </p>
-            )}
-
-            {thisChapterRunning && job && (
-              <div className="space-y-2">
-                <div className="flex items-center gap-3">
-                  <p role="status" className="min-w-0 flex-1">
-                    {job.message}
-                  </p>
-                  <Button variant="secondary" size="sm" replacesPressed onClick={cancel} pending={action.isPending('cancel')}>
-                    Cancel
-                  </Button>
-                </div>
-                <ProgressBar
-                  label="Editing check progress"
-                  size="thin"
-                  value={job.percent}
-                  running
-                  valueText={`${job.itemsDone} of ${plural(job.itemsTotal, 'item')}`}
-                />
-              </div>
-            )}
-
-            {!thisChapterRunning && (
-              <Button
-                onClick={() => void start()}
-                pending={action.isPending('start')}
-                // Off with a reason, never natively `disabled`: a disabled button inside the hint's wrapper becomes a nameless tab stop. `''` while on.
-                // A press while the source choice saves would otherwise be dropped by `usePendingAction` with nothing said.
-                disabledReason={otherRunning ? 'Another chapter is being checked.' : action.isPending('source') ? SAVING_SOURCE : ''}
-              >
-                {checked ? 'Check again' : 'Check editing'}
+              <Button variant="secondary" size="sm" replacesPressed onClick={cancel} pending={action.isPending('cancel')}>
+                Cancel
               </Button>
-            )}
-            {stopped && job && (
-              <p role="status" style={{ color: 'var(--text-muted)' }}>
-                Stopped after {formatCount(job.itemsDone)} of {plural(job.itemsTotal, 'item')}. The items already checked are kept for the next check.
-              </p>
-            )}
-
-            {candidatesError && (
-              <p role="alert" style={{ color: 'var(--danger-text)' }}>
-                The last check could not be read: {candidatesError}
-              </p>
-            )}
-
-            <Results chapterId={chapter.id} signals={signals} candidates={candidates} now={now} running={thisChapterRunning} close={close} />
-
-            {/* Item gain: its own row, below the results. */}
-            <CleanupAction chapterId={chapter.id} notify={notify} />
-          </>
+            </div>
+            <ProgressBar
+              label="Editing check progress"
+              size="thin"
+              value={job.percent}
+              running
+              valueText={`${job.itemsDone} of ${plural(job.itemsTotal, 'item')}`}
+            />
+          </div>
         )}
+
+        {!thisChapterRunning && (
+          <Button
+            onClick={() => void start()}
+            pending={action.isPending('start')}
+            // Off with a reason, never natively `disabled`: a disabled button inside the hint's wrapper becomes a nameless tab stop. `''` while on.
+            // A press while the source choice saves would otherwise be dropped by `usePendingAction` with nothing said.
+            disabledReason={otherRunning ? 'Another chapter is being checked.' : action.isPending('source') ? SAVING_SOURCE : ''}
+          >
+            {checked ? 'Check again' : 'Check editing'}
+          </Button>
+        )}
+        {stopped && job && (
+          <p role="status" style={{ color: 'var(--text-muted)' }}>
+            Stopped after {formatCount(job.itemsDone)} of {plural(job.itemsTotal, 'item')}. The items already checked are kept for the next check.
+          </p>
+        )}
+
+        {resultsUnread ? (
+          <UnreadLine failed reading="Reading the last check…" unread="The last check could not be read." retry={() => loadCandidates().then(sayUnread)} />
+        ) : (
+          <Results chapterId={chapter.id} signals={signals} candidates={candidates} now={now} running={thisChapterRunning} close={close} />
+        )}
+
+        {/* Item gain: its own row, below the results. */}
+        <CleanupAction chapterId={chapter.id} notify={notify} />
       </div>
     </SlideOver>
   );

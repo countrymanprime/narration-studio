@@ -115,15 +115,16 @@ describe('every-mark-of-the-chapter-is-a-threaded-note', () => {
     expect(await screen.findByText('No notes in this chapter yet. Select text and choose Mark.')).toBeTruthy();
   });
 
-  it('a failed read shows the host sentence and Retry', async () => {
+  it('a failed read says the notes could not be read, with Retry, and claims no empty list', async () => {
     let fail = true;
     const base = api;
     api = { ...base, marksList: () => (fail ? Promise.reject(new Error('The marks file could not be read.')) : base.marksList()) };
     const { user } = mount();
-    expect((await screen.findByRole('alert')).textContent).toContain('The marks file could not be read.');
+    expect(await screen.findByText('The notes could not be read.')).toBeTruthy();
+    expect(screen.queryByText(/No notes in this chapter/)).toBeNull();
     fail = false;
     await user.click(screen.getByRole('button', { name: 'Retry' }));
-    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('The notes could not be read.')).toBeNull());
   });
 });
 
@@ -133,10 +134,10 @@ describe('a failed read and Retry', () => {
     const base = api;
     api = { ...base, marksList: () => (fail ? Promise.reject(new Error('The marks file could not be read.')) : base.marksList()) };
     const { user } = mount();
-    await screen.findByRole('alert');
+    await screen.findByText('The notes could not be read.');
     fail = false;
     await user.click(screen.getByRole('button', { name: 'Retry' }));
-    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('The notes could not be read.')).toBeNull());
     expect(document.activeElement).toBe(screen.getByRole('main'));
   });
 });

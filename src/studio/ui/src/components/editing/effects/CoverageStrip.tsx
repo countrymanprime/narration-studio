@@ -1,4 +1,6 @@
 import { useMemo } from 'react';
+import { useErrorToast } from '../../../hooks/useErrorToast';
+import { TooltipTarget } from '../../primitives/Tooltip';
 import type { WordFx } from '../../../api/contracts/wordFx';
 import { NumberInput } from '../../primitives/NumberInput';
 import { SectionLabel } from '../../primitives/SectionLabel';
@@ -33,6 +35,7 @@ export function CoverageStrip({
   cap = FX_CAP_PCT,
   onCapChange,
   capError = '',
+  onRetryCap,
 }: {
   effects: readonly WordFx[];
   cuts: readonly CutSpan[];
@@ -42,9 +45,12 @@ export function CoverageStrip({
   /** The cap in percent of the chapter (Editing.fx_cap_pct). */
   cap?: number;
   onCapChange?: (pct: number) => void;
-  /** Why the cap could not be read or saved, or ''. */
+  /** Why the cap could not be read or saved, or '': said as an error toast. */
   capError?: string;
+  /** Reads the cap again, the toast's Retry, when the read is what failed. */
+  onRetryCap?: () => void;
 }) {
+  useErrorToast(capError, onRetryCap);
   const on = useMemo(() => liveEffects(effects).map((f) => ({ id: f.id, name: f.chainName, ...spanOf(f, cuts, total) })), [effects, cuts, total]);
   const cov = useMemo(() => coverageOf(on, total), [on, total]);
   const [tone, state] = CAP_PILL[capState(cov.pct, cap)];
@@ -60,21 +66,22 @@ export function CoverageStrip({
         <span className="flex-1" />
         <label className="flex items-center gap-2 text-[length:var(--font-size-sm)] text-[var(--text-muted)]">
           <SectionLabel>Cap</SectionLabel>
-          <NumberInput
-            data-fxcap
-            label={FX_CAP_LABEL}
-            className="w-[76px]"
-            value={cap}
-            min={FX_CAP_MIN}
-            max={FX_CAP_MAX}
-            step={1}
-            disabled={!onCapChange}
-            onValueChange={(pct) => onCapChange?.(pct)}
-          />
+          <TooltipTarget text={!onCapChange && capError ? 'The cap could not be read.' : ''}>
+            <NumberInput
+              data-fxcap
+              label={FX_CAP_LABEL}
+              className="w-[76px]"
+              value={cap}
+              min={FX_CAP_MIN}
+              max={FX_CAP_MAX}
+              step={1}
+              disabled={!onCapChange}
+              onValueChange={(pct) => onCapChange?.(pct)}
+            />
+          </TooltipTarget>
           %
         </label>
       </div>
-      {capError ? <p className="m-0 text-[length:var(--font-size-sm)] text-[var(--danger-text)]">{capError}</p> : null}
       <div
         role="group"
         aria-label={on.length ? 'Where effects sit in this chapter' : 'No effects on this chapter'}

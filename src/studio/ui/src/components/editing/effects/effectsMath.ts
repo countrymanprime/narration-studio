@@ -105,6 +105,13 @@ export function capSentence(
   return i.over ? `This takes coverage from ${fmtPct(i.before)} to ${fmtPct(i.after)}, over the ${fmtPct(cap)} cap.` : '';
 }
 
+/** `capSentence` as the question before adding says it: a cover more than twice the cap is said too. */
+export function overCapSentence(...args: Parameters<typeof capSentence>): string {
+  const sentence = capSentence(...args);
+  const [effects, cuts, total, range, cap] = args;
+  return sentence && impactOf(effects, cuts, total, range, cap).far ? `${sentence} That is more than twice the cap.` : sentence;
+}
+
 /** The share of the chapter one effect covers (percent). */
 export const shareOf = (fx: Pick<WordFx, 'a' | 'b'>, cuts: readonly CutSpan[], total: number): number => {
   const s = spanOf(fx, cuts, total);

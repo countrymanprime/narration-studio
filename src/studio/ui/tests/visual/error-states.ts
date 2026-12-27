@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import type { NarrationApi } from '../../src/types';
-import { goToPage, openAdvanced, openSettings, showSettingsRow } from './drivers/shared';
+import { goToPage, openAdvanced, openEditingCheck, openSettings, showSettingsRow } from './drivers/shared';
 
 // The states error-shift.spec.ts measures: one page, drawn once with the host answering and once with the named host calls failing, and the
 // elements outside the error's own slot must not move between the two (docs/design/design-system.md#errors, issue #4045).
@@ -290,4 +290,93 @@ export const ERROR_STATES: ErrorState[] = [
     },
     slot: '[data-record-why]',
   },
+  {
+    // A retry choice the host does not store is a toast: nothing is drawn beside the toggle.
+    name: 'editing / a retry choice is refused',
+    failing: { editingRetryModeSet: 'The record is read-only.' },
+    failFrom: 'start',
+    widths: [1440, 960, 380],
+    open: async (page) => {
+      await openCleanUp(page, 'Clean up');
+    },
+    provoke: async (page) => {
+      await page.locator('[data-retry-bar] button[aria-pressed="false"]').first().click();
+    },
+    provokeOnlyFailing: true,
+    ready: async (page, failing) => {
+      if (failing)
+        await page
+          .locator('[data-toast-stack]')
+          .getByText(/The record is read-only\./)
+          .waitFor();
+      else await page.locator('[data-retry-bar]').first().waitFor();
+    },
+  },
+  {
+    // The DAW not listing its FX is a toast; the line in place of the table and Check again stay where they are.
+    name: 'editing / a favourite is not saved',
+    failing: { saveSettings: 'The settings file is read-only.' },
+    failFrom: 'start',
+    widths: [1440, 960, 380],
+    open: async (page) => {
+      await openCleanUp(page, 'Effects');
+      await page
+        .getByRole('button', { name: /^Favourite .*RfxChain$/ })
+        .first()
+        .scrollIntoViewIfNeeded();
+    },
+    provoke: async (page) => {
+      await page
+        .getByRole('button', { name: /^Favourite .*RfxChain$/ })
+        .first()
+        .click();
+    },
+    provokeOnlyFailing: true,
+    ready: async (page, failing) => {
+      if (failing)
+        await page
+          .locator('[data-toast-stack]')
+          .getByText(/The settings file is read-only\./)
+          .waitFor();
+      else
+        await page
+          .getByRole('button', { name: /^Favourite .*RfxChain$/ })
+          .first()
+          .waitFor();
+    },
+  },
+  {
+    // A source choice the host does not save is a toast: the panel's results stay where they were.
+    name: 'editing / the check’s source choice is refused',
+    failing: { editingSetSourceChoice: 'The settings file is read-only.' },
+    failFrom: 'start',
+    widths: [1440, 960, 380],
+    open: async (page) => {
+      await openEditingCheck(page, '');
+    },
+    provoke: async (page) => {
+      await page.getByRole('button', { name: 'Rendered file' }).click();
+    },
+    provokeOnlyFailing: true,
+    ready: async (page, failing) => {
+      if (failing)
+        await page
+          .locator('[data-toast-stack]')
+          .getByText(/could not be saved/)
+          .waitFor();
+      else await page.getByRole('button', { name: 'Rendered file' }).waitFor();
+    },
+  },
 ];
+
+/** Editing on a linked chapter with the drawer open on `tab`. */
+async function openCleanUp(page: Page, tab: 'Clean up' | 'Effects'): Promise<void> {
+  const drawer = page.locator('#drawer');
+  if (!(await drawer.isVisible())) {
+    await goToPage(page, 'Editing');
+    await page.locator('[data-tchip]').first().waitFor();
+    await page.getByRole('button', { name: 'Clean up and effects' }).click();
+    await drawer.waitFor();
+  }
+  await page.getByRole('tab', { name: new RegExp(`^${tab}`) }).click();
+}

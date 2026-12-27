@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
+import { useErrorToast } from '../../../hooks/useErrorToast';
 import type { ProjectFxSlot } from '../../../api/contracts/workspace';
 import { Button } from '../../primitives/Button';
 import { HelpButton } from '../../primitives/HelpButton';
@@ -30,11 +32,20 @@ export function projectFxRows(chain: NonNullable<ProjectFxState['chain']>): Row[
 export function ProjectFx({ state, dawName }: { state: ProjectFxState; dawName: string }) {
   const { chain, reading, error, readAt, checkAgain } = state;
   const rows = chain ? projectFxRows(chain) : [];
+  // One line in place of the table: reading, nothing there, or not read (the toast says why).
+  const line = error ? `The FX in ${dawName} could not be read.` : reading && !chain ? READING_PROJECT_FX : rows.length ? null : `${dawName} ${NO_PROJECT_FX}`;
   // Its own press keeps the button focusable while it reads (#4513); a read it did not ask for switches it off as before.
   const [pressed, setPressed] = useState(false);
+  // A DAW that is not answering has its own message (the DAW's state is a toast), so this one waits unless the narrator asks.
+  const { caps } = useDawCapabilities();
+  const [asked, setAsked] = useState(false);
+  const sayAgain = useErrorToast(error, checkAgain, caps?.reachable === false && !asked);
   useEffect(() => {
-    if (!reading) setPressed(false);
-  }, [reading]);
+    if (reading || !pressed) return;
+    setPressed(false);
+    // A Check again that fails in the same words changes nothing on the page, so it is said again.
+    sayAgain();
+  }, [reading, pressed, sayAgain]);
   return (
     <section aria-label={`FX in ${dawName}`} className="flex flex-col gap-2" data-projectfx>
       <div className="flex items-center justify-between gap-2">
@@ -52,19 +63,14 @@ export function ProjectFx({ state, dawName }: { state: ProjectFxState; dawName: 
           disabled={reading}
           onClick={() => {
             setPressed(true);
+            setAsked(true);
             checkAgain();
           }}
         >
           Check again
         </Button>
       </div>
-      {error ? (
-        <p role="alert" className="m-0 text-[length:var(--font-size-sm)] text-[var(--danger-text)]">
-          {error}
-        </p>
-      ) : reading && !chain ? (
-        <p className="m-0 text-[length:var(--font-size-sm)] text-[var(--text-muted)]">{READING_PROJECT_FX}</p>
-      ) : rows.length ? (
+      {line === null ? (
         <Table label={`FX in ${dawName}`}>
           <TableHead>
             <TableRow>
@@ -87,9 +93,7 @@ export function ProjectFx({ state, dawName }: { state: ProjectFxState; dawName: 
           </TableBody>
         </Table>
       ) : (
-        <p className="m-0 text-[length:var(--font-size-sm)] text-[var(--text-muted)]">
-          {dawName} {NO_PROJECT_FX}
-        </p>
+        <p className="m-0 text-[length:var(--font-size-sm)] text-[var(--text-muted)]">{line}</p>
       )}
       {readAt !== null ? (
         <p className="m-0 text-[length:var(--font-size-sm)] text-[var(--text-muted)]" data-projectfx-read>

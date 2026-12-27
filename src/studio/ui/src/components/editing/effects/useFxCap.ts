@@ -24,6 +24,8 @@ export interface FxCapState {
   ready: boolean;
   /** Why the cap could not be read or saved, or ''. */
   error: string;
+  /** Reads the cap again, after a read that failed; absent while the last read answered. */
+  retry?: () => void;
   setCap: (pct: number) => void;
 }
 
@@ -37,8 +39,11 @@ export function useFxCap(): FxCapState {
   const system = usePort('system');
   const [cap, setLocal] = useState(FX_CAP_PCT);
   const [ready, setReady] = useState(false);
-  const [error, setError] = useState('');
+  // Apart, so the read that follows a refused save does not take away what the save said.
+  const [readError, setReadError] = useState('');
+  const [saveError, setSaveError] = useState('');
   const [version, setVersion] = useState(0);
+  const retry = useCallback(() => setVersion((v) => v + 1), []);
   const saves = useRef(0);
 
   // The setting lives in the host and can change elsewhere (Settings has the same row), and a read that failed has no other way back, so the
@@ -56,9 +61,9 @@ export function useFxCap(): FxCapState {
         if (!live) return;
         setLocal(fxCapOf(fields));
         setReady(true);
-        setError('');
+        setReadError('');
       },
-      (e) => live && setError(why(e)),
+      (e) => live && setReadError(why(e)),
     );
     return () => {
       live = false;
@@ -71,11 +76,12 @@ export function useFxCap(): FxCapState {
       setLocal(next);
       // Only the newest save speaks: an older one that fails after a newer one succeeded must not put its error up or its old value back.
       const mine = ++saves.current;
+      setSaveError('');
       system.saveSettings(TOOL, 'project', { [KEY]: String(next) }).then(
-        () => mine === saves.current && setError(''),
+        () => mine === saves.current && setSaveError(''),
         (e) => {
           if (mine !== saves.current) return;
-          setError(why(e));
+          setSaveError(why(e));
           setVersion((v) => v + 1);
         },
       );
@@ -83,5 +89,5 @@ export function useFxCap(): FxCapState {
     [system],
   );
 
-  return { cap, ready, error, setCap };
+  return { cap, ready, error: saveError || readError, retry: readError ? retry : undefined, setCap };
 }

@@ -1,4 +1,9 @@
+import { useEffect } from 'react';
+import { TOAST_ERROR_MAX_CHARS, useOwnToasts } from '../../../hooks/useErrorToast';
+import { overlay } from '../../../overlay/overlayService';
+import { shortened } from '../../../visibleText';
 import { Button } from '../../primitives/Button';
+import { TooltipTarget } from '../../primitives/Tooltip';
 import { IconButton } from '../../primitives/IconButton';
 import { Select } from '../../primitives/Select';
 import { useTakeCompare, type TakeCompareArgs } from './useTakeCompare';
@@ -11,7 +16,14 @@ export function TakeCompare(props: TakeCompareArgs) {
   const { passage } = props;
   const c = useTakeCompare(props);
   const options = passage.takes.map((t) => ({ value: t.id, label: t.label }));
-  const notes = [...c.skipped, ...(c.abReason && passage.takes.length > 1 ? [c.abReason] : [])];
+  // Why A then B is off, else how far apart the two picked takes are: on the button, so nothing under the row moves when a pick changes.
+  const abWhy = c.running === 'ab' ? null : c.abReason;
+  const apart = c.levelGap === null ? '' : `These two were recorded ${c.levelGap.toFixed(1)} dB apart, so they are not comparable by loudness or noise.`;
+  // The takes a run leaves out, said once each time it starts; the message goes with the takes.
+  const own = useOwnToasts();
+  useEffect(() => {
+    if (c.skipped.length) overlay.toast(shortened(c.skipped.join(' '), TOAST_ERROR_MAX_CHARS), { topic: own.topic });
+  }, [c.skipped, own]);
   return (
     <div
       role="group"
@@ -37,29 +49,21 @@ export function TakeCompare(props: TakeCompareArgs) {
             <Select label="First take to compare" value={c.aId} options={options} onChange={c.setA} />
             <Select label="Second take to compare" value={c.bId} options={options} onChange={c.setB} />
             {/* While A then B plays, the same button stops it, as Play every take does. */}
-            <Button
-              variant="secondary"
-              data-abplay
-              data-tstop={c.running === 'ab' ? true : undefined}
-              aria-disabled={c.running !== 'ab' && c.abReason ? true : undefined}
-              title={c.running !== 'ab' ? (c.abReason ?? undefined) : undefined}
-              onClick={() => (c.running === 'ab' ? c.stop() : c.abReason ? undefined : c.playAB())}
-            >
-              {c.running === 'ab' ? 'Stop comparing' : 'A then B'}
-            </Button>
+            <TooltipTarget text={abWhy ?? apart}>
+              <Button
+                variant="secondary"
+                data-abplay
+                data-tstop={c.running === 'ab' ? true : undefined}
+                aria-disabled={abWhy ? true : undefined}
+                aria-description={(abWhy ?? apart) || undefined}
+                onClick={() => (c.running === 'ab' ? c.stop() : c.abReason ? undefined : c.playAB())}
+              >
+                {c.running === 'ab' ? 'Stop comparing' : 'A then B'}
+              </Button>
+            </TooltipTarget>
           </>
         ) : null}
       </div>
-      {c.levelGap !== null && passage.takes.length > 1 ? (
-        <span className="text-[var(--text-muted)]" data-compare-level>
-          These two were recorded {c.levelGap.toFixed(1)} dB apart, so they are not comparable by loudness or noise.
-        </span>
-      ) : null}
-      {notes.length > 0 ? (
-        <span className="text-[var(--text-muted)]" role="status" data-compare-note>
-          {notes.join(' ')}
-        </span>
-      ) : null}
     </div>
   );
 }
