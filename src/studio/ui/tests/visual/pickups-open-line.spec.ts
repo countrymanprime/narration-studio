@@ -26,7 +26,7 @@ for (const size of [
     const { rows, where, line, press } = await open(page, size);
     await press();
     await expect(where).toHaveCount(0);
-    await expect(line).toHaveAttribute('aria-selected', 'false');
+    await expect(line).not.toHaveAttribute('aria-current');
     await expect(line).toBeFocused();
     await press();
     await expect(where).toHaveCount(1);
@@ -40,7 +40,7 @@ for (const size of [
     await expect(line).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(rows.nth(1)).toBeFocused();
-    await expect(rows.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(rows.nth(1)).toHaveAttribute('aria-current', 'true');
     // A menu takes Escape first.
     await rows.nth(1).click({ button: 'right' });
     await expect(page.getByRole('menu')).toBeVisible();
@@ -52,7 +52,7 @@ for (const size of [
   test(`Pickups / a double click opens a line and leaves it open, and Enter opens it in the Booth / ${size.width}x${size.height}`, async ({ page }) => {
     const { rows, where } = await open(page, size);
     await rows.nth(1).locator('td').nth(1).dblclick();
-    await expect(rows.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(rows.nth(1)).toHaveAttribute('aria-current', 'true');
     await expect(where).toHaveCount(1);
     await rows.nth(1).focus();
     await page.keyboard.press('Enter');

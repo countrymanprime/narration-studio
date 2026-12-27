@@ -281,7 +281,7 @@ export function FilesTable({
           role="group"
           aria-label="Per-file checks scroll area"
         >
-          <Table label="Per-file checks" columns={COLUMNS} className={`${TABLE_FLOOR} ${NARROW_TABLE}`}>
+          <Table grid label="Per-file checks" columns={COLUMNS} className={`${TABLE_FLOOR} ${NARROW_TABLE}`}>
             <TableHead sticky>
               <TableRow>
                 <TableHeader className={NOWRAP}>{HEADING.file}</TableHeader>

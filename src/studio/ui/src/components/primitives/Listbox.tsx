@@ -1,6 +1,7 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheck } from '@fortawesome/free-solid-svg-icons';
-import { Fragment, useEffect, useRef, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, type ComponentPropsWithoutRef, type ReactNode } from 'react';
+import { isSecondClick, useEchoGuard } from './echoGuard';
 
 export type ListboxOption = {
   id: string;
@@ -42,6 +43,7 @@ export function Listbox({
   empty,
   footer,
   flush = false,
+  replacesPressed,
 }: {
   id: string;
   label: string;
@@ -56,6 +58,9 @@ export function Listbox({
   footer?: ReactNode;
   // Drops the frame, radius and shadow, for a list that sits inside a surface that already has them (the jump menu's dialog).
   flush?: boolean;
+  // A press on a row puts other rows where it was (the jump menu's groups): as `Button`'s `replacesPressed`, the second click of a double click
+  // that lands on a row drawn by the first picks nothing (#4908). A single click is never ignored.
+  replacesPressed?: boolean;
 }) {
   // The text box moves the active row with the arrow keys; in a list taller than its scroll box the row is brought into view, so
   // Enter never picks a row the narrator cannot see. Not on open: the list starts where its surface put it.
@@ -77,9 +82,9 @@ export function Listbox({
             const selected = option.id === selectedId;
             const heading = option.group !== undefined && option.group !== options[index - 1]?.group;
             const button = (
-              <button
+              <OptionButton
+                replacesPressed={replacesPressed}
                 id={listboxOptionId(id, option.id)}
-                type="button"
                 role="option"
                 tabIndex={-1}
                 aria-selected={selectedId === undefined ? active : selected}
@@ -113,7 +118,7 @@ export function Listbox({
                     {option.hint}
                   </span>
                 )}
-              </button>
+              </OptionButton>
             );
             return (
               <Fragment key={option.id}>
@@ -148,4 +153,14 @@ export function Listbox({
       {footer && <div className="border-t border-[var(--border)]">{footer}</div>}
     </div>
   );
+}
+
+/**
+ * A row's button. A component of its own so that each row knows when it appeared, which is what the echo guard asks. Only the second click of a double
+ * click is asked about: a single click on a row drawn a moment ago is the narrator's own, whatever left the page just before it (the jump menu's rows
+ * arrive as they are typed for, long after nothing the pointer did).
+ */
+function OptionButton({ replacesPressed, onClick, ...props }: Omit<ComponentPropsWithoutRef<'button'>, 'type'> & { replacesPressed?: boolean }) {
+  const echo = useEchoGuard(replacesPressed);
+  return <button {...props} type="button" onClick={(event) => !(isSecondClick(event) && echo(event)) && onClick?.(event)} />;
 }

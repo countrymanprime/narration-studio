@@ -176,7 +176,7 @@ test('Proof / three quick clicks on Next note end on the fourth note', async ({ 
   const rows = page.getByRole('region', { name: 'Notes' }).locator('tr[data-row]');
   await rows.first().waitFor();
   await quickly(page, page.getByRole('button', { name: 'Next note' }), 3);
-  await expect(rows.nth(3)).toHaveAttribute('aria-selected', 'true');
+  await expect(rows.nth(3)).toHaveAttribute('aria-current', 'true');
 });
 
 // A shut drawer is still on screen while it slides out: the second click must not land on the text behind it (#4650).

@@ -189,7 +189,7 @@ test.describe('Proof: focus stays with the control that acted', () => {
         .locator(INSPECTOR)
         .getByRole('button', { name: new RegExp(`^${decision}`) })
         .click();
-      await expect(page.locator('section[aria-label="Notes"] tr[aria-selected="true"]')).toBeFocused();
+      await expect(page.locator('section[aria-label="Notes"] tr[aria-current="true"]')).toBeFocused();
     });
   }
 

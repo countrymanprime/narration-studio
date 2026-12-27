@@ -98,7 +98,7 @@ describe('the-list-is-a-filter-menu-over-a-table-of-entries', () => {
     await screen.findAllByText('Alice');
     const rabbit = rows().find((row) => rowName(row) === 'White Rabbit')!;
     await userEvent.click(rabbit);
-    expect(rabbit.getAttribute('aria-selected')).toBe('true');
+    expect(rabbit.getAttribute('aria-current')).toBe('true');
     expect(await screen.findByRole('heading', { name: 'White Rabbit' })).toBeTruthy();
   });
 });

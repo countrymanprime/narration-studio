@@ -386,7 +386,8 @@ html[data-motion='reduce'] {
   [role='radio'],
   [role='treeitem'],
   tr[tabindex]:not([tabindex='-1']),
-  tr[tabindex='-1'][aria-selected] {
+  tr[tabindex='-1'][data-row],
+  tr[tabindex='-1'][data-pk] {
     cursor: pointer;
   }
   /* The reader opens a flagged word, a note or a Story Bible name from one click handler on the page (Reader.tsx onClick), so those

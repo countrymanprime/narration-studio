@@ -9,6 +9,7 @@ import { Button } from '../../primitives/Button';
 import { Field } from '../../primitives/Field';
 import { SectionLabel } from '../../primitives/SectionLabel';
 import { categoryLabel, noteTime, repeatOf } from '../findingFormat';
+import { useOverlay } from '../../../overlay/OverlayProvider';
 import { fixKindOf, savedMessage, type FixKind } from '../resolution';
 import { DecisionButtons } from './DecisionButtons';
 import { DIFF_CLASS, quoteClass } from './quoteStyle';
@@ -101,6 +102,7 @@ export function Inspector({
   typeControl,
   decisionGuard,
   onMoving,
+  onRefused,
   pageToasts,
 }: {
   finding: Finding;
@@ -121,9 +123,12 @@ export function Inspector({
   decisionGuard?: { lastId: { current: string }; window: QuietWindow };
   /** A press that moves to another note, or means to (a decision, Reopen, Previous and Next note), before it does. The page says where the keyboard goes. */
   onMoving?: (move: InspectorMove) => void;
+  /** A decision or Reopen that was not saved, once it has answered. */
+  onRefused?: () => void;
   /** The page's own toasts, for a failure that outlives this note's Inspector. */
   pageToasts?: ReturnType<typeof useOwnToasts>;
 }) {
+  const overlay = useOverlay();
   const evidence = useShownEvidence({ api, finding, order, onSelect, onChanged });
   const [outcome, setOutcome] = useState<{ message: string; failed: boolean }>();
   const [saving, setSaving] = useState<{ status: FindingReviewStatus; fix?: FixKind }>();
@@ -153,7 +158,10 @@ export function Inspector({
       decisionGuard.lastId.current = shown.id;
       decisionGuard.window.start();
     }
-    setOutcome(result.ok ? { message: savedMessage(status, chosen ?? fix), failed: false } : { message: result.message, failed: true });
+    if (!result.ok) onRefused?.();
+    // A failure floats, where it is seen at any size: a line in the panel can be below the window, with the keyboard on a row (#4892).
+    if (!result.ok) overlay.toast(result.message, { tone: 'error', topic: 'proof-decision' });
+    setOutcome(result.ok ? { message: savedMessage(status, chosen ?? fix), failed: false } : undefined);
   };
   // A re-check can land while the narrator is down at the takes: the banner that says why the row is off is at the top of the note, so go there.
   const note = useRef<HTMLDivElement>(null);

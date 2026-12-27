@@ -86,7 +86,7 @@ describe('pickups-page-commands', () => {
     await listed();
     const target = items('Pickups').find((row) => row.label.includes('Say Aoife'))!;
     act(() => target.run());
-    await waitFor(() => expect(document.querySelector('tr[aria-selected="true"]')?.textContent).toContain('Say Aoife as EE-fa.'));
+    await waitFor(() => expect(document.querySelector('tr[aria-current="true"]')?.textContent).toContain('Say Aoife as EE-fa.'));
     expect(screen.queryByText('Recorded again already.')).toBeNull();
     expect(screen.queryByText('She walked past the', { exact: false })).toBeNull();
   });

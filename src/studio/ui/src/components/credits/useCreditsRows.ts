@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiErrorMessage } from '../../api/errorMessage';
 import type { CreditsRenderResult } from '../../api/contracts/credits';
 import type { SystemApi } from '../../api/contracts/system';
@@ -40,8 +40,8 @@ export type CreditsRow = {
 /**
  * The Production board's Opening/Closing credits rows. Reads the first template of each kind, each rendered
  * with its own room tone and status from the project manifest. `template` is undefined when the library
- * has none of that kind (the page draws no row for it). Undefined while loading or on any failure: a
- * credits problem leaves the rows out rather than toasting.
+ * has none of that kind (the page draws no row for it). Undefined while loading and after a read that failed: `failure` says
+ * why, and `retry` reads again.
  *
  * `setStatus` calls the host's `setCreditsStatus` (never `manuscriptSetChapterStatus`, and it never touches stage
  * suggestions - credits are not assessed by the stage engine) and updates the row in place on success.
@@ -51,57 +51,64 @@ export function useCreditsRows(
   onError: (error: unknown, retry: () => void) => void,
 ): {
   rows?: Record<CreditsKind, CreditsRow>;
-  /** Why the rows could not be read, when they could not; a page that must not guess without them (Delivery) says so. */
+  /** Why the rows could not be read, when they could not; it stays until a read works. */
   failure?: string;
+  /** Reads the rows again; it settles when that read has answered or failed, with whether the rows are read. */
+  retry: () => Promise<boolean>;
   setStatus: (kind: CreditsKind, status: ChapterStatus) => Promise<void>;
 } {
   const credits = usePort('credits');
   const system = usePort('system');
   const [rows, setRows] = useState<Record<CreditsKind, CreditsRow>>();
   const [failure, setFailure] = useState<string>();
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const [templates, statuses, roomTone, recordedLengths] = await Promise.all([
-          credits.creditsTemplates(),
-          credits.creditsStatuses(),
-          readRoomTone(system),
-          credits.creditsRecordedLengths(),
-        ]);
-        const build = async (kind: CreditsKind): Promise<CreditsRow> => {
-          const status = (statuses[kind] as ChapterStatus | undefined) ?? 'not_started';
-          const recorded = recordedLengths[kind];
-          const template = firstOfKind(templates, kind);
-          if (!template) return { kind, unresolved: [], status, ...recorded };
-          const preview = await credits.creditsPreview(template.body);
-          return {
-            kind,
-            template,
-            words: preview.words,
-            estimatedSeconds: estimateCreditsSeconds([preview.words], roomTone),
-            unresolved: preview.unresolved,
-            preview,
-            status,
-            ...recorded,
-          };
+  // The newest read's number: only its answer is shown.
+  const newest = useRef(0);
+  const read = useCallback(async () => {
+    const mine = ++newest.current;
+    try {
+      const [templates, statuses, roomTone, recordedLengths] = await Promise.all([
+        credits.creditsTemplates(),
+        credits.creditsStatuses(),
+        readRoomTone(system),
+        credits.creditsRecordedLengths(),
+      ]);
+      const build = async (kind: CreditsKind): Promise<CreditsRow> => {
+        const status = (statuses[kind] as ChapterStatus | undefined) ?? 'not_started';
+        const recorded = recordedLengths[kind];
+        const template = firstOfKind(templates, kind);
+        if (!template) return { kind, unresolved: [], status, ...recorded };
+        const preview = await credits.creditsPreview(template.body);
+        return {
+          kind,
+          template,
+          words: preview.words,
+          estimatedSeconds: estimateCreditsSeconds([preview.words], roomTone),
+          unresolved: preview.unresolved,
+          preview,
+          status,
+          ...recorded,
         };
-        const [opening, closing] = await Promise.all([build('opening'), build('closing')]);
-        if (active) {
-          setRows({ opening, closing });
-          setFailure(undefined);
-        }
-      } catch (error) {
-        if (active) {
-          setRows(undefined);
-          setFailure(apiErrorMessage(error));
-        }
+      };
+      const [opening, closing] = await Promise.all([build('opening'), build('closing')]);
+      if (mine === newest.current) {
+        setRows({ opening, closing });
+        setFailure(undefined);
       }
-    })();
+      return true;
+    } catch (error) {
+      if (mine === newest.current) {
+        setRows(undefined);
+        setFailure(apiErrorMessage(error));
+      }
+      return false;
+    }
+  }, [credits, system]);
+  useEffect(() => {
+    void read();
     return () => {
-      active = false;
+      newest.current += 1;
     };
-  }, [credits, system, refreshKey]);
+  }, [read, refreshKey]);
   const setStatus = async (kind: CreditsKind, status: ChapterStatus): Promise<void> => {
     try {
       await credits.setCreditsStatus(kind, status);
@@ -111,5 +118,5 @@ export function useCreditsRows(
       onError(error, () => void setStatus(kind, status));
     }
   };
-  return { rows, failure, setStatus };
+  return { rows, failure, retry: read, setStatus };
 }

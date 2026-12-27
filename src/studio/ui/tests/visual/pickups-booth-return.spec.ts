@@ -24,7 +24,7 @@ for (const [name, leave] of [
     await expect(page).toHaveURL(/pickups/);
     const back = page.locator(`tr[data-pk="${id}"]`);
     await expect(back).toBeFocused();
-    await expect(back).toHaveAttribute('aria-selected', 'true');
+    await expect(back).toHaveAttribute('aria-current', 'true');
   });
 }
 

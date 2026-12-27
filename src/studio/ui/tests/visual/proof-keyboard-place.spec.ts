@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
 
 const rows = (page: Page) => page.locator('section[aria-label="Notes"] tbody tr[data-row]');
-const selected = (page: Page) => page.locator('section[aria-label="Notes"] tr[aria-selected="true"]');
+const selected = (page: Page) => page.locator('section[aria-label="Notes"] tr[aria-current="true"]');
 const panel = (page: Page) => page.locator('aside[aria-label="Note"]');
 const decision = (page: Page, name: string) => panel(page).getByRole('button', { name: new RegExp(`^${name}`) });
 /** A live region that says exactly this. */
@@ -58,7 +58,7 @@ for (const size of [
       // The panel is drawn again for the next note: the keyboard is back on its Next before the next press.
       await expect(next).toBeFocused();
     }
-    await expect(rows(page).last()).toHaveAttribute('aria-selected', 'true');
+    await expect(rows(page).last()).toHaveAttribute('aria-current', 'true');
     await expect(next).toBeFocused();
     await expect(next).toHaveAttribute('aria-disabled', 'true');
     await expect(next).toHaveAccessibleDescription('This is the last note.');
@@ -98,7 +98,7 @@ for (const size of [
     await expect(said(page, 'Next note: misread, 00:00:12.400.')).toHaveCount(1);
     await selected(page).focus();
     await page.keyboard.press('j');
-    await expect(rows(page).nth(2)).toHaveAttribute('aria-selected', 'true');
+    await expect(rows(page).nth(2)).toHaveAttribute('aria-current', 'true');
     await expect(said(page, '00:00:31.900')).toHaveCount(0);
   });
 
@@ -135,7 +135,7 @@ for (const size of [
       for (const [press, gap] of [0, ...gaps].entries()) {
         await page.clock.runFor(gap);
         await page.keyboard.down('j');
-        await expect(rows(page).nth(press + 1)).toHaveAttribute('aria-selected', 'true');
+        await expect(rows(page).nth(press + 1)).toHaveAttribute('aria-current', 'true');
       }
       await page.clock.runFor(150);
       expect(await heard()).toEqual([]);
@@ -157,7 +157,7 @@ for (const size of [
   test(`a note key held as the window loses the keyboard says its note then, and not again (${at})`, async ({ page }) => {
     const heard = await held(page, size);
     await page.keyboard.down('j');
-    await expect(rows(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(rows(page).nth(1)).toHaveAttribute('aria-current', 'true');
     await page.evaluate(() => window.dispatchEvent(new Event('blur')));
     await page.clock.runFor(50);
     expect(await heard()).toHaveLength(1);
@@ -171,7 +171,7 @@ for (const size of [
     const heard = await held(page, size);
     for (let press = 0; press < 3; press += 1) {
       await page.keyboard.down('j');
-      await expect(rows(page).nth(press + 1)).toHaveAttribute('aria-selected', 'true');
+      await expect(rows(page).nth(press + 1)).toHaveAttribute('aria-current', 'true');
     }
     await page.keyboard.press('d');
     await expect(page.locator('[data-toast-stack]')).toBeVisible();
@@ -184,7 +184,7 @@ for (const size of [
   test(`a note key whose release never comes is said a second after the last move (${at})`, async ({ page }) => {
     const heard = await held(page, size);
     await page.keyboard.down('j');
-    await expect(rows(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(rows(page).nth(1)).toHaveAttribute('aria-current', 'true');
     await page.clock.runFor(900);
     expect(await heard()).toEqual([]);
     await page.clock.runFor(200);
@@ -239,7 +239,7 @@ for (const size of [
     await page.getByRole('button', { name: /Jump to or run/ }).click();
     await page.getByRole('dialog').getByRole('textbox').or(page.getByRole('dialog').getByRole('combobox')).first().fill('Fine as read');
     await page.getByRole('option', { name: /^Fine as read/ }).click();
-    await expect(rows(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(rows(page).nth(1)).toHaveAttribute('aria-current', 'true');
     await expect(selected(page)).toBeFocused();
   });
 

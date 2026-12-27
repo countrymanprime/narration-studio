@@ -68,11 +68,11 @@ export function useProofKeys({
       if (first === undefined) return;
       select(first, false);
       setSelectedFirst(first);
-      requestAnimationFrame(() => document.querySelector('section[aria-label="Notes"] tr[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' }));
+      requestAnimationFrame(() => document.querySelector('section[aria-label="Notes"] tr[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' }));
       return;
     }
     setSelectedFirst(null);
-    const row = document.querySelector('section[aria-label="Notes"] tr[aria-selected="true"]');
+    const row = document.querySelector('section[aria-label="Notes"] tr[aria-current="true"]');
     if (row && !onScreen(row) && !onScreen(document.querySelector('aside[aria-label="Note"]'))) {
       row.scrollIntoView?.({ block: 'center' });
       setShownFirst(selectedId);

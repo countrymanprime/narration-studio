@@ -128,7 +128,7 @@ recording (`00:05:12`, or `5:12`; seconds run 00 to 59; a time typed with tenths
 adds it to the chapter in view (with every chapter shown, a **Chapter** list under the title starts on the last chapter you
 stepped to, or the first, and you can pick another); with one chapter in view the form names it, and **Close** or Escape leaves it. What you typed stays in the form when it closes and is there when you open it again, still for the chapter you typed it for (the **Chapter** list shows if you have since stepped to another). Leaving Pickups with something typed there asks first: **Save & continue** adds the line, **Discard & continue** drops it, **Keep editing** stays. If **Save & continue** cannot add the line (no time, say), you stay on Pickups and the form opens again with what is missing marked. The time box shows the shape, `hh:mm:ss`, in
 grey until you type, and `5:12` becomes `00:05:12` when you leave the box. A line over 500 characters is refused under its box. A time or line the app cannot use is said once, under its box, which is marked as wrong until you change
-it; the form keeps what you typed. If the app refuses a line that looks right, a short message says why.
+it; the keyboard goes to that box and the form keeps what you typed. If the app refuses a line that looks right, a short message says why.
 
 ![Pickups - Add a pickup by hand: the time in the recording and the line to re-record](../../images/ui/pickups-add.webp)
 
