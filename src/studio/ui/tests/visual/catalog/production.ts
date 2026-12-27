@@ -243,7 +243,7 @@ export const productionStates: StateEntry[] = [
     page: 'production',
     state: 'report-dialog',
     description:
-      'Production, Export status report: two panes, the Include checkboxes (with the contracted amount and rate, off) and the format beside a tall live preview, under the 26 px title and "project · as of date"',
+      'Production, Export status report: two panes, the Include checkboxes (with the contracted amount and rate, off) and the format beside a tall live preview, under the dialog title with "project · as of date" as its subtitle',
   },
   {
     page: 'production',

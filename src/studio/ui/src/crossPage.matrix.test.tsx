@@ -229,7 +229,7 @@ describe("cross-page matrix: Delivery's two ways into Master & QC (S13)", () => 
   it('a chapter row opens Master & QC on that chapter, and Back returns to Delivery', async () => {
     mountApp('/delivery', ready);
     await heading('Delivery');
-    fireEvent.click(await screen.findByRole('button', { name: /^Chapter 2 — The Pool of Tears: Pass/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Chapter 2: The Pool of Tears: Pass/ }));
     await heading('Master & QC');
     expect(here()).toBe('/master#file=chapter-2');
     act(() => window.history.back());

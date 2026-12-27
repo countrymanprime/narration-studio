@@ -9,7 +9,8 @@ import { ShowInDawButton } from '../engine/ShowInDaw';
 import { EnginePanelLink } from '../engine/EnginePanelContext';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBackward, faForward, faPause, faPlay } from '@fortawesome/free-solid-svg-icons';
-import { chapterName, context } from '../../chapterName';
+import { chapterName } from '../../chapterName';
+import { headingName } from '../../chapterHeading';
 import { useApi } from '../../api/ApiContext';
 import type { ManuscriptContentKind } from '../../api/contracts/manuscript';
 import type { ChapterTrackLink, ChapterTrackSummary, Track } from '../../types';
@@ -156,7 +157,7 @@ export function ChapterTrackPanel({
   // Several confirmed links, whatever the matcher's status (a link whose track is gone leaves it confirmed): the same test as the header word and the reason.
   const conflict = !!link && hasSeveralLinks(link);
   return (
-    <SlideOver open={open} title={chapterName({ title: chapterTitle, subtitle }, context(Noun))} onClose={onClose} returnFocus={returnFocus}>
+    <SlideOver open={open} title={Noun} subtitle={headingName({ title: chapterTitle, subtitle })} onClose={onClose} returnFocus={returnFocus}>
       {!link ? (
         <p role="status">Reading the saved project…</p>
       ) : (
