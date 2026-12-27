@@ -11,6 +11,7 @@ import { registerSearchSource } from '../../registries/search';
 import { openJumpMenu } from './JumpMenu';
 import { useGoToCommands } from './useGoToCommands';
 import { outwaitEcho } from '../primitives/outwaitEcho';
+import { forgetEchoClicks } from '../primitives/echoGuard';
 
 let service: OverlayService;
 let cleanups: Array<() => void> = [];
@@ -141,8 +142,11 @@ describe('JumpMenu', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('option', { name: /^Go to/ }));
     expect(screen.getByText('Go to Production')).toBeTruthy();
+    // A moment later: a click as quick as a double click's second would be taken for it (#4908, the browser spec's own case).
+    forgetEchoClicks();
     await user.click(screen.getByRole('option', { name: /All commands/ }));
     expect(screen.queryByText('Go to Production')).toBeNull();
+    forgetEchoClicks();
     await user.click(screen.getByRole('option', { name: /^Go to/ }));
     await user.keyboard('{Backspace}');
     expect(screen.queryByText('Go to Production')).toBeNull();
@@ -222,6 +226,7 @@ describe('JumpMenu', () => {
     expect(screen.getByRole('option', { name: /Go to chapter 3/ })).toBeTruthy();
     expect(within(row).getByText('Ctrl')).toBeTruthy();
     expect(within(row).getByText('J')).toBeTruthy();
+    forgetEchoClicks();
     await user.click(row);
     expect(runCommand).toHaveBeenCalledWith('fake.row');
   });
