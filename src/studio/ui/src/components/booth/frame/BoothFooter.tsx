@@ -3,6 +3,7 @@ import type { Measured } from '../../../api/schemas/base';
 import type { Keymap } from '../../../input/keymap';
 import { footerHints } from '../../../input/hints';
 import { useToastClearance } from '../../../hooks/useToastClearance';
+import { useErrorToast } from '../../../hooks/useErrorToast';
 import { SplitButton } from '../../primitives/SplitButton';
 import { KeyHints } from '../../primitives/KeyHints';
 import { useDawMeterLease } from '../../../daw/useDawSession';
@@ -75,6 +76,7 @@ export function BoothFooter({
   why,
   quietWhy = false,
   listenWhy,
+  listenFailed = false,
   mic,
   roomTone,
   roomToneOk = false,
@@ -99,6 +101,8 @@ export function BoothFooter({
   quietWhy?: boolean;
   /** Why the text cannot follow the voice (no microphone, the session's error); the take itself is not affected. */
   listenWhy?: string;
+  /** `listenWhy` is news (the listening failed), not a standing condition: it is said as a toast too. */
+  listenFailed?: boolean;
   mic: Mic;
   roomTone: string;
   roomToneOk?: boolean;
@@ -143,9 +147,10 @@ export function BoothFooter({
   // The footer is a bottom bar the shell keeps clear of messages (they stand in a strip under the page); the registration is for what is fixed over its edge.
   const bar = useRef<HTMLDivElement>(null);
   useToastClearance(bar);
-  // One sentence at a time (alignment audit R3BO-5): why the text cannot follow the voice, in the warning colour, wins; Record's own reason
-  // then stays only as its description (`aria-describedby`), not drawn beside it; so does a sentence a setup notice above already says (`quietWhy`).
-  const shownWhy = why && !listenWhy && !quietWhy ? why : undefined;
+  // Why the text cannot follow the voice is never drawn in the footer, where it moved the text above it: it is the Record options button's dot and
+  // tooltip, and a toast when it is a failure. Record's own reason is drawn unless a setup notice says it (`quietWhy`).
+  useErrorToast(listenFailed ? listenWhy : null);
+  const shownWhy = why && !quietWhy ? why : undefined;
   return (
     <div ref={bar} className="flex flex-col">
       {/*
@@ -174,7 +179,7 @@ export function BoothFooter({
                     }
                   : undefined
               }
-              warn={Boolean(listenWhy)}
+              warn={listenWhy}
               level={level}
               error={error}
               open={open}
@@ -189,21 +194,20 @@ export function BoothFooter({
               {why}
             </span>
           ) : null}
+          {listenWhy ? (
+            <span id="blisten-why" role={listenFailed ? undefined : 'status'} className="sr-only">
+              {listenWhy}
+            </span>
+          ) : null}
         </div>
         <div className="order-2 ml-auto flex-none lg:order-3">
           <LevelsInline level={level} roomTone={roomTone} roomToneOk={roomToneOk} roomToneHint={roomToneHint} />
         </div>
-        {shownWhy || listenWhy ? (
+        {shownWhy ? (
           <div className="order-3 min-w-0 basis-full text-sm lg:order-2 lg:flex-1 lg:basis-0">
-            {shownWhy ? (
-              <span id="brec-why" className="text-[var(--text-muted)]">
-                {shownWhy}
-              </span>
-            ) : (
-              <span id="blisten-why" role="status" className="text-[var(--warn-text)]">
-                {listenWhy}
-              </span>
-            )}
+            <span id="brec-why" className="text-[var(--text-muted)]">
+              {shownWhy}
+            </span>
           </div>
         ) : null}
       </div>

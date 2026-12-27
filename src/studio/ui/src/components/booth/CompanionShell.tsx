@@ -7,6 +7,7 @@ import { apiErrorMessage } from '../../api/errorMessage';
 import type { DawTransport } from '../../api/contracts/daw';
 import { useDawState } from '../../daw/useDawSession';
 import { useCommand } from '../../input/useCommand';
+import { useErrorToast } from '../../hooks/useErrorToast';
 import { Button } from '../primitives/Button';
 import { useWholeWindow } from './companion/useWholeWindow';
 import { CompactShell } from '../primitives/CompactShell';
@@ -26,6 +27,7 @@ import { clockTenths } from '../../clock';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import { bookLine } from './companion/bookLine';
 import { useStopFailedSentence } from './listening/useStopFailedSentence';
+import { listeningProblem } from './listening/listeningProblem';
 
 type Props = {
   session: TeleprompterSession;
@@ -129,17 +131,30 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
   }, [root]);
   useEffect(() => () => clearTimeout(escapeTimer.current), []);
 
+  useErrorToast(windowError && `The window was not pinned beside your DAW: ${windowError}`);
+  const failed = t.error || (t.host.phase === 'error' ? t.host.message.trim() || 'the listening session ended with an error.' : '');
+  const sayFailureAgain = useErrorToast(failed && `The text cannot follow your voice: ${failed}`);
+
   const listening = t.active && !t.paused;
-  const playPauseDisabled = t.host.phase === 'starting' || t.host.phase === 'stopping' || (!t.active && !t.canStart);
+  // Why Play is off, on the button itself: a press on it is the keyboard's way to the reason.
+  const playOff =
+    t.host.phase === 'starting'
+      ? 'Reading is starting.'
+      : t.host.phase === 'stopping'
+        ? 'Reading is stopping.'
+        : !t.active && !t.canStart
+          ? (listeningProblem(t) ?? (t.startReason || 'Reading cannot start yet.'))
+          : undefined;
   const onPlayPause = () => {
-    if (!t.active) void t.start();
+    // A start that fails with the same words as the last one is said again.
+    if (!t.active) void Promise.resolve(t.start()).then(sayFailureAgain);
     else t.pause(listening);
   };
   const onStop = () => {
     t.stop();
   };
   useCommand('reading.toggle', () => {
-    if (!playPauseDisabled) onPlayPause();
+    if (!playOff) onPlayPause();
   });
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -177,11 +192,6 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
           </Button>
         }
       >
-        {windowError && (
-          <p role="alert" className="text-xs" style={{ color: 'var(--danger-text)' }}>
-            Couldn&apos;t pin the window beside your DAW: {windowError}
-          </p>
-        )}
         <p role="status" className="text-xs empty:hidden" style={{ color: 'var(--text-muted)' }}>
           {escapeArmed ? 'Press Esc again to return to the full app.' : ''}
         </p>
@@ -190,10 +200,9 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
           {chapterTitle && !t.active && <p className="mb-2 font-semibold">{chapterTitle}</p>}
           <Toolbar label="Companion commands">
             <ToolbarButton
+              disabled={Boolean(playOff)}
               // An icon with a tooltip that names the action and its key (rule 1); the catalogue's Play and Pause carry Space.
-              render={
-                <IconButton action={listening ? 'pause' : 'play'} aria-pressed={listening} onClick={onPlayPause} disabled={playPauseDisabled} size="sm" />
-              }
+              render={<IconButton action={listening ? 'pause' : 'play'} aria-pressed={listening} onClick={onPlayPause} disabledReason={playOff} size="sm" />}
             />
             <ToolbarButton
               render={

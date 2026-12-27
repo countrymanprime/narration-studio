@@ -106,6 +106,13 @@ describe('an unlinked chapter in the Booth', () => {
     expect(daw.recordStart).not.toHaveBeenCalled();
   });
 
+  it('the chip is in the top bar, so nothing under the text comes or goes with it', async () => {
+    renderUnlinked();
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close' }));
+    const chip = await screen.findByRole('button', { name: 'Not linked to a track. Show details' });
+    expect(chip.closest('[data-booth-tools]')).not.toBeNull();
+  });
+
   // #3669: the tracks are read as the Booth opens, before the link check says the chapter is unlinked, so the dialog is not a spinner.
   it('opens its dialog with the tracks to choose from and Link ready, because they were read before the link check answered', async () => {
     const slowLinkCheck = new Promise<ReadAloudReaperState>((resolve) => setTimeout(() => resolve(UNLINKED), 400));

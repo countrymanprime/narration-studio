@@ -17,3 +17,6 @@ export const NARRATION_SPEAKER = 'Narration';
 
 /** What the Booth says when a speaker has no voice sample to play. */
 export const noSampleSentence = (speaker: string): string => `No voice sample for ${isolatedIfRtl(speaker)} yet. Mark one in Editing.`;
+
+/** Why a voice with samples in the project has none to play here: the list could not be read. */
+export const SAMPLES_UNREAD = 'The voice samples were not read.';

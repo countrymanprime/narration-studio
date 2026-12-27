@@ -2,10 +2,12 @@ import { trackName as readable } from '../tracks/trackName';
 import { useDawState } from '../../daw/useDawSession';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import { faArrowRightArrowLeft, faCircleCheck, faCircleNotch, faClockRotateLeft, faLocationCrosshairs } from '@fortawesome/free-solid-svg-icons';
+import { faArrowRightArrowLeft, faCircleCheck, faClockRotateLeft, faLocationCrosshairs } from '@fortawesome/free-solid-svg-icons';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { EnginePanelLink } from '../engine/EnginePanelContext';
 import { useApi } from '../../api/ApiContext';
+import { useErrorToast } from '../../hooks/useErrorToast';
+import { UnreadLine } from '../layout/UnreadLine';
 import { Button } from '../primitives/Button';
 import { InsetCard } from '../primitives/InsetCard';
 import type { RecordedStart } from './companion/companionResume';
@@ -317,28 +319,12 @@ function PromptBody({
 }: {
   state: LocateState;
   onChoose: (word: number | null, label?: string) => void;
-  onRetry: () => void;
+  onRetry: () => Promise<unknown>;
   onAskForModel: () => void;
 }) {
-  if (state.kind === 'loading')
-    return (
-      <p role="status" className="flex items-center gap-2">
-        <FontAwesomeIcon icon={faCircleNotch} className="motion-ok:animate-spin" style={{ color: 'var(--text-muted)' }} />
-        Checking where REAPER and your last reading are… You can press Play now to start from the top.
-      </p>
-    );
-  if (state.kind === 'failed')
-    return (
-      <Actions
-        buttons={
-          <Button variant="secondary" onClick={onRetry}>
-            Retry
-          </Button>
-        }
-      >
-        <p role="alert">{state.message} Reading starts from the top unless you try again.</p>
-      </Actions>
-    );
+  // One line for both, so a failed lookup moves nothing: the failure itself is the toast's.
+  if (state.kind === 'loading' || state.kind === 'failed')
+    return <UnreadLine failed={state.kind === 'failed'} reading="Checking where you stopped…" unread="Play starts at the top." retry={onRetry} />;
   const { result } = state;
   if (result.status === 'asset_required')
     return (
@@ -529,7 +515,7 @@ export function ResumePrompt({ chapterId, model, active, onStartWord, recorded =
       onStartWord(null);
       setSettled(false);
       setChanged(false);
-      retry();
+      void retry();
     }
     wasActive.current = active;
   }, [active, onStartWord, retry]);
@@ -564,7 +550,7 @@ export function ResumePrompt({ chapterId, model, active, onStartWord, recorded =
         return;
       }
       preset.current = false;
-      retry();
+      void retry();
     });
     void api.teleprompterResumeFollow(chapterId, followTrack).catch(() => undefined);
     return () => {
@@ -585,6 +571,9 @@ export function ResumePrompt({ chapterId, model, active, onStartWord, recorded =
     onStartWord(result.verdict.start, daw?.sentence ? chipLabel(daw.sentence, result.verdict.start) : undefined);
   }, [lookup.state, onStartWord]);
 
+  const failure = shown && !offerRecorded && lookup.state.kind === 'failed' ? `Where you stopped was not checked: ${lookup.state.message}` : null;
+  const sayAgain = useErrorToast(failure, () => void retry());
+
   if (settled || active) return null;
 
   const choose = (word: number | null, label?: string) => {
@@ -598,7 +587,7 @@ export function ResumePrompt({ chapterId, model, active, onStartWord, recorded =
       {offerRecorded && recorded ? (
         <RecordedNotice recorded={recorded} onChange={() => setChanged(true)} onTop={() => choose(null)} />
       ) : (
-        <PromptBody state={lookup.state} onChoose={choose} onRetry={lookup.retry} onAskForModel={lookup.askForModel} />
+        <PromptBody state={lookup.state} onChoose={choose} onRetry={() => retry().then(sayAgain)} onAskForModel={lookup.askForModel} />
       )}
       {lookup.prompt && (
         <WhisperModelPrompt

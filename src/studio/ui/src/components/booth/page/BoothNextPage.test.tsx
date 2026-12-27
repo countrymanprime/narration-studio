@@ -27,7 +27,7 @@ import type { PickupItem, PickupList } from '../../../api/contracts/pickups';
 import { DAW_SETUPS, type DawSetupId } from '../../../fixtures/daw';
 import { currentPageContext } from '../../../input/pageCommands';
 import { searchAll } from '../../../registries/search';
-import { createOverlayService } from '../../../overlay/overlayService';
+import { createOverlayService, overlay as appOverlay } from '../../../overlay/overlayService';
 import { createMockDawClient, type DawClient } from '../../../ports/daw';
 import type { MeasurementsPort } from '../../../ports/measurements';
 import { createMockMeasurements } from '../../../ports/measurements';
@@ -2049,6 +2049,13 @@ describe('the text follows the voice: the listening microphone and the model', (
     await waitFor(() =>
       expect(document.getElementById('blisten-why')?.textContent).toBe('The text cannot follow your voice: The microphone is in use by another application.'),
     );
+    // Said as a toast too; nothing is drawn in the footer for it, so the text does not move.
+    await waitFor(() =>
+      expect(appOverlay.getSnapshot().toasts.map((toast) => toast.text)).toContain(
+        'The text cannot follow your voice: The microphone is in use by another application.',
+      ),
+    );
+    expect(document.getElementById('blisten-why')?.classList.contains('sr-only')).toBe(true);
     await waitFor(() => expect(page.daw.recordStop).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(page.daw.undoLast).toHaveBeenCalledWith('record_take', 1));
     expect(page.passageMapRecordRun).not.toHaveBeenCalled();

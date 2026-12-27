@@ -241,4 +241,19 @@ export const ERROR_STATES: ErrorState[] = [
     },
     expectShift: { pr: 'PR 8', neighbour: 'h1' },
   },
+  {
+    // The DAW input listening failing to start is a toast and the Record options dot: the footer draws no sentence, so the text stays put.
+    name: 'booth / no microphone to follow the voice',
+    failQuery: '?mockNoDevices=1',
+    failFrom: 'start',
+    widths: [1440, 960, 360],
+    open: async (page) => {
+      await goToPage(page, 'Booth');
+    },
+    ready: async (page, failing) => {
+      if (failing) await page.locator('#blisten-why').filter({ hasText: 'No microphone found' }).waitFor({ state: 'attached' });
+    },
+    // The dot is the lasting mark, over the side button; the level bar with no microphone to draw is the meter's own state.
+    slot: '#blevels > span, .order-2.ml-auto',
+  },
 ];

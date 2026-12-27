@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CompanionHost } from './companion/CompanionHost';
+import { overlay } from '../../overlay/overlayService';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import { CommandRouter } from '../../input/router';
@@ -247,10 +248,19 @@ describe('ResumePrompt', () => {
     const { teleprompterLocate } = renderDialog({}, { resume: 'error' });
 
     const region = await prompt();
-    expect(await within(region).findByText(/could not read/)).toBeTruthy();
-    await user.click(within(region).getByRole('button', { name: 'Retry' }));
+    const toasts = () => overlay.getSnapshot().toasts.map((toast) => toast.text);
+    await waitFor(() => expect(toasts()).toEqual([expect.stringMatching(/^Where you stopped was not checked: .*could not read/)]));
+    // The card keeps one plain line: no sentence of the failure's is drawn in it.
+    expect(within(region).getByText('Play starts at the top.')).toBeTruthy();
+    expect(within(region).queryByText(/could not read/)).toBeNull();
+    act(() => overlay.dismissToast(overlay.getSnapshot().toasts[0]!.id));
+    const retry = within(region).getByRole('button', { name: 'Retry' });
+    await user.click(retry);
 
     await waitFor(() => expect(teleprompterLocate).toHaveBeenCalledTimes(2));
+    // It failed the same way: said again, and the keyboard is still on Retry.
+    await waitFor(() => expect(toasts()).toHaveLength(1));
+    expect(document.activeElement).toBe(within(region).getByRole('button', { name: 'Retry' }));
   });
 
   it('is gone the moment a session starts, and comes back, asking again, once it ends (#2649)', async () => {

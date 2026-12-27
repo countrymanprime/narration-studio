@@ -1,4 +1,4 @@
-// The setup notice sits above the footer while Record cannot start. It must never hide the word being read, at any window size or Text size.
+// The setup notice's chip stands in the top bar while Record cannot start (#4045). The word being read stays in view at any window size or Text size.
 import { expect, test, type Page } from '@playwright/test';
 import { settlePage } from './helpers/settle';
 import { goToPage } from './drivers/shared';
@@ -71,30 +71,26 @@ for (const c of CASES) {
     }
     expect(g.notice).toBeTruthy();
     const notice = g.notice!;
-    // The word is inside the text area, which ends where the notice begins.
+    expect(notice.bottom, 'the chip is above the text, in the top bar').toBeLessThanOrEqual(scroller.top + 1);
     expect(cursor.top, 'cursor below the top of the text area').toBeGreaterThanOrEqual(scroller.top - 1);
     expect(cursor.bottom, 'cursor above the bottom of the text area').toBeLessThanOrEqual(scroller.bottom + 1);
-    expect(cursor.bottom, 'cursor does not reach into the notice').toBeLessThanOrEqual(notice.top + 1);
-    // The notice leaves room to read: the text area keeps at least the line being read and a share of the window.
-    expect(scroller.height, 'the text area keeps room to read').toBeGreaterThanOrEqual(Math.min(cursor.bottom - cursor.top + 24, g.vh * 0.3));
-    expect(notice.height, 'the notice stays below half the window').toBeLessThanOrEqual(g.vh * 0.5 + 1);
   });
 }
 
-// A message floats above the notice and never covers it, in the windows where the notice is nearly all there is (walkthrough 4 item 12).
+// A message never covers the chip, in the narrow and short windows (walkthrough 4 item 12).
 for (const c of [
   { width: 800, height: 600 },
   { width: 400, height: 700 },
   { width: 1440, height: 500 },
 ]) {
-  test(`a toast sits under the notice, not over it: ${c.width}x${c.height}`, async ({ page }) => {
+  test(`a toast does not cover the notice chip: ${c.width}x${c.height}`, async ({ page }) => {
     await page.setViewportSize(c);
     await page.goto('/?mockDawMismatch=1');
     await settlePage(page);
     await goToPage(page, 'Booth');
     await boothChapterReady(page);
     await expect(page.locator('#brec-setup')).toBeVisible();
-    // The open-project dialog opens by itself; the narrator closes it and reads on with the chip above the footer.
+    // The open-project dialog opens by itself; the narrator closes it and reads on with the chip in the top bar.
     const dialog = page.getByRole('dialog', { name: 'REAPER has a different project open' });
     await dialog.getByRole('button', { name: 'Close' }).click();
     await dialog.waitFor({ state: 'detached' });
@@ -102,17 +98,6 @@ for (const c of [
     await page.keyboard.press('Alt+BracketRight');
     const toast = statuses(page).getByText('No bookmarks yet.').first();
     await expect(toast).toBeVisible();
-    const notice = (await page.locator('#brec-setup').boundingBox())!;
-    const hit = (await toast.boundingBox())!;
-    // No slot is kept for a toast (#4227): it floats over the page and stands above the bars along the bottom, the notice among them (`--toast-clear`), at every height.
-    expect(hit.y + hit.height, 'the toast ends where the notice begins').toBeLessThanOrEqual(notice.y + 1);
-    // Below the top bar (#4246).
-    // The top bar's bottom edge, where the shell draws one (the Booth fills the window and has none: then the top of <main>).
-    const barBottom = await page.evaluate(() => {
-      const bar = document.querySelector('#main-content > header');
-      return bar ? bar.getBoundingClientRect().bottom : document.getElementById('main-content')!.getBoundingClientRect().top;
-    });
-    expect(hit.y, 'the toast is below the top bar').toBeGreaterThanOrEqual(barBottom - 1);
     const topmost = await page.evaluate(() => {
       const el = document.querySelector('#brec-setup')!;
       const r = el.getBoundingClientRect();
@@ -128,14 +113,16 @@ for (const c of [
   });
 }
 
-// Alignment audit XBO-4, XBO-27, XBO-5, R4BO2-1: the notice is drawn in the text column at the page gutter, so the side panel beside it
-// runs down to the footer; the footer does not draw the reason a third time; the top bar's setup chip warns as the notice does.
+// The chip is one of the top bar's tools, so nothing is added under the text and the side panel runs down to the footer; the footer does not
+// draw the reason a second time; the top bar's setup chip warns as the notice does (alignment audit XBO-4, XBO-5, R4BO2-1).
 for (const c of [
-  { width: 1440, height: 900, column: true },
-  { width: 1024, height: 768, column: false },
-  { width: 768, height: 1024, column: false },
+  { width: 1440, height: 900 },
+  { width: 1024, height: 768 },
+  { width: 768, height: 1024 },
+  { width: 360, height: 740 },
+  { width: 960, height: 400 },
 ]) {
-  test(`the notice sits in the text column and is said once: ${c.width}x${c.height}`, async ({ page }) => {
+  test(`the notice chip is in the top bar and is said once: ${c.width}x${c.height}`, async ({ page }) => {
     await page.setViewportSize(c);
     await page.goto('/?mockDawMismatch=1');
     await settlePage(page);
@@ -146,26 +133,17 @@ for (const c of [
     await dialog.waitFor({ state: 'detached' });
     await expect(page.locator('#brec-setup')).toBeVisible();
     const g = await page.evaluate(() => {
-      const r = (e: Element | null) => (e ? e.getBoundingClientRect() : null);
-      const notice = r(document.querySelector('#brec-setup'));
-      const panel = r(document.getElementById('booth-side'));
-      const footer = r(document.getElementById('btimer')?.closest('.border-t') ?? null);
       const why = document.getElementById('brec-why');
       return {
-        notice: notice && { left: notice.left, right: notice.right },
-        panel: panel && { left: panel.left, bottom: panel.bottom, width: panel.width },
-        footerTop: footer?.top ?? null,
+        inBar: document.querySelector('#brec-setup')!.closest('[data-booth-tools]') !== null,
+        overflow: document.documentElement.scrollWidth - innerWidth,
         whyDrawn: why ? why.getBoundingClientRect().width > 1 : false,
         whyText: why?.textContent ?? '',
         recordDescribedBy: document.querySelector('[aria-describedby="brec-why"]') !== null,
       };
     });
-    expect.soft(g.notice!.left, 'the notice starts at the page gutter, as the bars do').toBe(16);
-    if (c.column) {
-      expect.soft(g.panel && g.footerTop, 'the side panel and the footer are drawn').toBeTruthy();
-      expect.soft(Math.abs(g.panel!.bottom - g.footerTop!), 'the side panel runs down to the footer').toBeLessThanOrEqual(1);
-      expect.soft(g.notice!.right, 'the notice stays in the text column').toBeLessThanOrEqual(g.panel!.left + 1);
-    }
+    expect.soft(g.inBar).toBe(true);
+    expect.soft(g.overflow, 'the bar does not leave the window').toBeLessThanOrEqual(0);
     expect.soft(g.whyDrawn, 'the footer does not draw the reason the notice already gives').toBe(false);
     expect.soft(g.whyText, 'Record keeps its description').toContain('different project open');
     expect.soft(g.recordDescribedBy).toBe(true);

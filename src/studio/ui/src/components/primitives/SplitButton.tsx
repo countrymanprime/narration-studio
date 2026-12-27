@@ -80,12 +80,14 @@ export function SplitSide({
   label,
   tone = 'primary',
   badge = false,
+  hint,
   className = '',
   type = 'button',
   ...rest
-}: Omit<PartProps, 'aria-label' | 'title'> & { label: string; tone?: 'primary' | 'cold'; badge?: boolean }) {
+}: Omit<PartProps, 'aria-label' | 'title'> & { label: string; tone?: 'primary' | 'cold'; badge?: boolean; hint?: string }) {
   return (
-    <TooltipTarget text={label}>
+    // `hint` says what the dot means; the button's name stays `label`.
+    <TooltipTarget text={hint ? `${label}. ${hint}` : label}>
       <button type={type} aria-label={label} className={`${PART} relative px-2! ${TONES[tone]} ${DISABLED} ${className}`} {...rest}>
         <Icon name="openMenu" />
         {badge ? <span aria-hidden className="absolute top-1 right-1 size-2 rounded-full bg-[var(--warn)] ring-2 ring-[var(--surface)]" /> : null}

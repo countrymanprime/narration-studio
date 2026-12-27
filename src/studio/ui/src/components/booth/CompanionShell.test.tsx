@@ -150,8 +150,26 @@ describe('CompanionShell', () => {
 
   it('says so, and stays usable, when the window could not be narrowed and pinned', async () => {
     renderCompanion({}, { companionModeEnter: vi.fn(async () => Promise.reject(new Error('The app is still starting.'))) });
-    expect((await screen.findByRole('alert')).textContent).toContain("Couldn't pin the window beside your DAW: The app is still starting.");
+    await waitFor(() =>
+      expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toContain('The window was not pinned beside your DAW: The app is still starting.'),
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByRole('button', { name: 'Full app' })).toBeTruthy();
+  });
+
+  it('a session that failed is a toast, and nothing is drawn above the script for it', async () => {
+    renderCompanion({ session: baseSession({ error: 'The microphone was unplugged.' }) });
+    await waitFor(() =>
+      expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toContain('The text cannot follow your voice: The microphone was unplugged.'),
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('Play that cannot start is off with its reason, still reachable by the keyboard', () => {
+    renderCompanion({ session: baseSession({ canStart: false, device: '', startReason: 'Choose a microphone first.' }) });
+    const play = screen.getByRole('button', { name: /^Play/ });
+    expect(play.getAttribute('aria-disabled')).toBe('true');
+    expect(play.hasAttribute('disabled')).toBe(false);
   });
 
   it('Full app hands back to the full app', async () => {

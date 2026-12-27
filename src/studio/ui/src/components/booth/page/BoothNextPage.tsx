@@ -59,7 +59,7 @@ import { BoothText } from '../reading/BoothText';
 import { UNKNOWN_SPEAKER, wordCount } from '../reading/boothUnits';
 import { calledOffStopping, subscribeCalledOff } from '../record/calledOffStart';
 import { RecordControl } from '../record/RecordControl';
-import { RecordSetup } from '../record/RecordSetup';
+import { NoticeSlot, RecordSetup } from '../record/RecordSetup';
 import { ChapterLinkNotice, type Created } from '../record/ChapterLinkNotice';
 import { ChapterLinkDialog } from '../../connection/ChapterLinkDialog';
 import { usePrefetchMatch } from '../../connection/usePrefetchMatch';
@@ -1018,6 +1018,8 @@ function BoothSession({
   // Record switched off, the DAW not connected, another project open), or a message with Check again for the rest. `asked` counts the presses
   // the notices answer, so each one reopens its dialog.
   const [recordAsks, setRecordAsks] = useState(0);
+  // The top bar's place for the chip of a setup notice.
+  const [noticeSlot, setNoticeSlot] = useState<HTMLElement | null>(null);
   const recordName = pickerChapters.find((item) => item.id === pickerValue)?.name ?? title;
   const linkProblem =
     !control.recording && (control.gate?.cause === 'no_track' || control.gate?.cause === 'several_tracks' || control.gate?.cause === 'track_missing');
@@ -1154,6 +1156,9 @@ function BoothSession({
           ? `${isolatedIfRtl(listening.device)} was not found. Choose another microphone in Record options, then press Record.`
           : null;
 
+  // A text that could not be read says so in its own place; this is about listening.
+  const listenWhy = textFailed ? undefined : listeningProblem({ ...session, modelNotInstalled: modelState === 'missing', recording: control.recording });
+
   return (
     <CommandScope kind="booth">
       {/* The shell gives the Booth the whole window and none of its chrome, its context menu included: the page hosts its own. */}
@@ -1166,6 +1171,7 @@ function BoothSession({
           <div data-booth-side-keep="">
             <BoothTop
               checkSlot={checkSlot}
+              noticeSlot={setNoticeSlot}
               project={projectName}
               chapter={
                 // The chapter cannot change during a take: the stepper is off while one runs and its tips say so. The Booth binds no key to it.
@@ -1230,8 +1236,7 @@ function BoothSession({
           </div>
           <BoothSamplesProvider value={samples}>
             <div className="relative flex min-h-0 flex-1">
-              {/* The text column holds the setup notices in a row under the text, so the side panel beside it runs down to the footer. */}
-              <div className="grid min-w-0 flex-1 grid-rows-[minmax(0,1fr)_auto]">
+              <div className="grid min-w-0 flex-1 grid-rows-[minmax(0,1fr)]">
                 {textFailed ? (
                   <BoothGutter>
                     <LoadErrorPanel title="The chapter’s text could not be read" message={session.textError ?? ''} retry={session.retryText} />
@@ -1295,7 +1300,7 @@ function BoothSession({
                     }
                   />
                 )}
-                <div>
+                <NoticeSlot.Provider value={noticeSlot}>
                   {linkProblem && capabilities ? (
                     <ChapterLinkNotice
                       key={recordId}
@@ -1324,7 +1329,7 @@ function BoothSession({
                       onChanged={control.refresh}
                     />
                   ) : null}
-                </div>
+                </NoticeSlot.Provider>
               </div>
               {/* The panel's sections are h3s; this keeps the outline h1, h2, h3. */}
               <h2 className="sr-only">Side panel</h2>
@@ -1364,7 +1369,10 @@ function BoothSession({
             // (a refusal, a limit) is said by its message, so the footer does not repeat it (#3322).
             quietWhy={noticeShown || control.told}
             // A text that could not be read says so in its own place; the footer's line is about listening.
-            listenWhy={textFailed ? undefined : listeningProblem({ ...session, modelNotInstalled: modelState === 'missing', recording: control.recording })}
+            listenWhy={listenWhy}
+            listenFailed={
+              !!listenWhy && (!!session.error || session.host.phase === 'error' || (!!session.modelMissing && !session.prompt && control.recording))
+            }
             mic={{
               engine: standalone ? 'builtin' : 'daw',
               // The built-in recorder's own meter: only when it is what records, not for a project with no recorder at all.
