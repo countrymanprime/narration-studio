@@ -87,7 +87,17 @@ selects one. Right-click a row for the same actions as the buttons below it.
 
 Below the table, the selected file shows **Why it fails** (or **Checks** when it passes, **Not mastered**
 when it has no measurements): every rule the app measured for it with **Pass** or **Fail**, the value
-measured and the profile's limit. A rule the app could not measure has no row here. Of the buttons
+measured and the profile's limit. A rule the app could not measure has no row here. Under a failed check, one line names the stage
+that puts it right and says how:
+
+| The line starts with | For a failed |
+| - | - |
+| **Mastering** | RMS or peak level ([Mastering to spec](#mastering-to-spec)) |
+| **Recording** | noise floor, which mastering does not lower |
+| **Editing** | room tone at the head or tail, or a length: split a long chapter, choose another passage for the retail sample |
+| **Render** | sample rate or channels: render the file again |
+
+Of the buttons
 beside the heading, **Play the quietest 5 s** plays the 5 seconds around the quietest stretch the measurement found, through your DAW
 without adding anything to the project, and **Open in** your DAW shows the file in the DAW's own file browser without
 importing it. Both are on while the DAW is linked and answering; while it is not, or with a DAW that cannot do it, they stay
