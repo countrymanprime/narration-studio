@@ -62,6 +62,9 @@ async function openRecorderFor(label: string) {
   return within(await screen.findByRole('group', { name: `Change "${label}"` }));
 }
 
+/** Rows listed with no default key (Make a range of the selected words). */
+const KEYLESS_ROWS = 1;
+
 describe('KeyboardPanel', () => {
   it('settings-list-is-the-settings-surface: lists exactly commandsFor("settings"), and a new settings row appears with no other edit', async () => {
     const fake: CommandDescriptor = { id: 'test.fake', label: 'A fake settings row', scope: 'page', defaults: [], surfaces: ['settings'] };
@@ -504,10 +507,10 @@ describe('KeyboardPanel', () => {
     renderPanel();
     const group = await openRecorderFor('Record or stop');
     fireEvent.click(group.getByRole('button', { name: 'Remove all keys' }), { detail: 1 });
-    await screen.findByText('No key');
+    await waitFor(() => expect(screen.getAllByText('No key')).toHaveLength(KEYLESS_ROWS + 1));
 
     fireEvent.click(screen.getByRole('button', { name: 'Reset Record or stop' }));
-    await waitFor(() => expect(screen.queryByText('No key')).toBeNull());
+    await waitFor(() => expect(screen.queryAllByText('No key')).toHaveLength(KEYLESS_ROWS));
     expect(screen.queryByText('Changed')).toBeNull();
   });
 
@@ -519,11 +522,11 @@ describe('KeyboardPanel', () => {
 
     const group = await openRecorderFor('Record or stop');
     fireEvent.click(group.getByRole('button', { name: 'Remove all keys' }), { detail: 1 });
-    await screen.findByText('No key');
+    await waitFor(() => expect(screen.getAllByText('No key')).toHaveLength(KEYLESS_ROWS + 1));
 
     expect(screen.getByRole('button', { name: 'Reset all to defaults' }).getAttribute('aria-disabled')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Reset all to defaults' }));
-    await waitFor(() => expect(screen.queryByText('No key')).toBeNull());
+    await waitFor(() => expect(screen.queryAllByText('No key')).toHaveLength(KEYLESS_ROWS));
     expect(screen.getByRole('button', { name: 'Reset all to defaults' }).getAttribute('aria-disabled')).toBe('true');
   });
 

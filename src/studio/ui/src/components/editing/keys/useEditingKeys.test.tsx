@@ -10,6 +10,7 @@ import { defaultKeymap, type Keymap } from '../../../input/keymap';
 import { CommandRouter, CommandScope } from '../../../input/router';
 import { flagged, stepFlag, stepKey, stepPhrase, type ChapterDoc } from '../model';
 import { EditingPageProvider, useEditingPage } from '../script/EditingPageState';
+import { overlay } from '../../../overlay/overlayService';
 import { marksDoc } from '../script/scriptFixtures';
 import type { PageState } from '../script/scriptState';
 import { useEditingKeys, type EditingKeyHandlers } from './useEditingKeys';
@@ -436,6 +437,33 @@ describe('shift-f10-opens-the-word-menu', () => {
     expect((seen.mock.calls[0][0] as Event).target).toBe(word);
     document.removeEventListener('contextmenu', seen);
     word.remove();
+  });
+});
+
+describe('the-range-command-says-why-it-is-off', () => {
+  const entry = () => providedCommands(COMMAND_CATALOG).find((c) => c.label === 'Make a range of the selected words');
+
+  it('with nothing selected, and with no waveform to draw on, it gives the reason and makes no range', () => {
+    const toast = vi.spyOn(overlay, 'toast');
+    mount(marksDoc());
+    expect(entry()?.disabledReason).toBe('Select words in the script first.');
+    const dock = document.body.appendChild(document.createElement('section'));
+    dock.id = 'wavedock';
+    dock.innerHTML = '<p data-ribbon-empty>No audio to draw. The host has no audio for this chapter.</p>';
+    act(() => page.dispatch({ type: 'select', anchor: marksDoc().items[0].key, head: marksDoc().items[1].key }));
+    expect(entry()?.disabledReason).toBe('No audio to draw. The host has no audio for this chapter.');
+    act(() => entry()!.run());
+    expect(toast).toHaveBeenCalledWith('No audio to draw. The host has no audio for this chapter.');
+    expect(state().span ?? null).toBeNull();
+    dock.remove();
+  });
+
+  it('for selected words that are not heard', () => {
+    const silent = marksDoc();
+    const unheard = { ...silent, items: silent.items.map((i) => ({ ...i, t0: null, t1: null })) };
+    mount(unheard);
+    act(() => page.dispatch({ type: 'select', anchor: unheard.items[0].key, head: unheard.items[0].key }));
+    expect(entry()?.disabledReason).toBe('The selected words have no audio.');
   });
 });
 

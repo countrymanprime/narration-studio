@@ -24,10 +24,13 @@ describe('COMMAND_CATALOG', () => {
     expect(findCommand('project.back')!.label.length).toBeLessThanOrEqual(32);
   });
 
-  it('has a non-empty label and at least one default gesture for every command', () => {
+  it('has a non-empty label and at least one default gesture for every command but those listed as having none', () => {
+    // Rare enough that a key of its own is too much (the designer's ruling on #4844): in the jump menu and in Settings for a narrator who wants one.
+    const keyless = new Set(['editing.range.make']);
     for (const command of COMMAND_CATALOG) {
       expect(command.label.length).toBeGreaterThan(0);
-      expect(command.defaults.length).toBeGreaterThan(0);
+      if (keyless.has(command.id)) expect(command.defaults).toEqual([]);
+      else expect(command.defaults.length).toBeGreaterThan(0);
     }
   });
 

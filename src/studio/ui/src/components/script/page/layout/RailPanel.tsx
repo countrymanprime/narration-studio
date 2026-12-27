@@ -11,7 +11,7 @@ import { IconButton } from '../../../primitives/IconButton';
 import { Tab, TabList, TabPanel, Tabs } from '../../../primitives/Tabs';
 import type { ScriptViewState } from '../data/scriptView';
 import { useScriptView } from '../data/useScriptData';
-import { DRAWER_FOCUS_DELAY_MS } from './useDrawerFocus';
+import { DRAWER_FOCUS_DELAY_MS } from '../../../primitives/useDrawerKeyboard';
 import { SectionLabel } from '../../../primitives/SectionLabel';
 
 export type RailTab = ScriptViewState['tab'];
@@ -47,7 +47,7 @@ export function RailPanel({ body, onClose }: { body: (tab: RailTab) => ReactNode
       const found = panel.querySelector('[data-rail-heading]') !== null;
       if (found)
         take = setTimeout(() => {
-          // The selected tab is where a drawer puts the keyboard as it opens (`useDrawerFocus`), before a heading that comes late.
+          // The selected tab is where a drawer puts the keyboard as it opens (`useDrawerKeyboard`), before a heading that comes late.
           ask.give(() => panel.querySelector<HTMLElement>('[data-rail-heading]'), {
             // The heading is brought into view in its own panel; the text does not move.
             scroll: true,

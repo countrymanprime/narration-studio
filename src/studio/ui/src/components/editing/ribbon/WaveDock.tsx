@@ -8,6 +8,7 @@ import type { ItemClocks } from './docClock';
 import { peakScale } from './peaksWindow';
 import { activePid, lineWindow, windowLayout } from './ribbonLayout';
 import { wordAtTime, wordsCovered, type Span } from './rangeMath';
+import { focusRangeStart, MAKE_RANGE, rangeOfSelection } from './makeRange';
 import { RibbonView } from './Ribbon';
 import { pickEntries, useRibbonPeaks } from './useRibbonPeaks';
 import { clock } from '../../../clock';
@@ -108,6 +109,7 @@ export function WaveDock({ chapterId, clocks, take, playFrom, reason, itemsReadi
   }, [state.view]);
   const onScroll = useCallback((v: { start: number; len: number }) => dispatch({ type: 'view', t0: v.start, t1: v.start + v.len }), [dispatch]);
 
+  const made = useMemo(() => rangeOfSelection(doc, state), [doc, state]);
   const menu = useCallback(
     (at: number | null): ContextMenuItem[] => {
       const t = at ?? state.playT ?? line?.t0 ?? 0;
@@ -121,6 +123,16 @@ export function WaveDock({ chapterId, clocks, take, playFrom, reason, itemsReadi
           label: `Play from ${clock(t, { full: true })}`,
           ...(playFrom ? {} : { unavailable: 'Nothing can play this chapter here.' }),
           onSelect: () => playFrom?.(t),
+        },
+        {
+          key: 'make-range',
+          label: MAKE_RANGE,
+          ...(made.unavailable === undefined ? {} : { unavailable: made.unavailable }),
+          onSelect: () => {
+            if (made.unavailable !== undefined) return;
+            dispatch(made.action);
+            focusRangeStart();
+          },
         },
         ...(range
           ? [
@@ -147,7 +159,7 @@ export function WaveDock({ chapterId, clocks, take, playFrom, reason, itemsReadi
         },
       ];
     },
-    [doc, words, range, line, state.playT, playFrom, dispatch],
+    [doc, words, range, line, made, state.playT, playFrom, dispatch],
   );
 
   const entry = pickEntries(peaks, clocks, 0, end);
