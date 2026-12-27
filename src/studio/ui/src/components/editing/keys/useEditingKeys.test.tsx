@@ -439,6 +439,31 @@ describe('shift-f10-opens-the-word-menu', () => {
   });
 });
 
+describe('the-range-command-says-why-it-is-off', () => {
+  const entry = () => providedCommands(COMMAND_CATALOG).find((c) => c.label === 'Make a range of the selected words');
+
+  it('with nothing selected, and with no waveform to draw on, it gives the reason and makes no range', () => {
+    mount(marksDoc());
+    expect(entry()?.disabledReason).toBe('Select words in the script first.');
+    const dock = document.body.appendChild(document.createElement('section'));
+    dock.id = 'wavedock';
+    dock.innerHTML = '<p data-ribbon-empty>No audio to draw. The host has no audio for this chapter.</p>';
+    act(() => page.dispatch({ type: 'select', anchor: marksDoc().items[0].key, head: marksDoc().items[1].key }));
+    expect(entry()?.disabledReason).toBe('No audio to draw. The host has no audio for this chapter.');
+    act(() => entry()!.run());
+    expect(state().span ?? null).toBeNull();
+    dock.remove();
+  });
+
+  it('for selected words that are not heard', () => {
+    const silent = marksDoc();
+    const unheard = { ...silent, items: silent.items.map((i) => ({ ...i, t0: null, t1: null })) };
+    mount(unheard);
+    act(() => page.dispatch({ type: 'select', anchor: unheard.items[0].key, head: unheard.items[0].key }));
+    expect(entry()?.disabledReason).toBe('The selected words have no audio.');
+  });
+});
+
 describe('stepKey is what the word keys use', () => {
   it('a step past the end stays on the last word', () => {
     const doc = marksDoc();

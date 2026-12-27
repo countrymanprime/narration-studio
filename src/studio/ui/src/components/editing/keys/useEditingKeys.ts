@@ -9,7 +9,7 @@ import { flagged, stepFlag, stepKey, stepPhrase, type ChapterDoc, type DocItem }
 import { useEditingPage } from '../script/EditingPageState';
 import type { PageAction, PageState } from '../script/scriptState';
 import { openContextMenu } from '../../primitives/openContextMenu';
-import { focusRangeStart, MAKE_RANGE, rangeOfSelection } from '../ribbon/makeRange';
+import { focusRangeStart, MAKE_RANGE, rangeFromAnywhere } from '../ribbon/makeRange';
 
 /**
  * What the Editing page supplies for the keys whose work a later slice does (SN-E33 and after): delete, mute, FX, takes, the timeline, the drawer
@@ -208,7 +208,7 @@ export function useEditingKeys({ handlers = {}, keymap }: EditingKeysOptions): v
     on,
   );
   const makeRange = useCallback(() => {
-    const made = rangeOfSelection(doc, state);
+    const made = rangeFromAnywhere(doc, state);
     if (made.unavailable !== undefined) return;
     dispatch(made.action);
     focusRangeStart();
@@ -232,7 +232,7 @@ export function useEditingKeys({ handlers = {}, keymap }: EditingKeysOptions): v
         );
       }
       if (play) out.push(entry('workspace.play', 'Play from the cursor or the selection', play));
-      const made = rangeOfSelection(doc, state);
+      const made = rangeFromAnywhere(doc, state);
       out.push({ ...entry('editing.range.make', MAKE_RANGE, makeRange), ...(made.unavailable === undefined ? {} : { disabledReason: made.unavailable }) });
       if (voiceSample) out.push(entry('editing.voice-sample', 'Mark the selected words as a voice sample', voiceSample));
       out.push(

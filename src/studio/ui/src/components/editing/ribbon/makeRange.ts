@@ -19,6 +19,23 @@ export function rangeOfSelection(
   return { action: { type: 'selectSpan', span: { start: summary.start, end: summary.end }, anchor: sel.anchor, head: sel.head } };
 }
 
+/** Why the waveform has nothing to draw a range on, in the words its lane shows; undefined when it is drawn (or the page has none). */
+function noLane(): string | undefined {
+  const dock = document.getElementById('wavedock');
+  if (!dock || dock.querySelector('[data-ribbon-surface]')) return undefined;
+  if (dock.querySelector('[data-ribbon-loading]')) return 'The waveform is still being read.';
+  return dock.querySelector('[data-ribbon-empty]')?.textContent ?? undefined;
+}
+
+/**
+ * `rangeOfSelection` for a press that comes from outside the waveform (the jump menu, a key), which also needs the waveform to be there.
+ * Read at the press, from what the lane shows then; the waveform's own menu opens on the lane, so it needs no such check.
+ */
+export function rangeFromAnywhere(doc: ChapterDoc, state: PageState): ReturnType<typeof rangeOfSelection> {
+  const why = noLane();
+  return why === undefined ? rangeOfSelection(doc, state) : { unavailable: why };
+}
+
 /**
  * Puts the keyboard on the range's start handle once it is drawn (the handle brings itself into view). Asked at the press that makes the
  * range, and given again for a few frames: the menu it was chosen in is still closing, and hands the keyboard back as it goes. A press or a
