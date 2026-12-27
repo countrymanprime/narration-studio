@@ -50,8 +50,8 @@ export function useProofKeys({
 }: {
   order: readonly string[];
   selectedId: string | null;
-  /** `inList`: the key was pressed in the notes list, which the keyboard then stays with. */
-  select: (id: string, inList: boolean) => void;
+  /** `inList`: the key was pressed in the notes list, which the keyboard then stays with. `key`: the keyboard key that is down for this move. */
+  select: (id: string, inList: boolean, key?: string) => void;
   step: (direction: -1 | 1) => void;
   allChapters: boolean;
   toAllChapters: () => void;
@@ -81,15 +81,15 @@ export function useProofKeys({
     setShownFirst(null);
     press(name);
   };
-  const move = (delta: -1 | 1, target: EventTarget | null) => {
+  const move = (delta: -1 | 1, target: EventTarget | null, key?: string) => {
     if (order.length === 0) return;
     const at = selectedId === null ? -1 : order.indexOf(selectedId);
     const next = order[at < 0 ? (delta > 0 ? 0 : order.length - 1) : clamp(at + delta, 0, order.length - 1)];
     if (next === undefined) return;
-    select(next, inNotes(target));
+    select(next, inNotes(target), key);
   };
-  useCommand('proof.note.next', ({ target }) => move(1, target));
-  useCommand('proof.note.prev', ({ target }) => move(-1, target));
+  useCommand('proof.note.next', ({ target, key }) => move(1, target, key));
+  useCommand('proof.note.prev', ({ target, key }) => move(-1, target, key));
   useCommand('proof.chapter.next', () => step(1));
   useCommand('proof.chapter.prev', () => step(-1));
   useCommand('proof.note.hear', () => press(HEAR_LABEL, STOP_HEARING_LABEL), selectedId !== null);

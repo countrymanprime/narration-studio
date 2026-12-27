@@ -28,6 +28,16 @@ async function listen(page: Page): Promise<() => Promise<string[]>> {
   return () => page.evaluate(() => (window as unknown as { heard: string[] }).heard);
 }
 
+/** Proof with the keyboard on a decision and the page's clock stopped: answers the "Next note:" sentences heard since. */
+async function held(page: Page, size: { width: number; height: number }): Promise<() => Promise<string[]>> {
+  await page.clock.install();
+  await proof(page, size);
+  await decision(page, 'Defer').focus();
+  const heard = await listen(page);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000));
+  return async () => (await heard()).filter((text) => text.startsWith('Next note:'));
+}
+
 async function enter(page: Page, name: string): Promise<void> {
   await decision(page, name).focus();
   await page.keyboard.press('Enter');
@@ -115,23 +125,55 @@ for (const size of [
     expect(await heard()).not.toContain('No notes left in this list.');
   });
 
-  test(`a held note key says only where it stops (${at})`, async ({ page }) => {
-    await page.clock.install();
-    await proof(page, size);
-    await decision(page, 'Defer').focus();
-    const heard = await listen(page);
-    // The page's clock is the test's while the key is held, so the repeats are a held key's 33 ms apart however long the machine takes over each: the app
-    // says a note once it has stood for 100 ms (`SAID_AFTER_MS`), and on a loaded runner two `down`s here can be further apart than that.
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000));
-    // Each further `down` of a key already held is its repeat.
-    for (let press = 0; press < 3; press += 1) {
-      await page.keyboard.down('j');
-      await expect(rows(page).nth(press + 1)).toHaveAttribute('aria-selected', 'true');
-      await page.clock.runFor(33);
-    }
+  // #4919: a note key's move is said when the key comes up. The page's clock is the test's, so a press is as long as the test says however loaded the runner.
+  for (const [how, gaps] of [
+    ['its first repeat after 500 ms', [500, 33]],
+    ['repeats 150 ms apart', [150, 150]],
+  ] as const) {
+    test(`a held note key says only where it stops, when it comes up, with ${how} (${at})`, async ({ page }) => {
+      const heard = await held(page, size);
+      for (const [press, gap] of [0, ...gaps].entries()) {
+        await page.clock.runFor(gap);
+        await page.keyboard.down('j');
+        await expect(rows(page).nth(press + 1)).toHaveAttribute('aria-selected', 'true');
+      }
+      await page.clock.runFor(150);
+      expect(await heard()).toEqual([]);
+      await page.keyboard.up('j');
+      await page.clock.runFor(100);
+      expect(await heard()).toEqual(['Next note: pronunciation, “White Rabbit”.']);
+      await page.clock.runFor(2000);
+      expect(await heard()).toHaveLength(1);
+    });
+  }
+
+  test(`a tapped note key says its note as it comes up (${at})`, async ({ page }) => {
+    const heard = await held(page, size);
+    await page.keyboard.press('j');
+    await page.clock.runFor(50);
+    expect(await heard()).toEqual(['Next note: misread, 00:00:12.400.']);
+  });
+
+  test(`a note key held as the window loses the keyboard says its note then, and not again (${at})`, async ({ page }) => {
+    const heard = await held(page, size);
+    await page.keyboard.down('j');
+    await expect(rows(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await page.clock.runFor(50);
+    expect(await heard()).toHaveLength(1);
     await page.keyboard.up('j');
-    await page.clock.runFor(1000);
-    expect((await heard()).filter((text) => text.startsWith('Next note:'))).toHaveLength(1);
+    await page.clock.runFor(2000);
+    expect(await heard()).toHaveLength(1);
+  });
+
+  test(`a note key whose release never comes is said a second after the last move (${at})`, async ({ page }) => {
+    const heard = await held(page, size);
+    await page.keyboard.down('j');
+    await expect(rows(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+    await page.clock.runFor(900);
+    expect(await heard()).toEqual([]);
+    await page.clock.runFor(200);
+    expect(await heard()).toHaveLength(1);
   });
 
   test(`Reopen under Decided keeps the keyboard on Reopen and names the next note (${at})`, async ({ page }) => {
