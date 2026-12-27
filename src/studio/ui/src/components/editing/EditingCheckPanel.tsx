@@ -1,3 +1,4 @@
+import { useOverlay } from '../../overlay/OverlayProvider';
 import { isolatedIfRtl } from '../../visibleText';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GuardedLink, SaveTimeout, withinSaveLimit } from '../../studio/drafts/unsavedDrafts';
@@ -254,6 +255,9 @@ export function EditingCheckPanel({
     void readSourceChoice();
   }, [loadCandidates, loadSignals, readSourceChoice, api]);
 
+  const overlay = useOverlay();
+  // One message about the source choice per chapter; it goes once a newer choice makes it untrue.
+  const sourceTopic = `editing-source:${chapter.id}`;
   const sayNotSaved = (choice: EditingSourceChoice, reason: string, asked: number) => {
     const newest = () => latestSourceAsk.get(chapter.id) === asked;
     if (open.current) setSourceChoiceError(reason);
@@ -264,6 +268,9 @@ export function EditingCheckPanel({
         retryAction(() => {
           if (newest()) switchSource(choice);
         }),
+        undefined,
+        undefined,
+        sourceTopic,
       );
   };
   const switchSource = (choice: EditingSourceChoice) =>
@@ -271,6 +278,7 @@ export function EditingCheckPanel({
       setSourceChoiceError('');
       const asked = (latestSourceAsk.get(chapter.id) ?? 0) + 1;
       latestSourceAsk.set(chapter.id, asked);
+      overlay.dismissTopic(sourceTopic);
       const call = api.editingSetSourceChoice(chapter.id, choice);
       try {
         setSourceChoice(await withinSaveLimit(call));
@@ -283,6 +291,7 @@ export function EditingCheckPanel({
             (saved) => {
               // A newer ask answered first: read what the host holds now.
               if (asked !== latestSourceAsk.get(chapter.id)) return void readSourceChoice();
+              overlay.dismissTopic(sourceTopic);
               setSourceChoice(saved);
               setSourceChoiceError('');
               void loadSignals();

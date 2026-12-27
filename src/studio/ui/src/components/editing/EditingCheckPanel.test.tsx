@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { OverlayProvider } from '../../overlay/OverlayProvider';
+import { createOverlayService, type OverlayService } from '../../overlay/overlayService';
+import type { Notify } from '../primitives/Toast';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -21,9 +24,9 @@ const chapter = WIRE_CHAPTERS[6];
 
 type Initial = Parameters<typeof createMockApi>[1];
 
-function renderPanel(initial: Initial = {}, openEngine?: () => void, overrides: Parameters<typeof createMockApi>[0] = {}) {
+function renderPanel(initial: Initial = {}, openEngine?: () => void, overrides: Parameters<typeof createMockApi>[0] = {}, service?: OverlayService) {
   const api = createMockApi(overrides, initial);
-  const notify = vi.fn();
+  const notify = vi.fn<Notify>();
   const close = vi.fn();
   const body = (
     <MemoryRouter>
@@ -34,7 +37,8 @@ function renderPanel(initial: Initial = {}, openEngine?: () => void, overrides: 
       </ApiProvider>
     </MemoryRouter>
   );
-  render(openEngine ? <EnginePanelProvider value={openEngine}>{body}</EnginePanelProvider> : body);
+  const page = openEngine ? <EnginePanelProvider value={openEngine}>{body}</EnginePanelProvider> : body;
+  render(service ? <OverlayProvider service={service}>{page}</OverlayProvider> : page);
   return { api, notify, close };
 }
 
@@ -310,22 +314,28 @@ describe('EditingCheckPanel', () => {
       expect(action?.label).toBe('Retry');
     });
 
-    it('the Retry of an old failure does nothing once a newer choice was made for the chapter', async () => {
+    it('the message about an old failure goes once a newer choice is made, and its Retry does nothing', async () => {
       const user = userEvent.setup();
-      const first = renderPanel();
+      const service = createOverlayService();
+      // The app's own wiring of a message onto the overlay, with its topic.
+      const say = vi.fn<Notify>((text, tone, action, _icon, _durationMs, topic) => service.toast(text, { tone, action, topic }));
+      const shown = () => service.getSnapshot().toasts.map((toast) => toast.text);
+      const first = renderPanel({}, undefined, {}, service);
+      first.notify.mockImplementation(say);
       let fail: () => void = () => undefined;
       vi.spyOn(first.api, 'editingSetSourceChoice').mockReturnValue(new Promise((_, reject) => (fail = () => reject(new Error('The file is locked.')))));
       await user.click(await within(await panel()).findByRole('button', { name: 'Rendered file' }));
       cleanup();
       fail();
-      await waitFor(() => expect(first.notify).toHaveBeenCalled());
+      await waitFor(() => expect(shown()).toHaveLength(1));
       // The panel again, and another choice.
-      const second = renderPanel();
+      const second = renderPanel({}, undefined, {}, service);
       const save = vi.spyOn(second.api, 'editingSetSourceChoice');
       await user.click(await within(await panel()).findByRole('button', { name: 'Rendered file' }));
+      expect(shown()).toEqual([]);
       const oldSave = vi.mocked(first.api.editingSetSourceChoice);
       oldSave.mockClear();
-      first.notify.mock.calls[0]![2]!.onAction();
+      say.mock.calls[0]![2]!.onAction();
       expect(oldSave).not.toHaveBeenCalled();
       expect(save).toHaveBeenCalledTimes(1);
     });
