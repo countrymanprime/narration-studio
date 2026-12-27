@@ -120,6 +120,9 @@ describe('Story Bible character detail: dialogue cue attribution', () => {
     await user.click(screen.getByRole('button', { name: 'Edit this entry' }));
     const select = screen.getByRole('combobox', { name: 'Speaker for “Have some wine.”' });
     await user.selectOptions(select, 'Alice');
+    // Held in the edit until Save (#3447).
+    expect((await api.guideDialogueCues()).find((cue) => cue.id === 'cue-2')?.speaker_entity_id).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Save changes to this entry' }));
     await waitFor(async () => expect((await api.guideDialogueCues()).find((cue) => cue.id === 'cue-2')?.speaker_entity_id).toBe('alice'));
   });
 

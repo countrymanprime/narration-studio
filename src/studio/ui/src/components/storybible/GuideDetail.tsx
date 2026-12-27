@@ -7,7 +7,7 @@ import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 're
 import { useInRouterContext } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronDown, faCodeMerge, faFloppyDisk, faLock, faLockOpen, faPen, faRotate, faTrash, faXmark } from '@fortawesome/free-solid-svg-icons';
-import type { GuideEntity, GuideType } from '../../types';
+import type { GuideEntity, GuideType, GuideDialogueCue } from '../../types';
 import { canSpeak, isCharacter } from '../../storyBibleTypes.selectors';
 import { entryRowElement } from './entryRowElement';
 import { categoryLabel, CREATABLE_CATEGORIES } from '../../state';
@@ -16,7 +16,6 @@ import { kindChipColors } from '../../kinds/kindMap';
 import { useApi } from '../../api/ApiContext';
 import { usePort } from '../../ports/usePort';
 import { overlay } from '../../overlay/overlayService';
-import { useJournalOrOwn } from '../../studio/StudioProvider';
 import { usePendingAction } from '../../hooks/usePendingAction';
 import { Icon } from '../primitives/Icon';
 import { PreviewVoicePrompt, type PreviewAssetRequired } from './PreviewVoicePrompt';
@@ -31,7 +30,9 @@ import { previewKey, usePreviewAudio } from './usePreviewAudio';
 import { PropertiesSection } from './PropertiesSection';
 import { EntryVoiceSamples } from './voicesamples/EntryVoiceSamples';
 import { VoiceReferencesSection } from './VoiceReferencesSection';
-import { DialogueCueAttribution } from './DialogueCueAttribution';
+import { DialogueCueAttribution, type CuePicks } from './DialogueCueAttribution';
+import { attributeCue, UNKNOWN_SPEAKER } from '../../studio/commands/attributeCue';
+import { useJournalOrOwn } from '../../studio/StudioProvider';
 import { SpeakerColourField } from './SpeakerColourField';
 import { NamePronunciation, NAMES_GRID } from './source/NamePronunciation';
 import { nameRows } from './source/pronunciationRows';
@@ -77,7 +78,17 @@ import { useRowRemoval } from '../../hooks/useRowRemoval';
 
 // What the form holds while an entry is being edited: the entry's own values, until the narrator changes them.
 // The says, does and knows properties of an entry whose type can speak are fields of their own (`talk`), so `properties` holds the rest.
-type Draft = { name: string; description: string; personality: string; context: string; properties: DraftProperty[]; talk: TalkDraft };
+// The speaker colour (0 is Automatic) and the cue speakers picked are part of the edit too (#3447): nothing is written until Save, and Cancel drops them.
+type Draft = {
+  name: string;
+  description: string;
+  personality: string;
+  context: string;
+  properties: DraftProperty[];
+  talk: TalkDraft;
+  speakerColour: number;
+  cues: CuePicks;
+};
 const propertiesOf = (entity: GuideEntity, speaks: boolean) => (speaks ? splitTalk(entity.properties) : { rest: entity.properties, talk: NO_TALK });
 const draftOf = (entity: GuideEntity, speaks: boolean): Draft => ({
   name: entity.canonical_name,
@@ -86,6 +97,8 @@ const draftOf = (entity: GuideEntity, speaks: boolean): Draft => ({
   context: entity.context || '',
   properties: draftFrom(propertiesOf(entity, speaks).rest),
   talk: propertiesOf(entity, speaks).talk,
+  speakerColour: entity.speaker_color ?? 0,
+  cues: {},
 });
 
 /** What a draft would send: a space at the end of the name or an untouched empty property row is not an edit. */
@@ -95,6 +108,8 @@ const valuesOf = (draft: Draft, speaks: boolean) => ({
   personality: draft.personality,
   context: draft.context,
   properties: speaks ? withTalk(propertiesFrom(draft.properties), draft.talk) : propertiesFrom(draft.properties),
+  speakerColour: draft.speakerColour,
+  cues: draft.cues,
 });
 
 const NO_TYPES: GuideType[] = [];
@@ -309,7 +324,16 @@ export function GuideDetail({
   const dotOf = (category: string): string => `var(${entryColour(types, category).line})`;
   // The Find button navigates, so it needs the router every page has; a detail drawn outside one (a story, a unit test) has none.
   const inRouter = useInRouterContext();
-  const [draft, setDraft] = useState<Draft>({ name: '', description: '', personality: '', context: '', properties: [], talk: NO_TALK });
+  const [draft, setDraft] = useState<Draft>({
+    name: '',
+    description: '',
+    personality: '',
+    context: '',
+    properties: [],
+    talk: NO_TALK,
+    speakerColour: 0,
+    cues: {},
+  });
   const [propertyError, setPropertyError] = useState<string>();
   const [editing, setEditing] = useState(false);
   const [aliasQuery, setAliasQuery] = useState('');
@@ -608,7 +632,8 @@ export function GuideDetail({
       return { why: hasVisibleText(draft.name) ? nameIssue : 'it needs a name.' };
     }
     const saved = propertiesOf(entity, speaks);
-    const { properties, ...text } = valuesOf(draft, speaks);
+    // The colour and the cues are not fields of the entry's own edit: `saveChoices` writes them.
+    const { properties, speakerColour: _, cues: __, ...text } = valuesOf(draft, speaks);
     const values: Record<string, string> = { ...text };
     if (!sameProperties(properties, speaks ? withTalk(saved.rest, saved.talk) : entity.properties)) values.properties = JSON.stringify(properties);
     return { values };
@@ -687,6 +712,7 @@ export function GuideDetail({
       .run('save', async () => {
         try {
           await api.guideEdit(entity.id, toSend.values);
+          await saveChoices(draft);
           draftBase.current = draft;
           await reload();
           answer(true);
@@ -742,7 +768,10 @@ export function GuideDetail({
       const keptEntryKey = drafts.keyFor(`story-bible-entry:${entity.id}`);
       try {
         await api.guideEdit(entity.id, values);
-        if (sent) draftBase.current = sent;
+        if (sent) {
+          await saveChoices(sent);
+          draftBase.current = sent;
+        }
         notify(open.current ? message : `Saved “${isolatedIfRtl(entity.canonical_name)}”.`);
         await reload();
         return true;
@@ -837,15 +866,18 @@ export function GuideDetail({
         sayFailed(`${called} was not ${locked ? 'unlocked' : 'locked'}`, error);
       }
     });
-  const setSpeakerColour = (index: number) =>
-    mutation.run('speaker-colour', async () => {
-      try {
-        await api.guideSetSpeakerColor(entity.id, index);
-        notify(`Speaker colour ${index === 0 ? 'set to Automatic' : 'changed'} for ${isolatedIfRtl(entity.canonical_name)}.`);
-        await reload();
-      } catch (error) {
-        sayFailed(`The speaker colour of ${called} was not changed`, error);
-      }
+  /** What Save writes besides the entry's fields: a speaker colour changed, and each cue given a speaker (one journal entry each, so Undo takes it back). */
+  const saveChoices = async (chosen: Draft) => {
+    if (chosen.speakerColour !== (entity.speaker_color ?? 0)) await api.guideSetSpeakerColor(entity.id, chosen.speakerColour);
+    for (const { from, to } of Object.values(chosen.cues)) {
+      const done = await attributeCue(journal, api, from, to);
+      if (!done.ok) throw new Error(done.refusal.reason);
+    }
+  };
+  const pickCue = (cue: GuideDialogueCue, to: string) =>
+    setDraft((current) => {
+      const { [cue.id]: _, ...others } = current.cues;
+      return { ...current, cues: to === (cue.speaker_entity_id ?? UNKNOWN_SPEAKER) ? others : { ...others, [cue.id]: { from: cue, to } } };
     });
   // Mark reviewed clears the flags of the entry and every name, or of one name. Undo flags back exactly what the entry carried, so a
   // flag the narrator never had is not invented; the host is the one place that decides what a cleared entry looks like.
@@ -1441,11 +1473,11 @@ export function GuideDetail({
             {!isNewDraft && (
               <>
                 <SpeakerColourField
-                  entity={entity}
+                  entity={editingDisabled ? entity : { id: entity.id, speaker_color: draft.speakerColour || undefined }}
                   speaks
                   disabled={mutation.isBusy}
                   readOnly={editingDisabled}
-                  onChange={(index) => void setSpeakerColour(index)}
+                  onChange={(index) => setDraft((current) => ({ ...current, speakerColour: index }))}
                 />
                 {/* Each titled section below the fields is set off by the same rule as Properties, Relationships and Appears in (SBX-12);
                     a section with nothing to show draws no rule. */}
@@ -1460,8 +1492,9 @@ export function GuideDetail({
                     entity={entity}
                     entities={entities}
                     canSpeak={(category) => isCharacter(types, category)}
-                    notify={notify}
                     readOnly={editingDisabled}
+                    picked={draft.cues}
+                    onPick={pickCue}
                   />
                 </div>
               </>
