@@ -38,7 +38,9 @@ for (const size of [
       const overlap = await page.evaluate(() => {
         const active = document.activeElement;
         const bar = document.querySelector('[data-decision-band]');
-        if (!active || !bar || bar.contains(active)) return 0;
+        // Past the page's last control Tab reaches the page itself, which is no control (its box is the whole window). The walk gets there now that
+        // the panel's first button, Previous note, takes the focus it starts from (#4867).
+        if (!active || active === document.body || !bar || bar.contains(active)) return 0;
         const a = active.getBoundingClientRect();
         const b = bar.getBoundingClientRect();
         return Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)) * Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));

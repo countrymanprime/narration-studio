@@ -7,12 +7,11 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { forgetPageTookFocus, handFocusToPage, pageTookFocusFrom, useReturnFocusTarget } from './focusReturn';
 import { IconButton } from './IconButton';
 import { OVERLAY_TITLE_CLASS } from './panelStyles';
-import { POPOVER_POPUP_ATTRIBUTE } from './Popover';
+import { LAYER_OVER_PANEL } from './Popover';
 
 // A popup open over the panel: a popover (the voice picker), a menu (a chapter's More actions) or a listbox. A press outside it is a press outside the panel too, and the
 // popup closes on it by itself, so the panel ignores it: one press dismisses only the top layer (#3416). Whether a layer was open is read when the press begins
 // (`pointerdown`, before the layer has closed): a real click is down, then up, and the popup is gone by the time the panel hears the outside press.
-const LAYER_OVER_PANEL = `[${POPOVER_POPUP_ATTRIBUTE}], [role=menu], [role=listbox]`;
 const layerOverPanel = (): boolean => document.querySelector(LAYER_OVER_PANEL) !== null;
 
 // Right-edge panel with a transparent click-away backdrop, on Base UI's Drawer. It is a real modal

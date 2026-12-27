@@ -3,6 +3,10 @@ import type { Measured } from '../../../api/schemas/base';
 import type { Keymap } from '../../../input/keymap';
 import { footerHints } from '../../../input/hints';
 import { useToastClearance } from '../../../hooks/useToastClearance';
+import { TOAST_ERROR_MAX_CHARS, useErrorToast } from '../../../hooks/useErrorToast';
+import { shortened } from '../../../visibleText';
+import { IconButton } from '../../primitives/IconButton';
+import { TooltipTarget } from '../../primitives/Tooltip';
 import { SplitButton } from '../../primitives/SplitButton';
 import { KeyHints } from '../../primitives/KeyHints';
 import { useDawMeterLease } from '../../../daw/useDawSession';
@@ -74,7 +78,10 @@ export function BoothFooter({
   recording,
   why,
   quietWhy = false,
+  onCheckAgain,
+  checking = false,
   listenWhy,
+  listenFailed = false,
   mic,
   roomTone,
   roomToneOk = false,
@@ -97,8 +104,14 @@ export function BoothFooter({
    * screen does not say it three times (alignment audit XBO-5).
    */
   quietWhy?: boolean;
+  /** A fresh read of what stops Record, from beside the sentence (it says "Press Check again"). */
+  onCheckAgain?: () => void;
+  /** That read is out. */
+  checking?: boolean;
   /** Why the text cannot follow the voice (no microphone, the session's error); the take itself is not affected. */
   listenWhy?: string;
+  /** `listenWhy` is news (the listening failed), not a standing condition: it is said as a toast too. */
+  listenFailed?: boolean;
   mic: Mic;
   roomTone: string;
   roomToneOk?: boolean;
@@ -143,15 +156,16 @@ export function BoothFooter({
   // The footer is a bottom bar the shell keeps clear of messages (they stand in a strip under the page); the registration is for what is fixed over its edge.
   const bar = useRef<HTMLDivElement>(null);
   useToastClearance(bar);
-  // One sentence at a time (alignment audit R3BO-5): why the text cannot follow the voice, in the warning colour, wins; Record's own reason
-  // then stays only as its description (`aria-describedby`), not drawn beside it; so does a sentence a setup notice above already says (`quietWhy`).
-  const shownWhy = why && !listenWhy && !quietWhy ? why : undefined;
+  // Why the text cannot follow the voice is never drawn in the footer, where it moved the text above it: it is the Record options button's dot and
+  // tooltip, and a toast when it is a failure. Record's own reason is drawn unless a setup notice says it (`quietWhy`), and only from 1024 px, where it
+  // shares the controls' row: it never adds a line (#4045). Narrower, the page's toast says it.
+  useErrorToast(listenFailed ? listenWhy : null);
+  const shownWhy = why && !quietWhy ? why : undefined;
   return (
     <div ref={bar} className="flex flex-col">
       {/*
-        One row from 1024 px: the controls, the sentence in the room between (wrapping inside it), the meter at the right edge. Narrower,
-        the meter stays on the controls' row and the sentence takes the full row under them, so the footer is never a stack of
-        little rows with the meter alone (R4BO1-1, R4BO2-7, XBO-10).
+        One row from 1024 px: the controls, the sentence in the room between (two lines at most, inside the controls' height), the meter at the right edge.
+        Narrower, the sentence is for a screen reader only, so it adds no row (R4BO1-1, R4BO2-7, XBO-10).
       */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[var(--border)] bg-[var(--surface)] px-[var(--page-gutter)] py-2.5">
         {/* Wraps in a narrow window, so the voice control and Cold read drop to a second row instead of leaving the window. */}
@@ -174,7 +188,7 @@ export function BoothFooter({
                     }
                   : undefined
               }
-              warn={Boolean(listenWhy)}
+              warn={listenWhy}
               level={level}
               error={error}
               open={open}
@@ -189,21 +203,27 @@ export function BoothFooter({
               {why}
             </span>
           ) : null}
+          {listenWhy ? (
+            <span id="blisten-why" role={listenFailed ? undefined : 'status'} className="sr-only">
+              {listenWhy}
+            </span>
+          ) : null}
         </div>
-        <div className="order-2 ml-auto flex-none lg:order-3">
+        <div className="order-3 ml-auto flex-none">
           <LevelsInline level={level} roomTone={roomTone} roomToneOk={roomToneOk} roomToneHint={roomToneHint} />
         </div>
-        {shownWhy || listenWhy ? (
-          <div className="order-3 min-w-0 basis-full text-sm lg:order-2 lg:flex-1 lg:basis-0">
-            {shownWhy ? (
-              <span id="brec-why" className="text-[var(--text-muted)]">
+        {shownWhy ? (
+          <div data-record-why="" className="order-2 flex min-w-0 flex-1 basis-0 items-center gap-2 text-sm max-lg:sr-only">
+            <TooltipTarget text={shortened(shownWhy, TOAST_ERROR_MAX_CHARS)} className="min-w-0">
+              <span id="brec-why" className="line-clamp-2 leading-4 text-[var(--text-muted)]">
                 {shownWhy}
               </span>
-            ) : (
-              <span id="blisten-why" role="status" className="text-[var(--warn-text)]">
-                {listenWhy}
+            </TooltipTarget>
+            {onCheckAgain ? (
+              <span className="flex-none max-lg:hidden">
+                <IconButton action="retry" label="Check again" size="sm" pending={checking} onClick={onCheckAgain} />
               </span>
-            )}
+            ) : null}
           </div>
         ) : null}
       </div>

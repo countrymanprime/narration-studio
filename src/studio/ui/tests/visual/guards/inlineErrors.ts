@@ -63,16 +63,7 @@ const OR_AND = [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken
  * return (they decide inside themselves, or their words alone say it). An exported component every returned element of which carries an
  * error mark is found by `knownComponents` without a list.
  */
-const NOTICE_COMPONENTS = [
-  'ReadNotice',
-  'EditOffNotice',
-  'ChapterLinkNotice',
-  'NoAudioBanner',
-  'UnresolvedCreditsWarning',
-  'LinkProblem',
-  'CantTell',
-  'PrepStatus',
-];
+const NOTICE_COMPONENTS = ['ReadNotice', 'EditOffNotice', 'ChapterLinkNotice', 'NoAudioBanner', 'LinkProblem', 'PrepStatus'];
 /** Badges are a fixed cue in a row or a header, not a line of text (frontend-primitives rule 7, "a badge with a tooltip"). */
 const BADGES = new Set(['StatusBadge', 'HeaderChip', 'KindChip', 'Pill']);
 /** Screens that replace a whole page or route on a failed read, by design (design-system.md#errors). */
