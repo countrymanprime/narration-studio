@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
 import { DAW_SETUPS } from '../../../fixtures/daw';
@@ -36,7 +36,7 @@ function setup(over: Partial<Props> = {}, dawSetup: 'reaper' | 'reaper-off' = 'r
     onGoToProof: vi.fn(),
     onReload: vi.fn(),
   };
-  render(
+  const tree = (scope?: string, read?: Props['read']) => (
     <ApiProvider api={host}>
       <PortOverrides clients={{ daw }}>
         <TooltipProvider>
@@ -50,14 +50,18 @@ function setup(over: Partial<Props> = {}, dawSetup: 'reaper' | 'reaper-off' = 'r
               chaptersToCheck={['c2', 'c3']}
               {...fns}
               {...over}
+              {...(scope ? { scope } : {})}
+              {...(read ? { read } : {})}
             />
           </OverlayProvider>
         </TooltipProvider>
       </PortOverrides>
-    </ApiProvider>,
+    </ApiProvider>
   );
+  const { rerender } = render(tree());
+  const showScope = (scope: string, read?: Props['read']) => rerender(tree(scope, read));
   const toasts = () => service.getSnapshot().toasts;
-  return { ...fns, goTo, service, toasts, user: userEvent.setup() };
+  return { ...fns, goTo, service, toasts, showScope, user: userEvent.setup() };
 }
 
 /** The source under a row's type chip: its name and, on the line under it, a speech check's score, read as one ("Speech · 0.91"). */
@@ -96,9 +100,75 @@ describe('show-where-and-fine-as-read-on-a-selected-line', () => {
     await select(user, '00:00:44');
     const detail = screen.getByRole('region', { name: 'Where 00:00:44 is' });
     for (const name of ['Fine, not a pickup', 'Go to the note in Proof']) {
-      expect(within(detail).getByRole('button', { name }).getAttribute('aria-disabled')).toBe('true');
+      const button = within(detail).getByRole('button', { name });
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      // Each says why itself (#4386): no sentence beside them.
+      await user.hover(button);
+      expect((await screen.findByRole('tooltip')).textContent).toContain('This line did not come from a note in Proof.');
+      await user.unhover(button);
     }
-    expect(within(detail).getByText(/This line did not come from a note in Proof/)).toBeTruthy();
+  });
+
+  it('keeps the selected line over a chapter change that lists it, and selects nothing when it is not listed (#4386)', async () => {
+    const { user, showScope } = setup({ where: () => null });
+    await select(user, '00:00:44');
+    showScope('c2');
+    showScope('all');
+    expect(screen.queryByRole('region', { name: 'Where 00:00:44 is' })).toBeNull();
+    await select(user, '00:00:44');
+    showScope('c3');
+    showScope('all');
+    expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
+  });
+
+  it('scrolls up to a list above the view when a chapter change drops the selection, and not as the list first arrives (#4386)', async () => {
+    // jsdom lays nothing out: the list's top is put above the view here.
+    const scrolled = vi.fn();
+    const before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrolled;
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return new DOMRect(0, this.getAttribute('aria-label') === 'Pickups' ? -500 : 0, 0, 0);
+    });
+    onTestFinished(() => {
+      Element.prototype.scrollIntoView = before;
+      box.mockRestore();
+    });
+    const { showScope } = setup({ read: { kind: 'loading' }, pickups: MIXED, where: () => null });
+    showScope('c2', { kind: 'ready', readAt: 0 });
+    expect(scrolled).not.toHaveBeenCalled();
+    showScope('c1', { kind: 'ready', readAt: 0 });
+    expect(scrolled).toHaveBeenCalledWith({ block: 'start' });
+  });
+
+  it('opens the line Space selects after a closed one was dropped by a chapter change (#4386)', async () => {
+    const { user, showScope } = setup({ where: () => null });
+    await select(user, '00:00:44');
+    await user.click(screen.getByText('00:00:44', { selector: 'td' }));
+    showScope('c2');
+    showScope('all');
+    const row = rowOf('00:00:44');
+    row.focus();
+    await user.keyboard(' ');
+    expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
+  });
+
+  it('leaves a line open after a double click on it (#4386)', () => {
+    setup({ where: () => null });
+    // The two clicks of a double click, without the word it selects (which alone would keep the line open).
+    for (const detail of [1, 2]) fireEvent.click(screen.getByText('00:00:44', { selector: 'td' }), { detail });
+    expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
+    expect(rowOf('00:00:44').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('closes the open line on a second press, and opens it on a third (#4386)', async () => {
+    const { user } = setup({ where: () => null });
+    await select(user, '00:00:44');
+    expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
+    await user.click(screen.getByText('00:00:44', { selector: 'td' }));
+    expect(screen.queryByRole('region', { name: 'Where 00:00:44 is' })).toBeNull();
+    expect(rowOf('00:00:44').getAttribute('aria-selected')).toBe('false');
+    await user.click(screen.getByText('00:00:44', { selector: 'td' }));
+    expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
   });
 
   it('a refused Fine, not a pickup is a toast in the host’s words', async () => {
