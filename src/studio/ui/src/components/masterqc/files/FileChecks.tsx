@@ -11,7 +11,7 @@ const off = (gate: Gate): string | undefined => (gate.ok ? undefined : gate.reas
 
 /**
  * The detail under the files table (the mock's "<file> · Why it fails / Checks"): every check the host answered for the file,
- * each with a Pass or Fail pill, the measured value and the profile's limit. A rule the host did not measure has no row. A file
+ * each with a Pass or Fail pill, the measured value and the profile's limit, and under a failed one which stage puts it right and how. A rule the host did not measure has no row. A file
  * not mastered says so, and so does a chapter with no file (`row` undefined, `chapterLabel` its name). The two actions follow
  * the DAW's capabilities: off with the capability's own sentence, and named for the DAW the report names.
  */
@@ -59,6 +59,11 @@ export function FileChecks({ row, chapterLabel, actions }: { row: FileRow | unde
               <span>{check.label}</span>
               <span className="text-right font-['IBM_Plex_Mono',ui-monospace,monospace] whitespace-nowrap">{check.value}</span>
               <span className="text-[var(--text-muted)] max-sm:col-start-2 max-sm:col-end-[-1] sm:text-right">limit: {check.limit}</span>
+              {check.fix && (
+                <span className="col-start-2 col-end-[-1] text-[var(--text-muted)]">
+                  <strong className="font-semibold text-[var(--text)]">{check.fix.owner}.</strong> {check.fix.text}
+                </span>
+              )}
             </li>
           ))}
         </ul>

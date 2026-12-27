@@ -12,7 +12,9 @@ describe('NoAudioBanner', () => {
   });
 
   it('shows nothing for a reason a toast already said, so the title does not move', () => {
-    const { container } = render(<NoAudioBanner {...props} audio={{ kind: 'unreadable', reason: 'The chapter links could not be read.', told: true }} />);
+    const { container } = render(
+      <NoAudioBanner {...props} audio={{ kind: 'unreadable', reason: 'The chapters’ track links could not be read.', told: true }} />,
+    );
     expect(container.firstChild).toBeNull();
   });
 });

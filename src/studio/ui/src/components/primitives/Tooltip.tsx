@@ -99,6 +99,17 @@ function TriggerBridge({
 
 type FirstContact = { kind: 'hover'; enter: ReactMouseEvent<HTMLElement> } | { kind: 'focus'; focus: ReactFocusEvent<HTMLElement> };
 
+// A popup that closes leaves whatever it covered under a resting pointer, which the browser counts as arriving there: the hint that would open then lies
+// over the control the narrator has just changed (#3739). So hover opens no hint until the pointer has moved. Keyboard focus still shows one at once.
+let hintsRest = false;
+const wake = () => {
+  hintsRest = false;
+};
+export function restHintsUntilPointerMoves(): void {
+  hintsRest = true;
+  document.addEventListener('pointermove', wake, { capture: true, once: true });
+}
+
 // A hint for a control that carries its own label: the tooltip is for sighted users (the library documents it that way),
 // so the child must already have an accessible name. A disabled child cannot take focus or hover, so the wrapper becomes
 // the tab stop and carries the reason as its name. `inline` is for a control inside running text (a read-aloud flag, a
@@ -261,6 +272,7 @@ export function TooltipTarget({
             // The library closes a hint it opened before its trigger was taken in (reason "none"), which in a popup blanked every other keyboard
             // visit: while the control still has the focus, a hint that names a key stays.
             if (!next && keyboardText && details.reason === 'none' && host.current?.contains(document.activeElement)) return;
+            if (next && hintsRest && details.reason === 'trigger-hover') return;
             if (next) setByFocus(details.reason === 'trigger-focus');
             if (!keyboardOnly || !next || details.reason === 'trigger-focus') setOpen(next);
           }}

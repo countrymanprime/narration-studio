@@ -7,13 +7,7 @@
 // lowering its number here. Nothing checks a number against the base branch: raising one to let a new error in is refused in review, and
 // the only rise this list takes is the guard learning to see more.
 export const INLINE_ERRORS: Record<string, number> = {
-  'components/booth/CompanionShell.tsx': 1,
-  'components/booth/ReadAlongView.tsx': 1,
-  'components/booth/ResumePrompt.tsx': 1,
-  'components/booth/companion/CompanionHost.tsx': 1,
-  'components/booth/frame/BoothFooter.tsx': 1,
   'components/booth/page/BoothNextPage.tsx': 1,
-  'components/booth/side/VoicesInChapter.tsx': 2,
   'components/delivery/page/OutputPanel.tsx': 2,
   'components/delivery/profile/ProfileCard.tsx': 3,
   'components/editing/EditingCheckPanel.tsx': 4,

@@ -165,6 +165,9 @@ export async function goToPage(page: Page, name: AppPage, options: { keepTips?: 
   // includeHidden: a dialog that opens by itself on arrival (the Booth's connect dialog, Editing's link dialog) hides the page from the accessibility tree.
   await page.getByRole('heading', { level: 1, name: PAGE_HEADING[name], exact: true, includeHidden: true }).waitFor();
   await PAGE_CONTENT[name]?.(page).first().waitFor();
+  // The nav's item left the page with the click, so a key within `SAME_GESTURE_MS` (echoGuard.ts) of it is taken for that click's own and ignored (#4268, #4898).
+  // A test reaches its first key within 80 ms of that click, which a narrator does not; 150 ms of real time is past it on a page clock at 70% too.
+  if (name === 'Booth') await page.waitForTimeout(150);
   // A first-use tip floats over the page the first time it is opened; every state but the tip's own is a picture of the page without it.
   if (name === 'Script' && !options.keepTips) await dismissTip(page);
 }
