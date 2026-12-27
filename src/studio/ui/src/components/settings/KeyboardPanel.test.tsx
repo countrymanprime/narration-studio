@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useCallback, useEffect, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ApiProvider, useApi } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import type { CommandDescriptor } from '../../input/commands.catalog';
@@ -639,6 +639,9 @@ describe('KeyboardPanel', () => {
   it('removing the last key closes the recorder and puts focus on Change', async () => {
     renderPanel();
     const group = await openRecorderFor('Record or stop');
+    // The clock stands still, so the second press below is the double press's however long a loaded machine took to draw the close.
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    onTestFinished(() => clock.mockRestore());
     for (const [index, key] of ['Enter', 'Space', 'Num Enter'].entries()) {
       const remove = group.getByRole('button', { name: `Remove ${key}` });
       remove.focus();
