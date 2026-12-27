@@ -149,3 +149,33 @@ test('Editing: a chapter picked from the list with the mouse leaves the page the
   await page.waitForTimeout(400);
   await expect(picker).toBeFocused();
 });
+
+// A finger's click comes after its release, and only then takes the keyboard.
+test.describe('with a finger', () => {
+  test.use({ hasTouch: true });
+
+  for (const [path, names] of [
+    ['/editing/chapter-1', ['Zoom in', 'Zoom out', 'Scroll the waveform forward', 'Zoom in', 'Next chapter']],
+    ['/proof?chapter=chapter-1', ['Zoom in', 'Zoom out', 'Zoom in', 'Next chapter']],
+  ] as const) {
+    test(`${path}: after each of several taps the page has the keyboard`, async ({ page }) => {
+      await open(page, path);
+      for (const name of names) {
+        await page.getByRole('button', { name, exact: true }).first().tap();
+        expect(await after(page), name).toBe('page');
+      }
+    });
+  }
+});
+
+test('Editing: Play the selection goes with its bar, and the keyboard goes back to the script', async ({ page }) => {
+  await open(page, '/editing/chapter-1');
+  const words = page.locator('[data-k]');
+  await words.nth(30).click();
+  await words.nth(33).click({ modifiers: ['Shift'] });
+  const before = await focused(page);
+  const play = page.getByRole('toolbar', { name: 'Selection', exact: true }).getByRole('button', { name: 'Play the selection' });
+  await play.click();
+  await expect(play).toHaveCount(0);
+  expect(await after(page)).toBe(before);
+});

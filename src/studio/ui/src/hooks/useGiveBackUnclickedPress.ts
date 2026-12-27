@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { lastInputWasKeyboard } from '../components/primitives/inputModality';
-import { askFocus } from './focusIsLost';
+import { askFocus, focusIsLost } from './focusIsLost';
 
 /** What a press is meant to click: not a slider, a text field, a list's option or anything meant to be dragged. */
 const CLICKED =
@@ -9,6 +9,9 @@ const CLICKED =
 const TICKED = '[role="switch"], [role="checkbox"], [role="radio"], input[type="checkbox"], input[type="radio"]';
 /** Of those, what keeps the keyboard anyway: a drop-down's trigger, a button that acts while it is held (`data-acts-on-press`), a thing being dragged. */
 const KEEPS = '[role="slider"], [role="combobox"], [data-acts-on-press], [draggable="true"]';
+
+/** How long after a finger is lifted a click may still come. */
+const NO_CLICK_MS = 400;
 
 /** The control a press on `target` is meant to click: itself, one around it, or the tick box or radio whose words it is. */
 function pressed(target: EventTarget | null): HTMLElement | null {
@@ -79,13 +82,21 @@ export function useGiveBackUnclickedPress(): void {
       const expanded = () => control.getAttribute('aria-expanded') === 'true';
       const open = expanded();
       let clicked = false;
+      // A finger's or a pen's release comes ahead of the click, which only then gives the button the keyboard: what is to run once it is heard.
+      const byFinger = !!event.pointerType && event.pointerType !== 'mouse';
+      let heardClick: (() => void) | undefined;
       // Heard at the window, ahead of anything that stops a click on its way (a second press of a double click, ignored). A release that picks
       // a row of the menu the press opened has done something too.
-      const click = (heard: Event) =>
-        (clicked ||= heard.target instanceof Element && (control.contains(heard.target) || !!heard.target.closest('[role^="menuitem"], [role="option"]')));
+      const click = (heard: Event) => {
+        if (clicked || !(heard.target instanceof Element)) return;
+        clicked = control.contains(heard.target) || !!heard.target.closest('[role^="menuitem"], [role="option"]');
+        if (clicked) heardClick?.();
+      };
       // After a click: what the keyboard was reading or typing in, else the page. Never another button.
       const giveUp = () => {
-        if (document.activeElement !== control || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+        // The button may have gone with what it did (Play the selection closes its own bar), leaving the keyboard on nothing.
+        const gone = !control.isConnected && focusIsLost();
+        if ((document.activeElement !== control && !gone) || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
         if (before instanceof HTMLElement && before.isConnected && before !== document.body && !before.matches(CLICKED)) {
           const ask = askFocus();
           ask.give(() => before);
@@ -106,7 +117,7 @@ export function useGiveBackUnclickedPress(): void {
         const left = document.activeElement;
         if (left instanceof HTMLElement && (left === control || (before === document.body && left !== document.body))) left.blur();
       };
-      const end = () => {
+      const end = (release: Event) => {
         // A menu that the press opened, read at the release, before the release closes it again.
         const opened = !open && expanded();
         document.removeEventListener('pointerup', end, true);
@@ -115,7 +126,7 @@ export function useGiveBackUnclickedPress(): void {
         let waits = 20;
         const settle = () => {
           // A key or another press meanwhile: the narrator has gone on, and nothing moves.
-          if (press !== latest || lastInputWasKeyboard()) return;
+          if (press !== latest || lastInputWasKeyboard()) return window.removeEventListener('click', click, true);
           if (clicked || held) {
             window.removeEventListener('click', click, true);
             // A menu the press opened keeps it; so does a button that opened something or says where the keyboard goes.
@@ -130,8 +141,16 @@ export function useGiveBackUnclickedPress(): void {
           window.removeEventListener('click', click, true);
           giveBack();
         };
-        // After the click, which follows the release in the same task.
-        timer = window.setTimeout(settle);
+        // A mouse's click follows its release in the same task. A finger's comes a moment later, if it comes at all (not after a long press).
+        if (!byFinger || clicked || release.type === 'pointercancel') {
+          timer = window.setTimeout(settle);
+          return;
+        }
+        timer = window.setTimeout(settle, NO_CLICK_MS);
+        heardClick = () => {
+          window.clearTimeout(timer);
+          timer = window.setTimeout(settle);
+        };
       };
       window.addEventListener('click', click, true);
       document.addEventListener('pointerup', end, true);

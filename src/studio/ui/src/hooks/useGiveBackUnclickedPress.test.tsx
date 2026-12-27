@@ -231,6 +231,33 @@ describe('useGiveBackUnclickedPress, after a click where Space plays', () => {
   };
   const noDialog = () => document.querySelector('[role="dialog"]')!.remove();
 
+  /** A tap as the browser makes it: the finger is lifted first, and the button takes the keyboard with the click that follows. */
+  const tap = (id: string) => {
+    at(id).dispatchEvent(Object.assign(new MouseEvent('pointerdown', { bubbles: true, button: 0 }), { pointerType: 'touch' }));
+    document.body.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 0 }));
+    vi.advanceTimersByTime(3);
+    at(id).focus();
+    at(id).click();
+    vi.advanceTimersByTime(50);
+  };
+
+  it('gives it back after a tap, and after the next and the next', () => {
+    noDialog();
+    at('script').focus();
+    for (const id of ['tool', 'other', 'tool', 'arrow']) {
+      tap(id);
+      expect(document.activeElement).toBe(at('script'));
+    }
+  });
+
+  it('gives it back when the button went with what it did', () => {
+    noDialog();
+    at('script').focus();
+    at('tool').addEventListener('click', () => at('tool').remove());
+    press('tool');
+    expect(document.activeElement).toBe(at('script'));
+  });
+
   it.each(['field', 'script'])('goes back to the %s it was in', (id) => {
     noDialog();
     at(id).focus();
