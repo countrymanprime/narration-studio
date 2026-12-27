@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { MarkColour, MarkStyle } from '../../../../api/contracts/marks';
+import type { Mark, MarkColour, MarkStyle } from '../../../../api/contracts/marks';
 import { buildLayerIndex, paragraphLayers, type Layer } from './layers';
 import { HIT_AREA } from '../../../primitives/hitArea';
 import { Para } from './Para';
@@ -84,6 +84,100 @@ describe('Para', () => {
     expect(container.querySelector('[data-a="m1"]')?.className).toContain('ring-2');
   });
 
+  describe('lines on the same words (#4394)', () => {
+    const drawn = (marks: Mark[], options: { entries?: boolean; find?: boolean } = {}) => {
+      const layers = layersOf({ ...base, marks, entries: options.entries ? [entry('e1', 'Mina', 'Character')] : [] });
+      const { container } = render(<Para paragraph={para} layers={layers} find={options.find ? [at('Mina')] : undefined} />);
+      return (selector: string) => container.querySelector<HTMLElement>(selector)!.style;
+    };
+    const TYPE: Record<MarkStyle, string> = { highlight: 'stress', underline: 'note', double: 'pause', dotted: 'breath', wavy: 'ask', box: 'redo' };
+    const styled = (id: string, style: MarkStyle): Mark => mark(id, 'p1', at('Mina'), TYPE[style]);
+
+    it('gives each underline its own step under the text, a highlight without a fill included', () => {
+      const style = drawn([styled('a', 'underline'), styled('b', 'dotted'), styled('c', 'wavy')]);
+      const offsets = ['a', 'b', 'c'].map((id) => style(`[data-a="${id}"]`).textUnderlineOffset);
+      expect(new Set(offsets).size).toBe(3);
+    });
+
+    // Underlines are placed by style, thin ones nearest the word, whichever was added first: 3 px past a thin one, 6 px past a double or wavy one.
+    it.each([
+      [
+        ['dotted', 'double'],
+        ['3px', '6px'],
+      ],
+      [
+        ['double', 'dotted'],
+        ['6px', '3px'],
+      ],
+      [
+        ['wavy', 'underline'],
+        ['6px', '3px'],
+      ],
+      [
+        ['double', 'wavy'],
+        ['3px', '9px'],
+      ],
+      [
+        ['underline', 'double', 'dotted'],
+        ['3px', '9px', '6px'],
+      ],
+      [
+        ['wavy', 'double', 'dotted'],
+        ['12px', '6px', '3px'],
+      ],
+    ] as const)('places %s by style', (styles, offsets) => {
+      const ids = ['a', 'b', 'c'];
+      const style = drawn(styles.map((name, i) => styled(ids[i]!, name)));
+      expect(styles.map((_, i) => style(`[data-a="${ids[i]}"]`).textUnderlineOffset)).toEqual(offsets);
+    });
+
+    // Whatever is stacked, nothing behind the letters is thicker than one mark alone draws: a 2 px bar and a 1.5 px box. The rest is outside the box.
+    it('draws nothing thicker behind the letters for any stack of styles on a name', () => {
+      const styles = ['highlight', 'underline', 'double', 'dotted', 'wavy', 'box'] as const;
+      for (let set = 0; set < 1 << styles.length; set++) {
+        const marks = styles
+          .filter((_, i) => set & (1 << i))
+          .flatMap((name, i) => [styled(`m${i}`, name), ...(name === 'box' ? [styled('b2', name), styled('b3', name)] : [])]);
+        render(<Para paragraph={para} layers={layersOf({ ...base, marks, entries: [entry('e1', 'Mina', 'Character')] })} find={[at('Mina')]} />);
+        for (const element of document.querySelectorAll<HTMLElement>('[data-ent], [data-a], mark')) {
+          const shadow = element.style.boxShadow;
+          if (!shadow.startsWith('inset')) continue;
+          const [, , y, , spread] = shadow.split(' ');
+          expect(Math.abs(parseFloat(y!)), shadow).toBeLessThanOrEqual(2);
+          if (spread && spread.endsWith('px')) expect(parseFloat(spread), shadow).toBeLessThanOrEqual(1.5);
+        }
+        cleanup();
+      }
+    });
+
+    it('gives a highlight that is drawn as a line its own step too', () => {
+      const style = drawn([styled('a', 'highlight'), styled('b', 'highlight'), styled('c', 'highlight'), styled('d', 'underline')]);
+      const lined = ['a', 'b', 'c', 'd'].filter((id) => style(`[data-a="${id}"]`).textDecorationLine === 'underline');
+      expect(lined).toHaveLength(2);
+      expect(new Set(lined.map((id) => style(`[data-a="${id}"]`).textUnderlineOffset)).size).toBe(2);
+    });
+
+    it('draws a second box around the first, not further into the letters, and clear of the Find ring', () => {
+      const shadows = (find: boolean) => {
+        const style = drawn([styled('a', 'box'), styled('b', 'box')], { find });
+        return [style('[data-a="a"]').boxShadow, style('[data-a="b"]').boxShadow];
+      };
+      expect(shadows(false)).toEqual(['0 0 0 1.5px var(--danger)', 'inset 0 0 0 1.5px var(--danger)']);
+      cleanup();
+      render(<Para paragraph={para} layers={layersOf({ ...base, marks: [styled('a', 'box'), styled('b', 'box')] })} find={[at('Mina')]} findCurrent={0} />);
+      expect(document.querySelector<HTMLElement>('[data-a="a"]')!.style.boxShadow).toBe('0 0 0 3.5px var(--danger)');
+    });
+
+    it('moves a name’s bar below its box when lines are drawn inside it, so nothing thickens over the letters', () => {
+      const plain = drawn([], { entries: true })('[data-ent="e1"]').boxShadow;
+      cleanup();
+      expect(plain).toBe('inset 0 -2px 0 var(--character)');
+      expect(drawn([styled('a', 'box')], { entries: true })('[data-ent="e1"]').boxShadow).toBe('0 2px 0 var(--character)');
+      cleanup();
+      expect(drawn([styled('a', 'underline')], { entries: true, find: true })('[data-ent="e1"]').boxShadow).toBe('0 4px 0 var(--character)');
+    });
+  });
+
   describe('the registry kinds', () => {
     it('draws a name as a tint and a 2px underline in its type colour, a Needs Review entry in warn', () => {
       const layers = layersOf({ ...base, entries: [entry('e1', 'Mina', 'Character'), entry('e2', 'harbour', 'Needs Review')] });
@@ -103,12 +197,13 @@ describe('Para', () => {
       expect(current.className).toContain('outline-2');
     });
 
-    it('draws the current Find match in another hue than the others, as the mock does (.a-find-cur: warn fill and outline)', () => {
+    // A ring and no fill: an opaque fill hid the marks under the current match (#4394).
+    it('draws the current Find match as a warn ring with no fill, unlike the others', () => {
       const { container } = render(<Para paragraph={para} layers={[]} find={[at('Mina'), at('along')]} findCurrent={1} />);
       const [first, current] = [...container.querySelectorAll<HTMLElement>('mark[data-kind="search"]')];
-      expect(current.style.background).toBe('var(--warn-soft)');
+      expect(current.style.background).toBe('none');
       expect(current.className).toContain('outline-[var(--warn)]');
-      expect(first.style.background).not.toBe('var(--warn-soft)');
+      expect(first.style.background).not.toBe('none');
       expect(first.className).not.toContain('outline-[var(--warn)]');
     });
 
@@ -284,7 +379,7 @@ describe('tints that would add up to under 4.5:1 (#139)', () => {
     const layers = layersOf({ ...base, markTypes: [...highlight, TYPES[0]], marks });
     const { container } = render(<Para paragraph={para} layers={layers} findCurrent={-1} />);
     const offsets = ['c', 'd', 'e', 'f'].map((id) => container.querySelector<HTMLElement>(`[data-a="${id}"]`)!.style.textUnderlineOffset);
-    expect(offsets).toEqual(['9px', '9px', '9px', '6px']);
+    expect(offsets).toEqual(['12px', '12px', '9px', '6px']);
   });
 
   it.each([

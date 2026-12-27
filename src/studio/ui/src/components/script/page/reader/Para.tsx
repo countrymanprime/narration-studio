@@ -5,7 +5,7 @@ import { kindChipColors, kindDef, type KindId } from '../../../../kinds/kindMap'
 import { kindMarkStyle } from '../../../../kinds/markStyle';
 import { composeLayers, type Layer, type PhraseLayer } from './layers';
 import { markStyle } from './markStyles';
-import { planTints, type TintRank } from '../../../primitives/tintStack';
+import { planTints, underlineOffsets, type TintRank } from '../../../primitives/tintStack';
 import { CHANGE_HIGHLIGHT_CLASSES } from '../../../primitives/changeHighlight';
 import { HIT_AREA } from '../../../primitives/hitArea';
 
@@ -68,22 +68,25 @@ function Chip({ phrase, onPick }: { phrase: PhraseLayer; onPick?: ParaProps['onP
   );
 }
 
-/** The fill a layer draws behind its words, for `planTints`: a phrase draws none, a mark only in the highlight style. */
+/** The fill a layer draws behind its words, for `planTints`: a phrase and the current Find match (a ring alone) draw none, a mark only in the highlight style. */
 const tintRank = (layer: Layer): TintRank | null => {
-  if (layer.kind === 'phrase') return null;
+  if (layer.kind === 'phrase' || (layer.kind === 'find' && layer.current)) return null;
   return layer.kind === 'mark' && layer.style !== 'highlight' ? null : layer.kind;
 };
 
-/** How far under the text a highlight's stand-in line goes: a step under each line already there, and never into the next line of text. */
-const fallbackOffset = (linesTaken: number): number => Math.min(3 + 3 * linesTaken, 9);
+/** What a layer draws as a line: an underline under the words, a box around them, or a bar along the bottom of its own box. */
+const lineOf = (layer: Layer, paints: boolean): 'underline' | 'box' | 'bar' | null => {
+  if (layer.kind === 'phrase') return null;
+  if (layer.kind !== 'mark') return 'bar';
+  if (layer.style === 'highlight') return paints ? null : 'underline';
+  return layer.style === 'box' ? 'box' : 'underline';
+};
 
-/** A mark drawn as a line under the words, at the offset a fallback line starts from. */
-const isUnderline = (layer: Layer): boolean => layer.kind === 'mark' && layer.style !== 'highlight' && layer.style !== 'box';
-
-type Stack = { paints: boolean; plainText: boolean; faintPlain: boolean; linesTaken: number };
+/** `offset` is this layer's underline's place; `boxes` those drawn inside it, and `over` counts every line inside it, which a bar has to clear. */
+type Stack = { paints: boolean; plainText: boolean; faintPlain: boolean; offset: number | undefined; boxes: number; over: number; ring: boolean };
 
 function wrap(layer: Layer, node: ReactNode, activeMarkId: string | null | undefined, stack: Stack): ReactNode {
-  const { paints, plainText, faintPlain, linesTaken } = stack;
+  const { paints, plainText, faintPlain, offset, boxes, over, ring } = stack;
   switch (layer.kind) {
     case 'phrase':
       return (
@@ -98,7 +101,7 @@ function wrap(layer: Layer, node: ReactNode, activeMarkId: string | null | undef
           data-k={layer.entryKind}
           className="rounded-sm"
           // A type nobody defines draws muted text, which fails on a second fill or a lit row.
-          style={kindMarkStyle('entity', layer.colour, { tint: paints, plainText: plainText || (layer.colour.hue === 'faint' && faintPlain) })}
+          style={kindMarkStyle('entity', layer.colour, { tint: paints, plainText: plainText || (layer.colour.hue === 'faint' && faintPlain), over })}
         >
           {node}
         </span>
@@ -111,21 +114,21 @@ function wrap(layer: Layer, node: ReactNode, activeMarkId: string | null | undef
           title={layer.name}
           className={activeMarkId === layer.id ? 'rounded-sm ring-2 ring-[var(--focus)]' : undefined}
           // A highlight with no room for its tint is drawn as an underline, so the mark does not vanish.
-          style={
-            layer.style === 'highlight' && !paints
-              ? { ...markStyle(layer.colour, 'underline'), textUnderlineOffset: fallbackOffset(linesTaken) }
-              : markStyle(layer.colour, layer.style)
-          }
+          style={markStyle(layer.colour, layer.style === 'highlight' && !paints ? 'underline' : layer.style, {
+            offset,
+            inner: boxes,
+            ring,
+          })}
         >
           {node}
         </span>
       );
     case 'find':
       return (
-        // The current match takes the mock's .a-find-cur look, a warn fill and outline, so it stands apart from the other matches' search hue.
+        // The current match is a ring in the warn colour with no fill, so it stands apart from the others and hides no mark under it (#4394).
         <mark
           className={`rounded-sm ${layer.current ? 'a-find-cur outline-2 outline-[var(--warn)]' : ''}`}
-          style={layer.current ? { ...kindMarkStyle('search'), background: 'var(--warn-soft)' } : kindMarkStyle('search')}
+          style={kindMarkStyle('search', undefined, { tint: !layer.current && paints, over })}
           data-kind="search"
         >
           {node}
@@ -166,12 +169,22 @@ export const Para = memo(function Para({
         {pieces.map((piece) => {
           let node: ReactNode = piece.text;
           const { paints, plainText, shared } = planTints(piece.layers.map(tintRank), flash);
-          // The underline marks on these words hold one offset; each highlight drawn as a line takes the next.
-          let linesTaken = piece.layers.some(isUnderline) ? 1 : 0;
+          // From the innermost layer out: each line takes the next step past those inside it.
+          const taken = { boxes: 0, over: 0 };
+          const ring = piece.layers.some((layer) => layer.kind === 'find' && layer.current);
+          // A highlight drawn as a line is a plain underline.
+          const offsets = underlineOffsets(
+            piece.layers.map((layer, i) =>
+              lineOf(layer, paints[i]) === 'underline' && layer.kind === 'mark' ? (layer.style === 'highlight' ? 'underline' : layer.style) : null,
+            ),
+          );
           for (let i = piece.layers.length - 1; i >= 0; i--) {
             const layer = piece.layers[i];
-            node = wrap(layer, node, activeMarkId, { paints: paints[i], plainText, faintPlain: flash || shared, linesTaken });
-            if (layer.kind === 'mark' && layer.style === 'highlight' && !paints[i]) linesTaken++;
+            node = wrap(layer, node, activeMarkId, { paints: paints[i], plainText, faintPlain: flash || shared, offset: offsets[i], ring, ...taken });
+            const line = lineOf(layer, paints[i]);
+            if (!line) continue;
+            taken.over++;
+            if (line === 'box') taken.boxes++;
           }
           return (
             <Fragment key={piece.start}>
