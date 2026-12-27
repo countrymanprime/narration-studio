@@ -223,8 +223,8 @@ export function ProofPage({
   useGiveBackUnclickedPress(MOVING_CONTROLS);
   // The note the selection is about to move to and which way, said once it has, when the keyboard is not on its row.
   const saying = useRef<{ to: string; way: 'Next' | 'Previous' } | null>(null);
-  // A decision or Reopen has been made on this page: a list that empties after one gives the page the keyboard.
-  const acted = useRef(false);
+  // The note a decision or Reopen was just made on, until it leaves the list: only its leaving can empty the list as that press's doing.
+  const acted = useRef<string | null>(null);
   const reopening = useRef<string | null>(null);
   // The same press, for the sentence: kept until the selection moves off the note or the narrator goes on.
   const reopenedFrom = useRef<string | null>(null);
@@ -516,12 +516,12 @@ export function ProofPage({
         if (to !== undefined && !movedByPointer.current) saying.current = { to, way: move.delta > 0 ? 'Next' : 'Previous' };
         return;
       }
-      acted.current = true;
+      acted.current = selectedRef.current;
       // What the list does after the narrator's next press or key is not this decision's doing: a chapter or a filter that empties it says nothing.
       unlessMovedOn.current?.cancel();
       unlessMovedOn.current = askFocus({
         onMovedOn: () => {
-          acted.current = false;
+          acted.current = null;
           reopening.current = null;
           reopenedFrom.current = null;
         },
@@ -782,12 +782,19 @@ export function ProofPage({
     else if (byPointer) followToRow(next);
   };
   // A decision or Reopen can take the last listed note out from under the keyboard ("To review", "Decided"): the page takes it, so its keys work.
+  const listed = useRef(order);
   useEffect(() => {
-    if (!acted.current || order.length > 0) return;
+    const was = listed.current;
+    listed.current = order;
+    const id = acted.current;
+    if (id === null) return;
+    // Another chapter's notes being read leave the list empty for a moment, which is nothing the press did.
+    if (!reading && order.includes(id)) return;
+    acted.current = null;
+    if (reading || order.length > 0 || was.length !== 1 || was[0] !== id) return;
     if (focusIsLost()) pagePlace()?.focus({ preventScroll: true });
     if (!movedByPointer.current) overlay.announce(NO_NOTES_SENTENCE);
-    acted.current = false;
-  }, [order, overlay]);
+  }, [order, reading, overlay]);
   useEffect(() => {
     let said = saying.current;
     saying.current = null;
@@ -797,7 +804,11 @@ export function ProofPage({
       reopenedFrom.current = null;
     }
     const finding = said && said.to === selectedId ? listRef.current.find((f) => f.id === said.to) : undefined;
-    if (said && finding && !onARow()) overlay.announce(movedToSentence(said.way, finding));
+    if (!said || !finding || onARow()) return;
+    const sentence = movedToSentence(said.way, finding);
+    // A held note key moves many times a second: only where it stops is said (#4871).
+    const timer = window.setTimeout(() => overlay.announce(sentence), SAID_AFTER_MS);
+    return () => window.clearTimeout(timer);
   }, [selectedId, overlay]);
   // After Reopen with the keyboard the next thing to do is listen again: Hear it, by name; the note's row where Hear it is off (#4867).
   const reopened = selected && selected.review.status === 'unreviewed' ? selected.id : null;

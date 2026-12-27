@@ -17,6 +17,17 @@ async function proof(page: Page, size: { width: number; height: number }): Promi
   await expect(rows(page)).toHaveCount(4);
 }
 
+/** Records every sentence the page's polite region is given from now on, and reads them back. */
+async function listen(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const heard: string[] = [];
+    Object.assign(window, { heard });
+    const region = document.querySelector('[data-overlay-announcer]')!;
+    new MutationObserver(() => heard.push(region.textContent ?? '')).observe(region, { childList: true, characterData: true, subtree: true });
+  });
+  return () => page.evaluate(() => (window as unknown as { heard: string[] }).heard);
+}
+
 async function enter(page: Page, name: string): Promise<void> {
   await decision(page, name).focus();
   await page.keyboard.press('Enter');
@@ -89,6 +100,31 @@ for (const size of [
     await expect(rows(page)).toHaveCount(0);
     await page.waitForTimeout(300);
     await expect(said(page, 'No notes left in this list.')).toHaveCount(0);
+  });
+
+  test(`another chapter opened from the page after a decision says nothing of an empty list (${at})`, async ({ page }) => {
+    await proof(page, size);
+    await enter(page, 'Defer');
+    await expect(said(page, 'Next note:')).toHaveCount(1);
+    await page.locator('main').focus();
+    // Every sentence, not only the one left standing: a later one would hide a false one.
+    const heard = await listen(page);
+    await page.keyboard.press('ArrowRight');
+    await expect(page).toHaveURL(/chapter=chapter-2/);
+    await page.waitForTimeout(300);
+    expect(await heard()).not.toContain('No notes left in this list.');
+  });
+
+  test(`a held note key says only where it stops (${at})`, async ({ page }) => {
+    await proof(page, size);
+    await decision(page, 'Defer').focus();
+    const heard = await listen(page);
+    // Each further `down` of a key already held is its repeat.
+    for (let press = 0; press < 3; press += 1) await page.keyboard.down('j');
+    await page.keyboard.up('j');
+    await expect(rows(page).nth(3)).toHaveAttribute('aria-selected', 'true');
+    await page.waitForTimeout(300);
+    expect((await heard()).filter((text) => text.startsWith('Next note:'))).toHaveLength(1);
   });
 
   test(`Reopen under Decided keeps the keyboard on Reopen and names the next note (${at})`, async ({ page }) => {
