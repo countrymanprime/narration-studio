@@ -243,11 +243,11 @@ test('Master & QC: on the retail sample row Alt+Down does not scroll, and Alt+Up
   const top = async () => Math.round((await row.boundingBox())!.y);
   const at = await top();
   await page.keyboard.press('Alt+ArrowDown');
-  await expect(row).toHaveAttribute('aria-current', 'true');
+  await expect(row).toHaveAttribute('aria-selected', 'true');
   expect(await top()).toBe(at);
   await page.keyboard.press('Alt+ArrowUp');
   await expect(picker(page)).toBeVisible();
-  await expect(row).not.toHaveAttribute('aria-current');
+  await expect(row).toHaveAttribute('aria-selected', 'false');
 });
 
 // A note pressed in All chapters is shown once: stepping away from its chapter and back keeps the page still (#4673 with #4631).
