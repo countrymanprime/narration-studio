@@ -699,6 +699,14 @@ If the book's chapters cannot be read when the Booth opens, it shows "This page 
 
 ![Booth - the closing credits with no closing template: the panel that says so and offers Settings and the chapters](../../images/ui/booth-credits-missing.webp)
 
+If the credits are set up but cannot be read, the panel says **The credits could not be read** with the reason and **Retry**, which stays, busy while it reads, until they are read; the Booth then shows them. It asks you to set the credits up only when it could read them and there are none.
+
+![Booth - credits that could not be read: the panel with the reason and Retry](../../images/ui/booth-credits-unread.webp)
+
+If the Story Bible's names, their colours or who speaks each line cannot be read, you can still read and record the chapter: the text is shown without them and a message says why, with **Retry**. The message leaves after about 20 seconds. **Read again what could not be read** stays in the top bar, first in the group at its right, until the read works, and shows that it is busy while it reads. It reads all of the Story Bible that is missing, the characters in the voice list included, and the names appear without leaving the Booth. During a take nothing changes on the page: the button is off if it was there, it does not appear if it was not, and names read meanwhile are drawn when the take ends, with the reading still on the word you were on. A read that fails during a take, or while one is starting, says so only after the take, behind **Take saved**, and only if something is still missing.
+
+![Booth - the Story Bible's names could not be read: the text without them, a message that says why, and the button in the top bar that reads them again](../../images/ui/booth-names-unread.webp)
+
 ## Companion mode
 
 The Companion is a narrow panel pinned beside your DAW. Open it with **Open Companion** in the jump menu or with `Ctrl+Alt+C`. It

@@ -326,6 +326,18 @@ export const productionDrivers: Record<string, Driver> = {
     // The progress dialog that precedes it is titled "Import manuscript"; the confirm names the file.
     await confirmDialog(page, 'Import Alice.docx').waitFor();
   },
+  // The page thinks there is no manuscript and the host has one: Import is answered with the reset question (#4922).
+  'import-reset-question': async (page) => {
+    await page.goto('/?mockNoManuscript=1&mockUnseenManuscript=1');
+    await settlePage(page);
+    await page.getByRole('button', { name: 'Import manuscript' }).first().click();
+    await page.getByRole('button', { name: 'Choose a file…' }).click();
+    await page
+      .getByRole('alertdialog', { name: /^Import Alice\./ })
+      .getByRole('button', { name: 'Import', exact: true })
+      .click();
+    await confirmDialog(page, 'Replace the manuscript?').waitFor();
+  },
   'import-review-collapsed': async (page) => {
     const review = await openImportReview(page);
     await review.getByRole('button', { name: /^Chapters/ }).click();
