@@ -183,6 +183,22 @@ export function createMarksMock(ready: Promise<unknown>, chapters: () => Manuscr
       if (!removed) throw new Error('that message is no longer there');
       return wireClone({ mark, message: removed });
     },
+    // Like the host (`marks.Service.RestoreType`): all or nothing.
+    marksRestoreType: async (type, index, removed) => {
+      await ready;
+      if (types.some((other) => other.key === type.key)) throw new Error('that kind of mark is already there');
+      const taken = types.find((other) => other.name.toLowerCase() === type.name.toLowerCase());
+      if (taken) throw new Error(`another kind of mark is now called ${taken.name}, so this one was not put back`);
+      const back = removed.map(({ paragraph: _line, stale, staleReason: _reason, quote, ...mark }) => {
+        if (stored.some((other) => other.id === mark.id)) throw new Error('one of those marks is already there, so nothing was put back');
+        const row: Stored = { ...mark, quote, thread: [...mark.thread] };
+        if (!stale && resolve(row).stale) throw new Error('the text has changed since, so nothing was put back');
+        return row;
+      });
+      types = [...types.slice(0, index), { ...type }, ...types.slice(index)];
+      stored = [...stored, ...back];
+      return list();
+    },
     marksRestoreMessage: async (id, index, message) => {
       await ready;
       checkMessage(message);

@@ -1,3 +1,6 @@
+import { plural } from '../../plural';
+import { isolatedIfRtl } from '../../visibleText';
+import { useJournalOrOwn } from '../../studio/StudioProvider';
 // What the rebuilt Script page (`page/ScriptPage.tsx`) reads from the host beyond its data layer (`page/data/`): the credits cards'
 // templates, previews, setup state and retail sample (re-homed unchanged from the old page, D22), the Words tab's host (`WordsHost`) and
 // the Define marks dialog's save. No file under `page/` names a port (`page/data/noHostCalls.test.ts`), and `page/data/` is the earlier
@@ -195,17 +198,64 @@ export function useWordsHost(): WordsHost {
 /** The Define marks dialog's save: the host answers the types as it now has them, and the page's marks are read again. Null when refused. */
 export function useSaveMarkTypes(reload: () => void): (types: MarkType[], removeUses: boolean) => Promise<MarkType[] | null> {
   const marks = usePort('marks');
+  const journal = useJournalOrOwn();
   return useCallback(
     async (types, removeUses) => {
-      try {
-        const answer = await marks.marksSaveTypes(types, removeUses);
-        reload();
-        return answer.types;
-      } catch (error) {
+      const refused = (error: unknown) => {
         overlay.toast(apiErrorMessage(error), { tone: 'error' });
         return null;
+      };
+      try {
+        // A save that removes a type is one history entry, so Undo brings back the type and every mark that went with it (#4531).
+        const before = await marks.marksList();
+        const gone = before.types.filter((type) => !types.some((kept) => kept.key === type.key));
+        const [removed] = gone;
+        if (gone.length !== 1 || !removed) {
+          const answer = await marks.marksSaveTypes(types, removeUses);
+          reload();
+          return answer.types;
+        }
+        const index = before.types.indexOf(removed);
+        const its = before.marks.filter((mark) => mark.type === removed.key);
+        const name = isolatedIfRtl(removed.name);
+        const done = await journal.act<MarkType[]>({
+          label: `Removed the mark “${name}”`,
+          touches: ['marks'],
+          run: async () => {
+            try {
+              const answer = await marks.marksSaveTypes(types, removeUses);
+              return { ok: true, value: answer.types };
+            } catch (error) {
+              return { ok: false, refusal: { code: 'host_refused', reason: apiErrorMessage(error) } };
+            }
+          },
+          undo: async () => {
+            try {
+              await marks.marksRestoreType(removed, index, its);
+              reload();
+              return { ok: true, value: null };
+            } catch (error) {
+              return { ok: false, refusal: { code: 'host_refused', reason: apiErrorMessage(error) } };
+            }
+          },
+        });
+        reload();
+        if (!done.ok) return refused(new Error(done.refusal.reason));
+        const entry = done.value.id;
+        const withMarks = its.length > 0 ? ` and ${plural(its.length, 'mark')}` : '';
+        overlay.toastUndo(
+          `Removed “${name}”${withMarks}.`,
+          async () => {
+            const undone = await journal.undo(entry);
+            return undone.ok ? { ok: true as const } : undone;
+          },
+          { entry },
+        );
+        return done.value.value;
+      } catch (error) {
+        return refused(error);
       }
     },
-    [marks, reload],
+    [marks, reload, journal],
   );
 }

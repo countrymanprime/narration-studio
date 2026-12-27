@@ -4901,6 +4901,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'marksRestoreMessage',
       'marksChange',
       'marksRestore',
+      'marksRestoreType',
       'marksSetStatus',
       'scriptPrepList',
       'scriptPrepSetChapter',
@@ -6137,6 +6138,7 @@ describe('the marks bindings', () => {
     expect(added).toMatchObject({ status: 'open', thread: [] });
     expect(parseWire(marksSchema, readGolden('marks-remove.json'), ctx('marks remove')).marks).toHaveLength(2);
     expect(parseWire(marksSchema, readGolden('marks-types.json'), ctx('marks types')).types.at(-1)?.key).toBe('accent');
+    expect(parseWire(marksSchema, readGolden('marks-restore-type.json'), ctx('marks restore type')).types).toHaveLength(6);
     const type = list.types[0];
     expect(markTypeSchema.safeParse({ ...type, colour: 'pink' }).success).toBe(false);
     expect(markTypeSchema.safeParse({ ...type, style: 'zigzag' }).success).toBe(false);

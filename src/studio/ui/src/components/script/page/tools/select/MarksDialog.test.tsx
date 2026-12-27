@@ -400,3 +400,64 @@ describe('a-double-click-removes-one-mark (#4466)', () => {
     expect(count()).toBe(4);
   });
 });
+
+// A removed type comes back whole, with every mark it had, by one Undo (#4531).
+describe('undo of a removed mark type', () => {
+  function PageSave() {
+    const marks = useMarks();
+    const save = useSaveMarkTypes(marks.retry);
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen((was) => !was)}>
+          Toggle
+        </button>
+        {open && <MarksDialog saveMarkTypes={save} onClose={() => setOpen(false)} />}
+      </>
+    );
+  }
+
+  async function removeFirstUsed() {
+    const first = (await api.manuscriptParagraphs('chapter-1'))[0]!;
+    await api.marksAdd(first.chapterId, first.id, 0, 5, 'stress', 'n');
+    await api.marksAdd(first.chapterId, first.id, 6, 9, 'stress', '');
+    const before = await api.marksList();
+    const type = before.types.find((row) => row.key === 'stress')!;
+    const index = before.types.indexOf(type);
+    const offered = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
+    render(
+      <Host api={api}>
+        <PageSave />
+      </Host>,
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Define how you mark up' });
+    await waitFor(() => expect(within(dialog).getAllByLabelText('Mark name')).toHaveLength(before.types.length));
+    await userEvent.click(within(dialog).getAllByRole('button', { name: 'Remove' })[index]!);
+    await outwaitEcho();
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Remove \d+ uses? too\?$/ }));
+    await waitFor(() => expect(offered).toHaveBeenCalledOnce());
+    return { before, type, offered };
+  }
+
+  it('puts the type and its marks back as they were, after the dialog was closed and opened too', async () => {
+    const { before, type, offered } = await removeFirstUsed();
+    expect(offered.mock.calls[0]![0]).toContain(`Removed “${type.name}” and `);
+    expect((await api.marksList()).types.some((row) => row.key === type.key)).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Define how you mark up' })).toBeNull());
+    await userEvent.click(screen.getByRole('button', { name: 'Toggle' }));
+    await act(async () => void (await offered.mock.calls[0]![1]()));
+    expect(await api.marksList()).toEqual(before);
+    await waitFor(() => expect(screen.getAllByLabelText('Mark name')).toHaveLength(before.types.length));
+  });
+
+  it('is refused, and changes nothing, when the name has been taken since', async () => {
+    const { type, offered } = await removeFirstUsed();
+    const now = await api.marksList();
+    await api.marksSaveTypes([...now.types, { key: '', name: type.name, colour: 'ok', style: 'box', asks: false }], false);
+    const taken = await api.marksList();
+    const undone = await offered.mock.calls[0]![1]();
+    expect(undone).toMatchObject({ ok: false, refusal: { reason: expect.stringContaining('is now called') } });
+    expect(await api.marksList()).toEqual(taken);
+  });
+});
