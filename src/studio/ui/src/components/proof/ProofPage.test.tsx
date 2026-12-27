@@ -1089,6 +1089,14 @@ describe('the note keys in the list are the narrator’s own (#4857)', () => {
     expect(document.activeElement).toBe(rows()[0]);
   });
 
+  it('walks while a changed key is held, the keyboard going along', async () => {
+    await rebound({ 'proof.note.next': [gesture('keyboard', 'KeyN')] });
+    fireEvent.keyDown(document.activeElement!, { key: 'n', code: 'KeyN' });
+    fireEvent.keyDown(document.activeElement!, { key: 'n', code: 'KeyN', repeat: true });
+    await waitFor(() => expect(at()).toBe(2));
+    expect(document.activeElement).toBe(rows()[2]);
+  });
+
   it('keeps the key that is left when the other is taken away', async () => {
     await rebound({ 'proof.note.prev': [] });
     await userEvent.keyboard('{ArrowDown}');

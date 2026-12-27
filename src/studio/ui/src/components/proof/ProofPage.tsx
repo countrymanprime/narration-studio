@@ -469,6 +469,17 @@ export function ProofPage({
     },
     [guarded, select],
   );
+  // A note key pressed in the list takes the keyboard with it, only when the move goes ahead: a press answered with Keep editing moves nothing.
+  const pickByKey = useCallback(
+    (id: string, inList: boolean) => {
+      if (id !== selectedRef.current)
+        guarded(() => {
+          keyMoved.current = inList;
+          select(id);
+        });
+    },
+    [guarded, select],
+  );
   // A pin press brings the note's row into view inside the list only, never the page (#4763).
   const pinned = useRef<string | null>(null);
   const keyMoved = useRef(false);
@@ -733,11 +744,10 @@ export function ProofPage({
   const keyNotice = useProofKeys({
     order,
     selectedId,
-    select: pickNote,
+    select: pickByKey,
     step: pickStep,
     allChapters: all,
     toAllChapters: () => pickChapter(ALL_CHAPTERS),
-    keyMoved,
   });
   useProofPageCommands({
     chapters,
