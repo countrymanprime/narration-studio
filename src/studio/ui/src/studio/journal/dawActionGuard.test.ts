@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { mayHold } from '../../test/firstLook';
 
 // #3016: a journal command that touches the DAW (`daw` anything but literally false) either names the action the DAW would have on top of its undo
 // history (`dawAction`), so the journal can ask the DAW before it runs the inverse, or says why it cannot be undone (`notUndoableReason`). One that
@@ -31,8 +32,8 @@ const isFalse = (e: ts.Expression) => e.kind === ts.SyntaxKind.FalseKeyword;
 
 function commandsWithoutADawAction(file: string, text = readFileSync(file, 'utf8')): string[] {
   const found: string[] = [];
-  // Only a file that writes both words can hold such a command; parsing all of them is slow on a busy runner (#4942).
-  if (!/\bdaw\b/.test(text) || !/\btouches\b/.test(text)) return found;
+  // Only a file that writes both words can hold such a command.
+  if (!mayHold(text, /\bdaw\b/) || !mayHold(text, /\btouches\b/)) return found;
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const visit = (node: ts.Node) => {
     if (ts.isObjectLiteralExpression(node)) {
@@ -62,6 +63,7 @@ describe('journal commands that touch the DAW', () => {
     const lines = (body: string) => commandsWithoutADawAction(join(ROOT, 'probe.ts'), `const c = { ${body} };`).length;
     expect(lines('touches: [], daw: true, run: () => 1')).toBe(1);
     expect(lines('touches: [], daw: kind, run() {}')).toBe(1);
+    expect(lines(String.raw`touches: [], d\u0061w: true, run: () => 1`)).toBe(1);
     expect(lines('touches: [], daw: true, run: () => 1, dawAction: name')).toBe(0);
     expect(lines('touches: [], daw: true, run: () => 1, notUndoableReason: why')).toBe(0);
     expect(lines('touches: [], daw: false, run: () => 1')).toBe(0);

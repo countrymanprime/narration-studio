@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { mayHold } from './test/firstLook';
 
 // Class guard for #3426 ("chapter pipeline: chapter column should be left aligned"): the Chapter cell of the pipeline carried a page-local `text-center`.
 // Headers are centred by the header primitive (owner rule); the cells of a column of names, text or titles are left aligned. A page that wants a centred
@@ -23,8 +24,7 @@ function sources(dir: string): string[] {
 
 /** The `TableCell`/`td` elements of a source text whose attributes spell `text-center`, in source order. */
 function centredCells(text: string): number {
-  // A first look at the text: parsing every file is slow on a busy runner (#4942).
-  if (!text.includes('text-center') || !/<\s*(?:TableCell|td)\b/.test(text)) return 0;
+  if (!mayHold(text, /text-center/) || !mayHold(text, /\b(?:TableCell|td)\b/)) return 0;
   const file = ts.createSourceFile('x.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let found = 0;
   const visit = (node: ts.Node) => {
@@ -41,6 +41,7 @@ describe('table cells are not centred by a class', () => {
     expect(centredCells('const a = <TableCell className="text-center font-medium">x</TableCell>;')).toBe(1);
     expect(centredCells('const a = <td className={`w-4 text-center ${x}`}>x</td>;')).toBe(1);
     expect(centredCells("const a = <TableCell className={cond ? 'text-center' : ''} />;")).toBe(1);
+    expect(centredCells('const a = < /* a */ td className="text-center" />;')).toBe(1);
     expect(centredCells('const a = <TableCell align="center">x</TableCell>;')).toBe(0);
     expect(centredCells('const a = <div className="text-center">x</div>;')).toBe(0);
   });
