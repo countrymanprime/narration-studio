@@ -120,8 +120,23 @@ describe('ShortcutSheet', () => {
   it('lists the Pickups line keys on Pickups only', () => {
     renderSheet(vi.fn(), vi.fn(), { onPage: '/pickups' });
     expect(screen.getByRole('heading', { name: 'On a line of the list' })).toBeTruthy();
-    for (const label of ['Previous or next line', 'A page of lines up or down', 'First or last line', 'Open the line in the Booth'])
-      expect(screen.getByText(label)).toBeTruthy();
+    const section = screen.getByRole('heading', { name: 'On a line of the list' }).parentElement!;
+    const rows = within(section)
+      .getAllByRole('listitem')
+      .map((item) => [
+        item.querySelector('span')!.textContent,
+        ...within(item)
+          .getAllByRole('img')
+          .map((keys) => keys.getAttribute('aria-label')),
+      ]);
+    expect(rows).toEqual([
+      ['Previous or next line', '↑', '↓'],
+      ['A page of lines up or down', 'Page Up', 'Page Down'],
+      ['First or last line', 'Home', 'End'],
+      ['Include the line in the session, or leave it out', 'Space'],
+      ['Open the line in the Booth', 'Enter'],
+      ['Close what is open under the line', 'Esc'],
+    ]);
     cleanup();
     renderSheet(vi.fn(), vi.fn(), { onPage: '/proof' });
     expect(screen.queryByText('Open the line in the Booth')).toBeNull();

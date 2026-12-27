@@ -39,6 +39,7 @@ const LIST_KEYS: Readonly<Record<string, { heading: string; rows: readonly { lab
       { label: 'First or last line', codes: ['Home', 'End'] },
       { label: 'Include the line in the session, or leave it out', codes: ['Space'] },
       { label: 'Open the line in the Booth', codes: ['Enter'] },
+      { label: 'Close what is open under the line', codes: ['Escape'] },
     ],
   },
 };
