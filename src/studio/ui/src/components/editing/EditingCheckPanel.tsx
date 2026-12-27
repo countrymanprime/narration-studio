@@ -64,6 +64,8 @@ const SOURCE_CHOICE_OPTIONS = [
 
 // Why the source chips and "Check editing" are off while the source choice saves.
 const SAVING_SOURCE = 'Saving the source choice…';
+// The last source choice asked for each chapter, kept past the panel: an older save's message or Retry does nothing once a newer choice was made (#4002).
+const latestSourceAsk = new Map<string, number>();
 
 const STATE_TONE: Record<StageSignalState, StatusTone> = { met: 'success', not_met: 'danger', unknown: 'neutral' };
 
@@ -213,8 +215,6 @@ export function EditingCheckPanel({
       open.current = false;
     };
   }, []);
-  // The latest source choice asked for, so an answer that comes late does not undo a newer one.
-  const sourceAsked = useRef(0);
 
   const loadCandidates = useCallback(async () => {
     try {
@@ -224,6 +224,17 @@ export function EditingCheckPanel({
       setCandidatesError(describeApiError(error));
     }
   }, [api, chapter.id]);
+
+  const readSourceChoice = useCallback(
+    () =>
+      api
+        .editingSourceChoice(chapter.id)
+        .then(setSourceChoice)
+        .catch(() => {
+          // A read failure leaves what is shown (items at first); the choice control still works from there.
+        }),
+    [api, chapter.id],
+  );
 
   const loadSignals = useCallback(async () => {
     try {
@@ -240,38 +251,38 @@ export function EditingCheckPanel({
     void loadCandidates();
     void loadSignals();
     void api.editingState().then(setJob);
-    void api
-      .editingSourceChoice(chapter.id)
-      .then(setSourceChoice)
-      .catch(() => {
-        // A read failure leaves the default (items) shown; the choice control still works from there.
-      });
-  }, [loadCandidates, loadSignals, api, chapter.id]);
+    void readSourceChoice();
+  }, [loadCandidates, loadSignals, readSourceChoice, api]);
 
-  const sayNotSaved = (choice: EditingSourceChoice, reason: string) => {
+  const sayNotSaved = (choice: EditingSourceChoice, reason: string, asked: number) => {
+    const newest = () => latestSourceAsk.get(chapter.id) === asked;
     if (open.current) setSourceChoiceError(reason);
-    else
+    else if (newest())
       notify(
         `The source choice of ${isolatedIfRtl(headingName(chapter))} could not be saved: ${reason}`,
         'error',
-        retryAction(() => switchSource(choice)),
+        retryAction(() => {
+          if (newest()) switchSource(choice);
+        }),
       );
   };
   const switchSource = (choice: EditingSourceChoice) =>
     void action.run('source', async () => {
       setSourceChoiceError('');
-      const asked = (sourceAsked.current += 1);
+      const asked = (latestSourceAsk.get(chapter.id) ?? 0) + 1;
+      latestSourceAsk.set(chapter.id, asked);
       const call = api.editingSetSourceChoice(chapter.id, choice);
       try {
         setSourceChoice(await withinSaveLimit(call));
         await loadSignals();
       } catch (error) {
-        sayNotSaved(choice, error instanceof SaveTimeout ? 'the app did not answer.' : describeApiError(error));
+        sayNotSaved(choice, error instanceof SaveTimeout ? 'the app did not answer.' : describeApiError(error), asked);
         // Given up on, not stopped: if it lands after all, the chips say what is saved.
         if (error instanceof SaveTimeout)
           call.then(
             (saved) => {
-              if (asked !== sourceAsked.current) return;
+              // A newer ask answered first: read what the host holds now.
+              if (asked !== latestSourceAsk.get(chapter.id)) return void readSourceChoice();
               setSourceChoice(saved);
               setSourceChoiceError('');
               void loadSignals();

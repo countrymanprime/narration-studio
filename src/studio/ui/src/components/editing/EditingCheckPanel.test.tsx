@@ -310,6 +310,26 @@ describe('EditingCheckPanel', () => {
       expect(action?.label).toBe('Retry');
     });
 
+    it('the Retry of an old failure does nothing once a newer choice was made for the chapter', async () => {
+      const user = userEvent.setup();
+      const first = renderPanel();
+      let fail: () => void = () => undefined;
+      vi.spyOn(first.api, 'editingSetSourceChoice').mockReturnValue(new Promise((_, reject) => (fail = () => reject(new Error('The file is locked.')))));
+      await user.click(await within(await panel()).findByRole('button', { name: 'Rendered file' }));
+      cleanup();
+      fail();
+      await waitFor(() => expect(first.notify).toHaveBeenCalled());
+      // The panel again, and another choice.
+      const second = renderPanel();
+      const save = vi.spyOn(second.api, 'editingSetSourceChoice');
+      await user.click(await within(await panel()).findByRole('button', { name: 'Rendered file' }));
+      const oldSave = vi.mocked(first.api.editingSetSourceChoice);
+      oldSave.mockClear();
+      first.notify.mock.calls[0]![2]!.onAction();
+      expect(oldSave).not.toHaveBeenCalled();
+      expect(save).toHaveBeenCalledTimes(1);
+    });
+
     it('a source save that does not answer is given up with a message, and the chips come back', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       try {
