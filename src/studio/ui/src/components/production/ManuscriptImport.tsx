@@ -1,6 +1,7 @@
 import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useApi } from '../../api/ApiContext';
+import { useOverlay } from '../../overlay/OverlayProvider';
 import { calendarDay } from '../../calendarDay';
 import { usePendingAction } from '../../hooks/usePendingAction';
 import { useWorkJob } from '../../hooks/useWorkJob';
@@ -25,6 +26,10 @@ import type { Notify } from '../primitives/Toast';
 // Import runs as a host-side job; the UI only ever displays the percent and log
 // lines the host reports while polling - it never invents progress.
 const IMPORT_POLL_MS = 200;
+const RESET_QUESTION =
+  'This project already has a manuscript. Importing this one replaces it and clears the Story Bible, notes, bookmarks, statuses and saved comparison results. Your recordings are not changed. This cannot be undone.';
+// The press that raised the question may be pressed again: no Enter or Space answers it for this long.
+const RESET_IGNORES_ENTER_MS = 600;
 // Candidate manuscripts the user has said no to. Module scope, not storage, so a
 // declined offer stays quiet for the rest of the session and is offered again
 // the next time the app starts.
@@ -57,6 +62,7 @@ export function useManuscriptImport({
   busy: boolean;
 } {
   const api = useApi();
+  const overlay = useOverlay();
   const found = Boolean(data.manuscript);
   // A project that holds a manuscript is replaced, not imported into: the review says what that clears before it asks, not after.
   const replacing = found;
@@ -201,7 +207,8 @@ export function useManuscriptImport({
         notify(describeApiError(error), 'error');
       }
     });
-  const commitImport = async () => {
+  // `confirmedReset` is what the review said before this press: a replacement it announced, or the answer to the question below.
+  const commitImport = async (confirmedReset = replacing || Boolean(importJob?.requiresReset)) => {
     if (!importJob?.id) return;
     profileToSave.current = asksProfile ? profileChoice : null;
     try {
@@ -209,21 +216,36 @@ export function useManuscriptImport({
         importSelection.characterCandidateIds ?? importJob.preview?.characterCandidates?.map((candidate) => candidate.id) ?? [];
       // Returns at once: the job is 'committing' and polling shows its real
       // stages, or it is still 'ready' with requiresReset asking for a confirm.
-      setImportJob(
-        await api.manuscriptImportCommit(importJob.id, {
-          confirmedReset: replacing || Boolean(importJob.requiresReset),
-          selection: {
-            sectionKinds: importSelection.sectionKinds,
-            characterCandidateIds: selectedCharacterCandidateIds,
-            // The review's default and the rows set by hand, resolved: every section whose subtitle is turned off.
-            subtitleOverrides: importJob.preview ? subtitleOverridesToCommit(importJob.preview, importSelection) : undefined,
-          },
-        }),
-      );
+      const answer = await api.manuscriptImportCommit(importJob.id, {
+        confirmedReset,
+        selection: {
+          sectionKinds: importSelection.sectionKinds,
+          characterCandidateIds: selectedCharacterCandidateIds,
+          // The review's default and the rows set by hand, resolved: every section whose subtitle is turned off.
+          subtitleOverrides: importJob.preview ? subtitleOverridesToCommit(importJob.preview, importSelection) : undefined,
+        },
+      });
+      // The host found a manuscript the page did not know of. It is asked in a question of its own, and the review is left as it was, so
+      // its button never turns into the confirmation under the keyboard (#4922).
+      const found = answer.phase === 'ready' && Boolean(answer.requiresReset) && !confirmedReset;
+      setImportJob(found ? { ...answer, requiresReset: false } : answer);
+      if (found) void askReset();
     } catch (error) {
       const message = apiErrorMessage(error);
       setImportJob((current) => (current ? { ...current, phase: 'error', error: message, message } : current));
     }
+  };
+  const askReset = async () => {
+    const reset = await overlay.confirm({
+      title: 'Replace the manuscript?',
+      body: RESET_QUESTION,
+      confirmLabel: 'Replace and reset',
+      confirmVariant: 'danger',
+      cancelLabel: 'Keep the current manuscript',
+      safeDefault: true,
+      ignoreEnterAfterMs: RESET_IGNORES_ENTER_MS,
+    });
+    if (reset) await acting.run('commit', () => commitImport(true));
   };
   // The host's file chooser, from step 1's "Choose a file…". Pressing again while it is open would open a second one.
   const chooseFile = () =>
@@ -331,7 +353,7 @@ export function useManuscriptImport({
               <Button
                 variant={replacing || importJob.requiresReset ? 'danger' : 'primary'}
                 pending={acting.isPending('commit')}
-                onClick={() => void acting.run('commit', commitImport)}
+                onClick={() => void acting.run('commit', () => commitImport())}
               >
                 {replacing || importJob.requiresReset ? 'Replace and reset' : 'Import'}
               </Button>

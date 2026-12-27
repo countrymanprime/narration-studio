@@ -74,6 +74,8 @@ export type MockApiSeed = {
    * `?mockNestedChapters=1`): the Chapter links panel offers to move them out. */
   nestedChapters?: boolean;
   noManuscript?: boolean;
+  /** With `noManuscript`: the host holds one the page has not heard of, so the first commit asks for a reset (#4922). */
+  unseenManuscript?: boolean;
   /** The Pickups list cannot be read: every read is refused with a reason (`unreadable`), or never answers (`loading`). */
   pickupList?: 'unreadable' | 'loading';
   /** The sample open pickups are spread over every chapter, one each, so Next up has several chapters to name (`?mockPickupChapters=many`, #4304). */

@@ -8,27 +8,27 @@
 - alert
 - status
 - dialog "Keyboard shortcuts":
-  - heading "Keyboard shortcuts" [level=2]
-  - button "Close"
-  - region "Keyboard shortcuts list":
-    - heading "Global" [level=3]
-    - list:
-      - listitem:
-        - text: Back
-        - img /Alt/
-        - text: or
-        - img "Browser Back"
-      - listitem:
-        - text: Forward
-        - img /Alt/
-        - text: or
-        - img "Browser Forward"
-      - listitem:
-        - text: Show keyboard shortcuts
-        - img "Shift + /"
-    - heading "Page" [level=3]
-    - list:
-      - listitem:
-        - text: Back from the project picker
-        - img "Esc"
-  - button "Show all shortcuts"
+    - heading "Keyboard shortcuts" [level=2]
+    - button "Close"
+    - region "Keyboard shortcuts list":
+        - heading "Global" [level=3]
+        - list:
+            - listitem:
+                - text: Back
+                - img /Alt/
+                - text: or
+                - img "Browser Back"
+            - listitem:
+                - text: Forward
+                - img /Alt/
+                - text: or
+                - img "Browser Forward"
+            - listitem:
+                - text: Show keyboard shortcuts
+                - img "Shift + /"
+        - heading "Page" [level=3]
+        - list:
+            - listitem:
+                - text: Back from the project picker
+                - img "Esc"
+    - button "Show all shortcuts"

@@ -345,6 +345,10 @@ file a line such as an epigraph goes back into the chapter's text so it is narra
 
 ![Import manuscript, step 2 of 2: the import options above one accordion of chapters, character suggestions and repairs, with a sample of the selected chapter below](../../images/ui/production-import-confirm.webp)
 
+If you press **Import** and it turns out the project already has a manuscript the page did not know about, the app asks **Replace the
+manuscript?** before anything changes, with the keyboard on **Keep the current manuscript**. **Replace and reset** clears the Story Bible,
+notes, bookmarks, statuses and saved comparison results for good; your recordings are not changed.
+
 **Chapters** lists every chapter the importer found in two columns, each with a switch to the left of
 its name. Switch a chapter off to leave it out of the recording. The chapter's subtitle sits under its
 name on a smaller, dimmer line, and the number of words is at the right, level with the name. A heading with a label shows the
