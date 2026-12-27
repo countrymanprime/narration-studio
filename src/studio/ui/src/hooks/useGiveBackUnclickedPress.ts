@@ -62,7 +62,8 @@ export function useGiveBackUnclickedPress(): void {
       timer = window.setTimeout(take, 50);
     };
     const focused = (event: FocusEvent) => {
-      if (event.target !== clickedAway) clickedAway = null;
+      // The page itself taking the keyboard (a chapter with no notes on Proof) is still the page having it.
+      if (event.target !== clickedAway && !(event.target instanceof HTMLElement && event.target.tagName === 'MAIN')) clickedAway = null;
     };
     // Tab goes on from the clicked button. The browser forgets the place when what a press did moved the button or drew it again.
     const stopTab = onTab(() => {

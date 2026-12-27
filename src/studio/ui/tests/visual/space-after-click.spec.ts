@@ -200,3 +200,15 @@ test('Proof: from an empty Add a note, click Next chapter, press Space: it plays
   await page.keyboard.press('Space');
   await expect(page.getByRole('button', { name: /^Stop hearing/ })).toHaveCount(0);
 });
+
+for (const [from, name] of [
+  [4, 'Previous chapter'],
+  [6, 'Next chapter'],
+] as const) {
+  test(`Proof: ${name} to a chapter with no notes leaves the page the keyboard, not the chapter list`, async ({ page }) => {
+    await open(page, `/proof?chapter=chapter-${from}`);
+    await page.getByRole('button', { name, exact: true }).click();
+    await page.waitForTimeout(600);
+    expect(await after(page)).toBe('page');
+  });
+}
