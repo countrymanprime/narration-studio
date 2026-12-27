@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { keyOf } from '../../../input/heldKeys';
 
 /** How long after the last move a note is said when the key that made it never comes up (some assistive tools send only the press). */
-export const NO_KEY_UP_MS = 1000;
+const NO_KEY_UP_MS = 1000;
 
 /**
  * Says where a key's move stopped when the key comes up (#4919): a held key passes many notes and says one, however slow its repeat, and a tap says its
