@@ -21,6 +21,7 @@ export function DecisionButtons({
   status,
   fix,
   disabled = false,
+  offReason,
   pendingStatus,
   pendingFix,
   onDecide,
@@ -29,6 +30,8 @@ export function DecisionButtons({
   fix: FixKind;
   /** The evidence changed or another action is running: every button is inert. */
   disabled?: boolean;
+  /** Why none of them can act now, said on each; they stay in the tab order. */
+  offReason?: string;
   /** The status being saved, if any. */
   pendingStatus?: FindingReviewStatus;
   pendingFix?: FixKind;
@@ -48,6 +51,7 @@ export function DecisionButtons({
             className={`justify-between ${pressed ? 'outline-2 outline-offset-1 outline-[var(--accent)]' : ''}`}
             aria-pressed={pressed}
             disabled={disabled}
+            disabledReason={offReason}
             pending={pendingStatus === decision.status && (decision.fix === undefined || decision.fix === pendingFix)}
             onClick={() => onDecide(decision.status, decision.fix)}
           >

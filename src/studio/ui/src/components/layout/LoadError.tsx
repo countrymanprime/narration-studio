@@ -37,6 +37,7 @@ export function LoadErrorPanel({
   retry,
   exit,
   title = 'This page could not be loaded',
+  framed = true,
 }: {
   message: string;
   details?: string;
@@ -44,6 +45,8 @@ export function LoadErrorPanel({
   exit?: LoadErrorExit;
   /** When only a part of the page failed, what that part is. */
   title?: string;
+  /** False inside a card that already draws a border, so two borders do not stand edge to edge. */
+  framed?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   // The panel says the sentence in place, so an error toast saying the same one (raised by the page the narrator came from, which read the
@@ -53,7 +56,7 @@ export function LoadErrorPanel({
     for (const toast of overlay.getSnapshot().toasts) if (toast.tone === 'error' && toast.text === message) overlay.dismissToast(toast.id);
   }, [overlay, message]);
   return (
-    <Panel title={title} className={ARRIVE_CLASSES}>
+    <Panel title={title} className={framed ? ARRIVE_CLASSES : `${ARRIVE_CLASSES} border-0!`}>
       <p role="alert" className="text-sm [overflow-wrap:anywhere]" style={{ color: 'var(--text-muted)' }}>
         {message}
       </p>

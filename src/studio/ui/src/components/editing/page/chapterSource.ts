@@ -1,3 +1,4 @@
+import type { Unchecked } from '../../chapterTracks/chapterLink';
 import type { ChapterLinkState } from '../../chapterTracks/chapterLink';
 import type { EditCut } from '../../../api/contracts/editCuts';
 import type { TrackItem } from '../../../api/contracts/tracks';
@@ -50,7 +51,9 @@ const sourceShift = (clocks: ItemClocks, item: number, at: number): number | nul
 export type ChapterAudio =
   | { kind: 'ready' }
   | { kind: 'reading' }
-  | { kind: 'unlinked' | 'missing' }
+  | { kind: 'unlinked' }
+  // `unchecked`: the list the track was looked for in cannot be trusted, so it is not called gone (#3416).
+  | { kind: 'missing'; unchecked?: Unchecked }
   | { kind: 'empty'; folder?: boolean; unsaved?: boolean | 'unknown'; missing?: boolean }
   // The tracks could not be read, so nothing says whether there is audio: `reason` is the shared sentence (`tracksUnreadable`).
   | { kind: 'unreadable'; reason: string; told?: boolean };

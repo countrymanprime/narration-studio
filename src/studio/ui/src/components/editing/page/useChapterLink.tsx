@@ -57,6 +57,8 @@ export function useChapterLink({
   // The links count only once a read has answered them: a page painted from the copy of the last run (#4303) can say "not linked" for a chapter the host has linked since,
   // and a dialog that came then would be gone with the answer, with its buttons live meanwhile. The mark still opens it.
   const { fromCopy, confirmedAt } = useChapterTrackState();
+  // A track the list shown does not hold is not called gone while that list cannot be trusted (#3416).
+  const unchecked = audio.kind === 'missing' ? (audio.unchecked ?? null) : null;
   const [decision, setDecision] = useState<{ key: string; yielded: boolean } | null>(null);
   // A popup the narrator has open holds the decision too (#4325), so where they are is judged once it has closed.
   const undecided = key !== null && decision?.key !== key;
@@ -70,19 +72,21 @@ export function useChapterLink({
   } else if (!waiting && decision?.key !== key) {
     setDecision({ key, yielded: stepped || narratorIsOnAControl() });
   }
-  const state = useOpenOnce(key, waiting || (key !== null && decision?.key === key && decision.yielded));
+  // A link that could not be checked asks nothing by itself: the dialog would invite replacing a link that may be fine (#3416). The mark opens it.
+  const uncertain = audio.kind === 'missing' && !!audio.unchecked;
+  const state = useOpenOnce(key, uncertain || waiting || (key !== null && decision?.key === key && decision.yielded));
   const text = daw === null || audio.kind === 'ready' || audio.kind === 'empty' ? null : noAudioText(audio, dialogChapterName(chapterName), daw, layout);
   const mark =
     problem && text !== null
       ? audio.kind === 'missing'
-        ? linkStateLabel('missing', destinationFor(layout).folders)
+        ? (unchecked?.label ?? linkStateLabel('missing', destinationFor(layout).folders))
         : destinationFor(layout).notLinkedChip
       : null;
   // A mark whose dialog is still being decided (a popup holds it) is not said yet: it is said once it is known that no dialog comes.
   useSayTracks(audio.kind, mark, text?.headline ?? null, state.open, key !== null && decision?.key !== key);
   if (mark === null || text === null || daw === null) return { indicator: null, dialog: null };
   return {
-    indicator: <ConnectionIndicator id="noaudio" label={mark} onOpen={state.reopen} />,
+    indicator: <ConnectionIndicator id="noaudio" label={mark} onOpen={state.reopen} muted={audio.kind === 'missing' && audio.unchecked?.muted} />,
     dialog: state.open ? (
       <ChapterLinkDialog
         chapterId={chapterId}

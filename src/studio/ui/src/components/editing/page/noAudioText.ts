@@ -1,3 +1,4 @@
+import { uncheckedLead } from '../../chapterTracks/chapterLink';
 import type { VoiceTracksLayout } from '../../../api/contracts/voiceTracks';
 import { destinationFor, READING_TRACKS } from '../../engine/destination';
 import type { ChapterAudio } from './chapterSource';
@@ -36,7 +37,9 @@ export function noAudioText(
       };
     case 'missing':
       return {
-        headline: `${chapter}’s linked ${destinationFor(layout).noun} is not in the saved project, so there is no audio to edit.`,
+        headline: audio.unchecked
+          ? `${uncheckedLead(audio.unchecked, destinationFor(layout).noun)} ${chapter} has no audio to edit meanwhile.`
+          : `${chapter}’s linked ${destinationFor(layout).noun} is not in the saved project, so there is no audio to edit.`,
         next: 'The script is shown without what was heard.',
       };
     case 'empty':

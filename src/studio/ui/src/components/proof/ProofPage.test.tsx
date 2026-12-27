@@ -1,3 +1,4 @@
+import { currentPageContext, type PageItem } from '../../input/pageCommands';
 // @vitest-environment jsdom
 import { resetOpenOnce } from '../connection/useOpenOnce';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -1311,5 +1312,91 @@ describe('a-decision-while-the-chapter-is-read (#4814)', () => {
     await waitFor(async () => expect(await noteRows()).toHaveLength(own.length));
     await user.click(within(screen.getByRole('complementary', { name: 'Note' })).getByRole('button', { name: /^Fine as read/ }));
     await waitFor(async () => expect((await noteRows())[1]!.getAttribute('aria-selected')).toBe('true'));
+  });
+});
+
+// #4821: one list in hand, read for one chapter. While another chapter's read is out, or after it failed, none of it is shown.
+describe('the notes of the chapter just left', () => {
+  const chapterTwo = (query: { chapterId?: string } | undefined) => query?.chapterId === 'chapter-2';
+  const step = async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Next chapter' }));
+  const listed = () =>
+    within(screen.getByRole('region', { name: 'Notes' }))
+      .queryAllByRole('row')
+      .filter((row) => row.hasAttribute('data-row'));
+
+  it('are not listed while the next chapter is read, and are not left there by a failed read', async () => {
+    const api = createMockApi();
+    const list = api.findingsList.bind(api);
+    let fail = () => {};
+    vi.spyOn(api, 'findingsList').mockImplementation((query) =>
+      chapterTwo(query) ? new Promise((_, reject) => (fail = () => reject(new Error('The notes file is busy.')))) : list(query),
+    );
+    const user = userEvent.setup();
+    renderPage({ api, at: '/proof?chapter=chapter-1' });
+    await noteRows();
+    await step(user);
+    await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-2'));
+    expect(listed()).toHaveLength(0);
+    expect(await screen.findByText('Reading the notes…')).toBeTruthy();
+    const off = within(screen.getByRole('group', { name: 'Resolution' })).getByRole('button', { name: /^Fine as read/ });
+    expect(off.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => fail());
+    const notes = screen.getByRole('region', { name: 'Notes' });
+    expect(await within(notes).findByText('The notes could not be read')).toBeTruthy();
+    expect(within(notes).getByRole('button', { name: 'Retry' })).toBeTruthy();
+    expect(listed()).toHaveLength(0);
+  });
+
+  it('keep an undone note chosen while its own chapter is read again', async () => {
+    const api = createMockApi();
+    const list = api.findingsList.bind(api);
+    let hold = false;
+    let answer = () => {};
+    vi.spyOn(api, 'findingsList').mockImplementation(async (query) => {
+      if (hold && query?.chapterId === 'chapter-1') await new Promise<void>((resolve) => (answer = resolve));
+      return list(query);
+    });
+    const user = userEvent.setup();
+    renderPage({ api, at: '/proof?chapter=chapter-1' });
+    const rows = await noteRows();
+    await user.click(rows[1]!);
+    const note = screen.getByRole('complementary', { name: 'Note' });
+    const taken = within(note).getByRole('heading', { level: 2 }).textContent;
+    await user.click(within(note).getByRole('button', { name: /^Fine as read/ }));
+    await waitFor(() => expect(within(screen.getByRole('complementary', { name: 'Note' })).getByRole('heading', { level: 2 }).textContent).not.toBe(taken));
+    await step(user);
+    await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-2'));
+    hold = true;
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-1'));
+    await act(async () => answer());
+    await waitFor(() => expect(within(screen.getByRole('complementary', { name: 'Note' })).getByRole('heading', { level: 2 }).textContent).toBe(taken));
+  });
+
+  // #4821: an unread list is not an empty one.
+  it.each(['slow', 'failed'])('draw no chapter as having none while a %s read of the book is out', async (kind) => {
+    const api = createMockApi();
+    const list = api.findingsList.bind(api);
+    let hold = false;
+    vi.spyOn(api, 'findingsList').mockImplementation((query) => {
+      if (!hold || query?.chapterId) return list(query);
+      return kind === 'slow' ? new Promise(() => {}) : Promise.reject(new Error('The notes file is busy.'));
+    });
+    const user = userEvent.setup();
+    renderPage({ api, at: '/proof?chapter=chapter-1' });
+    await noteRows();
+    hold = true;
+    await user.keyboard('{Escape}');
+    const strip = await screen.findByRole('group', { name: 'Open notes by chapter' });
+    if (kind === 'failed') await screen.findByText('The notes could not be read');
+    const tiles = within(strip).getAllByRole('button');
+    expect(tiles.length).toBeGreaterThan(1);
+    for (const tile of tiles) expect(tile.getAttribute('aria-label')).not.toMatch(/no notes|open of/);
+    expect([...strip.querySelectorAll('b')].filter((count) => count.dataset.text!.trim() !== '')).toHaveLength(0);
+    // The palette's chapter rows say no count either.
+    const hints = currentPageContext()!
+      .items.filter((item: PageItem) => item.group === 'Chapters')
+      .map((item: PageItem) => item.hint);
+    expect(hints.filter(Boolean)).toEqual([]);
   });
 });

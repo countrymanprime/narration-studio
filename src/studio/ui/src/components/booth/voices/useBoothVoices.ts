@@ -1,3 +1,4 @@
+import { uncheckedList, type Unchecked } from '../../chapterTracks/chapterLink';
 import { isolatedIfRtl } from '../../../visibleText';
 import { HELD_TOPIC, START_GUARD_MS } from '../record/useRecordControl';
 import { NO_TAKE_UNCONFIRMED_VOICE, VOICE_KEY_START_OUT } from '../toastSentences';
@@ -46,6 +47,8 @@ export type BoothVoices = {
   voices: Voice[];
   /** What the chapter's link points at, which says why no voice is listed. */
   linkKind: ChapterLinkKind;
+  /** Why an `unknown` link cannot be said to be gone (`uncheckedList`). */
+  unchecked: Unchecked | null;
   /** The folder's Narrator track is marked as not a voice, so no voice is the Narrator (#3581). */
   narratorOff: boolean;
   /** The voice the next take, or the take running now, records on. */
@@ -328,6 +331,7 @@ export function useBoothVoices({
     },
     [setup, link, linkedTracks, tracks, characters, added],
   );
+  const unchecked = uncheckedList(trackState.live);
   // What the chapter's link points at, for the sentence a voice key gets when no voice is listed.
   const linkKind: ChapterLinkKind = useMemo(() => {
     if (!link) return trackState.reading && !answered && chapterId ? 'unread' : 'none';
@@ -522,7 +526,7 @@ export function useBoothVoices({
       if (coldNow.current) return notify(coldReadNoVoice(haveVoices.current), 'info');
       if (heldNow.current) return notify(heldNow.current, 'info', undefined, HELD_TOPIC);
       if (voices.length === 0) {
-        notify(destinationFor(setup.layout).noVoiceKeys(linkKind), 'info');
+        notify(destinationFor(setup.layout).noVoiceKeys(linkKind, unchecked), 'info');
         return;
       }
       // The Narrator track is there but turned off: the key says why, as its struck hint does, and asks nothing (#3581).
@@ -561,7 +565,7 @@ export function useBoothVoices({
           setStopping(false);
         });
     },
-    [voices, choose, notify, recording, stopTake, onNoTrack, asking, linkKind, setup.layout, refusedForStart, narratorOff],
+    [voices, choose, notify, recording, stopTake, onNoTrack, asking, linkKind, unchecked, setup.layout, refusedForStart, narratorOff],
   );
 
   const addOne = useCallback(
@@ -690,7 +694,7 @@ export function useBoothVoices({
       // A key's stop is being answered: stepping now would switch a take that is ending.
       if (stopFor.current !== undefined) return;
       if (voices.length === 0) {
-        notify(destinationFor(setup.layout).noVoiceKeys(linkKind), 'info');
+        notify(destinationFor(setup.layout).noVoiceKeys(linkKind, unchecked), 'info');
         return;
       }
       // A take the DAW runs refuses the choice with a notice (`choose`): a key the Booth refuses is not one that acts, so it takes no focus (`byKey` asks the same first).
@@ -705,7 +709,7 @@ export function useBoothVoices({
       );
       choose(voices[(at + by + voices.length) % voices.length], true);
     },
-    [voices, current, choose, notify, linkKind, setup.layout, refusedForStart],
+    [voices, current, choose, notify, linkKind, unchecked, setup.layout, refusedForStart],
   );
 
   const whenChosen = useCallback(() => {
@@ -790,6 +794,7 @@ export function useBoothVoices({
     folders: setup.layout === 'folders',
     voices,
     linkKind,
+    unchecked,
     narratorOff,
     current,
     confirmed,

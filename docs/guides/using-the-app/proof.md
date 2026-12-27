@@ -45,6 +45,7 @@ hurried".
 
    Add an optional note in the box first if the reason helps later ("tense changed; author wants past").
    The decision buttons stay at the bottom of the Inspector while you scroll. In a short window, or with large text, where they would fill more than 40% of the window, they scroll with the panel instead, so they never hide a control you tabbed to.
+
 4. **The next note is selected** and a message says what was saved ("00:00:12.400 · Needs pickup") with **Undo**. Ctrl+Z,
    or **Undo the last change** in the jump menu, takes the decision back too.
 
@@ -53,7 +54,7 @@ If the check runs again while you look and the evidence changes, the decision is
 
 ## All chapters or one chapter
 
-The chapter stepper beside the title shows **All chapters** or one chapter. On **All chapters** the notes run in book order, chapter by chapter, and **J**/**K** follow that order. Opening a chapter leaves the page where it is, so the arrows stay under the pointer; moving between notes brings the selected one into view. If neither the selected note nor its panel is on screen, the first press of **P**, **E**, **W** or **D** only brings the note into view; the next press marks it. If a chip or **Find in notes** hides the selected note, the first listed one is selected (none when nothing is listed), and clearing them goes back to it unless you chose or decided a note meanwhile. The selection stays when the note panel holds typed text, the note is being heard, **Undo** has just returned to it, or only **In view** hides it; a decision key on a note that is not listed then selects the first listed one and marks it on the next press. A double click on one of its arrows moves one chapter. A screen reader hears the new chapter's name, or **All chapters**, once after a step. In a very narrow window the bar has a line of its own and a long name is cut, so the arrows do not move. Choose a chapter from it, or step with its
+The chapter stepper beside the title shows **All chapters** or one chapter. On **All chapters** the notes run in book order, chapter by chapter, and **J**/**K** follow that order. While another chapter's notes are read, the list and the decisions wait: no note of the chapter you left is shown or decided, and after a moment the list says "Reading the notes…". If they cannot be read, the list says so with the reason and a **Retry** button. Opening a chapter leaves the page where it is, so the arrows stay under the pointer; moving between notes brings the selected one into view. If neither the selected note nor its panel is on screen, the first press of **P**, **E**, **W** or **D** only brings the note into view; the next press marks it. If a chip or **Find in notes** hides the selected note, the first listed one is selected (none when nothing is listed), and clearing them goes back to it unless you chose or decided a note meanwhile. The selection stays when the note panel holds typed text, the note is being heard, **Undo** has just returned to it, or only **In view** hides it; a decision key on a note that is not listed then selects the first listed one and marks it on the next press. A double click on one of its arrows moves one chapter. A screen reader hears the new chapter's name, or **All chapters**, once after a step. In a very narrow window the bar has a line of its own and a long name is cut, so the arrows do not move. Choose a chapter from it, or step with its
 arrows or the Left and Right keys. From All chapters, a step opens the project's last chapter (the first chapter with text until you have chosen one). The list shows how far each chapter is recorded after its name (**45%**, **~30%**
 for an estimate from the track's length, **Complete**), the same figure as the [Booth](booth.md#where-you-stopped) (a chapter with a recorded second on its track never reads 0%). The chapter is in the page's address (`/proof?chapter=<id>`), and Esc goes
 back to All chapters from any control, once anything that control has open (a tip, a list, a question) is closed; over a half-typed vocabulary term the first press adds it; with a reply or an edit of a note typed it asks first, and a note typed for a decision is kept with its finding. Each change of chapter is a step in the browser's history, so Back returns to the chapter or to All chapters you came from.
@@ -314,15 +315,15 @@ why.
 
 ## Keys
 
-| Key | Does |
-| --- | --- |
-| Up and Down, or K and J | Previous and next note |
-| Left and Right | Previous and next chapter (from All chapters, the project's last chapter) |
-| Space | Hear the selected note, 3 s either side; again to stop |
-| P, E, W, D | Needs pickup, Fix in edit, Fine as read, Defer on the selected note |
-| Esc | Back to All chapters |
-| Ctrl+F | Search this page in the jump menu, the notes included |
-| Ctrl+Z | Undo the last change, a decision included |
+| Key                     | Does                                                                      |
+| ----------------------- | ------------------------------------------------------------------------- |
+| Up and Down, or K and J | Previous and next note                                                    |
+| Left and Right          | Previous and next chapter (from All chapters, the project's last chapter) |
+| Space                   | Hear the selected note, 3 s either side; again to stop                    |
+| P, E, W, D              | Needs pickup, Fix in edit, Fine as read, Defer on the selected note       |
+| Esc                     | Back to All chapters                                                      |
+| Ctrl+F                  | Search this page in the jump menu, the notes included                     |
+| Ctrl+Z                  | Undo the last change, a decision included                                 |
 
 The footer lists them, Ctrl+Z as Undo, and you can change them in [Settings](settings.md).
 
@@ -356,7 +357,9 @@ While the chapter is being read, the view shows the breadcrumb, the page title a
 
 If the chapter hasn't been checked yet, the title row says **Not checked yet**. **Check recordings** beside it opens
 [Check recordings](production.md#checking-a-chapters-recording), the same dialog every page opens, with this chapter ticked. When REAPER's tracks could not be read at all, the line under the check card says **The tracks could not be read** and why, the same sentence Editing and Pickups give, instead of leaving the waveform's place empty. When the tracks are the saved project's, not REAPER's now, a **Saved project** mark in the title row says so (hold the pointer on it for why). A chapter with no linked REAPER track says so in a line
-under the title, with **Link track** (**Link folder**), which links one or has the DAW add one there and then.
+under the title, with **Link track** (**Link folder**), which links one or has the DAW add one there and then. A linked track the
+saved project does not have, while REAPER's tracks could not be checked, says **Can't tell** with why there instead of
+**Track missing** (see [the audio engine panel](navigation.md#the-audio-engine-panel)).
 
 ![Proof chapter view - a linked chapter that hasn't been checked yet](../../images/ui/proof-chapter-never.webp)
 

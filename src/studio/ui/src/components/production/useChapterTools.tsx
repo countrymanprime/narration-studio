@@ -18,7 +18,7 @@ import { creditsCheckKind } from './recordingCheckText';
 import { ChapterTrackPanel } from './ChapterTrackPanel';
 import { destinationFor } from '../engine/destination';
 import { useVoiceLayout } from '../engine/voiceLayout';
-import { liveListUnread } from '../chapterTracks/chapterLink';
+import { uncheckedList } from '../chapterTracks/chapterLink';
 import { followLiveTracks, noShowableTrackReason, showableTrackGuid } from './chapterTrackButtonState';
 import { showInDaw, showInDawLabel } from '../engine/ShowInDaw';
 import { CreditsRowPanel } from './CreditsRowPanel';
@@ -119,12 +119,13 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
   // Only the outline (a name and a guid) is followed here, so the board never asks for the tracks' items: with the copy of the last run unchanged, nothing is read at launch.
   const { outline, live } = useChapterTrackState({ enabled: true, items: false, when: active });
   const liveTracks = outline?.tracks;
-  const unread = liveListUnread(live);
+  // One of a few constants, so the links below are worked out again only when the answer changes.
+  const unchecked = uncheckedList(live);
   const layout = useVoiceLayout();
   const trackLinks = useMemo(
     // Without the live list (loading, or it failed) the links still follow it as far as they can: several links are several, as in the panel.
-    () => (savedLinks ? { ...savedLinks, chapters: savedLinks.chapters.map((link) => followLiveTracks(link, liveTracks, unread)) } : savedLinks),
-    [savedLinks, liveTracks, unread],
+    () => (savedLinks ? { ...savedLinks, chapters: savedLinks.chapters.map((link) => followLiveTracks(link, liveTracks, unchecked)) } : savedLinks),
+    [savedLinks, liveTracks, unchecked],
   );
   const [open, setOpen] = useState<Open>();
   // The chapter whose Check recordings dialog (an overlay, not one of the panels below) is open from the row menu.
