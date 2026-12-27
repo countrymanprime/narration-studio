@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COMMAND_CATALOG } from '../../../input/commands.catalog';
 import { gesture } from '../../../input/gestures';
-import { defaultKeymap } from '../../../input/keymap';
+import { defaultKeymap, type Keymap } from '../../../input/keymap';
 import { EDITING_FOOTER_SPEC, editOffHints, editingKeyHints, enterHintLabel } from './editingKeyHints';
 
 describe('key-hints-footer', () => {
@@ -53,5 +53,13 @@ describe('key-hints-footer', () => {
     expect(label(EDITING_FOOTER_SPEC.map((h) => (h.id === 'editing.keep' ? { ...h, label: enterHintLabel({ takesOpen: false, onFlag: true }) } : h)))).toBe(
       'Open flag card',
     );
+  });
+});
+
+describe('a pair with one key taken away (#4857)', () => {
+  it('keeps its word beside the key that is left, and goes only when both are gone', () => {
+    const word = (changes: Keymap) => editingKeyHints({ ...defaultKeymap(), ...changes }).find((hint) => hint.label === 'Word');
+    expect(word({ 'workspace.word.prev': [] })?.keys).toEqual(['→']);
+    expect(word({ 'workspace.word.next': [] })?.keys).toEqual(['←']);
   });
 });
