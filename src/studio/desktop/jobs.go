@@ -1,7 +1,6 @@
 package main
 
 import (
-	"log/slog"
 	"sync"
 	"time"
 
@@ -116,7 +115,7 @@ func importEndMessage(job manuscript.ImportJob) string {
 // importJobEnded is the manuscript service's callback: a commit finished, well or badly.
 func (h *Host) importJobEnded(job manuscript.ImportJob) {
 	if job.Failure != "" {
-		slog.Warn("a manuscript import failed", "error", job.Failure)
+		_ = h.log.Report("manuscript_import_failed", job.Failure) // nil-safe; the window shows the plain sentence
 	}
 	if event, ok := endedJob(job.ID, jobKindManuscriptImport, job.Phase, importEndMessage(job), time.Now().Add(-time.Duration(job.Elapsed*float64(time.Second)))); ok {
 		h.publishJobEnded(event)
