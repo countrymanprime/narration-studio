@@ -14,6 +14,7 @@ import { CommandRouter } from './input/router';
 import { commandsFor } from './input/surfaces';
 import { overlay } from './overlay/overlayService';
 import { WireError } from './api/wire/WireError';
+import { OVERDUE_MS } from './components/primitives/overdue';
 import { SAVE_LIMIT_MS, useGuardedNavigate, useUnsavedDraft } from './studio/drafts/unsavedDrafts';
 import { createJournal, type Journal } from './studio/journal/createJournal';
 import { ThemeProvider } from './theme/ThemeContext';
@@ -3071,7 +3072,7 @@ describe('App Back and Forward', () => {
     });
 
     it('Save & continue stays on Settings with the edit kept when a field fails to save (#3400)', async () => {
-      const saveSettings = vi.fn(async () => {
+      const saveSettings = vi.fn<() => Promise<never>>(async () => {
         throw new Error('Disk full');
       });
       renderApp({ saveSettings });
@@ -3085,6 +3086,25 @@ describe('App Back and Forward', () => {
       expect(screen.queryByRole('heading', { name: 'Choose your project' })).toBeNull();
       expect(window.location.pathname).toBe('/settings');
       expect(keptEdit()).toBeTruthy();
+
+      // #4913: the question can be left once the save is overdue, and a failure that comes after is still said.
+      let fail: () => void = () => {};
+      saveSettings.mockImplementation(() => new Promise<never>((_, reject) => (fail = () => reject(new Error('Drive unplugged')))));
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        headerSwitch();
+        fireEvent.click(await screen.findByRole('button', { name: 'Save & continue' }));
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(OVERDUE_MS);
+        });
+        fireEvent.click(within(screen.getByRole('alertdialog')).getAllByRole('button', { name: 'Close' })[1]!);
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+        await act(async () => fail());
+        expect((await screen.findAllByText(/Drive unplugged/)).length).toBeGreaterThan(0);
+        expect(keptEdit()).toBeTruthy();
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('a save that never answers gives Cancel and Discard & continue back after its limit, with the edit kept (#3400)', async () => {
