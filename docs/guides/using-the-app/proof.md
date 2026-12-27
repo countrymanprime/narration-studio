@@ -374,24 +374,24 @@ the DAW right now. **Check recordings** checks it again; when the dialog closes 
 ## Comparing the recording with the script
 
 **Compare the recording with the script**, on the chapter view and in Proof's Compare panel, transcribes the chapter's recording and
-compares it against this chapter's text. The Setup step picks the transcription model, chunk length,
-and number of parallel workers before starting a comparison.
+compares it against this chapter's text. The Setup step picks the transcription model, piece length,
+and number of transcriptions at once before starting a comparison.
 
 ![Proof chapter view - the compare run's setup before starting a comparison](../../images/ui/proof-chapter-compare-setup.webp)
 
-Model, chunk length, and worker count are independent selections — picking a slower, more
-accurate model can force other settings to adjust (here, workers dropped to 1 because the
+Model, piece length, and transcriptions at once are independent selections — picking a slower, more
+accurate model can force other settings to adjust (here, transcriptions at once dropped to 1 because the
 Large model doesn't support Auto).
 
-![Proof chapter view - a different model, chunk length, and worker count selected](../../images/ui/proof-chapter-compare-setup-alt.webp)
+![Proof chapter view - a different model, piece length, and number at once selected](../../images/ui/proof-chapter-compare-setup-alt.webp)
 
-**Jump to or run** (Ctrl+K) has **Open Compare options**, a dialog with this project's defaults for a run: the **chunk length** a run starts
+**Jump to or run** (Ctrl+K) has **Open Compare options**, a dialog with this project's defaults for a run: the **piece length** a run starts
 with and the colours of the three kinds of marker a comparison exports to REAPER (**misread**, **skipped** and **extra**,
 each a colour picker and a box of six hex digits). A colour you type is saved when you press Enter or leave the box, and text
 that is not six hex digits stays in the box with a red edge and is not saved; a hint on the box says what it takes. A change is saved at once for this project; a reset button (the undo icon, named **Reset** and the setting) appears on one this project
 changes and hands it back to the computer-wide value or the built-in default. Settings, **Compare marker colours** under Speech to text, has the same
-colours with a **Global** / **This project** switch, and **Compare chunk length** under Speech to text in Settings sets the
-computer-wide value. The setup starts on that chunk length, or on the longest the chosen model can take when it cannot take it. A stored length that is not one of the choices (30 s, 60 s, 300 s, 600 s) is not used: the setup starts on 60 s and a notice names the stored length as Settings does, "abc (invalid)" for one that is not a whole number. The transcription model is not here: it is the
+colours with a **Global** / **This project** switch, and **Compare piece length** under Speech to text in Settings sets the
+computer-wide value. The setup starts on that piece length, or on the longest the chosen model can take when it cannot take it. A stored length that is not one of the choices (30 s, 60 s, 300 s, 600 s) is not used: the setup starts on 60 s and a notice names the stored length as Settings does, "abc (invalid)" for one that is not a whole number. The transcription model is not here: it is the
 one default in Settings under Speech to text.
 
 ![Proof chapter view - the Compare options dialog opened from Jump to or run](../../images/ui/proof-chapter-options.webp)

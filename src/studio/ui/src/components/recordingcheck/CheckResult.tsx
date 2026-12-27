@@ -81,7 +81,7 @@ export function CheckResult({
       {result.state === 'current' && result.record && (
         <p style={{ color: 'var(--text-muted)' }}>
           Checked {formatWhen(result.record.completedAt)}
-          {result.result ? ` with the ${result.result.model} Whisper model` : ''}
+          {result.result ? ` with the ${result.result.model} model` : ''}
           {result.result && recheckLabel(result.result) ? `; ${recheckLabel(result.result)}` : ''}.
         </p>
       )}

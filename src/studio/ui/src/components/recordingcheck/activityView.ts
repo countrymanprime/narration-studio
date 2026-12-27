@@ -9,9 +9,9 @@ export type RunPhase = 'starting' | 'first_pass' | 'both' | 'recheck' | 'finishi
 
 export const PHASE_LABEL: Record<RunPhase, string> = {
   starting: 'Starting',
-  first_pass: 'First pass',
-  both: 'First pass and re-check',
-  recheck: 'Re-check',
+  first_pass: 'Transcribing',
+  both: 'Transcribing and looking again',
+  recheck: 'Looking again',
   finishing: 'Finishing',
   done: 'Done',
 };
@@ -37,9 +37,9 @@ export function recheckReason(model: string, reasons: readonly CoverageRecheckRe
   if (reasons.includes('widespread')) return `So much was in doubt that ${model} redoes whole recordings.`;
   const unsure = reasons.includes('low_confidence');
   const missing = reasons.includes('missing_words');
-  if (unsure && missing) return `${model} re-checks passages the first model was unsure of or missed.`;
-  if (missing) return `${model} looks again where the first pass heard nothing.`;
-  return `${model} re-checks passages the first model was unsure of.`;
+  if (unsure && missing) return `${model} looks again at passages the first model was unsure of or missed.`;
+  if (missing) return `${model} looks again where the first model heard nothing.`;
+  return `${model} looks again at passages the first model was unsure of.`;
 }
 
 function phaseOf(entries: readonly ChapterActivity[], reported: readonly CoverageActivity[]): RunPhase {
@@ -65,7 +65,7 @@ function recheckFigure(rechecks: readonly CoverageRecheckActivity[], asked: bool
   if (total === 0) {
     return final
       ? { value: 'None', hint: `Nothing was doubtful enough to send to ${model}.` }
-      : { value: 'Waiting', hint: `Doubtful passages go to ${model} as the first pass finds them.` };
+      : { value: 'Waiting', hint: `Doubtful passages go to ${model} as the first model finds them.` };
   }
   const reasons = [...new Set(rechecks.flatMap((recheck) => recheck.reasons))];
   return { value: `${done} of ${total}${final ? '' : '+'}`, hint: recheckReason(model, reasons) };

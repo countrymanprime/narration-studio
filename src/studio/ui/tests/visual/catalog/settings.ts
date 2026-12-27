@@ -175,7 +175,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'speech-advanced',
     description:
-      'Settings, Speech to text with Advanced open: the Recording check rows (Two-pass check, First-pass model, Re-check model, Parallel processes, Coverage chunk length) and, under Transcription, the Compare chunk length',
+      'Settings, Speech to text with Advanced open: the Recording check rows (Look again with a larger model, First model, Larger model, Transcriptions at once, Recording check piece length) and, under Transcription, the Compare piece length',
     ...REFLOW,
     ...KEEPS_DESKTOP_SCROLL,
   },
@@ -183,14 +183,14 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'speech-odd-chunk-values',
     description:
-      'Settings, Speech to text with Advanced open (?mockSettings=odd-chunk), scrolled to the Coverage chunk length row: a hand-edited 240 s reads "240 s" and is marked Changed (the Compare chunk length row above it holds "abc" and reads "abc (invalid)")',
+      'Settings, Speech to text with Advanced open (?mockSettings=odd-chunk), scrolled to the Recording check piece length row: a hand-edited 240 s reads "240 s" and is marked Changed (the Compare piece length row above it holds "abc" and reads "abc (invalid)")',
     ...REFLOW,
     ...KEEPS_DESKTOP_SCROLL,
   },
   {
     page: 'settings',
     state: 'speech-coverage-chunk',
-    description: 'Settings, Speech to text with Advanced open, scrolled to the Coverage chunk length row at the end of the Recording check rows',
+    description: 'Settings, Speech to text with Advanced open, scrolled to the Recording check piece length row at the end of the Recording check rows',
     ...REFLOW,
     ...KEEPS_DESKTOP_SCROLL,
   },
