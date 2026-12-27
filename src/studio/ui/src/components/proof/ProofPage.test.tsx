@@ -1037,6 +1037,32 @@ describe('check-recordings-opens-from-proof', () => {
   });
 });
 
+describe('where the keyboard goes after a press (#4858)', () => {
+  const selectedRow = () => document.querySelector('section[aria-label="Notes"] tr[aria-selected="true"]');
+
+  it('goes to the selected note’s row when a decision pressed with the mouse is refused', async () => {
+    const api = createMockApi();
+    vi.spyOn(api, 'findingsReview').mockRejectedValue(new Error('the notes are locked'));
+    renderPage({ api });
+    await noteRows();
+    await userEvent.click(await screen.findByRole('button', { name: /^Defer/ }));
+    await screen.findByText(/Not saved: the notes are locked/);
+    expect(document.activeElement).toBe(selectedRow());
+  });
+
+  it('stays on the button for a press made with the keyboard', async () => {
+    const api = createMockApi();
+    vi.spyOn(api, 'findingsReview').mockRejectedValue(new Error('the notes are locked'));
+    renderPage({ api });
+    await noteRows();
+    const button = await screen.findByRole('button', { name: /^Defer/ });
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    await screen.findByText(/Not saved: the notes are locked/);
+    expect(document.activeElement).not.toBe(selectedRow());
+  });
+});
+
 describe('the jump menu on Proof', () => {
   it('offers the chapter steps while Proof is showing', async () => {
     renderPage();

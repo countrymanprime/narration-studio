@@ -96,6 +96,7 @@ export function Inspector({
   spot,
   typeControl,
   decisionGuard,
+  onMoving,
 }: {
   finding: Finding;
   api: InspectorHostApi;
@@ -113,6 +114,8 @@ export function Inspector({
   typeControl?: ReactNode;
   /** The note the page last saved a decision for and the quiet window since, so a press for another note just after is ignored (a double press, a held key). The page holds it: the Inspector remounts for the next note. Absent, nothing is ignored. */
   decisionGuard?: { lastId: { current: string }; window: QuietWindow };
+  /** A press that moves to another note, or means to (a decision, Reopen, Previous and Next note), before it does. The page says where the keyboard goes. */
+  onMoving?: () => void;
 }) {
   const evidence = useShownEvidence({ api, finding, order, onSelect, onChanged });
   const [outcome, setOutcome] = useState<{ message: string; failed: boolean }>();
@@ -134,6 +137,7 @@ export function Inspector({
     // A press right after a saved decision is the second half of a double press or a held key: the page has already moved to the next note, so it
     // would decide that one too (#3114).
     if (decisionGuard && decisionGuard.lastId.current !== shown.id && decisionGuard.window.quiet()) return;
+    onMoving?.();
     setOutcome(undefined);
     setSaving({ status, fix: chosen });
     const result = await evidence.decide(status, chosen);
@@ -154,6 +158,7 @@ export function Inspector({
     if (scroller.parentElement) scroller.parentElement.scrollTop = 0;
   }, [changed]);
   const step = (delta: -1 | 1) => {
+    onMoving?.();
     const result = evidence.step(delta);
     setOutcome(result.ok ? undefined : { message: result.message, failed: true });
   };
