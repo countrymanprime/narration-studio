@@ -1,7 +1,6 @@
 import { askFocus, focusIsLost, type AskedFocus } from '../../hooks/focusIsLost';
 import { useOwnToasts } from '../../hooks/useErrorToast';
 import { lastPressWasPointer } from '../primitives/inputModality';
-import { letGoOfKeptPlace } from '../layout/PageScroll';
 import { pagePlace } from '../primitives/focusReturn';
 import { useGiveBackUnclickedPress } from '../../hooks/useGiveBackUnclickedPress';
 import { LAST_NOTE_SENTENCE, movedToSentence, NO_NOTES_SENTENCE } from './notes/noteSaid';
@@ -268,6 +267,7 @@ export function ProofPage({
   // the address (replacing the entry, as the Booth does) and nothing is written; one the book no longer has opens All chapters and is left kept (never erased from a list that may not
   // be this project's). An address that names a chapter is shown and writes nothing: only the narrator's own pick or step does (`choose`).
   const navigationType = useNavigationType();
+  const arrivedBy = useRef(navigationType);
   const locationKey = useLocation().key;
   const [restored, setRestored] = useState(false);
   // The chapter the restore is moving to, held until the address shows it so All chapters is never drawn first (the skeleton stays up).
@@ -445,9 +445,6 @@ export function ProofPage({
       selectedRef.current = id;
       setSelectedId(id);
       rememberSelection(projectFolder, scope, id);
-      // A note chosen in All chapters is its chapter's note too: a press on its row opens that chapter, and coming back shows it (#4909).
-      const chosen = scope === ALL_CHAPTERS ? listRef.current.find((f) => f.id === id) : undefined;
-      if (chosen) rememberSelection(projectFolder, chapterOf(chosen), id);
     },
     [projectFolder, scope],
   );
@@ -776,15 +773,12 @@ export function ProofPage({
   }, [selectedId, chapter?.id]);
 
   useEffect(() => {
-    if (!cameBack.current || !shows || reading || selectedId === null) return;
-    // After a kept place has been put back (#4273): where that shows the note, nothing moves.
+    // Back and Forward return the page to exactly where it was (#4900), so only another way of arriving brings the note into view.
+    if (arrivedBy.current === 'POP' || !cameBack.current || !shows || reading || selectedId === null) return;
     const timer = window.setTimeout(() => {
       const row = document.querySelector<HTMLElement>(SELECTED_ROW);
       if (!row) return;
       cameBack.current = false;
-      // Back holds the page at the place it was left for a while (`PageScroll`): where that does not show the note, the note wins.
-      const box = row.getBoundingClientRect();
-      if (box.top < 0 || box.bottom > window.innerHeight) letGoOfKeptPlace();
       row.scrollIntoView?.({ block: 'nearest' });
     }, SAID_AFTER_MS);
     return () => window.clearTimeout(timer);
@@ -1086,6 +1080,8 @@ export function ProofPage({
                   if (open && all && note && chapterOf(note)) {
                     // The note pressed is asked for: its chapter opens with it in view (#4673).
                     setPressed(id);
+                    // The narrator's choice is that chapter's note too, so coming back to the chapter shows it (#4909).
+                    rememberSelection(projectFolder, chapterOf(note), id);
                     choose(chapterOf(note));
                   }
                 });
