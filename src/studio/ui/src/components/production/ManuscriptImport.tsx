@@ -226,19 +226,16 @@ export function useManuscriptImport({
   const acting = usePendingAction();
   // Its own action: the offer can be closed with this still out (#4913), and a review opened since must still take its presses.
   const offering = usePendingAction();
-  const importUnderWay = useRef(false);
-  importUnderWay.current = step1Open || importJob !== undefined;
   const importCandidate = (path: string) =>
     void offering.run('begin', async () => {
       try {
         const result = await api.manuscriptBeginImport(path);
         if (!result.selected || !result.jobId) return;
-        // The offer was closed, and another import was started or finished since: this file's review does not take its place.
-        if (declinedCandidates.has(path) && (importUnderWay.current || foundRef.current))
-          return void api.manuscriptImportCancel(result.jobId).catch((error) => notify(describeApiError(error), 'error'));
+        // A closed offer never comes back (as a left import's review, #4940): the late file is dropped, and Import manuscript starts again.
+        if (declinedCandidates.has(path)) return void api.manuscriptImportCancel(result.jobId).catch((error) => notify(describeApiError(error), 'error'));
         void beginImportPreview(result.jobId);
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        notify(`The manuscript was not imported: ${apiErrorMessage(error)}`, 'error');
       }
     });
   // `confirmedReset` is what the review said before this press: a replacement it announced, or the answer to the question below.

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { describeApiError } from '../../../api/errorMessage';
+import { apiErrorMessage } from '../../../api/errorMessage';
 import { usePendingAction } from '../../../hooks/usePendingAction';
 import { usePort } from '../../../ports/usePort';
 import { Button } from '../../primitives/Button';
@@ -46,7 +46,7 @@ export function ClearProjectData({
                 notify('This project’s data is cleared.');
                 await onProjectDataCleared(stay);
               } catch (error) {
-                notify(describeApiError(error), 'error');
+                notify(`This project’s data was not cleared: ${apiErrorMessage(error)}`, 'error');
               }
             })
           }

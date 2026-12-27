@@ -747,7 +747,7 @@ describe('a second press while the host has not answered (#3318)', () => {
   });
 
   // #4913: the offer can be closed once its answer is overdue.
-  it('does not put the closed offer’s review over an import started since, when the late answer comes', async () => {
+  it('never opens the closed offer’s review when the late answer comes', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const api = createMockApi({}, { manuscriptCandidate: { path: '/tmp/book.docx', name: 'book.docx' }, noManuscript: true });
@@ -767,8 +767,6 @@ describe('a second press while the host has not answered (#3318)', () => {
       fireEvent.click(offer.getByRole('button', { name: 'Import' }));
       await act(() => vi.advanceTimersByTimeAsync(OVERDUE_MS));
       fireEvent.click(offer.getAllByRole('button', { name: 'Close' })[1]!);
-      // Another import is under way: the choose step is open.
-      fireEvent.click(await screen.findByRole('button', { name: 'Import manuscript' }));
       await act(async () => answer());
       expect(cancel).toHaveBeenCalledWith('late');
       expect(preview).not.toHaveBeenCalled();

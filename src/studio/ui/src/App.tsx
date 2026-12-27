@@ -1800,8 +1800,6 @@ function AppRoutes() {
     void (async () => {
       try {
         if (settingsHeld) await withinSaveLimit(settingsActions.current?.discard() ?? Promise.resolve());
-        // The question was left while that was out (#4913): nothing typed is dropped after it.
-        if (token !== moveToken.current) return;
         const { failed } = drafts.discard();
         if (token !== moveToken.current) return;
         // "What you typed is still here" is no longer true once it is dropped (#3446 PB-2).
@@ -1816,9 +1814,8 @@ function AppRoutes() {
         setSettingsDirty(false);
         resolvePendingMove(move);
         setPendingMove(undefined);
-      } catch (error) {
-        // A failure is said even when the question was left (#4913); a discard only slow is not one yet.
-        if (token === moveToken.current || !(error instanceof SaveTimeout)) overlay.toast('Not discarded. What you typed is still here.', { tone: 'error' });
+      } catch {
+        if (token === moveToken.current) overlay.toast('Not discarded. What you typed is still here.', { tone: 'error' });
       } finally {
         if (token === moveToken.current) setResolving(false);
       }
@@ -1835,6 +1832,8 @@ function AppRoutes() {
       // The way to stay always takes the focus first: Enter never discards or saves by default.
       focusCancel
       pending={resolving}
+      // Each wait here has its own limit (`withinSaveLimit`), after which the question can be answered again.
+      endsItself
       {...(canSave ? { danger: () => discardMove(pendingMove), dangerLabel: 'Discard & continue' } : { danger: undefined, dangerLabel: undefined })}
       confirm={() => {
         // Nothing here can be saved: the only way on is to discard.
@@ -1858,15 +1857,11 @@ function AppRoutes() {
                   );
                 throw error;
               }));
-            // Drafts are not saved after the question was left: the narrator may be typing in one again (#4913).
-            const outcome = settingsSaved && token === moveToken.current ? await drafts.save() : undefined;
+            const outcome = settingsSaved ? await drafts.save() : undefined;
+            // Cancel, or another question, came while this was saving: the move is no longer the one that was asked for.
+            if (token !== moveToken.current) return;
             // Save & continue never drops text (#3400): `saveVerdict` says whether to go on, and otherwise which draft could not be saved.
             const verdict = saveVerdict(outcome);
-            // Cancel, or another question, came while this was saving: the move is no longer the one that was asked for. A failure is still said (#4913).
-            if (token !== moveToken.current) {
-              if (!verdict.proceed && verdict.message) overlay.toast(keptNote(verdict.message), { tone: 'error' });
-              return;
-            }
             if (!verdict.proceed) {
               if (verdict.message) overlay.toast(keptNote(verdict.message), { tone: 'error' });
               cancelPendingMove();
@@ -1886,8 +1881,7 @@ function AppRoutes() {
             // A save that threw, or never answered within its limit: the text is where it was typed, and the question can be answered again.
             // The text is where it was typed either way. A save that is only slow may still land, so that is not called a failure.
             if (error instanceof SaveTimeout) timedOut.current = token;
-            // A failure is said even when the question was left; a save only slow is not one yet.
-            if (token === moveToken.current || !(error instanceof SaveTimeout))
+            if (token === moveToken.current)
               overlay.toast(error instanceof SaveTimeout ? 'Saving is taking too long. What you typed is still here.' : keptNote(notSaved(error)), {
                 tone: 'error',
                 topic: error instanceof SaveTimeout ? SAVE_SLOW_TOPIC : undefined,

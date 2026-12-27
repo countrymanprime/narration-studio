@@ -72,7 +72,6 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/App.tsx#3': no(BT),
   'src/App.tsx#4': no(BT),
   'src/App.tsx#5': no(BT),
-  'src/App.tsx#6': no(BT),
   'src/hooks/useDawSoloesChapter.ts#1': no(
     'The restore is sent again by itself on the next report from the DAW, the next page change and when the window gets focus, and the sentence says what to do by hand in the DAW; a button here would have nothing more to retry.',
   ),

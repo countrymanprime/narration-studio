@@ -3072,7 +3072,7 @@ describe('App Back and Forward', () => {
     });
 
     it('Save & continue stays on Settings with the edit kept when a field fails to save (#3400)', async () => {
-      const saveSettings = vi.fn<() => Promise<never>>(async () => {
+      const saveSettings = vi.fn(async () => {
         throw new Error('Disk full');
       });
       renderApp({ saveSettings });
@@ -3086,25 +3086,6 @@ describe('App Back and Forward', () => {
       expect(screen.queryByRole('heading', { name: 'Choose your project' })).toBeNull();
       expect(window.location.pathname).toBe('/settings');
       expect(keptEdit()).toBeTruthy();
-
-      // #4913: the question can be left once the save is overdue, and a failure that comes after is still said.
-      let fail: () => void = () => {};
-      saveSettings.mockImplementation(() => new Promise<never>((_, reject) => (fail = () => reject(new Error('Drive unplugged')))));
-      vi.useFakeTimers({ shouldAdvanceTime: true });
-      try {
-        headerSwitch();
-        fireEvent.click(await screen.findByRole('button', { name: 'Save & continue' }));
-        await act(async () => {
-          await vi.advanceTimersByTimeAsync(OVERDUE_MS);
-        });
-        fireEvent.click(within(screen.getByRole('alertdialog')).getAllByRole('button', { name: 'Close' })[1]!);
-        await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-        await act(async () => fail());
-        expect((await screen.findAllByText(/Drive unplugged/)).length).toBeGreaterThan(0);
-        expect(keptEdit()).toBeTruthy();
-      } finally {
-        vi.useRealTimers();
-      }
     });
 
     it('a save that never answers gives Cancel and Discard & continue back after its limit, with the edit kept (#3400)', async () => {
@@ -3118,8 +3099,13 @@ describe('App Back and Forward', () => {
         headerSwitch();
         fireEvent.click(await screen.findByRole('button', { name: 'Save & continue' }));
         expect((screen.getByRole('button', { name: 'Keep editing' }) as HTMLButtonElement).disabled).toBe(true);
+        // This question ends by itself, so it offers no Close of its own at 10 s (#4913).
         await act(async () => {
-          await vi.advanceTimersByTimeAsync(SAVE_LIMIT_MS + 100);
+          await vi.advanceTimersByTimeAsync(OVERDUE_MS);
+        });
+        expect(within(screen.getByRole('alertdialog')).queryByRole('button', { name: 'Close' })).toBeNull();
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(SAVE_LIMIT_MS);
         });
         await waitFor(() => expect((screen.getByRole('button', { name: 'Keep editing' }) as HTMLButtonElement).disabled).toBe(false));
         expect(await screen.findByText('Saving is taking too long. What you typed is still here.')).toBeTruthy();

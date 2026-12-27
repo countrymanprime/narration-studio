@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { describeApiError } from '../../api/errorMessage';
+import { apiErrorMessage } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
 import type { GuideEntity, GuideType } from '../../api/contracts/storyBible';
 import type { VoiceSamples } from '../../api/contracts/voiceSamples';
@@ -88,7 +88,7 @@ function VoiceDataContent({
         if (stillAsked()) setConfirming(undefined);
         setRefreshKey((key) => key + 1);
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        notify(`Voice data was not removed: ${apiErrorMessage(error)}`, 'error');
       }
     });
 
@@ -105,7 +105,7 @@ function VoiceDataContent({
             : `${removed.removed === 1 ? 'One voice sample' : `${removed.removed} voice samples`} removed (${mebibytes(removed.bytes)}).`,
         );
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        notify(`The voice samples were not removed: ${apiErrorMessage(error)}`, 'error');
       }
     });
 

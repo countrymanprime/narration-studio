@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { isolatedIfRtl } from '../../../visibleText';
-import { describeApiError } from '../../../api/errorMessage';
+import { describeApiError, apiErrorMessage } from '../../../api/errorMessage';
 import type { VoiceSample } from '../../../api/contracts/voiceSamples';
 import { usePendingAction } from '../../../hooks/usePendingAction';
 import { usePort } from '../../../ports/usePort';
@@ -146,7 +146,7 @@ export function useVoiceSampleActions({
               await refresh();
               notify(removed.removed === 0 ? 'Already deleted.' : 'Voice sample deleted.');
             } catch (error) {
-              notify(describeApiError(error), 'error');
+              notify(`The voice sample was not deleted: ${apiErrorMessage(error)}`, 'error');
             }
           })
         }

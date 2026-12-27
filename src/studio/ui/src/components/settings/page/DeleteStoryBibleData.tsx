@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { projectDataChanged } from '../data/projectDataSignal';
-import { describeApiError } from '../../../api/errorMessage';
+import { describeApiError, apiErrorMessage } from '../../../api/errorMessage';
 import type { GuideDeleted } from '../../../api/contracts/storyBible';
 import { usePendingAction } from '../../../hooks/usePendingAction';
 import { usePort } from '../../../ports/usePort';
@@ -55,7 +55,7 @@ function DeleteStoryBibleDataDialog({
         if (stillAsked()) onClose();
         notify(deletedMessage(deleted));
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        notify(`The Story Bible data was not deleted: ${apiErrorMessage(error)}`, 'error');
       }
     });
   return (

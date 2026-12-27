@@ -37,6 +37,8 @@ type ConfirmDialogProps = {
   // Why the confirm cannot be pressed: another action of the same kind is still out, left there by a question that was closed (#4913). `pending` is
   // only for this question's own request, so that one never asked for does not open busy and then say it may still finish.
   blocked?: string;
+  // The caller gives up on its own request within a limit and turns the buttons back on (Unsaved changes, after 15 s), so this question offers no way out of its own.
+  endsItself?: boolean;
   // Focus opens on the decline button, not the message: for a question whose safe answer is to stay (Keep recording).
   focusCancel?: boolean;
   // See `Dialog`'s `takeKey`.
@@ -72,6 +74,7 @@ export function ConfirmDialog({
   escapeCancels = true,
   pending = false,
   blocked,
+  endsItself = false,
   focusCancel = false,
   takeKey,
   cancelKey,
@@ -81,7 +84,7 @@ export function ConfirmDialog({
   returnFocus,
   children,
 }: ConfirmDialogProps) {
-  const overdue = useSaidLate(pending, title, OVERDUE_MS);
+  const overdue = useSaidLate(pending && !endsItself, title, OVERDUE_MS);
   const held = pending && !overdue;
   const declineButton = (
     <Button variant="secondary" disabled={held} onClick={cancel} autoFocus={focusCancel} data-stay-button>
