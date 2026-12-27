@@ -204,7 +204,7 @@ describe('PickupsTable with a long list', () => {
       return undefined;
     });
     const last = drawn().length - 1;
-    await view.user.click(within(rowOf(last)!).getByRole('button', { name: 'Remove from pickups' }));
+    await view.user.click(within(rowOf(last)!).getByRole('button', { name: /^Remove from pickups:/ }));
     await waitFor(() => expect(focusedId()).toBe(`you:c1-${last + 1}`));
   });
 });

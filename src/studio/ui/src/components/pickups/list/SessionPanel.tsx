@@ -7,6 +7,8 @@ import { IconButton } from '../../primitives/IconButton';
 import { Panel } from '../../primitives/Panel';
 import { AddMarkersButton } from '../../engine/AddMarkers';
 import { Skeleton } from '../../primitives/Skeleton';
+import { TooltipTarget } from '../../primitives/Tooltip';
+import { formatCount } from '../../../plural';
 import { NOT_MEASURED, sessionMinutes } from '../../production/measured/measured.selectors';
 import { pickupScript, sessionPickups, type ChapterRef } from './pickupRows';
 
@@ -27,7 +29,10 @@ export function SessionPanel({
   markers,
   onOpenInBooth,
   onMarkersAdded,
+  emptyChapter,
 }: {
+  /** The chapter in view, when it has no lines and other chapters do: an empty session then says it is this chapter's. */
+  emptyChapter?: string;
   /** The pickups in view; the session is the open ones among them that are not left out. */
   pickups: readonly PickupItem[];
   chapters: readonly ChapterRef[];
@@ -56,7 +61,9 @@ export function SessionPanel({
   const emptyReason = unreadable
     ? 'The list could not be read, so the session is not known yet.'
     : pickups.length === 0
-      ? 'There are no pickups to include yet.'
+      ? emptyChapter
+        ? `No pickups in ${emptyChapter}.`
+        : 'There are no pickups to include yet.'
       : pickups.every((pickup) => pickup.done)
         ? 'Every line in view is recorded.'
         : 'No lines in the session: tick a line to include it.';
@@ -88,7 +95,9 @@ export function SessionPanel({
         className="flex flex-col gap-3 min-[600px]:max-[1180px]:flex-row min-[600px]:max-[1180px]:flex-wrap min-[600px]:max-[1180px]:items-center min-[600px]:max-[1180px]:gap-x-6"
         aria-busy={loading || undefined}
       >
-        <SessionRow label="Lines">{loading ? <Skeleton className="w-10" /> : unreadable ? <Said>not known</Said> : <Figure>{count}</Figure>}</SessionRow>
+        <SessionRow label="Lines">
+          {loading ? <Skeleton className="w-10" /> : unreadable ? <Said>not known</Said> : <Figure>{formatCount(count)}</Figure>}
+        </SessionRow>
         {/* In the band the value keeps the longest reading's width, so the row wraps at the same window width with lines and without. */}
         <SessionRow label="Length" valueClass="min-[600px]:max-[1180px]:min-w-[8.5rem]">
           {loading ? (
@@ -96,9 +105,11 @@ export function SessionPanel({
           ) : !known || count === 0 ? (
             <Said>{count === 0 && known ? 'no lines' : NOT_MEASURED}</Said>
           ) : minutes.ok ? (
-            <Figure>about {minutes.value} min</Figure>
+            <Figure>about {formatCount(minutes.value)} min</Figure>
           ) : (
-            <Said>{NOT_MEASURED}</Said>
+            <TooltipTarget text={minutes.reason}>
+              <Said>{NOT_MEASURED}</Said>
+            </TooltipTarget>
           )}
         </SessionRow>
         {/* The Booth button and the markers button share a row (XPK-4). An empty session's Booth button is outlined, not a faded fill,
@@ -112,7 +123,7 @@ export function SessionPanel({
             disabledReason={showEmptyReason ? emptyReason : ''}
             onClick={() => count > 0 && onOpenInBooth(picked)}
           >
-            {known ? `Open ${count} in Booth` : 'Open in Booth'}
+            {known ? `Open ${formatCount(count)} in Booth` : 'Open in Booth'}
           </Button>
           <AddMarkersButton
             target={{ kind: 'pickups', pickups: picked }}
@@ -153,6 +164,10 @@ function Figure({ children }: { children: ReactNode }) {
 }
 
 /** A status in words ("not measured yet", "not known"): muted and regular, so it does not shout like a number (XPK-14). */
-function Said({ children }: { children: ReactNode }) {
-  return <span className="text-[var(--text-muted)]">{children}</span>;
+function Said({ children, ...rest }: { children: ReactNode }) {
+  return (
+    <span {...rest} className="text-[var(--text-muted)]">
+      {children}
+    </span>
+  );
 }
