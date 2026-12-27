@@ -171,7 +171,8 @@ export function NextUp({ inputs, pickupsUnread = false, onGo, timer }: Props) {
   const items = rankNextUp(inputs);
   // With Next up empty, focus kept here lands on the wrapper, which shows the global ring (#4309).
   const card = useRef<HTMLDivElement>(null);
-  useKeepFocusInside(card);
+  // A narrator who scrolled away stays there when the card takes the keyboard back.
+  useKeepFocusInside(card, { preventScroll: true });
   return (
     // As tall as its one line when empty, whichever sentence that is.
     <div ref={card} tabIndex={-1} className="min-h-15">

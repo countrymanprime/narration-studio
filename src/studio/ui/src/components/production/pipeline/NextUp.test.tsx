@@ -273,6 +273,16 @@ describe('the Pickup session row', () => {
       }
     });
 
+    it('takes the keyboard back without moving the page (#4936)', async () => {
+      const { rerender } = render(view(names(12)));
+      act(() => screen.getByRole('button', { name: '12 chapters' }).focus());
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+      rerender(view(['Chapter 1', 'Chapter 2']));
+      await waitFor(() => expect(focus).toHaveBeenCalledWith({ preventScroll: true }));
+      expect(focus.mock.calls.every(([options]) => options?.preventScroll)).toBe(true);
+      focus.mockRestore();
+    });
+
     it('does not bring a list back open when the count returns', () => {
       const { rerender } = render(view(names(12)));
       fireEvent.click(screen.getByRole('button', { name: '12 chapters' }));

@@ -39,7 +39,8 @@ export function CheckCountsCard({ counts, nameOf }: Props) {
   const needs = [...counts.stale, ...counts.never];
   // A check running in the background empties a state, and its button with it.
   const card = useRef<HTMLDivElement>(null);
-  useKeepFocusInside(card);
+  // A narrator who scrolled away stays there when the card takes the keyboard back.
+  useKeepFocusInside(card, { preventScroll: true });
   const reason = needs.length ? undefined : 'Every chapter is checked as of the last save';
   return (
     <Panel

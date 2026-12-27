@@ -398,7 +398,10 @@ describe('CheckCountsCard', () => {
     );
     const { rerender } = view(card(['c3']));
     act(() => screen.getByRole('button', { name: 'Out of date 1' }).focus());
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
     rerender(<TooltipProvider>{card([])}</TooltipProvider>);
+    await waitFor(() => expect(focus).toHaveBeenCalledWith({ preventScroll: true }));
+    focus.mockRestore();
     expect(screen.queryByRole('button', { name: /^Out of date/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Not checked yet/ })).toBeNull();
     expect(screen.getByText('Out of date')).toBeTruthy();
