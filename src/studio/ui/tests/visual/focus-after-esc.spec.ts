@@ -145,7 +145,8 @@ test.describe('The jump menu returns focus on Escape', () => {
 });
 
 // Proof: the notes, the Inspector's decisions and the undo history. Whatever the narrator acts on or opens, focus stays on that control
-// (or on the equivalent one for the next note), and Escape hands it back to what opened the panel.
+// (or on the equivalent one for the next note), and Escape hands it back to what opened the panel. A decision pressed with the mouse is the one
+// exception: the keyboard goes to the selected note's row, so Space plays it (#4858).
 const NOTES_FIND = 'section[aria-label="Notes"] button[aria-label="Find in notes"]';
 const INSPECTOR = 'aside[aria-label="Note"]';
 
@@ -165,24 +166,36 @@ const focusedName = (page: Page) =>
   });
 
 test.describe('Proof: focus stays with the control that acted', () => {
+  /** Presses a decision with the keyboard: the control keeps it. */
+  const enter = async (page: Page, name: string) => {
+    await page
+      .locator(INSPECTOR)
+      .getByRole('button', { name: new RegExp(`^${name}`) })
+      .focus();
+    await page.keyboard.press('Enter');
+  };
+
   for (const decision of ['Fine as read', 'Defer']) {
-    test(`pressing ${decision} keeps focus on ${decision} for the next note`, async ({ page }) => {
+    test(`pressing ${decision} with the keyboard keeps focus on ${decision} for the next note`, async ({ page }) => {
       await openProof(page);
-      await page
-        .locator(`${INSPECTOR}`)
-        .getByRole('button', { name: new RegExp(`^${decision}`) })
-        .click();
+      await enter(page, decision);
       await page.waitForTimeout(600);
       expect(await focusedName(page)).toMatch(new RegExp(`^${decision}`));
     });
+
+    test(`pressing ${decision} with the mouse gives the keyboard to the next note's row`, async ({ page }) => {
+      await openProof(page);
+      await page
+        .locator(INSPECTOR)
+        .getByRole('button', { name: new RegExp(`^${decision}`) })
+        .click();
+      await expect(page.locator('section[aria-label="Notes"] tr[aria-selected="true"]')).toBeFocused();
+    });
   }
 
-  test('Needs pickup keeps focus in the decision group', async ({ page }) => {
+  test('Needs pickup pressed with the keyboard keeps focus in the decision group', async ({ page }) => {
     await openProof(page);
-    await page
-      .locator(INSPECTOR)
-      .getByRole('button', { name: /^Needs pickup/ })
-      .click();
+    await enter(page, 'Needs pickup');
     await page.waitForTimeout(600);
     const inGroup = await page.evaluate(() => document.activeElement?.closest('[role="group"][aria-label="Resolution"]') !== null);
     expect(inGroup).toBe(true);
