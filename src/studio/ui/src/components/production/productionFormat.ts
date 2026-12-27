@@ -20,11 +20,14 @@ export const formatRate = (rate: number | null) => (rate === null ? DASH : Math.
 
 const STAGE_WORD: Record<ChapterStatus, string> = { not_started: 'prep', recording: 'record', editing: 'edit', proofing: 'proof', finalized: 'final' };
 
+/** A figure that never splits across lines: its spaces, and the one after the word that names it, do not break (#3737). */
+const unbroken = (text: string): string => text.replaceAll(' ', '\u00a0');
+
 /** "record 5h 40m · edit 3h 55m": the hours logged per stage, in pipeline order. */
 export function stageHoursHint(hoursByStage: Partial<Record<ChapterStatus, number>>): string {
   return STATUS_ORDER.flatMap((stage) => {
     const hours = hoursByStage[stage];
-    return hours === undefined || hours <= 0 ? [] : [`${STAGE_WORD[stage]} ${formatClock(hours, 'hours')}`];
+    return hours === undefined || hours <= 0 ? [] : [unbroken(`${STAGE_WORD[stage]} ${formatClock(hours, 'hours')}`)];
   }).join(' · ');
 }
 

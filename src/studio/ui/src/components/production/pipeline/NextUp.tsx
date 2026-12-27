@@ -117,7 +117,10 @@ function Rendered({ item, onGo, timer }: Omit<Props, 'inputs' | 'pickupsUnread'>
         ) : (
           <>
             {item.percent ?? 0}% recorded · {leftText === '<0h 01m' ? '' : 'about '}
-            <SpokenFigure text={leftText} /> of finished audio left
+            <span className="whitespace-nowrap">
+              <SpokenFigure text={leftText} />
+            </span>{' '}
+            of finished audio left
           </>
         );
       return (
