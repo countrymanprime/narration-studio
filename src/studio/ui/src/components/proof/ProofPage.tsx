@@ -1,4 +1,6 @@
-import { askFocus } from '../../hooks/focusIsLost';
+import { askFocus, focusIsLost } from '../../hooks/focusIsLost';
+import { useLastPressWasPointer } from '../../input/useLastPressWasPointer';
+import { pagePlace } from '../primitives/focusReturn';
 import { retryAction } from '../primitives/Toast';
 import { tracksUnreadable } from '../chapterTracks/chapterLink';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
@@ -90,6 +92,9 @@ const noteName = (finding: Finding): string => {
   const row = noteRow(finding);
   return row.seconds === null ? shortened(row.marked || row.type, NAME_SHOWN) : row.time;
 };
+
+/** The row of the selected note in the list. */
+const SELECTED_ROW = 'section[aria-label="Notes"] tr[aria-selected="true"]';
 
 /** A note as the page holds it: its review copied, so Undo knows the decision before, whatever the client does with the object it returned. */
 const held = (finding: Finding): Finding => ({ ...finding, review: { ...finding.review } });
@@ -195,6 +200,14 @@ export function ProofPage({
   const stacked = useLayoutClass().narrow;
   const revealInspector = useRef(false);
   useKeepFocusInside(inspectorPanel);
+  // A mouse press that moves to another note gives the keyboard to that note's row, so the next Space plays the note rather than pressing the
+  // button again (#4858). A press made with the keyboard leaves it where it is. The page does not scroll for it, and no ring is drawn.
+  const byPointer = useLastPressWasPointer();
+  const toSelectedRow = useCallback(() => {
+    if (!byPointer()) return;
+    const row = document.querySelector<HTMLElement>(SELECTED_ROW);
+    (row ?? pagePlace())?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
+  }, [byPointer]);
   const selectingForMenu = useRef(false);
 
   const scope = params.get('chapter') ?? ALL_CHAPTERS;
@@ -517,6 +530,8 @@ export function ProofPage({
           failure = error;
         },
         afterUndo: (back) => {
+          // Undo pressed in the message: the keyboard goes with the note that comes back, unless the narrator has taken it somewhere else.
+          if (focusIsLost() || document.activeElement?.closest('[data-toast-region], aside[aria-label="Note"], section[aria-label="Notes"]')) toSelectedRow();
           replace(back);
           announcePickupListChanged();
           setReload((n) => n + 1);
@@ -541,7 +556,7 @@ export function ProofPage({
       entryOf.current.set(request.id, result.value.id);
       return result.value.value;
     },
-    [findingsApi, journal, replace, select, choose, chapters],
+    [findingsApi, journal, replace, select, choose, chapters, toSelectedRow],
   );
   const inspectorApi = useMemo(
     () => ({ ...findingsApi, findingsReview: journalledReview, transcriptAddEquivalence: transcriptApi.transcriptAddEquivalence }),
@@ -668,6 +683,23 @@ export function ProofPage({
       ask.cancel();
     };
   }, [view]);
+  // A chapter chosen from the list with the mouse: its selected note's row takes the keyboard once the chapter is read. The list hands the
+  // keyboard back to its own button as it closes, so this asks for a short while.
+  const chooseChapter = (next: string) => {
+    pickChapter(next);
+    if (!byPointer()) return;
+    const ask = askFocus();
+    let tries = 40;
+    const give = () => {
+      if (scopeRef.current.scope === next && !readingRef.current)
+        ask.give(() => document.querySelector<HTMLElement>(SELECTED_ROW), {
+          also: (at) => !!at.closest('[role="menu"], [data-chapter-picker]'),
+        });
+      if (tries-- > 0) window.setTimeout(give, 50);
+      else ask.cancel();
+    };
+    window.setTimeout(give, 50);
+  };
   const keyNotice = useProofKeys({ order, selectedId, select: pickNote, step: pickStep, allChapters: all, toAllChapters: () => pickChapter(ALL_CHAPTERS) });
   useProofPageCommands({
     chapters,
@@ -701,7 +733,7 @@ export function ProofPage({
       value={chapter ? chapter.id : ALL_CHAPTERS}
       allowAll
       stepKeys={[stepKey('proof.chapter.prev'), stepKey('proof.chapter.next')]}
-      onChange={pickChapter}
+      onChange={chooseChapter}
       onStep={pickStep}
     />
   );
@@ -854,6 +886,7 @@ export function ProofPage({
                 onSelect={pickNote}
                 onChanged={changed}
                 decisionGuard={{ lastId: decidedId, window: decisionWindow }}
+                onMoving={toSelectedRow}
                 onOpenScript={goToScript}
                 onOpenBooth={goToBooth}
                 onOpenEditing={(chapterId, findingId) => goToEditing(chapterId, findingId)}
