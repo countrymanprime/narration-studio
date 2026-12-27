@@ -63,7 +63,18 @@ test('Back to Proof holds the place while the page fills', async ({ page }) => {
   await settlePage(page);
   await page.getByRole('table').first().getByRole('row').nth(3).click();
   await scroll(page, 757);
-  const left = await scroll(page);
+  // The row just clicked is still being laid out, which moves the scroll: where the narrator leaves it is read once it has stopped changing.
+  let left = -1;
+  await expect
+    .poll(
+      async () => {
+        const before = left;
+        left = await scroll(page);
+        return left - before;
+      },
+      { intervals: [500] },
+    )
+    .toBe(0);
   expect(left).toBeGreaterThan(0);
   await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Schedule' }).click();
   await expect(page).toHaveURL(/\/schedule/);
