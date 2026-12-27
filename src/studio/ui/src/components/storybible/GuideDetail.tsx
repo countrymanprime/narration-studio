@@ -1400,7 +1400,13 @@ export function GuideDetail({
               const flagged = aliasIndex !== undefined && aliasFlagged(entity, name);
               return (
                 // By name, not place: a name removed or put back above leaves this row, its focus and what is typed in it, as it was.
-                <li key={aliasIndex === undefined ? 'entry' : `alias:${name}`} className="col-span-full grid grid-cols-subgrid items-start">
+                // A hand-edited file can repeat a name, so each is numbered among its equals.
+                <li
+                  key={
+                    aliasIndex === undefined ? 'entry' : `alias:${name}:${entity.aliases.slice(0, aliasIndex).filter((other) => other.text === name).length}`
+                  }
+                  className="col-span-full grid grid-cols-subgrid items-start"
+                >
                   <NamePronunciation
                     entityId={entity.id}
                     row={row}
