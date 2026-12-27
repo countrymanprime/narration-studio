@@ -1193,6 +1193,7 @@ export function useBoothPage(options: BoothPageOptions) {
       logPunch: (punch) => setPunches((list) => [...list, punch]),
       notify,
       refuse: pressRefusal,
+      dropRefusal: () => overlay.dismissTopic(PRESS_TOPIC),
     },
     { overlay },
   );

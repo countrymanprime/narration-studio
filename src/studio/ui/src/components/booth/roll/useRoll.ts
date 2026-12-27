@@ -66,6 +66,8 @@ export type RollActions = TakeControls & {
   notify: (sentence: string, topic?: string) => void;
   /** Says why the press ended without a take (a refusal, a lookup that failed or ran out): one message that stays until dismissed or its 20 s are up and takes the press's notes away. */
   refuse: (sentence: string, offerEnd?: boolean) => void;
+  /** A chosen start is being asked about again: the refusal before it goes, with its button. */
+  dropRefusal?: () => void;
 };
 
 /** How long the Booth waits for the host to say where a passage was recorded (the host's own limit is shorter): then it says so and starts nothing. */
@@ -330,6 +332,7 @@ export function useRoll(session: RollSession, actions: RollActions, { overlay }:
       const mine = ++latestStart.current;
       pressing.current = { mine, at };
       setLookingUp(true);
+      actionsRef.current.dropRefusal?.();
       try {
         const target = await lookUp(at);
         // A newer start was chosen meanwhile, a take began (the Space key, the DAW's own Record) or the Booth was left: this answer is out of date.
