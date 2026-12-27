@@ -44,3 +44,16 @@ for (const [name, query] of [
     expect(Math.abs(picker!.y + picker!.height / 2 - (tools!.y + tools!.height / 2))).toBeLessThan(4);
   });
 }
+
+// Wide enough for the words: the chip's name and words are one item of the chip, spaced as written, not two with the chip's gap between them.
+test('the setup chip keeps its words, evenly spaced, at 1440x900', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/?mockReaperState=other_armed');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.startInDaw());
+  const chip = page.getByRole('button', { name: /^Recording setup: REAPER, recording elsewhere/ });
+  await expect(chip).toHaveText('REAPER · recording elsewhere', { useInnerText: true });
+  expect(await chip.evaluate((el) => el.childNodes.length)).toBe(1);
+});
