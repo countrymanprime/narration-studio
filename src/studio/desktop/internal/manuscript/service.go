@@ -445,6 +445,13 @@ func (s *Service) settled(id string, err error) (ImportJob, error) {
 	return s.State(id)
 }
 
+// refusedCommit is a commit refused before it changed anything, in the words a failed one uses. A function rather than a closure:
+// checklocks reads a closure called under the lock as returning with it held.
+func refusedCommit(project, target, reason string) (*ImportJob, error) {
+	_, statErr := os.Stat(target)
+	return nil, errors.New(FailedSentence(project != "" && statErr == nil, false, reason))
+}
+
 func (s *Service) beginCommit(id string, confirmedReset bool) (*ImportJob, error) {
 	s.mu.Lock()
 	job := s.jobs[id]
@@ -454,16 +461,11 @@ func (s *Service) beginCommit(id string, confirmedReset bool) (*ImportJob, error
 		return nil, fmt.Errorf("unknown manuscript import")
 	}
 	target := filepath.Join(project, brand.ProjectFolder, "manuscript", "manuscript.json")
-	// A refused commit has changed nothing, and says so in the words a failed one does.
-	refused := func(reason string) (*ImportJob, error) {
-		_, statErr := os.Stat(target)
-		return nil, errors.New(FailedSentence(project != "" && statErr == nil, false, reason))
-	}
 	if job.Draft == nil {
-		return refused("preview the manuscript before committing it")
+		return refusedCommit(project, target, "preview the manuscript before committing it")
 	}
 	if project == "" {
-		return refused("save the REAPER project before importing a manuscript")
+		return refusedCommit(project, target, "save the REAPER project before importing a manuscript")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -472,12 +474,12 @@ func (s *Service) beginCommit(id string, confirmedReset bool) (*ImportJob, error
 		return nil, errors.New("This manuscript import is still working.") //nolint:staticcheck // a whole sentence the narrator reads
 	}
 	if job.Phase == "cancelled" {
-		return refused("this manuscript import was cancelled")
+		return refusedCommit(project, target, "this manuscript import was cancelled")
 	}
 	// One commit at a time: two would share the staged manuscript, and one could clear what the other had just written.
 	for _, other := range s.jobs {
 		if other.writing && other.busy {
-			return refused("another manuscript import is still writing.")
+			return refusedCommit(project, target, "another manuscript import is still writing.")
 		}
 	}
 	_, statErr := os.Stat(target)
