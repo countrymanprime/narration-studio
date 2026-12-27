@@ -162,6 +162,7 @@ Storybook title: `Primitives/IconButton`. Source: `src/components/primitives/Ico
 - `src/components/storybible/AppearsIn.tsx`
 - `src/components/storybible/EntryTable.tsx`
 - `src/components/storybible/FilterMenu.tsx`
+- `src/components/storybible/Guide.tsx`
 - `src/components/storybible/GuideDetail.tsx`
 - `src/components/storybible/PropertiesSection.tsx`
 - `src/components/storybible/Relationships.tsx`

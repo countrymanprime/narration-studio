@@ -83,7 +83,6 @@ const OUTLIVES_ITS_PAGE: Record<string, string> = {
   'src/components/script/scriptPageHost.ts#1': A_WRITE,
   'src/components/storybible/GuideDetail.tsx#3': A_WRITE,
   'src/components/storybible/GuideDetail.tsx#5': A_WRITE,
-  'src/components/storybible/suggested/panel/useSuggestions.ts#1': "Each read hands it the topic of that read's own toasts.",
   'src/main.tsx#1': "The mock build's test hook.",
   'src/main.tsx#3': "The mock build's test hook.",
 };

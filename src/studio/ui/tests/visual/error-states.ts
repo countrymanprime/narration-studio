@@ -112,6 +112,21 @@ export const ERROR_STATES: ErrorState[] = [
     slot: 'section:has([data-pipeline]) > div:first-child',
   },
   {
+    // The entries draw without the names of the suggestions' sources: a toast says so, and one Retry stays before Filter and Sort (#3850).
+    name: 'story bible / the suggestions’ sources cannot be read',
+    failing: { extractionSources: READ_FAILURE },
+    failFrom: 'start',
+    open: async (page) => {
+      await page.goto('/story-bible');
+      await page.getByRole('table', { name: 'Story Bible entries' }).waitFor();
+    },
+    ready: async (page, failing) => {
+      if (failing) await page.getByRole('button', { name: 'Read again what could not be read' }).waitFor();
+    },
+    // The search row: the search box gives way to the button, and Filter and Sort stay (toasts-follow-narrator.spec.ts).
+    slot: 'section[aria-label="Entries"] div:has(> span > button[aria-label="Filter"])',
+  },
+  {
     // A refused save is a toast: the row draws no line and the page no card, so the page is as it was before the press. The same switch, pane and row
     // as the catalog's settings 'save-failed' (drivers/settings.ts).
     name: 'settings / a save is refused',
