@@ -61,7 +61,10 @@ export function useKeepFocusInside(panel: RefObject<HTMLElement | null>, { preve
       }
       const scope = held.group ? [...root.querySelectorAll<HTMLElement>('[role="group"]')].find((g) => g.getAttribute('aria-label') === held?.group) : root;
       const candidates = [...(scope ?? root).querySelectorAll<HTMLElement>('button')].filter(enabled);
-      const next = (gone ? undefined : held.el) ?? candidates.find((b) => nameOf(b) === held?.name) ?? candidates[0];
+      // Its stand-in by name keeps the keyboard even when it is off with a reason ("This is the last note."): taking another button instead would
+      // turn one more press into a different action (#4867).
+      const sameName = [...(scope ?? root).querySelectorAll<HTMLButtonElement>('button')].find((b) => !b.disabled && nameOf(b) === held?.name);
+      const next = (gone ? sameName : held.el) ?? candidates[0];
       if (!next || !next.isConnected) return;
       lost = false;
       next.focus({ preventScroll });
