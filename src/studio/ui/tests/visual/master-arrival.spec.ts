@@ -80,6 +80,8 @@ test('Back and Forward to Master & QC stay at the place left, though the page dr
   await settlePage(page);
   const rail = page.getByRole('navigation', { name: 'Primary navigation' });
   await rail.getByRole('button', { name: 'Master & QC' }).click();
+  // Arriving puts the page at its top, so the scroll waits for the page to be there.
+  await expect(page.getByRole('heading', { name: 'Master & QC' })).toBeVisible();
   await settlePage(page);
   await scroll(page, 200);
   await expect.poll(() => scroll(page)).toBe(200);
