@@ -274,7 +274,10 @@ describe('Settings: Models & downloads', () => {
     fireEvent.click(within(voice).getByRole('button', { name: /^Download LJ Speech/ }));
     await waitFor(() => expect(within(asset('tts/en_US-ljspeech-high')).getByText('Download failed')).toBeTruthy(), SLOW);
     await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith(expect.stringContaining('did not match the approved one'), expect.objectContaining({ tone: 'error' })),
+      expect(toast).toHaveBeenCalledWith(
+        expect.stringMatching(/LJ Speech.* was not downloaded: .*did not match the approved one/),
+        expect.objectContaining({ tone: 'error' }),
+      ),
     );
     expect(within(asset('tts/en_US-ljspeech-high')).getByRole('button', { name: /again$/ })).toBeTruthy();
   });
@@ -409,7 +412,7 @@ describe('Settings: Models & downloads', () => {
     const base = createMockApi();
     const assetsList = vi.fn(base.assetsList).mockRejectedValueOnce(new Error('The folder did not answer.'));
     await renderModels({ overrides: { assetsList } });
-    const toast = await findToast('The list of models could not be read.');
+    const toast = await findToast('The list of models could not be read:');
     expect(toast.text).toContain('The folder did not answer.');
     expect(toast.action?.label).toBe('Retry');
     expect(screen.queryByRole('alert')).toBeNull();
@@ -420,11 +423,11 @@ describe('Settings: Models & downloads', () => {
   it('keeps a line once the toast has gone, and says a Retry that fails the same way again', async () => {
     const assetsList = vi.fn().mockRejectedValue(new Error('The folder did not answer.'));
     await renderModels({ overrides: { assetsList } });
-    await findToast('The list of models could not be read.');
+    await findToast('The list of models could not be read:');
     clearToasts();
     expect(screen.getByText('No models to show.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    await findToast('The list of models could not be read.');
+    await findToast('The list of models could not be read:');
   });
   it('opens the asset folder from the Models folder row and says when the host refuses', async () => {
     const assetsOpenFolder = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('No file manager.'));

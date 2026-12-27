@@ -50,8 +50,6 @@ type DialogSpec =
        * overlay host's Escape does not drop the text with no question (#3400). Its own buttons call `close` themselves and are not asked.
        */
       beforeClose?: () => boolean | Promise<boolean>;
-      /** Back and Forward do nothing over it (`Dialog`'s `backStays`): a form whose Escape drops typed text without asking. */
-      backStays?: boolean;
       render: (api: { close: () => void }) => ReactNode;
     }
   | {

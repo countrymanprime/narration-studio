@@ -96,6 +96,7 @@ export function WaveformWindow({
 }: WaveformWindowProps) {
   const [waveRef, width] = useWidth();
   const overviewRef = useRef<HTMLDivElement>(null);
+  const windowRef = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
   const grab = useRef(0);
   const edge = useRef<'start' | 'end' | null>(null);
@@ -133,6 +134,10 @@ export function WaveformWindow({
   };
   const onDown = (event: PointerEvent): void => {
     if (event.button !== 0 || edge.current) return;
+    // A press or drag anywhere on the strip is the window's, as a press on a slider's track is: the arrows then move it, not the chapter (#4833).
+    // The press's own default would put the keyboard back on the page.
+    event.preventDefault();
+    windowRef.current?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
     dragging.current = true;
     const at = secAt(event);
     grab.current = at >= win.start && at <= win.start + win.len ? at - (win.start + win.len / 2) : 0;
@@ -197,6 +202,7 @@ export function WaveformWindow({
         aria-valuenow={Math.round(here)}
         aria-valuetext={at(here)}
         data-edge={which}
+        data-key-strip="window-edge"
         // Drawn 12 px wide; HIT_AREA_PLACED takes presses in a 24 px band around it, so a pointer need not land on the bar (WCAG 2.2 target size).
         className={`absolute top-0 h-full w-3 -translate-x-1/2 cursor-ew-resize touch-none rounded bg-[var(--accent)] opacity-60 hover:opacity-100 focus-visible:opacity-100 ${HIT_AREA_PLACED}`}
         // Kept inside the track: at the chapter's start or end a centred handle hung half outside the card's text edge (XPF-15).
@@ -305,8 +311,10 @@ export function WaveformWindow({
           <PeaksCanvas segments={segments} from={0} to={total} height={OVERVIEW_HEIGHT} playhead={playhead} />
         </div>
         <div
+          ref={windowRef}
           role="slider"
           tabIndex={0}
+          data-key-strip="window"
           aria-label="Window"
           aria-orientation="horizontal"
           aria-valuemin={0}

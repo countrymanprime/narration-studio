@@ -86,7 +86,7 @@ A chapter shows its **Recording check** card and its recording:
 
 - The card says whether the chapter's check is current, stale (and what changed since), running or not done yet; how much
   is recorded against the script's estimate; and what the check counted, against the script and in the audio. **Check
-  recordings** runs it (with **Stop checking** while it runs). Under **Last check** it says what the last check found and when. It is off, with the reason, when the chapter has no recording or
+  recordings** runs it (with **Stop checking** while it runs). Under **Last check** it says what the last check found and when. While the chapter's check is still being read, the card says **Reading…** and shows no counts. It is off, with the reason, when the chapter has no recording or
   no text, or the DAW is not reachable. A chapter with no measured recording shows no check result, only why (no track
   linked, more than one, the linked track not in the saved project, or no saved project; a Voice folders project says folder
   for track), with **Link track** (**Link folder**) where a link fixes it: it opens the same
@@ -106,7 +106,7 @@ A chapter shows its **Recording check** card and its recording:
   A decision keeps its own tone: **Needs pickup** copper, **Fix in edit** blue, **Fine as read** green, **Defer** grey.
 - The waveform window draws the chapter's recording with a pin at each note that has a time. Press a pin to select its
   note. It opens on a minute of the chapter; zoom in and out, or drag the window's edges, to see more or less of it. Zooming, with the buttons or by dragging an edge, never selects another note; the buttons also keep a selected note in view. Moving the whole window off the selected note selects the earliest note there. A press on a pin asks first when you have text that is not sent, and moving the window then leaves your note selected. The
-  window follows the selected note. With the window or one of its edges focused, the arrows move it (Shift for a large step), **Page Up** and **Page Down** take a large step, and **Home** and **End** go to the start and the end; every other key, **Space** and the decision keys too, works as anywhere else on the page. While the window is moved off that note, a button after the times shows its time and an
+  window follows the selected note. A press or drag anywhere on the overview, on the window or beside it, moves the window there and gives it the keyboard. With the window or one of its edges focused, the arrows move it (Shift for a large step), **Page Up** and **Page Down** take a large step, and **Home** and **End** go to the start and the end; every other key, **Space** and the decision keys too, works as anywhere else on the page. The keys at the foot of the page then read **← → Window** (**Edge** on an edge) where they read **Chapter**, and **K J** for **Notes**. While the window is moved off that note, a button after the times shows its time and an
   arrow for which way it lies; press it to bring the window back. A press on a pin scrolls the list to the note, never the page.
   Pins that would lie over each other are one pin with a count; its tooltip names the times and which is selected, and each
   press selects the next note in it. In a window narrower than 1180 px the line above the waveform also names the selected
@@ -219,7 +219,7 @@ The Inspector shows:
   misread stays a pickup until you press **Fix in edit** again;
 - **Notes on this finding**, the conversation about the spot (see [Notes on a finding](#notes-on-a-finding)).
 
-A decision is saved at once and the next note is selected. If focus was on a note, it moves to that next note too, so the focused row, the panel and a screen reader agree; a decision made with focus elsewhere leaves focus where it is. A message says what was saved, with **Undo** to put the
+A decision is saved at once and the next note is selected. After a mouse press (a decision, **Reopen**, **Undo**, **Previous** or **Next note**, a chapter from the list) the keyboard goes to the selected note's row, so **Space** plays that note; a press made with the keyboard leaves focus where it is, and from a note row it moves with the selection. A message says what was saved, with **Undo** to put the
 note back as it was; a note with no time is named by the words it marks, or its type ("White Rabbit · Defer"), and there is one such message at a time, so its **Undo** is for the newest decision. The message floats over the page and moves clear of the decision buttons and every other button, beside the notes or above the buttons when the panel sits under the notes on a narrower window. `F6` moves focus to the message, so its **Undo** is one key away, and after it focus is back on the button you came from. The four decision buttons stay at the bottom of the panel while you scroll the evidence and the takes above them, so a decision is always one click or key away. The decision is also in the app's undo history, so Ctrl+Z, **Undo the last change** in the jump menu and the
 [undo history](navigation.md) take it back too, as "Decision “Fine as read” at 00:00:12.400"; from another chapter, the undo opens the note's own chapter and selects the note. **Fine as read** says you heard it and the line stays as it was read: the note is cleared, and it is no longer a pickup. **Reopen** puts a decided note back
 to review, and you stay on that note while the list still shows it (with the **Decided** chip on, it leaves the list and another note is selected).
@@ -325,7 +325,7 @@ why.
 | Ctrl+F                  | Search this page in the jump menu, the notes included                     |
 | Ctrl+Z                  | Undo the last change, a decision included                                 |
 
-The footer lists them, Ctrl+Z as Undo, and you can change them in [Settings](settings.md).
+The footer lists them, Ctrl+Z as Undo, and you can change them in [Settings](settings.md). The decision buttons, the chapter arrows' hints and the jump menu's **Next chapter** and **Previous chapter** rows show your keys too; a command with no key shows none. A key too wide to fit beside a decision button's name is not drawn on it: the button's hint says it.
 
 Choosing between takes is on [Editing](editing.md), not here.
 

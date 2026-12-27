@@ -23,6 +23,7 @@ import {
   type WhoCharacter,
 } from './whoIsIn';
 import { hasVisibleText } from '../../../visibleText';
+import { useExitGuard } from '../../../studio/drafts/exitGuard';
 import { NARRATOR_OFF_REASON } from '../../../input/hints';
 
 /** What opened the dialog: a number key with no track behind it, or a character with no track (the voice list's row, the side list's +). */
@@ -109,17 +110,30 @@ export function WhoIsInDialog({ ask, voices, narratorOff = false, cast, onAdd, o
   const narrator = voices.find((voice) => voice.narrator);
   const others = voices.filter((voice) => !voice.narrator);
   const asked = ask.kind === 'character' ? ask.character : undefined;
-  const [choice, setChoice] = useState<WhoChoice>(ask.kind === 'character' ? (ask.choice ?? 'new') : 'new');
-  const [ticked, setTicked] = useState<ReadonlySet<string>>(
+  const [firstChoice] = useState<WhoChoice>(ask.kind === 'character' ? (ask.choice ?? 'new') : 'new');
+  const [choice, setChoice] = useState(firstChoice);
+  const [firstTicked] = useState<ReadonlySet<string>>(
     () => new Set(asked ? [asked.id] : ask.kind === 'key' && ask.name?.trim() ? [] : cast.noTrack.map((character) => character.id)),
   );
+  const [ticked, setTicked] = useState(firstTicked);
   const everyone = useMemo(() => [...cast.inChapter, ...cast.elsewhere, ...(asked ? [asked] : [])], [cast, asked]);
   const tickedCharacters = everyone.filter((character, at) => ticked.has(character.id) && everyone.findIndex((each) => each.id === character.id) === at);
   // The name follows the ticks until the narrator types one.
-  const [typed, setTyped] = useState<string | null>(ask.kind === 'key' && ask.name?.trim() ? ask.name.trim() : null);
-  const name = typed ?? defaultTrackName(tickedCharacters, voices);
-  const [existing, setExisting] = useState(others[0]?.guid ?? '');
+  const [firstTyped] = useState<string | null>(ask.kind === 'key' && ask.name?.trim() ? ask.name.trim() : null);
+  const [typed, setTyped] = useState(firstTyped);
+  const ownName = defaultTrackName(tickedCharacters, voices);
+  const name = typed ?? ownName;
+  const [firstExisting] = useState(others[0]?.guid ?? '');
+  const [existing, setExisting] = useState(firstExisting);
   const [busy, setBusy] = useState(false);
+
+  const changed =
+    choice !== firstChoice ||
+    existing !== firstExisting ||
+    (typed !== null && typed !== (firstTyped ?? ownName)) ||
+    ticked.size !== firstTicked.size ||
+    [...ticked].some((id) => !firstTicked.has(id));
+  const leave = useExitGuard(undefined, changed, 'your choices');
 
   const nameProblem = !hasVisibleText(name)
     ? 'The new track needs a name.'
@@ -195,16 +209,15 @@ export function WhoIsInDialog({ ask, voices, narratorOff = false, cast, onAdd, o
 
   return (
     <Dialog
-      backStays
       title={title}
       size="form"
       dismissOnOutsidePress={false}
-      onClose={busy ? undefined : onClose}
+      onClose={busy ? undefined : () => leave(onClose)}
       escapeCloses={!busy}
       actionsAlign="between"
       actions={
         <>
-          <Button variant="secondary" disabled={busy} onClick={onClose}>
+          <Button variant="secondary" disabled={busy} onClick={() => leave(onClose)}>
             Cancel
           </Button>
           <Button pending={busy} disabled={blocked} onClick={() => void press()} data-who-action={choice}>

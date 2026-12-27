@@ -979,6 +979,7 @@ function BoothSession({
     hasText: units.length > 0,
     toggleTake: page.toggleTake,
     punchAndRoll: page.punchAndRoll,
+    recordFromEnd: page.recordFromEnd,
     movePhrase: page.movePhrase,
     exit: page.exit,
     pickups: { active: pickups.active, lines: pickups.lines.length, step: pickups.step },

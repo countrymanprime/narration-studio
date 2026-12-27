@@ -132,6 +132,7 @@ The toolbar holds:
   its swatch and the colour's name; press it and press a swatch to choose (Copper, Blue, Green, Amber, Red, Violet). The
   box shows your choice and the swatches stay open; press outside them or press Escape to close them, which leaves the
   dialog open. With the keyboard, choose with the arrow keys and close them with Enter, Escape or Tab.
+  Escape with a name still being typed asks **Unsaved changes** first (**Save**, **Discard** or **Keep editing**).
   The note dialog is titled **Mark** and the words you selected.
 - **Story Bible** makes a new entry of the kind you choose from the words; the kinds are the Story Bible's own types,
   including any you added there.

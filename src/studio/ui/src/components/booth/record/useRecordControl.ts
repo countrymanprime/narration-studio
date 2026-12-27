@@ -1,3 +1,4 @@
+import type { RecordFrom } from '../../../ports/daw';
 import { useVoiceLayout } from '../../engine/voiceLayout';
 import { destinationFor } from '../../engine/destination';
 import { uncheckedList, uncheckedSentence, type Unchecked } from '../../chapterTracks/chapterLink';
@@ -108,7 +109,7 @@ export type RecordControlState = {
   gate: RecordBlock | null;
   disabled: boolean;
   /** Start or stop a take (the `reading.toggle` command), a start at `at` seconds when it is a punch. A start that a precondition stops says why through `notify` and starts nothing. Answers whether the take started. A narrator's press within `START_GUARD_MS` of a start is ignored (a double click or key repeat is not a Stop); an `automatic` stop, the Booth's own, is never. */
-  toggle: (at?: number, how?: { automatic?: boolean; current?: () => boolean; calledOff?: () => boolean }) => Promise<boolean>;
+  toggle: (at?: RecordFrom, how?: { automatic?: boolean; current?: () => boolean; calledOff?: () => boolean }) => Promise<boolean>;
   /** True from the moment the DAW has the start of the press now out: calling it off can then only stop the take it starts (`calledOff`). Read now, not at the last render. */
   startSent: () => boolean;
   /**
@@ -1209,7 +1210,7 @@ export function useRecordControl({
     [daw, overlay, held],
   );
   const toggle = useCallback(
-    async (at?: number, how?: { automatic?: boolean; current?: () => boolean; calledOff?: () => boolean }): Promise<boolean> => {
+    async (at?: RecordFrom, how?: { automatic?: boolean; current?: () => boolean; calledOff?: () => boolean }): Promise<boolean> => {
       if (busy.current && (sent.current || !pressCurrent.current || pressCurrent.current())) return false;
       // A start called off on a page that was left is still with the DAW: a second one would fight it.
       if (!recordingRef.current && calledOffOut()) return false;

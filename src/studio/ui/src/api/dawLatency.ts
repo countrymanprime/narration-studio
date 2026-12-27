@@ -211,6 +211,7 @@ export const DAW_CALLS: Readonly<Record<string, HostCall>> = {
   ),
   readAloudRecordStart: RECORD_START,
   readAloudRecordStartAt: RECORD_START,
+  readAloudRecordStartAtEnd: RECORD_START,
   readAloudRecordStop: one(outcome('timeout', TOOK_NOT_CONFIRMED), LONG_MS),
   boothVoiceSet: laneCommand((args) => ({
     outcome: 'selected',

@@ -43,17 +43,20 @@ import {
   staleWhy,
   unfinishedSentence,
   type CardFinding,
+  type CardState,
   type CountKey,
   type ReviewStatus,
 } from './cardSelectors';
 import { useRowRemoval } from '../../../hooks/useRowRemoval';
+import { useSaidLate } from '../../../hooks/useSaidLate';
 import { FindingRow } from './FindingRow';
 import { addressPath } from '../../../navigation/address';
 import { ARRIVE_CLASSES } from '../../primitives/changeHighlight';
 import { focusHoldingKeys } from '../../../hooks/focusIsLost';
 import { SectionLabel } from '../../primitives/SectionLabel';
 
-const STATE_TONE: Record<'none' | 'checking' | 'current' | 'stale', StatusTone> = {
+const STATE_TONE: Record<CardState, StatusTone> = {
+  reading: statusTone('waiting'),
   none: statusTone('not_checked'),
   checking: statusTone('checking'),
   current: statusTone('done'),
@@ -68,7 +71,7 @@ const FILTERS: ReadonlyArray<{ key: ReviewStatus; label: string }> = [
 ];
 const AUDIO_CATEGORIES = ['audio_quality', 'silence_cleanup'] as const;
 
-type Loaded = { result: CoverageResult; reviews: CoverageGapReviews; audio: Finding[] };
+type Loaded = { chapterId: string; result: CoverageResult; reviews: CoverageGapReviews; audio: Finding[] };
 
 /**
  * The recording check for the chapter in view (research mock: pages/proof/CheckCard.tsx): the check's state, the recorded length against
@@ -91,7 +94,7 @@ export function CheckCard({
   const coverage = usePort('coverage');
   const findings = usePort('findings');
   const journal = useJournalOrOwn();
-  const [loaded, setLoaded] = useState<Loaded>();
+  const [read, setLoaded] = useState<Loaded>();
   const [run, setRun] = useState<CoverageState>();
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<ReviewStatus>('todo');
@@ -100,6 +103,8 @@ export function CheckCard({
   const [error, setError] = useState('');
   const latest = useRef(0);
   const chapterId = chapter.id;
+  // Only this chapter's own read: the one of the chapter just left is still in hand for a render.
+  const loaded = read?.chapterId === chapterId ? read : undefined;
 
   const load = useCallback(async () => {
     const ticket = ++latest.current;
@@ -109,7 +114,7 @@ export function CheckCard({
         coverage.coverageGapReviews(chapterId),
         ...AUDIO_CATEGORIES.map((category) => findings.findingsList({ chapterId, category })),
       ]);
-      if (ticket === latest.current) setLoaded({ result, reviews, audio: audio.flatMap((page) => page.findings) });
+      if (ticket === latest.current) setLoaded({ chapterId, result, reviews, audio: audio.flatMap((page) => page.findings) });
     } catch (cause) {
       if (ticket === latest.current) setError(describeApiError(cause));
     }
@@ -150,7 +155,10 @@ export function CheckCard({
   // A check cannot be "up to date" against a recording that is not measured: that result is not shown. An out-of-date one still is, as it says so.
   const shownResult = loaded && (hasRecording(chapter.recordedSeconds) || loaded.result.state !== 'current');
   const stored = shownResult ? loaded.result : undefined;
-  const state = cardState(stored, run !== undefined);
+  const state = cardState(stored, run !== undefined, loaded === undefined && !error);
+  // Nothing is said of a read that answers at once; a failed one says why in its own line.
+  const unread = loaded === undefined && run === undefined;
+  const late = useSaidLate(state === 'reading', chapterId);
   const hasResult = stored?.result !== undefined && (state === 'current' || state === 'stale');
   const all = cardFindings(hasResult ? loaded?.result : undefined, loaded?.reviews ?? {}, hasResult ? (loaded?.audio ?? []) : []);
   const counts = cardCounts(all, hasResult);
@@ -239,7 +247,8 @@ export function CheckCard({
           >
             <Dot color={`var(${kindColour(entry.key).line})`} />
             {entry.label}
-            <b className="font-mono">{counts ? counts[entry.key] : '—'}</b>
+            {/* Unread, the figure's place stays blank: "—" says there is no result. */}
+            <b className="min-w-[1ch] font-mono">{counts ? counts[entry.key] : unread ? '\u00a0' : '—'}</b>
           </li>
         ))}
       </ul>
@@ -255,7 +264,7 @@ export function CheckCard({
     >
       <div className="flex flex-wrap items-center gap-3">
         <SectionLabel as="h3">Recording check</SectionLabel>
-        <StatusBadge tone={STATE_TONE[state]} label={CARD_LABEL[state]} icon={CARD_GLYPH[state]} />
+        {(!unread || late) && <StatusBadge tone={STATE_TONE[state]} label={CARD_LABEL[state]} icon={CARD_GLYPH[state]} />}
         <span className="flex-1" />
         {listed && (
           <IconButton label={open ? 'Hide the findings' : 'Show the findings'} aria-expanded={open} onClick={() => setOpen((value) => !value)}>
@@ -271,7 +280,7 @@ export function CheckCard({
           // The one Check recordings (#2833): its label and its DAW gate are shared; the chapter's own reasons are this card's.
           <CheckRecordingsButton
             chapterIds={[chapterId]}
-            primary={state !== 'current'}
+            primary={state !== 'current' && !unread}
             reason={whyNot || undefined}
             describedBy={whyNot ? 'check-why-not' : undefined}
           />
@@ -317,8 +326,10 @@ export function CheckCard({
         </div>
         <div className="col-span-2 flex min-w-0 flex-col gap-0.5 text-sm sm:col-span-1">
           <SectionLabel>Last check</SectionLabel>
-          <div className="flex min-w-0 flex-col gap-1 sm:min-h-7 sm:justify-center">
-            {state === 'none' && <span>Not checked yet</span>}
+          {/* Two lines' room, the usual answer's ("Checked against the script…", "As of last save…"), so what is below does not move when it comes. */}
+          <div className="flex min-h-11 min-w-0 flex-col gap-1">
+            {late && <span className="text-[var(--text-muted)]">{CARD_LABEL.reading}</span>}
+            {state === 'none' && !unread && <span>Not checked yet</span>}
             {state === 'checking' && run && (
               <>
                 <span>Checking the recording against the script…</span>
