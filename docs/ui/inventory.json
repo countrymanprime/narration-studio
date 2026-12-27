@@ -616,7 +616,8 @@
         "Current Clean",
         "Stale Text",
         "Stale Recording",
-        "Stale Save"
+        "Stale Save",
+        "Reading"
       ],
       "consumers": [
         "src/components/proof/ProofPage.tsx"
