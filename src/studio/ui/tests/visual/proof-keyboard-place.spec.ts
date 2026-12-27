@@ -166,6 +166,21 @@ for (const size of [
     expect(await heard()).toHaveLength(1);
   });
 
+  // Review of #4926: the decision on the last note speaks for it; the key's own sentence must not follow.
+  test(`a decision on the last note with its key still down adds no second sentence (${at})`, async ({ page }) => {
+    const heard = await held(page, size);
+    for (let press = 0; press < 3; press += 1) {
+      await page.keyboard.down('j');
+      await expect(rows(page).nth(press + 1)).toHaveAttribute('aria-selected', 'true');
+    }
+    await page.keyboard.press('d');
+    await expect(page.locator('[data-toast-stack]')).toBeVisible();
+    await page.clock.runFor(200);
+    await page.keyboard.up('j');
+    await page.clock.runFor(2000);
+    expect(await heard()).toEqual([]);
+  });
+
   test(`a note key whose release never comes is said a second after the last move (${at})`, async ({ page }) => {
     const heard = await held(page, size);
     await page.keyboard.down('j');

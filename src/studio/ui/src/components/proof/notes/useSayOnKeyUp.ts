@@ -13,6 +13,8 @@ export function useSayOnKeyUp(): {
   press: (key: string) => void;
   /** Says `say` now if no note key is down, else when it comes up. Returns how to drop it, for the move that replaces this one; undefined when already said or not waited for. */
   whenUp: (say: () => void) => (() => void) | undefined;
+  /** Forgets what waits to be said: something else is now said of the note it names. */
+  drop: () => void;
 } {
   const down = useRef<string | null>(null);
   const waiting = useRef<(() => void) | null>(null);
@@ -54,5 +56,9 @@ export function useSayOnKeyUp(): {
     },
     [letGo],
   );
-  return { press, whenUp };
+  const drop = useCallback(() => {
+    waiting.current = null;
+    window.clearTimeout(timer.current);
+  }, []);
+  return { press, whenUp, drop };
 }

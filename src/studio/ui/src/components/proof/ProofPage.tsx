@@ -224,7 +224,7 @@ export function ProofPage({
   useGiveBackUnclickedPress(MOVING_CONTROLS);
   // The note the selection is about to move to and which way, said once it has, when the keyboard is not on its row.
   const saying = useRef<{ to: string; way: 'Next' | 'Previous'; byKey?: boolean } | null>(null);
-  const { press: noteKeyDown, whenUp: whenKeyUp } = useSayOnKeyUp();
+  const { press: noteKeyDown, whenUp: whenKeyUp, drop: dropKeySaying } = useSayOnKeyUp();
   // The note a decision or Reopen was just made on, until it leaves the list: only its leaving can empty the list as that press's doing.
   const acted = useRef<string | null>(null);
   const reopening = useRef<string | null>(null);
@@ -655,9 +655,12 @@ export function ProofPage({
         // Reopen is work on the note on screen, so it stays there.
         // After a mouse press the keyboard is on the note's row, which says it.
         if (after && next.review.status !== 'unreviewed') guarded(() => select(movedByPointer.current ? after : saidOnArrival(after, 'Next')));
-        else if (next.review.status !== 'unreviewed' && !movedByPointer.current)
+        else if (next.review.status !== 'unreviewed' && !movedByPointer.current) {
+          // A note key still down has this note waiting to be said: what is said of it now is that it was the last.
+          dropKeySaying();
           // Said once the list has had the decision: where it took the note out and left none, the list says that instead.
           window.setTimeout(() => orderRef.current.includes(next.id) && !onARow() && overlay.announce(LAST_NOTE_SENTENCE), SAID_AFTER_MS);
+        }
         // One message for decisions: the newest takes the place of the last, and its Undo takes back the newest.
         overlay.toastUndo(`${isolatedIfRtl(noteName(next))} · ${noteRow(next).resolution.label}`, () => journal.undo(entry), {
           entry,
@@ -666,7 +669,7 @@ export function ProofPage({
       }
       announcePickupListChanged();
     },
-    [order, replace, select, overlay, journal, guarded, saidOnArrival],
+    [order, replace, select, overlay, journal, guarded, saidOnArrival, dropKeySaying],
   );
 
   const chapterNotes = useMemo(() => (chapter ? findings.filter((f) => chapterOf(f) === chapter.id) : []), [findings, chapter]);
