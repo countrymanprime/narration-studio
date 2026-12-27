@@ -66,6 +66,11 @@ export const BOOTH_TOAST_SENTENCES: readonly BoothToastSentence[] = [
     'No one track to record over: two voices read it.',
   ].map((text): BoothToastSentence => ({ button: 'fromEnd', name: `the host refuses a chosen start: ${text}`, text })),
   {
+    button: 'checkAgain',
+    name: 'Record from the end with a script older than the app',
+    text: "The app's script in REAPER is out of date. Restart REAPER, then try again.",
+  },
+  {
     button: 'plain',
     name: 'the host refuses a chosen start while the DAW does not answer',
     text: 'The audio engine is not answering. Check that it is open, then press Record again.',

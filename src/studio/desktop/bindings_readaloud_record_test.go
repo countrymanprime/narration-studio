@@ -863,7 +863,7 @@ func TestRecordFromTheEndSendsItsOwnRuleAndSaysAnOlderScriptIsOutOfDate(t *testi
 	}
 
 	old := start(&fakeRecorder{startErr: bridge.ErrScriptOutdated, armed: bridge.Armed{Changed: true}})
-	if old.Outcome != "refused" || old.Reason != refusedScriptOutdated || !strings.Contains(old.Message, "older than this app") {
+	if old.Outcome != "refused" || old.Reason != refusedScriptOutdated || old.Message != "The app's script in REAPER is out of date. Restart REAPER, then try again." {
 		t.Fatalf("an older script answered %+v", old)
 	}
 }

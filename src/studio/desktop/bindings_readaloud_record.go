@@ -157,7 +157,7 @@ func readAloudRecordRefusal(name string, err error) ReadAloudRecording {
 	case errors.Is(err, context.DeadlineExceeded):
 		return readAloudRefused("timeout", fmt.Sprintf("%s did not confirm it in time, so nothing started.", name))
 	case errors.Is(err, bridge.ErrScriptOutdated):
-		return readAloudRefused(refusedScriptOutdated, messageScriptOutdated)
+		return readAloudRefused(refusedScriptOutdated, fmt.Sprintf("The app's script in %s is out of date. Restart %s, then try again.", name, name))
 	case errors.Is(err, bridge.ErrNoTrackArmed):
 		return readAloudRefused("not_armed", fmt.Sprintf("No track is armed in %s.", name))
 	case errors.Is(err, bridge.ErrSeveralTracksArmed):
