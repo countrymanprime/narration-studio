@@ -9,6 +9,8 @@ export function useReturnFocusTarget(open: boolean, fallback?: () => HTMLElement
   const opener = useRef<HTMLElement | null>(null);
   // The place a dialog that closed as this opened was handing focus back to: this panel's opener is a control inside that dialog, which goes with it.
   const fromDialog = useRef<(() => HTMLElement | null) | null>(null);
+  // Asking that place can come back here: a panel opened again at once reads its own hand-back, or that of a panel that read this one's (#4835).
+  const asking = useRef(false);
   useEffect(() => {
     // Runs right after the panel opens, before the library moves focus into it (it does that a frame later).
     if (open) {
@@ -24,7 +26,15 @@ export function useReturnFocusTarget(open: boolean, fallback?: () => HTMLElement
     const elsewhere = fallback?.();
     // The page's landmark named as the place (the jump menu's hand-back is <main>): focused here, since Base UI handed <main> picks the header's first button (#2902).
     if (elsewhere?.isConnected) return elsewhere.tagName === 'MAIN' ? handFocusToPage() : elsewhere;
-    const where = fromDialog.current?.();
+    let where: HTMLElement | null | undefined = null;
+    if (!asking.current) {
+      asking.current = true;
+      try {
+        where = fromDialog.current?.();
+      } finally {
+        asking.current = false;
+      }
+    }
     if (where?.isConnected && where.tagName !== 'MAIN') return where;
     // <main> is focusable but not tabbable, so handed to Base UI it would pick the header's first button (#2902): focus it ourselves.
     return handFocusToPage();
