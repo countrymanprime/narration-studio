@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { boothUnits, readingParagraphs, sentenceRanges, snapToWordBoundary, unitWords } from './boothUnits';
 import { backPhrase, nextPhrase, positionOf, stepWord, unitAtPosition } from './readingPosition';
 import { sampleParagraphs } from './fixture';
+import { typeHueColour } from '../../../kinds/entityColour';
 
 const units = boothUnits(sampleParagraphs);
 
@@ -99,5 +100,14 @@ describe('a-phrase-break-never-cuts-a-word', () => {
           .split(/\s+/)
           .every((w) => text.includes(w)),
       ).toBe(true);
+  });
+});
+
+describe('unitWords with an entry matched by two of its names (#4377)', () => {
+  it('counts the entry once on the word', () => {
+    const paragraph = { id: 'p1', text: 'White Rabbit ran.' };
+    const hit = (start: number) => ({ paragraphId: 'p1', start, end: 12, kind: 'entity' as const, colour: typeHueColour('green'), title: 'White Rabbit' });
+    const words = unitWords(paragraph, { start: 0, end: paragraph.text.length }, [hit(0), hit(6)]).words;
+    expect(words.map((word) => word.entities.length)).toEqual([1, 1, 0]);
   });
 });
