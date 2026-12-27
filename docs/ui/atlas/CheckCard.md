@@ -2,11 +2,10 @@
 
 Storybook title: `Proof/CheckCard`. Source: `src/components/proof/checkcard/CheckCard.tsx`.
 
-![CheckCard, Reading, light theme](../images/checkcard.webp)
+![CheckCard, Not Checked, light theme](../images/checkcard.webp)
 
 ## Stories
 
-- Reading
 - Not Checked
 - Checking
 - Current With Findings
@@ -14,6 +13,7 @@ Storybook title: `Proof/CheckCard`. Source: `src/components/proof/checkcard/Chec
 - Stale Text
 - Stale Recording
 - Stale Save
+- Reading
 
 ## Used by
 
