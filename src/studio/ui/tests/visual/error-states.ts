@@ -382,6 +382,21 @@ export const ERROR_STATES: ErrorState[] = [
     },
   },
   {
+    // An unread backups table takes the empty list's box, and its tab keeps its count's room, so the tabs and the settings below stay put.
+    name: 'editing / the backups cannot be read',
+    slot: '[data-backups-slot], [data-count-room]',
+    failing: { dawBackups: READ_FAILURE },
+    failFrom: 'start',
+    widths: [1440, 960, 380],
+    open: async (page) => {
+      await page.goto('/?mockAudacityLink=answering');
+      await openCleanUp(page, 'Backups');
+    },
+    ready: async (page, failing) => {
+      await page.getByText(failing ? 'The backups could not be read.' : 'No backups yet.', { exact: true }).waitFor();
+    },
+  },
+  {
     // A source choice the host does not save is a toast: the panel's results stay where they were.
     name: 'editing / the check’s source choice is refused',
     failing: { editingSetSourceChoice: 'The settings file is read-only.' },
@@ -406,7 +421,7 @@ export const ERROR_STATES: ErrorState[] = [
 ];
 
 /** Editing on a linked chapter with the drawer open on `tab`. */
-async function openCleanUp(page: Page, tab: 'Clean up' | 'Effects'): Promise<void> {
+async function openCleanUp(page: Page, tab: 'Clean up' | 'Effects' | 'Backups'): Promise<void> {
   const drawer = page.locator('#drawer');
   if (!(await drawer.isVisible())) {
     await goToPage(page, 'Editing');

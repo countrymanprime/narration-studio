@@ -66,7 +66,11 @@ describe('a failed read of the pronunciation sources', () => {
     await waitFor(() => expect(screen.getByLabelText('How I say Alice')).toBeTruthy());
     // The row keeps the way to read again once the message has gone (#3850).
     read.mockRestore();
-    act(() => screen.getByRole('button', { name: 'Read the dictionaries again' }).click());
+    const again = screen.getByRole('button', { name: 'Read the dictionaries again' });
+    again.focus();
+    act(() => again.click());
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Read the dictionaries again' })).toBeNull());
+    // The keyboard stays in the row, on the source (#4045).
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Pronunciation source for Alice/ })));
   });
 });

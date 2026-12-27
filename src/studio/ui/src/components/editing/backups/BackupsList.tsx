@@ -8,6 +8,9 @@ import { clockRangeShown } from '../../../clock';
 import { BACKUPS_TEXT, dayOf, putBackOn } from './backupsText';
 import type { BackupsGate } from './useBackups';
 
+/** The box in the list's place while it has no row, one height whether the table is empty or was not read, so the settings below stay. */
+const NOTHING_LISTED = 'flex min-h-[5.875rem] flex-col items-center justify-center rounded-[var(--radius-card)] border border-[var(--border)] px-3 text-center';
+
 function Status({ backup, missing }: { backup: DawBackup; missing: boolean }) {
   if (missing) return <StatusBadge tone="danger" label={BACKUPS_TEXT.missing} />;
   if (backup.restored) return <StatusBadge tone="success" label={putBackOn(dayOf(backup.restored))} />;
@@ -33,10 +36,16 @@ export function BackupsList({
   /** Set while the table could not be read: the list's place says so and reads again. */
   reread?: () => Promise<void>;
 }) {
-  if (reread) return <UnreadLine failed reading="Reading the backups…" unread="The backups could not be read." retry={reread} otherwise={drawerTab} />;
+  if (reread) {
+    return (
+      <div data-backups-slot className={NOTHING_LISTED}>
+        <UnreadLine failed reading="Reading the backups…" unread="The backups could not be read." retry={reread} otherwise={drawerTab} />
+      </div>
+    );
+  }
   if (!list.length) {
     return (
-      <div className="rounded-[var(--radius-card)] border border-[var(--border)] px-3 py-8 text-center">
+      <div data-backups-slot className={NOTHING_LISTED}>
         <h3 className="m-0 font-['Barlow_Condensed',sans-serif] text-xl font-semibold">{gate.ok ? BACKUPS_TEXT.none : gate.reason || BACKUPS_TEXT.off}</h3>
       </div>
     );

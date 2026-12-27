@@ -5,7 +5,7 @@ import { GuardedLink, SaveTimeout, withinSaveLimit } from '../../studio/drafts/u
 import { EnginePanelLink } from '../engine/EnginePanelContext';
 import { headingName } from '../../chapterHeading';
 import { useApi } from '../../api/ApiContext';
-import { apiErrorMessage, describeApiError, reasonSentence } from '../../api/errorMessage';
+import { apiErrorMessage, reasonSentence } from '../../api/errorMessage';
 import { useErrorToast } from '../../hooks/useErrorToast';
 import { usePendingAction } from '../../hooks/usePendingAction';
 import { UnreadLine } from '../layout/UnreadLine';
@@ -374,7 +374,7 @@ export function EditingCheckPanel({
         } else setJob(answer.state);
       } catch (error) {
         notify(
-          describeApiError(error),
+          `The check could not be started: ${apiErrorMessage(error)}`,
           'error',
           retryAction(() => void start()),
         );
@@ -387,7 +387,7 @@ export function EditingCheckPanel({
         await api.editingCancel();
         await api.editingState().then(setJob);
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        notify(`The check could not be cancelled: ${apiErrorMessage(error)}`, 'error');
       }
     });
 

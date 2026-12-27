@@ -67,6 +67,12 @@ export function Drawer({ doc, chapterId, tab, tabs, counts = {}, onTab, onClose,
           {tabs.map(([k, label]) => (
             <Tab key={k} value={k}>
               {tabLabel(k, label, count(k))}
+              {/* A count that could not be read keeps its room unseen, so no tab moves when the read fails. */}
+              {count(k) === null && (
+                <span aria-hidden data-count-room className="invisible whitespace-pre">
+                  {' · 0'}
+                </span>
+              )}
             </Tab>
           ))}
         </TabList>

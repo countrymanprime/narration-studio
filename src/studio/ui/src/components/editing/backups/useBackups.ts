@@ -108,8 +108,11 @@ export function useBackups(journal: Pick<Journal, 'act'>, chapterId: string): Ba
       if (done.ok) {
         overlay.toast(restoredText(done.value.value.message, dawName));
       } else {
-        overlay.toast(`The backup was not put back: ${done.refusal.reason}`, { tone: 'error' });
-        if (gate.ok) setMissing((m) => new Set(m).add(id));
+        // A DAW that did not answer in time may still have put it back, so that is not said, nor the backup marked as gone.
+        const unknown = done.refusal.code === 'unconfirmed';
+        const what = unknown ? 'It is not known whether the backup was put back' : 'The backup was not put back';
+        overlay.toast(`${what}: ${done.refusal.reason}`, { tone: 'error' });
+        if (gate.ok && !unknown) setMissing((m) => new Set(m).add(id));
       }
       setVersion((v) => v + 1);
     },

@@ -70,6 +70,8 @@ describe('a refused start offers Retry', () => {
     const dialog = await panel();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Check editing' }));
     await waitFor(() => expect(notify).toHaveBeenCalled());
+    // It says what failed, never "Error: …" (#4045).
+    expect(notify.mock.calls[0]![0]).toBe('The check could not be started: The host did not answer.');
     const [, tone, action] = notify.mock.calls[0];
     expect(tone).toBe('error');
     expect(action?.label).toBe('Retry');
@@ -142,6 +144,17 @@ describe('EditingCheckPanel', () => {
     await user.selectOptions(select, within(select).getAllByRole('option')[1]!);
     await user.click(within(ask).getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: /This chapter can.t be checked yet/ })).toBeNull());
+  });
+
+  it('offers no Match levels while the chapter has no usable track link: it would act on no track', async () => {
+    const user = userEvent.setup();
+    renderPanel({ editing: { refusal: 'unmapped' } });
+    const dialog = await panel();
+    expect(within(dialog).getByText('Match levels…')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: 'Check editing' }));
+    await linkAsk();
+    // By text: the dialog over this panel hides its roles, which would pass with the button still there.
+    expect(within(dialog).queryByText('Match levels…')).toBeNull();
   });
 
   it('a double click on Check editing does not cancel the check it started (class of #3034)', async () => {
