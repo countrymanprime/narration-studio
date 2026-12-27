@@ -604,5 +604,11 @@ describe('every other press that cannot start a take is said in front of the nar
     const toast = overlay.getSnapshot().toasts.find((t) => t.text === sentence)!;
     expect(toast.tone).toBe('error');
     expect(toast.action?.label).toBe('Check again');
+    // Its Check again answers, though the press has already said the reason (ux-reviewer on #4883).
+    await act(async () => {
+      overlay.dismissToast(toast.id);
+      toast.action!.onAction();
+    });
+    await waitFor(() => expect(overlay.getSnapshot().toasts.some((t) => /^Checked .*Nothing has changed\./.test(t.text))).toBe(true));
   });
 });
