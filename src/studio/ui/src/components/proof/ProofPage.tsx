@@ -700,14 +700,13 @@ export function ProofPage({
       else ask.cancel();
     };
     window.setTimeout(give, 50);
+    return next;
   };
   const chooseChapter = (next: string) => {
     const byPointer = lastPressWasPointer();
-    if (next === (all ? ALL_CHAPTERS : scope)) return byPointer ? followToRow(next) : undefined;
-    guarded(() => {
-      choose(next);
-      if (byPointer) followToRow(next);
-    });
+    // The row is asked for as the move is made, so after the question's own press.
+    if (next !== (all ? ALL_CHAPTERS : scope)) guarded(() => choose(byPointer ? followToRow(next) : next));
+    else if (byPointer) followToRow(next);
   };
   // A decision or Reopen can take the last listed note out from under the keyboard ("To review", "Decided"): the page takes it, so its keys work.
   useEffect(() => {
