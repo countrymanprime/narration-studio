@@ -1,3 +1,4 @@
+import { restHintsUntilPointerMoves } from './Tooltip';
 import { anotherPopoverTakesFocus, focusPageMain, forgetPageTookFocus, handFocusToPage, pageTookFocusFrom } from './focusReturn';
 import { Popover as BasePopover } from '@base-ui/react/popover';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
@@ -11,6 +12,8 @@ import { outOfTabSight, tabbables, underCover } from './tabbables';
 // a read-only hover note.
 export const POPOVER_POPUP_ATTRIBUTE = 'data-popover-popup';
 export const POPOVER_POPUP_SELECTOR = `[${POPOVER_POPUP_ATTRIBUTE}]`;
+/** Every popup that opens over a panel or a dialog and takes a press outside it for itself. */
+export const LAYER_OVER_PANEL = `${POPOVER_POPUP_SELECTOR}, [role=menu], [role=listbox]`;
 
 // Measured on read-aloud-control-bar/03 and 04: at least 336 px wide; never wider than the window less its gutters.
 const WIDTH = 'max-w-[min(32rem,calc(100vw-2rem))] min-w-[min(21rem,calc(100vw-2rem))]';
@@ -140,11 +143,14 @@ export function Popover({
   const opening = (next: boolean) => {
     if (next) forgetPageTookFocus(popup.current);
     if (next) setPlaced(measure());
+    else restHintsUntilPointerMoves();
     onOpenChange?.(next);
   };
   useEffect(() => {
     if (open) forgetPageTookFocus(popup.current);
   }, [open]);
+  // Closed by the caller (a pick, Escape) or gone with its row: what it covered is under the pointer now, and names itself only once the pointer moves.
+  useEffect(() => (open ? restHintsUntilPointerMoves : undefined), [open]);
   // The window changed size under an open `stayPut` popover: placed again, two frames on, once the page behind has settled.
   const stays = Boolean(stayPut);
   useEffect(() => {

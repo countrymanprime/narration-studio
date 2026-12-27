@@ -216,6 +216,12 @@ export function ProofPage({
   const menuPick = useRef(false);
   const byMenu = useRef(false);
   const toRowFromMenu = useRef<() => void>(() => {});
+  // What a press left waiting on a timer, which no effect cleans up: stopped with the page, so nothing of it runs after.
+  const waiting = useRef(new Set<() => void>());
+  useEffect(() => {
+    const all = waiting.current;
+    return () => all.forEach((stop) => stop());
+  }, []);
   // A "Not saved" message is on screen: the next saved decision takes it down (#4892).
   const refusalSaid = useRef(false);
   // A mouse press that moves to another note gives the keyboard to that note's row, so the next Space plays the note rather than pressing the
@@ -670,8 +676,11 @@ export function ProofPage({
           guarded(() => select(afterMenu(movedByPointer.current ? after : saidOnArrival(after, 'Next'), toRow)));
         else if (toRow) toRowFromMenu.current();
         else if (next.review.status !== 'unreviewed' && !movedByPointer.current)
-          // Said once the list has had the decision: where it took the note out and left none, the list says that instead.
-          window.setTimeout(() => orderRef.current.includes(next.id) && !onARow() && overlay.announce(LAST_NOTE_SENTENCE), SAID_AFTER_MS);
+        // Said once the list has had the decision: where it took the note out and left none, the list says that instead.
+        {
+          const timer = window.setTimeout(() => orderRef.current.includes(next.id) && !onARow() && overlay.announce(LAST_NOTE_SENTENCE), SAID_AFTER_MS);
+          waiting.current.add(() => window.clearTimeout(timer));
+        }
         // One message for decisions: the newest takes the place of the last, and its Undo takes back the newest.
         overlay.toastUndo(`${isolatedIfRtl(noteName(next))} · ${noteRow(next).resolution.label}`, () => journal.undo(entry), {
           entry,
@@ -788,6 +797,13 @@ export function ProofPage({
   ) => {
     const ask = askFocus();
     let tries = 40;
+    let timer = 0;
+    const stop = () => {
+      window.clearTimeout(timer);
+      ask.cancel();
+      waiting.current.delete(stop);
+    };
+    waiting.current.add(stop);
     const give = () => {
       if (scopeRef.current.scope === next && !readingRef.current)
       // A chapter with no notes has no row: the page takes the keyboard, so its keys still work.
@@ -795,10 +811,10 @@ export function ProofPage({
         const given = ask.give(() => document.querySelector<HTMLElement>(SELECTED_ROW) ?? pagePlace(), { also: from });
         if (reveal) given?.scrollIntoView?.({ block: 'nearest' });
       }
-      if (tries-- > 0) window.setTimeout(give, 50);
-      else ask.cancel();
+      if (tries-- > 0) timer = window.setTimeout(give, 50);
+      else stop();
     };
-    window.setTimeout(give, 50);
+    timer = window.setTimeout(give, 50);
     return next;
   };
   toRowFromMenu.current = () => void followToRow(all ? ALL_CHAPTERS : scope, () => true, true);

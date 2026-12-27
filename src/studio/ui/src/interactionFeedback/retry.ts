@@ -141,6 +141,12 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   ),
   'src/components/booth/bookmarks/useBoothBookmarks.ts#1': no(RF),
   'src/components/booth/bookmarks/useBoothBookmarks.ts#2': no(RF),
+  'src/components/booth/CompanionShell.tsx#1': no('Pinning is asked once as the Companion opens; Full app and opening it again asks again.'),
+  'src/components/booth/CompanionShell.tsx#2': yes('The chapter text read changes nothing; Retry reads it again.'),
+  'src/components/booth/CompanionShell.tsx#3': no('Play starts the listening again, and is on screen beside the toast.'),
+  'src/components/booth/ResumePrompt.tsx#1': yes('Finding where the narrator stopped only reads; Retry asks again.'),
+  'src/components/booth/frame/BoothFooter.tsx#1': no('The next take, or Space, starts the listening again.'),
+  'src/components/booth/samples/useBoothSamples.ts#1': yes('The voice samples list read changes nothing; Retry reads it again.'),
   'src/components/booth/frame/LevelsMenu.tsx#1': yes("The Booth's built-in input read: Retry reads it again."),
   'src/components/booth/frame/recorderMeter.ts#1': no(BT),
   'src/components/booth/page/BoothNextPage.tsx#1': yes('A take waited for text that could not be read: Retry reads the chapter again, which changes nothing.'),
@@ -154,7 +160,8 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   ),
   'src/components/booth/record/useRecordControl.ts#3': no(RC),
   'src/components/booth/page/BoothNextPage.tsx#5': yes("The Booth's setup notice: Check again reads the DAW afresh, which changes nothing."),
-  'src/components/booth/page/BoothNextPage.tsx#6': no(
+  'src/components/booth/page/BoothNextPage.tsx#6': yes('Why Record is off: Check again reads the DAW afresh, which changes nothing.'),
+  'src/components/booth/page/BoothNextPage.tsx#7': no(
     "Says that the DAW would not arm the chapter's voice on entry or put its monitoring back on leaving: the voice list's own press arms again and the setup notice's Check again reads the DAW afresh, so a retry here would repeat a call the narrator has already moved past (#3428).",
   ),
   'src/components/booth/page/useBoothPage.ts#1': no(

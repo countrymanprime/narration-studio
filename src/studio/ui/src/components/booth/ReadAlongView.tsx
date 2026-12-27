@@ -78,11 +78,6 @@ export function ReadAlongView({ session: t, follow, header, marks, onOpenMark, a
     // layout is centred.
     <div className={`w-full min-w-0 space-y-4 ${dense ? '' : fullBleed ? 'max-w-[68.25rem]' : 'mx-auto max-w-3xl'}`}>
       {header}
-      {(t.error || t.host.phase === 'error') && (
-        <p role="alert" className="text-sm" style={{ color: 'var(--danger-text)' }}>
-          {t.error || t.host.message}
-        </p>
-      )}
       {t.rows.length > 0 &&
         (fullBleed || dense ? (
           <div className="py-2">{text}</div>
