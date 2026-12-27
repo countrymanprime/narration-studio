@@ -61,3 +61,15 @@ test('a drag passing over the icon opens nothing', async ({ page }) => {
   await expect(popup(page)).toHaveCount(0);
   await page.mouse.up();
 });
+
+test('opened by hover, a press inside makes it stay, and closing it gives the keyboard back to the icon', async ({ page }) => {
+  await icon(page).hover();
+  await page.getByRole('button', { name: 'Standard' }).click();
+  await page.mouse.move(5, 400);
+  await page.waitForTimeout(SETTLED_MS);
+  await expect(popup(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(SETTLED_MS);
+  await expect(popup(page)).toHaveCount(0);
+  await expect(icon(page)).toBeFocused();
+});

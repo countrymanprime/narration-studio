@@ -30,7 +30,13 @@ export function TargetInfoButton() {
     [shared],
   );
   const [open, setOpen] = useState(false);
+  // Opened by the pointer and not yet taken by the narrator: read by the leave timer at once (the ref) and by the popover's own drawing (the state).
   const byHover = useRef(false);
+  const [hovered, setHovered] = useState(false);
+  const setByHover = useCallback((hover: boolean): void => {
+    byHover.current = hover;
+    setHovered(hover);
+  }, []);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const trigger = useRef<HTMLButtonElement>(null);
   // A close hands the keyboard back to the icon, later than the close by the popup's exit: that focus is not an arrival and must not open it again.
@@ -65,7 +71,7 @@ export function TargetInfoButton() {
   const show = (hover: boolean): void => {
     clearTimeout(timer.current);
     handBack.current = false;
-    if (!open) byHover.current = hover;
+    if (!open) setByHover(hover);
     setOpen(true);
   };
   // The keyboard comes back to the icon after a close when it was in the popup, or on nothing after one that had taken it.
@@ -83,6 +89,10 @@ export function TargetInfoButton() {
         setOpen(false);
       }
     }, LEAVE_MS);
+  };
+  const keep = (): void => {
+    clearTimeout(timer.current);
+    setByHover(false);
   };
   const choose = useCallback(
     (next: ProductionRateBasis): void => {
@@ -102,15 +112,15 @@ export function TargetInfoButton() {
       label="Finished-hour target"
       tabLeaves
       fitToWindow
-      leaveFocus={byHover.current}
+      leaveFocus={hovered}
       open={open}
       onOpenChange={(next) => {
         // A click on the icon while a hover opened the popover keeps it open instead of toggling it shut.
         if (!next && pressed.current && byHover.current) {
-          byHover.current = false;
+          setByHover(false);
           return;
         }
-        if (next) byHover.current = false;
+        if (next) setByHover(false);
         else awaitHandBack();
         setOpen(next);
       }}
@@ -146,7 +156,8 @@ export function TargetInfoButton() {
         </IconButton>
       }
     >
-      <div onMouseLeave={leave} onMouseEnter={() => clearTimeout(timer.current)}>
+      {/* A press or the keyboard inside makes the popover the narrator's: the pointer leaving no longer closes it, and closing it gives the keyboard back to the icon. */}
+      <div onMouseLeave={leave} onMouseEnter={() => clearTimeout(timer.current)} onPointerDown={keep} onFocus={keep}>
         <TargetPopover own={own} hours={targetHours(chapters, own, WPH)} basis={basis} onBasis={choose} />
       </div>
     </Popover>
