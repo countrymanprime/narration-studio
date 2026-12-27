@@ -84,6 +84,17 @@ describe('useGiveBackUnclickedPress', () => {
     expect(document.activeElement).toBe(at('menu'));
   });
 
+  it('leaves a button whose menu the release closed again', () => {
+    at('field').focus();
+    pointer('pointerdown', at('menu'));
+    at('menu').setAttribute('aria-expanded', 'true');
+    pointer('pointerup', document.body);
+    at('menu').setAttribute('aria-expanded', 'false');
+    at('menu').focus();
+    vi.runAllTimers();
+    expect(document.activeElement).toBe(at('menu'));
+  });
+
   it('moves nothing once the narrator has pressed a key', () => {
     at('field').focus();
     pointer('pointerdown', at('moving'));
