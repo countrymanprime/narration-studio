@@ -131,6 +131,25 @@ describe('Para', () => {
       expect(styles.map((_, i) => style(`[data-a="${ids[i]}"]`).textUnderlineOffset)).toEqual(offsets);
     });
 
+    // Whatever is stacked, nothing behind the letters is thicker than one mark alone draws: a 2 px bar and a 1.5 px box. The rest is outside the box.
+    it('draws nothing thicker behind the letters for any stack of styles on a name', () => {
+      const styles = ['highlight', 'underline', 'double', 'dotted', 'wavy', 'box'] as const;
+      for (let set = 0; set < 1 << styles.length; set++) {
+        const marks = styles
+          .filter((_, i) => set & (1 << i))
+          .flatMap((name, i) => [styled(`m${i}`, name), ...(name === 'box' ? [styled('b2', name), styled('b3', name)] : [])]);
+        render(<Para paragraph={para} layers={layersOf({ ...base, marks, entries: [entry('e1', 'Mina', 'Character')] })} find={[at('Mina')]} />);
+        for (const element of document.querySelectorAll<HTMLElement>('[data-ent], [data-a], mark')) {
+          const shadow = element.style.boxShadow;
+          if (!shadow.startsWith('inset')) continue;
+          const [, , y, , spread] = shadow.split(' ');
+          expect(Math.abs(parseFloat(y!)), shadow).toBeLessThanOrEqual(2);
+          if (spread && spread.endsWith('px')) expect(parseFloat(spread), shadow).toBeLessThanOrEqual(1.5);
+        }
+        cleanup();
+      }
+    });
+
     it('gives a highlight that is drawn as a line its own step too', () => {
       const style = drawn([styled('a', 'highlight'), styled('b', 'highlight'), styled('c', 'highlight'), styled('d', 'underline')]);
       const lined = ['a', 'b', 'c', 'd'].filter((id) => style(`[data-a="${id}"]`).textDecorationLine === 'underline');
