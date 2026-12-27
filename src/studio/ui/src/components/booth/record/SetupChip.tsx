@@ -185,6 +185,7 @@ export function SetupChip({
               ? OTHER_PROJECT
               : '';
   const stateWords = otherProject ? OTHER_PROJECT : dawShort || (issue ? problemOf(issue, dest, unchecked).words : '');
+  const wordsMayGo = !otherProject && !dawShort && issue === 'recording_elsewhere';
   const state = stateWords ? `, ${stateWords}` : '';
   const problemText = otherProject
     ? ` · ${name} has a different project open`
@@ -197,7 +198,18 @@ export function SetupChip({
   const destination = standalone ? 'recording-settings' : 'engine-panel';
   return (
     <EngineChipButton destination={destination} tooltip={tooltip} tone={tone} label={aria}>
-      {stateWords ? `${name} · ${stateWords}` : name}
+      {/* A take runs somewhere else: the bar's REC pill says who records, so at the narrowest the chip is the name alone and the bar keeps one row (#4897).
+          The words stay in the hint and the accessible name. */}
+      {wordsMayGo ? (
+        <>
+          {name}
+          <span className="max-[1180px]:hidden">{` · ${stateWords}`}</span>
+        </>
+      ) : stateWords ? (
+        `${name} · ${stateWords}`
+      ) : (
+        name
+      )}
     </EngineChipButton>
   );
 }

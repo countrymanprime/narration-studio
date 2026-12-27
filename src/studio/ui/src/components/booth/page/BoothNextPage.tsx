@@ -128,9 +128,11 @@ const BOOTH_LINKS = { script: '/script', settings: '/settings', storyBible: '/st
 /**
  * In the medium layout (1280 and below, where the side panel is a drawer) the chapter picker is as wide as its name, up to the wide
  * layout's 340 px, and cut with an ellipsis only past that. The mock's fixed 190 px (`.md .booth .chapbar .chapsel`) cut a short name
- * while the bar had hundreds of pixels free (alignment audit XBO-22); the bar wraps instead, its tools moving to a row of their own.
+ * while the bar had hundreds of pixels free (alignment audit XBO-22). From 860 px (the smallest supported window is 960) the name is also cut where the row would
+ * otherwise break (#4897): it takes what the row has left before the book title does (its far larger grow). Narrower than that the bar wraps as before.
  */
-const MEDIUM_PICKER = "[&_[aria-label^='Chapter:']]:!w-auto [&_[aria-label^='Chapter:']]:!max-w-[21.25rem] [&_[aria-label^='Chapter:']]:!min-w-0";
+const MEDIUM_PICKER =
+  "min-[860px]:max-w-max min-[860px]:flex-[1000_1_14rem] [&_[aria-label^='Chapter:']]:!w-auto [&_[aria-label^='Chapter:']]:!max-w-[21.25rem] [&_[aria-label^='Chapter:']]:!min-w-0";
 
 // In a pickup session the lines are the side panel's first section.
 registerPickupSession();
