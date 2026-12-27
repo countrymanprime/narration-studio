@@ -347,7 +347,7 @@ file a line such as an epigraph goes back into the chapter's text so it is narra
 
 If you press **Import** and it turns out the project already has a manuscript the page did not know about, the app asks **Replace the
 manuscript?** before anything changes, with the keyboard on **Keep the current manuscript**. **Replace and reset** clears the Story Bible,
-notes, bookmarks, statuses and saved comparison results for good; your recordings are not changed.
+notes, bookmarks, statuses and saved comparison results for good.
 
 **Chapters** lists every chapter the importer found in two columns, each with a switch to the left of
 its name. Switch a chapter off to leave it out of the recording. The chapter's subtitle sits under its

@@ -27,7 +27,7 @@ import type { Notify } from '../primitives/Toast';
 // lines the host reports while polling - it never invents progress.
 const IMPORT_POLL_MS = 200;
 const RESET_QUESTION =
-  'This project already has a manuscript. Importing this one replaces it and clears the Story Bible, notes, bookmarks, statuses and saved comparison results. Your recordings are not changed. This cannot be undone.';
+  'This project already has a manuscript. Importing this one replaces it and clears the Story Bible, notes, bookmarks, statuses and saved comparison results. This cannot be undone.';
 // The press that raised the question may be pressed again: no Enter or Space answers it for this long.
 const RESET_IGNORES_ENTER_MS = 600;
 // Candidate manuscripts the user has said no to. Module scope, not storage, so a
@@ -64,8 +64,12 @@ export function useManuscriptImport({
   const api = useApi();
   const overlay = useOverlay();
   const found = Boolean(data.manuscript);
-  // A project that holds a manuscript is replaced, not imported into: the review says what that clears before it asks, not after.
-  const replacing = found;
+  // A project that holds a manuscript is replaced, not imported into: the review says what that clears before it asks, not after. It is
+  // settled when a file is chosen: a refresh that finds a manuscript later (the window regaining focus) must not turn the review's Import
+  // into Replace and reset under the keyboard. The host then asks for the reset, and that gets its own question (#4922).
+  const [replacing, setReplacing] = useState(found);
+  const foundRef = useRef(found);
+  foundRef.current = found;
   // The import's own job is polled while the host prepares or commits it; its success stays set, for the effect below to act on once.
   const [importJob, setImportJob] = useWorkJob({
     poll: (job) => api.manuscriptImportState(job.id!),
@@ -175,6 +179,7 @@ export function useManuscriptImport({
     if (closeWhenDoneRef.current) setImportJob(undefined);
   }, [importJob?.phase, refreshBootstrap, saveProfile, setImportJob]);
   const beginImportPreview = async (jobId: string) => {
+    setReplacing(foundRef.current);
     setHeadingLevel(1);
     setImportSelection({});
     setGroupOpen({});
@@ -227,25 +232,34 @@ export function useManuscriptImport({
       });
       // The host found a manuscript the page did not know of. It is asked in a question of its own, and the review is left as it was, so
       // its button never turns into the confirmation under the keyboard (#4922).
-      const found = answer.phase === 'ready' && Boolean(answer.requiresReset) && !confirmedReset;
-      setImportJob(found ? { ...answer, requiresReset: false } : answer);
-      if (found) void askReset();
+      const unannounced = answer.phase === 'ready' && Boolean(answer.requiresReset) && !confirmedReset;
+      setImportJob(unannounced ? { ...answer, requiresReset: false } : answer);
+      if (unannounced) void askReset();
     } catch (error) {
       const message = apiErrorMessage(error);
       setImportJob((current) => (current ? { ...current, phase: 'error', error: message, message } : current));
     }
   };
+  // The question goes with its review: when the page leaves or another file is chosen it is answered No.
+  const question = useRef<AbortController>(undefined);
+  useEffect(() => () => question.current?.abort(), [importJob?.id]);
   const askReset = async () => {
-    const reset = await overlay.confirm({
-      title: 'Replace the manuscript?',
-      body: RESET_QUESTION,
-      confirmLabel: 'Replace and reset',
-      confirmVariant: 'danger',
-      cancelLabel: 'Keep the current manuscript',
-      safeDefault: true,
-      ignoreEnterAfterMs: RESET_IGNORES_ENTER_MS,
-    });
-    if (reset) await acting.run('commit', () => commitImport(true));
+    question.current?.abort();
+    question.current = new AbortController();
+    const { signal } = question.current;
+    const reset = await overlay.confirm(
+      {
+        title: 'Replace the manuscript?',
+        body: RESET_QUESTION,
+        confirmLabel: 'Replace and reset',
+        confirmVariant: 'danger',
+        cancelLabel: 'Keep the current manuscript',
+        safeDefault: true,
+        ignoreEnterAfterMs: RESET_IGNORES_ENTER_MS,
+      },
+      signal,
+    );
+    if (reset && !signal.aborted) await acting.run('commit', () => commitImport(true));
   };
   // The host's file chooser, from step 1's "Choose a file…". Pressing again while it is open would open a second one.
   const chooseFile = () =>

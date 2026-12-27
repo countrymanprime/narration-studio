@@ -25,6 +25,19 @@ function ImportHarness(props: Parameters<typeof useManuscriptImport>[0]) {
   );
 }
 
+const service = createOverlayService();
+function Harness({ api, data, gone = false }: { api: NarrationApi; data: Bootstrap; gone?: boolean }) {
+  return (
+    <MemoryRouter>
+      <ApiProvider api={api}>
+        <OverlayProvider service={service}>
+          {gone ? null : <ImportHarness data={data} go={() => {}} notify={() => {}} refreshBootstrap={async () => {}} />}
+        </OverlayProvider>
+      </ApiProvider>
+    </MemoryRouter>
+  );
+}
+
 // The import with the mock host, at the point the narrator has chosen a manuscript and the host has answered with its preview.
 // `prepare` runs before the file is chosen, so a test can spy on the host's answers (the mock keeps its job in its own closure).
 async function openReview(
@@ -747,7 +760,7 @@ describe('a reset the narrator was not told of', () => {
 
   it('asks in a question of its own, with the keyboard on keeping things, and leaves the review’s button as it was', async () => {
     const { commit, confirm, question } = await pressImport();
-    expect(question.getByText(/This project already has a manuscript\..*Your recordings are not changed\. This cannot be undone\./)).toBeTruthy();
+    expect(question.getByText(/This project already has a manuscript\..*This cannot be undone\./)).toBeTruthy();
     expect(document.activeElement).toBe(question.getByRole('button', { name: 'Keep the current manuscript' }));
     expect(confirm.textContent).toBe('Import');
     expect(commit).toHaveBeenCalledOnce();
@@ -768,6 +781,40 @@ describe('a reset the narrator was not told of', () => {
     expect(document.activeElement).toBe(confirm);
     await userEvent.click(confirm);
     expect(await screen.findByRole('alertdialog', { name: 'Replace the manuscript?' })).toBeTruthy();
+    expect(commit.mock.calls.filter((call) => call[1].confirmedReset)).toHaveLength(0);
+  });
+
+  it('a refresh that finds the manuscript leaves the review as it was, so Enter after keeping it resets nothing', async () => {
+    const api = createMockApi({}, { noManuscript: true, importPreview: 'docx', unseenManuscript: true });
+    const commit = vi.spyOn(api, 'manuscriptImportCommit');
+    const data: Bootstrap = await api.bootstrap();
+    const view = render(<Harness api={api} data={data} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Import manuscript' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose a file…' }));
+    const review = within(await screen.findByRole('alertdialog', { name: /^Import Alice\./ }));
+    const confirm = review.getByRole('button', { name: 'Import' });
+    fireEvent.click(confirm);
+    const question = within(await screen.findByRole('alertdialog', { name: 'Replace the manuscript?' }));
+    view.rerender(<Harness api={api} data={{ ...data, manuscript: { id: 'found', importedAt: '2026-10-01T00:00:00Z' } as Bootstrap['manuscript'] }} />);
+    fireEvent.click(question.getByRole('button', { name: 'Keep the current manuscript' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog', { name: 'Replace the manuscript?' })).toBeNull());
+    expect(confirm.textContent).toBe('Import');
+    fireEvent.click(confirm);
+    await waitFor(() => expect(commit).toHaveBeenCalledTimes(2));
+    expect(commit.mock.calls.filter((call) => call[1].confirmedReset)).toHaveLength(0);
+  });
+
+  it('the question goes when its page does, and nothing is reset', async () => {
+    const api = createMockApi({}, { noManuscript: true, importPreview: 'docx', unseenManuscript: true });
+    const commit = vi.spyOn(api, 'manuscriptImportCommit');
+    const data: Bootstrap = await api.bootstrap();
+    const view = render(<Harness api={api} data={data} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Import manuscript' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose a file…' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog', { name: /^Import Alice\./ })).getByRole('button', { name: 'Import' }));
+    await screen.findByRole('alertdialog', { name: 'Replace the manuscript?' });
+    view.rerender(<Harness api={api} data={data} gone />);
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(commit.mock.calls.filter((call) => call[1].confirmedReset)).toHaveLength(0);
   });
 
