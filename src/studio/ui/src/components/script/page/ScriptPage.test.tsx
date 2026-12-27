@@ -860,14 +860,14 @@ describe('bookmarks-from-the-jump-menu', () => {
     mount();
     await firstHeading();
     press('BracketRight', ']', { altKey: true });
-    expect(toast).toHaveBeenCalledWith('No bookmarks yet.');
+    expect(toast).toHaveBeenCalledWith('No bookmarks yet.', { topic: 'bookmark-step' });
     toast.mockClear();
     act(() =>
       providedCommands()
         .find((row) => row.id === 'bookmark.menu.next')!
         .run(),
     );
-    expect(toast).toHaveBeenCalledWith('No bookmarks yet.');
+    expect(toast).toHaveBeenCalledWith('No bookmarks yet.', { topic: 'bookmark-step' });
     toast.mockRestore();
   });
 });

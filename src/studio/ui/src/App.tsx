@@ -32,6 +32,8 @@ import { useShellCommands } from './components/layout/useShellCommands';
 import { useJournalEntries } from './components/layout/useJournalEntries';
 import { OverlayProvider, useOverlay } from './overlay/OverlayProvider';
 import { dawShortName, StudioProvider, useJournal, useStoreHandle, useStudio } from './studio/StudioProvider';
+import { isolatedIfRtl } from './visibleText';
+import { plural } from './plural';
 import { UnsavedDraftsProvider, useUnsavedDrafts, withinSaveLimit, SaveTimeout, type AskOptions } from './studio/drafts/unsavedDrafts';
 import { discardVerdict, draftQuestion, saveVerdict, SETTINGS_HELD } from './studio/drafts/draftSentence';
 import { useUndoToastLifetime } from './studio/useUndoToastLifetime';
@@ -497,6 +499,7 @@ function AppRoutes() {
   const [retryKey, setRetryKey] = useState(0);
   const [settingsDirty, setSettingsDirty] = useState(false);
   const drafts = useUnsavedDrafts();
+  drafts.setProject(data?.projectFolder ?? '');
   // The answer being waited for: Cancel (or a new question) moves the token on, so a Save & continue that finishes after it does not leave.
   const moveToken = useRef(0);
   /** The question (`moveToken`) whose save outlasted the limit: if the text is saved later, that answer no longer takes the exit. */
@@ -525,6 +528,49 @@ function AppRoutes() {
     openMoveRef.current = next;
     moveUnder.current = projectNow.current;
     setPendingMove(next);
+  };
+  // Text kept from a save that failed late (#4540) is in memory only, so a close, a reload and a project switch ask before losing it. Text on screen is asked
+  // about first, by its own question; this one has no Save, since the save has just failed.
+  const askingKept = useRef<{ forClose: boolean; end: AbortController; onCancel?: () => void }>(undefined);
+  const askKept = (run: () => void, onCancel?: () => void, forClose = false) => {
+    const held = drafts.keptAll();
+    if (held.length === 0) return run();
+    const open = askingKept.current;
+    if (open) {
+      // A window close takes the place of another move's question, as it does of the others (#4769 ruling 5). A second press of the same move does nothing.
+      if (open.forClose) return;
+      if (!forClose) return onCancel?.();
+      open.end.abort();
+      open.onCancel?.();
+    }
+    const end = new AbortController();
+    askingKept.current = { forClose, end, onCancel };
+    const what = held.length > 2 ? plural(held.length, 'entry', 'entries') : held.map((entry) => isolatedIfRtl(entry.name)).join(' and ');
+    void overlay
+      .confirm(
+        {
+          title: 'Unsaved changes',
+          body: `Your changes to ${what} were not saved. Discard them before leaving?`,
+          confirmLabel: 'Discard & continue',
+          confirmVariant: 'danger',
+          cancelLabel: 'Keep editing',
+          safeDefault: true,
+        },
+        end.signal,
+      )
+      .then((discard) => {
+        // Replaced: the newer question has the answer.
+        if (end.signal.aborted) return;
+        askingKept.current = undefined;
+        if (discard) {
+          drafts.dropKept(held);
+          // Text kept while the question was open was not named in it, so it is asked about on its own.
+          askKept(run, onCancel, forClose);
+        } else {
+          onCancel?.();
+          held[0]!.open();
+        }
+      });
   };
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   // The engine panel: one panel for the app, opened from the header's
@@ -1287,13 +1333,21 @@ function AppRoutes() {
   useEffect(() => {
     const ask = (event: BeforeUnloadEvent) => {
       // A take of this app's running or starting is asked about too (#4769).
-      if (!popGuard.dirty() && !appTakeClaimed() && leftTakeChapter() === undefined && journalRef.current.peekLeave(TO_CLOSE) === 'allow') return;
+      if (
+        !popGuard.dirty() &&
+        drafts.keptAll().length === 0 &&
+        !appTakeClaimed() &&
+        leftTakeChapter() === undefined &&
+        journalRef.current.peekLeave(TO_CLOSE) === 'allow'
+      )
+        return;
       event.preventDefault();
       // Older engines show the prompt only when a string is assigned; the text is the engine's own, never this one.
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', ask);
     return () => window.removeEventListener('beforeunload', ask);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `keptAll` reads a ref and never changes.
   }, []);
   popGuard.isOwnPop = history.isOwnPop;
   useEffect(() => {
@@ -1323,15 +1377,16 @@ function AppRoutes() {
     }
     // A change inside the page is not leaving it (council, #4529): the question says "before you continue?", or names the change. A window close is leaving.
     const before = options?.before ?? (options?.forClose ? undefined : 'you continue');
-    if (pageHolds()) openMove({ kind: 'action', run, before, onCancel: options?.onCancel, forClose: options?.forClose });
-    else run();
+    const go = options?.forClose ? () => askKept(run, options.onCancel, true) : run;
+    if (pageHolds()) openMove({ kind: 'action', run: go, before, onCancel: options?.onCancel, forClose: options?.forClose });
+    else go();
   };
   // Closing the window while a draft is held (#3526) or a take runs (#4769): the host cancels the close and asks the page to put the question; see
   // useWindowClose. Open popovers, menus and lists close first, as their Escape would, so none lies over a question. The take is asked about first, then
   // the unsaved text, never both at once; a second close meanwhile asks nothing new.
   const takeClaimed = useAppTakeClaimed();
   const askingTake = useRef(false);
-  useWindowClose(api, pageHolds() || takeClaimed, (run, options) => {
+  useWindowClose(api, pageHolds() || drafts.keptAll().length > 0 || takeClaimed, (run, options) => {
     if (askingTake.current) return sayStillStopping();
     // The close's own question about the text is already up: this press does nothing more. Any other question goes as Keep editing does,
     // so the take's is never over it (#4769 ruling 5).
@@ -1567,7 +1622,7 @@ function AppRoutes() {
   // The picker takes Settings down like a move to another page, so unsaved edits are asked about first (the same "Unsaved changes" question).
   const openPickerPastSettings = () => {
     if (pageHolds()) openMove({ kind: 'picker' });
-    else setProjectPickerOpen(true);
+    else askKept(() => setProjectPickerOpen(true));
   };
   goToScriptRef.current = (chapter) => goToScript(chapter);
 
@@ -2161,7 +2216,7 @@ function AppRoutes() {
 
   function resolvePendingMove(move: PendingMove) {
     settledField = undefined;
-    if (move.kind === 'picker') setProjectPickerOpen(true);
+    if (move.kind === 'picker') askKept(() => setProjectPickerOpen(true));
     else if (move.kind === 'action') move.run();
     else if (move.kind === 'path') {
       carryOutPathMove(move, {

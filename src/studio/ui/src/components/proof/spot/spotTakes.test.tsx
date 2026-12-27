@@ -10,7 +10,7 @@ import { createMockApi } from '../../../api/mockApi';
 import { inspectorFinding } from '../inspector/testFinding';
 import { spotOf } from './spot';
 import { SpotTakes } from './SpotTakes';
-import { TakeLanes } from './TakeLanes';
+import { TakeLanes, takeLanesHeight } from './TakeLanes';
 import { TakesBadge } from './TakesBadge';
 import { useSpotTakes } from './useSpotTakes';
 
@@ -66,6 +66,23 @@ describe('lanes-draw-the-other-takes-and-the-active-as-a-band', () => {
     expect(lane.style.left).toBe('50%');
     expect(container.querySelector('[data-lane=b] div')!.className).toContain('border-dashed');
     expect(lane.className).not.toContain('border-dashed');
+  });
+  it.each([
+    [2, [12], ['Take 2'], 12],
+    [3, [12, 12], ['Take 2', 'Take 3'], 24],
+    [5, [5, 5, 5, 5], ['', '', '', ''], 23],
+    [8, [4, 4, 4, 4, 4], ['', '', '', '', ''], 24],
+  ])('gives %i takes at most 24 px together, named while there is room', (count, heights, names, height) => {
+    const takes = Array.from({ length: count }, (_, at) => take(`t${at}`, at === 0 ? { active: true } : {}));
+    const { container } = render(<TakeLanes spot={spot(takes)} winStart={0} winLen={20} />);
+    const lanes = [...container.querySelectorAll<HTMLElement>('[data-lane]')];
+    expect(lanes.map((lane) => parseInt(lane.style.height, 10))).toEqual(heights);
+    expect(lanes.map((lane) => lane.textContent)).toEqual(names);
+    expect(takeLanesHeight(spot(takes))).toBe(height);
+    // Every take is named to a screen reader, drawn or not.
+    expect(container.querySelector('[role=group]')!.getAttribute('aria-label')).toBe(
+      `${count} takes at this spot: ${takes.map((_, at) => (at === 0 ? 'Take 1, kept' : `Take ${at + 1}`)).join('; ')}`,
+    );
   });
   it('draws nothing at a one-take spot', () => {
     const { container } = render(<TakeLanes spot={null} winStart={0} winLen={20} />);

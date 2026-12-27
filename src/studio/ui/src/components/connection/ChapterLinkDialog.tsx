@@ -1,3 +1,4 @@
+import { uncheckedList, uncheckedSentence } from '../chapterTracks/chapterLink';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { linkFailureSentence } from '../chapterTracks/linkFailure';
 import type { ChapterTrackCreateResult, ChapterTrackMatch, ChapterTrackSetResult, ChapterTrackSummary } from '../../api/contracts/chapterTrackMap';
@@ -64,6 +65,8 @@ export type ChapterLinkDialogProps = {
   dawName: string;
   /** The chapter was linked to a track that is no longer in the saved project; linking replaces that link. */
   missing?: boolean;
+  /** Said after why a track could not be checked, when this dialog is what a press waits on. */
+  waits?: string;
   /** The chapter is linked to more than one track (the Booth's `several_links`): linking one replaces them all. */
   several?: boolean;
   /** Whether the DAW can add a track from here (its `track_create` capability); absent, the host's answer to the press decides. */
@@ -94,6 +97,7 @@ export function ChapterLinkDialog({
   sentence,
   dawName,
   missing = false,
+  waits,
   several = false,
   create,
   onLinked,
@@ -108,7 +112,9 @@ export function ChapterLinkDialog({
   const overlay = useOverlay();
   // The links are the app's one chapter-track state, not a snapshot of the dialog's own: a link made here shows on the Engine panel, the Booth
   // and Settings at once, and one made there shows here (#3350). Only the links are watched; the match is this chapter's own question.
-  const { mappings: links, applyMappings, refreshLinks, outline } = useChapterTrackState({ enabled: true, tracks: false });
+  const { mappings: links, applyMappings, refreshLinks, outline, live } = useChapterTrackState({ enabled: true, tracks: missing, items: false });
+  // Every screen that opens this dialog says the same of a track that could not be checked, so the dialog judges it (#3416).
+  const unchecked = missing ? uncheckedList(live) : null;
   // The Booth read the tracks ahead (#3669): the dialog opens with them to choose from and reads again behind them.
   const projectNow = useChapterTrackProject();
   const [read, setRead] = useState<Read>(() => {
@@ -336,11 +342,25 @@ export function ChapterLinkDialog({
     disabled: createOff || linking || waitingForList || provisional,
     disabledReason: createOff ? createOffWhy : provisional ? provisionalWhy : waitingForList ? `Reading what the ${dest.noun} is made with…` : '',
   };
-  const title = missing ? dest.missingTitle(chapterName) : several ? dest.severalTitle(chapterName) : dest.notLinkedTitle(chapterName);
+  const title =
+    missing && unchecked
+      ? unchecked.muted
+        ? `Checking ${chapterName}’s linked ${dest.noun}…`
+        : `${chapterName}’s linked ${dest.noun} can’t be checked`
+      : missing
+        ? dest.missingTitle(chapterName)
+        : several
+          ? dest.severalTitle(chapterName)
+          : dest.notLinkedTitle(chapterName);
+  // A link that could not be checked says why and what to do, whatever the caller would say of a track that is gone. While the first read is out the caller's own stands.
+  const description =
+    missing && unchecked && !unchecked.muted
+      ? [`${uncheckedSentence(unchecked, dest.noun)}.`, waits, `${unchecked.step}, or choose another ${dest.noun}.`].filter(Boolean).join(' ')
+      : sentence;
   return (
     <ResolveShell
       title={title}
-      description={sentence}
+      description={description}
       onClose={onClose}
       returnFocus={returnFocus}
       primary={
@@ -417,9 +437,11 @@ export function ChapterLinkDialog({
         <span role="status">
           {read.status === 'failed'
             ? `Can't tell which tracks ${dawName} has.`
-            : missing
-              ? `Waiting for ${chapterName} to be linked to a ${dest.noun} that is in the project.`
-              : `Waiting for ${chapterName} to be linked.`}
+            : missing && unchecked
+              ? `Waiting for ${unchecked.muted ? 'REAPER to answer' : `REAPER’s list`}, or for another ${dest.noun} to be chosen.`
+              : missing
+                ? `Waiting for ${chapterName} to be linked to a ${dest.noun} that is in the project.`
+                : `Waiting for ${chapterName} to be linked.`}
         </span>{' '}
         {readSeconds === null ? 'Not checked yet.' : `Last checked ${readSeconds} s ago.`}
       </p>

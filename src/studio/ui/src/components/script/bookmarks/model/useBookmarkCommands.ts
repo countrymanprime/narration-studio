@@ -7,10 +7,12 @@ import { EDITABLE } from '../../../../input/targets';
 import { useCommand } from '../../../../input/useCommand';
 import { useCommandProvider, type ProvidedCommand } from '../../../../input/commandProviders';
 import { useSearchSource, type SearchHit, type SearchSource } from '../../../../registries/search';
-import { bookmarkListTitle, bookmarkMenuLabel, bookmarkSnippet, stepBookmarksWrapped, type LineText, type Spot } from './selectors';
+import { bookmarkListTitle, bookmarkMenuLabel, bookmarkSnippet, nowhereToGo, stepBookmarksWrapped, type LineText, type Spot } from './selectors';
 
 const BOOKMARKS_GROUP = 'Bookmarks';
 const FAILURE_TOPIC = 'bookmarks-read';
+/** The one topic of everything a bookmark step says: each replaces the one before (#4788). */
+export const BOOKMARK_STEP_TOPIC = 'bookmark-step';
 
 export type BookmarkCommandsOptions = {
   bookmarks: readonly Bookmark[];
@@ -24,8 +26,8 @@ export type BookmarkCommandsOptions = {
   stepFrom?: () => Spot | null;
   /** The list could not be read: the keys and the jump menu say so, with Retry, in place of acting on an empty list. */
   failure?: BookmarksFailure;
-  /** Said when a step finds no bookmark. */
-  onNone?: () => void;
+  /** Told why a step has nowhere to go, as the sentence to show. */
+  onNone?: (sentence: string) => void;
   /** Said when a step went round the book: past the last bookmark to the first (`1`), or back from the first to the last (`-1`). */
   onWrapped?: (dir: 1 | -1) => void;
 };
@@ -58,11 +60,18 @@ export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
     if (!failure) overlay.dismissTopic(FAILURE_TOPIC);
   }, [failure]);
 
+  // A bookmark added or deleted makes what a step said before it ("No bookmarks yet.", "your only bookmark") untrue.
+  useEffect(() => overlay.dismissTopic(BOOKMARK_STEP_TOPIC), [bookmarks.length]);
+
   const step = useCallback(
     (dir: 1 | -1) => {
       if (failure) return sayFailure();
       const found = stepBookmarksWrapped(bookmarks, chapters, dir, stepFrom?.() ?? null);
-      if (!found) return onNone?.();
+      if (!found) {
+        const { sentence, goTo } = nowhereToGo(bookmarks);
+        if (goTo) onGoTo(goTo);
+        return onNone?.(sentence);
+      }
       onGoTo(found.bookmark);
       if (found.wrapped) onWrapped?.(dir);
     },

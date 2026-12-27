@@ -16,7 +16,7 @@ detail.
 
 1. **Collect the lines.** Mark a note **Needs pickup** on [Proof](proof.md#a-note-and-your-decision), let the recording
    check find gaps, or press **Add a pickup by hand**. Each one appears here, grouped by chapter, with where it came from under its type
-    ([Where the lines come from](#where-the-lines-come-from)).
+   ([Where the lines come from](#where-the-lines-come-from)).
 2. **Choose what goes in this session.** Every open line is in it unless you clear its box (or press Space on it). The
    **Pickup session** panel counts the **Lines** and the **Length**, about how many minutes they take to record.
 3. **Record them.** **Open N in Booth** opens the Booth on those lines, starting with the first line's chapter. Record
@@ -77,6 +77,10 @@ A line that came from no note (added by hand, or a check's gap no note was made 
 takes it off the list.
 
 ![Pickups - a selected line: its paragraph in the script with the ones before and after, Fine, not a pickup and Go to the note in Proof](../../images/ui/pickups-show-where.webp)
+
+When the app could not check REAPER's tracks, a line of a chapter whose linked track the saved project does not have
+says **Can't tell**, with why, instead of saying the track is gone (see
+[the audio engine panel](navigation.md#the-audio-engine-panel)).
 
 Right-click a line for the same actions (**Hear the original in context** too), **Open this chapter in Script**, **Fine, not
 a pickup** and **Go to the note in Proof** for a line that came from a note. Up and Down move between lines. When you come back from the Booth with the browser's Back button after

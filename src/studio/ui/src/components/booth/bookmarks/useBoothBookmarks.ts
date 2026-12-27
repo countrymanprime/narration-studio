@@ -7,7 +7,7 @@ import { HELD_TOPIC } from '../record/useRecordControl';
 import { useJournal, useStoreHandle } from '../../../studio/StudioProvider';
 import { addBookmark, setStop, type BookmarkSpot } from '../../../studio/commands/bookmarks';
 import type { ContextMenuItem } from '../../primitives/ContextMenu';
-import { useBookmarkCommands } from '../../script/bookmarks/model/useBookmarkCommands';
+import { BOOKMARK_STEP_TOPIC, useBookmarkCommands } from '../../script/bookmarks/model/useBookmarkCommands';
 import { BOOKMARK_TOPIC, STOP_TOPIC, useBookmarks, type UndoKey } from '../../script/bookmarks/model/useBookmarks';
 import { askFocus, focusIsLost, type AskedFocus } from '../../../hooks/focusIsLost';
 import { handFocusAfterPress } from '../../primitives/echoGuard';
@@ -117,11 +117,12 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
         overlay.toastUndo(replaced ? 'Stopping place moved.' : 'Stopping place marked.', () => journal.undo(entryId), {
           entry: entryId,
           topic: STOP_TOPIC,
+          ...undoKey,
         });
       else overlay.toast('Your stopping place is already there.');
       return stop;
     },
-    [env, journal, overlay],
+    [env, journal, overlay, undoKey],
   );
 
   const [flashId, setFlashId] = useState<string | null>(null);
@@ -168,8 +169,11 @@ export function useBoothBookmarks(options: BoothBookmarksOptions): BoothBookmark
     onGoTo,
     onHere,
     stepFrom,
-    onNone: () => overlay.toast('No bookmarks yet.'),
-    onWrapped: (dir) => overlay.toast(dir > 0 ? 'That was the last bookmark: back to the first.' : 'That was the first bookmark: on to the last.'),
+    onNone: (sentence) => overlay.toast(sentence, { topic: BOOKMARK_STEP_TOPIC }),
+    onWrapped: (dir) =>
+      overlay.toast(dir > 0 ? 'That was the last bookmark: back to the first.' : 'That was the first bookmark: on to the last.', {
+        topic: BOOKMARK_STEP_TOPIC,
+      }),
   });
 
   // A deleted bookmark takes its flag, and the keyboard with that (#4686): it goes to the next flag in sight, never by scrolling, else to the page.

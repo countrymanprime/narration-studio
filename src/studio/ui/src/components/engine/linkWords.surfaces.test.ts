@@ -8,7 +8,7 @@ import { chapterCheckStatusText, type ChapterCheckStatus } from '../production/c
 import { chapterTrackButtonLabel, chapterTrackButtonState, noShowableTrackReason, type ChapterTrackButtonState } from '../production/chapterTrackButtonState';
 import { chapter } from '../production/pipeline/pipelineFixtures';
 import { buildPipelineRows } from '../production/pipeline/pipelineRows';
-import { destinationFor } from './destination';
+import { destinationFor, LINK_GONE } from './destination';
 
 /**
  * Every surface that words a chapter's link state, over the four states and both layouts (#3363, #3271): a Voice folders project never reads
@@ -140,5 +140,16 @@ describe('the link-state words of every surface, by layout', () => {
     expect(linkStateLabel('several', true)).toBe('Several folders');
     expect(linkStateLabel('missing', false)).toBe('Track missing');
     expect(linkStateLabel('several', false)).toBe('Several tracks');
+  });
+});
+
+describe('a voice key on a link that could not be checked (#3416)', () => {
+  it('never says the track is gone', () => {
+    const folders = destinationFor('folders');
+    expect(folders.noVoiceKeys('unknown', { label: 'Can’t tell', why: 'the app’s script in REAPER is out of date' })).toBe(
+      'Can’t tell whether the linked folder is still there: the app’s script in REAPER is out of date. No voice is listed meanwhile.',
+    );
+    expect(folders.noVoiceKeys('unknown', { label: 'Checking…', why: '', muted: true })).toBe(folders.noVoiceKeys('unread'));
+    expect(folders.noVoiceKeys('unknown')).toBe(LINK_GONE);
   });
 });

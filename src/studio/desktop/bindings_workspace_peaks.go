@@ -55,6 +55,8 @@ type WorkspacePeaksView struct {
 	Items     []WorkspacePeaksItem `json:"items"`
 }
 
+var errAppClosing = errors.New("The app is closing.") //nolint:staticcheck // shown to the narrator
+
 // WorkspacePeaks answers the waveform strip's peaks for every analyzed item of chapterID's stored alignment:
 // each item's played range, over its active take's source file, at measure.DefaultPeaksPerSecond, from the
 // evidence cache. It refuses only when there is no project or the chapter's alignment itself cannot be read
@@ -84,8 +86,13 @@ func (h *Host) WorkspacePeaks(chapterID string) (string, error) {
 	}
 	// Made under the lock a switch takes, so a switch from here on refuses this call's reads (peaksFlights.leave).
 	open := h.config.projectFolder == svc.config.projectFolder
+	// After ServiceShutdown nothing is read: a read started now would outlive the wait for the host's background work (#4092).
+	closing := life.Err() != nil
 	sources := newPeaksSources(ctx, life, store, svc.config.projectFolder)
 	h.mu.RUnlock()
+	if closing {
+		return "", errAppClosing
+	}
 	if !open {
 		return "", errNoProject
 	}

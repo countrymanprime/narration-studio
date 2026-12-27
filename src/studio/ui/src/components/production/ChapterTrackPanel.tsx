@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { linkFailureSentence } from '../chapterTracks/linkFailure';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { LiveTracksLine } from '../engine/LiveTracksStatus';
-import { CANT_TELL, CANT_TELL_WHY, linkStateLabel, liveListUnread, NOT_SAVED_YET } from '../chapterTracks/chapterLink';
+import { linkStateLabel, NOT_SAVED_YET, uncheckedList, uncheckedSentence } from '../chapterTracks/chapterLink';
 import { useVoiceLayout } from '../engine/voiceLayout';
 import { destinationFor, READING_TRACKS } from '../engine/destination';
 import { ShowInDawButton } from '../engine/ShowInDaw';
@@ -96,7 +96,7 @@ export function ChapterTrackPanel({
   const unlinked = unlinkedFrom !== undefined && unlinkedFrom === linkRead;
   const shown = unlinked ? { ...linkRead, status: 'none' as const, track: null, candidates: [], warnings: [], links: [] } : linkRead;
   // The saved read says which track the chapter is linked to; the shared state's tracks say whether it is still there and what it is called now.
-  const link = shown && followLiveTracks(shown, tracks, liveListUnread(trackState.live));
+  const link = shown && followLiveTracks(shown, tracks, uncheckedList(trackState.live));
   const trackSummary = unlinked ? undefined : trackSummaryRead;
 
   // Playback: the track the slide-over already knows from `link.track`, played through the same
@@ -167,12 +167,13 @@ export function ChapterTrackPanel({
           <LiveTracksLine live={trackState.live} />
           {/* The state's own sentence (chapter-track-link-control mocks 03-05). */}
           {state?.kind === 'missing' && (
-            <InsetCard as="p" role={state.cantTell ? undefined : 'alert'} tone={state.cantTell ? 'warn' : 'danger'}>
-              {state.cantTell ? (
+            <InsetCard as="p" role={state.unchecked ? undefined : 'alert'} tone={state.unchecked?.muted ? 'neutral' : state.unchecked ? 'warn' : 'danger'}>
+              {state.unchecked?.muted ? (
+                <span style={{ color: 'var(--text-muted)' }}>{uncheckedSentence(state.unchecked, noun)}</span>
+              ) : state.unchecked ? (
                 <>
-                  {CANT_TELL} whether the linked {noun}
-                  {link.track?.trackName ? ` “${trackName(link.track.trackName)}”` : ''} is still there: {CANT_TELL_WHY}, and the saved project does not have
-                  it. Open the project in REAPER to check, or choose another {noun}.
+                  {uncheckedSentence(state.unchecked, `${noun}${link.track?.trackName ? ` “${trackName(link.track.trackName)}”` : ''}`)}, and the saved project
+                  does not have it. {state.unchecked.step}, or choose another {noun}.
                 </>
               ) : (
                 <span style={{ color: 'var(--danger-text)' }}>
@@ -364,7 +365,7 @@ function Header({ chapterTitle, link, trackSummary }: { chapterTitle: string; li
     suggested: 'Suggested',
     // Several links to a chapter are "Several tracks", as the Engine says; only unconfirmed candidates are "Ambiguous".
     ambiguous: hasSeveralLinks(link) ? linkStateLabel('several', folders) : 'Ambiguous',
-    missing: state.kind === 'missing' && state.cantTell ? CANT_TELL : linkStateLabel('missing', folders),
+    missing: state.kind === 'missing' && state.unchecked ? state.unchecked.label : linkStateLabel('missing', folders),
     unlinked: linkStateLabel('unlinked', folders),
   };
   // The dot is always drawn, so the name starts at one x in every state (XPR1-22): the track's colour, or a hollow ring when there is no

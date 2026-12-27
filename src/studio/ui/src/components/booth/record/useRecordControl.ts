@@ -1,3 +1,6 @@
+import { useVoiceLayout } from '../../engine/voiceLayout';
+import { destinationFor } from '../../engine/destination';
+import { uncheckedList, uncheckedSentence, type Unchecked } from '../../chapterTracks/chapterLink';
 import { useOverlay } from '../../../overlay/OverlayProvider';
 import { logUi } from '../../../api/uiLog';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -94,6 +97,8 @@ export type RecordControlState = {
   startedByApp: boolean;
   /** Why Record cannot start, or the host's refusal of the last press; '' when nothing stops it. */
   reason: string;
+  /** With a `track_missing` gate: why it cannot be said the track is gone, or null. */
+  unchecked: Unchecked | null;
   /**
    * `reason` is the sentence of the last press (a refusal, a limit, a failure), which the press said as a message already: the footer keeps it for Record's
    * description and does not draw it a second time (#3322). A standing reason (the gate, a read that failed) is not told by a press, so it is drawn.
@@ -479,7 +484,10 @@ export function useRecordControl({
   const system = usePort('system');
   const teleprompter = usePort('teleprompter');
   const tracks = usePort('tracks');
-  const following = useChapterTrackState({ items: false }).live.following;
+  const trackLive = useChapterTrackState({ items: false }).live;
+  const following = trackLive.following;
+  const unchecked = uncheckedList(trackLive);
+  const noun = destinationFor(useVoiceLayout()).noun;
   const recorder = usePort('recording');
   const [capabilities, setCapabilities] = useState<DawCapabilities | null>(null);
   const [project, setProject] = useState<DawProjectState | null>(null);
@@ -1072,7 +1080,10 @@ export function useRecordControl({
     ? notFollowedOf(match?.chapterId === chapterId ? match : null, !link.loaded || link.failed || link.facts.dawFileLinked)
     : null;
   const chapter: ChapterRecordState = { ...base, elsewhere: takeElsewhere, notFollowed };
-  const check = capabilities ? recordCheck(capabilities, chapter, link.open) : null;
+  const found = capabilities ? recordCheck(capabilities, chapter, link.open) : null;
+  // The host's "track missing" is judged on the list the page has: while that list cannot be trusted the refusal says so instead (#3416).
+  const untold = found?.code === 'track_missing' ? unchecked : null;
+  const check = found && untold ? { ...found, reason: uncheckedSentence(untold, noun) } : found;
   const shown = refused?.chapterId === chapterId ? refused.sentence : '';
   // Never read at all: Record is off, not silently on. Read once and quiet since: the last answer stands but is not given as fact.
   const blind = !capabilities && readFailed;
@@ -1549,6 +1560,7 @@ export function useRecordControl({
     stop,
     startedByApp: !startedInDaw,
     reason,
+    unchecked: untold,
     told: !check && shown !== '',
     gate,
     disabled: !recording && (!!check || blind),

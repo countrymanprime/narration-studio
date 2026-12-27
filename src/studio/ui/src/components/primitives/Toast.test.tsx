@@ -2913,6 +2913,17 @@ describe('ToastRegion shows a short stack and queues the rest (#4227)', () => {
     expect(pickShownToasts([older, { ...answer, pressed: true }], 1, new Set([1]), true, new Set([1])).map((m) => m.id)).toEqual([1]);
   });
 
+  it("moves the keyboard from an undo's answer to the first button of the message that takes its place (#4817)", () => {
+    const dismiss = vi.fn();
+    const { rerender } = render(<ToastRegion messages={[{ ...info(1, 'Undone: Added a mark'), answer: true }]} dismiss={dismiss} />);
+    screen.getByRole('button', { name: 'Dismiss message' }).focus();
+    rerender(
+      <ToastRegion messages={[{ ...info(2, 'Bookmark added.'), replaces: 1, action: { label: 'Undo', onAction: () => undefined } }]} dismiss={dismiss} />,
+    );
+    act(() => void vi.advanceTimersByTime(ACTION_FOCUS_MS));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Undo' }));
+  });
+
   // qa-breaker B9 on #4253: Undo on the older of two delete toasts was refused and the toast went. Only the newest change's toast offers Undo.
   it('offers Undo only on the toast of the newest change', () => {
     const undo = (id: number, entry: number) => ({ ...info(id, `Deleted ${id}.`), action: { label: 'Undo', onAction: vi.fn() }, undo: { entry } });
