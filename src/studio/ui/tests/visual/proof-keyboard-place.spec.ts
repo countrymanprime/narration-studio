@@ -181,6 +181,30 @@ for (const size of [
     expect(await heard()).toEqual([]);
   });
 
+  // Review of #4926: a saved decision that changes nothing steps nowhere, so the row it lands on is what speaks.
+  test(`the decision a note already has, picked while a note key is down, drops that key's sentence (${at})`, async ({ page }) => {
+    await held(page, size);
+    // Every sentence, so the "Previous note:" one counts too.
+    const heard = await listen(page);
+    const fine = async () => {
+      await page.getByRole('button', { name: /Jump to or run/ }).click();
+      await page.getByRole('dialog').getByRole('combobox').fill('Fine as read');
+      await page.getByRole('option', { name: /^Fine as read/ }).click();
+      await page.clock.runFor(200);
+    };
+    await fine();
+    await expect(rows(page).nth(1)).toHaveAttribute('aria-current', 'true');
+    await page.clock.runFor(2000);
+    await page.locator('main').focus();
+    await page.keyboard.down('k');
+    await expect(rows(page).first()).toHaveAttribute('aria-current', 'true');
+    await fine();
+    await expect(selected(page)).toBeFocused();
+    await page.keyboard.up('k');
+    await page.clock.runFor(2000);
+    expect((await heard()).filter((text) => text.startsWith('Previous note:'))).toEqual([]);
+  });
+
   test(`a note key whose release never comes is said a second after the last move (${at})`, async ({ page }) => {
     const heard = await held(page, size);
     await page.keyboard.down('j');

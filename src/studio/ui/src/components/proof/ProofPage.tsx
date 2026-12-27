@@ -698,7 +698,11 @@ export function ProofPage({
           entry,
           topic: 'proof-decision',
         });
-      } else if (decided && byMenu.current) toRowFromMenu.current(); // the decision the note already had: saved, with nothing to undo or step past
+      } else if (decided && byMenu.current) {
+        // The decision the note already had: saved, with nothing to undo or step past, so the row is what speaks.
+        dropKeySaying();
+        toRowFromMenu.current();
+      }
       announcePickupListChanged();
     },
     [order, replace, select, overlay, journal, guarded, saidOnArrival, afterMenu, dropKeySaying],
