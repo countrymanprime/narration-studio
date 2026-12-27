@@ -77,7 +77,9 @@ export function useDeliveryProfiles(notify: Notify) {
   const api = useApi();
   const [state, setState] = useState<DeliveryProfilesState>();
   const [loadError, setLoadError] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  // What is running: the key of the profile being copied, so its button keeps the keyboard, or '' for every other action.
+  const [running, setRunning] = useState<string>();
+  const busy = running !== undefined;
   const [editing, setEditing] = useState<DeliveryProfile>();
   const [editError, setEditError] = useState<string>();
   const [deleting, setDeleting] = useState<DeliveryProfile>();
@@ -125,15 +127,15 @@ export function useDeliveryProfiles(notify: Notify) {
   }, [load]);
 
   /** Runs an action that changed the profiles: tells the other users of this hook to read again, and shows a refusal as a toast. */
-  const run = async (refusal: string, action: () => Promise<void>) => {
-    setBusy(true);
+  const run = async (refusal: string, action: () => Promise<void>, key = '') => {
+    setRunning(key);
     try {
       await action();
       window.dispatchEvent(new Event(CHANGED));
     } catch (error) {
       notify(`${refusal}: ${apiErrorMessage(error)}`, 'error');
     } finally {
-      setBusy(false);
+      setRunning(undefined);
     }
   };
 
@@ -162,17 +164,21 @@ export function useDeliveryProfiles(notify: Notify) {
     });
   /** Copies a profile; `edit` opens the copy in the editor at once. */
   const duplicate = (profile: DeliveryProfile, edit = true) =>
-    run('The profile was not duplicated', async () => {
-      const copy = await api.deliveryDuplicateProfile(profile.id, profile.builtIn ? profile.version : '');
-      // The copy was made: a list that cannot be read now is the read's own failure, said by the reread that follows.
-      await api.deliveryProfiles().then(setState, () => undefined);
-      // The profile name field is a plain input (left to right), so the toast draws the name the same way (#4129).
-      notify(`Duplicated as "${isolatedIfRtl(copy.name, 'ltr')}".`);
-      if (edit) {
-        setEditError(undefined);
-        setEditing(copy);
-      }
-    });
+    run(
+      'The profile was not duplicated',
+      async () => {
+        const copy = await api.deliveryDuplicateProfile(profile.id, profile.builtIn ? profile.version : '');
+        // The copy was made: a list that cannot be read now is the read's own failure, said by the reread that follows.
+        await api.deliveryProfiles().then(setState, () => undefined);
+        // The profile name field is a plain input (left to right), so the toast draws the name the same way (#4129).
+        notify(`Duplicated as "${isolatedIfRtl(copy.name, 'ltr')}".`);
+        if (edit) {
+          setEditError(undefined);
+          setEditing(copy);
+        }
+      },
+      deliveryProfileKey(profile),
+    );
   const edit = (profile: DeliveryProfile) => {
     setEditError(undefined);
     setEditing(profile);
@@ -209,7 +215,7 @@ export function useDeliveryProfiles(notify: Notify) {
       return false;
     }
     void (async () => {
-      setBusy(true);
+      setRunning('');
       const call = api.deliverySaveProfile(change);
       try {
         // A save the host never answers gives the editor back at the limit, with the typed numbers kept: the editor ignores every way out while a save is out (#3461 round 7 BR2).
@@ -230,7 +236,7 @@ export function useDeliveryProfiles(notify: Notify) {
           setEditError('The save did not finish. What you typed is still here.');
         } else setEditError(`The profile was not saved: ${apiErrorMessage(error)}`);
       } finally {
-        setBusy(false);
+        setRunning(undefined);
       }
     })();
     return true;
@@ -247,6 +253,7 @@ export function useDeliveryProfiles(notify: Notify) {
     loadError,
     load,
     busy,
+    running,
     editing,
     setEditing,
     editError,
@@ -360,7 +367,14 @@ export function CustomProfileList({ ctl }: { ctl: DeliveryProfilesController }) 
                   </span>
                 </span>
                 <span className="flex flex-none items-center gap-2">
-                  <IconButton action="copy" label={`Duplicate ${profile.name}`} size="sm" disabled={busy} onClick={() => void ctl.duplicate(profile, false)} />
+                  <IconButton
+                    action="copy"
+                    label={`Duplicate ${profile.name}`}
+                    size="sm"
+                    pending={ctl.running === deliveryProfileKey(profile)}
+                    disabled={busy}
+                    onClick={() => void ctl.duplicate(profile, false)}
+                  />
                   <IconButton action="edit" label={`Edit ${profile.name}`} size="sm" disabled={busy} onClick={() => ctl.edit(profile)} />
                   <IconButton
                     action="delete"
@@ -380,7 +394,14 @@ export function CustomProfileList({ ctl }: { ctl: DeliveryProfilesController }) 
       )}
       <div className="flex flex-wrap gap-2">
         {builtIns.map((profile) => (
-          <Button key={profile.id} variant="secondary" size="sm" disabled={busy} onClick={() => void ctl.duplicate(profile, false)}>
+          <Button
+            key={profile.id}
+            variant="secondary"
+            size="sm"
+            pending={ctl.running === deliveryProfileKey(profile)}
+            disabled={busy}
+            onClick={() => void ctl.duplicate(profile, false)}
+          >
             Duplicate {profile.name}
           </Button>
         ))}

@@ -254,3 +254,35 @@ describe('the Duplicate toast of a delivery profile (#4129)', () => {
     await waitFor(() => expect(notify).toHaveBeenCalledWith(`Deleted "\u2066${arabic}\u2069".`));
   });
 });
+
+describe('the Duplicate buttons while a copy is out (#4864)', () => {
+  it.each([
+    ['a built-in', /^Duplicate ACX/],
+    ['a custom profile', /^Duplicate .*copy|^Duplicate My/],
+  ])('keeps the focus on the Duplicate of %s through a refusal', async (_, name) => {
+    const api = createMockApi({}, { deliveryProfile: 'custom' });
+    let refuse = () => {};
+    const duplicate = vi.spyOn(api, 'deliveryDuplicateProfile').mockImplementation(() => new Promise((__, reject) => (refuse = () => reject(new Error('no')))));
+    const notify = vi.fn();
+    render(
+      <ApiProvider api={api}>
+        <UnsavedDraftsProvider>
+          <TooltipProvider>
+            <Harness notify={notify} />
+          </TooltipProvider>
+        </UnsavedDraftsProvider>
+      </ApiProvider>,
+    );
+    const button = (await screen.findAllByRole('button', { name }))[0] as HTMLButtonElement;
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
+    // Switched off, it would drop the keyboard to the page (jsdom does not, a browser does).
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    expect(duplicate).toHaveBeenCalledTimes(1);
+    refuse();
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBeNull());
+    expect(document.activeElement).toBe(button);
+  });
+});

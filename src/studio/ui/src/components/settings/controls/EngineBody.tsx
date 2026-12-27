@@ -17,6 +17,7 @@ import { engineChangeStarted } from '../data/engineSignal';
 import { AudacityLinkCard } from '../../engine/AudacityLinkCard';
 import { useAudacityLink } from '../../engine/useAudacityLink';
 import { HelpButton } from '../../primitives/HelpButton';
+import { keepFocusOnRemoval } from '../../layout/keepFocusOnRemoval';
 import { UnreadLine } from '../../layout/UnreadLine';
 import { overlay } from '../../../overlay/overlayService';
 import { useErrorToast } from '../../../hooks/useErrorToast';
@@ -198,6 +199,13 @@ export function EngineBody() {
     [dismissTest],
   );
 
+  const [linking, setLinking] = useState(false);
+  const linkFound = async () => {
+    setLinking(true);
+    await act(() => dawChoice.dawLinkFound(), 'The project file was not linked');
+    setLinking(false);
+  };
+
   const start = async () => {
     setStarting(true);
     const started = await startDaw({ project, system }, choice?.daw ?? 'none');
@@ -293,12 +301,12 @@ export function EngineBody() {
           <span className="max-w-[60ch] text-[var(--text-muted)]">{status.detail}</span>
           <div className="flex flex-wrap items-center gap-2">
             {!notInstalled && state === 'not_linked' && foundFiles.length === 1 && (
-              <Button variant="primary" size="sm" disabled={busy} onClick={() => void act(() => dawChoice.dawLinkFound(), 'The project file was not linked')}>
+              <Button ref={keepFocusOnRemoval} variant="primary" size="sm" pending={linking} disabled={busy} onClick={() => void linkFound()}>
                 Link {foundFiles[0]}
               </Button>
             )}
             {!notInstalled && linkedFile !== null && (state === 'linked' || state === 'not_running') && (
-              <Button variant="secondary" size="sm" disabled={busy || starting} onClick={() => void start()}>
+              <Button ref={keepFocusOnRemoval} variant="secondary" size="sm" pending={starting} disabled={busy} onClick={() => void start()}>
                 {starting ? startingLabel(daw) : `Start ${daw}`}
               </Button>
             )}

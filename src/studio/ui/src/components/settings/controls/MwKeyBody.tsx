@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { useSharedSave, useUnsavedDraft } from '../../../studio/drafts/unsavedDrafts';
 import { usePort } from '../../../ports/usePort';
@@ -6,6 +6,7 @@ import { Button } from '../../primitives/Button';
 import { HelpButton } from '../../primitives/HelpButton';
 import { Field } from '../../primitives/Field';
 import { UnreadLine } from '../../layout/UnreadLine';
+import { askFocus, type AskedFocus } from '../../../hooks/focusIsLost';
 import { overlay } from '../../../overlay/overlayService';
 import { useErrorToast } from '../../../hooks/useErrorToast';
 import { StatusBadge } from '../../primitives/StatusBadge';
@@ -38,6 +39,24 @@ export function MwKeyBody() {
   const [result, setResult] = useState('');
   const [busy, setBusy] = useState<'save' | 'remove' | 'test' | 'signup'>();
 
+  // Save key and Remove key replace the controls they were pressed on: the keyboard goes to the first of what came in.
+  const box = useRef<HTMLDivElement>(null);
+  const swap = useRef<{ ask: AskedFocus; present: boolean }>(undefined);
+  const endSwap = () => {
+    swap.current?.ask.cancel();
+    swap.current = undefined;
+  };
+  const askForSwap = (present: boolean) => {
+    endSwap();
+    swap.current = { ask: askFocus(), present };
+  };
+  useEffect(() => {
+    if (busy !== undefined || !swap.current || status?.present !== swap.current.present) return;
+    swap.current.ask.give(() => box.current?.querySelector<HTMLElement>('input, button'));
+    endSwap();
+  }, [status?.present, busy]);
+  useEffect(() => endSwap, []);
+
   const run = async (what: NonNullable<typeof busy>, action: () => Promise<void>): Promise<boolean> => {
     setBusy(what);
     overlay.dismissTopic(ACTION_TOPIC);
@@ -47,6 +66,7 @@ export function MwKeyBody() {
       return true;
     } catch (failure) {
       setRefused(what === 'save');
+      endSwap();
       // Raised here and not by the page, so a refusal that lands after the narrator left is still told.
       overlay.toast(`${FAILED[what]}: ${apiErrorMessage(failure)}`, { tone: 'error', topic: ACTION_TOPIC });
       return false;
@@ -90,7 +110,7 @@ export function MwKeyBody() {
     );
   }
   return (
-    <div className="flex max-w-[60ch] flex-col gap-2">
+    <div ref={box} className="flex max-w-[60ch] flex-col gap-2">
       {status.present ? (
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge tone="success" label="Key saved" />
@@ -100,7 +120,16 @@ export function MwKeyBody() {
           <Button variant="secondary" size="sm" pending={busy === 'test'} disabled={busy !== undefined} onClick={() => void test()}>
             Test key
           </Button>
-          <Button variant="secondary" size="sm" pending={busy === 'remove'} disabled={busy !== undefined} onClick={() => void remove()}>
+          <Button
+            variant="secondary"
+            size="sm"
+            pending={busy === 'remove'}
+            disabled={busy !== undefined}
+            onClick={() => {
+              askForSwap(false);
+              void remove();
+            }}
+          >
             Remove key
           </Button>
         </div>
@@ -118,14 +147,26 @@ export function MwKeyBody() {
               onEnter={() => {
                 // As the Save key button: off with an empty box, and here it says why.
                 if (draft.trim() === '') notify('Type or paste your key first.');
-                else if (busy === undefined) void save();
+                else if (busy === undefined) {
+                  askForSwap(true);
+                  void save();
+                }
               }}
               placeholder="Paste your key here"
               invalid={refused}
               readOnly={busy !== undefined}
             />
           </div>
-          <Button variant="secondary" size="sm" pending={busy === 'save'} disabled={draft.trim() === '' || busy !== undefined} onClick={() => void save()}>
+          <Button
+            variant="secondary"
+            size="sm"
+            pending={busy === 'save'}
+            disabled={draft.trim() === '' || busy !== undefined}
+            onClick={() => {
+              askForSwap(true);
+              void save();
+            }}
+          >
             Save key
           </Button>
           <Button
