@@ -172,7 +172,10 @@ const ESTIMATE: Record<Line['kind'], number> = { band: 39, pickup: 71, where: 18
 const STUCK_TITLE = '[@media(min-height:30rem)]:@min-[46rem]/card:sticky top-[calc(var(--page-gutter)*-1)] z-20 bg-[var(--surface)]';
 const STUCK_HEADINGS =
   '[@media(min-height:30rem)]:@min-[46rem]/card:sticky top-[calc(var(--pickup-title,0px)-var(--page-gutter))] z-10 bg-[var(--surface)] shadow-[0_1px_0_var(--border)]';
-const STUCK_ROWS = '[&_tbody_tr]:scroll-mt-[var(--pickup-head,0px)] [&_tbody_:is(button,a,input)]:scroll-mt-[var(--pickup-head,0px)]';
+const STUCK_ROWS =
+  '[&_tbody_:is(tr,button,a,input)]:scroll-mt-[var(--pickup-head,0px)] [&_tbody_[role=checkbox]]:scroll-mt-[var(--pickup-head,0px)] ' +
+  // A chapter's first line stops a band lower (its 39 px, `ESTIMATE.band`), so the chapter's name is in sight with it.
+  '[&_tbody_tr[data-window-key^=band]+tr]:scroll-mt-[calc(var(--pickup-head,0px)+39px)]';
 
 /** A line left out of the session (its box cleared) is drawn muted, so unticking it visibly changes it (R3PK-7, XPK-17). */
 const leftOut = (pickup: PickupItem): boolean => !pickup.included && !pickup.done;
@@ -623,7 +626,7 @@ export function PickupsTable({
                     <span className="flex items-baseline justify-between gap-3">
                       <span>Line to re-record</span>
                       {place > 0 && (
-                        <span data-pickup-place="" className="whitespace-nowrap">
+                        <span data-pickup-place="" aria-hidden className="whitespace-nowrap">
                           Line {formatCount(place)} of {formatCount(order.length)}
                         </span>
                       )}

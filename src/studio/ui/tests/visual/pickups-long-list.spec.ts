@@ -8,9 +8,9 @@ const LINES = 1700;
 const STEP = 100;
 
 /** Makes the mock list `LINES` pickups of one, three and many lines of text, so no one estimate of a row's height fits them. */
-async function longList(page: Page, lines = LINES, chapters: string[] = []): Promise<void> {
+async function longList(page: Page, lines = LINES, chapters: string[] = [], lastRepeats?: number): Promise<void> {
   await page.addInitScript(
-    ({ count, chapters }) => {
+    ({ count, chapters, lastRepeats }) => {
       const w = window as unknown as Record<string, unknown> & { __NARRATION_MOCK_BASE__?: { pickupsList: () => Promise<{ pickups: object[] }> } };
       const done = new Set<string>();
       w.__NARRATION_MOCK_OVERRIDES__ = {
@@ -29,7 +29,7 @@ async function longList(page: Page, lines = LINES, chapters: string[] = []): Pro
               ...list.pickups[i % list.pickups.length],
               id: `you:long-${i}`,
               time: i,
-              script: `Line ${i} ${word.repeat([0, 0, 2, 6][(i * 7) % 4]!)}`,
+              script: `Line ${i} ${word.repeat(i === count - 1 && lastRepeats ? lastRepeats : [0, 0, 2, 6][(i * 7) % 4]!)}`,
               done: done.has(`you:long-${i}`),
               // Spread in runs over these chapters, when a test names them.
               ...(chapters.length ? { chapterId: chapters[Math.floor((i * chapters.length) / count)] } : {}),
@@ -38,7 +38,7 @@ async function longList(page: Page, lines = LINES, chapters: string[] = []): Pro
         },
       };
     },
-    { count: lines, chapters },
+    { count: lines, chapters, lastRepeats },
   );
 }
 
@@ -489,4 +489,54 @@ test('Pickups / a long list keeps to the control that has the keyboard', async (
   await page.keyboard.press('Shift+Tab');
   await expect(note).toBeFocused();
   await expect(note).toBeInViewport({ ratio: 1 });
+  // A next line that is only just under the headings is brought out from under them: in view is not enough, they are painted over it.
+  await note.focus();
+  await box.evaluate((element) => {
+    let area = element.parentElement!;
+    while (!(area.scrollHeight > area.clientHeight + 1000 && /auto|scroll/.test(getComputedStyle(area).overflowY))) area = area.parentElement!;
+    area.scrollTop += element.getBoundingClientRect().top - document.querySelector('thead th')!.getBoundingClientRect().top;
+  });
+  await page.keyboard.press('Tab');
+  await expect(box).toBeFocused();
+  const head = (await page.locator('thead th').first().boundingBox())!;
+  expect((await box.boundingBox())!.y).toBeGreaterThanOrEqual(head.y + head.height - 1);
+});
+
+// Review of #4895: End's hold on the list's end must not slide the last line under the stuck headings.
+for (const height of [640, 700]) {
+  test(`Pickups / End leaves a tall last line below the headings / 960x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width: 960, height });
+    await longList(page, 200, [], 10);
+    await page.goto('/');
+    await settlePage(page);
+    await goToPage(page, 'Pickups');
+    await page.locator('tr[data-pk="you:long-0"]').focus();
+    await page.keyboard.press('End');
+    const last = page.locator('tr[data-pk="you:long-199"]');
+    await expect(last).toBeFocused();
+    await page.waitForTimeout(800);
+    await settleFrames(page);
+    const head = (await page.locator('thead th').first().boundingBox())!;
+    expect((await last.boundingBox())!.y).toBeGreaterThanOrEqual(head.y + head.height - 1);
+  });
+}
+
+// The design review of #4895: a chapter's first line comes with its chapter's name.
+test('Pickups / a chapter’s first line, moved to by key, shows the chapter’s name', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 600 });
+  await longList(page, 300, ['chapter-1', 'chapter-2', 'chapter-3']);
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Pickups');
+  const row = (i: number) => page.locator(`tr[data-pk="you:long-${i}"]`);
+  await row(0).focus();
+  // Down past the second chapter's first line, line 101 (index 100), then back up to it with that line out of sight above.
+  for (let press = 0; press < 110; press++) await page.keyboard.press('ArrowDown', { delay: 5 });
+  await expect(row(110)).toBeFocused();
+  for (let press = 0; press < 10; press++) await page.keyboard.press('ArrowUp', { delay: 50 });
+  await expect(row(100)).toBeFocused();
+  await page.waitForTimeout(600);
+  const head = (await page.locator('thead th').first().boundingBox())!;
+  const band = (await page.locator('tr[data-window-key="band:chapter-2"]').boundingBox())!;
+  expect(band.y).toBeGreaterThanOrEqual(head.y + head.height - 1);
 });
