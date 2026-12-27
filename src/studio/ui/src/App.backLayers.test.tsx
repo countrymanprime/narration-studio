@@ -91,6 +91,9 @@ describe('Back over a layer (#4771)', () => {
     await onScript();
     back();
     await waitFor(() => expect(window.location.pathname).toBe('/'));
+    // The address moves before the page is drawn, and until then Forward has nowhere to go (#4771's quick presses are still inside the half second).
+    await screen.findByRole('heading', { level: 1, name: 'Production' });
+    await act(async () => {});
     forward();
     await waitFor(() => expect(window.location.pathname).toBe('/script'));
   });
