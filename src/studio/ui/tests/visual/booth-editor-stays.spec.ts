@@ -134,10 +134,31 @@ for (const [width, height] of [
     const text = (await page.locator('[data-booth-text]').boundingBox())!;
     expect(at.y).toBeGreaterThanOrEqual(text.y - 1);
     await expect(editor(page).getByRole('textbox', { name: 'Note' })).toBeInViewport({ ratio: 1 });
-    for (let second = 0; second < 15; second += 1) {
-      expect(await onTheWord(page), `after ${second} s: editor ${JSON.stringify(at)}`).toBe(false);
-      await page.waitForTimeout(1000);
-    }
+    // Judged in the page, on every frame: a read from the test finds the word and measures it in separate round trips, so it can measure a word already
+    // read, moved up under the editor (#4846).
+    const covered = await page.evaluate(
+      () =>
+        new Promise<string[]>((done) => {
+          const seen: string[] = [];
+          const until = performance.now() + 15_000;
+          let words = 0;
+          let last: Element | null = null;
+          const frame = () => {
+            const word = document.querySelector('[data-current]');
+            const editorBox = document.querySelector('[role="dialog"]');
+            if (!word || !editorBox) return done([word ? 'the editor went' : 'no word is being read']);
+            if (word !== last) words += 1;
+            last = word;
+            const w = word.getBoundingClientRect();
+            const e = editorBox.getBoundingClientRect();
+            if (e.left < w.right && w.left < e.right && e.top < w.bottom && w.top < e.bottom) seen.push(`${word.textContent} at ${w.x},${w.y}`);
+            if (performance.now() < until) requestAnimationFrame(frame);
+            else done(words > 10 ? seen : [`the reading moved over ${words} words only`]);
+          };
+          requestAnimationFrame(frame);
+        }),
+    );
+    expect(covered, `the editor ${JSON.stringify(at)} lies on the word being read`).toEqual([]);
   });
 }
 
