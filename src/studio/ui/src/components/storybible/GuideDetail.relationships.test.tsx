@@ -172,4 +172,59 @@ describe('the Relationships table', () => {
       await waitFor(() => expect(document.activeElement).toBe(next()));
     }
   }, 20_000);
+
+  it('moves the highlight in the picker with the arrow keys, and Enter picks the highlighted entry (#4401)', async () => {
+    const { relate } = await renderAlice();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    const user = userEvent.setup();
+    await user.click(within(screen.getByDisplayValue('follows').closest('tr')!).getByRole('button', { name: /^To: / }));
+    const options = within(await screen.findByRole('listbox', { name: 'Matching entries' })).getAllByRole('option');
+    const second = options[1]!;
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('combobox', { name: 'Search entries' }).getAttribute('aria-activedescendant')).toBe(second.id);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(relate).toHaveBeenCalledTimes(1));
+  });
+
+  // #4401: the changed relationship is a new row, so the focus has to follow it.
+  const onControl = async (row: () => HTMLElement, name: RegExp | string, role: 'button' | 'combobox') =>
+    waitFor(() => expect(document.activeElement).toBe(within(row()).getByRole(role, { name })));
+  const rowWith = (label: string) => () => screen.getByDisplayValue(label).closest('tr')!;
+
+  it('puts focus back on the To button after another entry is picked', async () => {
+    await renderAlice();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    const user = userEvent.setup();
+    within(rowWith('follows')()).getByRole('button', { name: /^To: / }).focus();
+    await user.keyboard('{Enter}');
+    await user.type(await screen.findByRole('combobox', { name: 'Search entries' }), 'hatter{Enter}');
+    await waitFor(() => expect(within(rowWith('follows')()).getByRole('button', { name: /^To: / }).getAttribute('aria-label')).toMatch(/Hatter/));
+    await onControl(rowWith('follows'), /^To: .*Hatter/, 'button');
+  });
+
+  it('puts focus on the To button of the row a first pick completes', async () => {
+    await renderAlice();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a relationship' }));
+    const user = userEvent.setup();
+    const blank = within(table()).getAllByRole('row').at(-1)!;
+    await user.type(within(blank).getByRole('combobox', { name: 'Relationship' }), 'pours tea for');
+    await user.tab();
+    await user.keyboard('{Enter}');
+    await user.type(await screen.findByRole('combobox', { name: 'Search entries' }), 'hatter{Enter}');
+    await onControl(rowWith('pours tea for'), /^To: .*Hatter/, 'button');
+  });
+
+  it('keeps focus on the relationship box after Enter writes a new relationship, and on the To button after Tab', async () => {
+    await renderAlice();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    const user = userEvent.setup();
+    await user.clear(screen.getByDisplayValue('follows'));
+    await user.keyboard('chases{Enter}');
+    await onControl(rowWith('chases'), 'Relationship', 'combobox');
+    await user.clear(screen.getByDisplayValue('chases'));
+    await user.keyboard('trails');
+    await user.tab();
+    await onControl(rowWith('trails'), /^To: /, 'button');
+  });
 });

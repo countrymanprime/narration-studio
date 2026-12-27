@@ -85,7 +85,7 @@ A relationship written from the other entry's side ("The gardeners serve Queen o
 In edit mode a row changes in place:
 
 - Type in the relationship box, or pick one of the suggestions (loves, hates, lives in and so on), and press Enter or leave the box. An emptied box goes back to what it was.
-- Press the entry's name to open the picker, a small window titled for the relationship ("Related entry for “follows”"): type to search by name or alias (it lists up to 50), press Enter to take the first match or press a row. The current one is marked; Esc, the close button or a press outside closes it without a change.
+- Press the entry's name to open the picker, a small window titled for the relationship ("Related entry for “follows”"): type to search by name or alias (it lists up to 50), move the highlight with the up and down arrows and press Enter to take it, or press a row. Picking an entry, or changing the words, leaves you on the same box or button of the changed row. The current one is marked; Esc, the close button or a press outside closes it without a change.
 - The trash beside the entry removes the row. The **+** below the table adds a blank row; nothing is saved until it has both a relationship and an entry, and its trash drops it.
 
 A change is saved at once, like the other edits to names and relationships, not with Save. It is written as the new relationship and then the old one is removed.

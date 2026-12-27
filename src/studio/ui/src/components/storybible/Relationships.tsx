@@ -1,17 +1,18 @@
 import { plural } from '../../plural';
 import { searchOrder } from '../../nameSearch.selectors';
 import { useUnsavedDraft } from '../../studio/drafts/unsavedDrafts';
-import { useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode, type RefObject } from 'react';
 import type { GuideEntity, GuideType } from '../../types';
 import { entryColour } from '../../kinds/entityColour';
 import { Icon } from '../primitives/Icon';
 import { Button } from '../primitives/Button';
 import { IconButton } from '../primitives/IconButton';
-import { Listbox, listboxOptionId } from '../primitives/Listbox';
+import { SearchList } from '../primitives/SearchList';
 import { Dialog } from '../primitives/Dialog';
 import { Dot } from '../primitives/StatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../primitives/Table';
 import { TextField } from '../primitives/TextField';
+import { handFocusAfterPress } from '../primitives/echoGuard';
 import { TooltipTarget } from '../primitives/Tooltip';
 import { kindLabel } from './entryList';
 import { useRowRemoval } from '../../hooks/useRowRemoval';
@@ -28,7 +29,7 @@ export type RelationRow = { key: string; label: string; otherId: string; otherNa
 /** The rows of `entity`'s table: what it holds, then what the other entries hold toward it. */
 const relationRows = (entity: GuideEntity, entries: readonly GuideEntity[]): RelationRow[] => [
   ...entity.relationships.map((rel) => ({
-    key: `out:${rel.id}:${rel.label}`,
+    key: rowKey(false, rel.id, rel.label),
     label: rel.label,
     otherId: rel.id,
     otherName: rel.name,
@@ -42,7 +43,7 @@ const relationRows = (entity: GuideEntity, entries: readonly GuideEntity[]): Rel
       other.relationships
         .filter((rel) => rel.id === entity.id)
         .map((rel) => ({
-          key: `in:${other.id}:${rel.label}`,
+          key: rowKey(true, other.id, rel.label),
           label: rel.label,
           otherId: other.id,
           otherName: other.canonical_name,
@@ -53,7 +54,7 @@ const relationRows = (entity: GuideEntity, entries: readonly GuideEntity[]): Rel
     ),
 ];
 
-/** A search box over the entries, because a book can have hundreds: 50 matches, Enter picks the first, the current one is marked. */
+/** A search box over the entries, because a book can have hundreds: 50 matches, the arrows move the highlight and Enter picks it, the current one is marked. */
 function EntryPicker({
   entries,
   types,
@@ -65,7 +66,6 @@ function EntryPicker({
   current?: string;
   onPick: (id: string) => void;
 }) {
-  const [active, setActive] = useState(0);
   const [query, setQuery] = useState('');
   const matches = (
     query.trim()
@@ -77,48 +77,23 @@ function EntryPicker({
         )
       : entries
   ).slice(0, PICKER_LIMIT);
-  // The row the pointer is on, else the first.
-  const chosen = matches[active] ?? matches[0];
   return (
-    <div className="space-y-2">
-      <TextField
-        label="Search entries"
-        role="combobox"
-        aria-expanded
-        aria-controls={PICKER_MATCHES_ID}
-        aria-activedescendant={chosen ? listboxOptionId(PICKER_MATCHES_ID, chosen.id) : undefined}
-        autoComplete="off"
-        autoFocus
-        placeholder="Search entries"
-        value={query}
-        onChange={(value) => {
-          setActive(0);
-          setQuery(value);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' && chosen) {
-            event.preventDefault();
-            onPick(chosen.id);
-          }
-        }}
-      />
-      <Listbox
-        id={PICKER_MATCHES_ID}
-        label="Matching entries"
-        flush
-        options={matches.map((match) => ({
-          id: match.id,
-          label: match.canonical_name,
-          description: kindLabel(match),
-          leading: <Dot color={`var(${entryColour(types, match.category).line})`} />,
-        }))}
-        activeIndex={chosen ? matches.indexOf(chosen) : 0}
-        onActive={setActive}
-        selectedId={current}
-        onPick={onPick}
-        empty="No entries match."
-      />
-    </div>
+    <SearchList
+      id={PICKER_MATCHES_ID}
+      label="Matching entries"
+      searchLabel="Search entries"
+      query={query}
+      onQueryChange={setQuery}
+      options={matches.map((match) => ({
+        id: match.id,
+        label: match.canonical_name,
+        description: kindLabel(match),
+        leading: <Dot color={`var(${entryColour(types, match.category).line})`} />,
+      }))}
+      selectedId={current}
+      onPick={onPick}
+      empty="No entries match."
+    />
   );
 }
 
@@ -151,6 +126,7 @@ function PickButton({
         variant="secondary"
         aria-label={name ? `To: ${name}` : 'To: choose an entry'}
         aria-haspopup="dialog"
+        data-relation-control="to"
         className="w-full min-w-0 justify-between"
         onClick={() => setOpen(true)}
       >
@@ -201,6 +177,7 @@ function LabelInput({ value, disabled, clearable, onCommit }: { value: string; d
   return (
     <TextField
       label="Relationship"
+      data-relation-control="label"
       list={SUGGESTIONS_ID}
       placeholder="for example: hates"
       disabled={disabled}
@@ -213,6 +190,43 @@ function LabelInput({ value, disabled, clearable, onCommit }: { value: string; d
 }
 
 type Draft = { key: number; label: string; otherId: string };
+
+type Control = 'label' | 'to';
+
+const rowKey = (incoming: boolean, otherId: string, label: string) => `${incoming ? 'in' : 'out'}:${otherId}:${label}`;
+const draftKey = (key: number) => `draft:${key}`;
+
+/**
+ * A change writes a relationship as a new row and removes the old one, so the control the narrator is on is taken off the page with it.
+ * Focus goes to the same control of the row that replaces it, and only when the removal left it nowhere (#4401). `moving` is called when
+ * a change is sent; the returned `onFocus` keeps track of the control the narrator is on while the old row is still drawn.
+ */
+function useRowFocusFollows(list: RefObject<HTMLDivElement | null>) {
+  const move = useRef<{ from: string; to: string; control: Control }>(undefined);
+  const row = (key: string) =>
+    [...(list.current?.querySelectorAll<HTMLElement>('[data-relation-row]') ?? [])].find((found) => found.dataset.relationRow === key);
+  // Looked at after every draw: the host writes the new row and removes the old one when it answers.
+  useLayoutEffect(() => {
+    const pending = move.current;
+    if (!pending || row(pending.from)) return;
+    const target = row(pending.to)?.querySelector<HTMLInputElement | HTMLButtonElement>(`[data-relation-control="${pending.control}"]`);
+    // The new row's box is off until the whole change is over: wait for the draw that switches it on.
+    if (!target || target.disabled) return;
+    move.current = undefined;
+    if (!document.activeElement || document.activeElement === document.body) handFocusAfterPress(target);
+  });
+  return {
+    moving: (from: string, to: string, control: Control) => {
+      move.current = { from, to, control };
+    },
+    onFocus: (event: FocusEvent) => {
+      const pending = move.current;
+      const control = (event.target as HTMLElement).closest<HTMLElement>('[data-relation-control]')?.dataset.relationControl as Control | undefined;
+      const from = (event.target as HTMLElement).closest<HTMLElement>('[data-relation-row]')?.dataset.relationRow;
+      if (pending && control && from === pending.from) pending.control = control;
+    },
+  };
+}
 
 /**
  * The first column of the entry's two tables, the same in read and edit view so nothing moves on Edit (SBX-5, SBX-10): a relationship's
@@ -279,16 +293,22 @@ export function Relationships({
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [nextKey, setNextKey] = useState(0);
   const removal = useRowRemoval();
+  const follow = useRowFocusFollows(removal.ref);
   const rows = relationRows(entity, entries);
   const others = entries.filter((row) => row.id !== entity.id && row.category !== 'Draft');
   const update = (draft: Draft, change: Partial<Draft>) => {
     const next = { ...draft, ...change };
     if (next.label && next.otherId) {
+      follow.moving(draftKey(draft.key), rowKey(false, next.otherId, next.label), change.label === undefined ? 'to' : 'label');
       void onAdd(next.otherId, next.label)?.then((ok) => ok && setDrafts((all) => all.filter((row) => row.key !== draft.key)));
     }
     setDrafts((all) => all.map((row) => (row.key === draft.key ? next : row)));
   };
   const showing = editing ? drafts : [];
+  const rewrite = (row: RelationRow, change: { label?: string; otherId?: string }) => {
+    follow.moving(row.key, rowKey(row.incoming, change.otherId ?? row.otherId, change.label ?? row.label), change.label === undefined ? 'to' : 'label');
+    onChange(row, change);
+  };
   // A relationship row half filled in is written once it has both its words and its other end, so until then it is held text with nothing to save (#3400).
   const started = drafts.filter((row) => row.label.trim() !== '' || row.otherId !== '').length;
   useUnsavedDraft('story-bible-relationship-rows', {
@@ -301,7 +321,7 @@ export function Relationships({
     discard: () => setDrafts([]),
   });
   return (
-    <div ref={removal.ref}>
+    <div ref={removal.ref} onFocus={follow.onFocus}>
       <div className="mb-2 text-[0.82rem] font-medium text-[var(--text-muted)]">Relationships</div>
       <Table label="Relationships" textEdges columns={RELATION_COLUMNS}>
         <TableHead>
@@ -312,11 +332,11 @@ export function Relationships({
         </TableHead>
         <TableBody>
           {rows.map((row) => (
-            <TableRow key={row.key}>
+            <TableRow key={row.key} data={{ 'data-relation-row': row.key }}>
               <TableCell>
                 <RelationText incoming={row.incoming} sentence={`${row.otherName} ${row.label} ${entity.canonical_name}`}>
                   {editing ? (
-                    <LabelInput value={row.label} disabled={isBlocked(`rerelate:${row.key}`)} onCommit={(label) => onChange(row, { label })} />
+                    <LabelInput value={row.label} disabled={isBlocked(`rerelate:${row.key}`)} onCommit={(label) => rewrite(row, { label })} />
                   ) : (
                     row.label || '—'
                   )}
@@ -331,7 +351,7 @@ export function Relationships({
                       entries={others}
                       types={types}
                       current={row.otherId}
-                      onPick={(otherId) => otherId !== row.otherId && onChange(row, { otherId })}
+                      onPick={(otherId) => otherId !== row.otherId && rewrite(row, { otherId })}
                     />
                     <TooltipTarget text="Remove this relationship">
                       <IconButton
@@ -352,7 +372,7 @@ export function Relationships({
             </TableRow>
           ))}
           {showing.map((draft) => (
-            <TableRow key={`draft:${draft.key}`}>
+            <TableRow key={draftKey(draft.key)} data={{ 'data-relation-row': draftKey(draft.key) }}>
               <TableCell>
                 <RelationText incoming={false}>
                   <LabelInput clearable value={draft.label} disabled={isBlocked('relate')} onCommit={(label) => update(draft, { label })} />
