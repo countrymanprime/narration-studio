@@ -97,6 +97,10 @@ test('going round says so from a line of text and from both credits', async ({ p
   await page.keyboard.press('Alt+BracketLeft');
   await expect(chapter(page, 3)).toBeVisible();
   await stillSays(page, on);
+  // A step that does not go round takes the sentence away.
+  await page.keyboard.press('Alt+BracketLeft');
+  await expect(chapter(page, 1)).toBeVisible();
+  await expect(page.locator('[data-toast-region]').getByText(on)).toHaveCount(0);
   for (const [credits, key, to, sentence] of [
     [/Opening credits/i, 'Alt+BracketLeft', 3, on],
     [/Closing credits/i, 'Alt+BracketRight', 1, back],

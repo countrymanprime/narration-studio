@@ -83,7 +83,9 @@ export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
         return onNone?.(sentence);
       }
       onGoTo(found.bookmark);
+      // An ordinary step says nothing, and what the one before said is no longer about where the narrator is.
       if (found.wrapped) onWrapped?.(dir);
+      else overlay.dismissTopic(BOOKMARK_STEP_TOPIC);
     },
     [bookmarks, chapters, stepFrom, onGoTo, onNone, onWrapped, failure, sayFailure],
   );
