@@ -93,6 +93,7 @@ describe('production-page-commands', () => {
     await listed();
     const card = screen.getByRole('button', { name: 'Check recordings' }) as HTMLButtonElement;
     await waitFor(() => expect(Boolean(reason('check.recordings'))).toBe(card.disabled));
+    expect(byId('check.recordings').keywords).toEqual(['recheck', 'transcribe']);
     if (!card.disabled) {
       act(() => byId('check.recordings').run());
       expect(open).toHaveBeenCalledOnce();

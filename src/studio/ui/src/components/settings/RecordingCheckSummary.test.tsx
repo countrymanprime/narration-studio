@@ -43,14 +43,14 @@ describe('RecordingCheckSummary', () => {
   });
 
   // The model cascade's own sentence.
-  it('says the two-pass check is off by default, and names its models once turned on', () => {
-    expect(cascadeRule(fields())).toBe('The two-pass check is off: every check runs the Proof model above alone.');
+  it('says looking again is off by default, and names its models once turned on', () => {
+    expect(cascadeRule(fields())).toBe('Looking again is off: every check uses the transcription model above.');
     const on = fields().map((field) => (field.key === 'cascade_enabled' ? { ...field, effectiveValue: 'true' } : field));
-    expect(cascadeRule(on)).toBe('The two-pass check is on: a fast first pass with tiny, then anything it reports missing is re-checked with large-v3-turbo.');
+    expect(cascadeRule(on)).toBe('Looking again is on: tiny transcribes first, then large-v3-turbo looks again at what is missing.');
   });
 
   it('renders the cascade sentence in the panel', () => {
     render(<RecordingCheckSummary fields={fields()} scope="global" />);
-    expect(screen.getByText(/The two-pass check is off/)).toBeTruthy();
+    expect(screen.getByText(/Looking again is off/)).toBeTruthy();
   });
 });

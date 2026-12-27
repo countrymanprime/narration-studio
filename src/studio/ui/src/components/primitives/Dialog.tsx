@@ -207,6 +207,16 @@ function openerAtMount(title: string): HTMLElement | null {
 // Dialogs are mounted conditionally (`{open && <Dialog />}`), so `open` is always true here and the parent's unmount is
 // the close; no exit animation exists to wait for.
 
+/**
+ * The popups matching `selector` that are over `dialog`: inside it, or drawn after it in the page. One behind it (the popover the dialog was opened from,
+ * or one still fading out as the dialog opens) takes neither the dialog's Escape nor its backdrop press (#3503).
+ */
+function layersOver(dialog: Element, selector: string): Element[] {
+  return [...document.querySelectorAll(selector)].filter(
+    (layer) => dialog.contains(layer) || (dialog.compareDocumentPosition(layer) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+  );
+}
+
 export function Dialog({
   title,
   onClose,
@@ -249,10 +259,8 @@ export function Dialog({
   useEffect(() => {
     const note = () => {
       const own = popupRef.current;
-      // Only a layer drawn after this dialog is over it: the popover a dialog was opened from lies under it.
-      pressBeganOverLayer.current = [...document.querySelectorAll(LAYER_OVER_PANEL)].some(
-        (layer) => own !== null && !own.contains(layer) && (own.compareDocumentPosition(layer) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
-      );
+      // A layer inside the dialog (the jump menu's list) is part of it: a press on the backdrop is still the dialog's.
+      pressBeganOverLayer.current = own !== null && layersOver(own, LAYER_OVER_PANEL).some((layer) => !own.contains(layer));
     };
     // The note belongs to one press, so a later click with no pointerdown (assistive technology's) is judged afresh.
     const drop = () => window.setTimeout(() => (pressBeganOverLayer.current = false), 0);
@@ -474,9 +482,16 @@ export function Dialog({
           details.allowPropagation();
           return;
         }
-        // Escape belongs to a hint or a Popover that is showing (a tooltip, a device picker, a settings panel inside the
-        // dialog), and to a handler that already took it.
-        if (!dismiss || details.event.defaultPrevented || hintOwnsEscape(popupRef.current) || document.querySelector(POPOVER_POPUP_SELECTOR)) details.cancel();
+        // Escape belongs to a Popover that is showing (a device picker, a settings panel inside the dialog), and to a handler that
+        // already took it. It closes a hint first only when the keyboard is on its control, or the note was opened from an info
+        // icon. A hint that shows because the mouse rests there goes with the dialog (#3502).
+        if (
+          !dismiss ||
+          details.event.defaultPrevented ||
+          hintOwnsEscape(popupRef.current) ||
+          (popupRef.current !== null && layersOver(popupRef.current, POPOVER_POPUP_SELECTOR).length > 0)
+        )
+          details.cancel();
         else dismiss();
       }}
     >

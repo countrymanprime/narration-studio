@@ -192,7 +192,9 @@ export function useManuscriptImport({
     if (!closeWhenDoneRef.current) return;
     // Progress opened again from the choose button closes once the page has read the manuscript: that button is gone by then, so the
     // keyboard goes to the page, as after any import, and not to a button about to leave.
-    if (importJob.id && wasLeft(importJob.id)) void refreshed.finally(() => setImportJob(undefined));
+    const jobId = importJob.id;
+    // Only this job's progress: the narrator may have closed it and chosen another file while the page was still reading.
+    if (jobId && wasLeft(jobId)) void refreshed.finally(() => setImportJob((current) => (current?.id === jobId ? undefined : current)));
     else setImportJob(undefined);
   }, [importJob?.phase, importJob?.id, refreshBootstrap, saveProfile, setImportJob]);
   useEffect(() => {

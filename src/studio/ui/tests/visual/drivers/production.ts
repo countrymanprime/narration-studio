@@ -416,8 +416,8 @@ export const productionDrivers: Record<string, Driver> = {
   // The model cascade's own result: both models named, and the pickups it confirmed still missing.
   'recording-check-cascade': async (page) => {
     const dialog = await showResult(page, 'Chapter 4', 'mockCoverage=cascade');
-    await dialog.getByText(/passage.*re-checked with the large-v3-turbo Whisper model/).waitFor();
-    await dialog.getByText('Confirmed missing by the large-v3-turbo Whisper model.').first().waitFor();
+    await dialog.getByText(/passage.*looked at again with the large-v3-turbo model/).waitFor();
+    await dialog.getByText('Confirmed missing by the large-v3-turbo model.').first().waitFor();
   },
   // The report dialog on a book with an amount: the form beside the live preview.
   'report-dialog': async (page) => {
@@ -483,7 +483,7 @@ export const productionDrivers: Record<string, Driver> = {
   'recording-check-model-required': async (page) => {
     const dialog = await openRecordingCheck(page, 'Chapter 7', 'mockAssets=missing');
     await dialog.getByRole('button', { name: 'Check 1 chapter' }).click();
-    await confirmDialog(page, 'Download local Whisper model?').waitFor();
+    await confirmDialog(page, 'Download the transcription model?').waitFor();
   },
   // The re-check model's own missing-model gate: "Check with <first model> only" beside the download.
   'recording-check-recheck-model-required': async (page) => {
@@ -491,7 +491,7 @@ export const productionDrivers: Record<string, Driver> = {
     const second = dialog.getByRole('checkbox', { name: /^Look again with a larger model/ });
     if ((await second.getAttribute('aria-checked')) !== 'true') await second.click();
     await dialog.getByRole('button', { name: 'Check 1 chapter' }).click();
-    const ask = confirmDialog(page, 'Download the re-check model?');
+    const ask = confirmDialog(page, 'Download the larger model?');
     await ask.waitFor();
     await ask.getByRole('button', { name: / only$/ }).waitFor();
   },

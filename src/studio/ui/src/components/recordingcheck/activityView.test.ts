@@ -41,7 +41,7 @@ describe('summarizeActivity', () => {
     expect(view.chunks.value).toBe('40 of 112');
     expect(view.workers.value).toBe('4/5 busy');
     expect(view.recheck.value).toBe('3 of 7+');
-    expect(view.recheck.hint).toBe('large-v3-turbo re-checks passages the first model was unsure of.');
+    expect(view.recheck.hint).toBe('large-v3-turbo looks again at passages the first model was unsure of.');
     expect(view).toMatchObject({ phase: 'both', firstModel: 'small', recheckModel: 'large-v3-turbo' });
   });
 
