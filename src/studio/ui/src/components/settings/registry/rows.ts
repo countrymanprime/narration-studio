@@ -1,3 +1,4 @@
+import { REPLACE_CLEARS } from '../../production/replaceClears';
 import type { AssetRef, OptionNote, SettingMeta } from './types';
 import { plural } from '../../../plural';
 import { FOLLOW_CHAPTER_NOTE } from '../followChapterNote';
@@ -724,7 +725,7 @@ export const ROWS: readonly SettingMeta[] = [
     scope: 'project',
     def: '',
     desc: 'The text this project is recorded from.',
-    more: 'The text this project is recorded from. Replacing it keeps recordings and re-matches them to the new text.',
+    more: `The text this project is recorded from. Replacing it ${REPLACE_CLEARS}`,
     used: ['script', 'booth', 'proof'],
     syn: 'import replace docx',
   },
