@@ -27,6 +27,15 @@ describe('buildChapterRows: one row per chapter and the retail sample, measured 
     expect(checks.filter((check) => check.passed && check.fix)).toEqual([]);
   });
 
+  it('tells a long retail sample to choose another passage, never to split (#3792)', () => {
+    const long = passing('Retail sample.wav');
+    const rules = long.rules.map((result) =>
+      result.ruleId === 'acx.file_length' ? { ...result, status: 'not_met' as const, value: 7500, violation: 'above_max' as const } : result,
+    );
+    const sample = buildChapterRows([{ ...long, rules }], profile, chapters).at(-1)!;
+    expect(sample.checks.find((check) => check.ruleId === 'acx.file_length')!.fix!.text).toBe('Choose a shorter passage for the sample, then re-check.');
+  });
+
   it('puts a chapter’s measured file on its row, in the chapter’s place, and keeps the others waiting', () => {
     const file = failingTwo('Chapter 04.wav');
     const rows = buildChapterRows([passing('Chapter 01.wav'), file], profile, chapters, { [chapters[3]!.id]: 2 });

@@ -190,7 +190,7 @@ describe('Master & QC files', () => {
   });
 
   it('says under each failed check which stage puts it right, and nothing under a passing one (#3792)', () => {
-    mount({ files: [failingTwo()], selected: failingTwo().path });
+    mount({ files: [failingTwo()], initial: failingTwo().path });
     const lines = screen.getAllByRole('listitem').filter((item) => item.querySelector('strong') !== null);
     expect(lines.map((item) => item.querySelector('strong')!.textContent)).toEqual(['Recording.', 'Editing.']);
     for (const line of lines) expect(line.textContent).toContain('Fail');
