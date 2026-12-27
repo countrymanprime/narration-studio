@@ -29,13 +29,21 @@ export function CardFacts({ facts }: { facts: readonly string[] }) {
   );
 }
 
+/** "about 13 min finished audio", or "less than 1 min finished audio" where the floor would say none. */
+function finishedAudio(wordCount: number, wph: number | undefined): string {
+  if (wph === undefined) return 'about … min finished audio';
+  // Multiplied first, so a whole number of minutes is not read one short for the double's sake.
+  const minutes = Math.floor((wordCount * 60) / wph);
+  return minutes < 1 ? 'less than 1 min finished audio' : `about ${minutes} min finished audio`;
+}
+
 /**
  * The facts of a card with `words` words, then the chapter's own (`useChapterFacts`, one string joined by " · "). The finished minutes are at
- * `wph`, the pace Production and the Schedule estimate with (#3735), and read "…" until it is read.
+ * `wph`, the pace Production and the Schedule estimate with (#3735), floored like every other time, and read "…" until it is read.
  */
 export const cardFacts = (wordCount: number, chapterFacts: string, wph: number | undefined): string[] => [
   `${words(wordCount)} words`,
-  `about ${wph === undefined ? '…' : Math.round((wordCount / wph) * 60)} min finished audio`,
+  finishedAudio(wordCount, wph),
   ...chapterFacts.split(' · '),
 ];
 

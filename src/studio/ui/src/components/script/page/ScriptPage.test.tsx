@@ -432,7 +432,8 @@ describe('credits-cards-and-banner-stay', () => {
       expect(
         within(opening).getByText(
           (_, element) =>
-            element?.tagName === 'P' && /words · about \d+ min finished audio · 0 notes/.test((element.textContent ?? '').replace(/\u00a0/g, ' ')),
+            element?.tagName === 'P' &&
+            /words · (about \d+|less than 1) min finished audio · 0 notes/.test((element.textContent ?? '').replace(/\u00a0/g, ' ')),
         ),
       ).toBeTruthy(),
     );
@@ -459,7 +460,7 @@ describe('credits-cards-and-banner-stay', () => {
     };
     mount({ api });
     const facts = () => screen.getByRole('region', { name: /^Chapter 1: Down the Rabbit-Hole, chapter card/ }).textContent!.replace(/\u00a0/g, ' ');
-    await waitFor(() => expect(facts()).toContain(`about ${Math.round((chapterOne / 18600) * 60)} min finished audio`));
+    await waitFor(() => expect(facts()).toContain(`about ${Math.floor((chapterOne * 60) / 18600)} min finished audio`));
   });
 
   it('keeps the credits prep state on the host, as a chapter', async () => {
