@@ -10,6 +10,9 @@ import { LIVE_TRACKS_ABANDON_MS } from '../../engine/useLiveTracks';
 import { ChapterTrackStateProvider } from '../../chapterTracks/ChapterTrackState';
 import { SEEDED_DOCUMENT_ID, seedTrackCopy } from '../../chapterTracks/seedTrackCopy';
 import { pageTookFocusFrom } from '../../primitives/focusReturn';
+import { useMemo } from 'react';
+import { isCharacter } from '../../../storyBibleTypes.selectors';
+import { useBoothStoryBible } from '../page/useBoothStoryBible';
 import { useBoothVoices, type BoothVoices } from './useBoothVoices';
 import { NO_TAKE_UNCONFIRMED_VOICE, START_CALLED_OFF_SENT, VOICE_KEY_START_OUT } from '../toastSentences';
 import { createOverlayService } from '../../../overlay/overlayService';
@@ -21,6 +24,13 @@ import { START_GUARD_MS } from '../record/useRecordControl';
 afterEach(cleanup);
 
 const chapterId = WIRE_CHAPTERS[0].id;
+
+/** The voices with the page's one copy of the Story Bible, as the Booth page wires them. */
+function useVoicesOfPage(options: Omit<Parameters<typeof useBoothVoices>[0], 'characters' | 'readCharacters'>) {
+  const { entities, types, readNames } = useBoothStoryBible();
+  const characters = useMemo(() => (entities ?? []).filter((entity) => isCharacter(types ?? [], entity.category)), [entities, types]);
+  return useBoothVoices({ ...options, characters, readCharacters: readNames });
+}
 
 type Extra = {
   coldRead?: boolean;
@@ -40,7 +50,7 @@ async function mount(seed: Parameters<typeof createMockApi>[1], recording = fals
   const hook: { current?: BoothVoices } = {};
   const props: Extra & { recording: boolean } = { recording, ...extra };
   function Probe() {
-    hook.current = useBoothVoices({ chapterId, notify, ...props });
+    hook.current = useVoicesOfPage({ chapterId, notify, ...props });
     return null;
   }
   const tree = () => (
@@ -67,7 +77,7 @@ describe("the Booth's voices", () => {
     const notify = vi.fn();
     const hook: { current?: BoothVoices } = {};
     function Probe() {
-      hook.current = useBoothVoices({ chapterId, notify, recording: false });
+      hook.current = useVoicesOfPage({ chapterId, notify, recording: false });
       return null;
     }
     render(
@@ -1761,7 +1771,7 @@ describe('a lane armed in the DAW', () => {
     const hook: { current?: BoothVoices } = {};
     const notify = vi.fn();
     function Probe({ asking }: { asking: boolean }) {
-      hook.current = useBoothVoices({ chapterId, notify, recording: false, asking });
+      hook.current = useVoicesOfPage({ chapterId, notify, recording: false, asking });
       return null;
     }
     const tree = (asking: boolean) => (
@@ -1820,7 +1830,7 @@ describe('a lane armed in the DAW', () => {
     const set = vi.spyOn(api, 'boothVoiceSet');
     const notify = vi.fn();
     function Probe({ asking }: { asking: boolean }) {
-      useBoothVoices({ chapterId, notify, recording: false, asking });
+      useVoicesOfPage({ chapterId, notify, recording: false, asking });
       return null;
     }
     const tree = (asking: boolean) => (
@@ -1873,7 +1883,7 @@ describe('a lane armed in the DAW', () => {
     const hook: { current?: BoothVoices } = {};
     const notify = vi.fn();
     function Probe({ recording }: { recording: boolean }) {
-      hook.current = useBoothVoices({ chapterId, notify, recording });
+      hook.current = useVoicesOfPage({ chapterId, notify, recording });
       return null;
     }
     const tree = (recording: boolean) => (

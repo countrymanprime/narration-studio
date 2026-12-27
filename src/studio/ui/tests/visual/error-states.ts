@@ -98,6 +98,26 @@ export const ERROR_STATES: ErrorState[] = [
     slot: 'span:has(> button[aria-label="Read again what could not be read"])',
   },
   {
+    // Story Bible names that cannot be read are a toast with Retry; the text is read without them, so it and the side panel's lists are the slot, with the
+    // tools group whose box grows to its left for the Retry that stays (#4879). That its buttons keep their places, and what 960 px does, is in toasts-follow-narrator.spec.ts.
+    name: 'booth / the names cannot be read',
+    failing: { guideEntities: READ_FAILURE },
+    failFrom: 'start',
+    open: async (page) => {
+      await goToPage(page, 'Booth');
+    },
+    ready: async (page, failing) => {
+      await page.locator('[data-booth-text] [data-word]').first().waitFor();
+      if (failing)
+        await page
+          .locator('[data-toast-stack]')
+          .getByText(/The Story Bible could not be read/)
+          .waitFor();
+      else await page.locator('[data-speaker-chip]').first().waitFor({ state: 'attached' });
+    },
+    slot: '[data-booth-text] > *, #booth-side > *, [data-booth-tools]',
+  },
+  {
     // The board draws without the chapters' track links: a toast says so, and the Retry that stays is in the card's title (#3850).
     name: 'production / the chapters’ track links cannot be read',
     failing: { chapterTrackMapList: READ_FAILURE },
