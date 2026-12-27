@@ -11,6 +11,7 @@ import * as checkRecordings from '../../recordingcheck/openCheckRecordings';
 import { contextItemsFor } from '../../../registries/context';
 import { OverlayProvider } from '../../../overlay/OverlayProvider';
 import { createOverlayService, overlay } from '../../../overlay/overlayService';
+import * as echoGuard from '../../primitives/echoGuard';
 import { TooltipProvider } from '../../primitives/Tooltip';
 import { AUDIO, BY_HAND, CHAPTERS, DONE, EXTRA, MIXED, NO_SCORE, PROOF, SPEECH } from './pickupFixtures';
 import { PickupsTable } from './PickupsTable';
@@ -312,6 +313,31 @@ describe('PickupsTable', () => {
     vi.spyOn(button, 'getBoundingClientRect').mockReturnValue({ top: 2000, bottom: 2036 } as DOMRect);
     await user.click(button);
     expect(onRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('a second press made before a late page showed the line removes nothing (#4395)', async () => {
+    const user = userEvent.setup();
+    const { onRemove } = setup();
+    const button = screen.getAllByRole('button', { name: /^Remove from pickups/ })[0]!;
+    button.scrollIntoView = vi.fn();
+    const away = vi.spyOn(button, 'getBoundingClientRect').mockReturnValue({ top: 2000, bottom: 2036 } as DOMRect);
+    button.focus();
+    const at = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(at + 1500);
+    const age = vi.spyOn(echoGuard, 'pressAgeMs').mockReturnValue(1500);
+    // The first press, made at `at`, is handled 1.5 s late.
+    await user.keyboard('{Enter}');
+    away.mockRestore();
+    // The second was made 700 ms after the first, while the line was still out of sight.
+    age.mockReturnValue(800);
+    await user.keyboard('{Enter}');
+    expect(onRemove).not.toHaveBeenCalled();
+    clock.mockReturnValue(at + 2100);
+    age.mockReturnValue(0);
+    await user.keyboard('{Enter}');
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    clock.mockRestore();
+    age.mockRestore();
   });
 
   it('a repeat of a held Enter on a line opens nothing', () => {

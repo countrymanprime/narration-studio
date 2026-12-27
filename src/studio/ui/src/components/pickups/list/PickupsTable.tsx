@@ -522,7 +522,8 @@ export function PickupsTable({
     // The whole line, so all of it is read; then the button, which a line taller than the list would leave out.
     button.closest('tr')?.scrollIntoView?.({ block: 'nearest' });
     button.scrollIntoView?.({ block: 'nearest' });
-    shown.current = { id: pickup.id, at: pressed };
+    // From now, when the line is shown: a press made while a busy page had not yet shown it is not one made after seeing it.
+    shown.current = { id: pickup.id, at: Date.now() };
     overlay.announce(`${lineOf(pickup)} is in view now. Press Remove again to take it off the list.`);
   };
 
