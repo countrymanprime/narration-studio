@@ -44,6 +44,8 @@ export function backToPickups(back: () => void, project = ''): boolean {
   if (left === null || entry() !== left.entry + 1 || left.project !== folderKey(project)) return false;
   if (askedAt !== entry()) {
     askedAt = entry();
+    // Once it lands, the entry can be reached again by Forward and left again the same way.
+    window.addEventListener('popstate', () => (askedAt = null), { once: true });
     back();
   }
   return true;

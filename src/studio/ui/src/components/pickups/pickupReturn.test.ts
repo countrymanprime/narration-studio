@@ -37,6 +37,11 @@ describe('a Booth opened straight from Pickups is left by going Back (#4386)', (
     window.history.replaceState({ idx: 4 }, '');
     expect(backToPickups(back, '/book')).toBe(true);
     expect(back).toHaveBeenCalledTimes(2);
-    window.history.replaceState(null, '');
+    // Once a Back has landed, Forward to the Booth and out again goes back again.
+    window.history.replaceState({ idx: 3 }, '');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    window.history.replaceState({ idx: 4 }, '');
+    expect(backToPickups(back, '/book')).toBe(true);
+    expect(back).toHaveBeenCalledTimes(3);
   });
 });

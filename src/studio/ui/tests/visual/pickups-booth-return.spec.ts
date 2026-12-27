@@ -40,6 +40,22 @@ test('Pickups / leaving a whole session by Escape comes back to the button that 
   await expect(page.locator('[data-pickup-session-open]')).toBeFocused();
 });
 
+test('Pickups / Forward to the Booth after coming back, then Escape, comes back again', async ({ page }) => {
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Pickups');
+  await page.locator('tr[data-pk]').nth(2).focus();
+  await page.keyboard.press('Enter');
+  const words = page.locator('[data-booth-text] [data-word]').first();
+  await expect(words).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/pickups/);
+  await page.goForward();
+  await expect(words).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/pickups/);
+});
+
 // Leaving with a take running asks once, stop or no stop, and then goes back to the line: the Back the Booth takes is the app's own, not asked about again.
 for (const refused of [false, true]) {
   test(`Pickups / leaving a take by Escape asks once and comes back to the line${refused ? ', with the stop refused' : ''}`, async ({ page }) => {
