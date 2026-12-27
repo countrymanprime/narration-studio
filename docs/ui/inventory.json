@@ -611,6 +611,7 @@
       "name": "CheckCard",
       "source": "src/components/proof/checkcard/CheckCard.tsx",
       "stories": [
+        "Reading",
         "Not Checked",
         "Checking",
         "Current With Findings",
