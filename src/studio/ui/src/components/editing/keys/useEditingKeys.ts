@@ -8,6 +8,7 @@ import { useCommand } from '../../../input/useCommand';
 import { flagged, stepFlag, stepKey, stepPhrase, type ChapterDoc, type DocItem } from '../model';
 import { useEditingPage } from '../script/EditingPageState';
 import type { PageAction, PageState } from '../script/scriptState';
+import { overlay } from '../../../overlay/overlayService';
 import { openContextMenu } from '../../primitives/openContextMenu';
 import { focusRangeStart, MAKE_RANGE, rangeFromAnywhere } from '../ribbon/makeRange';
 
@@ -209,7 +210,8 @@ export function useEditingKeys({ handlers = {}, keymap }: EditingKeysOptions): v
   );
   const makeRange = useCallback(() => {
     const made = rangeFromAnywhere(doc, state);
-    if (made.unavailable !== undefined) return;
+    // A key of the narrator's own reaches here while the command is off: it says why. Nothing failed, so no error tone.
+    if (made.unavailable !== undefined) return void overlay.toast(made.unavailable);
     dispatch(made.action);
     focusRangeStart();
   }, [doc, state, dispatch]);

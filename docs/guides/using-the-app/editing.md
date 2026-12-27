@@ -253,7 +253,7 @@ The waveform is also a place to choose by time. **Drag** on it with the left but
 words it covers are selected in the script (a word is selected when the range lies over at least half of it). Selecting words alone draws no
 range: **Make a range of the selected words**, in the waveform's menu and in the jump menu, draws one from the start of the first selected word
 that has audio to the end of the last, in place of any range already there, and puts the keyboard on its start handle. It is off, and says why,
-with no words selected or none that has audio. It has no key of its own; you can give it one in **Settings**. **Escape** clears the range and
+with no words selected or none that has audio; in the jump menu also while the waveform is still being read or has no audio to draw. It has no key of its own; you can give it one in **Settings** (pressed while the command is off, it shows the reason as a message). **Escape** clears the range and
 the selection; from a handle, the keyboard goes to the waveform. **Drag a handle** to move one edge, or **drag inside the range** to move all of it; a drag stops at the
 edge of what is on screen, a range can cross from one line to the next, and it never gets narrower than 50 ms. Hold **Alt** while dragging to snap to the nearest word boundary (the start or
 end of any heard word). A tap without a drag puts the cursor on the word under it.
