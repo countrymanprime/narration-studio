@@ -200,7 +200,7 @@ describe('suggestions-with-no-entry-yet', () => {
     setup([entry('a', 'Alice')], { loose, looseId: 'x1' });
     expect(bodyRows().map((row) => [row.getAttribute('aria-current'), row.tabIndex])).toEqual([
       ['true', 0],
-      ['false', -1],
+      [null, -1],
     ]);
   });
 });

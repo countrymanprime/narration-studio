@@ -643,6 +643,11 @@ export function ProofPage({
     () => ({ ...findingsApi, findingsReview: journalledReview, transcriptAddEquivalence: transcriptApi.transcriptAddEquivalence }),
     [findingsApi, journalledReview, transcriptApi],
   );
+  /** `id`, with the row asked for when the jump menu made the move: inside the guard, so after any question about typed text is answered. */
+  const afterMenu = useCallback((id: string, toRow: boolean) => {
+    if (toRow) toRowFromMenu.current();
+    return id;
+  }, []);
   // A saved decision moves to the next note and offers Undo: the journal entry's own undo.
   const changed = useCallback(
     (next: Finding, decided: boolean) => {
@@ -661,10 +666,7 @@ export function ProofPage({
         // Read now: the press that answers a question about typed text is not the narrator moving on.
         const toRow = byMenu.current;
         if (after && next.review.status !== 'unreviewed')
-          guarded(() => {
-            select(movedByPointer.current ? after : saidOnArrival(after, 'Next'));
-            if (toRow) toRowFromMenu.current();
-          });
+          guarded(() => select(afterMenu(movedByPointer.current ? after : saidOnArrival(after, 'Next'), toRow)));
         else if (toRow) toRowFromMenu.current();
         else if (next.review.status !== 'unreviewed' && !movedByPointer.current)
           // Said once the list has had the decision: where it took the note out and left none, the list says that instead.
@@ -677,7 +679,7 @@ export function ProofPage({
       }
       announcePickupListChanged();
     },
-    [order, replace, select, overlay, journal, guarded, saidOnArrival],
+    [order, replace, select, overlay, journal, guarded, saidOnArrival, afterMenu],
   );
 
   const chapterNotes = useMemo(() => (chapter ? findings.filter((f) => chapterOf(f) === chapter.id) : []), [findings, chapter]);

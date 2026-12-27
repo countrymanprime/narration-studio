@@ -150,7 +150,7 @@ describe('the list, the words and the inspector', () => {
   it('marks the row the inspector shows, cuts a long name to one line with the name as its hint, and scrolls sideways', () => {
     render(<EffectsList effects={MANY} cuts={[]} total={TOTAL} selectedId="fx2" onSelect={() => {}} />);
     const rows = [...document.querySelectorAll('[data-fxr]')].map((b) => b.closest('tr')!);
-    expect(rows.map((r) => r.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false']);
+    expect(rows.map((r) => r.getAttribute('aria-current'))).toEqual([null, 'true', null]);
     const name = within(rows[1]).getByText('Warmth');
     expect(name.className).toContain('truncate');
     expect(name.getAttribute('title')).toBe('Warmth');
