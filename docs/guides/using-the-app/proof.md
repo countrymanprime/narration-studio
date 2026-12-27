@@ -435,7 +435,7 @@ Leaving the chapter view while a run is under way or showing results resets the 
 
 Below the compare run, the Preview panel suggests up to three five-minute excerpts from the manuscript
 — one per chapter — so you don't have to scan the whole book to find a stretch worth listening to or
-sharing. Each candidate lists its chapter, paragraph range, estimated length and word count, alongside
+sharing. Each candidate lists its chapter, paragraph range, estimated length (at the same pace as [Production](production.md)) and word count, alongside
 the reasons it was chosen (a mix of narration and dialogue, the Story Bible characters it touches, hard
 words, starting and ending on a paragraph boundary); a reason every candidate shares is said once under the table.
 A candidate that falls short of the target length even using the whole chapter says so on its own line under it, in
