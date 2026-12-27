@@ -81,6 +81,47 @@ for (const size of [
     await expect(said(page, '00:00:31.900')).toHaveCount(0);
   });
 
+  test(`a chapter or a filter that empties the list after a decision says nothing of it (${at})`, async ({ page }) => {
+    await proof(page, size);
+    await enter(page, 'Defer');
+    await expect(said(page, 'Next note:')).toHaveCount(1);
+    await page.getByRole('button', { name: /^Pickups \d/ }).click();
+    await expect(rows(page)).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await expect(said(page, 'No notes left in this list.')).toHaveCount(0);
+  });
+
+  test(`Reopen under Decided keeps the keyboard on Reopen and names the next note (${at})`, async ({ page }) => {
+    await proof(page, size);
+    await enter(page, 'Defer');
+    await page.waitForTimeout(500);
+    await enter(page, 'Defer');
+    await page.getByRole('button', { name: /^Decided/ }).click();
+    await expect(rows(page)).toHaveCount(2);
+    const reopen = panel(page).getByRole('button', { name: 'Reopen' });
+    // A press in the moment after a saved decision is ignored (#3114).
+    await page.waitForTimeout(500);
+    await reopen.focus();
+    // The note reopened leaves "Decided", and the other one, chosen by the list, is the one left.
+    await page.keyboard.press('Enter');
+    await expect(rows(page)).toHaveCount(1);
+    await expect(said(page, 'Next note: misread, 00:00:12.400.')).toHaveCount(1);
+    await expect(reopen).toBeFocused();
+  });
+
+  test(`the same sentence is said again (${at})`, async ({ page }) => {
+    await proof(page, size);
+    await rows(page).last().click();
+    await enter(page, 'Defer');
+    const region = said(page, 'This is the last note in the list.').first();
+    await expect(region).toBeAttached();
+    const once = await region.textContent();
+    await page.waitForTimeout(500);
+    await enter(page, 'Fine as read');
+    await expect.poll(() => region.textContent()).not.toBe(once);
+    await expect(region).toContainText('This is the last note in the list.');
+  });
+
   test(`Reopen with the keyboard goes to Hear it, and Enter plays the note (${at})`, async ({ page }) => {
     await proof(page, size);
     await enter(page, 'Defer');

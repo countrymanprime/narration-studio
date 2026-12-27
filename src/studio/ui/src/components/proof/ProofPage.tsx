@@ -1,4 +1,4 @@
-import { askFocus, focusIsLost } from '../../hooks/focusIsLost';
+import { askFocus, focusIsLost, type AskedFocus } from '../../hooks/focusIsLost';
 import { useOwnToasts } from '../../hooks/useErrorToast';
 import { lastPressWasPointer } from '../primitives/inputModality';
 import { pagePlace } from '../primitives/focusReturn';
@@ -66,7 +66,7 @@ import { TakeLanes, takeLanesHeight } from './spot/TakeLanes';
 import { TakesBadge } from './spot/TakesBadge';
 import { useSpotTakes } from './spot/useSpotTakes';
 import { useChapterTimeline } from './useChapterTimeline';
-import { useProofKeys } from './useProofKeys';
+import { inspectorButton, useProofKeys } from './useProofKeys';
 import { DecisionButtons } from './inspector/DecisionButtons';
 import { NOTES_UNREAD, READING_NOTES } from './notes/readingWords';
 import { useProofPageCommands } from './useProofPageCommands';
@@ -102,6 +102,8 @@ const SELECTED_ROW = 'section[aria-label="Notes"] tr[aria-selected="true"]';
 /** The panel's controls whose press moves to another note: one dragged off and let go gives the keyboard back. */
 const MOVING_CONTROLS =
   'aside[aria-label="Note"] :is([role="group"][aria-label="Resolution"], [role="group"][aria-label="Notes"]) button, aside[aria-label="Note"] [data-reopen]';
+/** Long enough for the list to have dropped a decided note. */
+const SAID_AFTER_MS = 100;
 const onARow = () => !!document.activeElement?.closest('section[aria-label="Notes"] tr');
 const OTHER_ROW = 'section[aria-label="Notes"] tr[data-row][aria-selected="false"]';
 
@@ -224,6 +226,9 @@ export function ProofPage({
   // A decision or Reopen has been made on this page: a list that empties after one gives the page the keyboard.
   const acted = useRef(false);
   const reopening = useRef<string | null>(null);
+  // The same press, for the sentence: kept until the selection moves off the note or the narrator goes on.
+  const reopenedFrom = useRef<string | null>(null);
+  const unlessMovedOn = useRef<AskedFocus | null>(null);
   /** Notes which way the move to `to` goes, as it is made, so it is said once the selection is there. */
   const saidOnArrival = useCallback((to: string, way: 'Next' | 'Previous', inList = false) => {
     saying.current = { to, way };
@@ -512,7 +517,17 @@ export function ProofPage({
         return;
       }
       acted.current = true;
+      // What the list does after the narrator's next press or key is not this decision's doing: a chapter or a filter that empties it says nothing.
+      unlessMovedOn.current?.cancel();
+      unlessMovedOn.current = askFocus({
+        onMovedOn: () => {
+          acted.current = false;
+          reopening.current = null;
+          reopenedFrom.current = null;
+        },
+      });
       reopening.current = move.kind === 'reopen' && !movedByPointer.current ? selectedRef.current : null;
+      reopenedFrom.current = reopening.current;
     },
     [toSelectedRow],
   );
@@ -634,8 +649,11 @@ export function ProofPage({
         moved.current = null;
         undone.current = null;
         // Reopen is work on the note on screen, so it stays there.
-        if (after && next.review.status !== 'unreviewed') guarded(() => select(saidOnArrival(after, 'Next')));
-        else if (next.review.status !== 'unreviewed' && !movedByPointer.current && !onARow()) overlay.announce(LAST_NOTE_SENTENCE);
+        // After a mouse press the keyboard is on the note's row, which says it.
+        if (after && next.review.status !== 'unreviewed') guarded(() => select(movedByPointer.current ? after : saidOnArrival(after, 'Next')));
+        else if (next.review.status !== 'unreviewed' && !movedByPointer.current)
+          // Said once the list has had the decision: where it took the note out and left none, the list says that instead.
+          window.setTimeout(() => orderRef.current.includes(next.id) && !onARow() && overlay.announce(LAST_NOTE_SENTENCE), SAID_AFTER_MS);
         // One message for decisions: the newest takes the place of the last, and its Undo takes back the newest.
         overlay.toastUndo(`${isolatedIfRtl(noteName(next))} · ${noteRow(next).resolution.label}`, () => journal.undo(entry), {
           entry,
@@ -771,8 +789,13 @@ export function ProofPage({
     acted.current = false;
   }, [order, overlay]);
   useEffect(() => {
-    const said = saying.current;
+    let said = saying.current;
     saying.current = null;
+    // Reopening under "Decided" takes the note out of the list, and the next one is selected for the narrator (#4867).
+    if (!said && reopenedFrom.current && selectedId && selectedId !== reopenedFrom.current) {
+      said = { to: selectedId, way: 'Next' };
+      reopenedFrom.current = null;
+    }
     const finding = said && said.to === selectedId ? listRef.current.find((f) => f.id === said.to) : undefined;
     if (said && finding && !onARow()) overlay.announce(movedToSentence(said.way, finding));
   }, [selectedId, overlay]);
@@ -786,9 +809,7 @@ export function ProofPage({
     let tries = 20;
     let timer = 0;
     const give = () => {
-      const hear = [...document.querySelectorAll<HTMLButtonElement>('aside[aria-label="Note"] button')].find((b) =>
-        [HEAR_LABEL, STOP_HEARING_LABEL].some((name) => b.getAttribute('aria-label')?.startsWith(name) || b.textContent?.startsWith(name)),
-      );
+      const hear = inspectorButton(HEAR_LABEL, STOP_HEARING_LABEL);
       const usable = hear && !hear.disabled && hear.getAttribute('aria-disabled') !== 'true';
       if (usable || tries === 0) {
         ask.give(() => (usable ? hear : document.querySelector<HTMLElement>(SELECTED_ROW)), { also: () => true });
@@ -832,7 +853,10 @@ export function ProofPage({
     checkReason: checkGate,
     onCheck: (ids) => openCheckRecordings(ids),
     // The menu closes and hands the keyboard to the button that opened it: the note's row takes it from there.
-    onPointerDecision: () => followToRow(all ? ALL_CHAPTERS : scope, () => true),
+    onPointerDecision: () => {
+      movedByPointer.current = true;
+      followToRow(all ? ALL_CHAPTERS : scope, () => true);
+    },
   });
   useNoteContextMenu({
     findings,
