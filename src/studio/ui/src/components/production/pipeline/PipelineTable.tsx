@@ -251,9 +251,9 @@ export function PipelineTable({ rows, recommendations, onGo, notify, onStatus, j
                 </TableCell>
                 <TableCell numeric align="center" className={FIGURE_HEAD}>
                   {row.tooLong ? (
-                    // The figure in the caution colour (an icon beside it does not fit the column), the sentence in its tip and to a screen reader (#3788).
+                    // The figure semibold in the caution colour, so it is not told by colour alone (an icon beside it does not fit the column), the sentence in its tip and to a screen reader (#3788).
                     <TooltipTarget text={row.tooLong}>
-                      <span className="whitespace-nowrap text-[var(--warn-text)]">
+                      <span className="font-semibold whitespace-nowrap text-[var(--warn-text)]">
                         <SpokenFigure text={row.estimate} />
                         <span className="sr-only">. {row.tooLong}</span>
                       </span>
