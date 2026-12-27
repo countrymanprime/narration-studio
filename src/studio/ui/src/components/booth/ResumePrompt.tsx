@@ -56,6 +56,8 @@ type Props = {
   recorded?: RecordedStart | null;
   /** The recorded place is still being read: the lookup waits for it, so a recorded chapter never starts a Whisper pass first. */
   recordedPending?: boolean;
+  /** The chapter's text could not be read: the card says so in its one line and offers nothing. */
+  textUnread?: boolean;
 };
 
 /** The start-point chip's text: a short quote beginning at the resume word, truncated with an ellipsis. */
@@ -495,7 +497,7 @@ function unreadableText(result: Located): string {
  * from a fresh lookup with the earlier choice cleared (Start begins at the top until one is made), so the narrator who
  * stopped reading can resume from where that session left the recording (#2649, which reverses #2553's "does not come back").
  */
-export function ResumePrompt({ chapterId, model, active, onStartWord, recorded = null, recordedPending = false }: Props) {
+export function ResumePrompt({ chapterId, model, active, onStartWord, recorded = null, recordedPending = false, textUnread = false }: Props) {
   const api = useApi();
   // The recorded place is the first offer; Change hands over to the lookup of the recording itself.
   const [changed, setChanged] = useState(false);
@@ -584,7 +586,10 @@ export function ResumePrompt({ chapterId, model, active, onStartWord, recorded =
   return (
     // A compact bordered notice, not a Panel.
     <InsetCard role="region" aria-label="Where you stopped" className="flex flex-wrap items-start gap-x-3 gap-y-2 text-sm">
-      {offerRecorded && recorded ? (
+      {textUnread ? (
+        // The card stays, as tall as its reading line, so the script box under it does not move; the box says what failed.
+        <p className="flex min-h-8 items-center text-[0.8125rem] text-[var(--text-muted)]">Not checked: the text was not read.</p>
+      ) : offerRecorded && recorded ? (
         <RecordedNotice recorded={recorded} onChange={() => setChanged(true)} onTop={() => choose(null)} />
       ) : (
         <PromptBody state={lookup.state} onChoose={choose} onRetry={() => retry().then(sayAgain)} onAskForModel={lookup.askForModel} />

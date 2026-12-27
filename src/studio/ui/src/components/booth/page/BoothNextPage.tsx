@@ -8,6 +8,7 @@ import { editorPlace } from '../reading/editorPlace';
 import { isolatedIfRtl, shortened } from '../../../visibleText';
 import { TOAST_ERROR_MAX_CHARS, useOwnToasts } from '../../../hooks/useErrorToast';
 import { cantTell } from '../record/useRecordControl';
+import { checkedText } from '../../primitives/CheckedStamp';
 import { coldReadNoVoice, useBoothVoices, VOICE_CONTROL_ID } from '../voices/useBoothVoices';
 import { createdSentence, destinationFor } from '../../engine/destination';
 import { useVoiceLayout } from '../../engine/voiceLayout';
@@ -1137,31 +1138,44 @@ function BoothSession({
   const whyNow = useRef({ control, why: footerWhy });
   whyNow.current = { control, why: footerWhy };
   const whyToasts = useOwnToasts();
-  const sayWhy = useCallback(() => {
-    const { control: now, why } = whyNow.current;
-    if (!why) return;
-    // Written at each say: the "can't tell" sentence carries how long ago the DAW was heard.
-    const text = now.readFailed ? cantTell(now.capabilities?.daw, now.checkedAt, Date.now()) : why;
-    overlay.toast(shortened(text, TOAST_ERROR_MAX_CHARS), {
-      tone: 'error',
-      topic: whyToasts.topic,
-      action: {
-        label: 'Check again',
-        onAction: () => {
-          whyNow.current.control.checkAgain();
-          sayWhy();
-        },
-      },
+  const [checking, setChecking] = useState(false);
+  const sayWhy = useCallback(
+    (answer?: string) => {
+      const { control: now, why } = whyNow.current;
+      if (!why) return overlay.dismissTopic(whyToasts.topic);
+      // Written at each say: the "can't tell" sentence carries how long ago the DAW was heard.
+      const text = now.readFailed ? cantTell(now.capabilities?.daw, now.checkedAt, Date.now()) : why;
+      overlay.toast(answer ?? shortened(text, TOAST_ERROR_MAX_CHARS), {
+        tone: 'error',
+        topic: whyToasts.topic,
+        action: { label: 'Check again', onAction: () => checkRef.current() },
+      });
+    },
+    [overlay, whyToasts],
+  );
+  // A check that finds the same thing still answers: "Checking…" at once, then when it was checked (the whole reason would not fit beside it in two
+  // lines). A reason with an age, or a new one, is said instead: it is its own answer.
+  const checkRef = useRef(() => {});
+  const checkOut = useRef(false);
+  const checks = useRef(0);
+  checkRef.current = () => {
+    if (checkOut.current) return;
+    checkOut.current = true;
+    setChecking(true);
+    const before = whyNow.current.why;
+    sayWhy('Checking…');
+    void whyNow.current.control.checkAnswered().then(() => {
+      checkOut.current = false;
+      setChecking(false);
+      const { control: now, why } = whyNow.current;
+      sayWhy(!now.readFailed && why === before ? `${checkedText(Date.now(), ++checks.current)}. Nothing has changed.` : undefined);
     });
-  }, [overlay, whyToasts]);
-  const checkWhyAgain = () => {
-    control.checkAgain();
-    sayWhy();
   };
+  const checkWhyAgain = () => checkRef.current();
   const saidWhy = control.recording || quietWhy ? '' : footerWhy.replace(/\d+ s ago/, '');
   useEffect(() => {
-    if (saidWhy) sayWhy();
-    else overlay.dismissTopic(whyToasts.topic);
+    if (saidWhy && !checkOut.current) sayWhy();
+    else if (!saidWhy) overlay.dismissTopic(whyToasts.topic);
   }, [saidWhy, sayWhy, overlay, whyToasts]);
   const roomTone = useRoomTone(measurements, session.device);
   // The app's own recorder is what records (the project chose it, or no DAW is linked): the microphone is chosen here, not in a DAW.
@@ -1402,6 +1416,7 @@ function BoothSession({
             why={footerWhy || undefined}
             quietWhy={quietWhy}
             onCheckAgain={checkWhyAgain}
+            checking={checking}
             // A text that could not be read says so in its own place; the footer's line is about listening.
             listenWhy={listenWhy}
             listenFailed={

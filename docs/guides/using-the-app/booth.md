@@ -177,7 +177,7 @@ Once a take has stopped, a message offers **Check recordings** for the chapter, 
 
 When Record cannot start, it looks off and the footer says why (in a window 1024 px wide or wider, with **Check again** beside
 it), and a message says it with **Check again** (below 1024 px the message is the only words, so no row is added under the
-text). You can still press Record: the press opens the dialog that
+text). **Check again** answers even when nothing has changed, with when it was checked. You can still press Record: the press opens the dialog that
 fixes the problem, or, when there is nothing to fix from the Booth, a message that says why with **Check again**. Nothing
 records, and the app does not start listening or play the start tone first. A refusal the DAW gives at the press (a full disk,
 REAPER not confirming in time) is a message with **Check again** too.
@@ -716,7 +716,8 @@ text for the next start. **Full app** (or Esc twice) brings the Booth back on th
 the [Pickups](pickups.md) list: how many are left and the one you last jumped to. The note at the playhead has its place at the
 foot of the panel and is coming later. A window that could not be pinned, a listening that failed and a lookup of where you stopped
 that failed are messages (the last with **Retry**), so nothing above the script moves. A chapter whose text could not be read
-says **The text was not read.** in the script's box, with **Retry**, and **Play** is off until it is read; **Play** that cannot start is off and its
+says **The text was not read.** in the script's box, with **Retry**, and **Play** is off until it is read (the
+**Where you stopped** card stays, saying it was not checked); **Play** that cannot start is off and its
 hint says why. On the credits, a chip says how many tokens have no value and opens them in Settings. The script's box has a frame and fades at its foot while there is more to scroll. The
 script is set in the same reader column as the Script and the Booth, at the Column width you chose in Settings › Reader text. The
 chapter's name above the script reads "Chapter 3: Title", the same way as everywhere else in the app. While its chapters are being

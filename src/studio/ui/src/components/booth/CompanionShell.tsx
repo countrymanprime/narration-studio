@@ -26,6 +26,7 @@ import { CompanionThisChapter } from './CompanionThisChapter';
 import type { ThisChapterRead } from './companion/useRecordedThrough';
 import { PickupsCompanionSummary } from '../pickups/PickupsCompanionSummary';
 import { clockTenths } from '../../clock';
+import { askFocus, type AskedFocus } from '../../hooks/focusIsLost';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import { bookLine } from './companion/bookLine';
 import { useStopFailedSentence } from './listening/useStopFailedSentence';
@@ -120,6 +121,14 @@ function Section({ title, badge, children, first = false }: { title: string; bad
 export function CompanionShell({ session: t, follow, chapterTitle, chapterId, thisChapter, marks, onFullApp, onOpenMark, header, projectName }: Props) {
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const [escapeArmed, setEscapeArmed] = useState(false);
+  const scriptBox = useRef<HTMLDivElement>(null);
+  // A Retry of the text goes with its line once the text is read: the keyboard moves to the box that now holds the text.
+  const textAsk = useRef<AskedFocus>(null);
+  const retryText = () => {
+    textAsk.current?.cancel();
+    textAsk.current = askFocus();
+    return t.retryText();
+  };
   const escapeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const windowError = useCompanionWindow();
   const transport = useDawTransport();
@@ -137,8 +146,15 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
   // A text that could not be read is said as itself, not as the listening's failure (the session keeps both in `error`).
   const textFailed = t.textError !== undefined;
   const textUnread = t.rows.length === 0 && (textFailed || (chapterId !== undefined && !chapterId.startsWith('credits') && t.paragraphs === undefined));
-  useErrorToast(textFailed ? `The chapter’s text was not read: ${t.textError}` : null, () => void t.retryText());
+  useErrorToast(textFailed ? `The chapter’s text was not read: ${t.textError}` : null, () => void retryText());
   const failed = textFailed ? '' : t.error || (t.host.phase === 'error' ? t.host.message.trim() || 'the listening session ended with an error.' : '');
+  useEffect(() => {
+    if (textUnread) return;
+    textAsk.current?.give(() => scriptBox.current);
+    textAsk.current?.cancel();
+    textAsk.current = null;
+  }, [textUnread]);
+  useEffect(() => () => textAsk.current?.cancel(), []);
   const sayFailureAgain = useErrorToast(failed && `The text cannot follow your voice: ${failed}`);
 
   const listening = t.active && !t.paused;
@@ -242,13 +258,15 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
             {/* The focus ring is the wrapper's outline: a mask clips its own element's outline, so the scrolling (masked) box inside can not draw it. */}
             <div data-testid="companion-script-focus" className="has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--focus)]">
               <div
+                ref={scriptBox}
                 tabIndex={0}
                 role="group"
                 aria-label="Script text, scrollable"
-                className="max-h-[12rem] overflow-y-auto [mask-image:linear-gradient(to_bottom,black_calc(100%-1.25rem),transparent)] focus:outline-none"
+                // The fade says there is more to scroll; the unread line is all there is, and the fade would cover it.
+                className={`max-h-[12rem] overflow-y-auto focus:outline-none ${textUnread ? '' : '[mask-image:linear-gradient(to_bottom,black_calc(100%-1.25rem),transparent)]'}`}
               >
                 {textUnread ? (
-                  <UnreadLine failed={textFailed} reading="Reading the chapter’s text…" unread="The text was not read." retry={t.retryText} />
+                  <UnreadLine failed={textFailed} reading="Reading the chapter’s text…" unread="The text was not read." retry={retryText} />
                 ) : (
                   <ReadAlongView session={t} follow={follow} marks={marks} onOpenMark={onOpenMark} hideKey dense />
                 )}

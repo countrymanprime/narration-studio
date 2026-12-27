@@ -228,3 +228,62 @@ test('the Companion says an unread chapter text in the script box, with Retry an
   await expect(page.getByRole('button', { name: 'Play' })).toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByText('Checking where you stopped')).toHaveCount(0);
 });
+
+// A text that fails, and fails again on Retry, moves nothing under the "Where you stopped" card, and the line is not faded; once read, the
+// keyboard is on the text (#4045).
+test('the Companion keeps the script box still while the text fails and is retried', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown> & { __NARRATION_MOCK_BASE__?: Record<string, (...args: unknown[]) => unknown> };
+    w.__TEXT_FAILS__ = true;
+    w.__NARRATION_MOCK_OVERRIDES__ = {
+      manuscriptParagraphs: (...args: unknown[]) =>
+        new Promise((resolve, reject) =>
+          setTimeout(
+            () => (w.__TEXT_FAILS__ ? reject(new Error('the database is locked')) : resolve(w.__NARRATION_MOCK_BASE__!.manuscriptParagraphs!(...args))),
+            1500,
+          ),
+        ),
+    };
+  });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await page.keyboard.press('Control+Alt+KeyC');
+  const script = page.locator('#companion-script');
+  const top = async () => (await script.boundingBox())!.y;
+  await expect(script.getByText('Reading the chapter’s text…')).toBeVisible();
+  const reading = await top();
+  const retry = script.getByRole('button', { name: 'Retry' });
+  await expect(retry).toBeVisible();
+  expect(await top(), 'the box when the read fails').toBe(reading);
+  expect(await page.getByRole('group', { name: 'Script text, scrollable' }).evaluate((el) => getComputedStyle(el).maskImage)).toBe('none');
+  await retry.press('Enter');
+  expect(await top(), 'the box while it reads again').toBe(reading);
+  await expect(retry).not.toHaveAttribute('aria-busy', 'true');
+  expect(await top(), 'the box when it fails again').toBe(reading);
+  await page.evaluate(() => ((window as unknown as Record<string, unknown>).__TEXT_FAILS__ = false));
+  await retry.press('Enter');
+  await expect(retry).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Script text, scrollable' })).toBeFocused();
+});
+
+// Check again on a reason with no age still answers: the time it was checked (#4045).
+test('Check again on a standing reason answers with when it was checked', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await page.addInitScript(() => {
+    (window as unknown as Record<string, unknown>).__NARRATION_MOCK_OVERRIDES__ = {
+      dawProjectState: async () => ({ savedAt: null, unsavedChanges: false, playState: 'recording', playPosition: 12 }),
+      readAloudReaperState: async () => ({ status: 'not_armed', reason: '', message: '', armedCount: 1 }),
+    };
+  });
+  await page.goto('/');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  const region = page.locator('[data-toast-region]');
+  const answer = region.getByText(/^Checked .*Nothing has changed\./);
+  await page.locator('[data-record-why] button').click();
+  await expect(answer.first()).toBeVisible();
+  await region.getByRole('button', { name: 'Check again' }).first().click();
+  await expect(region.getByText(/Checked .*\(2\)/).first()).toBeVisible();
+});

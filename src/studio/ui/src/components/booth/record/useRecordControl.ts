@@ -140,6 +140,8 @@ export type RecordControlState = {
   refresh: () => void;
   /** The visible Check again: a fresh read now, whatever a timer or an event last said. */
   checkAgain: () => void;
+  /** `checkAgain`, for a caller that says what came of it: answers once that read has, and the page has drawn what it said. */
+  checkAnswered: () => Promise<void>;
   /** When (ms since the epoch) the DAW last answered, by a read or an event; null until it has. */
   checkedAt: number | null;
   /** What the DAW last answered about this chapter (`readAloudReaperState`), or null before the first answer, after a failed read, and for a setup that reads no tracks. */
@@ -636,12 +638,27 @@ export function useRecordControl({
         if (!current || heard !== events.current) return;
         reachableRef.current = false;
         setReadFailed(true);
-      });
+      })
+      .finally(() => current && setReadsAnswered((n) => n + 1));
     return () => {
       current = false;
     };
   }, [daw, reads]);
   const refresh = useCallback(() => setReads((n) => n + 1), []);
+  // A Check again that is waiting for its read: answered after the render that draws what the read said.
+  const [readsAnswered, setReadsAnswered] = useState(0);
+  const waiting = useRef<(() => void)[]>([]);
+  useEffect(() => {
+    for (const answered of waiting.current.splice(0)) answered();
+  }, [readsAnswered]);
+  const checkAnswered = useCallback(
+    () =>
+      new Promise<void>((resolve) => {
+        waiting.current.push(resolve);
+        refresh();
+      }),
+    [refresh],
+  );
 
   // The link facts the setup steps and the wrong-project refusal read, re-read with every capability read and when the DAW's reachability changes.
   const [link, setLink] = useState<{ facts: RecordSetupFacts; open: OpenProject; failed: boolean; loaded: boolean }>({
@@ -1572,6 +1589,7 @@ export function useRecordControl({
     resting: restingNow,
     refresh,
     checkAgain: refresh,
+    checkAnswered,
     checkedAt,
     notFollowed,
     dawStatus: match?.chapterId === chapterId && !(isRecordingStatus(match.status) && project?.playState !== 'recording') ? match.status : null,

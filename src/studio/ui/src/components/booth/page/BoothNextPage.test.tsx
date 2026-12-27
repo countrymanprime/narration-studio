@@ -2054,8 +2054,8 @@ describe('the text follows the voice: the listening microphone and the model', (
       page.overlay.dismissToast(before.id);
       before.action!.onAction();
     });
+    await waitFor(() => expect(said()).toHaveLength(1));
     now.mockRestore();
-    expect(said()).toHaveLength(1);
     expect(said()[0]!.text).not.toBe(before.text);
     expect(read.mock.calls.length).toBeGreaterThan(asks);
   });

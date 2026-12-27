@@ -86,6 +86,19 @@ async function startReading(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('ResumePrompt', () => {
+  // #4045: the card stays when the text cannot be read, so the script box under it does not move; nothing is looked up or offered.
+  it('keeps its card with one line, and looks nothing up, while the chapter text was not read', async () => {
+    const { teleprompterLocate } = renderDialog({
+      manuscriptParagraphs: async () => {
+        throw new Error('the database is locked');
+      },
+    });
+    const region = await prompt();
+    expect(await within(region).findByText('Not checked: the text was not read.')).toBeTruthy();
+    expect(within(region).queryByRole('button')).toBeNull();
+    expect(teleprompterLocate).not.toHaveBeenCalled();
+  });
+
   it('offers the resume point with its sentence and track, labelled as of the last save, and starts nothing', async () => {
     const { api, teleprompterLocate, teleprompterStart } = renderDialog();
     const located = await api.teleprompterLocate('chapter-1');

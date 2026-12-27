@@ -79,6 +79,7 @@ export function BoothFooter({
   why,
   quietWhy = false,
   onCheckAgain,
+  checking = false,
   listenWhy,
   listenFailed = false,
   mic,
@@ -105,6 +106,8 @@ export function BoothFooter({
   quietWhy?: boolean;
   /** A fresh read of what stops Record, from beside the sentence (it says "Press Check again"). */
   onCheckAgain?: () => void;
+  /** That read is out. */
+  checking?: boolean;
   /** Why the text cannot follow the voice (no microphone, the session's error); the take itself is not affected. */
   listenWhy?: string;
   /** `listenWhy` is news (the listening failed), not a standing condition: it is said as a toast too. */
@@ -218,7 +221,7 @@ export function BoothFooter({
             </TooltipTarget>
             {onCheckAgain ? (
               <span className="flex-none max-lg:hidden">
-                <IconButton action="retry" label="Check again" size="sm" onClick={onCheckAgain} />
+                <IconButton action="retry" label="Check again" size="sm" pending={checking} onClick={onCheckAgain} />
               </span>
             ) : null}
           </div>

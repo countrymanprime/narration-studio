@@ -645,6 +645,7 @@
         "Not Yet Checked"
       ],
       "consumers": [
+        "src/components/booth/page/BoothNextPage.tsx",
         "src/components/engine/AudacityLinkCard.tsx",
         "src/components/engine/CapabilityReferenceDialog.tsx",
         "src/components/settings/controls/MicBody.tsx",

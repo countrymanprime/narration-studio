@@ -101,15 +101,16 @@ export function CompanionHost({ source, projectName, entities = NO_ENTITIES, typ
     () => (chapter ? recordedStart({ chapter, paragraphs, spans: session.session.script?.spans, recorded: recordedThrough }) : null),
     [chapter, paragraphs, session.session.script, recordedThrough],
   );
-  // With no text there is no place to resume at: the script box says what failed.
   const header: ReactNode =
-    session.textError !== undefined ? undefined : source.kind === 'chapter' ? (
+    source.kind === 'chapter' ? (
       <ResumePrompt
         chapterId={source.chapter.id}
         model={session.model}
         active={session.active}
         recorded={recorded}
-        recordedPending={readingRecorded || (recordedThrough !== undefined && paragraphs === undefined)}
+        // No place is looked for until the text is read: a Retry of the text then keeps the card at its one line.
+        recordedPending={readingRecorded || paragraphs === undefined}
+        textUnread={session.textError !== undefined}
         onStartWord={(word) => session.setStartWord(word)}
       />
     ) : source.preview.unresolved.length > 0 ? (
