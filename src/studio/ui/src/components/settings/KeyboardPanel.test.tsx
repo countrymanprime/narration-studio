@@ -544,10 +544,22 @@ describe('KeyboardPanel', () => {
         expect.objectContaining({ label: 'Retry' }),
         undefined,
         undefined,
-        'shortcuts',
+        'shortcuts-error',
       ),
     );
     expect(screen.getByRole('group', { name: /Change/ })).toBeTruthy();
+  });
+
+  it('takes a failed save’s toast, Retry and all, away with the panel', async () => {
+    const dismiss = vi.spyOn(overlay, 'dismissTopic');
+    const { notify } = renderPanel({ saveSettings: async () => Promise.reject(new Error('the host refused it')) });
+    const group = await openRecorderFor('Record or stop');
+    keydown({ code: 'KeyJ' });
+    fireEvent.click(group.getByRole('button', { name: 'Replace all keys' }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.any(String), 'error', expect.anything(), undefined, undefined, 'shortcuts-error'));
+    dismiss.mockClear();
+    cleanup();
+    expect(dismiss).toHaveBeenCalledWith('shortcuts-error');
   });
 
   it('offers Retry on a failed save, and Retry saves the same shortcut again (a save sets the same values, so it is safe to repeat)', async () => {
@@ -562,7 +574,7 @@ describe('KeyboardPanel', () => {
     keydown({ code: 'KeyJ' });
     fireEvent.click(group.getByRole('button', { name: 'Replace all keys' }));
     await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith(expect.any(String), 'error', expect.objectContaining({ label: 'Retry' }), undefined, undefined, 'shortcuts'),
+      expect(notify).toHaveBeenCalledWith(expect.any(String), 'error', expect.objectContaining({ label: 'Retry' }), undefined, undefined, 'shortcuts-error'),
     );
     refuse = false;
     const retry = notify.mock.calls.find((call) => call[1] === 'error')![2] as { onAction: () => void };

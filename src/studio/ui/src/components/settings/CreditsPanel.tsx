@@ -19,6 +19,16 @@ import { StatusBadge } from '../primitives/StatusBadge';
 import { type Notify, retryAction } from '../primitives/Toast';
 import { plural, pluralWord, formatCount } from '../../plural';
 import { useQuietWindow } from '../../quietWindow';
+import { overlay } from '../../overlay/overlayService';
+
+/** One toast topic for each thing that can fail here: its newer failure replaces the older one, and each goes with the panel, Retry and all. */
+const TOPICS = {
+  values: 'credits-values-read',
+  templates: 'credits-templates-read',
+  valuesSave: 'credits-values-save',
+  template: 'credits-template-change',
+  clear: 'credits-clear',
+};
 
 const KIND_LABEL: Record<string, string> = { opening: 'Opening', closing: 'Closing', chapter_announcement: 'Chapter announcement' };
 
@@ -114,7 +124,10 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
-    return () => void (mounted.current = false);
+    return () => {
+      mounted.current = false;
+      for (const topic of Object.values(TOPICS)) overlay.dismissTopic(topic);
+    };
   }, []);
   const showValues = useCallback((next: CreditValues) => {
     latestValues.current = next;
@@ -178,6 +191,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       }
       setValuesLoaded(true);
       setValuesFailed(false);
+      overlay.dismissTopic(TOPICS.values);
       setDetected(projectValues.detected);
     } catch (error) {
       // Nor after the narrator left: the notice and its Retry would turn up on the next page (#4497).
@@ -187,7 +201,10 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       notify(
         `The project values could not be read: ${error instanceof SaveTimeout ? 'the host did not answer' : apiErrorMessage(error)}`,
         'error',
-        retryAction(() => void readValues()),
+        mounted.current ? retryAction(() => void readValues()) : undefined,
+        undefined,
+        undefined,
+        TOPICS.values,
       );
     }
   }, [api, showValues]);
@@ -208,6 +225,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
         }
         setTemplatesLoaded(true);
         setTemplatesFailed(false);
+        overlay.dismissTopic(TOPICS.templates);
         return true;
       } catch (error) {
         // A read that was overtaken says nothing: the newer one decides what the narrator sees.
@@ -218,7 +236,10 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
         notify(
           `The templates could not be read: ${error instanceof SaveTimeout ? 'the host did not answer' : apiErrorMessage(error)}`,
           'error',
-          retryAction(() => void readTemplates(!templatesLoadedRef.current)),
+          mounted.current ? retryAction(() => void readTemplates(!templatesLoadedRef.current)) : undefined,
+          undefined,
+          undefined,
+          TOPICS.templates,
         );
         return false;
       }
@@ -351,6 +372,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       pendingCreates.current.delete(seq);
       // The template exists now: whatever the list read after this shows, the next Save of this draft writes to it and creates no second one (#3461 round 10 C-4).
       if (creating) createdIds.current.set(seq, saved.id);
+      overlay.dismissTopic(TOPICS.template);
       notify('Credit template saved.');
       // The narrator may have gone to another template while this ran (Discard & continue): then the save is done and the editor stays where they went, with what they
       // typed there. Text typed on this template since the save started is not in what was saved: it stays in the editor as an edit still to save, and Save template or Save & continue then sends it in a second save of its own (a second \"saved\" notice) (#3461).
@@ -375,11 +397,18 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
         notify(
           `The template was not saved: ${apiErrorMessage(error)}`,
           'error',
-          // Only while the editor is still on the draft that failed: a save sends what the editor holds, which would otherwise be another template's half-typed text (#4502).
-          retryAction(() => {
-            if (mounted.current && editorNow.current.id === sent.id && draftSeq.current === seq) void saveTemplate();
-            else notify('Nothing was saved: you have left that template.');
-          }),
+          mounted.current
+            ? retryAction(
+                // Only while the editor is still on the draft that failed: a save sends what the editor holds, which would otherwise be another template's half-typed text (#4502).
+                () => {
+                  if (mounted.current && editorNow.current.id === sent.id && draftSeq.current === seq) void saveTemplate();
+                  else notify('Nothing was saved: you have left that template.');
+                },
+              )
+            : undefined,
+          undefined,
+          undefined,
+          TOPICS.template,
         );
       return false;
     } finally {
@@ -471,17 +500,21 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
     try {
       const duplicate = await api.duplicateCreditsTemplate(id);
       // The Name field shows this name left to right (an input with no direction of its own), so the toast does too: first-strong would turn a name that starts with a right-to-left letter round and put the added "copy" on the other side (#4129).
+      overlay.dismissTopic(TOPICS.template);
       notify(`Duplicated as "${isolatedIfRtl(duplicate.name, 'ltr')}".`);
       projectDataChanged();
       keepTemplate(duplicate);
       setSelectedId(duplicate.id);
       await load();
     } catch (error) {
+      // The copy takes the editor, so the Retry asks about what is typed there, as the button does.
       notify(
         `The template was not duplicated: ${apiErrorMessage(error)}`,
         'error',
-        // The copy takes the editor, so it asks about what is typed there, as the button does.
-        retryAction(() => guarded(() => void duplicateTemplate(id))),
+        mounted.current ? retryAction(() => guarded(() => void duplicateTemplate(id))) : undefined,
+        undefined,
+        undefined,
+        TOPICS.template,
       );
     } finally {
       setBusy(false);
@@ -494,6 +527,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
     setSwitching(true);
     try {
       await api.deleteCreditsTemplate(gone);
+      overlay.dismissTopic(TOPICS.template);
       notify('Credit template deleted.');
       // Deleting the template takes the text typed for it along: the button is the narrator's answer, so it does not ask to save a template about to go (#3404).
       // The editor leaves the deleted template at once, onto the next one that is left, and not only when the list read after it lands: that read can fail or time out, and until then a Save
@@ -512,7 +546,10 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       notify(
         `The template was not deleted: ${apiErrorMessage(error)}`,
         'error',
-        retryAction(() => void deleteTemplate(gone)),
+        mounted.current ? retryAction(() => void deleteTemplate(gone)) : undefined,
+        undefined,
+        undefined,
+        TOPICS.template,
       );
     } finally {
       setBusy(false);
@@ -536,12 +573,20 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
           redraw();
           await withinSaveLimit(api.saveCreditsProjectValues(sent));
           savedValues.current = sent;
+          overlay.dismissTopic(TOPICS.valuesSave);
           projectDataChanged();
         } while (latestValues.current !== sent);
       } catch (error) {
         // Retry sends what the fields hold by then, never an older copy.
         const why = error instanceof SaveTimeout ? 'the host did not answer' : apiErrorMessage(error);
-        notify(`The project values were not saved: ${why}`, 'error', retryAction(sendValues));
+        notify(
+          `The project values were not saved: ${why}`,
+          'error',
+          mounted.current ? retryAction(sendValues) : undefined,
+          undefined,
+          undefined,
+          TOPICS.valuesSave,
+        );
       } finally {
         valuesSave.current = null;
         sendingValues.current = null;
@@ -580,14 +625,21 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
       savedValues.current = await api.saveCreditsProjectValues({});
       showValues(savedValues.current);
       projectDataChanged();
+      overlay.dismissTopic(TOPICS.clear);
       notify('Credits cleared for this project.');
       setConfirmingClear(false);
       // The button that asked is off now, so focus goes to the first field, once the dialog has let it go.
       setTimeout(() => valueFields.current?.querySelector('input')?.focus());
     } catch (error) {
       // Clearing is a save of empty values, so doing it again is the same save.
-      // No Retry once the panel is gone: it would do nothing.
-      notify(`The credits were not cleared: ${apiErrorMessage(error)}`, 'error', mounted.current ? retryAction(() => void clearValues()) : undefined);
+      notify(
+        `The credits were not cleared: ${apiErrorMessage(error)}`,
+        'error',
+        mounted.current ? retryAction(() => void clearValues()) : undefined,
+        undefined,
+        undefined,
+        TOPICS.clear,
+      );
     } finally {
       setClearing(false);
     }
@@ -605,13 +657,9 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
           Templates
         </h3>
         {!templatesLoaded && (
-          <div role="status" className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
-            {templatesFailed ? 'The templates could not be read.' : <>Reading the templates&hellip;</>}
-            {templatesFailed && (
-              <Button variant="secondary" size="sm" type="button" onClick={() => void readTemplates(true)}>
-                Retry
-              </Button>
-            )}
+          <div role="status" className="flex min-h-8 items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+            {templatesFailed ? 'No templates to show.' : 'Reading the templates…'}
+            {templatesFailed && <IconButton action="retry" size="sm" onClick={() => void readTemplates(true)} />}
           </div>
         )}
         {/* The template's short fields keep a field's width, not the row's, now the editor spans the row (XSE2-11). */}
@@ -737,13 +785,9 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
           Project values
         </h3>
         {!valuesLoaded && (
-          <div role="status" className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
-            {valuesFailed ? 'The values could not be read.' : <>Reading this project&rsquo;s values&hellip;</>}
-            {valuesFailed && (
-              <Button variant="secondary" size="sm" type="button" onClick={() => void readValues()}>
-                Retry
-              </Button>
-            )}
+          <div role="status" className="flex min-h-8 items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+            {valuesFailed ? 'No values to show.' : 'Reading this project’s values…'}
+            {valuesFailed && <IconButton action="retry" size="sm" onClick={() => void readValues()} />}
           </div>
         )}
         {/* Two short fields to a line once the editor has room for them (XSE2-11). */}

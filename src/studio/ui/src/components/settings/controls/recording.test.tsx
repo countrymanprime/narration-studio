@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { clearToasts, findToast } from '../../../fixtures/toasts';
+import { clearToasts, findToast, toastTexts } from '../../../fixtures/toasts';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -98,7 +98,8 @@ describe('Recording & DAW: Record with', () => {
       }),
       category: 'Recording & DAW',
     });
-    expect((await screen.findByRole('alert')).textContent).toContain('How this project records could not be read');
+    expect((await findToast('How this project records could not be read')).action?.label).toBe('Retry');
+    expect(screen.getByText('No recording choice to show.')).toBeTruthy();
     failing = false;
     // Another cause for a read (a change of the engine) succeeds: the reason goes and the radios come.
     // `engineChanged` reaches only the listeners that exist; the card's holder is one, so this call is the whole cause. The no-op listener only keeps the signal in use.
@@ -106,7 +107,8 @@ describe('Recording & DAW: Record with', () => {
     engineChanged();
     stop();
     await screen.findByRole('radiogroup', { name: 'Record with' });
-    expect(screen.queryByText(/could not be read/)).toBeNull();
+    await waitFor(() => expect(toastTexts().filter((text) => text.includes('could not be read'))).toEqual([]));
+    expect(screen.queryByText('No recording choice to show.')).toBeNull();
   });
 
   // The header chip adopts the host's answer to an accepted choice at once and keeps it when the read after it fails, so the answer has to travel with the signal.
@@ -340,7 +342,7 @@ describe('Recording & DAW: Record with', () => {
     expect(document.body.textContent).not.toMatch(/Open REAPER; the app connects/);
   });
 
-  it('a bridge problem is the host sentence, under the card', async () => {
+  it('a bridge problem is a toast, and a badge in the card keeps the host sentence', async () => {
     await renderPage({
       api: createMockApi(
         {},
@@ -351,7 +353,9 @@ describe('Recording & DAW: Record with', () => {
       ),
       category: 'Recording & DAW',
     });
-    expect(await screen.findByText('The app opened REAPER, but REAPER’s bridge has not answered.')).toBeTruthy();
+    await findToast('The app opened REAPER, but REAPER’s bridge has not answered.');
+    fireEvent.click(await screen.findByRole('button', { name: 'What is wrong with the bridge' }));
+    expect(screen.getAllByText('The app opened REAPER, but REAPER’s bridge has not answered.').length).toBeGreaterThan(0);
   });
 
   it('Keep REAPER in the confirm leaves the project on REAPER', async () => {
@@ -713,7 +717,8 @@ describe('Voice & pronunciation', () => {
     const key = row('voice.mwKey');
     fireEvent.change(await within(key).findByLabelText('Merriam-Webster key'), { target: { value: 'x' } });
     fireEvent.click(within(key).getByRole('button', { name: 'Save key' }));
-    expect(await within(key).findByText(/does not look like a Merriam-Webster key/)).toBeTruthy();
+    await findToast(/The key was not saved: .*does not look like a Merriam-Webster key/);
+    expect(within(key).getByLabelText('Merriam-Webster key').getAttribute('aria-invalid')).toBe('true');
   });
 });
 

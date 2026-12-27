@@ -5,9 +5,18 @@ import { usePort } from '../../../ports/usePort';
 import { Button } from '../../primitives/Button';
 import { HelpButton } from '../../primitives/HelpButton';
 import { Field } from '../../primitives/Field';
+import { IconButton } from '../../primitives/IconButton';
+import { useErrorToast } from '../../../hooks/useErrorToast';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { useSettingsHost } from '../row/SettingsHost';
 import { announceKeyChanged, useMwKeyStatus, useNetwork } from './mwKeyStatus';
+
+const FAILED = {
+  save: 'The key was not saved',
+  remove: 'The key was not removed',
+  test: 'The key could not be tested',
+  signup: 'The sign-up page did not open',
+};
 
 /**
  * The body of "Merriam-Webster key": the narrator's own key for online lookups. It goes to the host once and never comes back; this only ever
@@ -20,7 +29,10 @@ export function MwKeyBody() {
   const network = useNetwork();
   const { status, error: readError, reload } = useMwKeyStatus();
   const [draft, setDraft] = useState('');
-  const [error, setError] = useState<string>();
+  // What the last try answered when it failed: the toast says it, and a refused save also marks the box.
+  const [error, setError] = useState<{ what: NonNullable<typeof busy>; message: string }>();
+  const sayAgain = useErrorToast(error?.message);
+  const sayUnread = useErrorToast(!status && readError ? `The key’s state could not be read: ${readError}` : '', () => void reload());
   const [result, setResult] = useState('');
   const [busy, setBusy] = useState<'save' | 'remove' | 'test' | 'signup'>();
 
@@ -31,7 +43,8 @@ export function MwKeyBody() {
       await action();
       return true;
     } catch (failure) {
-      setError(apiErrorMessage(failure));
+      setError({ what, message: `${FAILED[what]}: ${apiErrorMessage(failure)}` });
+      sayAgain();
       return false;
     } finally {
       setBusy(undefined);
@@ -63,15 +76,12 @@ export function MwKeyBody() {
     });
 
   if (!status) {
-    return readError ? (
-      <p role="alert" className="text-[0.8125rem] text-[var(--danger-text)]">
-        The key’s state could not be read: {readError}{' '}
-        <Button variant="link" size="sm" onClick={reload}>
-          Retry
-        </Button>
-      </p>
-    ) : (
-      <p className="text-[0.8125rem] text-[var(--text-muted)]">Reading the key’s state…</p>
+    return (
+      // As tall as the Retry button whether it is there or not, so a failed read moves nothing.
+      <div className="flex min-h-8 items-center gap-2">
+        <span className="text-[0.8125rem] text-[var(--text-muted)]">{readError ? 'The key’s state is not known.' : 'Reading the key’s state…'}</span>
+        {readError && <IconButton action="retry" size="sm" onClick={() => void reload().then(sayUnread)} />}
+      </div>
     );
   }
   return (
@@ -103,7 +113,7 @@ export function MwKeyBody() {
                 else if (busy === undefined) void save();
               }}
               placeholder="Paste your key here"
-              error={error}
+              invalid={error?.what === 'save'}
               readOnly={busy !== undefined}
             />
           </div>
@@ -120,11 +130,6 @@ export function MwKeyBody() {
             Get a free key
           </Button>
         </div>
-      )}
-      {status.present && error && (
-        <p role="alert" className="text-[0.8125rem] text-[var(--danger-text)]">
-          {error}
-        </p>
       )}
       <span className="flex items-center gap-2">
         <span role="status" className="text-[0.8125rem] text-[var(--text-muted)]">

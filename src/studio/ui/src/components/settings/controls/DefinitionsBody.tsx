@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DefinitionSource } from '../../../api/contracts/system';
 import { Radio } from '../../primitives/RadioGroup';
 import { IconButton } from '../../primitives/IconButton';
+import { HelpButton } from '../../primitives/HelpButton';
+import { useErrorToast } from '../../../hooks/useErrorToast';
 import { statusLabel, statusTone } from '../../../kinds/statusTone';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { installPill } from '../installPill';
@@ -45,7 +47,7 @@ function DefinitionsView({
   onDownload,
   onRemove,
   service,
-  problem,
+  failure,
 }: {
   source: DefinitionSource;
   onSource: (source: DefinitionSource) => void;
@@ -57,8 +59,8 @@ function DefinitionsView({
   onDownload: () => void;
   onRemove: () => void;
   service: OnlineServiceState;
-  /** The host's sentence for the last refused download or removal. */
-  problem?: string;
+  /** Why the last download failed, in the host's words: it lasts, so a "?" beside the badge keeps it. */
+  failure?: string;
 }) {
   const badge = { tone: installPill(dictionary).tone, label: DICTIONARY_LABEL[dictionary] };
   const running = dictionary === 'downloading' || dictionary === 'verifying';
@@ -66,6 +68,7 @@ function DefinitionsView({
     local: (
       <>
         <StatusBadge tone={badge.tone} label={dictionary === 'downloading' && percent !== undefined ? `${badge.label} ${percent}%` : badge.label} />
+        {failure && <HelpButton label="Why the dictionary download failed">{failure}</HelpButton>}
         {dictionary === 'installed' ? (
           <IconButton action="remove" label="Remove the local dictionary" variant="danger" size="sm" pending={busy} onClick={onRemove} />
         ) : dictionary === 'absent' || dictionary === 'unavailable' ? null : (
@@ -91,11 +94,6 @@ function DefinitionsView({
           <span className="flex items-center justify-end gap-2">{extras[option.value]}</span>
         </div>
       ))}
-      {problem && (
-        <p role="alert" className="m-0 text-sm text-[var(--danger-text)]">
-          {problem}
-        </p>
-      )}
     </div>
   );
 }
@@ -126,6 +124,9 @@ export function DefinitionsBody() {
     before.current = now;
   }, [view?.status, notify]);
 
+  const failure = view?.status === 'failed' ? `The local dictionary could not be downloaded: ${view.failure}` : '';
+  const sayProblem = useErrorToast(problem || failure);
+
   if (!global) return null;
   const state: LocalDictionaryState = view?.status ?? (listed ? 'absent' : 'missing');
   const choose = (next: DefinitionSource) => void store.write(row, 'global', next === row.def ? null : next);
@@ -134,11 +135,12 @@ export function DefinitionsBody() {
     setRemoving(true);
     setProblem('');
     const refused = await assets.remove(view.item);
-    if (refused) setProblem(`The local dictionary could not be removed: ${refused}`);
-    else notify('Local dictionary removed.');
+    if (refused) {
+      setProblem(`The local dictionary could not be removed: ${refused}`);
+      sayProblem();
+    } else notify('Local dictionary removed.');
     setRemoving(false);
   };
-  const failure = view?.status === 'failed' ? `The local dictionary could not be downloaded: ${view.failure}` : '';
 
   return (
     <DefinitionsView
@@ -153,7 +155,7 @@ export function DefinitionsBody() {
       }}
       onRemove={() => void remove()}
       service={!network ? 'offline' : key && !key.present ? 'no_key' : 'online'}
-      problem={problem || failure}
+      failure={failure}
     />
   );
 }

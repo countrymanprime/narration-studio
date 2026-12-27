@@ -17,6 +17,8 @@ import { engineChangeStarted } from '../data/engineSignal';
 import { AudacityLinkCard } from '../../engine/AudacityLinkCard';
 import { useAudacityLink } from '../../engine/useAudacityLink';
 import { HelpButton } from '../../primitives/HelpButton';
+import { IconButton } from '../../primitives/IconButton';
+import { useErrorToast } from '../../../hooks/useErrorToast';
 import { useSettingsHost } from '../row/SettingsHost';
 
 /** What the "?" under a radio that cannot record yet says: the press still switches the project. */
@@ -121,21 +123,6 @@ function statusOf(choice: DawChoice, opts: { projectMatches?: boolean; startedFo
   return { tone: 'warning', title: 'Not answering', detail: `${linked}${daw} is not answering. Start it here and it connects.${off}` };
 }
 
-/** The app's bridge in REAPER, as the host reports it: installed and started by REAPER itself, or the host's sentence for what is wrong. */
-function BridgeLine({ choice }: { choice: DawChoice }) {
-  const { bridge } = choice;
-  if (!bridge) return null;
-  if (bridge.problem) {
-    return (
-      <p role="status" data-bridge="problem" className="text-[0.8125rem] text-[var(--text-muted)]">
-        {bridge.problem}
-      </p>
-    );
-  }
-  // Installed and started by REAPER itself is the usual state: the "?" on Record with says so, and only a problem is drawn here.
-  return null;
-}
-
 /**
  * The body of "Record with": the project's engine as radios (REAPER, Audacity, the built-in recorder), each with its honest state, and a
  * connection card with the one action that moves the project on (link the .rpp found in the folder, choose a file, start the DAW) and
@@ -153,7 +140,11 @@ export function EngineBody() {
   // The one holder of the project's choice (the header chip's and the Booth's too): this card reads it, asks it again, and shows why a read failed.
   const { choice, error: readError, reread: read } = useProjectDawChoiceState();
   const [actionError, setError] = useState<string>();
-  const error = actionError ?? readError;
+  const sayActionFailed = useErrorToast(actionError);
+  const sayUnread = useErrorToast(readError, () => void read());
+  // The app's bridge in REAPER, as the host reports it: installed and started by REAPER itself is the usual state (the "?" on Record with says so), and only a problem is told.
+  const bridgeProblem = choice?.daw === 'REAPER' ? (choice.bridge?.problem ?? '') : '';
+  const sayBridge = useErrorToast(bridgeProblem);
   const [busy, setBusy] = useState(false);
   const [starting, setStarting] = useState(false);
   const [confirmBuiltIn, setConfirmBuiltIn] = useState(false);
@@ -167,19 +158,23 @@ export function EngineBody() {
     void read();
   }, [read, data.dawFileLinked]);
 
-  const act = useCallback(async (call: () => Promise<DawChoice>) => {
-    setBusy(true);
-    try {
-      const announce = engineChangeStarted();
-      announce(await call());
-      setError(undefined);
-      setTest({ phase: 'idle', text: '' });
-    } catch (failure) {
-      setError(apiErrorMessage(failure));
-    } finally {
-      setBusy(false);
-    }
-  }, []);
+  const act = useCallback(
+    async (call: () => Promise<DawChoice>) => {
+      setBusy(true);
+      try {
+        const announce = engineChangeStarted();
+        announce(await call());
+        setError(undefined);
+        setTest({ phase: 'idle', text: '' });
+      } catch (failure) {
+        setError(apiErrorMessage(failure));
+        sayActionFailed();
+      } finally {
+        setBusy(false);
+      }
+    },
+    [sayActionFailed],
+  );
 
   const start = async () => {
     setStarting(true);
@@ -195,6 +190,9 @@ export function EngineBody() {
     // The one check route: the report is read again for every screen, and the header's facts follow it.
     void session.checkConnection();
     const next = await read();
+    // The same trouble as before changes nothing for the toasts to see, so the press says it again.
+    sayUnread();
+    sayBridge();
     if (!next) return setTest({ phase: 'bad', text: 'The connection could not be read.' });
     setError(undefined);
     const file = next.daw === 'REAPER' ? next.linkedFile : null;
@@ -216,12 +214,12 @@ export function EngineBody() {
   };
 
   if (!choice) {
-    return error ? (
-      <p role="alert" className="text-[0.8125rem] text-[var(--danger-text)]">
-        {error}
-      </p>
-    ) : (
-      <p className="text-[0.8125rem] text-[var(--text-muted)]">Reading how this project records…</p>
+    return (
+      // As tall as the Retry button whether it is there or not, so a failed read moves nothing.
+      <div className="flex min-h-8 items-center gap-2">
+        <span className="text-[0.8125rem] text-[var(--text-muted)]">{readError ? 'No recording choice to show.' : 'Reading how this project records…'}</span>
+        {readError && <IconButton action="retry" size="sm" onClick={() => void read().then(sayUnread)} />}
+      </div>
     );
   }
 
@@ -256,9 +254,22 @@ export function EngineBody() {
       {daw === 'Audacity' && state !== 'app' && <AudacityLinkCard view={audacity} notify={notify} />}
       {daw !== 'Audacity' && status && (
         // The card is on the card surface with a border, so a neutral badge's own fill shows (alignment audit XSE2-7). Its buttons are one row in
-        // one order, the step that moves the project on first and Test connection last; what a test found is the line under them (XSE2-6).
+        // one order, the step that moves the project on first and Test connection last; what a test found is beside the status badge (XSE2-6).
         <InsetCard role="group" aria-label="Connection" data-daw-status={state} className="flex flex-col items-start gap-2 text-[0.8125rem]">
-          <StatusBadge tone={status.tone} label={status.title} />
+          <span className="flex min-h-6 flex-wrap items-center gap-2">
+            <StatusBadge tone={status.tone} label={status.title} />
+            {bridgeProblem && (
+              <span data-bridge="problem" className="inline-flex items-center gap-2">
+                <StatusBadge tone="warning" label="Bridge problem" />
+                <HelpButton label="What is wrong with the bridge">{bridgeProblem}</HelpButton>
+              </span>
+            )}
+            {/* What a test found, in the badge's row, which is there in every state: nothing moves and no line is kept empty for it (#4227). */}
+            <span className="flex flex-wrap gap-x-2 text-[var(--text-muted)]">
+              <span role="status">{test.phase === 'testing' || test.file === linkedFile ? test.text : ''}</span>
+              {test.at !== undefined && test.phase !== 'testing' && test.file === linkedFile && <span>Last checked {testedFor} s ago.</span>}
+            </span>
+          </span>
           <span className="max-w-[60ch] text-[var(--text-muted)]">{status.detail}</span>
           <div className="flex flex-wrap items-center gap-2">
             {!notInstalled && state === 'not_linked' && foundFiles.length === 1 && (
@@ -287,18 +298,8 @@ export function EngineBody() {
               </Button>
             )}
           </div>
-          <span className="flex flex-wrap gap-x-2 text-[var(--text-muted)]">
-            <span role="status">{test.phase === 'testing' || test.file === linkedFile ? test.text : ''}</span>
-            {test.at !== undefined && test.phase !== 'testing' && test.file === linkedFile && <span>Last checked {testedFor} s ago.</span>}
-          </span>
         </InsetCard>
       )}
-      {error && (
-        <p role="alert" className="text-[0.8125rem] text-[var(--danger-text)]">
-          {error}
-        </p>
-      )}
-      {daw === 'REAPER' && <BridgeLine choice={choice} />}
       {confirmBuiltIn && (
         <ConfirmDialog
           title={`Stop recording with ${daw}?`}

@@ -7,6 +7,9 @@ import type { RetailSampleAnswer } from '../../types';
 import { formatMinutesSeconds } from '../../state';
 import { CREDITS_FIELDS, CREDITS_HEADING, CREDITS_SECTION } from './creditsLayout';
 import { Button } from '../primitives/Button';
+import { IconButton } from '../primitives/IconButton';
+import { useErrorToast } from '../../hooks/useErrorToast';
+import { overlay } from '../../overlay/overlayService';
 import { Select } from '../primitives/Select';
 import type { Notify } from '../primitives/Toast';
 import { useReadChaptersWithLines } from '../../studio/useParagraphIds';
@@ -31,6 +34,8 @@ function LabelledSelect(props: { label: string; value: string; onChange: (value:
 // The host's messages start in lower case (Go convention); the panel shows them as sentences.
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+const SAVE_TOPIC = 'retail-sample-save';
+
 /**
  * Settings > Credits > Retail sample: the
  * narrator picks where the sample starts and ends, anywhere in the book, by chapter and the line numbers the Manuscript
@@ -45,7 +50,7 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
   const [answer, setAnswer] = useState<RetailSampleAnswer>();
   const [start, setStart] = useState<End>({ chapterId: '', line: '1' });
   const [end, setEnd] = useState<End>({ chapterId: '', line: '1' });
-  const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -58,14 +63,17 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
       const sample = nextAnswer.sample;
       setStart(sample ? { chapterId: sample.startChapterId, line: String(sample.startLine) } : { chapterId: first, line: '1' });
       setEnd(sample ? { chapterId: sample.endChapterId, line: String(sample.endLine) } : { chapterId: first, line: '1' });
-      setError('');
-    } catch (loadError) {
-      setError(apiErrorMessage(loadError));
+      setLoadError('');
+    } catch (failure) {
+      setLoadError(apiErrorMessage(failure));
     }
   }, [api, readChapters]);
   useEffect(() => {
     void load();
+    return () => overlay.dismissTopic(SAVE_TOPIC);
   }, [load]);
+  const sayUnread = useErrorToast(loadError ? `The retail sample could not be read: ${loadError}` : '', () => void load());
+  const unread = loadError !== '' && !answer;
 
   const byId = useMemo(() => new Map(chapters.map((chapter) => [chapter.id, chapter])), [chapters]);
   const paragraphId = (at: End) => byId.get(at.chapterId)?.paragraphIds?.[Number(at.line) - 1]?.id ?? '';
@@ -79,10 +87,10 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
     setBusy(true);
     try {
       setAnswer(await api.saveCreditsRetailSample(startId, endId));
-      setError('');
+      overlay.dismissTopic(SAVE_TOPIC);
       notify(done);
     } catch (saveError) {
-      setError(apiErrorMessage(saveError));
+      notify(sentence(apiErrorMessage(saveError)), 'error', undefined, undefined, undefined, SAVE_TOPIC);
     } finally {
       setBusy(false);
     }
@@ -105,7 +113,9 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
           ? `${rangeOf(sample)} (${plural(sample.words, 'word')}, about ${formatMinutesSeconds(sample.seconds)}).`
           : answer?.problem
             ? `The saved sample cannot be shown: ${answer.problem}.`
-            : 'No retail sample picked yet.'}
+            : unread
+              ? 'No retail sample to show.'
+              : 'No retail sample picked yet.'}
       </p>
       {chapters.length > 0 && (
         // The chapter takes the row's width and its line a short field beside it, so a chapter's name is not cut while the page has room (XSE2-5).
@@ -126,12 +136,8 @@ export function RetailSamplePanel({ notify }: { notify: Notify }) {
           <LabelledSelect label="End line" value={end.line} onChange={(line) => setEnd({ ...end, line })} options={lineOptions(byId.get(end.chapterId))} />
         </div>
       )}
-      {error && (
-        <p role="alert" style={{ color: 'var(--danger-text)' }}>
-          {sentence(error)}
-        </p>
-      )}
       <div className="flex flex-wrap gap-2">
+        {unread && <IconButton action="retry" size="sm" onClick={() => void load().then(sayUnread)} />}
         <Button
           variant="primary"
           type="button"
