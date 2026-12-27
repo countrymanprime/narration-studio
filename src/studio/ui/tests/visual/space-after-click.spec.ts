@@ -195,4 +195,8 @@ test('Proof: from an empty Add a note, click Next chapter, press Space: it plays
   expect(await after(page)).toBe('page');
   await page.keyboard.press('Space');
   await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Stop hearing/ })).toHaveCount(1);
+  expect(await after(page)).toBe('page');
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: /^Stop hearing/ })).toHaveCount(0);
 });
