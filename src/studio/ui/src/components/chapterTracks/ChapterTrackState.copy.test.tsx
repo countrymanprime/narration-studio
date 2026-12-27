@@ -757,7 +757,7 @@ describe('the manuscript is replaced while the screens stay mounted (#4303)', ()
     // Said by the toast, not by the in-flow banner a stale state raises over the script.
     expect(seen.current?.linksRefused).toBe(true);
     expect(seen.current?.stale).toBe(false);
-    expect(notify.mock.calls.filter(([text]) => text === 'The chapter links could not be read.')).toHaveLength(1);
+    expect(notify.mock.calls.filter(([text]) => text === 'The chapters’ track links could not be read.')).toHaveLength(1);
   });
 
   it('a Retry pressed on that toast that the host refuses again says so with a toast again', async () => {
@@ -767,7 +767,7 @@ describe('the manuscript is replaced while the screens stay mounted (#4303)', ()
     api.chapterTrackMapList = async () => ({ ...(await real()), documentId: 'doc-OLD' });
     const { notify } = mountWith(api, 'doc-NEW');
     await act(async () => vi.advanceTimersByTimeAsync(120_000));
-    const said = () => notify.mock.calls.filter(([text]) => text === 'The chapter links could not be read.');
+    const said = () => notify.mock.calls.filter(([text]) => text === 'The chapters’ track links could not be read.');
     expect(said()).toHaveLength(1);
     await act(async () => said()[0][2].onAction());
     await waitFor(() => expect(said()).toHaveLength(2));

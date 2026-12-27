@@ -208,6 +208,18 @@ describe('NextUp', () => {
     expect(disc.className).not.toContain('rounded-full');
   });
 
+  it('says the pickups could not be read in place of "Nothing needs you right now." when they were not, and nothing beside other items', () => {
+    const { rerender } = view(<NextUp inputs={NEXT_UP_EMPTY} pickupsUnread onGo={noop} timer={timer} />);
+    expect(screen.getByText('The pickups could not be read.')).toBeTruthy();
+    expect(screen.queryByText('Nothing needs you right now.')).toBeNull();
+    rerender(
+      <TooltipProvider>
+        <NextUp inputs={NEXT_UP_BUSY} pickupsUnread onGo={noop} timer={timer} />
+      </TooltipProvider>,
+    );
+    expect(screen.queryByText('The pickups could not be read.')).toBeNull();
+  });
+
   it('says "Nothing needs you right now." when empty', () => {
     view(<NextUp inputs={NEXT_UP_EMPTY} onGo={noop} timer={timer} />);
     expect(screen.getByText('Nothing needs you right now.')).toBeTruthy();

@@ -1,4 +1,5 @@
 import type { TrackMapping } from '../../types';
+import { readableFailure } from '../../api/errorMessage';
 import { shortened } from '../../visibleText';
 
 /**
@@ -123,7 +124,13 @@ export const cutHostWords = (text: string): string => shortened(text, MAX_WHY);
  * being read, or an earlier read is still shown (that case is the Saved project mark and "Last read"). #3394.
  */
 /** What a page says when the chapter links could not be read and nothing else says what is on the chapter. */
-export const LINKS_UNREADABLE = 'The chapter links could not be read.';
+export const LINKS_UNREAD = 'The chapters’ track links could not be read';
+export const LINKS_UNREADABLE = `${LINKS_UNREAD}.`;
+/** The same with why, for a message. */
+export const linksUnreadSentence = (reason: unknown): string =>
+  reason instanceof Error && reason.message === LINKS_UNREADABLE
+    ? LINKS_UNREADABLE
+    : `${LINKS_UNREAD}: ${cutHostWords(readableFailure(reason, 'The host gave no reason.'))}`;
 
 export function tracksUnreadable(state: { project?: unknown; live: { error: string } }): string | null {
   if (state.project !== undefined || !state.live.error) return null;

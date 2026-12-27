@@ -123,6 +123,8 @@ If the bookmarks cannot be read on Script or in the Booth, the menu shows **The 
 
 ![The jump menu open over the page: type to find a page, a chapter or a command](../../images/ui/nav-jump-menu.webp)
 
+A group opens in place of the list. The second click of a double click on a group, or on the way back, chooses nothing.
+
 ### On this page
 
 The menu knows the page you are on. What the page offers right now is listed first, under **On this page**, one row per group (with nothing typed) or the matching items (when you type), and the commands above come after it. What a page offers follows what is on it, not only which page it is, and an item that cannot run now stays listed, off, with the reason. A chapter the page lists is not listed again under **Chapters**.
