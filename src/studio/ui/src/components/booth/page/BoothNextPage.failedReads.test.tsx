@@ -6,7 +6,8 @@
 //   fails again              'a Retry that fails again stays, with the keyboard on it'
 //   fails before a take      'a Retry there when a take starts stays put, off, and what is read meanwhile is drawn when the take ends'
 //   fails during a take      'a read that fails during a take says so, and adds its Retry, only when the take ends', 'a read that fails while a take is starting …'
-//   text cut again           'the reading and the chosen start stay on the word they were on', 'and after a take …'
+//   samples fail too         'voice samples that fail during a take as well …'
+//   text cut again           'Record still looks up the chosen word …', 'the reading and the chosen start stay on the word they were on', 'and after a take …'
 //   credits                  'credits that could not be read …', 'credits read again with no text …', 'credits left out of the list …'
 //   huge, long, RTL          not tested: the button and its sentence hold no project text but the host's reason, which the toast cuts
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -246,6 +247,37 @@ describe('who speaks arrives and cuts the text into more sentences', () => {
   });
 });
 
+describe('the cues are read again and cut the text elsewhere', () => {
+  it('Record still looks up the chosen word when its sentence keeps its number and starts later', async () => {
+    const boothPunchTarget = vi.fn(async () => ({ outcome: 'found' as const, start: 12, end: 20 }));
+    // Read again, the first quote is gone (one sentence fewer) and one inside the chosen sentence is new (one more): "watched" now opens its sentence.
+    const later = { ...CUE, id: 'cue-2', paragraphId: 'p3', quote_start: 28, quote_end: 37, quote_text: 'The roses' } as GuideDialogueCue;
+    let cues = [CUE];
+    const journal = newJournal();
+    open({ ...good, guideDialogueCues: async () => cues, boothPunchTarget } as unknown as NarrationApi, undefined, journal);
+    await waitFor(() => expect(speaker()).not.toBeNull());
+    await recordable();
+    const unitOf = (text: string) => word(text).closest('[data-unit]')!.getAttribute('data-unit');
+    fireEvent.click(word('watched'));
+    const number = unitOf('watched');
+    cues = [later];
+    await act(async () => {
+      await journal.act({
+        label: 'x',
+        touches: [],
+        run: async () => ({ ok: true as const, value: null }),
+        undo: async () => ({ ok: true as const, value: null }),
+      });
+    });
+    await waitFor(() => expect(unitOf('roses')).not.toBe(unitOf('watched')));
+    expect(unitOf('watched')).toBe(number);
+    expect(currentWord()).toBe('watched');
+    space();
+    await waitFor(() => expect(boothPunchTarget).toHaveBeenCalled());
+    expect(boothPunchTarget.mock.calls[0]).toEqual(['c1', 'p3', 7, 7]);
+  });
+});
+
 describe('during a take nothing on the page comes or goes', () => {
   const stopTake = async () => {
     space();
@@ -301,6 +333,29 @@ describe('during a take nothing on the page comes or goes', () => {
     // An error would take the place of "Take saved" where only one message fits.
     expect(messages()[0].tone).toBe('info');
     expect(messages()[0].action?.label).toBe('Retry');
+  });
+
+  it('voice samples that fail during a take as well are said behind "Take saved" too, once each', async () => {
+    const refuse: ((reason: Error) => void)[] = [];
+    const slow = () => new Promise<never>((_, reject) => refuse.push(reject));
+    open({ ...good, guideEntities: slow, voiceSamplesList: slow } as unknown as NarrationApi);
+    await screen.findByText('Nobody', { exact: false });
+    await startTake();
+    await act(async () => refuse.forEach((answer) => answer(new Error('database is locked'))));
+    const failures = () => overlay.getSnapshot().toasts.filter((toast) => /database is locked/i.test(toast.text));
+    expect(failures()).toHaveLength(0);
+    const said: string[] = [];
+    const stopWatching = overlay.subscribe(() => overlay.getSnapshot().toasts.forEach((toast) => said.includes(toast.text) || said.push(toast.text)));
+    await stopTake();
+    await waitFor(() => expect(failures()).toHaveLength(2));
+    stopWatching();
+    const saved = said.findIndex((text) => text.startsWith('Take saved'));
+    expect(saved).toBeGreaterThanOrEqual(0);
+    expect(said.findIndex((text) => /database is locked/i.test(text))).toBeGreaterThan(saved);
+    expect(failures().map((toast) => [toast.tone, toast.action?.label])).toEqual([
+      ['info', 'Retry'],
+      ['info', 'Retry'],
+    ]);
   });
 
   it('a read that failed during a take and then worked says nothing when it ends', async () => {

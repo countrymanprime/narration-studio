@@ -842,6 +842,7 @@ function BoothSession({
     characters,
     inChapter,
     recording: control.recording,
+    hush: storyBible.hush,
     recordingWhy: whileRecording,
     recorder: { unknown: control.readFailed, checkedAt: control.checkedAt, checkAgain: control.checkAgain },
     listening: { active: session.active, paused: session.paused, pause: session.pause },

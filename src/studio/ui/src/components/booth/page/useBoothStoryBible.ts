@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { usePort } from '../../../ports/usePort';
 import type { GuideDialogueCue, GuideEntity, GuideType } from '../../../types';
 import { attributeCue } from '../../../studio/commands/attributeCue';
@@ -8,7 +8,7 @@ import { unchanged } from '../../../studio/unchanged';
 import { reasonSentence } from '../../../api/errorMessage';
 import { useErrorToast } from '../../../hooks/useErrorToast';
 import { useBusyUntilAnswered } from '../../layout/useBusyUntilAnswered';
-import { AFTER_TAKE_MS } from '../record/takeWords';
+import { useSaidAfterTake } from '../useSaidAfterTake';
 
 type Held = { entities?: GuideEntity[]; types?: GuideType[]; cues?: GuideDialogueCue[] };
 type Part = keyof Held;
@@ -21,19 +21,6 @@ export type NotRead = 'reading' | 'failed' | undefined;
 /** The host's own sentence is often the same one: it is not said twice. */
 const failureSentence = (reason: string) =>
   /story bible.*could not be read|could not read.*story bible/i.test(reason) ? reason : `The Story Bible could not be read. ${reason}`;
-
-/**
- * What of `message` is said now: none that comes while `hush` (a take starts, runs or is being told), all of it after that, and then `late`, so it stands behind
- * "Take saved". One already up when the hush begins stays as it was until it clears.
- */
-function useSaidAfterTake(message: string, hush: boolean): { said: string; late: boolean } {
-  const said = useRef('');
-  const late = useRef(false);
-  if (message === '') late.current = false;
-  else if (hush && message !== said.current) late.current = true;
-  if (!hush || message === '') said.current = message;
-  return { said: said.current, late: late.current };
-}
 
 /**
  * The Booth's one copy of the Story Bible: its entries, types and dialogue cues, each undefined until a read of it worked. A failed read is a toast, and
@@ -85,17 +72,18 @@ export function useBoothStoryBible() {
   // Names already read are read again with the tracks every few seconds: one of those that fails leaves nothing missing. The cues are read again only after a change.
   const unread = PARTS.filter((part) => failed[part] !== undefined && (part === 'cues' || held[part] === undefined));
   const [hush, setHush] = useState(false);
-  const { said, late } = useSaidAfterTake(unread.length > 0 ? failureSentence(failed[unread[0]] ?? '') : '', hush);
+  const { said, plain } = useSaidAfterTake(unread.length > 0 ? failureSentence(failed[unread[0]] ?? '') : '', hush);
   const notRead = (parts: readonly Part[]): NotRead => {
     const missing = parts.filter((part) => held[part] === undefined);
     return missing.length === 0 ? undefined : missing.some((part) => failed[part] !== undefined) ? 'failed' : 'reading';
   };
   const { busy, run } = useBusyUntilAnswered(() => Promise.all(unread.map(read)));
-  const say = useErrorToast(said, run, late ? { durationMs: AFTER_TAKE_MS } : undefined);
+  const say = useErrorToast(said, run, { plain });
   return {
     ...held,
     readNames,
     correctCue,
+    hush,
     setHush,
     /** Of the names, and of the names with who speaks each line. */
     namesNotRead: notRead(NAMES),
