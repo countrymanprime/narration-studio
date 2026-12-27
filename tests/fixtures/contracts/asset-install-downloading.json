@@ -6,7 +6,7 @@
   "errorDetail": "",
   "id": "tts-1",
   "kind": "tts",
-  "message": "Downloading and verifying the approved voice…",
+  "message": "Downloading and checking the approved file…",
   "percent": 39,
   "phase": "downloading"
 }

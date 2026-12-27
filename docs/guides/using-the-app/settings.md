@@ -22,7 +22,7 @@ below; each line goes to the section that has the steps.
   **Built-in recorder** under **Record with** in the Recording & DAW category ([Choose REAPER](#choose-reaper)).
 - **Choose the microphone** the Booth listens to: **Microphone** in the Recording & DAW category. With a DAW it
   follows the DAW's own input and needs nothing set.
-- **Download a speech model, a voice or the Story Bible language model**: [Models and downloads](#models-and-downloads).
+- **Download a transcription model, a voice or the Story Bible language model**: [Models and downloads](#models-and-downloads).
   Nothing downloads until you press **Download**.
 - **Change the model that checks your recordings, or the one the Booth follows you with**:
   [Speech to text](#speech-to-text).
@@ -254,7 +254,7 @@ for longer.
 
 ## Models and downloads
 
-One list of everything the app can keep on this computer: Whisper models, Moonshine models, the preview voices, the Story Bible language models, the dictionary, the wiktionary pronunciations and the MP3 encoder. Nothing downloads by itself, and
+One list of everything the app can keep on this computer: transcription models, Moonshine models, the preview voices, the Story Bible language models, the dictionary, the wiktionary pronunciations and the MP3 encoder. Nothing downloads by itself, and
 removing one never touches your projects. Above the list, the disk the installed ones use, and under it the **Models folder location** row, which shows the folder they are kept in, has an **Open the folder** icon to show it in the file manager and [moves them to another folder](#models-folder). When the list cannot be read, a message says why with **Retry**, and **Retry** and **Open the folder** stay under the heading.
 Which one is *used* is chosen in the category that uses it; here you only get, check and remove them.
 
@@ -269,7 +269,7 @@ Each row says what it is, its type and size, its **Status**, **Used by** (pages)
 - **Download failed**: the row says so, the reason (no connection, not enough disk space) comes up as a message that stays 20 seconds or until dismissed, and the row has **Retry** and **Dismiss**.
 - **Not available yet**: the app lists the asset but does not offer it in this version. The **?** beside its status says why, and the row has no buttons.
 
-![Settings - Models & downloads checking the files of the Whisper model: Checking the files in its row and the check icon spinning](../../images/ui/settings-models-checking.webp)
+![Settings - Models & downloads checking the files of a transcription model: Checking the files in its row and the check icon spinning](../../images/ui/settings-models-checking.webp)
 
 With nothing downloaded, the page (its **?** gives the size, about 600 MB) offers **Download the recommended set** (the Small transcription model and the preview voice). Below the list, **Story Bible analysis tools** lists the optional tools that make the Story Bible scan better (GLiNER, BookNLP small and large), each with what it does, its size, where it downloads from and the memory it needs, and the **Offer better analysis when scanning** box. GLiNER (about 730 MB) finds the names of characters, places and things, including invented ones; BookNLP groups the ways a character is named and works out who speaks each line. **Download** asks first, with focus on **Cancel**; a Story Bible scan then runs the basic rules and each tool you have (with both BookNLP sizes, the large one). **Remove** deletes a tool, and the scan goes back to the rules and whatever else is installed. A tool whose download failed says why in a message that stays 20 seconds or until dismissed, and its row has **Try again** and **Dismiss**; when the files arrived and matched but could not be unpacked or saved, the **?** beside the tool's status names the file and what went wrong, which is what to quote in a report. The download dialog that other pages open shows the same line under **Live activity**.
 

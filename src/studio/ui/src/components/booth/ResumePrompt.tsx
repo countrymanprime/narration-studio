@@ -39,7 +39,7 @@ const TRACK_PROBLEM_REASON: Record<ChapterTrackMatch['warnings'][number], string
 
 type Props = {
   chapterId: string;
-  /** The session's Whisper model, which the lookup transcribes the recording's tail with. */
+  /** The session's model, which the lookup transcribes the recording's tail with. */
   model: string;
   /** True once a session is running: the prompt settles (and stays hidden) the moment one starts. */
   active: boolean;
@@ -332,8 +332,8 @@ function PromptBody({
     return (
       <Actions buttons={<Button onClick={onAskForModel}>Download model…</Button>}>
         <p>
-          Finding where you stopped listens to the end of your recording with the {result.model.displayName} Whisper model, which is not downloaded yet. Until
-          then reading starts from the top.
+          Finding where you stopped listens to the end of your recording with the {result.model.displayName} transcription model, which is not downloaded yet.
+          Until then reading starts from the top.
         </p>
       </Actions>
     );

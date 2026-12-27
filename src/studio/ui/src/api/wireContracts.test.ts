@@ -3314,7 +3314,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
   it('the heard words: a score is null with a reason except a misread, only an extra run is added, and the mock carries both', async () => {
     const golden = JSON.parse(readFileSync(`${GOLDEN_DIR}workspace-alignment-added-words.json`, 'utf8'));
     const parsed = workspaceAlignmentResultSchema.parse(golden);
-    expect(parsed.engine).toEqual({ id: 'whisper:small', name: 'Whisper small' });
+    expect(parsed.engine).toEqual({ id: 'whisper:small', name: 'small' });
     // A misread is scored by how alike the script's and the heard word sound (#2251 item 27); nothing else has a score.
     const unscored = (token: (typeof parsed.tokens)[number]): boolean => token.conf === null && token.confReason === 'no_word_scores';
     expect(parsed.tokens.every((token) => (token.status === 'misread' ? token.conf !== null && token.confReason === undefined : unscored(token)))).toBe(true);

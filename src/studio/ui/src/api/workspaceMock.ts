@@ -80,7 +80,7 @@ const WORDS_PER_MINUTE = 155;
 const SECONDS_PER_WORD = 60 / WORDS_PER_MINUTE;
 
 /** The mock's recogniser, named as the host names a first pass with the default model (coverage.engineOf). */
-const MOCK_ENGINE = { id: 'whisper:small', name: 'Whisper small' };
+const MOCK_ENGINE = { id: 'whisper:small', name: 'small' };
 /** Why every word score is null: the words file carries no Whisper word probabilities. */
 const NO_WORD_SCORES = 'no_word_scores';
 /** A misread's score: the host's is how alike the script's and the heard word sound (coverage.WireTokens); the mock's is fixed. */

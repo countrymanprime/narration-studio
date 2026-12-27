@@ -12,7 +12,7 @@ const RANGE_PARAS: TextParagraph[] = [
   { id: 'p-1', text: 'Alice was tired of sitting quietly by her sister' },
 ];
 
-const ENGINE = { id: 'whisper:small', name: 'Whisper small' };
+const ENGINE = { id: 'whisper:small', name: 'small' };
 
 function answer(): HeardAnswer {
   const words: HeardWord[] = [{ text: 'Prologue', paragraphId: 'p-0', ordinal: 0, item: 0, off0: 0, off1: 3.55, conf: 0.95 }];

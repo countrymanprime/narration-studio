@@ -84,7 +84,7 @@ type AlignmentView struct {
 }
 
 // AlignmentEngine is the recogniser that wrote a chapter's alignment: a stable
-// id and the name the page shows ("Flagged by Whisper small").
+// id and the name the page shows ("Flagged by the small model").
 type AlignmentEngine struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -197,7 +197,7 @@ func engineOf(report Report) *AlignmentEngine {
 	if !report.HasAlignment() || model == "" {
 		return nil
 	}
-	return &AlignmentEngine{ID: "whisper:" + model, Name: "Whisper " + model}
+	return &AlignmentEngine{ID: "whisper:" + model, Name: model}
 }
 
 // Alignment reads a chapter's stored word alignment back and joins it with

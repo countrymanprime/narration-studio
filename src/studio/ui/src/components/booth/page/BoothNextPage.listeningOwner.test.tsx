@@ -555,7 +555,7 @@ describe('a model check that is slow never ends a press with no take (#3432)', (
       await act(() => vi.advanceTimersByTimeAsync(PRESS_LIMITS_MS.modelCheck + 5));
       await waitFor(() => expect(page.recordStart).toHaveBeenCalled());
       await act(async () => answer({ ...INSTALLED, assets: [{ kind: 'whisper', id: 'tiny', installState: 'not_installed', displayName: 'Tiny' }] }));
-      expect(screen.queryByRole('dialog', { name: /Download local/ })).toBeNull();
+      expect(screen.queryByRole('dialog', { name: /^Download the live model/ })).toBeNull();
     } finally {
       vi.useRealTimers();
     }

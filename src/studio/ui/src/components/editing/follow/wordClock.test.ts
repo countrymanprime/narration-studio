@@ -27,7 +27,7 @@ describe('the word clock', () => {
     // Three words with a pause of 0.5 s between each, and nothing said in the pauses.
     const paused = docFromHeard([{ id: 'p-1', text: 'Alpha beta gamma' }], {
       heard: {
-        engine: { id: 'whisper:small', name: 'Whisper small' },
+        engine: { id: 'whisper:small', name: 'small' },
         words: [0, 1, 2].map((k) => ({
           text: ['Alpha', 'beta', 'gamma'][k],
           paragraphId: 'p-1',

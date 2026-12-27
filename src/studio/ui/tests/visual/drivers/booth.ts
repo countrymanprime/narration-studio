@@ -538,7 +538,7 @@ export const boothDrivers: Record<string, Driver> = {
     await record(page).click();
     // The mock host answers after its own short delays: run them, then hold the clock so the timer behind the question stays put.
     await page.clock.runFor(2_000);
-    await page.getByRole('alertdialog', { name: /^Download local \w+ model\?$/ }).waitFor();
+    await page.getByRole('alertdialog', { name: /^Download the (live|transcription) model\?$/ }).waitFor();
   },
   'recorded-partly': async (page) => {
     // A reload for the next width reopens the chapter left at the last one (the kept place).
