@@ -26,7 +26,9 @@ async function awayAndBack(page: Page, time: string): Promise<void> {
   const chosen = rows(page).filter({ hasText: time });
   await expect(chosen).toHaveAttribute('aria-current', 'true');
   await expect(chosen).toBeInViewport();
-  await expect.poll(() => onPage(page)).toBe(true);
+  // Waited out first: the keyboard starts on the page and it is a later move to the chapter button that this watches for.
+  await page.waitForTimeout(600);
+  expect(await onPage(page)).toBe(true);
   await page.keyboard.press('w');
   await expect(chosen).toContainText('Fine as read');
 }
