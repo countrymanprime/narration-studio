@@ -30,3 +30,11 @@ export function rememberSessionLeft(scope: string, project = ''): void {
 export function pickupToReturnTo(project = ''): PickupLeft | null {
   return left !== null && left.entry === entry() && left.project === folderKey(project) ? left : null;
 }
+
+/**
+ * Whether the page showing is the one opened straight from Pickups, so leaving it for Pickups is a Back: the list is then put as it was left, which a
+ * new visit to Pickups would not do (#4386).
+ */
+export function openedFromPickups(project = ''): boolean {
+  return left !== null && entry() === left.entry + 1 && left.project === folderKey(project);
+}

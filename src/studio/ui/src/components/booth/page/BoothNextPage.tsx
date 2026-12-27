@@ -115,6 +115,7 @@ import { useBoothFind } from './useBoothFind';
 import { useBoothPageCommands } from './useBoothPageCommands';
 import { cueSpeakerEntries } from '../../manuscript/dialogueCues.selectors';
 import { HISTORY_RESTORED } from '../../../pageBoundaryKey';
+import { openedFromPickups } from '../../pickups/pickupReturn';
 
 /** Where the Booth's links go. The page is mounted at `/booth` (SN-O10); every one of them passes the leave guard. */
 const BOOTH_LINKS = { script: '/script', settings: '/settings', storyBible: '/story-bible', pickups: '/pickups' } as const;
@@ -180,7 +181,13 @@ export function BoothNextPage({ hasManuscript, navigate, onImport, exitTo = BOOT
         }}
       >
         {hasManuscript ? (
-          <BoothLoaded navigate={navigate} exitTo={exitTo} projectFolder={projectFolder} projectName={projectName} checkSlot={checkSlot} />
+          <BoothLoaded
+            navigate={(to) => (to === BOOTH_LINKS.pickups && openedFromPickups(projectFolder) ? window.history.back() : navigate(to))}
+            exitTo={exitTo}
+            projectFolder={projectFolder}
+            projectName={projectName}
+            checkSlot={checkSlot}
+          />
         ) : (
           <NeedManuscript title="Booth" onImport={onImport} />
         )}

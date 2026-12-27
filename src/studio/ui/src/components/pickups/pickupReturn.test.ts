@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { pickupToReturnTo, rememberPickupLeft, rememberSessionLeft } from './pickupReturn';
+import { openedFromPickups, pickupToReturnTo, rememberPickupLeft, rememberSessionLeft } from './pickupReturn';
 
 afterEach(() => window.history.replaceState(null, ''));
 
@@ -16,5 +16,19 @@ describe('the way back from the Booth is the project’s own (#4099)', () => {
     rememberSessionLeft('chapter-4', 'C:/Projects/A');
     expect(pickupToReturnTo('C:/Projects/B')).toBeNull();
     expect(pickupToReturnTo('C:/Projects/A')).toMatchObject({ kind: 'session', scope: 'chapter-4' });
+  });
+});
+
+describe('a Booth opened straight from Pickups is left by going Back (#4386)', () => {
+  it('only on the entry right after the one Pickups was left from, in the same project', () => {
+    window.history.replaceState({ idx: 3 }, '');
+    rememberPickupLeft('you:1', 'all', '/book');
+    expect(openedFromPickups('/book')).toBe(false);
+    window.history.replaceState({ idx: 4 }, '');
+    expect(openedFromPickups('/book')).toBe(true);
+    expect(openedFromPickups('/other')).toBe(false);
+    window.history.replaceState({ idx: 5 }, '');
+    expect(openedFromPickups('/book')).toBe(false);
+    window.history.replaceState(null, '');
   });
 });
