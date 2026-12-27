@@ -339,7 +339,7 @@ describe('the Record control stop (#3320)', () => {
     await act(() => vi.advanceTimersByTimeAsync(PRESS_LIMITS_MS.recordStop + 5));
     expect(view.onBlocked).toHaveBeenCalledWith(
       expect.objectContaining({
-        reason: 'Stop did not go through: The built-in recorder did not answer in time. Check the built-in recorder before pressing again.',
+        reason: 'Stop did not go through: The built-in recorder did not answer in time. Check the built-in recorder first.',
       }),
     );
   });

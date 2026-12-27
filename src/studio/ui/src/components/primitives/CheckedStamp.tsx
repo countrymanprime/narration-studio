@@ -11,12 +11,15 @@ export function useCheckedAt(): readonly [number | null, () => void, number] {
 
 const TIME = { hour: 'numeric', minute: '2-digit', second: '2-digit' } as const;
 
+/** The stamp's words, for a place that says them as text (a message). */
+export const checkedText = (at: number, reads = 1): string => `Checked ${new Date(at).toLocaleTimeString([], TIME)}${reads > 1 ? ` (${reads})` : ''}`;
+
 // `reads` is the count `useCheckedAt` returns: from the second read on it is shown, so two presses in one second still read differently.
 export function CheckedStamp({ at, reads = 1, className = '' }: { at: number | null; reads?: number; className?: string }) {
   if (at === null) return null;
   return (
     <span role="status" className={`text-sm whitespace-nowrap text-[var(--text-muted)] ${className}`}>
-      {`Checked ${new Date(at).toLocaleTimeString([], TIME)}${reads > 1 ? ` (${reads})` : ''}`}
+      {checkedText(at, reads)}
     </span>
   );
 }

@@ -52,13 +52,11 @@ const BY_NAME: Record<string, VoiceSample[]> = { 'The Queen of Hearts': QUEEN, A
 function stand(over: Partial<BoothSamples> = {}): BoothSamples {
   return {
     loaded: true,
-    readProblem: undefined,
+    unread: false,
     inChapter: new Set(['The Queen of Hearts', 'Alice']),
     samplesOf: (name) => BY_NAME[name] ?? [],
     primaryOf: (name) => BY_NAME[name]?.find((s) => s.primary),
     refusal: undefined,
-    cantTell: false,
-    checkAgain: vi.fn(),
     play: vi.fn(),
     playPrimary: vi.fn(),
     toggleSpeaker: vi.fn(),

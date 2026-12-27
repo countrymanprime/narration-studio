@@ -106,6 +106,13 @@ describe('an unlinked chapter in the Booth', () => {
     expect(daw.recordStart).not.toHaveBeenCalled();
   });
 
+  it('the chip is in the top bar, so nothing under the text comes or goes with it', async () => {
+    renderUnlinked();
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close' }));
+    const chip = await screen.findByRole('button', { name: 'Not linked to a track. Show details' });
+    expect(chip.closest('[data-booth-tools]')).not.toBeNull();
+  });
+
   // #3669: the tracks are read as the Booth opens, before the link check says the chapter is unlinked, so the dialog is not a spinner.
   it('opens its dialog with the tracks to choose from and Link ready, because they were read before the link check answered', async () => {
     const slowLinkCheck = new Promise<ReadAloudReaperState>((resolve) => setTimeout(() => resolve(UNLINKED), 400));
@@ -553,11 +560,42 @@ describe('an unlinked chapter in the Booth', () => {
   );
 });
 
+describe('a check that ends in the link notice (#4045)', () => {
+  it('leaves it to the notice: no message stays beside it', async () => {
+    let link = READY;
+    let quiet = false;
+    const base = dawFor('reaper');
+    const capabilities = vi.fn(async () => {
+      if (quiet) throw new Error('gone');
+      return base.capabilities();
+    });
+    const { overlay } = renderUnlinked({ readAloudReaperState: async () => link } as Partial<NarrationApi>, 'flat', { capabilities });
+    await waitFor(() => expect(recordButton().getAttribute('aria-disabled')).toBeNull());
+    quiet = true;
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    const texts = () => overlay.getSnapshot().toasts.map((toast) => toast.text);
+    await waitFor(() => expect(texts().join(' ')).toContain("Can't tell whether REAPER is ready"));
+    const action = overlay.getSnapshot().toasts.find((toast) => toast.action?.label === 'Check again')!.action!;
+    // The DAW answers again, and the chapter now has no track: the chip and its dialog say so.
+    quiet = false;
+    link = UNLINKED;
+    await act(async () => action.onAction());
+    await screen.findByRole('dialog');
+    await waitFor(() => expect(texts()).toEqual([]));
+  });
+});
+
 describe('every other press that cannot start a take is said in front of the narrator', () => {
-  it('a refusal at the press is a message with Check again, not only the footer', async () => {
+  /** A Booth whose first press is refused; the DAW's reads can then be held so that a check never answers. */
+  async function refusedPress() {
     const sentence = 'REAPER did not confirm within 3 seconds. Nothing started.';
     const base = dawFor('reaper');
-    const daw = { ...base, recordStart: vi.fn(async () => ({ ok: false, changed: false, message: sentence, undoSteps: 0, refused: sentence })) };
+    let held = false;
+    const daw = {
+      ...base,
+      capabilities: vi.fn(() => (held ? new Promise<never>(() => {}) : base.capabilities())),
+      recordStart: vi.fn(async () => ({ ok: false, changed: false, message: sentence, undoSteps: 0, refused: sentence })),
+    };
     const overlay = createOverlayService();
     render(
       <BoothHost api={pageApi()} daw={daw} journal={newJournal()} overlay={overlay}>
@@ -570,7 +608,42 @@ describe('every other press that cannot start a take is said in front of the nar
     await userEvent.click(recordButton());
     await waitFor(() => expect(overlay.getSnapshot().toasts.some((t) => t.text === sentence)).toBe(true));
     const toast = overlay.getSnapshot().toasts.find((t) => t.text === sentence)!;
+    const takeStarts = () => daw.recordStart.mockImplementation((...args: never[]) => (base.recordStart as (...a: never[]) => never)(...args));
+    const hold = () => (held = true);
+    const checkAgain = () =>
+      act(async () => {
+        overlay.dismissToast(toast.id);
+        toast.action!.onAction();
+      });
+    const texts = () => overlay.getSnapshot().toasts.map((t) => t.text);
+    return { toast, checkAgain, takeStarts, hold, texts };
+  }
+
+  it('a refusal at the press is a message with Check again, not only the footer', async () => {
+    const { toast, checkAgain, takeStarts, texts } = await refusedPress();
     expect(toast.tone).toBe('error');
     expect(toast.action?.label).toBe('Check again');
+    // Its Check again answers, though the press has already said the reason (ux-reviewer on #4883), and the answer goes when a take starts.
+    await checkAgain();
+    await waitFor(() => expect(texts().join(' ')).toMatch(/Checked .*Nothing has changed\./));
+    takeStarts();
+    await userEvent.click(recordButton());
+    await waitFor(() => expect(texts().join(' ')).not.toMatch(/Nothing has changed/));
+  });
+
+  it('a check that was never answered says so, and that goes when a take starts', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { checkAgain, takeStarts, hold, texts } = await refusedPress();
+      hold();
+      await checkAgain();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(21_000)));
+      await waitFor(() => expect(texts().join(' ')).toContain('has not answered yet.'));
+      takeStarts();
+      await userEvent.click(recordButton());
+      await waitFor(() => expect(texts().join(' ')).not.toContain('has not answered yet.'));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

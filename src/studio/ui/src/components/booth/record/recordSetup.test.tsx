@@ -16,7 +16,7 @@ import { dawClientFor } from './fixtures';
 import { resetOpenOnce } from '../../connection/useOpenOnce';
 import { ReaperOffDialog } from '../../connection/ReaperOffDialog';
 import { useProjectDawChoiceState } from '../../settings/data/useProjectDaw';
-import { RecordSetup } from './RecordSetup';
+import { NoticeChip, NoticeSlot, RecordSetup } from './RecordSetup';
 import { recordSetupFor, type RecordSetupFacts } from './recordSetupModel';
 import { TAKE_TOPIC, useRecordControl, forgetAppTake } from './useRecordControl';
 import { stoppedInDaw } from '../toastSentences';
@@ -669,5 +669,26 @@ describe('RecordSetup when the DAW has a different project open', () => {
   it('is not drawn once the open project is the linked one', () => {
     mount(DAW_SETUPS.reaper, { ...LINKED, openProject: 'same' });
     expect(screen.queryByRole('heading')).toBeNull();
+  });
+});
+
+describe('a notice chip in the top bar', () => {
+  it('is drawn in the slot the bar gives it, and hands the keyboard to the page if it goes while focused', async () => {
+    const main = document.createElement('main');
+    main.id = 'main-content';
+    main.tabIndex = -1;
+    const bar = document.createElement('div');
+    main.append(bar);
+    document.body.append(main);
+    const view = render(
+      <NoticeSlot.Provider value={bar}>
+        <NoticeChip id="brec-link" label="Not linked to a track" onOpen={() => {}} />
+      </NoticeSlot.Provider>,
+    );
+    const chip = within(bar).getByRole('button', { name: 'Not linked to a track. Show details' });
+    chip.focus();
+    view.unmount();
+    await waitFor(() => expect(document.activeElement).toBe(main));
+    main.remove();
   });
 });
