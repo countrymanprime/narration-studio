@@ -42,10 +42,19 @@ const tookKey = (projectFolder: string, chapterId: string): string => projectSto
 const chosenKey = (projectFolder: string, chapterId: string): string => projectStorageKey(`booth.chosen.${chapterId}`, projectFolder);
 
 /**
+ * A start the narrator chose, with what it was chosen against: the paragraph's words and where the recording ended then. Record punches over
+ * the audio at the chosen word, so a change to either drops the choice (resume/resumeStart.ts).
+ */
+export type ChosenStart = ChapterPlace & { paragraph: string; through: string };
+
+/** Where the recording ends, as one comparable value; empty when nothing says. */
+export const throughMark = (through: ChapterPlace | undefined): string => (through ? `${through.paragraphId}:${through.word}` : '');
+
+/**
  * The word the narrator chose to start at and has not recorded from yet, kept for this run of the app so it is still chosen after they leave
  * the Booth (#3858); null lets it go.
  */
-export function keepChosenStart(projectFolder: string, chapterId: string, place: ChapterPlace | null): void {
+export function keepChosenStart(projectFolder: string, chapterId: string, place: ChosenStart | null): void {
   try {
     if (place) window.sessionStorage.setItem(chosenKey(projectFolder, chapterId), JSON.stringify(place));
     else window.sessionStorage.removeItem(chosenKey(projectFolder, chapterId));
@@ -54,10 +63,13 @@ export function keepChosenStart(projectFolder: string, chapterId: string, place:
   }
 }
 
-export function chosenStartOf(projectFolder: string, chapterId: string): ChapterPlace | null {
+export function chosenStartOf(projectFolder: string, chapterId: string): ChosenStart | null {
   try {
     const kept = parseObject(window.sessionStorage.getItem(chosenKey(projectFolder, chapterId)));
-    return typeof kept?.paragraphId === 'string' && typeof kept.word === 'number' ? { paragraphId: kept.paragraphId, word: kept.word } : null;
+    const { paragraphId, word, paragraph, through } = kept ?? {};
+    return typeof paragraphId === 'string' && typeof word === 'number' && typeof paragraph === 'string' && typeof through === 'string'
+      ? { paragraphId, word, paragraph, through }
+      : null;
   } catch {
     return null;
   }

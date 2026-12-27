@@ -54,13 +54,16 @@ describe('where the Booth opens a chapter', () => {
     expect(resumeStart({ paragraphs: PARAGRAPHS, recorded: complete })).toEqual({ place: null, reason: 'start' });
   });
 
-  it('puts a start the narrator chose before the recording, the kept place and the top (#3858)', () => {
-    const chosen = { paragraphId: 'p3', word: 2 };
-    const want = { place: chosen, reason: 'kept' };
-    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen, recorded: through() })).toEqual(want);
+  it('puts a start the narrator chose before the recording, the kept place and the top, while nothing changed under it (#3858)', () => {
+    const chosen = { paragraphId: 'p3', word: 2, paragraph: PARAGRAPHS[2]!.text, through: '' };
+    const want = { place: { paragraphId: 'p3', word: 2 }, reason: 'chosen' };
     expect(resumeStart({ paragraphs: PARAGRAPHS, chosen, nothingRecorded: true })).toEqual(want);
+    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen: { ...chosen, through: 'p2:3' }, recorded: through() })).toEqual(want);
     expect(resumeStart({ paragraphs: PARAGRAPHS, chosen, explicit: true }).reason).toBe('explicit');
-    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen: { paragraphId: 'gone', word: 0 }, recorded: through() }).reason).toBe('recorded');
+    // The recording moved since (a take made in the DAW), or the words did: the choice is dropped, so nothing is punched over by it.
+    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen, recorded: through() }).reason).toBe('recorded');
+    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen: { ...chosen, paragraph: 'Other words.' }, recorded: undefined }).reason).toBe('start');
+    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen: { ...chosen, paragraphId: 'gone' } }).reason).toBe('start');
   });
 
   it('lets an explicit target win over everything', () => {
@@ -93,6 +96,7 @@ describe('the start as the resume line offers it back', () => {
   it('names a place after the recording "recording" and one the narrator left "left"', () => {
     expect(openedResume({ place, reason: 'recorded' })).toEqual({ ...place, why: 'recording' });
     expect(openedResume({ place, reason: 'kept' })).toEqual({ ...place, why: 'left' });
+    expect(openedResume({ place, reason: 'chosen' })).toEqual({ ...place, why: 'left' });
   });
 
   it('offers nothing back for the top of the chapter or a target the narrator came with', () => {

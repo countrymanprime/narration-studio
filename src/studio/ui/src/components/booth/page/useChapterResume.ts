@@ -28,6 +28,8 @@ type Args = {
   recordedStale: boolean;
   forgetRecordedStale: () => void;
   seek: (paragraphId: string, word: number) => void;
+  /** Chooses a remembered start again, also when the reading is already on it. */
+  choose: (paragraphId: string, word: number) => void;
   /** Puts the reading somewhere without choosing it as the start. */
   place: (paragraphId: string, word: number) => void;
   setOpened: (opened: OpenedResume | null) => void;
@@ -55,6 +57,7 @@ export function useChapterResume({
   recordedStale,
   forgetRecordedStale,
   seek,
+  choose,
   place,
   setOpened,
   onReturned,
@@ -72,12 +75,13 @@ export function useChapterResume({
     const opened = openedResume(start);
     if (start.place && opened) {
       // The resume point (where the recording ends) is not a choice: the take continues from there. A place the chapter was left at is the narrator's own.
-      (start.reason === 'recorded' ? place : seek)(start.place.paragraphId, start.place.word);
+      const go = start.reason === 'recorded' ? place : start.reason === 'chosen' ? choose : seek;
+      go(start.place.paragraphId, start.place.word);
       setOpened(opened);
     }
     setBack(true);
     onReturned();
-  }, [back, returnTo, chapter, unitCount, paragraphs, projectFolder, explicit, recordedThrough, nothingRecorded, seek, place, setOpened, onReturned]);
+  }, [back, returnTo, chapter, unitCount, paragraphs, projectFolder, explicit, recordedThrough, nothingRecorded, seek, choose, place, setOpened, onReturned]);
 
   // A take just ended (its listening session stopped): how far each chapter is recorded is read again, so a chapter the narrator comes
   // back to opens where this take ended.

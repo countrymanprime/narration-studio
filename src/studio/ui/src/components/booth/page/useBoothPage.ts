@@ -62,7 +62,7 @@ import { bodyParagraphIndex, estimatedSpans, positionAtOffset, positionInScript,
 import type { BoothStart } from './boothQuery';
 import { timerText } from '../frame/progressLine';
 import { useTakeClock } from './useTakeClock';
-import { keepChosenStart, noteTake } from './lastPlace';
+import { keepChosenStart, noteTake, throughMark, type ChapterPlace } from './lastPlace';
 import { loadColdMode, saveColdMode } from './coldMode';
 import {
   claimListening,
@@ -144,6 +144,8 @@ export type BoothPageOptions = {
   projectFolder?: string;
   /** The id the take, the passage map and the resume offer use: the chapter's, or `credits-<kind>`. */
   recordId: string;
+  /** Where the chapter's recording ends, when something says: a chosen start is remembered against it. */
+  recordedThrough?: ChapterPlace;
   title: string;
   credits: boolean;
   paragraphs: readonly ReadingParagraph[];
@@ -233,6 +235,16 @@ let leftSession: { epoch: number; chapter: string } | null = null;
 export function useBoothPage(options: BoothPageOptions) {
   const { listeningReady, chapterOpening, leavingBooth, coldReadEnded: ended } = options;
   const { recordId, title, credits, paragraphs, session, daw, guard, overlay, from, navigate, exitTo, projectFolder = '' } = options;
+  const throughRef = useRef('');
+  throughRef.current = throughMark(options.recordedThrough);
+  /** Keeps the start the narrator chose (null lets it go), with the paragraph and the recording's end it was chosen against (#3858). */
+  const rememberStart = useCallback(
+    (place: ChapterPlace | null) => {
+      const paragraph = place && latest.current.paragraphs.find((item) => item.id === place.paragraphId);
+      keepChosenStart(projectFolder, recordId, place && paragraph ? { ...place, paragraph: paragraph.text, through: throughRef.current } : null);
+    },
+    [projectFolder, recordId],
+  );
   // Read when a take is saved, from the render that saved it.
   const undoHint = useRef<{ keys?: readonly string[]; shortcut?: string }>({});
   useEffect(() => {
@@ -607,7 +619,8 @@ export function useBoothPage(options: BoothPageOptions) {
     setLocal(unit);
     // An explicit entry chooses the start (#3858): Record from here, and a bookmark jump from another chapter.
     setMovedTo(unit.cur);
-  }, [from, paragraphs, units, setMovedTo]);
+    rememberStart(positionOf(paragraphs, units, unit));
+  }, [from, paragraphs, units, setMovedTo, rememberStart]);
 
   // The next listening session starts at the reading position (docs/guides/using-the-app/booth.md#where-you-stopped: a choice only sets where Start begins).
   const startWord = position && !listening ? scriptWordAt(spans, paragraphs, position) : null;
@@ -948,9 +961,10 @@ export function useBoothPage(options: BoothPageOptions) {
       if (!kept && startAtPress.current !== null) {
         setMovedTo(startAtPress.current);
         chosenAt.current = wordAtPress.current;
-        // The take was taken back, so its chosen start is not used up.
-        const chosen = wordAtPress.current && positionOf(latest.current.paragraphs, latest.current.units, wordAtPress.current);
-        if (chosen) keepChosenStart(projectFolder, recordId, chosen);
+        // A take that was taken back did not use its chosen start up. One that never recorded left the memory as it was.
+        const chosen = started && wordAtPress.current && positionOf(latest.current.paragraphs, latest.current.units, wordAtPress.current);
+        if (chosen) rememberStart(chosen);
+        startAtPress.current = null;
       }
       // The narrator fixes the microphone or the model (Levels, Settings) and presses again: the message keeps the Retry for that.
       const timedOut = 'timedOut' in heard && heard.timedOut;
@@ -1183,7 +1197,7 @@ export function useBoothPage(options: BoothPageOptions) {
       clearStart: () => {
         letGoPhrase.current = movedRef.current;
         setMovedTo(null);
-        keepChosenStart(projectFolder, recordId, null);
+        rememberStart(null);
       },
       moveTo: (phrase) => {
         const now = latest.current;
@@ -1215,7 +1229,7 @@ export function useBoothPage(options: BoothPageOptions) {
     return true;
   }, [pressUnderway, notify]);
   const moveReading = useCallback(
-    (next: UnitPosition, choose = true, force = false) => {
+    (next: UnitPosition, choose = true, force = false, remember = true) => {
       if (moveBlocked()) return;
       // One rule for where a take starts (#3858): before a take, a move that changes the reading's phrase IS the narrator's choice of start (a click,
       // an arrow, Next phrase, a find or bookmark jump, a pickup line), so Record starts where the text shows, also on the phrase where the
@@ -1230,11 +1244,12 @@ export function useBoothPage(options: BoothPageOptions) {
       if (phrase !== now.at.cur || next.wcur !== now.at.wcur || force || retry) {
         setMovedTo(choose && !now.recording ? phrase : null);
         chosenAt.current = choose && !now.recording ? { cur: phrase, wcur: next.wcur } : null;
-        if (!now.recording) keepChosenStart(projectFolder, recordId, chosenAt.current && positionOf(now.paragraphs, now.units, chosenAt.current));
+        const kept = remember && chosenAt.current ? positionOf(now.paragraphs, now.units, chosenAt.current) : null;
+        if (!now.recording) rememberStart(kept);
       }
       moveTo(next);
     },
-    [moveBlocked, moveTo, setMovedTo, projectFolder, recordId],
+    [moveBlocked, moveTo, setMovedTo, rememberStart],
   );
   // A start still waiting for the host or a check must not begin a take once the chapter has changed or the Booth is left.
   const { cancelStart } = roll;
@@ -2217,8 +2232,13 @@ export function useBoothPage(options: BoothPageOptions) {
       const unit = unitAtPosition(paragraphs, units, { paragraphId, word });
       if (unit) moveReading(unit);
     },
-    /** A pickup line: an explicit entry, chosen even when the cursor is already on its phrase. */
+    /** A pickup line: an explicit entry, chosen even when the cursor is already on its phrase. The session brings it back, so it is not remembered. */
     pick: (paragraphId: string, word: number) => {
+      const unit = unitAtPosition(paragraphs, units, { paragraphId, word });
+      if (unit) moveReading(unit, true, true, false);
+    },
+    /** The start the narrator had chosen here before leaving, chosen again. */
+    choose: (paragraphId: string, word: number) => {
       const unit = unitAtPosition(paragraphs, units, { paragraphId, word });
       if (unit) moveReading(unit, true, true);
     },
