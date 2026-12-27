@@ -38,6 +38,7 @@ export function VoiceSamplesBody({
   notify,
   choices,
   openEditing,
+  firstChapterId,
 }: {
   /** The page's one read of the project's samples (`useVoiceSamples`), shared by every section it draws. */
   source: ReturnType<typeof useVoiceSamples>;
@@ -58,6 +59,8 @@ export function VoiceSamplesBody({
   choices: readonly MoveChoice[];
   /** Takes the narrator to Editing (to a chapter when given one); a page with no router passes none and draws no link. */
   openEditing?: (chapterId?: string) => void;
+  /** Where Open Editing goes with no sample to go to; without one Editing opens where it was. */
+  firstChapterId?: string;
 }) {
   const { read, refresh } = source;
   useErrorToast(
@@ -167,7 +170,7 @@ export function VoiceSamplesBody({
             <HelpButton label="About marking a voice sample">{HOW_TO_MARK}</HelpButton>
           </p>
           {openEditing ? (
-            <Button variant="secondary" size="sm" onClick={() => openEditing()}>
+            <Button variant="secondary" size="sm" onClick={() => openEditing(firstChapterId)}>
               Open Editing
             </Button>
           ) : null}
