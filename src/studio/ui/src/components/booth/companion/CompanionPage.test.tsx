@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { within, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -95,7 +95,7 @@ describe('CompanionPage', () => {
       creditsPreview: async () => CREDITS,
     });
     const slot = await screen.findByTestId('header-slot');
-    expect(slot.textContent).toMatch(/Title/);
+    expect(within(slot).getByRole('button', { name: /^1 token has no value: .*Title.*Fill them in Settings$/, hidden: true })).toBeTruthy();
     expect(screen.queryByText('resume-prompt')).toBeNull();
   });
 

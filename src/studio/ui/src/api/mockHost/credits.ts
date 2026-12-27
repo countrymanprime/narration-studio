@@ -256,7 +256,10 @@ export function createCreditsMock(
     return template ? renderMockCredits(template.body, resolveMockCreditValues(creditValues, mockNarratorInUse())).text : undefined;
   };
   const bindings = {
-    creditsTemplates: async () => wireClone(creditTemplates),
+    creditsTemplates: async () => {
+      if (initial.creditsRead === 'fails') throw new Error('The credit templates could not be read.');
+      return wireClone(creditTemplates);
+    },
     creditsChanged: async () =>
       creditTemplates.length !== shippedTemplates.length ||
       shippedTemplates.some((shipped) =>

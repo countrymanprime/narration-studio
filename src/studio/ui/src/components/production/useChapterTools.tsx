@@ -18,14 +18,14 @@ import { creditsCheckKind } from './recordingCheckText';
 import { ChapterTrackPanel } from './ChapterTrackPanel';
 import { destinationFor } from '../engine/destination';
 import { useVoiceLayout } from '../engine/voiceLayout';
-import { uncheckedList } from '../chapterTracks/chapterLink';
+import { LINKS_UNREAD, linksUnreadSentence, uncheckedList } from '../chapterTracks/chapterLink';
 import { followLiveTracks, noShowableTrackReason, showableTrackGuid } from './chapterTrackButtonState';
 import { showInDaw, showInDawLabel } from '../engine/ShowInDaw';
 import { CreditsRowPanel } from './CreditsRowPanel';
 import { CHECK_RECORDINGS_LABEL, useCheckRecordingsGate } from '../recordingcheck/CheckRecordingsButton';
 import { openCheckRecordings } from '../recordingcheck/openCheckRecordings';
 import { RemovedFromRecordingList } from './RemovedFromRecordingList';
-import type { CreditsKind, CreditsRow } from '../credits/useCreditsRows';
+import type { CreditsKind, useCreditsRows } from '../credits/useCreditsRows';
 import { useReadChapters } from '../../studio/useChapters';
 
 /** The attribute on the element around the pipeline table; a right click (or the Menu key) on one of its body rows opens the row menu. */
@@ -86,7 +86,7 @@ type Options = {
   /** The pipeline's rows in order, the credits chapters among them: the row menu reads a row by its index. */
   rows: readonly ProductionChapter[];
   /** The credits templates' data (`useCreditsRows`), which the credits panel shows; the credits chapters themselves are rows like any other. */
-  credits: { rows?: Record<CreditsKind, CreditsRow> };
+  credits: Pick<ReturnType<typeof useCreditsRows>, 'rows' | 'failure'> & { retry: () => Promise<unknown> };
   notify: Notify;
   go: RowGo;
   /** False while there is no manuscript: nothing is read. */
@@ -113,7 +113,14 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
   const [chapters, setChapters] = useState<ManuscriptChapter[]>();
   // Each chapter's link state is the app's one chapter-track state, not a read of this board's own: a chapter linked or created in the Engine
   // panel shows here at once (#3355), and a change made here shows there.
-  const { details: savedLinks, refreshLinks, checkLinks, linksPending } = useChapterTrackState({ enabled: true, tracks: false, detail: true, when: active });
+  const {
+    details: savedLinks,
+    refreshLinks,
+    checkLinks,
+    linksPending,
+    linksFailed,
+    linksRetry,
+  } = useChapterTrackState({ enabled: true, tracks: false, detail: true, when: active });
   // The links are read from the saved project; the tracks the Engine list and the Booth show are REAPER's now. A chapter linked to a track deleted or
   // renamed in REAPER since the save reads Track missing / the new name here too, on the board, in the row menu and in the track panel (#3415).
   // Only the outline (a name and a guid) is followed here, so the board never asks for the tracks' items: with the copy of the last run unchanged, nothing is read at launch.
@@ -152,19 +159,19 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
   const loadTrackLinks = useCallback(
     async (afterWrite = false) => {
       try {
-        await refreshLinks();
+        await refreshLinks({ detail: true });
       } catch (error) {
         notify(
-          afterWrite ? linkFailureSentence('unread', error) : describeApiError(error),
+          afterWrite ? linkFailureSentence('unread', error) : linksUnreadSentence(error),
           'error',
-          retryAction(() => void loadTrackLinks(afterWrite)),
+          retryAction(linksRetry.run),
           undefined,
           undefined,
           TRACKS_READ_TOPIC,
         );
       }
     },
-    [notify, refreshLinks],
+    [notify, refreshLinks, linksRetry.run],
   );
   // The page coming back, a sync, a check that ended: the chapters are read again, the links only when the stamp says the project changed.
   const reload = useCallback(() => {
@@ -266,8 +273,10 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
   const checkGate = useCheckRecordingsGate();
 
   // The items close over the latest state, read when the menu opens.
-  const latest = useRef({ rows, go, manuscriptChapter, trackLinks, setStatus, daw, selectTrack, checkGate, loadTrackLinks, layout });
-  latest.current = { rows, go, manuscriptChapter, trackLinks, setStatus, daw, selectTrack, checkGate, loadTrackLinks, layout };
+  // The links could not be read and none are held: what is linked is not known.
+  const linksUnread = linksFailed && !trackLinks;
+  const latest = useRef({ rows, go, manuscriptChapter, trackLinks, linksUnread, setStatus, daw, selectTrack, checkGate, loadTrackLinks, layout });
+  latest.current = { rows, go, manuscriptChapter, trackLinks, linksUnread, setStatus, daw, selectTrack, checkGate, loadTrackLinks, layout };
   const provider = useMemo<ContextProvider>(
     () => ({
       match: (target) => target.closest(`[${PIPELINE_AREA}] tbody tr`) !== null,
@@ -288,7 +297,11 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
         const trackGuid = showableTrackGuid(entry);
         // Why Show in REAPER is off says what the link is (missing, several, only suggested, none), as the panel and the Engine row say.
         // Links not read yet is not "nothing linked": the menu says it does not know yet (the board's Rec. cell still reads Not linked then, as before).
-        const noTrack = links ? noShowableTrackReason(entry, latest.current.layout) : 'The chapter links are still loading';
+        const noTrack = links
+          ? noShowableTrackReason(entry, latest.current.layout)
+          : latest.current.linksUnread
+            ? LINKS_UNREAD
+            : 'The chapter links are still loading';
         return [
           // The primitive draws no heading yet, so the chapter's name is a disabled row.
           { key: 'heading', label: headingName(row), unavailable: '', onSelect: () => {} },
@@ -305,7 +318,11 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
           {
             key: 'track',
             label: `Chapter ${destinationFor(latest.current.layout).noun}…`,
-            unavailable: linked ? undefined : `No chapter ${destinationFor(latest.current.layout).noun} is known yet: link one from the audio engine panel`,
+            unavailable: linked
+              ? undefined
+              : latest.current.linksUnread
+                ? LINKS_UNREAD
+                : `No chapter ${destinationFor(latest.current.layout).noun} is known yet: link one from the audio engine panel`,
             onSelect: () => setOpen({ kind: 'track', chapterId: row.id, opener, near: neighboursOf(list, row.id) }),
           },
           ...(credits ? [{ key: 'credits', label: 'Credits…', onSelect: () => setOpen({ kind: 'credits' as const, credits, opener }) }] : []),
@@ -380,10 +397,14 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
           onRemoveFromRecording={(kind) => removeFromRecording(trackOpen.chapterId, kind)}
         />
       )}
-      {open?.kind === 'credits' && creditsRows && (
+      {open?.kind === 'credits' && (
         <CreditsRowPanel
           open
-          row={{ ...creditsRows[open.credits], status: manuscriptChapter(`credits-${open.credits}`)?.status ?? creditsRows[open.credits].status }}
+          row={
+            creditsRows && { ...creditsRows[open.credits], status: manuscriptChapter(`credits-${open.credits}`)?.status ?? creditsRows[open.credits].status }
+          }
+          failed={Boolean(credits.failure)}
+          retry={credits.retry}
           label={CREDITS_TITLE[open.credits]}
           onStatus={(status) => void setStatus(`credits-${open.credits}`, status)}
           // Close this slide-over, then open the check, never nested over it.
@@ -398,5 +419,5 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
   const openChapterId =
     checkingId ??
     (open?.kind === 'track' ? open.chapterId : open?.kind === 'editing' ? open.chapter.id : open?.kind === 'credits' ? `credits-${open.credits}` : undefined);
-  return { panels, trackLinks, linksPending, reload, openEditingCheck, openChapterId };
+  return { panels, trackLinks, linksPending, linksFailed, linksUnread, linksRetry, reload, openEditingCheck, openChapterId };
 }

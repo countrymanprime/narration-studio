@@ -283,7 +283,6 @@
       "consumers": [
         "src/components/booth/CompanionShell.tsx",
         "src/components/booth/ResumePrompt.tsx",
-        "src/components/booth/UnresolvedCreditsWarning.tsx",
         "src/components/booth/frame/LevelsMenu.tsx",
         "src/components/booth/page/BoothUnavailable.tsx",
         "src/components/booth/record/RecordSetup.tsx",
@@ -646,6 +645,7 @@
         "Not Yet Checked"
       ],
       "consumers": [
+        "src/components/booth/page/BoothNextPage.tsx",
         "src/components/engine/AudacityLinkCard.tsx",
         "src/components/engine/CapabilityReferenceDialog.tsx",
         "src/components/settings/controls/MicBody.tsx",
@@ -1646,6 +1646,7 @@
       ],
       "consumers": [
         "src/components/booth/CompanionShell.tsx",
+        "src/components/booth/frame/BoothFooter.tsx",
         "src/components/booth/frame/BoothTop.tsx",
         "src/components/booth/frame/LevelsMenu.tsx",
         "src/components/booth/pickups/PickupSession.tsx",
@@ -1712,6 +1713,7 @@
         "src/components/primitives/SearchField.tsx",
         "src/components/primitives/SlideOver.tsx",
         "src/components/primitives/TreeCaret.tsx",
+        "src/components/production/ProductionPage.tsx",
         "src/components/production/overview/ProgressChart.tsx",
         "src/components/production/pipeline/NoManuscript.tsx",
         "src/components/production/pipeline/PageHeader.tsx",
@@ -4503,12 +4505,14 @@
         "src/App.tsx",
         "src/components/booth/ReaderText.tsx",
         "src/components/booth/bookmarks/BookmarkRibbons.tsx",
+        "src/components/booth/frame/BoothFooter.tsx",
         "src/components/booth/page/CreditsWarning.tsx",
         "src/components/booth/reading/BoothText.tsx",
         "src/components/booth/reading/SpeakerChip.tsx",
         "src/components/booth/resume/RecordedThroughChip.tsx",
         "src/components/booth/voices/VoiceControl.tsx",
         "src/components/chapterTracks/SavedProjectChip.tsx",
+        "src/components/connection/ConnectionIndicator.tsx",
         "src/components/editing/bar/SelectionActionButton.tsx",
         "src/components/editing/page/EditingHeader.tsx",
         "src/components/editing/ribbon/RibbonControls.tsx",
@@ -4537,6 +4541,7 @@
         "src/components/primitives/IconButton.tsx",
         "src/components/primitives/NavButton.tsx",
         "src/components/primitives/Pill.tsx",
+        "src/components/primitives/Popover.tsx",
         "src/components/primitives/RadioGroup.tsx",
         "src/components/primitives/SearchField.tsx",
         "src/components/primitives/SplitButton.tsx",
@@ -4640,6 +4645,9 @@
         "Unread"
       ],
       "consumers": [
+        "src/components/booth/CompanionShell.tsx",
+        "src/components/booth/ResumePrompt.tsx",
+        "src/components/production/CreditsRowPanel.tsx",
         "src/components/settings/CreditsPanel.tsx",
         "src/components/settings/DeliveryProfilesPanel.tsx",
         "src/components/settings/RetailSamplePanel.tsx",

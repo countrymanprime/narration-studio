@@ -466,7 +466,7 @@
     "state": "record-unlinked-closed",
     "viewport": "desktop",
     "docName": "booth-record-unlinked-closed",
-    "caption": "Booth - the dialog closed: the Not linked to a track chip under the text, which reopens it"
+    "caption": "Booth - the dialog closed: the Not linked to a track chip on the top bar, which reopens it"
   },
   {
     "page": "booth",
@@ -1670,7 +1670,7 @@
     "state": "listening-no-mic",
     "viewport": "desktop",
     "docName": "booth-no-mic",
-    "caption": "Booth with no microphone listed: the footer says the text cannot follow the voice"
+    "caption": "Booth with no microphone listed: Record options wears a dot because the text cannot follow the voice"
   },
   {
     "page": "booth",
