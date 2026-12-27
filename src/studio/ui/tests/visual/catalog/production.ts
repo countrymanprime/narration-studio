@@ -131,6 +131,16 @@ export const productionStates: StateEntry[] = [
   { page: 'production', state: 'import-activity-log', description: 'Production, manuscript import finished with its live activity log populated' },
   {
     page: 'production',
+    state: 'import-failed',
+    description: 'Production, a first import that failed (?mockNoManuscript=1&mockImportFails=1): the window says the manuscript was not imported, and why',
+  },
+  {
+    page: 'production',
+    state: 'import-failed-replace',
+    description: 'A replacement that failed before anything was cleared (?mockImportFails=1): the window says nothing was changed, and why',
+  },
+  {
+    page: 'production',
     state: 'import-review-waiting',
     description:
       'Production, Import pressed and the host silent (?mockNoManuscript=1&mockImportHangs=1): the review with Back and Close switched off and the import button busy',

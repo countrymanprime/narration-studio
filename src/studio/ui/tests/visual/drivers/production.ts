@@ -350,6 +350,25 @@ export const productionDrivers: Record<string, Driver> = {
     await confirmDialog(page, 'Replace the manuscript?').waitFor();
   },
   // The host has not answered Import: Back and Close are off (#4940), and after 10 s Close is on again with the line that says so.
+  // The import fails in the open window: what became of the project, then why (#4958).
+  'import-failed': async (page) => {
+    await page.goto('/?mockNoManuscript=1&mockImportFails=1');
+    await settlePage(page);
+    await page.getByRole('button', { name: 'Import manuscript' }).first().click();
+    await page.getByRole('button', { name: 'Choose a file…' }).click();
+    await page
+      .getByRole('alertdialog', { name: /^Import Alice\./ })
+      .getByRole('button', { name: 'Import', exact: true })
+      .click();
+    await page.getByRole('alert').filter({ hasText: 'The manuscript was not imported' }).waitFor();
+  },
+  'import-failed-replace': async (page) => {
+    await page.goto('/?mockImportFails=1');
+    await settlePage(page);
+    const review = await openImportReview(page);
+    await review.getByRole('button', { name: 'Replace and reset' }).click();
+    await page.getByRole('alert').filter({ hasText: 'nothing was changed' }).waitFor();
+  },
   'import-review-waiting': async (page) => {
     await openWaitingReview(page);
   },

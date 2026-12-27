@@ -267,6 +267,13 @@
   },
   {
     "page": "production",
+    "state": "import-failed-replace",
+    "viewport": "desktop",
+    "docName": "production-import-failed",
+    "caption": "A replacement that failed: the window says the manuscript was not replaced and nothing was changed, then why"
+  },
+  {
+    "page": "production",
     "state": "import-review-overdue",
     "viewport": "desktop",
     "docName": "production-import-overdue",

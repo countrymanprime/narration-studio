@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -59,6 +60,9 @@ type ImportJob struct {
 	// Replaced is a commit over a manuscript the project already had; Changed, one that has cleared or written something.
 	Replaced bool `json:"-"`
 	Changed  bool `json:"-"`
+	// Failure is what a failed commit said in the system's own words, path and all, for the host log. The window and the message
+	// show Error and Message, the sentence FailedSentence makes (#4958).
+	Failure string `json:"-"`
 	// writing is a commit in progress, from its start until its end has been reported, whatever Phase says: Cancel does not stop it.
 	writing bool
 }
@@ -266,9 +270,49 @@ func (s *Service) fail(job *ImportJob, err error) {
 	if job.Phase == "cancelled" { // a preview cancelled while it was read; a commit cannot be cancelled
 		return
 	}
-	job.Phase, job.Error, job.Message = "error", err.Error(), err.Error()
-	job.Logs = append(job.Logs, "Failed: "+err.Error())
+	sentence, reason := err.Error(), err.Error()
+	if job.writing { // a commit: say what it did to the project. A preview asked for no import and keeps its own reason.
+		job.Failure = err.Error()
+		if errors.Is(err, errSourceGone) {
+			reason = errSourceGone.Error()
+		}
+		sentence = FailedSentence(job.Replaced, job.Changed, reason)
+	}
+	job.Phase, job.Error, job.Message = "error", sentence, sentence
+	job.Logs = append(job.Logs, "Failed: "+reason)
 	job.ended = time.Now()
+}
+
+// errSourceGone is a chosen file that has been moved or removed since the review, in the narrator's words.
+var errSourceGone = errors.New("the file is not there any more. It may have been moved, renamed or deleted.") //nolint:staticcheck // two whole sentences the narrator reads
+
+// sourceError is a failure to open the chosen manuscript. It reads as the system said it; one that says the file is not there also
+// is errSourceGone.
+func sourceError(err error) error {
+	wrapped := fmt.Errorf("could not open the selected manuscript: %w", err)
+	if errors.Is(err, fs.ErrNotExist) {
+		return &goneError{wrapped}
+	}
+	return wrapped
+}
+
+type goneError struct{ error }
+
+func (g *goneError) Is(target error) bool { return target == errSourceGone }
+func (g *goneError) Unwrap() error        { return g.error }
+
+// FailedSentence says why an import failed and what it did to the project, the one set of words for the open window and for the
+// message after the narrator has left it (#4958). replaced: the project already had a manuscript; changed: something of the
+// project had been cleared or written.
+func FailedSentence(replaced, changed bool, reason string) string {
+	switch {
+	case changed:
+		return "The import stopped part way: " + reason
+	case replaced:
+		return "The manuscript was not replaced, and nothing was changed: " + reason
+	default:
+		return "The manuscript was not imported: " + reason
+	}
 }
 
 func (s *Service) Begin(source string) ImportJob {
@@ -409,25 +453,30 @@ func (s *Service) beginCommit(id string, confirmedReset bool) (*ImportJob, error
 	if job == nil {
 		return nil, fmt.Errorf("unknown manuscript import")
 	}
+	target := filepath.Join(project, brand.ProjectFolder, "manuscript", "manuscript.json")
+	// A refused commit has changed nothing, and says so in the words a failed one does.
+	refused := func(reason string) (*ImportJob, error) {
+		_, statErr := os.Stat(target)
+		return nil, errors.New(FailedSentence(project != "" && statErr == nil, false, reason))
+	}
 	if job.Draft == nil {
-		return nil, fmt.Errorf("preview the manuscript before committing it")
+		return refused("preview the manuscript before committing it")
 	}
 	if project == "" {
-		return nil, fmt.Errorf("save the REAPER project before importing a manuscript")
+		return refused("save the REAPER project before importing a manuscript")
 	}
-	target := filepath.Join(project, brand.ProjectFolder, "manuscript", "manuscript.json")
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if job.busy {
-		return nil, fmt.Errorf("this manuscript import is still working")
+		return refused("this manuscript import is still working")
 	}
 	if job.Phase == "cancelled" {
-		return nil, fmt.Errorf("this manuscript import was cancelled")
+		return refused("this manuscript import was cancelled")
 	}
 	// One commit at a time: two would share the staged manuscript, and one could clear what the other had just written.
 	for _, other := range s.jobs {
 		if other.writing && other.busy {
-			return nil, fmt.Errorf("another manuscript import is still writing")
+			return refused("another manuscript import is still writing.")
 		}
 	}
 	_, statErr := os.Stat(target)
@@ -570,14 +619,14 @@ func stage(project, source string, draft importer.Draft, kinds map[string]string
 	name := filepath.Base(source)
 	info, err := os.Stat(source)
 	if err != nil {
-		return nil, fmt.Errorf("could not open the selected manuscript: %w", err)
+		return nil, sourceError(err)
 	}
 	if info.IsDir() {
 		return nil, fmt.Errorf("the selected manuscript %s is a folder, not a file", name)
 	}
 	input, err := os.Open(source)
 	if err != nil {
-		return nil, fmt.Errorf("could not open the selected manuscript: %w", err)
+		return nil, sourceError(err)
 	}
 	defer func() { _ = input.Close() }() // read-only source
 	report(15, fmt.Sprintf("Copying %s (%d KB) into the project and computing its checksum", name, info.Size()/1024))

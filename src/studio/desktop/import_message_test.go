@@ -16,15 +16,14 @@ func TestTheImportsEndSaysWhatHappenedToTheProject(t *testing.T) {
 	}{
 		{manuscript.ImportJob{Phase: "success", Changed: true}, "The manuscript was imported."},
 		{manuscript.ImportJob{Phase: "success", Changed: true, Replaced: true}, "The manuscript was replaced."},
-		{manuscript.ImportJob{Phase: "error", Message: "the file is gone", Replaced: true}, "The manuscript was not imported: the file is gone"},
-		{manuscript.ImportJob{Phase: "error", Message: "the disk is full", Changed: true}, "The import stopped part way: the disk is full"},
+		{manuscript.ImportJob{Phase: "error", Message: manuscript.FailedSentence(true, false, "x")}, "The manuscript was not replaced, and nothing was changed: x"},
 	} {
 		if got := importEndMessage(c.job); got != c.want {
 			t.Errorf("%+v = %q, want %q", c.job, got, c.want)
 		}
 	}
-	host.importJobEnded(manuscript.ImportJob{ID: "failed", Phase: "error", Message: "boom"})
-	if event := nextJobEnd(t, events); event.Message != "The manuscript was not imported: boom" {
+	host.importJobEnded(manuscript.ImportJob{ID: "failed", Phase: "error", Message: manuscript.FailedSentence(false, true, "boom"), Failure: "boom"})
+	if event := nextJobEnd(t, events); event.Message != "The import stopped part way: boom" {
 		t.Errorf("event message = %q", event.Message)
 	}
 }

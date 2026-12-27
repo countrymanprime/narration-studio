@@ -983,11 +983,19 @@ describe('leaving the review after Import was pressed (#4940)', () => {
     expect(leftImport()).toBeUndefined();
   });
 
+  it('with the window still open, shows the sentence in it and sends no message as well (#4958)', async () => {
+    const { notify, refuse } = await pressed();
+    const sentence = 'The manuscript was not replaced, and nothing was changed: the file is not there any more.';
+    await refuse(new Error(sentence));
+    expect(within(screen.getByRole('dialog', { name: 'Import manuscript' })).getByRole('alert').textContent).toBe(sentence);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
   it('says a refusal that arrives after the narrator left, once', async () => {
     const { dialog, notify, refuse } = await pressed();
     await wait(10_000);
     fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
-    await refuse(new Error('the project folder is read-only'));
+    await refuse(new Error('The manuscript was not imported: the project folder is read-only'));
     expect(notify.mock.calls).toEqual([['The manuscript was not imported: the project folder is read-only', 'error']]);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(leftImport()).toBeUndefined();

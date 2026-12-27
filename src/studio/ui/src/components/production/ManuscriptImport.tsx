@@ -267,7 +267,8 @@ export function useManuscriptImport({
     } catch (error) {
       const message = apiErrorMessage(error);
       if (wasLeft(jobId)) {
-        if (takeLeftImport(jobId)) notify(`The manuscript was not imported: ${message}`, 'error');
+        // The host's sentence says what became of the project (#4958).
+        if (takeLeftImport(jobId)) notify(message, 'error');
         return;
       }
       setImportJob((current) => (current ? { ...current, phase: 'error', error: message, message } : current));
