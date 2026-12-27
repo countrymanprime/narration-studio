@@ -1,8 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { recentDialogTarget } from './dialogClosed';
 
+/** Whether an element is on the page and drawn: a button hidden at this width (the menu button, once the window is wide) takes no focus. Where the browser cannot say (jsdom), it counts as drawn. */
+export const isDrawn = (element: Element): boolean => element.isConnected && (element.checkVisibility?.({ visibilityProperty: true }) ?? true);
+
 // Where focus goes when a panel that stays mounted (a drawer, opened and closed through `open`) closes: the element that had
-// focus when it opened, or, when that element is gone (the click removed it, or the layout changed), into the page's <main>
+// focus when it opened, or, when that element is gone or no longer drawn (the click removed it, or the layout changed), into the page's <main>
 // (its first control, or <main> itself, which AppShell makes focusable); `fallback` names a better place than <main> when the caller knows one. Base UI would otherwise drop focus on <body>.
 // `Dialog` mounts fresh each time and captures its opener when it mounts, so it has its own copy of the same rule.
 export function useReturnFocusTarget(open: boolean, fallback?: () => HTMLElement | null): () => HTMLElement | boolean {
@@ -21,11 +24,11 @@ export function useReturnFocusTarget(open: boolean, fallback?: () => HTMLElement
   return () => {
     const element = opener.current;
     // <main> as the opener (a key or a command with focus on the landmark) is focused here too: handed to Base UI it picks the header's first button (#2902).
-    if (element?.isConnected && element !== document.body) return element.tagName === 'MAIN' ? handFocusToPage() : element;
+    if (element && isDrawn(element) && element !== document.body) return element.tagName === 'MAIN' ? handFocusToPage() : element;
     // What the caller names comes first: it knows the place this panel was opened for; the dialog that closed a moment ago may have been another one's.
     const elsewhere = fallback?.();
     // The page's landmark named as the place (the jump menu's hand-back is <main>): focused here, since Base UI handed <main> picks the header's first button (#2902).
-    if (elsewhere?.isConnected) return elsewhere.tagName === 'MAIN' ? handFocusToPage() : elsewhere;
+    if (elsewhere && isDrawn(elsewhere)) return elsewhere.tagName === 'MAIN' ? handFocusToPage() : elsewhere;
     let where: HTMLElement | null | undefined = null;
     if (!asking.current) {
       asking.current = true;
@@ -35,7 +38,7 @@ export function useReturnFocusTarget(open: boolean, fallback?: () => HTMLElement
         asking.current = false;
       }
     }
-    if (where?.isConnected && where.tagName !== 'MAIN') return where;
+    if (where && isDrawn(where) && where.tagName !== 'MAIN') return where;
     // <main> is focusable but not tabbable, so handed to Base UI it would pick the header's first button (#2902): focus it ourselves.
     return handFocusToPage();
   };
