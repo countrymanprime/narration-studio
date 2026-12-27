@@ -223,6 +223,9 @@ describe('Table', () => {
     expect(highlight.className).toContain('bg-[var(--row-selected)]');
     // A highlight is the look alone: it is not a selection a screen reader should hear.
     expect(highlight.hasAttribute('aria-current')).toBe(false);
+    // Neither fill is covered by the hover fill, which the cells draw over the row (#4910).
+    expect(screen.getByRole('row', { name: 'picked' }).className).not.toContain('hover:');
+    expect(highlight.className).not.toContain('hover:');
   });
 
   it('sets the body text at 14 px, and a flush table reaches the edges of the panel it sits in', () => {
