@@ -43,7 +43,7 @@ async function checkHeld(page: Page, seed: 'hold' | 'hold-recheck' | 'hold-none'
   await dialog.getByText(/^Checking with /).waitFor();
   await dialog
     .getByRole('region', { name: 'Check activity' })
-    .getByLabel(/^Chunks: 8 of 8/)
+    .getByLabel(/^Pieces: 8 of 8/)
     .waitFor();
   await page.getByText('Checking the recording against the script…').waitFor({ state: 'attached' });
 }

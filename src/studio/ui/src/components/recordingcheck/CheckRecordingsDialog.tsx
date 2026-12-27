@@ -54,7 +54,18 @@ type Loaded = { chapters: ChapterWithLines[]; results: Record<string, CoverageRe
  * names the model); a missing larger model can instead be skipped with "Check with <model> only". After a single chapter's run, and from a
  * row's Show result, the dialog shows that chapter's full report (`CheckResult`); a refused chapter's row says why with the fix in place.
  */
-export function CheckRecordingsDialog({ preselected, onClosed, close }: { preselected: readonly string[]; onClosed?: () => void; close: () => void }) {
+export function CheckRecordingsDialog({
+  preselected,
+  onClosed,
+  onScreen,
+  close,
+}: {
+  preselected: readonly string[];
+  onClosed?: () => void;
+  /** The chapter the page behind the dialog already shows in Editing (`CheckRecordingsOptions.onScreen`). */
+  onScreen?: string;
+  close: () => void;
+}) {
   const readChapters = useReadChaptersWithLines();
   const coverage = usePort('coverage');
   const whisper = usePort('whisper');
@@ -167,7 +178,7 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
     cancel: (jobId) => whisper.whisperInstallCancel(jobId),
     onSuccess: async () => {
       store.clearAsk();
-      overlay.toast('Whisper model installed.');
+      overlay.toast('Transcription model installed.');
       // The installed model's line drops its "not installed"; a failed read keeps the old list, and the run starts either way.
       const engines = await coverage.coverageEngines().catch(() => undefined);
       if (engines) setLoaded((current) => current && { ...current, engines });
@@ -246,13 +257,13 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
       ask={
         ask.status === 'asset_required'
           ? {
-              title: 'Download local Whisper model?',
-              body: `The ${ask.model.displayName} Whisper model is needed to transcribe these recordings. It is not bundled with the app and will be stored in your per-user asset cache.`,
+              title: 'Download the transcription model?',
+              body: `The ${ask.model.displayName} model is needed to transcribe these recordings. It is not bundled with the app and will be stored in your per-user asset cache.`,
               confirmLabel: 'Download model',
             }
           : {
-              title: 'Download the re-check model?',
-              body: `The ${ask.model.displayName} Whisper model looks again at what the first pass (${firstLabel}) reports missing or unsure. It is not bundled with the app and will be stored in your per-user asset cache.`,
+              title: 'Download the larger model?',
+              body: `The ${ask.model.displayName} model looks again at what the first model (${firstLabel}) reports missing or unsure. It is not bundled with the app and will be stored in your per-user asset cache.`,
               confirmLabel: 'Download model',
               alternative: {
                 label: `Check with ${firstLabel} only`,
@@ -266,7 +277,7 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
               },
             }
       }
-      workTitle="Downloading Whisper model"
+      workTitle="Downloading the transcription model"
       install={install}
       dismiss={() => {
         store.clearAsk();
@@ -316,7 +327,8 @@ export function CheckRecordingsDialog({ preselected, onClosed, close }: { presel
             retry={() => reload(shown.id)}
             // The credits have no paragraphs: a result's paragraph link opens their Script credits entry. Editing opens them like any chapter.
             goToParagraph={(index) => leave(credits ? scriptPath(shown.id) : scriptPath(shown.id, index))}
-            openWorkspace={() => leave(addressPath({ page: 'editing', chapter: shown.id }))}
+            // The chapter Editing already shows has nothing to open: Done closes (#4090 item 11).
+            openWorkspace={shown.id === onScreen ? undefined : () => leave(addressPath({ page: 'editing', chapter: shown.id }))}
             onNavigate={close}
             actions={
               <Button ref={keepFocusOnRemoval} disabled={blocked || blockedByDaw} onClick={() => begin([shown.id])}>

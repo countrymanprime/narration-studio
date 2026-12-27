@@ -20,5 +20,5 @@ export function useRecordingCheck({
 }): (EditingRecordingCheck & { open: () => void }) | undefined {
   const id = chapter?.id;
   // A check can re-align a chapter; `useRibbonPeaks` hears it end and reads that waveform again.
-  return useMemo(() => (id ? { chapterIds: [id], onClosed, open: () => openCheckRecordings([id], { onClosed }) } : undefined), [id, onClosed]);
+  return useMemo(() => (id ? { chapterIds: [id], onClosed, open: () => openCheckRecordings([id], { onClosed, onScreen: id }) } : undefined), [id, onClosed]);
 }

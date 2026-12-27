@@ -59,11 +59,11 @@ it('names the two chunk_seconds fields for what each one chunks, whatever the ho
       </ApiProvider>,
     );
   draw('TranscriptCompare');
-  const compare = await screen.findByRole('combobox', { name: 'Compare chunk length' });
+  const compare = await screen.findByRole('combobox', { name: 'Compare piece length' });
   expect(Array.from((compare as HTMLSelectElement).options).map((option) => option.value)).toEqual(['30', '60', '300', '600']);
   cleanup();
   draw('RecordingCoverage');
-  const coverage = await screen.findByRole('combobox', { name: 'Coverage chunk length (0 = each item whole)' });
+  const coverage = await screen.findByRole('combobox', { name: 'Recording check piece length (0 = each item whole)' });
   expect(Array.from((coverage as HTMLSelectElement).options).map((option) => option.value)).toContain('0');
 });
 

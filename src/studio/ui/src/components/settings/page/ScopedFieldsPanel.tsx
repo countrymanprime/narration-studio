@@ -15,8 +15,8 @@ import { isHexColour } from '../../primitives/colourHex';
 // Two tools share the key `chunk_seconds`, and the host words their labels alike ("Default chunk length", "Chunk length in seconds"). The page names
 // each for what it chunks (issue 2980); the host's label is the fallback for every other field.
 const LABELS: Record<string, string> = {
-  'TranscriptCompare.chunk_seconds': 'Compare chunk length',
-  'RecordingCoverage.chunk_seconds': 'Coverage chunk length (0 = each item whole)',
+  'TranscriptCompare.chunk_seconds': 'Compare piece length',
+  'RecordingCoverage.chunk_seconds': 'Recording check piece length (0 = each item whole)',
   // The host's label is 51 characters: at 390 px it wraps to two lines while its four siblings stay on one, and the alignment audit (A5) fails the page.
   'Cleanup.click_above_silence_db': 'How far above silence a click stands',
 };

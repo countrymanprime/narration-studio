@@ -50,7 +50,7 @@ describe('chapterSyncBackgroundWaitText', () => {
   it('names battery, quiet and model', () => {
     expect(chapterSyncBackgroundWaitText({ enabled: true, wait: 'battery' }, 'REAPER')).toMatch(/mains power/);
     expect(chapterSyncBackgroundWaitText({ enabled: true, wait: 'quiet' }, 'REAPER')).toMatch(/settle/);
-    expect(chapterSyncBackgroundWaitText({ enabled: true, wait: 'model' }, 'REAPER')).toMatch(/Whisper model/);
+    expect(chapterSyncBackgroundWaitText({ enabled: true, wait: 'model' }, 'REAPER')).toMatch(/transcription model/);
   });
 
   it('says nothing for off, busy, nothing or an unlooked-at empty wait: none of those need a line', () => {

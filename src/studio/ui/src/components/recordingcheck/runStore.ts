@@ -109,7 +109,7 @@ function makeStore(coverage: CoverageApi, first: CheckRunNotice): CheckRunStore 
             // Nothing started: the run goes back to the form and the dialog asks for the model.
             publish({ ...view, ask: view.ask ?? { ...answer, ids: view.run.ids.filter((one) => !view.run.finished.includes(one)) } });
             dispatch({ type: 'halt' });
-            if (!attached) notice.toast('The check needs a speech model. Open Check recordings to download it.', { tone: 'error' });
+            if (!attached) notice.toast('The check needs a transcription model. Open Check recordings to download it.', { tone: 'error' });
             return;
           }
           if (answer.status === 'refused') publish({ ...view, refusedWhy: { ...view.refusedWhy, [id]: answer.reason } });

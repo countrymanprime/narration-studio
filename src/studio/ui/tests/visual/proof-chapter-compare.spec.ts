@@ -33,7 +33,7 @@ for (const size of [
 ]) {
   test(`Proof chapter / the Whisper model buttons stay on one row / ${size.name}`, async ({ page }) => {
     await drive(page, 'compare-setup', size);
-    const model = compare(page).getByRole('group', { name: 'Whisper model' }).getByRole('button');
+    const model = compare(page).getByRole('group', { name: 'Transcription model' }).getByRole('button');
     const tops = new Set<number>();
     for (const button of await model.all()) tops.add(Math.round((await button.boundingBox())!.y));
     expect(tops.size).toBe(1);

@@ -171,7 +171,7 @@ export function formatWhen(value: string): string {
 export function recheckLabel(report: CoverageReport): string | undefined {
   if (!report.recheck) return undefined;
   const { model, wholeChapter, windows } = report.recheck;
-  return `${wholeChapter ? 'the whole chapter' : plural(windows, 'passage')} re-checked with the ${model} Whisper model`;
+  return `${wholeChapter ? 'the whole chapter' : plural(windows, 'passage')} looked at again with the ${model} model`;
 }
 
 /** The user flow's "First pass (tiny)", then "Re-checking 3 passages (large-v3-turbo)": a live check's current pass

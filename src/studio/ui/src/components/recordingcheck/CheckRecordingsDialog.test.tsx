@@ -129,6 +129,56 @@ describe('CheckRecordingsDialog', () => {
     expect(dialog.contains(document.activeElement)).toBe(true);
   });
 
+  it('keeps how a recording is cut up behind Advanced, closed on opening, and sends its values while it is closed (#4090 item 10)', async () => {
+    const { api, sent } = host();
+    open(api, ['a']);
+    const toggle = await screen.findByRole('button', { name: 'Advanced' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    for (const name of ['Piece length', 'Chapters at once']) expect(screen.queryByRole('combobox', { name })).toBeNull();
+    expect(screen.queryByRole('slider', { name: 'Transcriptions at once' })).toBeNull();
+    // What it is set to is said outside it.
+    expect(screen.getByText(/in 5 min pieces, as many at once as this computer can run\./)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Check 1 chapter' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ chunkSeconds: 300, overlapSeconds: 6, workers: 0, chapters: 1 });
+  });
+
+  it.each([
+    ['the chapter Editing already shows', 'a', false],
+    ['another chapter', 'b', true],
+  ])('offers Open in Editing on a result only for another chapter: %s (#4090 item 11)', async (_name, onScreen, offered) => {
+    const { api, results, emit } = host();
+    open(api, ['a'], true, { onScreen });
+    await userEvent.click(await screen.findByRole('button', { name: 'Check 1 chapter' }));
+    results.a = {
+      chapterId: 'a',
+      state: 'current',
+      reasons: [],
+      record: { completedAt: '2026-10-20T10:00:00Z' },
+      result: {
+        model: 'small',
+        alignment: { maxMisreadRun: 8, minAnchorRun: 3 },
+        bodyTokens: 100,
+        presentTokens: 84,
+        missingTokens: 16,
+        extraTokens: 0,
+        longestMissingRun: 16,
+        playedSeconds: 60,
+        items: [],
+        paragraphs: [
+          { id: 'p-a', tokens: 50, present: 50, longestMissingRun: 0 },
+          { id: 'p-b', tokens: 50, present: 34, longestMissingRun: 16 },
+        ],
+        regions: [],
+      },
+    } as unknown as CoverageResult;
+    emit({ runId: 'run-1', phase: 'complete' });
+    const dialog = await screen.findByRole('dialog', { name: 'Check recordings' });
+    expect(await within(dialog).findByText('Text present')).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: 'Open in Editing' }) !== null).toBe(offered);
+    expect(within(dialog).getByRole('button', { name: 'Check again' })).toBeTruthy();
+  });
+
   it('shows-the-full-report-after-a-single-chapter-run-with-go-to-paragraph-and-check-again', async () => {
     const { api, results, emit } = host();
     open(api, ['a']);
@@ -158,7 +208,7 @@ describe('CheckRecordingsDialog', () => {
     emit({ runId: 'run-1', phase: 'complete' });
     const dialog = await screen.findByRole('dialog', { name: 'Check recordings' });
     expect(await within(dialog).findByText('Text present')).toBeTruthy();
-    expect(within(dialog).getByText(/Checked .* with the small Whisper model/)).toBeTruthy();
+    expect(within(dialog).getByText(/Checked .* with the small model/)).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: 'Open in Editing' })).toBeTruthy();
     // #3416 item 28: Check again leaves the page as the run starts; keyboard focus stays in the dialog.
     const again = within(dialog).getByRole('button', { name: 'Check again' });
@@ -206,7 +256,7 @@ describe('CheckRecordingsDialog', () => {
     });
     open(api, ['a']);
     await userEvent.click(await screen.findByRole('button', { name: 'Check 1 chapter' }));
-    const ask = await screen.findByRole('alertdialog', { name: 'Download local Whisper model?' });
+    const ask = await screen.findByRole('alertdialog', { name: 'Download the transcription model?' });
     await userEvent.click(within(ask).getByRole('button', { name: 'Download model' }));
     await waitFor(() => expect(installs).toEqual(['small']));
     await waitFor(() => expect(starts).toHaveLength(2));
@@ -232,7 +282,7 @@ describe('CheckRecordingsDialog', () => {
     open(api, ['a']);
     await userEvent.click(await screen.findByRole('checkbox', { name: /Look again with a larger model/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Check 1 chapter' }));
-    const ask = await screen.findByRole('alertdialog', { name: 'Download the re-check model?' });
+    const ask = await screen.findByRole('alertdialog', { name: 'Download the larger model?' });
     await userEvent.click(within(ask).getByRole('button', { name: 'Check with Whisper small only' }));
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]).toMatchObject({ model: 'small', recheck: false });
@@ -261,7 +311,7 @@ describe('CheckRecordingsDialog', () => {
   it('lists-the-hosts-engines-only', async () => {
     const { api } = host();
     open(api);
-    const select = (await screen.findByRole('combobox', { name: 'Speech model' })) as HTMLSelectElement;
+    const select = (await screen.findByRole('combobox', { name: 'Transcription model' })) as HTMLSelectElement;
     expect(
       within(select)
         .getAllByRole('option')
@@ -319,7 +369,7 @@ describe('CheckRecordingsDialog', () => {
   it('run-checks-chapters-one-at-a-time', async () => {
     const { api, starts, emit } = host();
     open(api, ['a', 'b']);
-    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Speech model' }), 'tiny');
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Transcription model' }), 'tiny');
     await userEvent.click(screen.getByRole('button', { name: 'Check 2 chapters' }));
     await waitFor(() => expect(starts).toEqual([{ id: 'a', model: 'tiny' }]));
     emit({ runId: 'run-1', phase: 'running', percent: 42 });
@@ -467,16 +517,19 @@ describe('CheckRecordingsDialog', () => {
     beforeEach(() => vi.stubGlobal('navigator', { ...navigator, hardwareConcurrency: 8 }));
     afterEach(() => vi.unstubAllGlobals());
     const option = (name: string) => screen.findByRole('combobox', { name });
+    /** How a recording is cut up and shared out is behind Advanced, closed on every opening (#4090 item 10). */
+    const advanced = async () => userEvent.click(await screen.findByRole('button', { name: 'Advanced' }));
 
     it('begins at what the host would do and says it in words', async () => {
       const { api } = host();
       open(api, ['a']);
+      await advanced();
       // The host's 300 s is one of the choices Settings offers, so the select draws it as it is.
-      expect(((await option('Chunk length')) as HTMLSelectElement).value).toBe('300');
-      expect((screen.getByRole('slider', { name: 'Overlap between chunks' }) as HTMLInputElement).value).toBe('6');
+      expect(((await option('Piece length')) as HTMLSelectElement).value).toBe('300');
+      expect((screen.getByRole('slider', { name: 'Overlap between pieces' }) as HTMLInputElement).value).toBe('6');
       expect(screen.getByText('Automatic')).toBeTruthy();
       expect((screen.getByRole('checkbox', { name: /Look again with a larger model/ }) as HTMLInputElement).getAttribute('aria-checked')).toBe('false');
-      expect(screen.getByText('Whisper small in 5 min chunks that overlap by 6 s, as many at a time as Automatic plans.')).toBeTruthy();
+      expect(screen.getByText('Whisper small, in 5 min pieces, as many at once as this computer can run.')).toBeTruthy();
       expect(screen.queryByRole('combobox', { name: 'Larger model' })).toBeNull();
       expect(screen.queryByText(/Checking recordings runs speech recognition/)).toBeNull();
     });
@@ -484,7 +537,8 @@ describe('CheckRecordingsDialog', () => {
     it('the chunk length offers the choices Settings does, up to 900 s', async () => {
       const { api } = host();
       open(api, ['a']);
-      const chunk = (await option('Chunk length')) as HTMLSelectElement;
+      await advanced();
+      const chunk = (await option('Piece length')) as HTMLSelectElement;
       expect(Array.from(chunk.options).map((choice) => choice.value)).toEqual(['60', '120', '300', '600', '900']);
       expect(chunk.options[4].textContent).toBe('900 s');
     });
@@ -492,22 +546,24 @@ describe('CheckRecordingsDialog', () => {
     it('the sliders cover the mock ranges', async () => {
       const { api } = host();
       open(api, ['a']);
-      await option('Chunk length');
-      const overlap = screen.getByRole('slider', { name: 'Overlap between chunks' }) as HTMLInputElement;
+      await advanced();
+      await option('Piece length');
+      const overlap = screen.getByRole('slider', { name: 'Overlap between pieces' }) as HTMLInputElement;
       expect([overlap.min, overlap.max, overlap.step]).toEqual(['0', '10', '1']);
-      const workers = screen.getByRole('slider', { name: 'Parallel workers' }) as HTMLInputElement;
+      const workers = screen.getByRole('slider', { name: 'Transcriptions at once' }) as HTMLInputElement;
       expect([workers.min, workers.max, workers.step]).toEqual(['1', '8', '1']);
     });
 
     it('sends every choice, so the host runs what the dialog showed', async () => {
       const { api, sent } = host();
       open(api, ['a']);
-      await userEvent.click(await screen.findByRole('checkbox', { name: /Automatic: plan it from the processors/ }));
-      const workers = screen.getByRole('slider', { name: 'Parallel workers' });
+      await advanced();
+      await userEvent.click(await screen.findByRole('checkbox', { name: /Automatic: as many as this computer can run/ }));
+      const workers = screen.getByRole('slider', { name: 'Transcriptions at once' });
       workers.focus();
       await userEvent.keyboard('{Home}{ArrowRight}{ArrowRight}');
-      await userEvent.selectOptions(await option('Chunk length'), '120');
-      const overlap = screen.getByRole('slider', { name: 'Overlap between chunks' });
+      await userEvent.selectOptions(await option('Piece length'), '120');
+      const overlap = screen.getByRole('slider', { name: 'Overlap between pieces' });
       overlap.focus();
       await userEvent.keyboard('{End}');
       await userEvent.click(screen.getByRole('button', { name: 'Check 1 chapter' }));
@@ -524,8 +580,8 @@ describe('CheckRecordingsDialog', () => {
       expect(screen.getByText('Whisper large is not installed yet: Check asks before downloading it.')).toBeTruthy();
       expect((screen.getByRole('button', { name: 'Check 1 chapter' }) as HTMLButtonElement).disabled).toBe(false);
       await userEvent.selectOptions(larger, 'tiny');
-      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Also look again at words scored under' }), '0.4');
-      expect(screen.getByText(/Then Whisper tiny re-checks what is missing and words scored under 40%\./)).toBeTruthy();
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Also look again at words less certain than' }), '0.4');
+      expect(screen.getByText(/Then Whisper tiny looks again at what is missing and words scored under 40%\./)).toBeTruthy();
       await userEvent.click(screen.getByRole('button', { name: 'Check 1 chapter' }));
       await waitFor(() => expect(sent).toHaveLength(1));
       expect(sent[0]).toMatchObject({ model: 'small', recheck: true, recheckModel: 'tiny', recheckBelow: 0.4 });
@@ -536,19 +592,20 @@ describe('CheckRecordingsDialog', () => {
       open(api, ['a']);
       await userEvent.click(await screen.findByRole('checkbox', { name: /Look again with a larger model/ }));
       await userEvent.selectOptions(await option('Larger model'), 'small');
-      expect(screen.getByText('Choose a different model to re-check with.')).toBeTruthy();
+      expect(screen.getByText('Choose a different model to look again with.')).toBeTruthy();
       expect((screen.getByRole('button', { name: 'Check 1 chapter' }) as HTMLButtonElement).disabled).toBe(true);
     });
 
     it('an item taken whole has one process and no crossover to choose', async () => {
       const { api, sent } = host();
       open(api, ['a']);
-      await userEvent.click(await screen.findByRole('checkbox', { name: /Transcribe each recording whole/ }));
-      expect((screen.getByRole('slider', { name: 'Parallel workers' }) as HTMLInputElement).disabled).toBe(true);
-      expect((screen.getByRole('slider', { name: 'Overlap between chunks' }) as HTMLInputElement).disabled).toBe(true);
-      expect((screen.getByRole('combobox', { name: 'Chunk length' }) as HTMLSelectElement).disabled).toBe(true);
-      expect((screen.getByRole('combobox', { name: 'Chunk length' }) as HTMLSelectElement).selectedOptions[0].textContent).toBe('Each file whole');
-      expect(screen.getByText('Whisper small over each recording whole, one process.')).toBeTruthy();
+      await advanced();
+      await userEvent.click(await screen.findByRole('checkbox', { name: /Do not cut recordings into pieces/ }));
+      expect((screen.getByRole('slider', { name: 'Transcriptions at once' }) as HTMLInputElement).disabled).toBe(true);
+      expect((screen.getByRole('slider', { name: 'Overlap between pieces' }) as HTMLInputElement).disabled).toBe(true);
+      expect((screen.getByRole('combobox', { name: 'Piece length' }) as HTMLSelectElement).disabled).toBe(true);
+      expect((screen.getByRole('combobox', { name: 'Piece length' }) as HTMLSelectElement).selectedOptions[0].textContent).toBe('Each file whole');
+      expect(screen.getByText('Whisper small, each recording in one piece.')).toBeTruthy();
       await userEvent.click(screen.getByRole('button', { name: 'Check 1 chapter' }));
       await waitFor(() => expect(sent).toHaveLength(1));
       expect(sent[0]).toMatchObject({ workers: 1, chunkSeconds: 0 });
@@ -558,7 +615,8 @@ describe('CheckRecordingsDialog', () => {
       const odd: CoverageEngines = { ...engines, defaults: { ...engines.defaults, chunkSeconds: 240, overlapSeconds: 7, workers: 5, recheckBelow: 0.45 } };
       const { api, sent } = host({ coverageEngines: async () => odd });
       open(api, ['a']);
-      expect(((await option('Chunk length')) as HTMLSelectElement).value).toBe('240');
+      await advanced();
+      expect(((await option('Piece length')) as HTMLSelectElement).value).toBe('240');
       expect(screen.getByText('7 s')).toBeTruthy();
       expect(screen.getByText('5')).toBeTruthy();
       await userEvent.click(screen.getByRole('button', { name: 'Check 1 chapter' }));
@@ -591,7 +649,7 @@ describe('CheckRecordingsDialog', () => {
       open(api, ['a']);
       await userEvent.click(await screen.findByRole('button', { name: 'Check 1 chapter' }));
       await screen.findByRole('region', { name: 'Check activity' });
-      expect(figure('Chunks')).toMatch(/^Chunks: –\./);
+      expect(figure('Pieces')).toMatch(/^Pieces: –\./);
       emit({
         runId: 'run-1',
         phase: 'running',
@@ -599,9 +657,9 @@ describe('CheckRecordingsDialog', () => {
         pass: 'pipeline',
         activity: activity({ model: 'large-v3-turbo', workers: 1, busy: 1, total: 7, done: 3, final: false, reasons: ['low_confidence'] }),
       });
-      await waitFor(() => expect(figure('Chunks')).toMatch(/^Chunks: 40 of 112\./));
-      expect(figure('Workers')).toMatch(/^Workers: 4\/5 busy\./);
-      expect(figure('Re-check')).toMatch(/^Re-check: 3 of 7\+\. large-v3-turbo re-checks passages the first model was unsure of\./);
+      await waitFor(() => expect(figure('Pieces')).toMatch(/^Pieces: 40 of 112\./));
+      expect(figure('At once')).toMatch(/^At once: 4\/5 busy\./);
+      expect(figure('Looked again')).toMatch(/^Looked again: 3 of 7\+\. large-v3-turbo looks again at passages the first model was unsure of\./);
     });
 
     it('lets a take key close it while a check runs and on its result: the form keeps Enter and Space', async () => {
@@ -630,9 +688,9 @@ describe('CheckRecordingsDialog', () => {
         percent: 90,
         activity: activity({ model: 'large-v3-turbo', workers: 1, busy: 0, total: 0, done: 0, final: true, reasons: [] }),
       });
-      await waitFor(() => expect(figure('Re-check')).toMatch(/^Re-check: None\./));
+      await waitFor(() => expect(figure('Looked again')).toMatch(/^Looked again: None\./));
       emit({ runId: 'run-1', phase: 'running', percent: 91, activity: activity(undefined) });
-      await waitFor(() => expect(figure('Re-check')).toMatch(/^Re-check: Off\./));
+      await waitFor(() => expect(figure('Looked again')).toMatch(/^Looked again: Off\./));
     });
   });
 
@@ -643,6 +701,7 @@ describe('CheckRecordingsDialog', () => {
     it('starts as many as the choice names together and the next as each ends, every start naming the same number', async () => {
       const { api, starts, sent, emit } = host();
       open(api, ['a', 'b', 'c']);
+      await userEvent.click(await screen.findByRole('button', { name: 'Advanced' }));
       await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Chapters at once' }), '2');
       expect(screen.getByText(/Up to 2 chapters at once\./)).toBeTruthy();
       await userEvent.click(screen.getByRole('button', { name: 'Check 3 chapters' }));
@@ -665,6 +724,7 @@ describe('CheckRecordingsDialog', () => {
     it('does not offer chapters at once for a chapter alone and sends one chapter at a time by default', async () => {
       const { api, sent } = host();
       open(api, ['a', 'b']);
+      await userEvent.click(await screen.findByRole('button', { name: 'Advanced' }));
       expect(((await screen.findByRole('combobox', { name: 'Chapters at once' })) as HTMLSelectElement).value).toBe('1');
       await userEvent.click(screen.getByRole('button', { name: 'Check 2 chapters' }));
       await waitFor(() => expect(sent).toHaveLength(1));
@@ -674,6 +734,7 @@ describe('CheckRecordingsDialog', () => {
     it('stop says how many chapters in progress stored nothing', async () => {
       const { api, starts, emit, results } = host();
       const { service } = open(api, ['a', 'b', 'c']);
+      await userEvent.click(await screen.findByRole('button', { name: 'Advanced' }));
       await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Chapters at once' }), '2');
       await userEvent.click(screen.getByRole('button', { name: 'Check 3 chapters' }));
       await waitFor(() => expect(starts).toHaveLength(2));

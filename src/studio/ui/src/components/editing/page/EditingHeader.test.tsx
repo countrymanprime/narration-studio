@@ -46,7 +46,7 @@ describe('the Editing header re-check', () => {
     const button = await screen.findByRole('button', { name: 'Check recordings' });
     await waitFor(() => expect(button.getAttribute('aria-disabled')).toBeNull());
     fireEvent.click(button);
-    expect(open).toHaveBeenCalledWith(['c1'], { onClosed });
+    expect(open).toHaveBeenCalledWith(['c1'], { onClosed, onScreen: 'c1' });
   });
 
   it('is off, with its reason, for a chapter with no audio, and a press opens nothing', async () => {
