@@ -5,7 +5,8 @@
 //   all of them fail         'one Retry reads all that failed, the voices' names included'
 //   fails again              'a Retry that fails again stays, with the keyboard on it'
 //   fails before a take      'a Retry there when a take starts stays put, off, and what is read meanwhile is drawn when the take ends'
-//   fails during a take      'a read that fails during a take adds its Retry only when the take ends'
+//   fails during a take      'a read that fails during a take says so, and adds its Retry, only when the take ends', 'a read that fails while a take is starting …'
+//   text cut again           'the reading and the chosen start stay on the word they were on', 'and after a take …'
 //   credits                  'credits that could not be read …', 'credits read again with no text …', 'credits left out of the list …'
 //   huge, long, RTL          not tested: the button and its sentence hold no project text but the host's reason, which the toast cuts
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -61,10 +62,10 @@ function failing(...reads: Read[]) {
   return { down, asked, api: { ...good, ...asked } as NarrationApi };
 }
 
-function open(api: NarrationApi, search = '?chapter=c1') {
+function open(api: NarrationApi, search = '?chapter=c1', journal = newJournal()) {
   const daw = dawFor('reaper');
   render(
-    <BoothHost api={api} daw={daw} journal={newJournal()} overlay={overlay} search={search}>
+    <BoothHost api={api} daw={daw} journal={journal} overlay={overlay} search={search}>
       <BoothNextPage hasManuscript navigate={vi.fn()} />
     </BoothHost>,
   );
@@ -112,7 +113,7 @@ describe('a read of the Story Bible that failed as the Booth opened', () => {
     await waitFor(() => expect(again()).toBeNull());
     expect(asked[read]).toHaveBeenCalledTimes(before + 1);
     expect(whole()).toEqual(complete);
-    expect(messages()).toHaveLength(0);
+    await waitFor(() => expect(messages()).toHaveLength(0));
   });
 
   it('says the host’s own sentence once when it is the same one', async () => {
@@ -187,13 +188,71 @@ describe('a read of the Story Bible that failed as the Booth opened', () => {
   });
 });
 
+const recordable = () => waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: /^Record$/ }).disabled).toBe(false));
+const word = (text: string) => [...document.querySelectorAll<HTMLElement>('[data-booth-text] [data-word]')].find((el) => el.textContent === text)!;
+const currentWord = () => document.querySelector('[data-booth-text] [data-current]')?.textContent;
+
+describe('who speaks arrives and cuts the text into more sentences', () => {
+  const failingWithPunch = () => {
+    const boothPunchTarget = vi.fn(async () => ({ outcome: 'found' as const, start: 12, end: 20 }));
+    const { api, down } = failing('guideDialogueCues');
+    return { api: { ...api, boothPunchTarget } as unknown as NarrationApi, down, boothPunchTarget };
+  };
+  const units = () => document.querySelectorAll('[data-booth-text] [data-unit]').length;
+
+  it('the reading and the chosen start stay on the word they were on', async () => {
+    const { api, down, boothPunchTarget } = failingWithPunch();
+    open(api);
+    const button = await shownAgain();
+    await recordable();
+    fireEvent.click(word('roses'));
+    expect(currentWord()).toBe('roses');
+    const before = units();
+    down.now = false;
+    fireEvent.click(button);
+    await waitFor(() => expect(speaker()).not.toBeNull());
+    expect(units()).toBeGreaterThan(before);
+    expect(currentWord()).toBe('roses');
+    space();
+    await waitFor(() => expect(boothPunchTarget).toHaveBeenCalled());
+    expect(boothPunchTarget.mock.calls[0]).toEqual(['c1', 'p3', 6, 6]);
+  });
+
+  it('and after a take that was running when it was read', async () => {
+    const { api, down, boothPunchTarget } = failingWithPunch();
+    open(api);
+    await shownAgain();
+    await recordable();
+    fireEvent.click(word('roses'));
+    const retry = messages()[0].action!.onAction;
+    space();
+    await screen.findByRole('button', { name: /^Stop$/ });
+    expect(boothPunchTarget.mock.calls).toEqual([['c1', 'p3', 6, 6]]);
+    down.now = false;
+    await act(async () => {
+      retry();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    const during = currentWord();
+    space();
+    await waitFor(() => expect(speaker()).not.toBeNull());
+    expect(currentWord()).toBe(during);
+    await recordable();
+    // The word chosen next is the one the next take records on.
+    fireEvent.click(word('watched'));
+    space();
+    await waitFor(() => expect(boothPunchTarget).toHaveBeenCalledTimes(2));
+    expect(boothPunchTarget.mock.calls[1]).toEqual(['c1', 'p3', 7, 7]);
+  });
+});
+
 describe('during a take nothing on the page comes or goes', () => {
   const stopTake = async () => {
     space();
     await screen.findByRole('button', { name: /^Record$/ });
   };
   const startTake = async () => {
-    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: /^Record$/ }).disabled).toBe(false));
+    await recordable();
     space();
     await screen.findByRole('button', { name: /^Stop$/ });
   };
@@ -221,17 +280,92 @@ describe('during a take nothing on the page comes or goes', () => {
     expect(again()).toBeNull();
   });
 
-  it('a read that fails during a take adds its Retry only when the take ends', async () => {
+  it('a read that fails during a take says so, and adds its Retry, only when the take ends', async () => {
     let refuse: (reason: Error) => void = () => {};
     const slow = { ...good, guideEntities: () => new Promise<never>((_, reject) => (refuse = reject)) } as NarrationApi;
     open(slow);
     await screen.findByText('Nobody', { exact: false });
     await startTake();
     await act(async () => refuse(new Error('database is locked')));
-    expect(messages()).toHaveLength(1);
+    expect(messages()).toHaveLength(0);
     expect(again()).toBeNull();
+    // Every message as it comes, so one said in front of "Take saved" for a moment is seen.
+    const said: string[] = [];
+    const stopWatching = overlay.subscribe(() => overlay.getSnapshot().toasts.forEach((toast) => said.includes(toast.text) || said.push(toast.text)));
     await stopTake();
     await shownAgain();
+    await waitFor(() => expect(messages()).toHaveLength(1));
+    stopWatching();
+    expect(said.findIndex((text) => text.startsWith('Take saved'))).toBeGreaterThanOrEqual(0);
+    expect(said.findIndex((text) => text.startsWith('Take saved'))).toBeLessThan(said.findIndex((text) => text.startsWith('The Story Bible')));
+    // An error would take the place of "Take saved" where only one message fits.
+    expect(messages()[0].tone).toBe('info');
+    expect(messages()[0].action?.label).toBe('Retry');
+  });
+
+  it('a read that failed during a take and then worked says nothing when it ends', async () => {
+    const answers: { refuse: (reason: Error) => void }[] = [];
+    let works = false;
+    const journal = newJournal();
+    const api = {
+      ...good,
+      guideDialogueCues: () => (works ? good.guideDialogueCues() : new Promise<never>((_, reject) => answers.push({ refuse: reject }))),
+    } as NarrationApi;
+    open(api, undefined, journal);
+    await screen.findByText('Nobody', { exact: false });
+    await startTake();
+    await act(async () => answers.forEach(({ refuse }) => refuse(new Error('database is locked'))));
+    works = true;
+    // A change in the journal reads the cues again.
+    await act(async () => {
+      await journal.act({
+        label: 'x',
+        touches: [],
+        run: async () => ({ ok: true as const, value: null }),
+        undo: async () => ({ ok: true as const, value: null }),
+      });
+      await journal.undoLast();
+    });
+    await stopTake();
+    await waitFor(() => expect(speaker()).not.toBeNull());
+    expect(messages()).toHaveLength(0);
+    expect(again()).toBeNull();
+  });
+
+  it('a read that fails while a take is starting says nothing until the start is over', async () => {
+    let refuse: (reason: Error) => void = () => {};
+    let answer: (value: { outcome: 'refused'; message: string }) => void = () => {};
+    open({
+      ...good,
+      guideEntities: () => new Promise<never>((_, reject) => (refuse = reject)),
+      boothPunchTarget: () => new Promise((resolve) => (answer = resolve)),
+    } as unknown as NarrationApi);
+    await recordable();
+    fireEvent.click(word('roses'));
+    space();
+    await act(async () => refuse(new Error('database is locked')));
+    expect(messages()).toHaveLength(0);
+    expect(again()).toBeNull();
+    await act(async () => answer({ outcome: 'refused', message: 'Check the recording again.' }));
+    await shownAgain();
+    expect(messages()).toHaveLength(1);
+  });
+
+  it('a take started before the names answered does not say there are none', async () => {
+    let answer = () => {};
+    open({ ...good, guideEntities: () => new Promise((resolve) => (answer = () => void good.guideEntities().then(resolve))) } as NarrationApi);
+    await screen.findByText('Nobody', { exact: false });
+    const claims = () => [screen.queryByText('No one is named in this chapter yet.'), screen.queryByText('No marked words ahead.')];
+    expect(claims()).toEqual([null, null]);
+    await startTake();
+    await act(async () => {
+      answer();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(claims()).toEqual([null, null]);
+    expect(screen.getAllByText('Reading the names…')).toHaveLength(2);
+    await stopTake();
+    await waitFor(() => expect(screen.queryByText('Reading the names…')).toBeNull());
   });
 });
 
@@ -300,6 +434,27 @@ describe('credits that could not be read', () => {
     down.now = false;
     listed = true;
     fireEvent.click(button);
+    await waitFor(() => expect(document.querySelector('[data-booth-text]')?.textContent).toContain('This is Alice.'));
+  });
+
+  it('are not said to be missing while the list is read more slowly than they are', async () => {
+    const { api, down } = credits('creditsTemplates', { words: 3, text: 'This is Alice.' });
+    let slow = false;
+    let answerList = () => {};
+    const manuscriptChapters = () =>
+      slow
+        ? new Promise((resolve) => (answerList = () => resolve(chaptersOf([creditsChapter('opening'), ...CHAPTERS]))))
+        : Promise.resolve(chaptersOf(CHAPTERS));
+    open({ ...api, manuscriptChapters } as NarrationApi, '?chapter=credits-opening');
+    const button = await screen.findByRole('button', { name: 'Retry' });
+    down.now = false;
+    slow = true;
+    fireEvent.click(button);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
+    expect(screen.queryByRole('button', { name: SET_UP })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBe(button);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    await act(async () => answerList());
     await waitFor(() => expect(document.querySelector('[data-booth-text]')?.textContent).toContain('This is Alice.'));
   });
 });

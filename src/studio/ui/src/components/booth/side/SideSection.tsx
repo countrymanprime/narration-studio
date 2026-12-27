@@ -18,5 +18,5 @@ export const SIDE_LABEL_CLASS = SECTION_LABEL_CLASS;
 export const ROW_CLASS = 'flex items-center gap-2';
 export const DIM_CLASS = 'text-[var(--text-muted)]';
 
-/** What a section of names says when they could not be read: the page's Retry is in the top bar. */
-export const NAMES_UNREAD = 'The names could not be read.';
+/** What an empty section of names says while they are not read: the page's Retry is in the top bar. */
+export const NAMES_NOT_READ = { reading: 'Reading the names…', failed: 'The names could not be read.' };

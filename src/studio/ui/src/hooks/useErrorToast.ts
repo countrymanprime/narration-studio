@@ -31,10 +31,13 @@ export function useOwnToasts(): { readonly topic: string; readonly alive: { curr
  * Returns "say it again": a try the narrator made in the page (Retry, Check now) that fails with the same words changes nothing for the effect
  * to see, so the caller calls this with the press, or once the try has answered; with no message by then, it says nothing.
  * The toast goes with the component that raised it, and nothing is raised after that: its Retry would act for a pane that is gone.
+ * `plain`: a message that must stand behind another one ("Take saved" and its Undo) is a plain one, shown this long.
  */
-export function useErrorToast(message: string | null | undefined, retry?: () => void): () => void {
+export function useErrorToast(message: string | null | undefined, retry?: () => void, plain?: { durationMs: number }): () => void {
   const latest = useRef(retry);
   latest.current = retry;
+  const latestPlain = useRef(plain);
+  latestPlain.current = plain;
   const retryable = retry !== undefined;
   // One topic per caller: its newer message replaces its older one, and the toast goes once the error is no longer true (a read that
   // answers again), instead of staying up as a stale fact.
@@ -52,7 +55,7 @@ export function useErrorToast(message: string | null | undefined, retry?: () => 
     const raise = () => {
       if (!alive.current) return;
       overlay.toast(text, {
-        tone: 'error',
+        ...(latestPlain.current ?? { tone: 'error' }),
         topic,
         ...(retryable
           ? {

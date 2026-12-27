@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { openContextMenu } from '../../primitives/openContextMenu';
 import { mouseDownIsClickThrough, pressIsClickThrough } from '../../primitives/echoGuard';
 import { CHAPTER_PICKER_OR_ROW } from '../releaseFocusToPage';
@@ -509,7 +509,8 @@ function BoothSession({
   // Cues the take began with still follow the narrator's own corrections and Undo.
   const cuesUnread = useHeldInTake(taking, storyBible.cues === undefined);
   const cues = (cuesUnread ? undefined : storyBible.cues) ?? NONE;
-  const namesUnread = useHeldInTake(taking, storyBible.namesUnread);
+  const namesNotRead = useHeldInTake(taking, storyBible.namesNotRead);
+  const castNotRead = useHeldInTake(taking, storyBible.castNotRead);
   const readAgain = useHeldInTake(taking, storyBible.again.shown);
   const paragraphs = useMemo(
     () =>
@@ -622,8 +623,6 @@ function BoothSession({
     voiceTakeQueued: () => voiceTakeQueued.current,
   });
   const { control, at, units } = page;
-  const inTake = control.recording || control.starting;
-  if (inTake !== taking) setTaking(inTake);
   // Why a change that waits for the take to end is off: a take REAPER started is stopped there, not here.
   const stoppingCalledOff = useSyncExternalStore(subscribeCalledOff, calledOffStopping);
   const whileRecording = notWhileRecording(control.capabilities?.daw, control.recording && !control.startedByApp);
@@ -892,6 +891,15 @@ function BoothSession({
   const held = useHeldToast(overlay);
   useWaitingNote(held, voices.takeQueued, () => startWaitingSentence(control.capabilities?.daw));
   voiceTakeQueued.current = voices.takeQueued;
+  // From the press on: the start is looked up by where the text is cut now.
+  const inTake = control.recording || control.starting || page.startPending || voices.takeQueued;
+  if (inTake !== taking) setTaking(inTake);
+  const { setHush } = storyBible;
+  const hush = inTake || !page.takeTold;
+  useLayoutEffect(() => {
+    setHush(hush);
+    return () => setHush(false);
+  }, [setHush, hush]);
   // A voice key's take waiting on its voice is a take starting: the mode is settled for it as for any press.
   const coldRead = voices.takeQueued ? { ...page.coldRead, starting: true, disabledReason: MODE_SETTLED, lockedReason: MODE_SETTLED } : page.coldRead;
   // Entering the chapter arms the voice the next take records on and monitors it (the same switch as the move above); a cold read waits for its end.
@@ -1239,7 +1247,7 @@ function BoothSession({
                     action="retry"
                     label="Read again what could not be read"
                     pending={storyBible.again.busy}
-                    disabledReason={control.recording ? whileRecording : control.starting ? NOT_WHILE_STARTING : ''}
+                    disabledReason={control.recording ? whileRecording : inTake ? NOT_WHILE_STARTING : ''}
                     onClick={storyBible.again.run}
                   />
                 ) : undefined
@@ -1367,7 +1375,8 @@ function BoothSession({
                     chapterId: recordId,
                     reference,
                     voices: sideVoices,
-                    namesUnread,
+                    namesNotRead,
+                    castNotRead,
                     comingUp: comingUpWords(units, at.cur, entities),
                     numbers: page.numbers,
                     flags: page.flags,

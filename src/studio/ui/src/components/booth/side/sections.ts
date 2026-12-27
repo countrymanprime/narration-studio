@@ -2,6 +2,7 @@ import type { ComponentType } from 'react';
 import type { EntityColour } from '../../../kinds/entityColour';
 import type { GuideEntity } from '../../../api/contracts/storyBible';
 import type { SuspectedFlag } from '../suspected/suspectedLinesModel';
+import type { NotRead } from '../page/useBoothStoryBible';
 import type { ComingUpWord, ChapterVoice } from './nearby';
 
 /** What the narrator clicked in the text: a Story Bible entry and/or a note on a marked word, shown read-only. */
@@ -27,8 +28,9 @@ export type BoothSideData = {
   chapterId: string;
   reference: BoothReference | null;
   voices: readonly ChapterVoice[];
-  /** The names could not be read, so an empty list does not say there are none. */
-  namesUnread?: boolean;
+  /** Set while the names (with who speaks each line: `castNotRead`) are not read, so an empty list does not say there are none. */
+  namesNotRead?: NotRead;
+  castNotRead?: NotRead;
   comingUp: readonly ComingUpWord[];
   numbers: SessionNumbersData;
   flags: readonly SuspectedFlag[];

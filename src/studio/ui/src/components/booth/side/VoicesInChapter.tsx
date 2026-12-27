@@ -13,14 +13,15 @@ import type { BoothSamples } from '../samples/useBoothSamples';
 import type { ChapterVoice } from './nearby';
 import { chordText, IN_CHAPTER, voiceChord } from '../voices/whoIsIn';
 import type { VoiceKeys } from './sections';
-import { DIM_CLASS, NAMES_UNREAD, ROW_CLASS, SideSection } from './SideSection';
+import type { NotRead } from '../page/useBoothStoryBible';
+import { DIM_CLASS, NAMES_NOT_READ, ROW_CLASS, SideSection } from './SideSection';
 import { plural } from '../../../plural';
 
 /** What a voice with no sample says: where to make one. */
 export const NO_SAMPLE_NOTE = 'No voice sample yet. Mark one in Editing.';
 
 /** The speakers in and around the current phrase, each with the Story Bible's note on how they talk and, when the project has voice samples, how to hear them. */
-export function VoicesInChapter({ voices, voiceKeys, unread }: { voices: readonly ChapterVoice[]; voiceKeys?: VoiceKeys; unread?: boolean }) {
+export function VoicesInChapter({ voices, voiceKeys, notRead }: { voices: readonly ChapterVoice[]; voiceKeys?: VoiceKeys; notRead?: NotRead }) {
   const samples = useBoothSamplesContext();
   return (
     <SideSection title={IN_CHAPTER}>
@@ -42,7 +43,7 @@ export function VoicesInChapter({ voices, voiceKeys, unread }: { voices: readonl
           </div>
         ))
       ) : (
-        <div className={DIM_CLASS}>{unread ? NAMES_UNREAD : 'No one is named in this chapter yet.'}</div>
+        <div className={DIM_CLASS}>{notRead ? NAMES_NOT_READ[notRead] : 'No one is named in this chapter yet.'}</div>
       )}
     </SideSection>
   );

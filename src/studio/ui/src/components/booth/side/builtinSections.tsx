@@ -9,6 +9,6 @@ import { VoicesInChapter } from './VoicesInChapter';
 registerBoothSection('reference', ({ data }) => <Reference reference={data.reference} onOpenEntry={data.onOpenEntry} />, 10);
 registerBoothSection('suspected', ({ data }) => <SuspectedLines chapterId={data.chapterId} flags={data.flags} />, 30);
 registerBoothSection('last-punch', ({ data }) => <LastPunch numbers={data.numbers} />, 40);
-registerBoothSection('voices', ({ data }) => <VoicesInChapter voices={data.voices} unread={data.namesUnread} voiceKeys={data.voiceKeys} />, 50);
-registerBoothSection('coming-up', ({ data }) => <ComingUp words={data.comingUp} unread={data.namesUnread} />, 60);
+registerBoothSection('voices', ({ data }) => <VoicesInChapter voices={data.voices} notRead={data.castNotRead} voiceKeys={data.voiceKeys} />, 50);
+registerBoothSection('coming-up', ({ data }) => <ComingUp words={data.comingUp} notRead={data.namesNotRead} />, 60);
 registerBoothSection('numbers', ({ data }) => <SessionNumbers numbers={data.numbers} />, 70);

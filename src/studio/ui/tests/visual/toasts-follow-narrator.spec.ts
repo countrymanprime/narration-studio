@@ -224,6 +224,35 @@ test('the Booth: what is read during a take is drawn when it ends, and nothing m
   await expect(again).toHaveCount(0);
 });
 
+test('the Booth at 960: a read that fails during a take says so behind "Take saved" (#4879)', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__NARRATION_MOCK_OVERRIDES__ = {
+      guideEntities: () =>
+        new Promise((_, reject) => ((w.__REFUSE__ as (() => void)[]) ??= []).push(() => reject(new Error('It could not be read from this project.')))),
+    };
+  });
+  await page.goto('/booth');
+  await boothChapterReady(page);
+  await page.keyboard.press('Space');
+  await page.getByRole('button', { name: /^Stop$/ }).waitFor();
+  await page.evaluate(() => (window as unknown as { __REFUSE__: (() => void)[] }).__REFUSE__.forEach((refuse) => refuse()));
+  // Past the second in which a stop is held back.
+  await page.waitForTimeout(1_500);
+  await expect(drawn(page, /The Story Bible could not be read/)).toHaveCount(0);
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: READ_AGAIN })).toBeVisible();
+  const saved = drawn(page, /^Take saved/);
+  await expect(saved).toBeVisible();
+  await page.waitForTimeout(1_000);
+  await expect(saved).toBeInViewport({ ratio: 1 });
+  await expect(saved.locator('xpath=..').getByRole('button', { name: /^Undo/ })).toBeVisible();
+  await expect(drawn(page, /The Story Bible could not be read/)).toHaveCount(0);
+  // Once "Take saved" has gone it has its turn.
+  await expect(drawn(page, /The Story Bible could not be read/)).toBeVisible({ timeout: 25_000 });
+});
+
 // A Retry that says the same message keeps its button: the mouse must not leave the keyboard on it, where it would hold the toast for good (#4295).
 test('a mouse press on Retry that fails again leaves no focus on the toast', async ({ page }) => {
   await page.goto('/script?mockCuesRead=fails');

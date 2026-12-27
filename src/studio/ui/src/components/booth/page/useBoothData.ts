@@ -122,6 +122,10 @@ export function useBoothData(target: BoothChapterTarget | null, kept: LastPlace 
       .catch(() => {});
   });
 
+  const failedToRead = useCallback((reason: unknown) => {
+    setError(apiErrorMessage(reason));
+    setErrorDetails(apiErrorDetails(reason));
+  }, []);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
@@ -140,17 +144,13 @@ export function useBoothData(target: BoothChapterTarget | null, kept: LastPlace 
         setHost(state);
         setLastRead(lastReadChapter);
       })
-      .catch((reason) => {
-        if (!live) return;
-        setError(apiErrorMessage(reason));
-        setErrorDetails(apiErrorDetails(reason));
-      });
+      .catch((reason) => live && failedToRead(reason));
     return () => {
       live = false;
       lastReadRead.cancel();
       sessionRead.cancel();
     };
-  }, [manuscript, readChapters, teleprompter, attempt]);
+  }, [manuscript, readChapters, teleprompter, attempt, failedToRead]);
 
   // Retry: clears the error first, so the skeleton shows with no stale sentence under it, then reads the chapters again.
   const retry = useCallback(() => {
@@ -172,17 +172,22 @@ export function useBoothData(target: BoothChapterTarget | null, kept: LastPlace 
   // A credits file the library has no template for is not in the list; asked for by its id it is still the credits' own panel (set one up), not "not in this book".
   const unlisted = chapter ? undefined : creditsKindOfId(chapterId);
   const creditsAgain = useBusyUntilAnswered(() => {
-    // A list that left the credits out is read again with them.
-    if (unlisted) setAttempt((n) => n + 1);
-    return readCredits();
+    // A list that left the credits out is read again first, so their text never arrives to a list without them.
+    if (!unlisted) return readCredits();
+    return readChapters(true).then((all) => {
+      setChapters(all.filter(isNarrationChapter));
+      return readCredits();
+    }, failedToRead);
   });
   const unavailable = ((): BoothUnavailable | undefined => {
     if (source || !chapters) return undefined;
     const asked = credits ?? unlisted;
     if (!asked) return chapters.length > 0 ? { kind: 'chapter' } : undefined;
-    // Only a read that worked says there are none to set up.
-    if (previews[asked] !== undefined) return { kind: 'credits', credits: asked };
-    return creditsFailed ? { kind: 'credits-unread', reason: creditsFailed, busy: creditsAgain.busy, retry: creditsAgain.run } : undefined;
+    // Only a read that found no text says there are none to set up.
+    if (previews[asked] === null) return { kind: 'credits', credits: asked };
+    // Their text is there and the list lacks them: the list is the older of the two.
+    const reason = previews[asked] ? 'The chapter list does not have them yet.' : creditsFailed;
+    return reason ? { kind: 'credits-unread', reason, busy: creditsAgain.busy, retry: creditsAgain.run } : undefined;
   })();
   return {
     chapters,
