@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Popover } from './Popover';
+import { TooltipTarget } from './Tooltip';
 
 afterEach(cleanup);
 
@@ -504,5 +505,39 @@ describe('ConfirmDialog raised by a key', () => {
     const cancel = await raise('Enter');
     await new Promise((done) => setTimeout(done, 600));
     expect(presses(cancel, 'Enter')).toBe(true);
+  });
+});
+
+describe('ConfirmDialog Escape with a hint showing', () => {
+  function Ask({ cancel }: { cancel: () => void }) {
+    const [open, setOpen] = useState(true);
+    if (!open) return null;
+    return (
+      <ConfirmDialog
+        title="Delete profile?"
+        body={
+          <TooltipTarget text="The profile's name">
+            <button type="button">ACX</button>
+          </TooltipTarget>
+        }
+        confirmLabel="Delete"
+        confirm={vi.fn()}
+        cancel={() => {
+          setOpen(false);
+          cancel();
+        }}
+      />
+    );
+  }
+
+  it('declines at once, and the hint goes, when the mouse only rests on the control (#3502)', async () => {
+    const user = userEvent.setup();
+    const cancel = vi.fn();
+    render(<Ask cancel={cancel} />);
+    await user.hover(screen.getByRole('button', { name: 'ACX' }));
+    await waitFor(() => expect(document.querySelector('[data-hint-popup]')).not.toBeNull(), { timeout: 3000 });
+    await user.keyboard('{Escape}');
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[data-hint-popup]')).toBeNull();
   });
 });

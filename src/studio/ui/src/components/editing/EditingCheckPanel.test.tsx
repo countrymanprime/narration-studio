@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { OverlayProvider } from '../../overlay/OverlayProvider';
+import { createOverlayService, overlay, type OverlayService } from '../../overlay/overlayService';
+import type { Notify } from '../primitives/Toast';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +14,7 @@ import { EnginePanelProvider } from '../engine/EnginePanelContext';
 import { createMockApi } from '../../api/mockApi';
 import { WIRE_CHAPTERS, editingCandidateFor } from '../../api/mockFixtures';
 import { outwaitEcho } from '../primitives/outwaitEcho';
+import { SAVE_LIMIT_MS } from '../../studio/drafts/unsavedDrafts';
 
 afterEach(cleanup);
 
@@ -20,9 +24,9 @@ const chapter = WIRE_CHAPTERS[6];
 
 type Initial = Parameters<typeof createMockApi>[1];
 
-function renderPanel(initial: Initial = {}, openEngine?: () => void, overrides: Parameters<typeof createMockApi>[0] = {}) {
+function renderPanel(initial: Initial = {}, openEngine?: () => void, overrides: Parameters<typeof createMockApi>[0] = {}, service?: OverlayService) {
   const api = createMockApi(overrides, initial);
-  const notify = vi.fn();
+  const notify = vi.fn<Notify>();
   const close = vi.fn();
   const body = (
     <MemoryRouter>
@@ -33,7 +37,8 @@ function renderPanel(initial: Initial = {}, openEngine?: () => void, overrides: 
       </ApiProvider>
     </MemoryRouter>
   );
-  render(openEngine ? <EnginePanelProvider value={openEngine}>{body}</EnginePanelProvider> : body);
+  const page = openEngine ? <EnginePanelProvider value={openEngine}>{body}</EnginePanelProvider> : body;
+  render(service ? <OverlayProvider service={service}>{page}</OverlayProvider> : page);
   return { api, notify, close };
 }
 
@@ -288,6 +293,106 @@ describe('EditingCheckPanel', () => {
       expect(check.getAttribute('aria-describedby') ?? check.closest('span')?.textContent ?? '').not.toBe('');
       finish('render');
       await waitFor(() => expect(check.getAttribute('aria-disabled')).toBeNull());
+    });
+
+    // #4002: a save that answers after the panel closed, or never.
+    it('a source choice that fails after the panel closed is still reported, by the chapter’s name, with a Retry', async () => {
+      const user = userEvent.setup();
+      const { api, notify } = renderPanel();
+      let fail: () => void = () => undefined;
+      vi.spyOn(api, 'editingSetSourceChoice').mockReturnValue(new Promise((_, reject) => (fail = () => reject(new Error('The file is locked.')))));
+      const dialog = await panel();
+      await user.click(await within(dialog).findByRole('button', { name: 'Rendered file' }));
+      cleanup();
+      fail();
+      await waitFor(() => expect(notify).toHaveBeenCalled());
+      const [text, tone, action] = notify.mock.calls[0]!;
+      expect(text).toContain(chapter.title);
+      expect(text).toContain('The file is locked.');
+      expect(tone).toBe('error');
+      expect(action?.label).toBe('Retry');
+    });
+
+    it('the message about an old failure goes once a newer choice is made, and its Retry does nothing', async () => {
+      const user = userEvent.setup();
+      const service = createOverlayService();
+      // The app's own wiring of a message onto the overlay, with its topic.
+      const say = vi.fn<Notify>((text, tone, action, _icon, _durationMs, topic) => service.toast(text, { tone, action, topic }));
+      const shown = () => service.getSnapshot().toasts.map((toast) => toast.text);
+      const first = renderPanel({}, undefined, {}, service);
+      first.notify.mockImplementation(say);
+      let fail: () => void = () => undefined;
+      vi.spyOn(first.api, 'editingSetSourceChoice').mockReturnValue(new Promise((_, reject) => (fail = () => reject(new Error('The file is locked.')))));
+      await user.click(await within(await panel()).findByRole('button', { name: 'Rendered file' }));
+      cleanup();
+      fail();
+      await waitFor(() => expect(shown()).toHaveLength(1));
+      // The panel again, and another choice.
+      const second = renderPanel({}, undefined, {}, service);
+      const save = vi.spyOn(second.api, 'editingSetSourceChoice');
+      await user.click(await within(await panel()).findByRole('button', { name: 'Rendered file' }));
+      expect(shown()).toEqual([]);
+      const oldSave = vi.mocked(first.api.editingSetSourceChoice);
+      oldSave.mockClear();
+      say.mock.calls[0]![2]!.onAction();
+      expect(oldSave).not.toHaveBeenCalled();
+      expect(save).toHaveBeenCalledTimes(1);
+    });
+
+    it('a source save that does not answer is given up with a message, and the chips come back', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const toast = vi.spyOn(overlay, 'toast');
+        const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+        const { api } = renderPanel();
+        vi.spyOn(api, 'editingSetSourceChoice').mockReturnValue(new Promise(() => undefined));
+        const dialog = await panel();
+        const chip = await within(dialog).findByRole('button', { name: 'Rendered file' });
+        await user.click(chip);
+        // Said to the chips' readers, and shown in the note's place.
+        expect(
+          within(dialog)
+            .getAllByText('Saving the source choice…')
+            .some((found) => !found.classList.contains('sr-only')),
+        ).toBe(true);
+        await act(() => vi.advanceTimersByTimeAsync(SAVE_LIMIT_MS));
+        expect(toast).toHaveBeenCalledWith('The source choice could not be saved: the app did not answer.', expect.objectContaining({ tone: 'error' }));
+        expect(chip.getAttribute('aria-disabled')).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('Check editing comes back on when the other chapter’s check finishes', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        let phase: 'running' | 'complete' = 'running';
+        renderPanel({}, undefined, {
+          editingState: async () => ({
+            runId: 'other',
+            chapterId: 'some-other-chapter',
+            phase,
+            message: 'Checking item 1 of 4…',
+            percent: 25,
+            itemsDone: 1,
+            itemsTotal: 4,
+            cacheHits: 0,
+            decoded: 0,
+            failed: 0,
+          }),
+        });
+        const dialog = await panel();
+        const check = await within(dialog).findByRole('button', { name: /^Check (editing|again)$/ });
+        await waitFor(() => expect(check.getAttribute('aria-disabled')).toBe('true'));
+        check.focus();
+        phase = 'complete';
+        await act(() => vi.advanceTimersByTimeAsync(1_000));
+        await waitFor(() => expect(check.getAttribute('aria-disabled')).toBeNull());
+        expect(check.textContent).toBe('Check editing');
+        expect(document.activeElement).toBe(check);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('a source chip pressed while Check editing starts is off with a reason, never silently dropped', async () => {

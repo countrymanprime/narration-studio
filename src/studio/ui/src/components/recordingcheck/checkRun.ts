@@ -63,7 +63,7 @@ function fill(state: RunState): RunState {
 /** The words a start that did not run gives for its chapter. */
 function startMessage(answer: Exclude<CoverageStartResult, { status: 'started' }>): string {
   if (answer.status === 'refused') return answer.message;
-  return `The ${answer.model.displayName} speech model is not installed. Download it in Settings.`;
+  return `The ${answer.model.displayName} transcription model is not installed. Download it in Settings.`;
 }
 
 const without = <T>(record: Readonly<Record<string, T>>, key: string): Record<string, T> =>
