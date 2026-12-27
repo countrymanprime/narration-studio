@@ -148,10 +148,11 @@ export function PreviewPanel({ notify, goToManuscript }: { notify: Notify; goToM
   // A passage's length at the pace the narrator chose, as the check card and Production estimate it (#3735), not the host's standard rate.
   const wph = useChosenWph();
   const lengthOf = (candidate: PreviewCandidate): string => estimateLabel(candidate.wordCount, wph);
+  // After a passage's name, where a length not yet known leaves no brackets at all.
+  const lengthAfter = (candidate: PreviewCandidate): string => (wph === undefined ? '' : ` (${lengthOf(candidate)})`);
 
   const copyRange = (candidate: PreviewCandidate) => {
-    const length = wph === undefined ? '' : ` (${lengthOf(candidate)})`;
-    const text = `${nameOf(candidate, 'short')}, ${describeParagraphs(paragraphNumbers(candidate))}${length}`;
+    const text = `${nameOf(candidate, 'short')}, ${describeParagraphs(paragraphNumbers(candidate))}${lengthAfter(candidate)}`;
     void navigator.clipboard?.writeText(text).then(
       () => setCopiedChapterId(candidate.chapterId),
       (err) => notify(describeApiError(err), 'error'),
@@ -332,7 +333,8 @@ export function PreviewPanel({ notify, goToManuscript }: { notify: Notify; goToM
           {pinned.candidate && (
             <>
               <p className="mt-1 text-sm">
-                {pinned.candidate.chapterTitle}, {describeParagraphs(paragraphNumbers(pinned.candidate))} ({lengthOf(pinned.candidate)})
+                {pinned.candidate.chapterTitle}, {describeParagraphs(paragraphNumbers(pinned.candidate))}
+                {lengthAfter(pinned.candidate)}
               </p>
               <ul className="mt-1 space-y-1 text-xs">
                 {pinned.candidate.reasons.map((reason) => (

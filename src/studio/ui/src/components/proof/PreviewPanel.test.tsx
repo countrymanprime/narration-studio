@@ -105,6 +105,33 @@ describe('PreviewPanel', () => {
     await screen.findByText('~3:54');
   });
 
+  it('leaves the length and its brackets out of the pinned passage and a copy until the plan is read', async () => {
+    const api = apiWith({ outcome: 'ok', candidates: [CANDIDATE] });
+    api.productionPlan = () => new Promise(() => {});
+    api.previewPin = () =>
+      Promise.resolve({
+        present: true,
+        stale: false,
+        candidate: CANDIDATE,
+        canExtendStart: false,
+        canShrinkStart: true,
+        canExtendEnd: true,
+        canShrinkEnd: true,
+      });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    renderInRouter(
+      <ApiProvider api={api}>
+        <PreviewPanel notify={vi.fn()} goToManuscript={vi.fn()} />
+      </ApiProvider>,
+    );
+    // The pinned line ends at its paragraphs: no "( )".
+    const pinned = await screen.findByText(/^Chapter One, paragraphs 1 to 3/);
+    expect(pinned.textContent).toBe('Chapter One, paragraphs 1 to 3');
+    fireEvent.click(await screen.findByRole('button', { name: /copy range and length for chapter one/i }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('Chapter One, paragraphs 1 to 3'));
+  });
+
   it('shows a warning in text and an icon, never by colour alone', async () => {
     const warned: PreviewCandidate = { ...CANDIDATE, shorter: true, warnings: ['This chapter is shorter than the target length even in full.'] };
     renderInRouter(
