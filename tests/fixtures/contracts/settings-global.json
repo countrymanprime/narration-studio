@@ -644,7 +644,7 @@
       "isSet": false,
       "key": "cascade_enabled",
       "kind": "bool",
-      "label": "Two-pass check (fast first pass, then re-check what's missing)",
+      "label": "Look again with a larger model (a fast first model, then a larger one)",
       "value": ""
     },
     {
@@ -660,7 +660,7 @@
       "isSet": false,
       "key": "cascade_first_pass_model",
       "kind": "choice",
-      "label": "First-pass Whisper model",
+      "label": "First model",
       "value": ""
     },
     {
@@ -676,7 +676,7 @@
       "isSet": false,
       "key": "cascade_recheck_model",
       "kind": "choice",
-      "label": "Re-check Whisper model",
+      "label": "Larger model",
       "value": ""
     },
     {
@@ -686,7 +686,7 @@
       "isSet": false,
       "key": "cascade_unsure_below",
       "kind": "number",
-      "label": "Also re-check passages Whisper is unsure of (word score under; 0 = off)",
+      "label": "Also look again at words less certain than (0 = off)",
       "number": {
         "max": 1,
         "min": 0,
@@ -702,7 +702,7 @@
       "isSet": false,
       "key": "cascade_pipeline",
       "kind": "bool",
-      "label": "Run the larger model alongside the first pass",
+      "label": "Run the larger model alongside the first model",
       "value": ""
     },
     {
@@ -717,7 +717,7 @@
         "max": 32,
         "min": 0,
         "step": 1,
-        "unit": "processes"
+        "unit": "transcriptions"
       },
       "value": ""
     },
@@ -735,7 +735,7 @@
       "isSet": false,
       "key": "chunk_seconds",
       "kind": "choice",
-      "label": "Chunk length in seconds (0 = each item whole)",
+      "label": "Piece length in seconds (0 = each item whole)",
       "value": ""
     },
     {
@@ -745,7 +745,7 @@
       "isSet": false,
       "key": "chunk_overlap_seconds",
       "kind": "number",
-      "label": "Crossover between neighbouring chunks",
+      "label": "Overlap between pieces",
       "number": {
         "max": 60,
         "min": 0,

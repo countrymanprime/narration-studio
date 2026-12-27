@@ -153,7 +153,7 @@ export const SecondLookWithParallelChunks: Story = {
     const canvas = within(canvasElement);
     await expect(
       await canvas.findByText(
-        'Whisper tiny in 10 min chunks that overlap by 10 s, 4 at a time. Up to 2 chapters at once. Then Whisper small re-checks what is missing and words scored under 40%.',
+        'Whisper tiny, in 10 min pieces, 4 at once. Up to 2 chapters at once. Then Whisper small looks again at what is missing and words less certain than 40%.',
       ),
     ).toBeTruthy();
     await expect(canvas.getByRole('combobox', { name: 'Larger model' })).toBeTruthy();
@@ -164,8 +164,9 @@ export const WholeRecording: Story = {
   parameters: { api: host() },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole('checkbox', { name: /Transcribe each recording whole/ }));
-    const chunk = canvas.getByRole('combobox', { name: 'Chunk length' }) as HTMLSelectElement;
+    await userEvent.click(await canvas.findByRole('button', { name: 'Advanced' }));
+    await userEvent.click(canvas.getByRole('checkbox', { name: /Do not cut recordings into pieces/ }));
+    const chunk = canvas.getByRole('combobox', { name: 'Piece length' }) as HTMLSelectElement;
     await expect(chunk.disabled).toBe(true);
     await expect(chunk.selectedOptions[0].textContent).toBe('Each file whole');
   },
@@ -176,7 +177,8 @@ export const ChunkLengthSettingsDoNotOffer: Story = {
     api: host({ coverageEngines: async () => ({ ...engines, defaults: { ...engines.defaults, chunkSeconds: 240 } }) }),
   },
   play: async ({ canvasElement }) => {
-    const chunk = (await within(canvasElement).findByRole('combobox', { name: 'Chunk length' })) as HTMLSelectElement;
+    await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Advanced' }));
+    const chunk = within(canvasElement).getByRole('combobox', { name: 'Piece length' }) as HTMLSelectElement;
     await expect(chunk.value).toBe('240');
   },
 };

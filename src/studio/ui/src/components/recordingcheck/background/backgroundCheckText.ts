@@ -6,7 +6,7 @@ import { isolatedIfRtl } from '../../../visibleText';
 /** Why queued chapters are not being checked yet, in a few words, or '' when there is nothing to say. */
 const WAITING: Partial<Record<ChapterSyncBackground['wait'], string>> = {
   busy: 'another job is running',
-  model: 'the Whisper model is not installed',
+  model: 'the transcription model is not installed',
   battery: 'waiting for mains power',
   recording: 'REAPER is recording',
   quiet: 'starting once you pause',
@@ -53,7 +53,7 @@ export function queuedText(background: ChapterSyncBackground): string {
 
 /** The toast when the host starts a background check. */
 export function startedToast(title: string, state: CoverageState, background: ChapterSyncBackground | undefined): string {
-  const models = modelsOf(state, background) || 'Whisper';
+  const models = modelsOf(state, background) || 'the transcription model';
   return `Checking ${isolatedIfRtl(title)} in the background with ${models}. Only audio not checked before is listened to.`;
 }
 

@@ -44,9 +44,9 @@ export function CheckActivityPanel({
       detail={models}
       time={clock(elapsed)}
       figures={[
-        { key: 'chunks', icon: 'chunksTranscribed', label: 'Chunks', ...view.chunks },
-        { key: 'workers', icon: 'transcriptionsAtOnce', label: 'Workers', ...view.workers },
-        { key: 'recheck', icon: 'largerModelRecheck', label: 'Re-check', ...view.recheck },
+        { key: 'chunks', icon: 'chunksTranscribed', label: 'Pieces', ...view.chunks },
+        { key: 'workers', icon: 'transcriptionsAtOnce', label: 'At once', ...view.workers },
+        { key: 'recheck', icon: 'largerModelRecheck', label: 'Looked again', ...view.recheck },
       ]}
     />
   );

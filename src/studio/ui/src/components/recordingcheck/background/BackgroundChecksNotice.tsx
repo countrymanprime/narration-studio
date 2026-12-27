@@ -1,7 +1,6 @@
 import type { ChapterSyncBackground } from '../../../api/contracts/chapterSync';
 import { Button } from '../../primitives/Button';
 import { Dialog } from '../../primitives/Dialog';
-import { modelPairText } from './backgroundCheckText';
 import { plural } from '../../../plural';
 
 /**
@@ -22,7 +21,7 @@ export function BackgroundChecksNotice({
   onNotNow: () => void;
 }) {
   const busy = answering !== null;
-  const models = modelPairText(background);
+  const models = background.recheckModel ? `${background.firstPassModel} and ${background.recheckModel} models` : `${background.firstPassModel} model`;
   const chapters = `${plural(background.queued, 'chapter')}`;
   return (
     <Dialog
@@ -45,7 +44,7 @@ export function BackgroundChecksNotice({
     >
       <ul className="list-disc space-y-1 pl-5 text-sm">
         <li>
-          It uses Whisper {models}
+          It uses the {models}
           {background.recheckModel ? `: ${background.firstPassModel} listens first and ${background.recheckModel} double-checks what it was unsure of.` : '.'}
         </li>
         <li>Only audio no check has listened to is checked. Earlier takes are not checked again unless you change the model or the audio.</li>

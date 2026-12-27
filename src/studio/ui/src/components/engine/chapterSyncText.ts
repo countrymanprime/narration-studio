@@ -137,7 +137,7 @@ export function chapterSyncBackgroundWaitText(background: { enabled: boolean; wa
     recording: `Waiting: ${daw} is recording.`,
     battery: 'Waiting for mains power.',
     quiet: 'Waiting for things to settle down.',
-    model: 'Waiting for the Whisper model.',
+    model: 'Waiting for the transcription model.',
   };
   return REASONS[background.wait] ?? '';
 }

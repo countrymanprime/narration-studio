@@ -280,7 +280,7 @@ export const productionStates: StateEntry[] = [
     page: 'production',
     state: 'recording-check-model-required',
     description:
-      "Production, Check recordings started with a speech model that is not installed (?mockAssets=missing): the first-use download question with the model's facts, over the dialog, never a silent download",
+      "Production, Check recordings started with a transcription model that is not installed (?mockAssets=missing): the first-use download question with the model's facts, over the dialog, never a silent download",
   },
   {
     page: 'production',

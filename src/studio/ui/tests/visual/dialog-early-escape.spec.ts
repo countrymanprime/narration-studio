@@ -1,4 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { goToPage } from './drivers/shared';
+import { boothChapterReady } from './helpers/viewTop';
 
 // #3500: the control that opens a dialog by keyboard shows its hint while it has focus, and the hint stays in the page for a moment after focus moves
 // into the dialog. The dialog took that hint for the one Escape was meant for and ignored the key. A hint on something behind the dialog is not the dialog's to answer.
@@ -102,5 +104,80 @@ for (const throttle of [1, 20]) {
     await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: limit });
     const result = await probe(page);
     expect(result.hintAtEscape, "the icon's note was showing when Escape came").toBe(true);
+  });
+}
+
+// #3502: a hint that shows because the mouse rests on a control inside the layer came by itself, so Escape is the layer's: it closes at once, the hint goes with
+// it (not left on the page behind) and the keyboard is back on what opened the layer. The keyboard case, where the hint takes the first Escape, is
+// the second loop below; a `ConfirmDialog` is held in its own unit test (none in the app has a hinted control to rest on).
+async function openEnginePanel(page: Page) {
+  await page.goto('/?mockVoiceFolders=1');
+  await page.waitForLoadState('networkidle');
+  await goToPage(page, 'Booth');
+  await boothChapterReady(page);
+  const opener = page.getByRole('button', { name: /^Recording setup/ });
+  // By click: Enter on the Booth is the take key.
+  await opener.click();
+  return { opener, panel: page.getByRole('dialog', { name: 'Audio engine' }) };
+}
+
+const RESTING_MOUSE = [
+  {
+    layer: 'a slide-over',
+    async open(page: Page) {
+      const { opener, panel } = await openEnginePanel(page);
+      return { opener, closing: panel, hovered: panel.getByRole('button', { name: 'Open the cleanup tools', exact: true }) };
+    },
+  },
+  {
+    layer: 'a dialog',
+    async open(page: Page) {
+      const { panel } = await openEnginePanel(page);
+      const opener = panel.getByRole('button', { name: 'Link chapters to tracks', exact: true });
+      await opener.click();
+      const dialog = page.getByRole('dialog', { name: 'Link chapters to REAPER' });
+      return { opener, closing: dialog, hovered: dialog.getByRole('button', { name: 'Read the tracks from REAPER again', exact: true }) };
+    },
+  },
+];
+
+for (const { layer, open } of RESTING_MOUSE) {
+  test(`one Escape closes ${layer} whose hint shows under a resting mouse, and the hint goes with it`, async ({ page }) => {
+    const { opener, closing, hovered } = await open(page);
+    await expect(hovered).toBeVisible();
+    // The layer has slid or faded in, so the mouse lands on the control where it stays.
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined))));
+    const box = (await hovered.boundingBox())!;
+    await page.mouse.move(box.x - 30, box.y + box.height + 30);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 8 });
+    await expect(page.locator(HINT)).toHaveCount(1, { timeout: 5_000 });
+    const hint = await page.locator(HINT).innerText();
+    // The keyboard is elsewhere in the layer: the hint is the mouse's.
+    await expect(hovered).not.toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(closing).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    // The mouse has not moved: the hint is not left on what is behind, and none comes back.
+    await page.waitForTimeout(1500);
+    await expect(page.locator(HINT).filter({ hasText: hint })).toHaveCount(0);
+  });
+}
+
+// The other half of the rule: with the keyboard on the control, its hint is what the narrator is on, so it takes the first Escape.
+for (const { layer, open } of RESTING_MOUSE) {
+  test(`with the keyboard on a hinted control in ${layer}, the first Escape closes the hint and the second closes ${layer}`, async ({ page }) => {
+    const { closing, hovered } = await open(page);
+    await expect(hovered).toBeVisible();
+    // Tab, so the focus is a keyboard's and the hint comes with it.
+    await hovered.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(hovered).toBeFocused();
+    await expect(page.locator(HINT)).toHaveCount(1, { timeout: 5_000 });
+    await page.keyboard.press('Escape');
+    await expect(page.locator(HINT)).toHaveCount(0);
+    await expect(closing).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(closing).toHaveCount(0);
   });
 }
