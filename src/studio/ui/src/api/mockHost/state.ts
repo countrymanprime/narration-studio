@@ -148,8 +148,9 @@ export type MockApiSeed = {
   /** `?mockChapters=`: the read of the manuscript's chapters never answers (`loading`) or fails (`fails`), so a page that reads them shows its loading skeleton or its error.
    * `reread-hangs` answers while the app is on `/` and never once it has moved to another page, so a link to a chapter the list lacks stays on the address gate's "Checking this link…". */
   chaptersRead?: 'loading' | 'fails' | 'reread-hangs';
-  /** `?mockProfileRead=`: the read of the delivery profiles fails (`fails`), so Master & QC says so and offers Retry. */
-  profileRead?: 'fails';
+  /** `?mockProfileRead=`: the read of the delivery profiles fails (`fails`), or the narrator's own profiles cannot be read, so the host judges by the default
+   * and says why (`unreadable`, delivery_profiles.go): Master & QC says so and offers Retry. */
+  profileRead?: 'fails' | 'unreadable';
   /** `?mockCuesRead=`: the read of the dialogue cues of the chapters a reader draws fails (`fails`), so Script says so and offers Retry. */
   cuesRead?: 'fails';
   /** The credit template library cannot be read, so the chapter list holds no credits either (creditschapters.go). */

@@ -470,6 +470,14 @@ export function createMockApi(
     saveFileFindings(DELIVERY_REVIEW_ANALYZER, review.files, review.findings);
     recordRenderMeasurement(job.files);
   });
+  // `?mockProfileRead=unreadable`: the narrator's own profiles cannot be read, so the host judges by the default and says why with both answers.
+  if (initial.profileRead === 'unreadable') {
+    const why = 'Your custom delivery profiles could not be read (the file is damaged).';
+    const { deliveryProfiles: profiles } = deliveryProfiles;
+    const { measureState } = measurement;
+    deliveryProfiles.deliveryProfiles = async () => ({ ...(await profiles()), projectChoice: { id: 'custom-1' }, notice: why });
+    measurement.measureState = async () => ({ ...(await measureState()), profileNotice: why });
+  }
   const renderEncodeMaster = createRenderEncodeMasterMock(
     endJob,
     initial.renderExport,

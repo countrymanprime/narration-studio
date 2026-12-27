@@ -746,9 +746,9 @@ it('Master & QC: one button reads again every read that failed, and is busy unti
   const profiles = vi.fn(failed);
   const measurement = vi.fn(failed);
   mount(ALL_PASS, acx, { manuscriptChapters: chapters, deliveryProfiles: profiles, measureState: measurement } as Partial<NarrationApi>);
-  await findToast(/The delivery profile could not be read/);
-  await findToast(/The chapters could not be read/);
-  await findToast(/Can't tell how the measurement is going/);
+  await findToast('Parts of Master & QC could not be read: unreadable');
+  // One message for them all, not one each.
+  await waitFor(() => expect(toastTexts()).toHaveLength(1));
   const button = screen.getByRole('button', { name: 'Read again what could not be read' });
   // One picture, one meaning: checking the files again is not drawn as reading again.
   const drawing = (name: string) => screen.getByRole('button', { name }).querySelector('svg')!.innerHTML;

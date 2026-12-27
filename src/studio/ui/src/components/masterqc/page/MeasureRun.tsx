@@ -49,7 +49,8 @@ export function useMeasureRun() {
     return measure.measureState().then(
       (state) => void accept(seq, state),
       (error) => {
-        if (live.current) setJobError(apiErrorMessage(error));
+        // A failure older than the state shown says nothing about it.
+        if (live.current && seq >= shown.current) setJobError(apiErrorMessage(error));
       },
     );
   }, [measure, accept]);
@@ -162,17 +163,19 @@ export function MeasureControls({ run }: { run: MeasureRun }) {
 /** Whether `MeasureProgress` has anything to show. */
 export const hasMeasureProgress = (run: MeasureRun): boolean => !!run.job && run.running;
 
+/** What a part of the page says in place of its figures while the last check could not be read: never that nothing was measured. */
+export const CHECK_UNREAD = 'The last check could not be read.';
+
 /**
- * What went wrong reading or starting a measurement, as toasts (rule 7, #2632): the host gone quiet, with Check again as its Retry, a start
- * that was refused, and a measurement that ended in error. Called once by the page, whether or not a run is drawn. Returns "say again that the host is quiet", for
- * the page's own button.
+ * What went wrong reading or starting a measurement, as toasts (rule 7, #2632): the host gone quiet while a run goes, with Check again as its Retry, a start
+ * that was refused, and a measurement that ended in error. Called once by the page, whether or not a run is drawn. With no run going the page says the
+ * failed read itself, with its other reads.
  */
-export function useMeasureErrors(run: MeasureRun): () => void {
+export function useMeasureErrors(run: MeasureRun): void {
   // No age in the sentence: a toast that read "3 s ago" would be a new message at every tick of the clock.
-  const sayUnheard = useErrorToast(run.jobError && `Can't tell how the measurement is going: ${run.jobError}`, run.checkAgain);
+  useErrorToast(run.running && run.jobError ? `Can't tell how the measurement is going: ${run.jobError}` : undefined, run.checkAgain);
   useErrorToast(run.problem);
   useErrorToast(run.job?.phase === 'error' ? `${run.job.message} Choose the files again to measure them.` : undefined);
-  return sayUnheard;
 }
 
 /** The progress of a running measurement with Cancel. */

@@ -3,7 +3,7 @@ import { CommandScope } from '../../../input/router';
 import { useCommand } from '../../../input/useCommand';
 import { headingName } from '../../../chapterHeading';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { apiErrorMessage } from '../../../api/errorMessage';
+import { apiErrorMessage, readableFailure } from '../../../api/errorMessage';
 import { useErrorToast } from '../../../hooks/useErrorToast';
 import { usePort } from '../../../ports/usePort';
 import type { DeliveryProfile, ManuscriptChapter } from '../../../types';
@@ -16,7 +16,7 @@ import { MasterToSpecPanel } from '../../master/MasterToSpecPanel';
 import { ReportExportPanel } from '../../master/ReportExportPanel';
 import { useExportJobs } from '../../master/useExportJobs';
 import { Button } from '../../primitives/Button';
-import { keepFocusOnRemoval } from '../../layout/keepFocusOnRemoval';
+import { focusWhatCameIn } from '../../layout/focusWhatCameIn';
 import { useBusyUntilAnswered } from '../../layout/useBusyUntilAnswered';
 import { IconButton } from '../../primitives/IconButton';
 import { ChapterStepper } from '../../primitives/ChapterStepper';
@@ -28,10 +28,10 @@ import { NeedManuscript } from '../../layout/NeedManuscript';
 import type { FileActions } from '../files/FileActions';
 import { FileChecks } from '../files/FileChecks';
 import { FilesTable } from '../files/FilesTable';
-import { buildChapterRows } from '../files/rows';
+import { buildChapterRows, type TextMatches } from '../files/rows';
 import { useTextMatches } from '../files/textMatch';
 import { Consistency, rangeOf } from './Consistency';
-import { hasMeasureProgress, MeasureControls, MeasureProgress, useMeasureErrors, useMeasureRun } from './MeasureRun';
+import { CHECK_UNREAD, hasMeasureProgress, MeasureControls, MeasureProgress, useMeasureErrors, useMeasureRun } from './MeasureRun';
 import { PackageChecks } from './PackageChecks';
 import { profileName } from './packageItems';
 import { loadSharedChapter, saveSharedChapter } from '../../../sharedChapter';
@@ -43,6 +43,9 @@ import { DawToolsButton } from '../../engine/DawToolsButton';
 import { useChapters, useReadChapters } from '../../../studio/useChapters';
 
 const MUTED = { color: 'var(--text-muted)' };
+
+/** After a Retry that works the keyboard goes to the files' table: the selected row, else the first. */
+const focusRows = focusWhatCameIn({ within: 'tbody' });
 
 /**
  * Master & QC (the research mock's Master page, at `/master`): the chapter bar over the per-file checks (selecting a file moves the
@@ -106,7 +109,7 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
   const [chaptersRead, setChaptersRead] = useState(held !== undefined);
   const profilesPort = usePort('deliveryProfiles');
   const run = useMeasureRun();
-  const sayUnheard = useMeasureErrors(run);
+  useMeasureErrors(run);
   const jobs = useExportJobs();
   const mastering = useMasteringProviders();
   const [chosen, setChosen] = useState<DeliveryProfile>();
@@ -173,11 +176,13 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
     };
   }, [readChapterList]);
 
+  // The host answers a profile it could not read with the one it judges by instead, and says so with the measurement (delivery_profiles.go).
+  const instead = run.job?.profileNotice && /could not be read/i.test(run.job.profileNotice) ? run.job.profileNotice : undefined;
   // A Retry clears its failure as the read starts, so the toast goes and the package panel shows its skeleton.
   const profileAgain = useBusyUntilAnswered(() => {
     setProfileProblem(undefined);
     setProfileReadFailed(false);
-    return readProfile();
+    return instead ? Promise.all([readProfile(), run.checkAgain()]) : readProfile();
   });
   const chaptersAgain = useBusyUntilAnswered(() => {
     setChaptersProblem(undefined);
@@ -185,33 +190,52 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
     return readChapterList(true);
   });
   const measurementAgain = useBusyUntilAnswered(run.checkAgain);
-  const readingAgain = profileAgain.busy || chaptersAgain.busy || measurementAgain.busy;
-  const readAgain = () => {
-    if (profileReadFailed) profileAgain.run();
-    if (chaptersProblem) chaptersAgain.run();
-    if (run.jobError) {
-      measurementAgain.run();
-      sayUnheard();
-    }
-  };
-  // A read that failed is a toast, with Retry where reading again could change it, not a line that opens in the files card (rule 7, #2632).
-  useErrorToast(profileProblem && sayOnce('The delivery profile could not be read', profileProblem), profileReadFailed ? profileAgain.run : undefined);
-  useErrorToast(chaptersProblem && `The chapters could not be read, so the files keep their file names: ${chaptersProblem}`, chaptersAgain.run);
+  const [pickupsProblem, setPickupsProblem] = useState<string>();
+  const readPickups = useRef<() => Promise<void>>(async () => {});
+  const pickupsAgain = useBusyUntilAnswered(() => readPickups.current());
+  // One row per chapter (the credits are chapters) and the retail sample, with a file or without; the open pickups come from the Pickups page's own list.
+  const openLines = useOpenPickups((error, retry) => {
+    readPickups.current = retry;
+    setPickupsProblem(readableFailure(error, 'The host gave no reason.'));
+  });
+  const { texts: checkedTexts, failure: textsProblem, readAgain: readTexts } = useTextMatches(chapters, run.files);
+  const textsAgain = useBusyUntilAnswered(readTexts);
+  // Every read of the files card that failed: what it says, and its own Retry (#3850).
+  const profileWhy = profileReadFailed ? profileProblem : instead;
+  const reads = [
+    { why: profileWhy, said: profileWhy && sayOnce('The delivery profile could not be read', profileWhy), again: profileAgain },
+    { why: chaptersProblem, said: `The chapters could not be read, so the files keep their file names: ${chaptersProblem}`, again: chaptersAgain },
+    { why: run.jobError, said: run.running ? undefined : `The last check could not be read: ${run.jobError}`, again: measurementAgain },
+    { why: openLines ? undefined : pickupsProblem, said: `The pickups could not be read: ${pickupsProblem}`, again: pickupsAgain },
+    { why: textsProblem, said: `The recording checks could not be read: ${textsProblem}`, again: textsAgain },
+  ];
+  const unread = reads.filter((read) => read.why || read.again.busy);
+  const readAgain = () => unread.forEach((read) => read.again.run());
+  // A read that failed is a toast, with Retry where reading again could change it, not a line that opens in the files card (rule 7, #2632). One toast
+  // for them all: it goes while they are read, and comes back with what is still unread.
+  const failed = unread.filter((read) => read.said && !read.again.busy);
+  useErrorToast(failed.length > 1 ? `Parts of Master & QC could not be read: ${failed[0]?.why}` : failed[0]?.said, readAgain);
+  useErrorToast(profileReadFailed ? undefined : profileProblem && sayOnce('The delivery profile could not be read', profileProblem));
+  // No check has been heard of: whether files are measured is not known, so nothing is called unmeasured.
+  const checkUnread = !run.job && (!!run.jobError || measurementAgain.busy);
 
   // The profile a measurement was judged against wins over the project's current choice until it is measured again.
   const profile = run.job?.profile ?? chosen;
-  // One row per chapter (the credits are chapters) and the retail sample, with a file or without; the open pickups come from the Pickups page's own list.
-  const openLines = useOpenPickups();
   const openPickups = useMemo(() => {
     if (!openLines) return undefined;
     const counts: Record<string, number> = {};
     for (const line of openLines) counts[line.chapterId] = (counts[line.chapterId] ?? 0) + 1;
     return counts;
   }, [openLines]);
-  const texts = useTextMatches(chapters, run.files);
+  // The list a failed read left: none, unless the app held one already. Without chapters a file has no chapter to have a check of.
+  const chaptersUnread = !!chaptersProblem && chapters.length === 0;
+  const texts = useMemo<TextMatches>(
+    () => (chaptersUnread ? Object.fromEntries(run.files.map((file) => [file.path, 'unread'])) : checkedTexts),
+    [chaptersUnread, run.files, checkedTexts],
+  );
   const rows = useMemo(
-    () => (profile ? buildChapterRows(run.files, profile, chapters, openPickups, texts) : []),
-    [run.files, profile, chapters, openPickups, texts],
+    () => (profile && !checkUnread ? buildChapterRows(run.files, profile, chapters, openPickups, texts) : []),
+    [run.files, profile, checkUnread, chapters, openPickups, texts],
   );
   // With no file asked for, the page opens on the project's last chapter (the one every chapter page shares), once the book's chapters are read and still have it (#4099).
   // Read when the page opens: only a narrator's pick, a link or a step writes it, never the table's own opening pick. Not used up by a failed read (a Retry that succeeds still restores), and never moves the page over what the
@@ -326,8 +350,14 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
               const controls = (
                 <>
                   {/* A failed read's message goes after a while; one way to read again stays for all of them, first in the row so no other button moves (#3850). */}
-                  {(profileReadFailed || chaptersProblem || run.jobError || readingAgain) && (
-                    <IconButton ref={keepFocusOnRemoval} action="retry" label="Read again what could not be read" pending={readingAgain} onClick={readAgain} />
+                  {unread.length > 0 && (
+                    <IconButton
+                      ref={focusRows}
+                      action="retry"
+                      label="Read again what could not be read"
+                      pending={unread.some((read) => read.again.busy)}
+                      onClick={readAgain}
+                    />
                   )}
                   {/* Picks the files for Master to spec below (no mock equivalent, kept as built): the secondary way in, beside Check files…;
                     the card's own labelled "Choose files to master…" is the primary (#2931). */}
@@ -357,13 +387,18 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
                     </Button>
                   </Notice>
                 ),
+                checkUnread && (
+                  <p key="unread" role="status" style={MUTED}>
+                    {CHECK_UNREAD}
+                  </p>
+                ),
                 hasMeasureProgress(run) && <MeasureProgress key="run" run={run} />,
               ];
               // One element either way, so the header's buttons survive the profile and the chapters arriving.
               return (
                 <FilesTable
                   files={run.files}
-                  profile={profile && chaptersRead ? profile : undefined}
+                  profile={profile && chaptersRead && !checkUnread ? profile : undefined}
                   slots={chapters}
                   openPickups={openPickups}
                   texts={texts}
@@ -390,7 +425,7 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
             )}
             <div className="flex min-w-0 flex-col gap-4 max-xl:order-2">
               <Panel title="Book consistency" subtitle={profile ? `RMS by file against ${rangeOf(profile)}` : undefined}>
-                <Consistency files={run.files} profile={profile} />
+                <Consistency files={run.files} profile={profile} unread={checkUnread} />
               </Panel>
               <MasterToSpecPanel jobs={jobs} chain={chain} onStartRefused={mastering.reload} onCheckFiles={() => void run.chooseOther()} />
               <MasteringChain
@@ -403,7 +438,7 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
                 retry={mastering.reload}
               />
               <DiagnosticsSection measuredPaths={run.paths} openSettings={openSettings} projectFolder={projectFolder} />
-              <ReportExportPanel busy={run.running} measured={run.files.length > 0} />
+              <ReportExportPanel busy={run.running} measured={run.files.length > 0} unread={checkUnread} />
             </div>
           </div>
           {/* Beside a left column ten screens long the package stays in view (XMS-4). */}
@@ -413,10 +448,14 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
               chapters={chapters}
               files={run.files}
               loading={!chaptersRead || (!profile && !profileProblem)}
+              checkUnread={checkUnread}
+              chaptersUnread={chaptersUnread}
               encoded={
-                chaptersRead
-                  ? { done: jobs.exportJob?.files.filter((file) => file.status === 'done' && file.encodedPath).length ?? 0, total: chapters.length }
-                  : undefined
+                jobs.unread
+                  ? 'unread'
+                  : chaptersRead && !chaptersUnread
+                    ? { done: jobs.exportJob?.files.filter((file) => file.status === 'done' && file.encodedPath).length ?? 0, total: chapters.length }
+                    : undefined
               }
               onOpenDelivery={onOpenDelivery}
             />

@@ -8,7 +8,7 @@ import { statusTone } from '../../../kinds/statusTone';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../primitives/Table';
 import type { FileActions } from './FileActions';
-import { buildChapterRows, buildRows, sharedWaiting, type Cell, type ChapterSlot, type FileRow, type TextMatch } from './rows';
+import { buildChapterRows, buildRows, sharedWaiting, type Cell, type ChapterSlot, type FileRow, type TextMatches } from './rows';
 import { useDawGates, type Gate } from './useDawGates';
 import { useMasterSelection } from './useMasterSelection';
 
@@ -165,8 +165,8 @@ export function FilesTable({
   slots?: readonly ChapterSlot[];
   /** Open pickups by chapter id (the Pickups page's list); a row with no file says how many it waits on. */
   openPickups?: Readonly<Record<string, number>>;
-  /** The current Recording Check of each measured file's chapter by file path, for the Text column; a file without one says "Not checked". */
-  texts?: Readonly<Record<string, TextMatch>>;
+  /** The current Recording Check of each measured file's chapter by file path, for the Text column; a file without one says "Not checked", one that could not be read "Not read". */
+  texts?: TextMatches;
   /** The page title, chapter bar and profile pill, drawn in the panel's header. */
   heading?: ReactNode;
   /** The page's run controls, drawn beside "Check the files again". */

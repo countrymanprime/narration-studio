@@ -44,7 +44,7 @@ describe('useExportJobs: following a running export (#2935 review)', () => {
     await waitFor(() => expect(result.current.exportJob?.phase).toBe('success'), { timeout: 4000 });
     expect(reads).toBeGreaterThanOrEqual(3);
     // Once a read answers again, the error is no longer true: its toast goes.
-    await waitFor(() => expect(result.current.problem).toBeUndefined());
+    await waitFor(() => expect(result.current.readProblem).toBeUndefined());
   });
 
   it('marks Cancel pending while its request is out, and sends one request however often it is pressed', async () => {
@@ -130,4 +130,18 @@ describe('useExportJobs: the last run and its rows (#2935 review)', () => {
     await act(async () => answer(job('running', 'pending')));
     expect(result.current.resultFor(a)?.status).toBe('pending');
   });
+});
+
+it('a read that answers after a newer start does not put the older job back (#3850)', async () => {
+  let answer: (job: ExportJob) => void = () => undefined;
+  const exportState = vi.fn<() => Promise<ExportJob>>(() => new Promise((resolve) => (answer = resolve)));
+  exportState.mockRejectedValueOnce(new Error('The app did not answer.'));
+  const { result } = mount(createMockApi({ exportState, exportStart: async () => job('running', 'pending') }));
+  await waitFor(() => expect(result.current.unread).toBe(true));
+  act(() => void result.current.readAgain());
+  await act(async () => void (await result.current.startExport(null)));
+  expect(result.current.exportRunning).toBe(true);
+  await act(async () => answer(job('success', 'done')));
+  expect(result.current.exportRunning).toBe(true);
+  expect(result.current.readProblem).toBeUndefined();
 });

@@ -42,7 +42,8 @@ describe('a failed read of the mastering chains', () => {
     clearToasts();
     fireEvent.click(screen.getByRole('button', { name: 'Read the mastering chain again' }));
     expect(retry).toHaveBeenCalledTimes(1);
-    expect(toastTexts()).toHaveLength(1);
+    // The message goes while the chain is read, and is said again once that read has failed.
+    await waitFor(() => expect(toastTexts()).toHaveLength(1));
   });
 
   it('the hook reads the chains again on reload, and the problem goes when the host answers', async () => {
@@ -51,7 +52,7 @@ describe('a failed read of the mastering chains', () => {
     const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider>;
     const { result } = renderHook(() => useMasteringProviders(), { wrapper });
     await waitFor(() => expect(result.current.problem).toContain('did not answer'));
-    act(() => result.current.reload());
+    act(() => void result.current.reload());
     await waitFor(() => expect(result.current.providers).toBeTruthy());
     expect(result.current.problem).toBeUndefined();
     expect(read).toHaveBeenCalledTimes(2);

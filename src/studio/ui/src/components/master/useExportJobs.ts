@@ -1,9 +1,11 @@
 import { isolatedIfRtl } from '../../visibleText';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApi } from '../../api/ApiContext';
-import { apiErrorMessage } from '../../api/errorMessage';
+import { apiErrorMessage, readableFailure } from '../../api/errorMessage';
 import { overlay } from '../../overlay/overlayService';
 import type { ExportItem, ExportJob, ExportPlan, MasteringApproval } from '../../types';
+import { answerOrder } from '../../studio/answerOrder';
+import { useBusyUntilAnswered } from '../layout/useBusyUntilAnswered';
 import { startExportRequest, useExportStarting } from './masterRequests';
 import { kindFromFileName } from './packageKind';
 import { plural } from '../../plural';
@@ -53,40 +55,55 @@ export function useExportJobs() {
   const adoptOpeningJob = useRef(true);
   const starting = useExportStarting();
 
+  // Reads, starts and cancels are numbered as they are sent: a read that answers after a newer start or cancel does not put the older job back.
+  const [order] = useState(answerOrder);
+  const alive = useRef(true);
   useEffect(() => {
-    let active = true;
-    api
-      .exportState()
-      .then((state) => active && setExportJob(state))
-      .catch((error) => active && setReadProblem(apiErrorMessage(error)));
+    alive.current = true;
     return () => {
-      active = false;
+      alive.current = false;
     };
-  }, [api]);
+  }, []);
+  /** Reads the job, and answers whether it is known now. */
+  const readExport = useCallback((): Promise<boolean> => {
+    const answer = order();
+    return api.exportState().then(
+      (state) => {
+        if (!alive.current || !answer.show()) return true;
+        setReadProblem(undefined);
+        setExportJob(state);
+        return true;
+      },
+      (error) => {
+        if (!alive.current || answer.late()) return true;
+        setReadProblem(readableFailure(error, 'The host gave no reason.'));
+        return false;
+      },
+    );
+  }, [api, order]);
+  useEffect(() => {
+    void readExport();
+  }, [readExport]);
+  const again = useBusyUntilAnswered(readExport);
+  /** The host's answer to a start or a cancel, which says what the job is as a read does. */
+  const heard = (answer: { show: () => boolean }, job: ExportJob) => {
+    if (!answer.show()) return;
+    setReadProblem(undefined);
+    setExportJob(job);
+  };
 
   const exportRunning = exportJob?.phase === 'running';
   useEffect(() => {
     if (!exportRunning) return;
     let active = true;
     const timer = setTimeout(() => {
-      api.exportState().then(
-        (state) => {
-          if (!active) return;
-          setReadProblem(undefined);
-          setExportJob(state);
-        },
-        (error) => {
-          if (!active) return;
-          setReadProblem(apiErrorMessage(error));
-          setExportRetry((count) => count + 1);
-        },
-      );
+      void readExport().then((known) => active && !known && setExportRetry((count) => count + 1));
     }, POLL_MS);
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [api, exportRunning, exportJob, exportRetry]);
+  }, [readExport, exportRunning, exportJob, exportRetry]);
 
   // The job the page opened on, once it is not running: its files become the picked files when none are picked, so the last run's rows
   // can be changed, removed or run again like any others (#2935 review). Only once: removing them all dismisses the last run.
@@ -134,7 +151,8 @@ export function useExportJobs() {
   /** The last job's result for a picked file, or none when the row was removed since or is being exported again. */
   const resultFor = (path: string) => (cleared.has(path) ? undefined : exportJob?.files.find((file) => file.path === path));
 
-  const rereadExport = () => void api.exportState().then(setExportJob, (error) => setProblem(apiErrorMessage(error)));
+  // "What it is doing was read again" is not said beside a message that it could not be.
+  const rereadExport = () => void readExport().then((known) => !known && setProblem((said) => (said === EXPORT_START_NO_ANSWER ? undefined : said)));
 
   /**
    * Starts Master & encode with `approval`, the narrator's yes from the approval dialog (null without one). One start at a time
@@ -146,11 +164,12 @@ export function useExportJobs() {
       setProblem(undefined);
       // While the start waits, no row shows the last run's result; a start that does not happen gives them back.
       const before = cleared;
+      const answer = order();
       const sent = startExportRequest(() => api.exportStart({ items, master, format: 'mp3', approval }), {
         answered: (job) => {
           adoptOpeningJob.current = false;
           setCleared(new Set());
-          setExportJob(job);
+          heard(answer, job);
           resolve('started');
         },
         refused: (error) => {
@@ -198,9 +217,13 @@ export function useExportJobs() {
     if (cancelSent.current) return;
     cancelSent.current = true;
     setCancelling(true);
+    const answer = order();
     void api
       .exportCancel()
-      .then(setExportJob, (error) => setProblem(apiErrorMessage(error)))
+      .then(
+        (job) => heard(answer, job),
+        (error) => setProblem(apiErrorMessage(error)),
+      )
       .finally(() => {
         cancelSent.current = false;
         setCancelling(false);
@@ -215,7 +238,13 @@ export function useExportJobs() {
     exportJob,
     exportRunning,
     starting,
-    problem: problem ?? readProblem,
+    problem,
+    /** Why the last read of the job failed, until one works; `readAgain` reads it again, for the message and for the card's Retry (#3850). */
+    readProblem,
+    readAgain: again.run,
+    readingAgain: again.busy,
+    /** Whether a job runs, and what the last one did, is not known: the read failed, and nothing reads it again by itself. */
+    unread: again.busy || (readProblem !== undefined && !exportRunning),
     pick,
     updateItem,
     removeItem,
