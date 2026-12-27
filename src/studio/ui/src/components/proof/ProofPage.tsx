@@ -2,7 +2,6 @@ import { askFocus, focusIsLost, type AskedFocus } from '../../hooks/focusIsLost'
 import { useOwnToasts } from '../../hooks/useErrorToast';
 import { lastPressWasPointer } from '../primitives/inputModality';
 import { pagePlace } from '../primitives/focusReturn';
-import { useGiveBackUnclickedPress } from '../../hooks/useGiveBackUnclickedPress';
 import { LAST_NOTE_SENTENCE, movedToSentence, NO_NOTES_SENTENCE } from './notes/noteSaid';
 import { useSayOnKeyUp } from './notes/useSayOnKeyUp';
 import { HEAR_LABEL, STOP_HEARING_LABEL } from './inspector/HearIt';
@@ -100,9 +99,6 @@ const noteName = (finding: Finding): string => {
 
 /** The row of the selected note in the list. */
 const SELECTED_ROW = 'section[aria-label="Notes"] tr[aria-current="true"]';
-/** The panel's controls whose press moves to another note: one dragged off and let go gives the keyboard back. */
-const MOVING_CONTROLS =
-  'aside[aria-label="Note"] :is([role="group"][aria-label="Resolution"], [role="group"][aria-label="Notes"]) button, aside[aria-label="Note"] [data-reopen]';
 /** Long enough for the list to have dropped a decided note. */
 const SAID_AFTER_MS = 100;
 const onARow = () => !!document.activeElement?.closest('section[aria-label="Notes"] tr');
@@ -236,7 +232,6 @@ export function ProofPage({
   const movedByPointer = useRef(false);
   // Set as a note key moves the selection from inside the list, which then keeps the keyboard.
   const keyMoved = useRef(false);
-  useGiveBackUnclickedPress(MOVING_CONTROLS);
   // The note the selection is about to move to and which way, said once it has, when the keyboard is not on its row.
   const saying = useRef<{ to: string; way: 'Next' | 'Previous'; byKey?: boolean } | null>(null);
   const { press: noteKeyDown, whenUp: whenKeyUp, drop: dropKeySaying } = useSayOnKeyUp();

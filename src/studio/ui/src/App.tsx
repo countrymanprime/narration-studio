@@ -4,6 +4,7 @@ import { OWN_STEP } from './components/editing/ownStep';
 import { logUi } from './api/uiLog';
 import { appExtension } from './appExtension';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, useContext } from 'react';
+import { useGiveBackUnclickedPress } from './hooks/useGiveBackUnclickedPress';
 import { useWindowClose } from './hooks/useWindowClose';
 import { askFocus } from './hooks/focusIsLost';
 import { focusPageMain } from './components/primitives/focusReturn';
@@ -445,6 +446,8 @@ function AppRoutes() {
   const dawSession = useDawSession();
   // The DAW's toast keeps its memory right while no page that says it is mounted (#4060).
   useDawAwayTracker();
+  // A press dragged off any button gives the keyboard back (#4891).
+  useGiveBackUnclickedPress();
   useStopAppAudioOnRecording();
   const navigate = useNavigate();
   const location = useLocation();
