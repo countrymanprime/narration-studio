@@ -446,3 +446,13 @@ func TestRecordStartEndOnlyRulesAreSentAsTheirOwnWords(t *testing.T) {
 		t.Errorf("ChapterEndOnly sent %v, want the rule then the folder", got)
 	}
 }
+
+func TestAScriptThatDoesNotKnowAStartRuleReadsAsOutdated(t *testing.T) {
+	actions, client, dir := newActionsSession(t, true)
+	startFakeReaper(t, client, dir, func(command []string) [][]string {
+		return [][]string{{"ERROR", run(command), "Unknown start rule: end_only."}}
+	})
+	if _, err := actions.RecordStart(context.Background(), testTrack, RecordOptions{Start: AtEndOnly}); !errors.Is(err, ErrScriptOutdated) {
+		t.Fatalf("err = %v, want ErrScriptOutdated", err)
+	}
+}

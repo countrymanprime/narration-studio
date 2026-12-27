@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strings"
 	"time"
 
 	"desktop/internal/bridge"
@@ -157,6 +156,8 @@ func readAloudRecordRefusal(name string, err error) ReadAloudRecording {
 		return readAloudRefused("timeout", lateAnswerSentence(name))
 	case errors.Is(err, context.DeadlineExceeded):
 		return readAloudRefused("timeout", fmt.Sprintf("%s did not confirm it in time, so nothing started.", name))
+	case errors.Is(err, bridge.ErrScriptOutdated):
+		return readAloudRefused(refusedScriptOutdated, messageScriptOutdated)
 	case errors.Is(err, bridge.ErrNoTrackArmed):
 		return readAloudRefused("not_armed", fmt.Sprintf("No track is armed in %s.", name))
 	case errors.Is(err, bridge.ErrSeveralTracksArmed):
@@ -317,9 +318,6 @@ func readAloudRecordStartSteps(ctx context.Context, svc hostServices, recorder d
 	if err != nil {
 		if armed.Changed {
 			putArmsBack(recorder)
-		}
-		if endOnly && strings.Contains(err.Error(), "Unknown start rule") {
-			return readAloudRefused(refusedScriptOutdated, fmt.Sprintf("The app's script in %s is out of date, so no take was started.", name)), nil
 		}
 		return readAloudRecordRefusal(name, err), nil
 	}

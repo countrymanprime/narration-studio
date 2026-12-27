@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -863,8 +862,8 @@ func TestRecordFromTheEndSendsItsOwnRuleAndSaysAnOlderScriptIsOutOfDate(t *testi
 		t.Fatalf("result = %+v with %+v; want a start from the end only", result, fake.startOpts)
 	}
 
-	old := start(&fakeRecorder{startErr: errors.New("Unknown start rule: end_only.")})
-	if old.Outcome != "refused" || old.Reason != refusedScriptOutdated || !strings.Contains(old.Message, "out of date") {
+	old := start(&fakeRecorder{startErr: bridge.ErrScriptOutdated, armed: bridge.Armed{Changed: true}})
+	if old.Outcome != "refused" || old.Reason != refusedScriptOutdated || !strings.Contains(old.Message, "older than this app") {
 		t.Fatalf("an older script answered %+v", old)
 	}
 }

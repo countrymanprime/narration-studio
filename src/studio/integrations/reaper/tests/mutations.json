@@ -1032,6 +1032,12 @@
     "replace": "local here = stopped_here()"
   },
   {
+    "name": "record_start chapter_end_only forgets the folder",
+    "file": "narration_transport.lua",
+    "find": "start_rule = start_rule == 'end_only' and 'end' or 'chapter_end'",
+    "replace": "start_rule = 'end'"
+  },
+  {
     "name": "record_start end uses the item start instead of its end",
     "file": "narration_transport.lua",
     "find": "reaper.GetMediaItemInfo_Value(item, 'D_POSITION') + reaper.GetMediaItemInfo_Value(item, 'D_LENGTH')",
