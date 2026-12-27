@@ -294,8 +294,15 @@ describe('PickupsTable', () => {
     expect(shown).toHaveBeenCalled();
     expect(announce).toHaveBeenCalledWith(expect.stringMatching(/ is in view now\. Press Remove again to take it off the list\.$/));
     away.mockRestore();
+    // The second of a double press comes before the narrator can have seen the line.
+    const at = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(at + 90);
+    await user.keyboard('{Enter}');
+    expect(onRemove).not.toHaveBeenCalled();
+    clock.mockReturnValue(at + 600);
     await user.keyboard('{Enter}');
     expect(onRemove).toHaveBeenCalledTimes(1);
+    clock.mockRestore();
   });
 
   it('a pointer press on a Remove removes at once, whatever the box measures (#4395)', async () => {
@@ -305,6 +312,15 @@ describe('PickupsTable', () => {
     vi.spyOn(button, 'getBoundingClientRect').mockReturnValue({ top: 2000, bottom: 2036 } as DOMRect);
     await user.click(button);
     expect(onRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('a repeat of a held Enter on a line opens nothing', () => {
+    const { onOpenInBooth } = setup();
+    const row = document.querySelector<HTMLTableRowElement>('tr[data-window-key^="pickup:"]')!;
+    fireEvent.keyDown(row, { key: 'Enter', repeat: true });
+    expect(onOpenInBooth).not.toHaveBeenCalled();
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(onOpenInBooth).toHaveBeenCalledTimes(1);
   });
 
   it('Space on a recorded row does nothing', async () => {

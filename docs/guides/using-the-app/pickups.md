@@ -108,7 +108,7 @@ flipped twice. A refusal appears as a sentence in a message at the bottom of the
 
 Removing a line hides it from this list only; its note or check keeps its own record. A line you added by hand can be put
 back with **Undo** on the message that follows; a line from a check or a note cannot, and its message says so. Several such
-removals in a row are one message that counts them ("Removed 3 lines from pickups."). After a removal the focus moves to the next line as the page draws it (the previous one after the last), and to the Pickups region when no line is left. If you have scrolled a focused **Remove** out of sight, pressing it from the keyboard first scrolls back to it and removes nothing; press it again to remove the line.
+removals in a row are one message that counts them ("Removed 3 lines from pickups."). After a removal the focus moves to the next line as the page draws it (the previous one after the last), and to the Pickups region when no line is left. If you have scrolled a focused **Remove** out of sight, pressing it from the keyboard first scrolls back to its line and removes nothing; press it again to remove the line (a double press does nothing more than the first).
 
 ### When REAPER is not connected
 

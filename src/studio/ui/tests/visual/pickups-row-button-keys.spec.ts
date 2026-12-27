@@ -28,8 +28,12 @@ for (const size of [
     await page.mouse.wheel(0, 4000);
     await expect(remove).not.toBeInViewport();
     await page.keyboard.press('Enter');
-    await expect(remove).toBeInViewport({ ratio: 0.9 });
+    await page.waitForTimeout(90);
+    await page.keyboard.press('Enter');
+    await expect(rows.first()).toBeInViewport({ ratio: 0.9 });
     await expect(rows).toHaveCount(count);
+    // Past the double-press window (`ECHO_WINDOW_MS`, 500 ms).
+    await page.waitForTimeout(600);
     await page.keyboard.press('Enter');
     await expect(rows).toHaveCount(count - 1);
   });
@@ -77,6 +81,7 @@ for (const size of [
 
     await expect(page.locator('[data-overlay-announcer]')).toContainText('is in view now');
     // In sight now, the same key removes: the guard did not just swallow Remove.
+    await page.waitForTimeout(600);
     await remove.focus();
     await page.keyboard.press('Enter');
     await expect.poll(removes).toBe(1);

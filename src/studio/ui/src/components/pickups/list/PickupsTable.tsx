@@ -10,6 +10,7 @@ import { LoadingRegion, Skeleton } from '../../primitives/Skeleton';
 import { Heading } from '../../primitives/Heading';
 import { CheckRecordingsButton } from '../../recordingcheck/CheckRecordingsButton';
 import { IconButton } from '../../primitives/IconButton';
+import { ECHO_WINDOW_MS } from '../../primitives/echoGuard';
 import { PANEL_FRAME_CLASS, PANEL_HEADER_CLASS } from '../../primitives/panelStyles';
 import { Popover } from '../../primitives/Popover';
 import { KindChip } from '../../primitives/KindChip';
@@ -505,12 +506,21 @@ export function PickupsTable({
       });
     });
 
-  /* A key press on a Remove scrolled out of sight shows it first, and takes nothing: nobody is looking at what would go, and a checked line's
-     removal has no Undo (#4395). A pointer press (`detail` above 0) is on screen by its nature; the context menu scrolls its row into view as it opens. */
+  /* A key press on a Remove scrolled out of sight shows its line first, and takes nothing: nobody is looking at what would go, and a checked line's
+     removal has no Undo (#4395). The second of a double press is not one made after seeing it, so it does nothing either. A pointer press
+     (`detail` above 0) is on screen by its nature; the context menu scrolls its row into view as it opens. */
+  const shown = useRef<{ id: string; at: number } | null>(null);
   const pressRemove = (pickup: PickupItem, event: MouseEvent<HTMLButtonElement>) => {
     const button = event.currentTarget;
-    if (event.detail > 0 || whollyInSight(button)) return remove(pickup, event);
+    if (event.detail > 0) return remove(pickup, event);
+    if (whollyInSight(button)) {
+      if (shown.current?.id !== pickup.id || Date.now() - shown.current.at >= ECHO_WINDOW_MS) remove(pickup, event);
+      return;
+    }
+    // The whole line, so all of it is read; then the button, which a line taller than the list would leave out.
+    button.closest('tr')?.scrollIntoView?.({ block: 'nearest' });
     button.scrollIntoView?.({ block: 'nearest' });
+    shown.current = { id: pickup.id, at: Date.now() };
     overlay.announce(`${lineOf(pickup)} is in view now. Press Remove again to take it off the list.`);
   };
 
@@ -572,7 +582,8 @@ export function PickupsTable({
       }
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      onOpenInBooth([pickup]);
+      // A held Enter that removed a line lands its repeats on the next one: they open nothing.
+      if (!event.repeat) onOpenInBooth([pickup]);
     }
   };
 
