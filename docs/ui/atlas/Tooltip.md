@@ -61,6 +61,7 @@ Storybook title: `Primitives/Tooltip`. Source: `src/components/primitives/Toolti
 - `src/components/primitives/ChapterStepper.tsx`
 - `src/components/primitives/ColourField.tsx`
 - `src/components/primitives/ContextMenu.tsx`
+- `src/components/primitives/Dialog.tsx`
 - `src/components/primitives/IconButton.tsx`
 - `src/components/primitives/NavButton.tsx`
 - `src/components/primitives/Pill.tsx`
