@@ -17,12 +17,17 @@ type HintSpec = {
 /** The Editing footer in the order of the mock's key hints. Only ids; the caps come from the narrator's keymap. */
 export const EDITING_FOOTER_SPEC: readonly HintSpec[] = [
   { id: 'workspace.play', label: 'Play from here' },
-  { id: 'workspace.word.prev', with: ['workspace.word.next'], label: 'Word', held: { 'range-edge': { keys: ['←', '→'], label: 'Edge' } } },
+  {
+    id: 'workspace.word.prev',
+    with: ['workspace.word.next'],
+    label: 'Word',
+    held: { waveform: { keys: ['←', '→'], label: 'Scroll' }, 'range-edge': { keys: ['←', '→'], label: 'Edge' } },
+  },
   {
     id: 'editing.word.extend.prev',
     with: ['editing.word.extend.next'],
     label: 'Select words',
-    held: { 'range-edge': { keys: ['Shift', '←', '→'], label: 'Edge, large step' } },
+    held: { waveform: { keys: ['Shift', '←', '→'], label: 'Scroll, large step' }, 'range-edge': { keys: ['Shift', '←', '→'], label: 'Edge, large step' } },
   },
   { id: 'editing.delete', label: 'Delete words and audio' },
   { id: 'editing.fx', label: 'Add FX' },

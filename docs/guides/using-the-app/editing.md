@@ -235,12 +235,12 @@ and never a whole window. Hold an arrow and the waveform scrolls on smoothly at 
 Reduce, a press jumps and a hold repeats whole steps. The arrow turns off at the start or end of the chapter, and a selected range stays on
 its audio while the view moves; there is no scrollbar. With the waveform focused (Tab to it), **←** and **→**
 scroll a tenth of what shows, **Shift** or **Page Up** and **Page Down** a whole window, **Home** and **End** go to either end of the
-chapter, and **+** and **-** zoom. While you scroll, the script marks the lines now on screen in the waveform (a blue bar at their left) and
+chapter, and **+** and **-** zoom. The key strip reads **Scroll** for the arrows while the waveform has the keyboard. While you scroll, the script marks the lines now on screen in the waveform (a blue bar at their left) and
 brings them into view; the cursor stays where it was, and moving it lets the waveform return to its line. Drawing or moving a range keeps
 the waveform where you scrolled it. Positions on the waveform and the timeline strip (the window's span, a range's edges, **Play from**) are written to the millisecond, `hh:mm:ss.fff` ("00:00:05.540"), with a dot before the milliseconds so they are not read as frames.
 
 **The waveform's menu.** A right click without a drag (a long press on a touch screen, or the menu key or **Shift+F10** with the waveform
-focused) opens its own menu: **Play from** that moment, **Play the range** and **Clear the range** when there is one, **Put the cursor on**
+focused, or one of a range's handles) opens its own menu: **Play from** that moment, **Make a range of the selected words**, **Play the range** and **Clear the range** when there is one, **Put the cursor on**
 the word there, **Select this line**, **Zoom in** there, **Zoom out**, **Show the whole line** and **Show the whole recording**.
 
 ![Editing - the waveform dragged with the right button to the next line: the script marks the line now on screen and brings it into view](../../images/ui/editing-wave-scrolled.webp)
@@ -250,8 +250,11 @@ the word there, **Select this line**, **Zoom in** there, **Zoom out**, **Show th
 ## Choosing a range on the waveform
 
 The waveform is also a place to choose by time. **Drag** on it with the left button (or one finger) to draw a range with a handle on each edge; the
-words it covers are selected in the script (a word is selected when the range lies over at least half of it), and selecting words in the
-script sets the range to their span. **Drag a handle** to move one edge, or **drag inside the range** to move all of it; a drag stops at the
+words it covers are selected in the script (a word is selected when the range lies over at least half of it). Selecting words alone draws no
+range: **Make a range of the selected words**, in the waveform's menu and in the jump menu, draws one from the start of the first selected word
+that has audio to the end of the last, in place of any range already there, and puts the keyboard on its start handle. It is off, and says why,
+with no words selected or none that has audio; in the jump menu also while the waveform is still being read or has no audio to draw. It has no key of its own; you can give it one in **Settings** (pressed while the command is off, it shows the reason as a message). **Escape** clears the range and
+the selection; from a handle, the keyboard goes to the waveform. **Drag a handle** to move one edge, or **drag inside the range** to move all of it; a drag stops at the
 edge of what is on screen, a range can cross from one line to the next, and it never gets narrower than 50 ms. Hold **Alt** while dragging to snap to the nearest word boundary (the start or
 end of any heard word). A tap without a drag puts the cursor on the word under it.
 

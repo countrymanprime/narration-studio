@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { rangeFromAnywhere } from './makeRange';
 import { sameClock } from './docClock';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
@@ -586,6 +587,22 @@ describe('states', () => {
     await waitFor(() => expect(screen.getByText(/No audio to draw/)).toBeTruthy());
     expect(document.querySelector('[data-ribbon-surface]')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull();
+  });
+
+  it('makes no range from outside the waveform when it has none to draw, and gives the lane’s reason (#4844)', async () => {
+    const api = { ...createMockApi(), workspacePeaks: async (chapterId: string) => ({ chapterId, items: [{ index: 0, reason: 'The source is not a WAV.' }] }) };
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Probe />
+          <WaveDock chapterId="chapter-1" clocks={sameClock([0])} take={null} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    act(() => state.dispatch({ type: 'select', anchor: 'p-1:0', head: 'p-1:1' }));
+    expect(rangeFromAnywhere(doc, state.state).unavailable).toBe('The waveform is still being read.');
+    await waitFor(() => expect(screen.getByText(/No audio to draw/)).toBeTruthy());
+    expect(rangeFromAnywhere(doc, state.state).unavailable).toBe('No audio to draw. The source is not a WAV.');
   });
 
   it('moving the cursor lets the range go', async () => {
