@@ -6,9 +6,9 @@ const SRC = join(import.meta.dirname, '..', '..', '..', 'src');
 
 /**
  * Elements that draw their children in an overlay: an error inside one cannot move the page under it. Not `SlideOver`: its body is a panel
- * whose own content an error shifts, so it is in scope (#4045).
+ * whose own content an error shifts, so it is in scope (#4045). `HelpButton` draws its children as the note in its popover.
  */
-const OVERLAY_TAGS = new Set(['Dialog', 'ConfirmDialog', 'WorkDialog', 'NavDrawer', 'Popover', 'Menu', 'ContextMenu', 'Toast', 'Tooltip']);
+const OVERLAY_TAGS = new Set(['Dialog', 'ConfirmDialog', 'WorkDialog', 'NavDrawer', 'Popover', 'Menu', 'ContextMenu', 'Toast', 'Tooltip', 'HelpButton']);
 /** Overlays that cover the page and have no trigger in it: all a component returning one draws is in the overlay. */
 const MODAL_TAGS = ['Dialog', 'ConfirmDialog', 'WorkDialog', 'NavDrawer'];
 const NOT_MODAL = new Set([...OVERLAY_TAGS].filter((tag) => !MODAL_TAGS.includes(tag)));
@@ -443,8 +443,8 @@ const isBadge = (el: Jsx): boolean =>
     ));
 /** A table cell: a state drawn in a row's own cell is that row's data. */
 const isCell = (el: Jsx): boolean => ['TableCell', 'td', 'th'].includes(tagName(el));
-const CONTROLS = new Set(['IconButton', '']);
-/** Only icon buttons (a Retry and a Dismiss in a row's actions): no text appears. */
+const CONTROLS = new Set(['IconButton', 'HelpButton', '']);
+/** Only icon buttons (a Retry and a Dismiss in a row's actions, a "?"): no text appears. */
 const isControlsOnly = (el: Jsx): boolean =>
   CONTROLS.has(tagName(el)) &&
   (!ts.isJsxFragment(el) || el.children.every((c) => (ts.isJsxText(c) ? c.text.trim() === '' : isJsx(c) && CONTROLS.has(tagName(c)))));

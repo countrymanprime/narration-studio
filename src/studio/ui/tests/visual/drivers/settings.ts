@@ -262,7 +262,7 @@ export const settingsDrivers: Record<string, Driver> = {
     const path = page.getByLabel('REAPER program', { exact: true });
     await path.fill('C:\\Program Files\\REAPER\\notes.txt');
     await path.press('Enter');
-    await page.getByText('This is not the path to reaper.exe.', { exact: false }).waitFor();
+    await alerts(page).filter({ hasText: 'This is not the path to reaper.exe.' }).waitFor();
     await showSettingsRow(page, 'daw.reaperPath');
   },
 
@@ -424,7 +424,7 @@ export const settingsDrivers: Record<string, Driver> = {
   },
   'models-error': async (page) => {
     await openSettings(page, 'Models & downloads', '?mockAssetsList=fails');
-    await page.getByText('The list of models could not be read.').waitFor();
+    await alerts(page).filter({ hasText: 'The list of models could not be read.' }).waitFor();
   },
 
   // ---- Delivery
@@ -723,7 +723,7 @@ export const settingsDrivers: Record<string, Driver> = {
   },
   'about-check-failed': async (page) => {
     await openUpdates(page, 'failed');
-    await page.getByText('Could not reach GitHub to check for updates.').waitFor();
+    await alerts(page).filter({ hasText: 'Could not reach GitHub to check for updates.' }).waitFor();
   },
 
   // ---- Settings only one page reads, in their categories
@@ -851,8 +851,7 @@ export const settingsDrivers: Record<string, Driver> = {
   'save-failed': async (page) => {
     await openSettings(page, 'App & updates', '?mockSettings=save-fails');
     await page.getByRole('switch', { name: /Tell me when a long task finishes/ }).click();
-    await page.getByText('Changes cannot be saved right now.').waitFor();
-    await page.locator('[data-row="app.notify"]').getByText('The settings file is read-only.').waitFor();
+    await alerts(page).filter({ hasText: 'The settings file is read-only.' }).waitFor();
   },
   override: async (page) => {
     await openSettings(page, 'Project');

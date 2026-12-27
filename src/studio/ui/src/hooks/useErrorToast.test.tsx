@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { overlay } from '../overlay/overlayService';
-import { toastTexts } from '../fixtures/toasts';
+import { toasts, toastTexts } from '../fixtures/toasts';
 import { useErrorToast } from './useErrorToast';
 
 afterEach(() => vi.restoreAllMocks());
@@ -42,5 +42,25 @@ describe('useErrorToast', () => {
     expect(toastTexts()).toEqual(['Still quiet.']);
     rerender({ message: null });
     expect(toastTexts()).toEqual([]);
+  });
+
+  it('says it again when the caller asks, and nothing with no message', () => {
+    const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
+    const { result, rerender } = renderHook(({ message }) => useErrorToast(message), { initialProps: { message: 'Could not read.' } });
+    act(() => result.current());
+    expect(toast).toHaveBeenCalledTimes(2);
+    rerender({ message: '' });
+    act(() => result.current());
+    expect(toast).toHaveBeenCalledTimes(2);
+  });
+
+  it('takes its toast away with the component, and a Retry held past that raises nothing', () => {
+    const retry = vi.fn();
+    const { unmount } = renderHook(() => useErrorToast('Left behind.', retry));
+    const held = toasts().find((toast) => toast.text === 'Left behind.')!;
+    unmount();
+    expect(toastTexts()).not.toContain('Left behind.');
+    held.action!.onAction();
+    expect(toastTexts()).not.toContain('Left behind.');
   });
 });

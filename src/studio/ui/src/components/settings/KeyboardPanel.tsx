@@ -279,12 +279,9 @@ function Recorder({
             <p className="m-0 text-sm">
               {status}
               {captured && !conflict && !windows ? alsoUsedBy : null}
+              {/* What the press takes, said before it: the button is the decision, and nothing asks again. */}
+              {(resetSays || takes) && ` ${resetSays || [takes, removes].filter(Boolean).join(' ')}`}
             </p>
-          )}
-          {(resetSays || takes) && (
-            <InsetCard as="p" tone="warn" className="mt-1 text-[0.82rem]">
-              <span style={{ color: 'var(--warn-text)' }}>{resetSays || [takes, removes].filter(Boolean).join(' ')}</span>
-            </InsetCard>
           )}
           {/* A free key's main button takes nothing, so what the other one removes is said quietly. */}
           {!resetSays && !takes && removes && (

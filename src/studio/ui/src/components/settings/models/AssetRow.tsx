@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { useErrorToast } from '../../../hooks/useErrorToast';
 import { useKeepFocusInside } from '../../../hooks/useKeepFocusInside';
 import { Button } from '../../primitives/Button';
+import { HelpButton } from '../../primitives/HelpButton';
 import { IconButton } from '../../primitives/IconButton';
 import { ProgressBar } from '../../primitives/ProgressBar';
 import { StatusBadge } from '../../primitives/StatusBadge';
@@ -86,6 +87,8 @@ export function AssetRow({ view, pages, inUse, removeRefusal = '', go, install, 
   const downloading = status === 'downloading' || status === 'verifying';
   const busy = downloading || checking;
   const size = formatSize(item.diskSize || item.downloadSize);
+  // Why the badge says what it says: behind a "?", so the row keeps its height.
+  const reason = status === 'repair' ? 'A file failed its check.' : status === 'unavailable' ? (item.unavailableReason ?? '') : '';
   return (
     <TableRow data={{ 'data-asset': `${item.kind}/${item.id}`, 'data-status': status }} className={CARD_ROW}>
       {/* native-control-ok: the row header of the asset table; it becomes a card heading at narrow widths (CARD_CELL) */}
@@ -98,7 +101,10 @@ export function AssetRow({ view, pages, inUse, removeRefusal = '', go, install, 
         {item.description && <span className="block text-[0.8125rem]">{item.description}</span>}
       </th>
       <Cell label="Status" className={CARD_WIDE}>
-        <StatusBadge tone={tone} label={status === 'downloading' ? `Downloading ${view.percent}%` : label} />
+        <span className="inline-flex items-center gap-2">
+          <StatusBadge tone={tone} label={status === 'downloading' ? `Downloading ${view.percent}%` : label} />
+          {reason && <HelpButton label={status === 'repair' ? `Why ${name} needs repair` : `Why ${name} is unavailable`}>{reason}</HelpButton>}
+        </span>
         {status === 'installed' && !checking && inUse.length > 0 && (
           <span className="block text-[0.75rem] text-[var(--text-muted)]">In use: {inUse.join(', ')}</span>
         )}
@@ -115,8 +121,6 @@ export function AssetRow({ view, pages, inUse, removeRefusal = '', go, install, 
             {status !== 'downloading' && <span className="text-[0.75rem] text-[var(--text-muted)]">Checking…</span>}
           </span>
         )}
-        {status === 'repair' && <span className="block text-[0.75rem] text-[var(--text-muted)]">A file failed its check.</span>}
-        {status === 'unavailable' && <span className="block text-[0.75rem] text-[var(--text-muted)]">{item.unavailableReason}</span>}
       </Cell>
       <Cell label="Used by" className={CARD_WIDE}>
         <span className="inline-flex flex-wrap gap-x-2.5">
