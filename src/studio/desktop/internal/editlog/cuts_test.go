@@ -302,7 +302,7 @@ func TestCutsFileIsNarratorData(t *testing.T) {
 		}
 		var file cutsFile
 		raw, _ := os.ReadFile(CutsFile(project))
-		if err := json.Unmarshal(raw, &file); err != nil || file.SchemaVersion != CutsVersion || len(file.Cuts) != 1 {
+		if err := json.Unmarshal(raw, &file); err != nil || file.SchemaVersion != 1 || len(file.Cuts) != 1 {
 			t.Fatalf("file = %s, %v", raw, err)
 		}
 	})
@@ -409,6 +409,56 @@ func TestAWordlessCutIsRecordedAsARange(t *testing.T) {
 	}
 }
 
+func saidCut() CutRequest {
+	return CutRequest{ParagraphID: "p-000001", TakeID: "t-1", Keys: []string{}, Said: []SaidWord{{Key: "p-000001:x1", Text: "the"}, {Key: "p-000001:x0", Text: "the"}},
+		Text: "the the", A: 40, B: 41, Off0: 20, Off1: 21, Mode: CutClose, FadeMs: 12, Daw: "REAPER", GUID: "{SAID-1}", UndoSteps: steps(1)}
+}
+
+// A cut of words said and not in the script keeps their keys and texts, and only a file that holds one is version 2.
+func TestACutOfSaidWordsIsRecordedWithTheirKeys(t *testing.T) {
+	project := t.TempDir()
+	book := aliceBook()
+	service := newService(t, project, &book)
+	version := func() string {
+		data, err := os.ReadFile(CutsFile(project))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(strings.Split(string(data), "\n")[1])
+	}
+	if _, err := service.CutRecord("c-0001", queenCut()); err != nil || version() != `"schemaVersion": 1,` {
+		t.Fatalf("a script cut = %v, %s", err, version())
+	}
+	change, err := service.CutRecord("c-0001", saidCut())
+	if err != nil || version() != `"schemaVersion": 2,` {
+		t.Fatalf("a said cut = %v, %s", err, version())
+	}
+	list, err := newService(t, project, &book).CutsList("c-0001")
+	if err != nil || len(list.Cuts) != 2 {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+	said := list.Cuts[1]
+	if said.ID != change.Changed[0] || strings.Join(said.Keys, ",") != "p-000001:x0,p-000001:x1" || strings.Join(said.Words, " ") != "the the" || said.Stale {
+		t.Fatalf("said cut = %+v", said)
+	}
+	if _, err := service.CutRecord("c-0001", saidCut()); err == nil || !strings.Contains(err.Error(), "overlaps") {
+		t.Fatalf("the same audio again = %v", err)
+	}
+	if _, err := service.CutRemove("c-0001", said.ID); err != nil || version() != `"schemaVersion": 1,` {
+		t.Fatalf("remove = %v, %s", err, version())
+	}
+	for name, word := range map[string]SaidWord{
+		"a script key": {Key: "p-000001:4", Text: "the"}, "another paragraph": {Key: "p-000002:x0", Text: "the"},
+		"a leading zero": {Key: "p-000001:x00", Text: "the"}, "no text": {Key: "p-000001:x0", Text: " "},
+	} {
+		request := saidCut()
+		request.Said = []SaidWord{word}
+		if _, err := service.CutRecord("c-0001", request); err == nil {
+			t.Errorf("%s was recorded", name)
+		}
+	}
+}
+
 // Cuts beside each other overlap by the few milliseconds their ends were snapped; CutCheck refuses what CutRecord would, before
 // the DAW is asked, and saves nothing (#4564).
 func TestCutCheckAnswersWhatCutRecordWould(t *testing.T) {
@@ -440,5 +490,30 @@ func TestCutCheckAnswersWhatCutRecordWould(t *testing.T) {
 	list, err := service.CutsList("c-0001")
 	if err != nil || len(list.Cuts) != 2 {
 		t.Fatalf("a check saved something: %+v, %v", list, err)
+	}
+}
+
+// The check holds added words to the record's rules, against a cut of added words alone too.
+func TestCutCheckHoldsSaidWordsToTheRecordsRules(t *testing.T) {
+	book := aliceBook()
+	service := newService(t, t.TempDir(), &book)
+	if _, err := service.CutCheck("c-0001", saidCut()); err != nil {
+		t.Fatalf("a said cut = %v", err)
+	}
+	bad := saidCut()
+	bad.Said = []SaidWord{{Key: "p-000001:x00", Text: "the"}}
+	if _, err := service.CutCheck("c-0001", bad); err == nil || !strings.Contains(err.Error(), "not a word said") {
+		t.Fatalf("a bad key = %v", err)
+	}
+	if _, err := service.CutRecord("c-0001", saidCut()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.CutCheck("c-0001", saidCut()); err == nil || !strings.Contains(err.Error(), "overlaps a cut made earlier") {
+		t.Fatalf("over a said cut = %v", err)
+	}
+	over := silentCut()
+	over.A, over.B = saidCut().A, saidCut().B
+	if _, err := service.CutCheck("c-0001", over); err == nil || !strings.Contains(err.Error(), "overlaps a cut made earlier") {
+		t.Fatalf("a wordless range over a said cut = %v", err)
 	}
 }

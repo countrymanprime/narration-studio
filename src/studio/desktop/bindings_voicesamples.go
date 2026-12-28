@@ -338,6 +338,12 @@ func (r *voiceChapterReader) Hidden(chapterID string) ([]voicesample.Hidden, err
 		for _, span := range spans {
 			hidden = append(hidden, *span)
 		}
+		// Words said and not in the script have no token: the cut kept where they were heard.
+		for _, said := range cut.Said {
+			if said.ItemGUID != "" {
+				hidden = append(hidden, voicesample.Hidden{ItemGUID: said.ItemGUID, Start: said.Start, End: said.End})
+			}
+		}
 	}
 	return hidden, nil
 }

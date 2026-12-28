@@ -421,6 +421,9 @@ export const RANGE_CUT_STEPS = ['Select the range', 'Delete the selection'] as c
 
 /** What a cut of `words` words answers on one of DAW_SETUPS once `cut_range` is available, by its mode: one undo step where the DAW makes
  * it as one action (`native`), none where the app keeps the edit (`app`), and one per edit, listed, where it takes several (`steps`). */
+/** Whether a cut's or a backup's words are no range: tokens outside one, unless both are -1 and added words are named. */
+export const noRange = (first: number, last: number, said: number): boolean => !(first === -1 && last === -1 && said > 0) && (first < 0 || last < first);
+
 export function rangeCutOf(setup: DawCapabilities, words: number): { message: string; undoSteps: number; steps?: string[] } {
   const message = rangeCutAnswer(words, setup.daw);
   switch (setup.capabilities.cut_range?.mode) {

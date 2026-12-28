@@ -16,6 +16,15 @@ export type EditCutRequest = {
   takeId?: string;
   /** Keys (`paragraphId:ordinal`) of the paragraph's words the cut hides. */
   keys: string[];
+  /** The words the cut hides that were said and are not in the script, by their key (`paragraphId:xN`) with what was heard. The stored cut
+   * answers them in `keys` and `words`. */
+  said?: Array<{
+    key: string;
+    text: string;
+    /** Its place among the alignment's added words, or the token it was heard as: the host keeps where its audio is from one of them. */
+    index?: number;
+    token?: number;
+  }>;
   /** The words, as shown in the question. */
   text: string;
   a: number;
@@ -36,7 +45,7 @@ export type EditCutRequest = {
 };
 
 /** A stored cut, checked against the current manuscript. */
-export type EditCut = Omit<EditCutRequest, 'mode'> & {
+export type EditCut = Omit<EditCutRequest, 'mode' | 'said'> & {
   id: string;
   chapterId: string;
   mode: EditCutMode;

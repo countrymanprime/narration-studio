@@ -140,6 +140,18 @@ H.test('a track named Cuts without the key is used, keyed and muted; a keyed Cut
   H.eq(calls_named(s, 'InsertTrackAtIndex'), 0)
 end)
 
+-- A word said again (#4055) is a fraction of a second right before the word that corrects it: the cut is that stretch alone.
+H.test('cut-takes-a-short-said-again-word: a quarter-second piece moves to Cuts and the next word closes up to it', function()
+  local s, p = project()
+  s:send('delete_range', 'c1', p.item.guid, '14.25', '14.5', 'close', '12')
+  H.eq(s:events()[1][1], 'RANGE_CUT')
+  H.eq(span(cuts_track(s).items[1]), { 14.25, 0.25 }, 'the said word alone is on the Cuts track')
+  H.eq(span(p.item), { 10, 4.25 }, 'the audio before it is kept')
+  local right = p.chapter.items[3]
+  H.eq(span(right), { 14.25, 15.5 }, 'the correction moves up to where the said word was')
+  H.eq(right.takes[1].startoffs, 4.5, 'and starts in the source right after it')
+end)
+
 -- 2. gap-mode-keeps-the-length -------------------------------------------------------------------------------------
 
 H.test('gap-mode-keeps-the-length: the same split and move, nothing after it moves, and the gap is silence (no room tone)', function()

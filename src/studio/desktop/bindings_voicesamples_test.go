@@ -277,6 +277,24 @@ func TestVoiceSampleAnswersNeverCarryAPathOrAGUID(t *testing.T) {
 	}
 }
 
+// A cut of a word said and not in the script (here one heard as a token the page set apart) hides its audio from a sample too.
+func TestVoiceSampleMarkIsRefusedOverACutSaidWord(t *testing.T) {
+	host, _ := voiceSamplesHost(t)
+	record := currentRecordID(t, host)
+	undo, token := 0, 0
+	cut := editlog.CutRequest{
+		ParagraphID: "p-000001", Keys: []string{}, Said: []editlog.SaidWord{{Key: "p-000001:x0", Text: "Alice.", Token: &token}}, Text: "Alice.",
+		A: 0, B: 0.5, Off0: 0, Off1: 0.5, Mode: editlog.CutClose, FadeMs: 6, Daw: "built-in", GUID: "c-0001/0-0", UndoSteps: &undo,
+	}
+	if _, err := host.EditingCutRecord("c-0001", cut); err != nil {
+		t.Fatal(err)
+	}
+	answer := voiceAnswerOf(t)(host.VoiceSampleMark(aliceRequest(record, voiceCharacter)))
+	if answer.Status != "refused" || answer.Reason != voicesample.ReasonSpansCut {
+		t.Fatalf("answer = %+v", answer)
+	}
+}
+
 // Words the narrator cut stay in the recording the check heard; a sample that would copy them back is refused.
 func TestVoiceSampleMarkIsRefusedOverAWordTheNarratorCut(t *testing.T) {
 	host, _ := voiceSamplesHost(t)
