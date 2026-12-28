@@ -126,6 +126,20 @@ func TestSpeakerConfirmsTheQuotedLineThroughTheCue(t *testing.T) {
 	}
 }
 
+// The narrator set the line to narration: a scan's suggestion does not replace that, accepted by hand or not (#4257).
+func TestSpeakerLeavesALineSetToNarration(t *testing.T) {
+	h := newHarness(t, wren)
+	h.bible.CueList = []Cue{{ID: "c1", ParagraphID: "p1", Start: 10, End: 28, Corrected: true, Source: "narration"}}
+	id := h.ingest(store.Payload{Kind: extraction.KindSpeaker, Quote: "Hold the door.", Speaker: "Wren"}, conf(0.5), "Hold the door.")
+	res, err := h.app.Accept(id, nil)
+	if err != nil || res.Refused != "You already chose the speaker of that line." {
+		t.Errorf("%v %q", err, res.Refused)
+	}
+	if c := h.bible.CueList[0]; c.SpeakerID != "" || c.Source != "narration" {
+		t.Fatalf("cue = %+v", c)
+	}
+}
+
 func TestAcceptedAutoIsAppliedAndFlaggedReview(t *testing.T) {
 	h := newHarness(t, wren)
 	entryID := h.ingest(store.Payload{Kind: extraction.KindEntry, Name: "Brook", Type: "Place"}, conf(0.75), "")

@@ -50,5 +50,22 @@
     "quote_text": "Your hair wants cutting.",
     "speaker_entity_id": "hatter",
     "speaker_source": "local-model"
+  },
+  {
+    "chapterId": "chapter-6",
+    "corrected": true,
+    "evidence": {
+      "chapterId": "chapter-6",
+      "excerpt": "Exit",
+      "paragraphId": "p-27",
+      "tag": ""
+    },
+    "id": "cue-5",
+    "paragraphId": "p-27",
+    "quote_end": 6,
+    "quote_start": 0,
+    "quote_text": "Exit",
+    "speaker_entity_id": null,
+    "speaker_source": "narration"
   }
 ]
