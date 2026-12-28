@@ -7,7 +7,7 @@ import { logUi } from '../../../api/uiLog';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useOrderedDawRead } from '../useOrderedDawRead';
 import { createQuietWindow } from '../../../quietWindow';
-import { forgetEchoClicks, pressAgeMs, pressIsClickThrough } from '../../primitives/echoGuard';
+import { ECHO_WINDOW_MS, forgetEchoClicks, handledPress, pressAgeMs, pressIsClickThrough } from '../../primitives/echoGuard';
 import type { DawCapabilities, DawKind, DawProjectState, DawResult } from '../../../api/contracts/daw';
 import type { ReadAloudReaperReason, ReadAloudReaperStatus } from '../../../api/contracts/teleprompter';
 import { usePort } from '../../../ports/usePort';
@@ -23,6 +23,7 @@ import {
   dawFollowedSentence,
   dawNoAnswerSentence,
   dawStoppedSentence,
+  TAKE_JUST_ENDED,
 } from '../toastSentences';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { playTakeTone } from '../takeTone';
@@ -122,15 +123,10 @@ export type RecordControlState = {
   /** True from the moment the DAW has the start of the press now out: calling it off can then only stop the take it starts (`calledOff`). Read now, not at the last render. */
   startSent: () => boolean;
   /**
-   * Whether a start pressed now is an echo: of a Stop (inside `STOP_GUARD_MS` of a stop the narrator pressed, #3633), whose window shows as `resting`; or the second half of a
-   * click-through (the second click of a double click, or a key at the same instant, on a control that opened the Booth and has gone, #4268), which stands for nothing after the
-   * gesture and so shows no look. Either way the press is then ignored without a message. A press asks this
-   * first, before any wait (the model check, the listening session's stop, the start tone), since those can outlast the window and let the second click of a double
-   * click through; `toggle` asks it again for a start that comes by another way.
+   * Whether the press being handled is the second half of one already made, and so starts nothing: of a Stop (the same double click, a held key repeating,
+   * or a key or pedal press within the double-press interval of the one that stopped, #3633, #5027), or of a click-through that opened the Booth (#4268).
    */
   echoesStop: () => boolean;
-  /** True for `STOP_GUARD_MS` after a stop: the Record button looks resting meanwhile, so the ignored press is not a silent one. */
-  resting: boolean;
   /** A press that is not a Stop but must be followed by a quiet second (the cold read's stop) starts the same guard window. */
   noteStop: () => void;
   /** Stops the take as a narrator's Stop press does (the start guard included) and answers whether no take runs afterwards: true when
@@ -414,26 +410,19 @@ const within = (since: number, ms: number): boolean => {
 };
 // Open for START_GUARD_MS after a take starts: a stop pressed inside it is ignored. Module-level, as the take outlives a Booth.
 const justStarted = createQuietWindow(START_GUARD_MS);
-// Whether the window after a stop is open, for the Record button to look resting. Module-level like `lastStopAt`: a chapter change or leaving and re-entering the Booth remounts the
-// page and its hook, while the guard stays up, so the look must stay with it.
-let resting = false;
-let restingTimer: ReturnType<typeof setTimeout> | undefined;
-const restingListeners = new Set<() => void>();
-const setResting = (on: boolean): void => {
-  clearTimeout(restingTimer);
-  restingTimer = on ? setTimeout(() => setResting(false), STOP_GUARD_MS) : undefined;
-  if (resting === on) return;
-  resting = on;
-  restingListeners.forEach((listener) => listener());
-};
-const subscribeResting = (listener: () => void): (() => void) => {
-  restingListeners.add(listener);
-  return () => void restingListeners.delete(listener);
-};
 /** How long after a stop a "not recording" from the DAW is taken for that stop's own, heard late. */
 const OWN_STOP_TAIL_MS = 5000;
-// When the last take was stopped by a press of this app, accepted by the host or refused by the app's own recorder because no take was left (on `now()`'s clock): a start pressed inside STOP_GUARD_MS of it is ignored, so a stopped take never restarts by a double click.
-let lastStopAt = 0;
+// The last stop of a take, on `now()`'s clock: when its press was made, when it was answered (Record replaced Stop then) and how it was made. A press
+// of Record that is the second half of it is ignored, so a stopped take never restarts by a double press (#3633); any other starts (#5027).
+// `end`: the take ended with no press of the narrator's (the chapter's last word, a cold read that ended, the leave question's stop); `daw`: the DAW ended it.
+type StopPress = { at: number; by: 'click' | 'key' | 'daw' | 'end' };
+/** A take that ended without a press on Stop: what is pressed next may have been aimed at Stop, so only time can tell (UI review of #5028). */
+const endedByItself = (by: StopPress['by']) => by === 'daw' || by === 'end';
+let lastStop: (StopPress & { answeredAt: number }) | null = null;
+/** The stop a press being handled now asks for; a key, a pedal or anything without a DOM event counts as a key. Read before any await. */
+const stopPressNow = (): StopPress => ({ at: now() - pressAgeMs(), by: handledPress()?.click ? 'click' : 'key' });
+/** A stop noted with no press being handled ended by itself. */
+const notedStop = (): StopPress => (handledPress() ? stopPressNow() : { at: now(), by: 'end' });
 // The host's take is one: a start answered late by an abandoned press (a Booth left, a chapter changed, a press given up on) must stop only a take
 // that press began. `startsSent` numbers each start asked of the DAW; `runningStart` is the newest start that answered and runs. A late answer of an
 // older start finds a newer one running and stops nothing (the DAW would have refused the older one), so it never ends the take that Booth began (#3320).
@@ -474,16 +463,14 @@ export const forgetAppTake = (): void => {
   startedChapter = undefined;
   hostTakeSeen = false;
   justStarted.reset();
-  lastStopAt = 0;
-  setResting(false);
+  lastStop = null;
   forgetEchoClicks();
   endCalledOff();
 };
 /** Lets the next Stop through as if the start guard had passed; for tests that start and stop at once. */
 export const skipStartGuard = (): void => {
   justStarted.reset();
-  lastStopAt = 0;
-  setResting(false);
+  lastStop = null;
   forgetEchoClicks();
 };
 
@@ -967,11 +954,15 @@ export function useRecordControl({
   const heardRecording = useRef(false);
   // The DAW answered a stop: the play state read before it is over, ahead of the next event or read (the REC pill and a new press go by it).
   const forgetRecording = useCallback((): void => setProject((last) => (last?.playState === 'recording' ? { ...last, playState: 'stopped' } : last)), []);
-  const markStopped = useCallback((): void => {
-    forgetRecording();
-    lastStopAt = now();
-    setResting(true);
-  }, [forgetRecording]);
+  const markStopped = useCallback(
+    (press: StopPress = notedStop()): void => {
+      forgetRecording();
+      // The end that follows the narrator's own Stop (the cold read's flag going off) is that stop: its press keeps saying how it was made.
+      if (press.by === 'end' && lastStop && !endedByItself(lastStop.by) && now() - lastStop.answeredAt < STOP_GUARD_MS) return;
+      lastStop = { ...press, answeredAt: now() };
+    },
+    [forgetRecording],
+  );
   // Stops the app itself sent outside a press and has not seen answered (`appStop`): their transport event is not the narrator's, nor a take that ended.
   const appStops = useRef(0);
   const appStopReleases = useRef(new Set<() => void>());
@@ -988,7 +979,7 @@ export function useRecordControl({
         heardRecording.current = false;
         setRecording(false);
         // The DAW ended the take: a pedal stop that reaches both the DAW and the app is one stop, so the press after it is not a new take (#4261).
-        markStopped();
+        markStopped({ at: now(), by: 'daw' });
         announceTakeEndRef.current(appStops.current > 0);
       }
     });
@@ -1272,18 +1263,35 @@ export function useRecordControl({
 
   // Set by a stop the DAW accepted, so `stop` can say whether its press stopped the take.
   const stopAccepted = useRef(false);
-  const restingNow = useSyncExternalStore(subscribeResting, () => resting);
   const echoesStop = useCallback((): boolean => {
     // Silent: the press is the echo of a Stop the narrator just made, whose own answer ("Take saved") is on screen. A sentence for the echo would queue behind it and
     // the check offer and show seconds later, when "just stopped" is no longer true.
     if (recordingRef.current) return false;
     // The second press of a click-through (a click on a control that opened the Booth and has gone) is not a take key either (#4268): nothing stands after the double-click interval.
     if (pressIsClickThrough()) return true;
-    const age = pressAgeMs();
-    const span = now() - age - lastStopAt;
-    // A press made before the stop was answered but handled after it (a busy page) is the echo too: its span is negative by at most its age.
-    return lastStopAt > 0 && span < STOP_GUARD_MS && (span >= 0 || (age > 0 && span >= -age));
-  }, []);
+    const press = handledPress();
+    // A held key's repeats are the press already made, however long it is held.
+    if (press?.held) return true;
+    if (!lastStop) return false;
+    const made = now() - pressAgeMs();
+    // Made before the stop was answered and handled after it (a busy page): what was pressed was still Stop.
+    if (made < lastStop.answeredAt && pressAgeMs() > 0) return true;
+    // Nobody pressed Stop, so there is no pair of presses to compare: a press this soon after was aimed at Stop. Said, so it is not ignored in silence.
+    if (endedByItself(lastStop.by)) {
+      const since = made - lastStop.answeredAt;
+      const justEnded = since >= 0 && since < STOP_GUARD_MS;
+      if (justEnded) overlay.toast(TAKE_JUST_ENDED, { topic: PRESS_TOPIC, answer: true });
+      return justEnded;
+    }
+    // The second of the double click whose first one was the Stop.
+    if (press && press.sinceSequenceBegan !== null && press.sinceSequenceBegan >= now() - lastStop.at - 50) return true;
+    // Any other click of the mouse says it is a new one, and starts (#5027).
+    if (press?.click) return false;
+    // Two key, pedal or finger presses carry nothing to tell them apart but their time. A stop made with the mouse has no second one.
+    // A clock set back since the stop puts the press before it: that holds nothing off.
+    const apart = made - lastStop.at;
+    return lastStop.by !== 'click' && apart >= 0 && apart < ECHO_WINDOW_MS;
+  }, [overlay]);
   /** Says a start's outcome is not known, with the one thing that can find out. Never "failed": the take may still begin. */
   const sayUnconfirmed = useCallback(
     (sentence: string) => {
@@ -1330,7 +1338,10 @@ export function useRecordControl({
         return false;
       }
       // The mirror of the guard above (#3633): Stop and Record are one button, so the second click of a double click on Stop lands on Record and would start a new take.
-      if (!how?.automatic && echoesStop()) return false;
+      // A press the page passes on (`current`) was judged there, at the press itself: judged again after its waits it would be read as a pedal's.
+      if (!how?.automatic && !how?.current && echoesStop()) return false;
+      // How a stop was pressed is only known now, before anything is awaited.
+      const stopPress = stopPressNow();
       busy.current = true;
       pressCurrent.current = how?.current;
       const press = ++pressNumber.current;
@@ -1351,7 +1362,7 @@ export function useRecordControl({
       inflight.current = new Promise<boolean>((resolve) => (done = resolve));
       // The narrator stopping the DAW while this press waits for its take is not a go-ahead for a new one. Right after the app's own stop
       // the DAW's late "stopped" is that stop's, and the press goes on.
-      const heldAtPress = starting && undecidedRef.current && !(lastStopAt > 0 && now() - lastStopAt < OWN_STOP_TAIL_MS);
+      const heldAtPress = starting && undecidedRef.current && !(lastStop && now() - lastStop.answeredAt < OWN_STOP_TAIL_MS);
       const stopsAtPress = dawStops.current;
       // The DAW reads as recording and whose take that is is not known yet: the press is kept, asks the DAW now, and goes on from the
       // answer, so it is never answered with "press again" (#5019). Asked again after each wait: a take the DAW began meanwhile would
@@ -1527,7 +1538,8 @@ export function useRecordControl({
           setRefused(null);
           if (!starting) {
             stopAccepted.current = true;
-            markStopped();
+            // The app's own end of a take (the chapter's last word) is no press of the narrator's: counted from when Record replaces Stop.
+            markStopped(how?.automatic ? { at: now(), by: 'end' } : stopPress);
             dropClaim();
           }
           if (starting) {
@@ -1706,7 +1718,6 @@ export function useRecordControl({
     startSent,
     echoesStop,
     noteStop: markStopped,
-    resting: restingNow,
     refresh,
     checkAgain: refresh,
     checkAnswered,

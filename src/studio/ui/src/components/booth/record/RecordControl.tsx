@@ -24,8 +24,6 @@ export function RecordControl({
   takeKeys,
 }: {
   control: Pick<RecordControlState, 'recording' | 'disabled' | 'reason'> & {
-    /** Just stopped: Record looks resting for a moment, since a press of it is ignored (the second click of a double click, #3633). */
-    resting?: boolean;
     toggle: () => Promise<unknown>;
     /** A press is starting a take (the lookup of a chosen start, the checks, the start tone, the DAW command): Record shows it at once. */
     pending?: boolean;
@@ -66,7 +64,6 @@ export function RecordControl({
   // The take keys on the button's tooltip: a window too short for the footer's hints still shows them where the narrator looks for Record.
   const keysText = takeKeys && takeKeys.length > 0 ? ` (${takeKeys.map((chord) => chord.join('+')).join(' or ')})` : '';
   const keyTip = keysText ? `${stop ? 'Stop' : 'Record'}${keysText}` : undefined;
-  const resting = Boolean(control.resting) && !recording && !pending;
   return (
     // `SplitMain` is as wide as "Record" in both states, so the timer beside it does not move when it becomes Stop (alignment audit XBO-25).
     <SplitMain
@@ -77,7 +74,7 @@ export function RecordControl({
       // Busy but pressable (#4355): a click does what the take key does while a take is starting, and the name says so.
       pressableWhilePending={!stopOut}
       {...(pending ? { 'aria-label': busyName } : {})}
-      {...((disabled || resting) && !pending ? { 'aria-disabled': true } : {})}
+      {...(disabled && !pending ? { 'aria-disabled': true } : {})}
       aria-describedby={reason ? describedBy : undefined}
       aria-keyshortcuts={keyShortcuts}
       onClick={() => void toggle()}

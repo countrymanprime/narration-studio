@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { TAKE_JUST_ENDED } from '../toastSentences';
+import { OverlayProvider } from '../../../overlay/OverlayProvider';
+import { createOverlayService } from '../../../overlay/overlayService';
+import { act, fireEvent, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
@@ -52,12 +55,15 @@ function live(initial: DawCapabilities, overrides: Partial<DawClient> = {}) {
 function hook(initial: DawCapabilities, api: NarrationApi = createMockApi(), overrides: Partial<DawClient> = {}) {
   const port = live(initial, overrides);
   const notify = vi.fn();
+  const overlay = createOverlayService();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <ApiProvider api={api}>
-      <PortOverrides clients={{ daw: port.client }}>{children}</PortOverrides>
+      <PortOverrides clients={{ daw: port.client }}>
+        <OverlayProvider service={overlay}>{children}</OverlayProvider>
+      </PortOverrides>
     </ApiProvider>
   );
-  return { ...port, notify, ...renderHook(() => useRecordControl({ chapterId: 'c1', notify }), { wrapper }) };
+  return { ...port, notify, overlay, ...renderHook(() => useRecordControl({ chapterId: 'c1', notify }), { wrapper }) };
 }
 
 describe('Record with the built-in recorder', () => {
@@ -147,8 +153,6 @@ describe('Record with the built-in recorder', () => {
     expect(recordStart).toHaveBeenCalledTimes(1);
     expect(result.current.recording).toBe(false);
     expect(notify).not.toHaveBeenCalled();
-    // The ignored press is not silent: the button looks resting for the window.
-    expect(result.current.resting).toBe(true);
   });
 
   it('Record works again once the stop guard has passed', async () => {
@@ -165,7 +169,6 @@ describe('Record with the built-in recorder', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(STOP_GUARD_MS + 10);
     });
-    expect(result.current.resting).toBe(false);
     await act(() => result.current.toggle());
     expect(recordStart).toHaveBeenCalledTimes(2);
     expect(result.current.recording).toBe(true);
@@ -342,7 +345,7 @@ describe('Record with the built-in recorder', () => {
 });
 
 describe('the window after a stop outlives the page that opened it (#3633)', () => {
-  it('a Booth remounted inside the window (a chapter change, leaving and coming back) still looks resting and still ignores the press', async () => {
+  it('a Booth remounted inside the window (a chapter change, leaving and coming back) still ignores a double press of that Stop', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const first = hook(BUILTIN, createMockApi());
     await waitFor(() => expect(first.result.current.disabled).toBe(false));
@@ -351,17 +354,65 @@ describe('the window after a stop outlives the page that opened it (#3633)', () 
       await vi.advanceTimersByTimeAsync(START_GUARD_MS + 10);
     });
     await act(() => first.result.current.toggle());
-    expect(first.result.current.resting).toBe(true);
     first.unmount();
     const second = hook(BUILTIN, createMockApi());
     await waitFor(() => expect(second.result.current.disabled).toBe(false));
-    expect(second.result.current.resting).toBe(true);
     expect(second.result.current.echoesStop()).toBe(true);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(STOP_GUARD_MS + 10);
     });
-    expect(second.result.current.resting).toBe(false);
     expect(second.result.current.echoesStop()).toBe(false);
+  });
+});
+
+describe('which press after a stop is ignored (#5027, UI review of #5028)', () => {
+  const stopped = async (how?: { automatic: boolean }) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const view = hook(BUILTIN, createMockApi());
+    await waitFor(() => expect(view.result.current.disabled).toBe(false));
+    await act(() => view.result.current.toggle());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(START_GUARD_MS + 10)));
+    if (!how) fireEvent.click(document.body, { detail: 1 });
+    await act(() => view.result.current.toggle(undefined, how));
+    expect(view.result.current.recording).toBe(false);
+    return view;
+  };
+  const after = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const click = (view: Awaited<ReturnType<typeof stopped>>, detail = 1) => {
+    fireEvent.click(document.body, { detail });
+    return view.result.current.echoesStop();
+  };
+  const key = (view: Awaited<ReturnType<typeof stopped>>, extra: { repeat?: boolean } = {}) => {
+    fireEvent.keyDown(document.body, { key: ' ', code: 'Space', ...extra });
+    return view.result.current.echoesStop();
+  };
+
+  it('a take that ended by itself: a click or a key aimed at Stop a moment later starts nothing, and one after the window does', async () => {
+    const view = await stopped({ automatic: true });
+    await after(400);
+    expect(click(view)).toBe(true);
+    // Raised as the answer to the press, so it stands in front of "Check this recording…" at 960 (design review).
+    expect(view.overlay.getSnapshot().toasts.find((t) => t.text === TAKE_JUST_ENDED)).toMatchObject({ answer: true });
+    await after(300);
+    expect(key(view)).toBe(true);
+    await after(STOP_GUARD_MS);
+    expect(click(view)).toBe(false);
+  });
+
+  it("the narrator's own click on Stop holds nothing off: not a new click, nor a take key", async () => {
+    const view = await stopped();
+    await after(100);
+    expect(click(view)).toBe(false);
+    expect(key(view)).toBe(false);
+  });
+
+  it('a held key starts nothing however long after; once let go, a click from a screen reader is a press of its own', async () => {
+    const view = await stopped();
+    await after(5_000);
+    expect(key(view, { repeat: true })).toBe(true);
+    fireEvent.keyUp(document.body, { key: ' ', code: 'Space' });
+    await after(10);
+    expect(click(view, 0)).toBe(false);
   });
 });
 

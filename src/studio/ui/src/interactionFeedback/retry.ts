@@ -191,13 +191,16 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
     'Ends a press whose host call never answered (#3321): nothing was started, and Record on the page is the control for the next try, so a Retry on the toast would be a second one.',
   ),
   'src/components/booth/page/useBoothPage.ts#11': no(
+    'Says that a press the narrator moved away from started no take (#5027): a Retry would start a take on a page they did not press Record on; Record there is the control.',
+  ),
+  'src/components/booth/page/useBoothPage.ts#12': no(
     'Ends a cold read whose listening never answered (#3321): the cold read toggle stays on the page for the next try.',
   ),
-  'src/components/booth/page/useBoothPage.ts#12': no(RC),
+  'src/components/booth/page/useBoothPage.ts#13': no(RC),
   'src/components/booth/listening/useStopFailedSentence.ts#1': yes(
     'Stopping the listening session again is safe because the Retry is checked against its session first: it sends nothing unless that session is still the one running, with no start or take since and the Booth still there; the toast carries Retry (#3409).',
   ),
-  'src/components/booth/page/useBoothPage.ts#13': no(
+  'src/components/booth/page/useBoothPage.ts#14': no(
     "Says that a take left recording on purpose (Leave anyway) is not followed by the text (#3409): the take is the narrator's to end, Stop on the page is the control, and Record is the next try, so a Retry on the toast would be a second one.",
   ),
   'src/components/booth/passagemap/usePassageMapWriter.ts#1': no(AU),
