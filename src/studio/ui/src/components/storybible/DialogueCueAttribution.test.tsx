@@ -20,7 +20,7 @@ describe('dialogue-cue-attribution-shows-a-local-models-reason', () => {
     vi.spyOn(api, 'guideDialogueCues').mockResolvedValue([cue]);
     const view = render(
       <ApiProvider api={api}>
-        <DialogueCueAttribution entity={hatter} entities={[hatter]} canSpeak={() => canSpeak} />
+        <DialogueCueAttribution entity={hatter} entities={[hatter]} canSpeak={() => canSpeak} types={[]} />
       </ApiProvider>,
     );
     await screen.findByText('Dialogue cues');
@@ -60,7 +60,7 @@ describe('dialogue-cue-attribution-after-an-undo', () => {
     render(
       <ApiProvider api={api}>
         <StudioProvider journal={journal}>
-          <DialogueCueAttribution entity={hatter} entities={[hatter]} canSpeak={() => true} />
+          <DialogueCueAttribution entity={hatter} entities={[hatter]} canSpeak={() => true} types={[]} />
         </StudioProvider>
       </ApiProvider>,
     );
@@ -86,7 +86,7 @@ describe('dialogue-cue-attribution-late-answer', () => {
     render(
       <ApiProvider api={api}>
         <StudioProvider journal={journal}>
-          <DialogueCueAttribution entity={hatter} entities={[hatter]} canSpeak={() => true} />
+          <DialogueCueAttribution entity={hatter} entities={[hatter]} canSpeak={() => true} types={[]} />
         </StudioProvider>
       </ApiProvider>,
     );
