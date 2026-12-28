@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
+import { overlay } from '../../overlay/overlayService';
 import { projectStorageKey } from '../../projectFolder';
 import { LayoutToggle } from './VoicesCard';
 import { useVoiceLayout, useVoiceSetup, VOICE_LAYOUT_KEY, VoiceSetupProvider, type ShownLayout } from './voiceLayout';
@@ -12,10 +13,15 @@ const FOLDER = 'C:/Projects/Alice';
 const KEY = projectStorageKey(VOICE_LAYOUT_KEY, FOLDER);
 
 beforeEach(() => window.localStorage.clear());
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 /** Every layout and held flag a screen was drawn with, in order. */
-function mount(api: ReturnType<typeof createMockApi>, notify = vi.fn()) {
+function mount(api: ReturnType<typeof createMockApi>) {
+  const toast = vi.spyOn(overlay, 'toast');
+  const dismiss = vi.spyOn(overlay, 'dismissTopic');
   const seen: Array<{ layout: ShownLayout; held: boolean }> = [];
   function Screen() {
     const layout = useVoiceLayout();
@@ -25,12 +31,12 @@ function mount(api: ReturnType<typeof createMockApi>, notify = vi.fn()) {
   }
   render(
     <ApiProvider api={api}>
-      <VoiceSetupProvider projectFolder={FOLDER} notify={notify}>
+      <VoiceSetupProvider projectFolder={FOLDER}>
         <Screen />
       </VoiceSetupProvider>
     </ApiProvider>,
   );
-  return { seen, notify, last: () => seen.at(-1)! };
+  return { seen, toast, dismiss, last: () => seen.at(-1)! };
 }
 
 const host = () => createMockApi({}, { voiceFolders: true });
@@ -61,13 +67,23 @@ describe('the layout before the host answers (#3295)', () => {
   it('is unknown and not held when the read fails, remembered or not, with one toast that offers Retry', async () => {
     window.localStorage.setItem(KEY, 'folders');
     const api = host();
+    const read = api.voiceTracksGet.bind(api);
+    let fail = true;
     api.voiceTracksGet = async () => {
-      throw new Error('the file is unreadable');
+      if (fail) throw new Error('the file is unreadable');
+      return read();
     };
     const run = mount(api);
     await waitFor(() => expect(run.last()).toEqual({ layout: 'unknown', held: false }));
-    expect(run.notify.mock.calls.map(([message]) => message)).toEqual(['The voice setup could not be read: the file is unreadable.']);
-    expect(run.notify.mock.calls[0]![2]).toMatchObject({ label: 'Retry' });
+    expect(run.toast.mock.calls.map(([message]) => message)).toEqual(['The voice setup could not be read: the file is unreadable.']);
+    const [, options] = run.toast.mock.calls[0]!;
+    expect(options).toMatchObject({ tone: 'error', action: { label: 'Retry' } });
+    // Any read that works takes the message down, whichever Retry ran it.
+    fail = false;
+    run.dismiss.mockClear();
+    await act(async () => options!.action!.onAction());
+    await waitFor(() => expect(run.last()).toEqual({ layout: 'folders', held: false }));
+    expect(run.dismiss).toHaveBeenCalledWith(options!.topic);
   });
 });
 

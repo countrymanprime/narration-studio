@@ -3,7 +3,7 @@ import type { VoiceTracksLayout, VoiceTracksState } from '../../api/contracts/vo
 import { usePort } from '../../ports/usePort';
 import { readProjectStorage, writeProjectStorage } from '../../projectFolder';
 import { readableFailure } from '../../api/errorMessage';
-import { retryAction, type Notify } from '../primitives/Toast';
+import { useErrorToast } from '../../hooks/useErrorToast';
 import { LAYOUT_UNREAD } from './destination';
 
 const FLAT: VoiceTracksState = { layout: 'flat', narratorCharacter: '', narratorGuids: [], notVoiceGuids: [], tracks: [] };
@@ -81,7 +81,7 @@ export const VoiceLayoutContext = createContext<VoiceTracksLayout | null>(null);
  * target when the layout is Voice folders. Until the read answers, the layout is the one this project last answered with, or not known
  * (`held`) when it never has; a failed read leaves it `unknown`.
  */
-export function VoiceSetupProvider({ projectFolder, notify, children }: { projectFolder: string; notify?: Notify; children: ReactNode }) {
+export function VoiceSetupProvider({ projectFolder, children }: { projectFolder: string; children: ReactNode }) {
   const port = usePort('voiceTracks');
   const [setup, setSetup] = useState<VoiceTracksState>(FLAT);
   const [readError, setReadError] = useState<unknown>('');
@@ -144,17 +144,13 @@ export function VoiceSetupProvider({ projectFolder, notify, children }: { projec
         if (mine === saves.current) setReadError(reason);
       });
   }, [port, projectFolder, keep]);
-  // One toast for the whole app while the layout is not known, whichever screen is open (#3295). A later read that fails over a setup
-  // already shown is the Voices card's to say (`useVoiceTracks`).
-  const unread = Boolean(readError) && setup === FLAT;
-  useEffect(() => {
-    if (unread)
-      notify?.(
-        `${LAYOUT_UNREAD}: ${readableFailure(readError, 'the host gave no reason').replace(/\.$/, '')}.`,
-        'error',
-        retryAction(() => void refresh()),
-      );
-  }, [unread, readError, notify, refresh]);
+  // One toast for the whole app while the layout is not known, whichever screen is open (#3295). It goes when any read works, and its Retry
+  // reads without clearing the failure, so nothing flips back meanwhile. A later read that fails over a setup already shown is the Voices
+  // card's to say (`useVoiceTracks`).
+  useErrorToast(
+    readError && setup === FLAT ? `${LAYOUT_UNREAD}: ${readableFailure(readError, 'the host gave no reason').replace(/\.$/, '')}.` : '',
+    () => void refresh(),
+  );
   const beginSave = useCallback(() => {
     restored.current = false;
     const mine = ++saves.current;

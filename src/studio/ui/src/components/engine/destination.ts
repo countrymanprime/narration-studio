@@ -144,6 +144,8 @@ const UNKNOWN_DESTINATION: Partial<ReturnType<typeof knownDestination>> = {
   severalChip: UNREAD_LINK_LABEL.several,
   missingChip: UNREAD_LINK_LABEL.missing,
   linkButton: 'Link',
+  pickerLabel: (chapter) => `Track or folder for ${chapter}`,
+  chooseFirst: 'Choose a track or folder first',
   noOriginal: {
     unlinked: 'This chapter is not linked yet, so the original cannot be played.',
     missing: 'This chapter’s link is not in the project, so the original cannot be played.',

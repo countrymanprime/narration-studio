@@ -19,6 +19,7 @@ import { ChapterSyncPanel } from './ChapterSyncPanel';
 import { LayoutToggle, VoicesCard } from './VoicesCard';
 import { VoiceLayoutContext } from './voiceLayout';
 import { useVoiceTracks } from './useVoiceTracks';
+import { useVoiceSetup } from './voiceLayout';
 import { DAW_TOOL_GROUPS } from './dawTools';
 import { DawToolsMenu } from './DawToolsMenu';
 import { useChapterLinks } from './useChapterLinks';
@@ -130,6 +131,7 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
   const audacityOutline = useMemo(() => audacityProject && { path: audacityProject.path, tracks: summarizeTracks(audacityProject.tracks) }, [audacityProject]);
   const project = forAudacity ? audacityOutline : (trackState.outline ?? trackState.savedOutline);
   const voices = useVoiceTracks(notify);
+  const { held: voiceHeld } = useVoiceSetup();
   // Chapter sync draws the layout switch as its Layout row while it is drawn at all; otherwise the Voices card does.
   const [layoutInSync, setLayoutInSync] = useState(false);
   // The one reader of the chapter links: the Link chapters button and dialog, and the Chapter links table both use it.
@@ -256,8 +258,13 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
         )}
         {project && !awaitingLinks && <ChapterLinksTable links={links} notify={notify} live={forAudacity ? undefined : live} />}
         {(awaitingTracks || awaitingLinks) && (
-          <Panel title="Chapter links" flush subtitle={<LiveTracksStatus live={live} />} actions={<LiveTracksRefresh live={live} />}>
-            {null}
+          <Panel title="Chapter links" flush subtitle={!voiceHeld && <LiveTracksStatus live={live} />} actions={<LiveTracksRefresh live={live} />}>
+            {/* The links wait for the voice setup too: say so rather than draw an empty card (#3295). */}
+            {voiceHeld && (
+              <p role="status" className="px-4 py-3 text-sm text-[var(--text-muted)]">
+                {READING_TRACKS}
+              </p>
+            )}
           </Panel>
         )}
         {hasTracks && !forAudacity && (

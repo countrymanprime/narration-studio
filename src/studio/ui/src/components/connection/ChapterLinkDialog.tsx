@@ -369,6 +369,8 @@ export function ChapterLinkDialog({
     missing && unchecked && !unchecked.muted
       ? [`${uncheckedSentence(unchecked, dest.noun)}.`, waits, `${unchecked.step}, or choose another ${dest.noun}.`].filter(Boolean).join(' ')
       : sentence;
+  // Its words are the layout's: it opens once that is known, or its read has failed, so they never change under the narrator (#3295).
+  if (voiceSetup.held) return null;
   return (
     <ResolveShell
       title={title}
@@ -396,7 +398,7 @@ export function ChapterLinkDialog({
       }
       secondary={{ label: 'Check again', onPress: checkAgain, pending: read.status === 'loading' }}
     >
-      {voiceSetup.unknown && <UnreadLine failed reading={READING_TRACKS} unread={`${LAYOUT_UNREAD}.`} retry={voiceSetup.refresh} />}
+      {voiceSetup.unknown && <UnreadLine failed reading={READING_TRACKS} unread={`${LAYOUT_UNREAD}.`} retry={voiceSetup.refresh} fromStart />}
       {read.status === 'loading' && <p role="status">{READING_TRACKS}</p>}
       {read.status === 'failed' && (
         <p role="alert" className="text-[var(--danger-text)]">

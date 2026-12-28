@@ -163,3 +163,18 @@ describe('the toast sentences that carry a name isolate a right-to-left one (#41
     expect(isolates(createdSentence({ track: { name: hostile } }, 'REAPER'))).toBe(`${FSI}${PDI}`);
   });
 });
+
+describe('the words with an unread voice setup (#3295)', () => {
+  it('name a track only as "track or folder", in every sentence', () => {
+    const words = destinationFor('unknown');
+    const said = Object.values(words).flatMap((value): unknown[] => {
+      if (typeof value === 'function') return [(value as (a: string, b: string) => string)('Chapter 1', 'REAPER')];
+      return typeof value === 'object' ? Object.values(value) : [value];
+    });
+    // Not read yet is the one that names tracks: it is about the track list.
+    const bare = said.filter(
+      (text) => typeof text === 'string' && /track|folder/i.test(text.replace(/track or (a )?folder/gi, '')) && !/tracks have not|reading/i.test(text),
+    );
+    expect(bare).toEqual([]);
+  });
+});

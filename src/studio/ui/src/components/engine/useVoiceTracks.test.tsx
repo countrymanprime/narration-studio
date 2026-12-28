@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import type { VoiceTracksState } from '../../api/contracts/voiceTracks';
+import { overlay } from '../../overlay/overlayService';
 import { useVoiceTracks } from './useVoiceTracks';
 import { VoiceSetupProvider } from './voiceLayout';
 
@@ -48,7 +49,7 @@ function mount(api: ReturnType<typeof createMockApi>, notify: (message: string, 
   }
   const tree = (folder: string) => (
     <ApiProvider api={api}>
-      <VoiceSetupProvider projectFolder={folder} notify={notify}>
+      <VoiceSetupProvider projectFolder={folder}>
         <Probe />
       </VoiceSetupProvider>
     </ApiProvider>
@@ -304,16 +305,14 @@ describe('saving the voice setup', () => {
       if (reads === 1) throw new Error('the voice tracks file is unreadable');
       return state({});
     };
-    const notify = vi.fn();
-    const stable = (message: string, tone?: string, action?: { onAction: () => void }) => notify(message, tone, action);
-    mount(api, stable as never);
+    const toast = vi.spyOn(overlay, 'toast');
+    mount(api);
     await act(async () => {});
     // One toast, from the app-level provider, whether or not a Voices card is open (#3295).
-    expect(notify.mock.calls.filter(([message]) => String(message).includes('unreadable'))).toHaveLength(1);
-    const failed = notify.mock.calls.find(([message]) => String(message).includes('unreadable'));
-    expect(failed?.[0]).toBe('The voice setup could not be read: the voice tracks file is unreadable.');
-    expect(failed?.[2]).toMatchObject({ label: 'Retry' });
-    await act(async () => failed![2].onAction());
+    const failed = toast.mock.calls.filter(([message]) => String(message).includes('unreadable'));
+    expect(failed.map(([message]) => message)).toEqual(['The voice setup could not be read: the voice tracks file is unreadable.']);
+    expect(failed[0]![1]?.action?.label).toBe('Retry');
+    await act(async () => failed[0]![1]!.action!.onAction());
     expect(reads).toBe(2);
   });
 });
