@@ -101,6 +101,8 @@ for (const size of [
     test('a chapter picked on the strip: Space plays, and Tab goes into that chapter', async ({ page }) => {
       await open(page, size, '/proof');
       await page.locator('main button[aria-label^="Chapter 2:"]').click();
+      // The address changes before the view draws: until then the keys are still All chapters'.
+      await expect(page.getByRole('button', { name: /^Chapter: Chapter 2:/ })).toBeVisible();
       await spacePlays(page, 'page');
       await page.keyboard.press('Tab');
       await expect.poll(() => focused(page)).toBe('Show the findings');
