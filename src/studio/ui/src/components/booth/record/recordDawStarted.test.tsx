@@ -17,6 +17,7 @@ import { createLeaveGuard } from '../../../studio/journal/leaveGuard';
 import { useBoothLeaveGuard } from '../leave/useBoothLeaveGuard';
 import { forgetAppTake, HELD_TOPIC, POLL_MS, skipStartGuard, TAKE_TOPIC, useRecordControl } from './useRecordControl';
 import { PRESS_LIMITS_MS } from './pressLimits';
+import { createHeldToast } from '../useHeldToast';
 
 // #3666: "If the right project is open and the right chapter is armed, the app must treat it properly and start listening, even when the take was
 // started in the DAW." The take is the DAW's own (the narrator pressed Record there); the Booth adopts it as its running take when the linked project
@@ -1089,7 +1090,9 @@ describe('one press of Record starts a take (#5019)', () => {
     const out = press(view);
     await act(async () => void (await vi.advanceTimersByTimeAsync(PRESS_LIMITS_MS.dawAnswer + 10)));
     expect(out.took).toBe(false);
-    expect(view.hook.result.current.reason).toMatch(/did not say in time whether it is recording/);
+    expect(view.overlay.getSnapshot().toasts).toEqual(
+      expect.arrayContaining([expect.objectContaining({ text: expect.stringMatching(/did not say in time whether it is recording/), tone: 'error' })]),
+    );
     await answerLane(view);
     expect(view.recordStart).not.toHaveBeenCalled();
     press(view);
@@ -1131,5 +1134,13 @@ describe('one press of Record starts a take (#5019)', () => {
     expect(view.overlay.getSnapshot().toasts).toEqual(
       expect.arrayContaining([expect.objectContaining({ text: expect.stringMatching(/stopped recording, so the Booth started no take/), tone: 'error' })]),
     );
+  });
+
+  it('the note that a press is waiting is raised as the answer to it, so it stands in front of what was up (#4781, design review)', () => {
+    const overlay = createOverlayService();
+    const held = createHeldToast(overlay);
+    held.toast('Waiting.', { topic: 'note', answer: true });
+    expect(overlay.getSnapshot().toasts[0]).toMatchObject({ text: 'Waiting.', answer: true });
+    held.drop();
   });
 });

@@ -88,7 +88,8 @@ export function useWaitingNote(held: ReturnType<typeof useHeldToast>, waiting: b
     if (!waiting) return;
     const slow = setTimeout(() => {
       const text = latest.current();
-      if (text) held.toast(text, { topic: PRESS_NOTE_TOPIC, returns: true, after: VOICE_KEY_START_OUT });
+      // An answer to the press, so it stands in front of what was already up (#4781).
+      if (text) held.toast(text, { topic: PRESS_NOTE_TOPIC, returns: true, after: VOICE_KEY_START_OUT, answer: true });
     }, START_WAITING_AFTER_MS);
     return () => {
       clearTimeout(slow);

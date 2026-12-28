@@ -1367,10 +1367,8 @@ export function useRecordControl({
           if (!wanted()) return 'ended';
           if (answer.timedOut) {
             const name = recorderNameCapital(capabilitiesRef.current?.daw);
-            // Refused as the project check's time-out is: an error with Check again, and Record describes it.
-            const sentence = dawNoAnswerSentence(name);
-            setRefused({ chapterId, sentence });
-            block({ cause: 'failed', reason: sentence });
+            // An error with no Check again: the next press asks the DAW afresh, and a check would compare the sentence with itself.
+            overlay.toast(dawNoAnswerSentence(name), { tone: 'error', topic: PRESS_TOPIC });
             return 'ended';
           }
         }

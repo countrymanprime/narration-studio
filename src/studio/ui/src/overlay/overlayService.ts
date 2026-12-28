@@ -67,6 +67,8 @@ type ToastOptions = {
   /** Leads an information message with the glyph of what it is about; an error always leads with its warning glyph. */
   icon?: ToastMessage['icon'];
   topic?: string;
+  /** As `ToastMessage.answer`: the answer to what the narrator just asked for stands in front of every other message (#4781). */
+  answer?: boolean;
   /** The journal entry the message reports, where it has no Undo of its own: the message goes when that entry is undone (#4694). */
   entry?: number;
   /** How long the message stays when it needs a different time than its tone's (an error is never shorter than its default; no toast outlasts `TOAST_MAX_MS`). */ durationMs?: number;
@@ -237,7 +239,13 @@ export function createOverlayService(): OverlayService {
   // toast, though the region has not drawn its id yet.
   let shown = new Set<number>();
   const onScreenNow = (m: ToastMessage) => shown.has(m.id) || (m.replaces !== undefined && shown.has(m.replaces));
-  const toast = (raw: string, options: ToastOptions = {}, undo?: ToastMessage['undo'], answer = options.topic === UNDO_ANSWER_TOPIC, pressed = false) => {
+  const toast = (
+    raw: string,
+    options: ToastOptions = {},
+    undo?: ToastMessage['undo'],
+    answer = options.answer ?? options.topic === UNDO_ANSWER_TOPIC,
+    pressed = false,
+  ) => {
     // Bidi controls (an override that reverses the words after it) are not text a narrator reads; a message of nothing else is not a message.
     // The isolates the app puts round a name (U+2068 … U+2069, `bidiIsolated`) stay when balanced: they keep a right-to-left name from turning its sentence around (#4113); a stray or unclosed one goes.
     const text = withBalancedIsolates(raw);
