@@ -117,7 +117,8 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
   const [who, setWho] = useState<FindingThreadAuthor>('proofer');
   const [reply, setReply] = useState('');
   const [failure, setFailure] = useState<string>();
-  const removal = useRowRemoval<HTMLElement>();
+  // With the mouse the page keeps the keyboard after a delete, so Space plays; with a key it goes on to a row or the reply box (#4961).
+  const removal = useRowRemoval<HTMLElement>(undefined, undefined, undefined, undefined, () => null);
   const thread = finding.review.thread ?? [];
 
   const send = async (change: FindingThreadChange): Promise<boolean> => {

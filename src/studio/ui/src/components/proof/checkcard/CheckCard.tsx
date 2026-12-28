@@ -73,6 +73,13 @@ const FILTERS: ReadonlyArray<{ key: ReviewStatus; label: string }> = [
 ];
 const AUDIO_CATEGORIES = ['audio_quality', 'silence_cleanup'] as const;
 
+/** The row a finding's button stands in, made able to take the keyboard. */
+function findingRow(button: HTMLElement | undefined): HTMLElement | null {
+  const row = button?.closest('li') ?? null;
+  row?.setAttribute('tabindex', '-1');
+  return row;
+}
+
 type Loaded = { chapterId: string; result: CoverageResult; reviews: CoverageGapReviews; audio: Finding[] };
 
 /**
@@ -195,8 +202,9 @@ export function CheckCard({
   const noRecording = !hasRecording(chapter.recordedSeconds) && chapter.recordedUnavailable ? noRecordingWhy(chapter.recordedUnavailable, layout) : undefined;
 
   // A decided finding leaves the list being looked at: focus goes to the same button on the next one, or to the filter once none is left.
-  const accepting = useRowRemoval<HTMLElement>(undefined, 'accept', focusHoldingKeys);
-  const ignoring = useRowRemoval(accepting.ref, 'ignore', focusHoldingKeys);
+  // With the mouse it goes to the next finding's row, or the page, never a button: Space plays (#4961).
+  const accepting = useRowRemoval<HTMLElement>(undefined, 'accept', focusHoldingKeys, undefined, findingRow);
+  const ignoring = useRowRemoval(accepting.ref, 'ignore', focusHoldingKeys, undefined, findingRow);
   const decide = async (id: string, action: () => Promise<string | void>) => {
     setBusy(true);
     setError('');

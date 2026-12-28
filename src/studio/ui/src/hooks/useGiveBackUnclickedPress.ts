@@ -106,7 +106,9 @@ export function useGiveBackUnclickedPress(): void {
         // The button may have gone with what it did (Play the selection closes its own bar), leaving the keyboard on nothing.
         const gone = !control.isConnected && focusIsLost();
         if ((document.activeElement !== control && !gone) || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
-        if (before instanceof HTMLElement && before.isConnected && before !== document.body && !before.matches(CLICKED)) {
+        // A button that removes its own row leaves the page the keyboard: nobody was typing for it (#4961).
+        const removes = control.matches('[data-row-remove]');
+        if (!removes && before instanceof HTMLElement && before.isConnected && before !== document.body && !before.matches(CLICKED)) {
           const ask = askFocus();
           ask.give(() => before);
           ask.cancel();
