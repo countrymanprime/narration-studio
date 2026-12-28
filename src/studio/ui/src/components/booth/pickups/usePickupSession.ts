@@ -131,14 +131,15 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
   const at = active ? (lines.find((item) => item.id === picked)?.id ?? lines[0]?.id ?? null) : null;
   const bars = useMemo(() => pickupBars(lines, chapterId), [lines, chapterId]);
 
-  const latest = useRef({ lines, at, picked, units, chapterId, recording, onJump, onReached, blocked, whileRecording });
-  latest.current = { lines, at, picked, units, chapterId, recording, onJump, onReached, blocked, whileRecording };
   // What a stopped take marks: a list read while it ran counts, drawn or not.
   const sessionList = useMemo(() => (active ? sessionLines(list ?? [], ids) : []), [active, list, ids]);
   const known = useRef(sessionList);
   known.current = sessionList;
   // Until a jump, the session is on the line the reading first comes on; before that it is on none, and the first line is only marked.
   const reached = picked === null && reading ? sessionList.find((item) => item.chapterId === chapterId && item.paragraphId === reading)?.id : undefined;
+  // The line reached is what N goes on from at once: the effect below keeps it, one step after the list is drawn.
+  const latest = useRef({ lines, at, picked, units, chapterId, recording, onJump, onReached, blocked, whileRecording });
+  latest.current = { lines, at, picked: picked ?? reached ?? null, units, chapterId, recording, onJump, onReached, blocked, whileRecording };
   useEffect(() => {
     if (!reached) return;
     setPicked(reached);
