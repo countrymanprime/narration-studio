@@ -71,6 +71,7 @@ export function Popover({
   onOpenChange,
   fitToWindow = false,
   focusPopup = false,
+  leaveFocus = false,
   focusPageOnClose,
   sideOffset = 12,
   compact = false,
@@ -109,6 +110,9 @@ export function Popover({
   // Open with focus on the popup itself rather than its first control, so a key pressed just after opening (Enter from a footswitch) presses
   // nothing inside: for a popup whose first control can take the narrator elsewhere. Tab still moves into the controls.
   focusPopup?: boolean;
+  // Opens without taking the keyboard, and gives nothing back as it closes unless the keyboard went in meanwhile: for a popup opened by the
+  // pointer resting on its trigger, which the narrator did not ask the keyboard into (#3946).
+  leaveFocus?: boolean;
   // Asked as it closes: true sends focus to the page's <main> (unless the closing action put it elsewhere) instead of back to the trigger, for a trigger that would swallow the key after a pick (Enter reopening it). Escape and a click away leave it unset.
   focusPageOnClose?: () => boolean;
   children: ReactNode;
@@ -205,7 +209,7 @@ export function Popover({
         >
           <BasePopover.Popup
             ref={popup}
-            initialFocus={focusPopup ? popup : undefined}
+            initialFocus={leaveFocus ? false : focusPopup ? popup : undefined}
             finalFocus={() => {
               // `focusPageOnClose` is asked first: it has side effects of its own (the voice button resets what a pick set), whatever focus does next.
               const toPage = focusPageOnClose?.() ?? false;
@@ -217,6 +221,7 @@ export function Popover({
               if (toPage) return handFocusToPage();
               // A control the narrator pressed or moved to as it closed keeps the keyboard, and nothing a drawer covers gets it (#4741).
               const active = document.activeElement;
+              if (leaveFocus && !popup.current?.contains(active)) return false;
               if (active instanceof HTMLElement && active.tabIndex >= 0 && !popup.current?.contains(active)) {
                 if (underCover(active)) focusPageMain();
                 return false;
