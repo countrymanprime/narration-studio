@@ -1,4 +1,5 @@
 import { NARRATION_PICK } from '../../api/contracts/storyBible';
+import type { AskedFocus } from '../../hooks/focusIsLost';
 import { overlay } from '../../overlay/overlayService';
 import type { Journal } from '../../studio/journal/createJournal';
 import type { GuideDialogueCue } from '../../types';
@@ -10,10 +11,11 @@ const readingText = () =>
 
 /**
  * A plain line set to narration loses its chip, so the change is said, with its Undo, and the keyboard the chip had goes to the reading
- * text (#4257). Any other choice keeps a chip that says it, and nothing is done.
+ * text (#4257). Any other choice keeps a chip that says it, and nothing is done. `ask` is taken at the press (`askFocus`), so a
+ * narrator who has gone on meanwhile keeps the keyboard where they put it.
  */
-export function offerPlainNarrationUndo(journal: Pick<Journal, 'undo'>, cue: GuideDialogueCue | undefined, pick: string, entry: number) {
-  if (pick !== NARRATION_PICK || !cue || !isPlainNarration({ ...cue, speaker_source: 'narration' })) return;
+export function offerPlainNarrationUndo(journal: Pick<Journal, 'undo'>, cue: GuideDialogueCue | undefined, pick: string, entry: number, ask: AskedFocus) {
+  if (pick !== NARRATION_PICK || !cue || !isPlainNarration({ ...cue, speaker_source: 'narration' })) return ask.cancel();
   overlay.toastUndo(
     'Set to narration.',
     async () => {
@@ -25,9 +27,8 @@ export function offerPlainNarrationUndo(journal: Pick<Journal, 'undo'>, cue: Gui
   // Once the page has drawn the line without its chip.
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
-      // No ring: the narrator did not move there, and on the reading it would stay through a take.
-      const options: FocusOptions & { focusVisible?: boolean } = { preventScroll: true, focusVisible: false };
-      if (document.activeElement === document.body) readingText()?.focus(options);
+      ask.give(readingText, { quiet: true });
+      ask.cancel();
     }),
   );
 }
