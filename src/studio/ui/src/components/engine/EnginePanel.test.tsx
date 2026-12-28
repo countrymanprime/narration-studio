@@ -244,7 +244,8 @@ describe('EnginePanel', () => {
     let fail = true;
     const base = createMockApi();
     const tracksDiscover = vi.fn(async () => (fail ? Promise.reject(new Error('open a project before viewing tracks')) : base.tracksDiscover()));
-    renderPanel({ tracksDiscover });
+    const onLinkDawFile = vi.fn();
+    renderPanel({ tracksDiscover }, {}, { onLinkDawFile });
     const card = await screen.findByRole('region', { name: 'REAPER project' });
     const retry = await within(card).findByRole('button', { name: 'Read the project again' });
     expect(within(card).getByText('The project file was not read.')).toBeTruthy();
@@ -260,7 +261,9 @@ describe('EnginePanel', () => {
     await userEvent.keyboard('{Enter}');
     expect(await within(card).findByText('Alice.rpp')).toBeTruthy();
     expect(said()).toEqual([]);
-    await waitFor(() => expect(document.activeElement).toBe(within(card).getByRole('button', { name: 'Change the linked file' })));
+    await waitFor(() => expect(document.activeElement).toBe(within(card).getByRole('group', { name: 'REAPER project' })));
+    await userEvent.keyboard('{Enter}');
+    expect(onLinkDawFile).not.toHaveBeenCalled();
   });
 
   it('offers the shared DAW-link binding, worded for whether a file is already linked', async () => {

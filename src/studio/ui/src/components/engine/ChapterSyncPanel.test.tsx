@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChapterSyncPreview } from '../../api/contracts/chapterSync';
 import { overlay } from '../../overlay/overlayService';
@@ -81,6 +82,18 @@ describe('ChapterSyncPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Turn on chapter sync' }));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     await screen.findByText('Last synced');
+  });
+
+  it('keeps the keyboard on the on/off button when it is turned off and on', async () => {
+    render(<ApiProvider api={createMockApi({}, {})}>{<ChapterSyncPanel daw={{ daw: 'REAPER' }} notify={() => {}} onChanged={() => {}} />}</ApiProvider>);
+    const button = await screen.findByRole('button', { name: 'Turn off chapter sync' });
+    button.focus();
+    for (const name of ['Turn on chapter sync', 'Turn off chapter sync']) {
+      await userEvent.keyboard('{Enter}');
+      expect(await screen.findByRole('button', { name })).toBe(button);
+      expect(document.activeElement).toBe(button);
+      await waitFor(() => expect(button.getAttribute('aria-busy')).not.toBe('true'));
+    }
   });
 
   it('shows the on summary and calls Turn off', async () => {
@@ -357,16 +370,37 @@ describe('a failed read of the sync preview', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Track for Chapter 5')));
   });
 
-  it('gives the keyboard to the card when the read brought no control', async () => {
+  it.each([
+    ['nothing needs the narrator', []],
+    ['no track is suggested', [{ ...needsYouPreview().needsYou[0], candidates: [] }]],
+  ])('gives the keyboard to the card, not to a button a second Enter would press, when %s', async (_, needsYou) => {
     const chapterSyncPreview = vi
       .fn()
       .mockRejectedValueOnce(new Error('no'))
-      .mockResolvedValue({ ...needsYouPreview(), needsYou: [] });
-    draw(chapterSyncPreview);
+      .mockResolvedValue({ ...needsYouPreview(), needsYou });
+    const api = draw(chapterSyncPreview);
+    const set = vi.spyOn(api, 'chapterSyncSetEnabled');
     const retry = await screen.findByRole('button', { name: RETRY });
     retry.focus();
     fireEvent.click(retry);
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Turn off chapter sync' })));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('group', { name: 'What chapter sync found' })));
+    await userEvent.keyboard('{Enter}');
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it('a failure from before chapter sync was turned off is not told again when it is turned on, while the new read is out', async () => {
+    const chapterSyncPreview = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('old'))
+      .mockReturnValue(new Promise(() => {}));
+    draw(chapterSyncPreview);
+    await screen.findByRole('button', { name: RETRY });
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off chapter sync' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn on chapter sync' }));
+    await screen.findByRole('button', { name: 'Turn off chapter sync' });
+    await waitFor(() => expect(chapterSyncPreview).toHaveBeenCalledTimes(2));
+    expect(said()).toEqual([]);
+    expect(screen.queryByRole('button', { name: RETRY })).toBeNull();
   });
 
   it('keeps the list and the pick of the last read when a later one fails', async () => {

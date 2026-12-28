@@ -45,7 +45,7 @@ function folderOf(path: string): string {
   return cut > 0 ? path.slice(0, cut) : '';
 }
 
-/** After a Retry that worked the keyboard is on the first control of what was read, or of its card. */
+/** After a Retry that worked the keyboard is on what was read, whose text takes it: the card's buttons all act, and a second Enter would press one. */
 const focusProject = focusWhatCameIn({ within: '[data-after-retry]' });
 
 const NO_TRACKS: ChapterTrackSummary[] = [];
@@ -207,7 +207,7 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
             subtitle={!audacityProject && projectUnread.length > 0 ? 'Tracks not read' : undefined}
             actions={projectRetry || undefined}
           >
-            <div data-after-retry="">
+            <div data-after-retry="" tabIndex={-1} role="group" aria-label="Audacity project">
               <AudacityLinkCard view={audacity} notify={notify} />
             </div>
           </Panel>
@@ -275,6 +275,7 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
             chapters={links.chapters}
             mappings={links.mappings}
             setup={voices.setup}
+            setupAgain={voices.setupAgain}
             characters={voices.characters}
             charactersAgain={voices.charactersAgain}
             onLayout={voices.setLayout}
@@ -321,14 +322,12 @@ function ProjectSection({
           // A short label of one width either way (ENX-25); the card's title already says it is the REAPER project file.
           <>
             {retry}
-            <span className="inline-flex" data-after-retry="">
-              <IconButton action={link.dawFileLinked ? 'changeLink' : 'linkFile'} pending={link.linkingDawFile} onClick={link.onLinkDawFile} />
-            </span>
+            <IconButton action={link.dawFileLinked ? 'changeLink' : 'linkFile'} pending={link.linkingDawFile} onClick={link.onLinkDawFile} />
           </>
         )
       }
     >
-      <div className="space-y-3 text-sm">
+      <div data-after-retry="" tabIndex={-1} role="group" aria-label="REAPER project" className="space-y-3 text-sm">
         {discovery?.selected && (
           <div className="min-w-0">
             <div className="font-medium [overflow-wrap:anywhere]">{basename(discovery.selected)}</div>
@@ -385,7 +384,7 @@ function RppPicker({ discovery, onSelect }: { discovery: TracksDiscovery; onSele
   return (
     <div>
       <p style={{ color: 'var(--text-muted)' }}>More than one .rpp file was found in this project folder. Choose which one to read tracks from.</p>
-      <ul aria-label="REAPER project files" data-after-retry="" className="mt-2 space-y-1.5">
+      <ul aria-label="REAPER project files" className="mt-2 space-y-1.5">
         {discovery.candidates.map((path) => (
           <li key={path}>
             <button

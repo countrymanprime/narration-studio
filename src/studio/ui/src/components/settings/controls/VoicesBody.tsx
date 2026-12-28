@@ -46,6 +46,7 @@ function VoiceFolders() {
       chapters={chapters ?? NO_CHAPTERS}
       mappings={trackState.mappings}
       setup={voices.setup}
+      setupAgain={voices.setupAgain}
       characters={voices.characters}
       charactersAgain={voices.charactersAgain}
       onLayout={voices.setLayout}

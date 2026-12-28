@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { overlay } from '../../overlay/overlayService';
@@ -235,5 +235,47 @@ describe('the Voices card\'s "No track" row', () => {
     await screen.findByRole('button', { name: /^Add .*track/ });
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Chapter 1' })));
     expect(overlay.getSnapshot().toasts).toEqual([]);
+  });
+
+  // A choice made on a setup that was not read would replace the saved one.
+  it('counts an unread voice setup as unread, and its Retry reads it too', async () => {
+    const run = vi.fn(() => Promise.resolve());
+    show({ setupAgain: { what: 'The voice setup', unread: true, failure: { why: 'no', at: 0 }, busy: false, run } });
+    await userEvent.click(await screen.findByRole('button', { name: 'Read again what could not be read' }));
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('says the unread characters once, whichever chapter is chosen', async () => {
+    const charactersAgain = { what: 'The characters', unread: true, failure: { why: 'busy', at: 0 }, busy: false, run: () => undefined };
+    const api = createMockApi({}, { voiceFolders: true });
+    api.guideDialogueCues = vi.fn(async () => Promise.reject(new Error('busy')));
+    const at = (id: string) => (
+      <ApiProvider api={api}>
+        <table>
+          <tbody>
+            <NoTrackRow
+              chapterId={id}
+              voices={VOICES}
+              choices={[]}
+              characters={[]}
+              charactersAgain={charactersAgain}
+              narrow={false}
+              recording={false}
+              notify={() => {}}
+              onAdded={() => {}}
+              onAssigned={() => {}}
+            />
+          </tbody>
+        </table>
+      </ApiProvider>
+    );
+    const view = render(at(WIRE_CHAPTERS[0].id));
+    const said = () => overlay.getSnapshot().toasts;
+    await waitFor(() => expect(said().map((toast) => toast.text)).toEqual(['Parts of the Voices card could not be read: busy']));
+    act(() => overlay.dismissToast(said()[0].id));
+    view.rerender(at(WIRE_CHAPTERS[1].id));
+    await waitFor(() => expect(api.guideDialogueCues).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(said()).toEqual([]);
   });
 });

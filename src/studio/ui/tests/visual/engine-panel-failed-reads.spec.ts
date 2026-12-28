@@ -9,6 +9,7 @@ for (const [read, card, name, sentence] of [
   ['tracksDiscover', 'REAPER project', 'Read the project again', /^The REAPER project file could not be read: /],
   // Read for the characters and for who speaks: one message and one Retry for both.
   ['guideEntities', 'Voices', 'Read again what could not be read', /^Parts of the Voices card could not be read: /],
+  ['voiceTracksGet', 'Voices', 'Read again what could not be read', /^The voice setup could not be read: /],
 ] as const) {
   for (const width of [960, 480]) {
     test(`${read} at ${width}: the Retry outlasts the message, keeps the keyboard and hands it to its card once the read works (#3850)`, async ({ page }) => {
@@ -46,7 +47,7 @@ for (const [read, card, name, sentence] of [
       await page.keyboard.press('Enter');
       await expect(button).toHaveCount(0);
       await expect(said).toHaveCount(0);
-      await expect(region.locator('[data-after-retry]').first().locator(':focus')).toHaveCount(1);
+      await expect(region.locator('[data-after-retry]:focus, [data-after-retry] :focus')).toHaveCount(1);
     });
   }
 }

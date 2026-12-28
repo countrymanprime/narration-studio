@@ -462,7 +462,8 @@ pencil on a voice's row. A message says what was done, and both buttons are off,
 not answering. Save the project in REAPER to keep new tracks.
 
 If the chapter's speakers or the Story Bible's characters cannot be read, a message says why and that last row reads **No track**, "Could not be read", with
-**Read again what could not be read** beside it until they are read. While the characters are unread, a track that needs them says "Not read" and its edit button is off.
+**Read again what could not be read** beside it until they are read. The same row holds that button when the project's saved voice setup cannot be read. While the characters or the setup are unread, a track that needs them says "Not read" and
+its edit button is off (with the setup unread, so is its **Voice** switch).
 
 ![The Voices card for a Voice folders project: Chapter 1's tracks with their keys and characters](../../images/ui/engine-panel-voices.webp)
 

@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { describeApiError, readableFailure } from '../../api/errorMessage';
+import { describeApiError } from '../../api/errorMessage';
 import type { GuideEntity } from '../../api/contracts/storyBible';
 import type { VoiceTracksLayout, VoiceTracksState } from '../../api/contracts/voiceTracks';
-import { useErrorToast } from '../../hooks/useErrorToast';
 import type { Notify } from '../primitives/Toast';
-import { useToldRead } from '../storybible/useToldRead';
+import { useReadsMessage, useToldRead } from '../storybible/useToldRead';
 import { usePort } from '../../ports/usePort';
 import { isCharacter } from '../../storyBibleTypes.selectors';
 import { useVoiceSetup } from './voiceLayout';
@@ -18,11 +17,12 @@ const VOICE_SWITCH_TOPIC = 'voice-switch';
 export function useVoiceTracks(notify: Notify, { characters: wantCharacters = true }: { characters?: boolean } = {}) {
   const voiceTracks = usePort('voiceTracks');
   const storyBible = usePort('storyBible');
-  const { setup, readError, replace, show, restore, reload, beginSave } = useVoiceSetup();
+  const { setup, loaded, again, replace, show, restore, beginSave } = useVoiceSetup();
   const [characters, setCharacters] = useState<GuideEntity[]>([]);
 
-  // Reading the setup changes nothing, so Retry reads it again (issue #2919). It is read again with the tracks too, so the page keeps no Retry of its own.
-  useErrorToast(readError ? `The voice setup could not be read: ${readableFailure(readError, 'The host gave no reason.')}` : '', reload);
+  // Said here, since every row that shows the setup misses it. A card that has no saved setup to show holds a Retry too, which runs this message's (#3850).
+  const readSetupAgain = useReadsMessage([again], 'the voice setup');
+  const setupAgain = { ...again, unread: again.unread && !loaded, run: readSetupAgain };
 
   const { read: readCharacters, again: charactersAgain } = useToldRead({
     what: 'The characters',
@@ -66,6 +66,7 @@ export function useVoiceTracks(notify: Notify, { characters: wantCharacters = tr
 
   return {
     setup,
+    setupAgain,
     characters,
     charactersAgain,
     setLayout: (layout: VoiceTracksLayout) =>

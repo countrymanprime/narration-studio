@@ -320,9 +320,8 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/engine/useChapterFolders.ts#1': no(
     'Moves tracks out of folders in REAPER (a DAW edit): a blind repeat could apply a move that half-happened again, and the folders are checked again after the failure, so Move them out is offered afresh from what REAPER holds now.',
   ),
-  'src/components/engine/useVoiceTracks.ts#1': yes("The project's voice setup read changes nothing; Retry reads it again."),
-  'src/components/engine/useVoiceTracks.ts#2': no(AU),
-  'src/components/engine/useVoiceTracks.ts#3': no(
+  'src/components/engine/useVoiceTracks.ts#1': no(AU),
+  'src/components/engine/useVoiceTracks.ts#2': no(
     'The re-read after a refused save failed, and the setup was put back to what it was before the save: the screen already shows the last saved value, so a repeat has nothing to restore.',
   ),
   'src/components/layout/LoadError.tsx#1': na(NA),

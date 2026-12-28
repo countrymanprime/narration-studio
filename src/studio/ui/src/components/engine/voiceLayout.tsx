@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { VoiceTracksLayout, VoiceTracksState } from '../../api/contracts/voiceTracks';
 import { usePort } from '../../ports/usePort';
+import { useToldRead, type ReadAgain } from '../storybible/useToldRead';
 
 const FLAT: VoiceTracksState = { layout: 'flat', narratorCharacter: '', narratorGuids: [], notVoiceGuids: [], tracks: [] };
 
@@ -8,16 +9,14 @@ type VoiceSetup = {
   setup: VoiceTracksState;
   /** The setup is what the host answered, not the flat stand-in used until it does (or when its read fails). */
   loaded: boolean;
-  /** Why the last read failed, '' when it did not; the Voices card shows it. */
-  readError: unknown;
+  /** The read of the setup and its Retry, which reads it without resetting it. */
+  again: ReadAgain;
   /** Takes a state the host answered with, so every picker sees the new layout at once. */
   replace: (next: VoiceTracksState) => void;
   /** Shows a change before the host has answered it. */
   show: (next: VoiceTracksState) => void;
   /** Goes back to the last state the host answered with, for a failed save whose re-read failed too; a late answer to an older save then shows. */
   restore: () => void;
-  /** Reads the setup again, for the Retry of a failed read. */
-  reload: () => void;
   /** Reads the setup again without resetting it, as the track state does after each read of the tracks: the host learns which tracks carry
    * which assignment from that read (a track renamed keeps its characters), so what the pickers show follows it. */
   refresh: () => void;
@@ -29,14 +28,15 @@ type VoiceSetup = {
   beginSave: () => { newest: () => boolean; confirm: (answer: VoiceTracksState) => void };
 };
 
+const NOT_READ: ReadAgain = { what: '', unread: false, busy: false, run: () => undefined };
+
 const VoiceSetupContext = createContext<VoiceSetup>({
   setup: FLAT,
   loaded: false,
-  readError: '',
+  again: NOT_READ,
   replace: () => {},
   show: () => {},
   restore: () => {},
-  reload: () => {},
   refresh: () => {},
   beginSave: () => ({ newest: () => true, confirm: () => {} }),
 });
@@ -52,8 +52,8 @@ export const VoiceLayoutContext = createContext<VoiceTracksLayout | null>(null);
 export function VoiceSetupProvider({ projectFolder, children }: { projectFolder: string; children: ReactNode }) {
   const port = usePort('voiceTracks');
   const [setup, setSetup] = useState<VoiceTracksState>(FLAT);
-  const [readError, setReadError] = useState<unknown>('');
-  const [attempt, setAttempt] = useState(0);
+  // The host has answered for this project: a change shown before it has is not what is saved.
+  const [loaded, setLoaded] = useState(false);
   const saves = useRef(0);
   // The last state the host answered with, and the number of the save (or project switch) it answered.
   const known = useRef({ state: FLAT, at: 0 });
@@ -63,43 +63,41 @@ export function VoiceSetupProvider({ projectFolder, children }: { projectFolder:
   const replace = useCallback((next: VoiceTracksState) => {
     restored.current = false;
     known.current = { state: next, at: saves.current };
+    setLoaded(true);
     setSetup(next);
   }, []);
+  const {
+    read,
+    again: { what, unread, failure, busy, run },
+  } = useToldRead({
+    what: 'The voice setup',
+    ask: async () => {
+      const mine = saves.current;
+      return { mine, next: await port.voiceTracksGet() };
+    },
+    show: ({ mine, next }) => {
+      // A save, or a switch of project, that began since this read started has the newer answer; an unchanged answer keeps the object, so nothing redraws.
+      if (mine !== saves.current) return;
+      known.current = { state: next, at: mine };
+      setLoaded(true);
+      setSetup((last) => (JSON.stringify(last) === JSON.stringify(next) ? last : next));
+    },
+  });
   useEffect(() => {
-    let active = true;
     project.current += 1;
     saves.current += 1;
     replace(FLAT);
-    setReadError('');
-    if (!projectFolder) return;
-    port
-      .voiceTracksGet()
-      .then((next) => active && replace(next))
-      .catch((reason: unknown) => active && setReadError(reason));
-    return () => {
-      active = false;
-    };
-  }, [port, projectFolder, attempt, replace]);
-  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+    setLoaded(false);
+    if (projectFolder) void read();
+  }, [projectFolder, replace, read]);
   const show = useCallback((next: VoiceTracksState) => setSetup(next), []);
   const restore = useCallback(() => {
     restored.current = true;
     setSetup(known.current.state);
   }, []);
   const refresh = useCallback(() => {
-    if (!projectFolder) return;
-    const mine = saves.current;
-    port
-      .voiceTracksGet()
-      .then((next) => {
-        // A save that began since this read started has the newer answer; an unchanged answer keeps the object, so nothing redraws.
-        if (mine !== saves.current) return;
-        setReadError('');
-        known.current = { state: next, at: mine };
-        setSetup((last) => (JSON.stringify(last) === JSON.stringify(next) ? last : next));
-      })
-      .catch((reason: unknown) => mine === saves.current && setReadError(reason));
-  }, [port, projectFolder]);
+    if (projectFolder) void read();
+  }, [projectFolder, read]);
   const beginSave = useCallback(() => {
     restored.current = false;
     const mine = ++saves.current;
@@ -113,9 +111,10 @@ export function VoiceSetupProvider({ projectFolder, children }: { projectFolder:
       },
     };
   }, []);
+  const again = useMemo(() => ({ what, unread, failure, busy, run }), [what, unread, failure, busy, run]);
   const value = useMemo(
-    () => ({ setup, loaded: setup !== FLAT, readError, replace, show, restore, reload, refresh, beginSave }),
-    [setup, readError, replace, show, restore, reload, refresh, beginSave],
+    () => ({ setup, loaded, again, replace, show, restore, refresh, beginSave }),
+    [setup, loaded, again, replace, show, restore, refresh, beginSave],
   );
   return <VoiceSetupContext.Provider value={value}>{children}</VoiceSetupContext.Provider>;
 }

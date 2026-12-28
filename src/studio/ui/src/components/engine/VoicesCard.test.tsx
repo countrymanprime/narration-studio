@@ -97,6 +97,31 @@ describe('the Voices card', () => {
     expect(screen.getByRole('button', { name: 'Choose who the Queen track records' }).getAttribute('aria-disabled')).toBe('true');
   });
 
+  it('says nothing of the stand-in, and changes nothing, while the saved setup is unread', () => {
+    const onNotAVoice = vi.fn();
+    render(
+      <VoicesCard
+        tracks={tracks}
+        chapters={chapters}
+        mappings={mappings}
+        setup={{ layout: 'flat', narratorCharacter: '', narratorGuids: [], notVoiceGuids: [], tracks: [] }}
+        setupAgain={{ what: 'The voice setup', unread: true, failure: { why: 'no', at: 1 }, busy: false, run: () => undefined }}
+        characters={cast}
+        layoutInCard
+        onLayout={vi.fn()}
+        onTrackCharacters={vi.fn()}
+        onNarratorCharacter={vi.fn()}
+        onNotAVoice={onNotAVoice}
+      />,
+    );
+    const table = screen.getByRole('table');
+    expect(within(table).getAllByText('Not read')).toHaveLength(2);
+    expect(within(table).queryByText(/No character|Narration|by alias/)).toBeNull();
+    expect(within(table).getByRole('button', { name: 'Choose who the Queen track records' }).getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(within(table).getByRole('switch', { name: 'Queen counts as a voice' }));
+    expect(onNotAVoice).not.toHaveBeenCalled();
+  });
+
   it("a track's characters are changed from its popover, the Narrator's character from its own", async () => {
     const handlers = draw({ layout: 'folders', narratorCharacter: '', narratorGuids: [], notVoiceGuids: [], tracks: [] });
     await userEvent.setup().click(screen.getByRole('button', { name: 'Choose who the Queen track records' }));

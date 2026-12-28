@@ -302,12 +302,14 @@ describe('saving the voice setup', () => {
       if (reads === 1) throw new Error('the voice tracks file is unreadable');
       return state({});
     };
-    mountTwo(api);
+    const { first } = mountTwo(api);
     await act(async () => {});
+    expect(first.current.setupAgain.unread).toBe(true);
     const { toasts } = overlay.getSnapshot();
     expect(toasts.map((toast) => toast.text)).toEqual([expect.stringMatching(/^The voice setup could not be read: the voice tracks file is unreadable/)]);
     await act(async () => toasts[0].action!.onAction());
     expect(reads).toBe(2);
+    expect(first.current.setupAgain.unread).toBe(false);
     expect(overlay.getSnapshot().toasts).toEqual([]);
   });
 });

@@ -38,6 +38,9 @@ const DIMMED = 'text-[var(--text-muted)]';
 
 /** Why the Voice switches are off while the DAW records. */
 const RECORDING_REASON = 'A take is recording. Stop it before you change which tracks are voices.';
+/** What the card has no answer for: the saved setup, or the characters. */
+type Unread = 'setup' | 'characters' | undefined;
+const UNREAD_REASON = { setup: 'The saved voice setup could not be read.', characters: 'The Story Bible’s characters could not be read.' };
 /** What the switch says it does, short: a hint wider or taller than this hides the switches of the rows above it. */
 const SWITCH_HINT = 'Counts as a voice. Turn off for a track that is not one (a music bed).';
 /** What the "Not a voice" badge says of its row. */
@@ -88,6 +91,7 @@ export function VoicesCard({
   chapters,
   mappings,
   setup,
+  setupAgain,
   characters,
   charactersAgain,
   onLayout,
@@ -102,6 +106,8 @@ export function VoicesCard({
   chapters: readonly ManuscriptChapter[];
   mappings: readonly TrackMapping[];
   setup: VoiceTracksState;
+  /** The read of `setup`: unread, `setup` is only a stand-in, so nothing saved is shown or changed. */
+  setupAgain?: ReadAgain;
   characters: readonly GuideEntity[];
   /** The read of `characters`: unread, no row says who its track records. */
   charactersAgain?: ReadAgain;
@@ -137,17 +143,18 @@ export function VoicesCard({
   );
   const [picked, setPicked] = useState('');
   const current = links.find((link) => link.chapter.id === picked) ?? links[0];
-  const charactersUnread = charactersAgain?.unread ?? false;
+  const setupUnread = setupAgain?.unread ?? false;
+  const unread = setupUnread ? 'setup' : charactersAgain?.unread ? 'characters' : undefined;
   // A blank-named track is named by its place in the project, as Chapter links names it, not by its place in the folder.
   const narrow = useSyncExternalStore(subscribeNarrow, narrowNow, () => false);
   const projectPlace = (guid: string) => tracks.findIndex((track) => track.guid === guid);
   // A take records on the Booth's voice: turning a track off under it would change where the take goes mid-take, so the switches wait for the stop.
   const recording = useIsRecording();
   const voiceSwitch = (voice: Voice) => (
-    <TooltipTarget text={recording ? RECORDING_REASON : SWITCH_HINT}>
+    <TooltipTarget text={setupUnread ? UNREAD_REASON.setup : recording ? RECORDING_REASON : SWITCH_HINT}>
       <Switch
         checked={!voice.notVoice}
-        disabled={recording}
+        disabled={recording || setupUnread}
         onChange={(counts) => onNotAVoice(voice.guid, !counts, switchConsequence(voice, voices, voicesAfter(voice.guid, !counts), counts, projectPlace))}
       >
         <span className="sr-only">{`${shortName(trackName(voice.name, projectPlace(voice.guid)))} counts as a voice`}</span>
@@ -230,13 +237,13 @@ export function VoicesCard({
                         <bdi>{trackName(voice.name, projectPlace(voice.guid))}</bdi>
                         {narrow && (
                           <div className="mt-1 font-normal text-[var(--text)]">
-                            <VoiceCharacters voice={voice} unread={charactersUnread} />
+                            <VoiceCharacters voice={voice} unread={unread} />
                           </div>
                         )}
                       </TableCell>
                       {!narrow && (
                         <TableCell>
-                          <VoiceCharacters voice={voice} unread={charactersUnread} />
+                          <VoiceCharacters voice={voice} unread={unread} />
                         </TableCell>
                       )}
                       {!narrow && <TableCell align="center">{voiceSwitch(voice)}</TableCell>}
@@ -247,7 +254,7 @@ export function VoicesCard({
                           placeName={trackName(voice.name, projectPlace(voice.guid))}
                           voices={voices}
                           characters={characters}
-                          unread={charactersUnread}
+                          unread={unread}
                           setup={setup}
                           onTrackCharacters={onTrackCharacters}
                           onNarratorCharacter={onNarratorCharacter}
@@ -257,12 +264,12 @@ export function VoicesCard({
                   ))}
                   {notify && current && (
                     <NoTrackRow
-                      key={current.chapter.id}
                       chapterId={current.chapter.id}
                       voices={ownVoices}
                       choices={ownVoices.filter((voice) => !voice.narrator && !voice.notVoice && savable(voice.name))}
                       characters={characters}
                       charactersAgain={charactersAgain}
+                      setupAgain={setupAgain}
                       narrow={narrow}
                       recording={recording}
                       notify={notify}
@@ -305,15 +312,15 @@ export function VoicesCard({
   );
 }
 
-function VoiceCharacters({ voice, unread }: { voice: Voice; unread: boolean }) {
+function VoiceCharacters({ voice, unread }: { voice: Voice; unread: Unread }) {
   if (voice.notVoice)
     return (
       <TooltipTarget text={NOT_A_VOICE_HINT}>
         <StatusBadge tone="neutral" label="Not a voice" />
       </TooltipTarget>
     );
-  // Neither "No character" nor a saved id in place of a name: who it records takes the characters.
-  if (unread && !(voice.narrator && voice.characters.length === 0)) return <span style={{ color: 'var(--text-muted)' }}>Not read</span>;
+  // Neither "No character" nor a saved id in place of a name: who it records takes the characters and the saved setup.
+  if (unread === 'setup' || (unread && !(voice.narrator && voice.characters.length === 0))) return <span style={{ color: 'var(--text-muted)' }}>Not read</span>;
   if (voice.characters.length === 0) return <span style={{ color: 'var(--text-muted)' }}>{voice.narrator ? 'Narration' : 'No character'}</span>;
   return (
     <span className="flex flex-wrap items-center gap-1">
@@ -377,8 +384,8 @@ function CharacterPicker({
   /** Every voice of the folder, to say which other track already records a character. */
   voices: readonly Voice[];
   characters: readonly GuideEntity[];
-  /** The characters could not be read, so there is nothing to choose from. */
-  unread: boolean;
+  /** The characters could not be read, so there is nothing to choose from; or the setup, and a choice would replace what is saved. */
+  unread: Unread;
   setup: VoiceTracksState;
   onTrackCharacters: (track: string, ids: string[]) => void;
   onNarratorCharacter: (id: string) => void;
@@ -405,8 +412,7 @@ function CharacterPicker({
       </TooltipTarget>
     );
   }
-  if (unread)
-    return <IconButton label={label} action="edit" size="sm" data-voice-edit={voice.guid} disabledReason="The Story Bible’s characters could not be read." />;
+  if (unread) return <IconButton label={label} action="edit" size="sm" data-voice-edit={voice.guid} disabledReason={UNREAD_REASON[unread]} />;
   // What the track records now: its assignment, or else its name or alias match, so ticking another character adds to it.
   const assignment = assignmentOf(setup, { guid: voice.guid, name: voice.name });
   const current = new Set(

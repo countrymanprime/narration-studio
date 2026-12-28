@@ -6,6 +6,7 @@ import { nameList, plural } from '../../plural';
 import { focusWhatCameIn } from '../layout/focusWhatCameIn';
 import { shortName } from '../../studio/drafts/draftSentence';
 import { isolatedIfRtl } from '../../visibleText';
+import type { WhoCharacter } from '../booth/voices/whoIsIn';
 import { addMissingTracks } from '../booth/voices/addMissingTracks';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { Icon } from '../primitives/Icon';
@@ -35,23 +36,7 @@ const NAMED = 5;
 /** The character names as a title says them: both of two, a count from three on. */
 const titleNames = (names: readonly string[]) => (names.length > 2 ? `these ${plural(names.length, 'character')}` : nameList(names));
 
-/**
- * The Voices card's "No track" row (docs/research/mockups/booth-voices/, #engine): the chapter's speakers no voice records, with a press that
- * makes a track for each and one that puts them all on a track the folder has. Nothing is drawn when nobody is missing; when that could not be told,
- * the row says so and holds the card's one Retry, until it can (#3850).
- */
-export function NoTrackRow({
-  chapterId,
-  voices,
-  choices,
-  characters,
-  charactersAgain,
-  narrow,
-  recording,
-  notify,
-  onAdded,
-  onAssigned,
-}: {
+type Props = {
   chapterId: string;
   /** The folder's voices as the card lists them. */
   voices: readonly Voice[];
@@ -59,34 +44,35 @@ export function NoTrackRow({
   choices: readonly Voice[];
   /** The characters the card matched its tracks against; none read, and no speaker can be told to have no track. */
   characters: readonly unknown[];
-  /** The read of those characters, which the card's own rows miss too. */
-  charactersAgain?: ReadAgain;
   narrow: boolean;
   recording: boolean;
   notify: Notify;
   /** The tracks REAPER made: the saved project does not hold them until the narrator saves. */
   onAdded: (tracks: BoothVoiceTrack[]) => void;
   onAssigned: (trackGuid: string) => void;
+};
+
+/**
+ * The Voices card's "No track" row (docs/research/mockups/booth-voices/, #engine): the chapter's speakers no voice records, with a press that
+ * makes a track for each and one that puts them all on a track the folder has. Nothing is drawn when nobody is missing; when that could not be told,
+ * the row says so and holds the card's one Retry, until it can (#3850).
+ */
+export function NoTrackRow({
+  charactersAgain,
+  setupAgain,
+  ...row
+}: Props & {
+  /** The reads of those characters and of the saved setup, which the card's own rows miss too. */
+  charactersAgain?: ReadAgain;
+  setupAgain?: ReadAgain;
 }) {
-  const voiceTracks = usePort('voiceTracks');
-  const { setup, loaded, replace } = useVoiceSetup();
-  const trackState = useChapterTrackState({ items: false });
+  const { chapterId, voices, narrow } = row;
   const { missing, again } = useMissingSpeakers(chapterId, voices);
-  const reads = charactersAgain ? [charactersAgain, again] : [again];
-  const readAgain = useReadsMessage(reads, 'the Voices card');
-  // Set by a choice in the track menu: its button goes with the row, so the menu must not hand focus on as it closes (#4503).
-  const chose = useRef(false);
-  const [busy, setBusy] = useState<'adding' | 'assigning'>();
-  // A save that failed leaves the row: focus goes back to the button it was chosen from, not to the page behind the panel.
-  const [back, setBack] = useState(false);
-  const actions = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!back || busy) return;
-    // The existing-track button is the second of the two, each in a wrapper of its own.
-    actions.current?.querySelectorAll('button')[1]?.focus();
-    setBack(false);
-  }, [back, busy]);
-  const unread = reads.filter((read) => read.unread);
+  const told = charactersAgain ? [charactersAgain, again] : [again];
+  const noticed = setupAgain ? [setupAgain] : [];
+  // The setup's message is told where it is read (`useVoiceTracks`); this Retry reads it too.
+  const readAgain = useReadsMessage(told, 'the Voices card', noticed);
+  const unread = [...told, ...noticed].filter((read) => read.unread);
   if (unread.length > 0) {
     const reason = <span className="font-normal text-[var(--text-muted)]">Could not be read</span>;
     return (
@@ -112,6 +98,26 @@ export function NoTrackRow({
       </TableRow>
     );
   }
+  // By chapter: a press that is out for one is not drawn on another.
+  return <MissingRow key={chapterId} missing={missing} {...row} />;
+}
+
+function MissingRow({ missing, chapterId, voices, choices, characters, narrow, recording, notify, onAdded, onAssigned }: Props & { missing: WhoCharacter[] }) {
+  const voiceTracks = usePort('voiceTracks');
+  const { setup, loaded, replace } = useVoiceSetup();
+  const trackState = useChapterTrackState({ items: false });
+  // Set by a choice in the track menu: its button goes with the row, so the menu must not hand focus on as it closes (#4503).
+  const chose = useRef(false);
+  const [busy, setBusy] = useState<'adding' | 'assigning'>();
+  // A save that failed leaves the row: focus goes back to the button it was chosen from, not to the page behind the panel.
+  const [back, setBack] = useState(false);
+  const actions = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!back || busy) return;
+    // The existing-track button is the second of the two, each in a wrapper of its own.
+    actions.current?.querySelectorAll('button')[1]?.focus();
+    setBack(false);
+  }, [back, busy]);
   // Without the saved setup and the characters, speakers who have a track look missing, and an assignment would replace what was saved.
   if (!loaded || characters.length === 0 || (missing.length === 0 && !busy)) return null;
 
