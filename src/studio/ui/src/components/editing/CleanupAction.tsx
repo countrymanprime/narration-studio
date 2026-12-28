@@ -101,7 +101,7 @@ function LevelMatchAction({ chapterId, notify }: { chapterId: string; notify: No
                   `${plural(preview.candidates.length, 'item')} on this chapter's linked track ${preview.candidates.length === 1 ? 'differs' : 'differ'} from ${LEVEL_MATCH_TARGET_DB} dBFS RMS by more than ${LEVEL_MATCH_TOLERANCE_DB} dB.`,
                 )}
               </p>
-              <p>Matching changes each item's volume in REAPER to bring it onto target, in one undo step.</p>
+              <p>Matching sets each item's volume in REAPER to bring it onto target, in one undo step. A volume you set on it by hand is replaced.</p>
             </div>
           }
         />

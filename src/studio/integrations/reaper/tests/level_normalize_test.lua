@@ -1,4 +1,4 @@
--- Applying a per-item gain change to match a narrator-set loudness target: apply_item_gain
+-- Setting item volumes to match a narrator-set loudness target: read_item_gain and set_item_gain
 
 local H = require('harness')
 
@@ -22,16 +22,16 @@ local function row(item_guid, delta_db, finding_id)
   return table.concat({ item_guid, delta_db, finding_id }, '|')
 end
 
-H.test('apply_item_gain reports a missing payload', function()
+H.test('set_item_gain reports a missing payload', function()
   local s = scene()
-  s:send('apply_item_gain', 'g1', s:path('missing.txt'))
+  s:send('set_item_gain', 'g1', s:path('missing.txt'))
   H.eq(s:events(), { { 'ERROR', 'g1', 'The level-match candidate list was not found.' } })
 end)
 
-H.test('apply_item_gain raises the item volume by the given dB in one undo step', function()
+H.test('set_item_gain sets the item volume to the given dB in one undo step', function()
   local s, track, item = scene()
   -- +6.0206 dB is a linear factor of 2 (20*log10(2)); the fake starts every item at D_VOL 1 (0 dB).
-  s:send('apply_item_gain', 'g1', payload(s, 'p.txt', { row(ITEM, '6.0206', 'f-1') }))
+  s:send('set_item_gain', 'g1', payload(s, 'p.txt', { row(ITEM, '6.0206', 'f-1') }))
   H.eq(s:events(), { { 'GAIN_ITEM', 'g1', ITEM, '1.000000', '2.000000' }, { 'GAIN_APPLIED', 'g1', '1' } })
   H.truthy(math.abs(item.vol - 2) < 0.0001, 'the item volume doubled')
   H.eq(s.fake:undo_labels(), { H.brand.name .. ': apply level-match gain' })
@@ -39,31 +39,77 @@ H.test('apply_item_gain raises the item volume by the given dB in one undo step'
   H.truthy(track.items[1] == item, 'the item was changed in place, not replaced')
 end)
 
-H.test('apply_item_gain lowers the volume for a negative dB and compounds onto an existing gain', function()
+H.test('set_item_gain sent twice changes nothing the second time (#4988)', function()
   local s, _, item = scene()
-  item.vol = 2 -- the narrator (or an earlier apply) already doubled it
-  s:send('apply_item_gain', 'g1', payload(s, 'p.txt', { row(ITEM, '-6.0206', 'f-1') }))
-  H.truthy(math.abs(item.vol - 1) < 0.0001, 'halving the existing 2x gain returns to 1 (0 dB), on top of it, not from scratch')
+  local path = payload(s, 'p.txt', { row(ITEM, '6.0206', 'f-1') })
+  s:send('set_item_gain', 'g1', path)
+  local first = item.vol
+  s:send('set_item_gain', 'g2', path)
+  H.eq(item.vol, first)
 end)
 
-H.test('apply_item_gain reports a stale item and never falls back to a neighbour', function()
+H.test('set_item_gain replaces a hand-set item volume rather than adding to it', function()
+  local s, _, item = scene()
+  item.vol = 3
+  s:send('set_item_gain', 'g1', payload(s, 'p.txt', { row(ITEM, '-6.0206', 'f-1') }))
+  H.truthy(math.abs(item.vol - 0.5) < 0.0001, 'the target volume, whatever it was before')
+end)
+
+H.test('set_item_gain counts the size of the take volume, an inverted one too, and leaves it alone', function()
+  local s, _, item = scene()
+  item.takes[1].vol = -2
+  s:send('set_item_gain', 'g1', payload(s, 'p.txt', { row(ITEM, '6.0206', 'f-1') }))
+  H.truthy(math.abs(item.vol - 1) < 0.0001, 'the take already gives the 6 dB')
+  H.eq(item.takes[1].vol, -2)
+end)
+
+H.test('set_item_gain leaves an item alone whose take is turned all the way down', function()
+  local s, _, item = scene()
+  item.takes[1].vol = 0
+  s:send('set_item_gain', 'g1', payload(s, 'p.txt', { row(ITEM, '6', 'f-1') }))
+  H.eq(s:events(), { { 'GAIN_STALE', 'g1', 'f-1', ITEM, 'take' }, { 'GAIN_APPLIED', 'g1', '0' } })
+  H.eq(item.vol, nil)
+  H.eq(#s.fake.undo, 0)
+end)
+
+H.test('read_item_gain answers the item and take volumes now, and changes nothing', function()
+  local s, _, item = scene()
+  item.vol, item.takes[1].vol = 0.5, -2
+  s:send('read_item_gain', 'r1', payload(s, 'p.txt', { ITEM .. '|f-1' }))
+  H.eq(s:events(), { { 'ITEM_GAIN', 'r1', ITEM, '0.500000', '2.000000' }, { 'ITEM_GAIN_READ', 'r1', '1' } })
+  H.eq(#s.fake.undo, 0)
+end)
+
+H.test('read_item_gain reports a gone item and gives no volume for it', function()
+  local s = scene()
+  s:send('read_item_gain', 'r1', payload(s, 'p.txt', { MISSING .. '|f-1' }))
+  H.eq(s:events(), { { 'GAIN_STALE', 'r1', 'f-1', MISSING, 'item' }, { 'ITEM_GAIN_READ', 'r1', '0' } })
+end)
+
+H.test('read_item_gain reports a missing list', function()
+  local s = scene()
+  s:send('read_item_gain', 'r1', s:path('missing.txt'))
+  H.eq(s:events(), { { 'ERROR', 'r1', 'The level-match item list was not found.' } })
+end)
+
+H.test('set_item_gain reports a stale item and never falls back to a neighbour', function()
   local s, track = scene()
-  s:send('apply_item_gain', 'g1', payload(s, 'p.txt', { row(MISSING, '3', 'f-1') }))
+  s:send('set_item_gain', 'g1', payload(s, 'p.txt', { row(MISSING, '3', 'f-1') }))
   H.eq(s:events(), { { 'GAIN_STALE', 'g1', 'f-1', MISSING, 'item' }, { 'GAIN_APPLIED', 'g1', '0' } })
   H.eq(track.items[1].vol, nil, 'the one real item is untouched')
 end)
 
-H.test('apply_item_gain opens no undo block when every item is stale', function()
+H.test('set_item_gain opens no undo block when every item is stale', function()
   local s = scene()
-  s:send('apply_item_gain', 'g1', payload(s, 'p.txt', { row(MISSING, '3', 'f-1') }))
+  s:send('set_item_gain', 'g1', payload(s, 'p.txt', { row(MISSING, '3', 'f-1') }))
   H.eq(#s.fake.undo, 0)
 end)
 
-H.test('apply_item_gain reports a stale item and still applies the others in the same call', function()
+H.test('set_item_gain reports a stale item and still applies the others in the same call', function()
   local s, track, item = scene()
   local other = s.fake:add_item(track, { guid = '{BBBBBBBB-0000-4000-8000-000000000002}', source = 'b.wav' })
   s:send(
-    'apply_item_gain',
+    'set_item_gain',
     'g1',
     payload(s, 'p.txt', {
       row(MISSING, '3', 'f-1'),
@@ -79,17 +125,17 @@ H.test('apply_item_gain reports a stale item and still applies the others in the
   H.eq(other.vol, nil, 'a candidate not named in this call is untouched')
 end)
 
-H.test('apply_item_gain does nothing while REAPER is recording', function()
+H.test('set_item_gain does nothing while REAPER is recording', function()
   local s, _, item = scene()
   s.fake.play_state = 5
-  s:send('apply_item_gain', 'g1', payload(s, 'p.txt', { row(ITEM, '6', 'f-1') }))
+  s:send('set_item_gain', 'g1', payload(s, 'p.txt', { row(ITEM, '6', 'f-1') }))
   H.eq(s:events(), { { 'ERROR', 'g1', 'REAPER is recording. Stop recording first.' } })
   H.eq(item.vol, nil)
 end)
 
-H.test('apply_item_gain with an unusable delta drops the row rather than guessing at zero', function()
+H.test('set_item_gain with an unusable delta drops the row rather than guessing at zero', function()
   local s, _, item = scene()
-  s:send('apply_item_gain', 'g1', payload(s, 'p.txt', { row(ITEM, 'soon', 'f-1') }))
+  s:send('set_item_gain', 'g1', payload(s, 'p.txt', { row(ITEM, 'soon', 'f-1') }))
   H.eq(s:events(), { { 'GAIN_APPLIED', 'g1', '0' } })
   H.eq(item.vol, nil)
 end)

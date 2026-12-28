@@ -7,8 +7,8 @@ export function PrepConfirmBody({ step, dawName, cuts = 0, items = 0 }: { step: 
     return (
       <div className="flex flex-col gap-2" data-prep-confirm>
         <p className="m-0">
-          Bring {plural(items, 'item')} on this chapter&apos;s linked track to {LEVEL_TARGET_DB} dBFS RMS, so the takes can be compared. This changes each
-          item&apos;s volume in {dawName}.
+          Bring {plural(items, 'item')} on this chapter&apos;s linked track to {LEVEL_TARGET_DB} dBFS RMS, so the takes can be compared. This sets each
+          item&apos;s volume in {dawName}, replacing a volume you set on it by hand.
         </p>
         <p className="m-0 text-[var(--text-muted)]">
           It is one undo step in {dawName}. Undo it in {dawName}; the figures are measured again afterwards.

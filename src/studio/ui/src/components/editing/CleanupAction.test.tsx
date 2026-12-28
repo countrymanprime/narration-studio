@@ -56,6 +56,7 @@ describe('CleanupAction', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Match levels' });
     // R3PR1-22, XPR1-29: one item "differs", and no unit is left alone on a line.
     expect(dialog.textContent).toMatch(/1 item on this chapter's linked track differs from -20\u00a0dBFS RMS by more than 2\u00a0dB\./);
+    expect(dialog.textContent).toContain('A volume you set on it by hand is replaced.');
 
     await user.click(screen.getByRole('button', { name: 'Match' }));
     await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/Matched levels on 1 item\./), 'info'));

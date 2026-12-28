@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"math"
+	"slices"
 	"testing"
 
 	"desktop/internal/bridge"
@@ -32,7 +34,7 @@ func TestGainAdjusterFromComesFromTheResolver(t *testing.T) {
 	if role == nil {
 		t.Fatal("no role from a resolver with a live adapter")
 	}
-	if _, err := role.Apply(context.Background(), []bridge.GainCandidate{{ItemGUID: "i", FindingID: "f", DeltaDB: 1}}); err != nil {
+	if _, err := role.Apply(context.Background(), []bridge.GainCandidate{{ItemGUID: "i", FindingID: "f", GainDB: 1}}); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
 	if calls := fake.Calls(); len(calls) != 1 || calls[0] != "item_gain.Apply" {
@@ -84,7 +86,8 @@ func TestLevelMatchCandidatesInMeasuresTheLinkedTrack(t *testing.T) {
 	// editingProject's fixture is half a second of a quiet tone peaking at -18 dBFS (bindings_editing_test.go);
 	// its RMS sits well below -6 dBFS, so a target of -6 dBFS proposes a real gain change.
 	target := levelnormalize.Target{Metric: levelnormalize.MetricRMS, ValueDB: -6, ToleranceDB: 1}
-	candidates, state, refusal, err := levelMatchCandidatesIn(host.services(), "c-0001", target)
+	svc, _ := gainServices(host)
+	candidates, state, refusal, err := levelMatchCandidatesIn(context.Background(), svc, "c-0001", target)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +97,7 @@ func TestLevelMatchCandidatesInMeasuresTheLinkedTrack(t *testing.T) {
 	if len(candidates) != 1 {
 		t.Fatalf("candidates = %#v, want exactly one (the linked track's one item)", candidates)
 	}
-	if candidates[0].ItemGUID != "{ITEM-1}" || candidates[0].DeltaDB <= 0 {
+	if candidates[0].ItemGUID != "{ITEM-1}" || candidates[0].GainDB <= 0 {
 		t.Fatalf("candidate = %#v, want {ITEM-1} needing a positive gain change", candidates[0])
 	}
 	if candidates[0].FindingID == "" {
@@ -104,7 +107,8 @@ func TestLevelMatchCandidatesInMeasuresTheLinkedTrack(t *testing.T) {
 
 func TestLevelMatchCandidatesInNoChangeWithinTolerance(t *testing.T) {
 	host := editingHost(t, false)
-	candidates, _, _, err := levelMatchCandidatesIn(host.services(), "c-0001", levelnormalize.Target{Metric: levelnormalize.MetricRMS, ValueDB: -200, ToleranceDB: 1000})
+	svc, _ := gainServices(host)
+	candidates, _, _, err := levelMatchCandidatesIn(context.Background(), svc, "c-0001", levelnormalize.Target{Metric: levelnormalize.MetricRMS, ValueDB: -200, ToleranceDB: 1000})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +132,7 @@ func TestLevelMatchPreviewAndApplyGoThroughTheResolvedRole(t *testing.T) {
 	svc := host.services()
 	svc.dawPortResolver = resolver
 
-	preview, err := levelMatchPreviewIn(svc, "c-0001", string(levelnormalize.MetricRMS), -6, 1)
+	preview, err := levelMatchPreviewIn(context.Background(), svc, "c-0001", string(levelnormalize.MetricRMS), -6, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,9 +142,106 @@ func TestLevelMatchPreviewAndApplyGoThroughTheResolvedRole(t *testing.T) {
 	if _, err := levelMatchApplyIn(context.Background(), svc, "c-0001", string(levelnormalize.MetricRMS), -6, 1); err != nil {
 		t.Fatal(err)
 	}
-	if calls := fake.Calls(); len(calls) != 1 || calls[0] != "item_gain.Apply" {
-		t.Fatalf("calls = %v, want Apply through the resolved role (Preview never touches REAPER)", calls)
+	if calls := fake.Calls(); !slices.Equal(calls, []string{"item_gain.Read", "item_gain.Read", "item_gain.Apply"}) {
+		t.Fatalf("calls = %v, want Preview to only read, and Apply to read and set, through the resolved role", calls)
 	}
+}
+
+// itemGainAdapter is the fake REAPER adapter with its item-gain role replaced.
+type itemGainAdapter struct {
+	*dawporttest.Fake
+	role dawport.GainAdjuster
+}
+
+func (a itemGainAdapter) Role(c dawport.Capability) any {
+	if c == dawport.CapItemGain {
+		return a.role
+	}
+	return a.Fake.Role(c)
+}
+
+// gainServicesWith is host's services with role as the DAW's item gain.
+func gainServicesWith(host *Host, role dawport.GainAdjuster) hostServices {
+	resolver := dawport.NewResolver(dawport.ResolverConfig{
+		Adapter: itemGainAdapter{Fake: dawporttest.NewFake(dawport.KindREAPER, dawporttest.Levels(dawport.Supported)), role: role},
+		Runtime: func() dawport.Runtime { return dawport.Runtime{Bridge: true, Reachable: true} },
+	})
+	svc := host.services()
+	svc.dawPortResolver = resolver
+	return svc
+}
+
+// gainServices is host's services with a DAW whose items all stand at unity.
+func gainServices(host *Host) (hostServices, *reaperItems) {
+	items := &reaperItems{item: 1, take: 1}
+	return gainServicesWith(host, items), items
+}
+
+// reaperItems stands in for the items of an open project: Read answers their volumes now, and Apply sets each item's volume as
+// narration_level_normalize.lua does.
+type reaperItems struct {
+	item, take float64
+	sent       []bridge.GainCandidate
+}
+
+func (r *reaperItems) Read(_ context.Context, candidates []bridge.GainCandidate) (bridge.ReadGainResult, error) {
+	var result bridge.ReadGainResult
+	for _, c := range candidates {
+		result.Items = append(result.Items, bridge.ItemVolume{ItemGUID: c.ItemGUID, ItemVolume: r.item, TakeVolume: r.take})
+	}
+	return result, nil
+}
+
+func (r *reaperItems) Apply(_ context.Context, candidates []bridge.GainCandidate) (bridge.ApplyGainResult, error) {
+	for _, c := range candidates {
+		r.sent = append(r.sent, c)
+		r.item = math.Pow(10, c.GainDB/20) / r.take
+	}
+	return bridge.ApplyGainResult{}, nil
+}
+
+// #4988: a second match with the same target changes nothing, a hand-set item volume is replaced, and the take's volume counts.
+func TestLevelMatchTwiceChangesNothingTheSecondTime(t *testing.T) {
+	for _, start := range []reaperItems{{item: 1, take: 1}, {item: 3, take: 1}, {item: 1, take: 2}} {
+		host := editingHost(t, false)
+		items := start
+		svc := gainServicesWith(host, &items)
+		apply := func() error {
+			_, err := levelMatchApplyIn(context.Background(), svc, "c-0001", string(levelnormalize.MetricRMS), -6, 1)
+			return err
+		}
+		if err := apply(); err != nil {
+			t.Fatalf("%+v: first apply: %v", start, err)
+		}
+		volume := items.item
+		if err := apply(); !errors.Is(err, errNoGainCandidates) {
+			t.Fatalf("%+v: second apply = %v, want nothing left to change", start, err)
+		}
+		if _, err := levelMatchPreviewIn(context.Background(), svc, "c-0001", string(levelnormalize.MetricRMS), -6, 1); !errors.Is(err, errNoGainCandidates) {
+			t.Fatalf("%+v: preview after the match = %v, want an already matched item to read as no change", start, err)
+		}
+		if items.item != volume || len(items.sent) != 1 {
+			t.Fatalf("%+v: volume %v then %v, sent %d times", start, volume, items.item, len(items.sent))
+		}
+	}
+}
+
+func TestLevelMatchSaysSoWhenTheItemsAreGone(t *testing.T) {
+	host := editingHost(t, false)
+	svc := gainServicesWith(host, &goneItems{})
+	if _, err := levelMatchPreviewIn(context.Background(), svc, "c-0001", string(levelnormalize.MetricRMS), -6, 1); !errors.Is(err, errGainItemsGone) {
+		t.Fatalf("error = %v, want the items said to have changed, not a claim that none needs a change", err)
+	}
+}
+
+type goneItems struct{ reaperItems }
+
+func (*goneItems) Read(_ context.Context, candidates []bridge.GainCandidate) (bridge.ReadGainResult, error) {
+	var result bridge.ReadGainResult
+	for _, c := range candidates {
+		result.Stale = append(result.Stale, bridge.StaleGainCandidate{FindingID: c.FindingID, GUID: c.ItemGUID, Reason: "item"})
+	}
+	return result, nil
 }
 
 // The wire contracts (`.claude/rules/wire-contracts.md`): one golden per answer shape, pinning the exact payload

@@ -330,16 +330,22 @@
     "replace": "if false then"
   },
   {
-    "name": "apply_item_gain opens an undo block even when nothing was applied",
+    "name": "set_item_gain opens an undo block even when nothing was applied",
     "file": "narration_level_normalize.lua",
     "find": "if #plan > 0 then\n    reaper.Undo_BeginBlock2(0)",
     "replace": "if true then\n    reaper.Undo_BeginBlock2(0)"
   },
   {
-    "name": "apply_item_gain applies the delta from scratch instead of onto the item's existing volume",
+    "name": "set_item_gain forgets the take's volume",
     "file": "narration_level_normalize.lua",
-    "find": "local after = before * 10 ^ (change.delta_db / 20)",
-    "replace": "local after = 10 ^ (change.delta_db / 20)"
+    "find": "entry.volume = 10 ^ (entry.gain_db / 20) / take",
+    "replace": "entry.volume = 10 ^ (entry.gain_db / 20)"
+  },
+  {
+    "name": "set_item_gain multiplies onto the item's volume instead of setting it",
+    "file": "narration_level_normalize.lua",
+    "find": "reaper.SetMediaItemInfo_Value(change.item, 'D_VOL', change.volume)",
+    "replace": "reaper.SetMediaItemInfo_Value(change.item, 'D_VOL', reaper.GetMediaItemInfo_Value(change.item, 'D_VOL') * change.volume)"
   },
   {
     "name": "pick_retake_lane plays a lane on a track that is not in fixed-lane mode",

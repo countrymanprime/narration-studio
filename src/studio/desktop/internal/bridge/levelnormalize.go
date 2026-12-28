@@ -11,29 +11,42 @@ import (
 	"time"
 )
 
-// GainCandidate is one item to change the volume of, by a dB delta a caller already decided
-// (src/studio/desktop/internal/levelnormalize.GainDeltaDB). Unlike a cleanup candidate, a gain change touches the whole item: there is no
-// take or cut range.
+// GainCandidate is one item to set the volume of. GainDB is what the item's own volume and its take's must come to together (the target level
+// minus the level of the source audio, internal/levelnormalize), so sending it twice changes nothing the second time (#4988). Unlike a cleanup
+// candidate, a gain change touches the whole item: there is no take or cut range.
 type GainCandidate struct {
 	ItemGUID  string
-	DeltaDB   float64
+	GainDB    float64
 	FindingID string
 }
 
-// StaleGainCandidate is one candidate GAIN_STALE reported: its finding id, the item GUID that failed, and why -
-// always "item", since a whole-item gain change has no take or range to be stale about.
+// ItemVolume is what REAPER holds for one item now, both linear (REAPER's D_VOL unit): the item's own volume and the size of its active take's
+// (1 with no take; an inverted polarity counts by its size).
+type ItemVolume struct {
+	ItemGUID               string
+	ItemVolume, TakeVolume float64
+}
+
+// ReadGainResult is read_item_gain's answer: the volumes of the items found, and the ones that no longer resolve.
+type ReadGainResult struct {
+	Items []ItemVolume
+	Stale []StaleGainCandidate
+}
+
+// StaleGainCandidate is one candidate GAIN_STALE reported: its finding id, the item GUID that failed, and why: "item" when it is not in the
+// project, "take" when its take is turned all the way down, so no item volume can bring it to a level.
 type StaleGainCandidate struct {
 	FindingID, GUID, Reason string
 }
 
-// GainChange is one item apply_item_gain actually changed: its volume before and after, linear (REAPER's D_VOL
+// GainChange is one item set_item_gain actually changed: its volume before and after, linear (REAPER's D_VOL
 // unit), so a before/after report needs no second measurement pass.
 type GainChange struct {
 	ItemGUID                  string
 	BeforeVolume, AfterVolume float64
 }
 
-// ApplyGainResult is apply_item_gain's answer.
+// ApplyGainResult is set_item_gain's answer.
 type ApplyGainResult struct {
 	Changed []GainChange
 	Stale   []StaleGainCandidate
@@ -60,12 +73,15 @@ type levelMatchRun struct {
 	stale []StaleGainCandidate
 	// guarded by LevelMatchClient.mu (checklocks cannot name another type's lock)
 	changed []GainChange
-	done    chan levelMatchAnswer
+	// guarded by LevelMatchClient.mu (checklocks cannot name another type's lock)
+	items []ItemVolume
+	done  chan levelMatchAnswer
 }
 
 type levelMatchAnswer struct {
 	stale   []StaleGainCandidate
 	changed []GainChange
+	items   []ItemVolume
 	err     error
 }
 
@@ -75,7 +91,7 @@ func NewLevelMatchClient(client *Client) *LevelMatchClient {
 	c := &LevelMatchClient{client: client, timeout: DefaultAnswerTimeout, lateWait: LateAnswerWait, pending: map[string]*levelMatchRun{}}
 	if client != nil {
 		client.Subscribe(Subscription{
-			Tags:    []string{"GAIN_STALE", "GAIN_ITEM", "GAIN_APPLIED", "ERROR"},
+			Tags:    []string{"GAIN_STALE", "GAIN_ITEM", "GAIN_APPLIED", "ITEM_GAIN", "ITEM_GAIN_READ", "ERROR"},
 			Owns:    c.owns,
 			Handle:  c.handle,
 			Invalid: c.invalid,
@@ -98,25 +114,47 @@ func (c *LevelMatchClient) SetTimeout(timeout time.Duration) {
 	c.timeout = timeout
 }
 
-// Apply asks REAPER to change every candidate's item volume by its own dB delta (apply_item_gain), in one undo
-// block. A candidate GAIN_STALE reports is left untouched.
+// Apply asks REAPER to set every candidate's item volume (set_item_gain), in one undo block. A candidate GAIN_STALE reports is left untouched.
 func (c *LevelMatchClient) Apply(ctx context.Context, candidates []GainCandidate) (ApplyGainResult, error) {
-	if c.client == nil {
-		return ApplyGainResult{}, ErrUnavailable
-	}
-	if len(candidates) == 0 {
-		return ApplyGainResult{}, errors.New("no gain candidates were given")
-	}
-	runID, run, timeout, lateWait := c.open()
-	defer c.close(runID)
-	path, err := c.writePayload(runID, candidates)
+	got, err := c.request(ctx, "set_item_gain", candidates, func(candidate GainCandidate) []string {
+		return []string{candidate.ItemGUID, formatSeconds(candidate.GainDB), candidate.FindingID}
+	})
 	if err != nil {
 		return ApplyGainResult{}, err
 	}
-	defer c.client.Expect()()
-	target, err := c.client.Send("apply_item_gain", []string{runID, path})
+	return ApplyGainResult{Changed: got.changed, Stale: got.stale}, nil
+}
+
+// Read asks REAPER what each candidate's item and take volumes are now (read_item_gain). It changes nothing; the candidates' GainDB is not sent.
+func (c *LevelMatchClient) Read(ctx context.Context, candidates []GainCandidate) (ReadGainResult, error) {
+	got, err := c.request(ctx, "read_item_gain", candidates, func(candidate GainCandidate) []string {
+		return []string{candidate.ItemGUID, candidate.FindingID}
+	})
 	if err != nil {
-		return ApplyGainResult{}, fmt.Errorf("could not send apply_item_gain to REAPER: %w", err)
+		return ReadGainResult{}, err
+	}
+	return ReadGainResult{Items: got.items, Stale: got.stale}, nil
+}
+
+// request writes the candidate list, sends command and collects the run's events up to its summary.
+func (c *LevelMatchClient) request(ctx context.Context, command string, candidates []GainCandidate, row func(GainCandidate) []string) (levelMatchAnswer, error) {
+	var none levelMatchAnswer
+	if c.client == nil {
+		return none, ErrUnavailable
+	}
+	if len(candidates) == 0 {
+		return none, errors.New("no gain candidates were given")
+	}
+	runID, run, timeout, lateWait := c.open()
+	defer c.close(runID)
+	path, err := c.writePayload(runID, candidates, row)
+	if err != nil {
+		return none, err
+	}
+	defer c.client.Expect()()
+	target, err := c.client.Send(command, []string{runID, path})
+	if err != nil {
+		return none, fmt.Errorf("could not send %s to REAPER: %w", command, err)
 	}
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
@@ -125,37 +163,37 @@ func (c *LevelMatchClient) Apply(ctx context.Context, candidates []GainCandidate
 	case got = <-run.done:
 	case <-timer.C:
 		if c.client.Retract(target) {
-			return ApplyGainResult{}, ErrNoAnswer
+			return none, ErrNoAnswer
 		}
-		// REAPER read the command, so the gain change is about to land: wait for its answer, as Actions does.
+		// A read leaves nothing to land.
+		if !waitsLate(command, nil) {
+			return none, ErrAnswerLate
+		}
+		// REAPER read the command, so a gain change may be about to land: wait for its answer, as Actions does.
 		if got, err = awaitLate(ctx, run.done, lateWait); err != nil {
-			return ApplyGainResult{}, err
+			return none, err
 		}
 	case <-ctx.Done():
 		if c.client.Retract(target) {
-			return ApplyGainResult{}, ctx.Err()
+			return none, ctx.Err()
 		}
-		return ApplyGainResult{}, fmt.Errorf("%w: %w", ErrAnswerLate, ctx.Err())
+		return none, fmt.Errorf("%w: %w", ErrAnswerLate, ctx.Err())
 	}
 	if got.err != nil {
-		return ApplyGainResult{}, got.err
+		return none, got.err
 	}
-	return ApplyGainResult{Changed: got.changed, Stale: got.stale}, nil
+	return got, nil
 }
 
-// writePayload writes one `item_guid|delta_db|finding_id` row per candidate, refusing a candidate with no identity
-// rather than sending REAPER a row it would silently drop.
-func (c *LevelMatchClient) writePayload(runID string, candidates []GainCandidate) (string, error) {
+// writePayload writes one row per candidate (row says which fields), refusing a candidate with no identity rather than sending REAPER a row it
+// would silently drop.
+func (c *LevelMatchClient) writePayload(runID string, candidates []GainCandidate, row func(GainCandidate) []string) (string, error) {
 	var payload strings.Builder
 	for _, candidate := range candidates {
 		if candidate.ItemGUID == "" || candidate.FindingID == "" {
 			return "", errors.New("every gain candidate needs an item and a finding id")
 		}
-		payload.WriteString(candidate.ItemGUID)
-		payload.WriteByte('|')
-		payload.WriteString(formatSeconds(candidate.DeltaDB))
-		payload.WriteByte('|')
-		payload.WriteString(candidate.FindingID)
+		payload.WriteString(strings.Join(row(candidate), "|"))
 		payload.WriteByte('\n')
 	}
 	path := filepath.Join(c.client.sessionDir, "gain_"+runID+".txt")
@@ -196,7 +234,9 @@ func (c *LevelMatchClient) handle(event Event) {
 		c.appendStale(event.RunID, StaleGainCandidate{FindingID: event.Fields[2], GUID: event.Fields[3], Reason: event.Fields[4]})
 	case "GAIN_ITEM":
 		c.appendChanged(event.RunID, GainChange{ItemGUID: event.Fields[2], BeforeVolume: numberAt(event.Fields, 3), AfterVolume: numberAt(event.Fields, 4)})
-	case "GAIN_APPLIED":
+	case "ITEM_GAIN":
+		c.appendItem(event.RunID, ItemVolume{ItemGUID: event.Fields[2], ItemVolume: numberAt(event.Fields, 3), TakeVolume: numberAt(event.Fields, 4)})
+	case "GAIN_APPLIED", "ITEM_GAIN_READ":
 		c.finish(event.RunID, levelMatchAnswer{})
 	}
 }
@@ -217,6 +257,14 @@ func (c *LevelMatchClient) appendChanged(runID string, change GainChange) {
 	}
 }
 
+func (c *LevelMatchClient) appendItem(runID string, item ItemVolume) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if run, ok := c.pending[runID]; ok {
+		run.items = append(run.items, item)
+	}
+}
+
 // finish hands a run its answer, once, with the stale and changed candidates it accumulated. An empty run ID is a
 // session-level problem (an ERROR with no run) and answers every request in flight, like Navigator.settle.
 func (c *LevelMatchClient) finish(runID string, got levelMatchAnswer) {
@@ -229,6 +277,7 @@ func (c *LevelMatchClient) finish(runID string, got levelMatchAnswer) {
 		answer := got
 		answer.stale = append([]StaleGainCandidate(nil), run.stale...)
 		answer.changed = append([]GainChange(nil), run.changed...)
+		answer.items = append([]ItemVolume(nil), run.items...)
 		select {
 		case run.done <- answer:
 		default: // already answered

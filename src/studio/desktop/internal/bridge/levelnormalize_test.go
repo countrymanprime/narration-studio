@@ -21,7 +21,7 @@ func newLevelMatchSession(t *testing.T) (*LevelMatchClient, *Client, string) {
 }
 
 func oneGainCandidate() []GainCandidate {
-	return []GainCandidate{{ItemGUID: testItem, DeltaDB: 6.0206, FindingID: "f-1"}}
+	return []GainCandidate{{ItemGUID: testItem, GainDB: 6.0206, FindingID: "f-1"}}
 }
 
 func TestApplyGainWritesThePayloadAndAnswersWhatChanged(t *testing.T) {
@@ -42,7 +42,7 @@ func TestApplyGainWritesThePayloadAndAnswersWhatChanged(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 	sent := fake.commands()
-	if len(sent) != 1 || sent[0][1] != "apply_item_gain" {
+	if len(sent) != 1 || sent[0][1] != "set_item_gain" {
 		t.Fatalf("sent %v", sent)
 	}
 	payload, err := os.ReadFile(sent[0][3])
@@ -58,8 +58,8 @@ func TestApplyGainWritesThePayloadAndAnswersWhatChanged(t *testing.T) {
 func TestApplyGainCollectsStaleCandidatesAlongsideWhatChanged(t *testing.T) {
 	levelMatch, client, dir := newLevelMatchSession(t)
 	candidates := []GainCandidate{
-		{ItemGUID: "{missing}", DeltaDB: 3, FindingID: "f-1"},
-		{ItemGUID: testItem, DeltaDB: 6.0206, FindingID: "f-2"},
+		{ItemGUID: "{missing}", GainDB: 3, FindingID: "f-1"},
+		{ItemGUID: testItem, GainDB: 6.0206, FindingID: "f-2"},
 	}
 	startFakeReaper(t, client, dir, func(command []string) [][]string {
 		id := run(command)
@@ -93,7 +93,7 @@ func TestApplyGainRefusesAnEmptyBatchAndSendsNothing(t *testing.T) {
 func TestApplyGainNeedsAnItemAndAFindingID(t *testing.T) {
 	levelMatch, client, dir := newLevelMatchSession(t)
 	fake := startFakeReaper(t, client, dir, func(command []string) [][]string { return nil })
-	bad := []GainCandidate{{DeltaDB: 3, FindingID: "f-1"}}
+	bad := []GainCandidate{{GainDB: 3, FindingID: "f-1"}}
 	if _, err := levelMatch.Apply(context.Background(), bad); err == nil {
 		t.Fatal("want an error for a candidate with no item GUID")
 	}
@@ -128,5 +128,36 @@ func TestApplyGainFailsTheRequestWhenItsOwnAnswerIsMalformed(t *testing.T) {
 	_, err := levelMatch.Apply(context.Background(), oneGainCandidate())
 	if err == nil || !strings.Contains(err.Error(), "could not read") {
 		t.Fatalf("got %v, want a could-not-read error", err)
+	}
+}
+
+func TestReadGainSendsTheItemsAndAnswersTheirVolumes(t *testing.T) {
+	levelMatch, client, dir := newLevelMatchSession(t)
+	fake := startFakeReaper(t, client, dir, func(command []string) [][]string {
+		id := run(command)
+		return [][]string{
+			{"GAIN_STALE", id, "f-2", "{missing}", "item"},
+			{"ITEM_GAIN", id, testItem, "0.500000", "2.000000"},
+			{"ITEM_GAIN_READ", id, "1"},
+		}
+	})
+
+	got, err := levelMatch.Read(context.Background(), oneGainCandidate())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Items) != 1 || got.Items[0] != (ItemVolume{ItemGUID: testItem, ItemVolume: 0.5, TakeVolume: 2}) || len(got.Stale) != 1 {
+		t.Fatalf("got %+v", got)
+	}
+	sent := fake.commands()
+	if len(sent) != 1 || sent[0][1] != "read_item_gain" {
+		t.Fatalf("sent %v", sent)
+	}
+	payload, err := os.ReadFile(sent[0][3])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := testItem + "|f-1\n"; string(payload) != want {
+		t.Fatalf("payload = %q, want %q", payload, want)
 	}
 }

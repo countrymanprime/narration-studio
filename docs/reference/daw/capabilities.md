@@ -260,7 +260,7 @@ Facts about REAPER, Audacity and the built-in recorder are copied from the pages
 - **Intent:** match levels by changing an item's gain.
 - **Role:** `GainAdjuster`, synchronous.
 - **Result:** `GAIN_ITEM` per item with the volume before and after, then `GAIN_APPLIED`. The gain multiplies the item's existing volume, so the narrator's own trim is kept. An unknown item answers `GAIN_STALE`. One undo point.
-- **REAPER:** `apply_item_gain`, reached through the host's `LevelMatchPreview` and `LevelMatchApply` bindings. Experimental until the pass.
+- **REAPER:** `read_item_gain` and `set_item_gain`, reached through the host's `LevelMatchPreview` and `LevelMatchApply` bindings. Experimental until the pass.
 - **Audacity:** not built.
 - **Checked:** harness (`level_normalize_test.lua`); expected result is row A14; the run in REAPER is pending with the owner ([#510](https://github.com/countrymanprime/narration-studio/issues/510)).
 
