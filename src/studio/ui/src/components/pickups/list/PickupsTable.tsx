@@ -1,4 +1,16 @@
-import { type RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import {
+  type RefObject,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { ShowInDawButton } from '../../engine/ShowInDaw';
 import type { PickupItem } from '../../../api/contracts/pickups';
 import { useOverlay } from '../../../overlay/OverlayProvider';
@@ -22,7 +34,7 @@ import { AddPickup, useAddPickup } from './AddPickup';
 import { lineText, pickupTime, groupByChapter, inScope, sourceLabel, sourceTitle, pickupKind, typeLabel, ALL_SCOPE, type ChapterRef } from './pickupRows';
 import { reasonSentence } from '../../../api/errorMessage';
 import { TooltipTarget } from '../../primitives/Tooltip';
-import { usePlace, useStuckHeights } from './useStuckHead';
+import { lineInSight, usePlace, useStuckHeights } from './useStuckHead';
 import { formatCount } from '../../../plural';
 import { ScriptLine } from './ScriptLine';
 import { FINE_LABEL, fineUnavailable, NO_NOTE, PICKUP_ROW, usePickupsContextMenu } from './usePickupsContextMenu';
@@ -267,6 +279,7 @@ export function PickupsTable({
   onFine,
   where,
   dawDialog,
+  chapterInSight,
 }: {
   /** Every pickup the host lists. */
   pickups: readonly PickupItem[];
@@ -305,6 +318,8 @@ export function PickupsTable({
   where?: (pickup: PickupItem) => ReactNode;
   /** What the page puts at the header's right edge for the DAW: its not-connected dialog (the state itself is a toast, #4060). */
   dawDialog?: ReactNode;
+  /** Set to answer the chapter of the line the narrator is on, for a step from every chapter (#4395). */
+  chapterInSight?: RefObject<(() => string | undefined) | null>;
 }) {
   const overlay = useOverlay();
   const body = useRef<HTMLDivElement>(null);
@@ -591,6 +606,11 @@ export function PickupsTable({
       if (!event.repeat) onOpenInBooth([pickup]);
     }
   };
+
+  useImperativeHandle(chapterInSight, () => () => {
+    const row = region.current && lineInSight(region.current, selected);
+    return list.find((pickup) => pickup.id === row?.dataset.pk)?.chapterId;
+  });
 
   const playOffId = useId();
 

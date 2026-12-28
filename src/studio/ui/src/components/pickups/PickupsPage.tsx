@@ -33,6 +33,7 @@ import { usePickupsPageCommands } from './usePickupsPageCommands';
 import { useDawGoesToChapter } from '../../hooks/useDawGoesToChapter';
 import { useDawPullBack } from '../../hooks/useDawPullBack';
 import { useReadChapters } from '../../studio/useChapters';
+import { clamp } from '../../clamp';
 import { loadSharedChapter, saveSharedChapter } from '../../sharedChapter';
 
 const LOADING: Measured<number> = { ok: false, reason: 'Reading the recording times…' };
@@ -201,9 +202,13 @@ export function PickupsPage({
       saveSharedChapter(projectFolder, next);
     }
   };
+  const chapterInSight = useRef<(() => string | undefined) | null>(null);
   const step = (direction: -1 | 1) => {
     if (scope === ALL_SCOPE) {
-      // From All chapters a step goes to the chapter this page last had, else the project's last chapter (as Proof's does), else the first with text.
+      // From All chapters a step goes from the chapter of the line the narrator is on to the one beside it (#4395), staying on it at either end.
+      const seen = chapters.findIndex((c) => c.id === chapterInSight.current?.());
+      if (seen >= 0) return choose(chapters[clamp(seen + direction, 0, chapters.length - 1)]!.id);
+      // With no line listed, to the chapter this page last had, else the project's last chapter (as Proof's does), else the first with text.
       const kept = loadSharedChapter(projectFolder);
       const back = chapters.find((c) => c.id === current) ?? chapters.find((c) => c.id === kept) ?? firstWithText ?? chapters[0];
       if (back) choose(back.id);
@@ -390,6 +395,7 @@ export function PickupsPage({
               chaptersToCheck={list.leftOut.map((chapter) => chapter.chapterId)}
               onScope={choose}
               onStep={step}
+              chapterInSight={chapterInSight}
               onAdd={add}
               onSetIncluded={(id, included) => changing(pickupsApi.pickupsSetIncluded(id, included))}
               onSetDone={(id, done) => changing(pickupsApi.pickupsSetDone(id, done))}
