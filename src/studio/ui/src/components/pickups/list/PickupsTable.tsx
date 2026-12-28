@@ -919,7 +919,8 @@ function ShowWhere({
           className="sticky left-2 flex max-w-[min(60rem,calc(100vw-5rem))] flex-col gap-2 py-1"
         >
           {where?.(pickup)}
-          <div className="flex flex-wrap items-center gap-2">
+          {/* In a narrow card the two would wrap to ragged lines: stacked, at one width. */}
+          <div className="flex flex-wrap items-center gap-2 @max-[30rem]:flex-col @max-[30rem]:items-stretch @max-[30rem]:self-start">
             {canFine && (
               <Button variant="secondary" size="sm" disabledReason={noNote ? NO_NOTE : ''} onClick={onFine}>
                 {FINE_LABEL}
