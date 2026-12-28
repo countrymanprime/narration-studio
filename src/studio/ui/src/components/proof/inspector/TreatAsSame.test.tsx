@@ -32,10 +32,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function show(finding: Finding, api: EquivalenceApi, props: { inert?: boolean; onNoteRead?: (finding: Finding) => void } = {}) {
-  const onNoteRead = props.onNoteRead ?? vi.fn();
-  const view = render(<TreatAsSame finding={finding} api={api} inert={props.inert} onNoteRead={onNoteRead} />);
-  return { ...view, onNoteRead };
+function show(finding: Finding, api: EquivalenceApi, props: { inert?: boolean; onReadAgain?: () => void } = {}) {
+  const onReadAgain = props.onReadAgain ?? vi.fn();
+  const view = render(<TreatAsSame finding={finding} api={api} inert={props.inert} onReadAgain={onReadAgain} />);
+  return { ...view, onReadAgain };
 }
 
 /** An api whose add waits until the test answers it. */
@@ -43,7 +43,6 @@ function heldApi() {
   const answers: { resolve: (message: string) => void; reject: (error: Error) => void }[] = [];
   const api: EquivalenceApi = {
     transcriptAddEquivalence: vi.fn(() => new Promise<string>((resolve, reject) => answers.push({ resolve, reject }))),
-    findingsGet: vi.fn(async (id: string) => misread({ id })),
   };
   return { api, answers };
 }
@@ -123,10 +122,10 @@ describe('TreatAsSame: the state matrix', () => {
   it("Added: the host's answer and what comes next are said in a toast, and the note's decision is left alone", async () => {
     const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
     const note = misread({ review: { status: 'accepted' } });
-    const { onNoteRead } = show(note, createMockApi({}, { findings: [note] }));
+    const { onReadAgain } = show(note, createMockApi({}, { findings: [note] }));
     await userEvent.click(screen.getByRole('button', { name: NAME }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith(`Added equivalence: Dinah = Dina. ${NEXT}`, { topic: 'equivalence' }));
-    expect(onNoteRead).not.toHaveBeenCalled();
+    expect(onReadAgain).not.toHaveBeenCalled();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -169,65 +168,18 @@ describe('TreatAsSame: the state matrix', () => {
     await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'));
   });
 
-  it("Refused or error: the host's sentence in an error toast, nothing in the flow, and the note is read again", async () => {
+  it("Refused or error: the host's sentence in an error toast, nothing in the flow, and the page reads its notes again", async () => {
     const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
     const { api, answers } = heldApi();
-    const changed = misread({ manuscript: { expected: 'Dinah', recorded: 'Diana and' } });
-    api.findingsGet = vi.fn(async () => changed);
-    const { onNoteRead } = show(misread(), api);
+    const { onReadAgain } = show(misread(), api);
     const button = screen.getByRole('button', { name: NAME });
     await userEvent.click(button);
     const sentence = 'Only a note where one word was read as one other word can be treated as the same word in later checks.';
     await act(async () => answers[0]!.reject(new Error(sentence)));
     await waitFor(() => expect(toast).toHaveBeenCalledWith(sentence, { tone: 'error' }));
-    await waitFor(() => expect(onNoteRead).toHaveBeenCalledWith(changed));
-    expect(api.findingsGet).toHaveBeenCalledWith('f1');
+    expect(onReadAgain).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(sentence)).toBeNull();
     expect(button.getAttribute('aria-busy')).toBeNull();
-  });
-
-  it('says a failed re-read after a refusal in a second toast', async () => {
-    const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
-    const { api, answers } = heldApi();
-    api.findingsGet = vi.fn(async () => Promise.reject(new Error('This note is no longer in the project.')));
-    const { onNoteRead } = show(misread(), api);
-    await userEvent.click(screen.getByRole('button', { name: NAME }));
-    await act(async () => answers[0]!.reject(new Error('Refused.')));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('This note is no longer in the project.', expect.objectContaining({ tone: 'error' })));
-    expect(toast).toHaveBeenCalledWith('Refused.', { tone: 'error' });
-    expect(onNoteRead).not.toHaveBeenCalled();
-  });
-
-  // Issue #2919: reading the note again changes nothing, so the failed re-read's toast carries Retry, which reads it again.
-  it("a failed re-read is said on the page's own topic when the page gives one, after the button for that note has gone", async () => {
-    const { api, answers } = heldApi();
-    api.findingsGet = vi.fn(async () => Promise.reject(new Error('This note is no longer in the project.')));
-    const toast = vi.spyOn(overlay, 'toast');
-    const view = render(<TreatAsSame finding={misread()} api={api} onNoteRead={vi.fn()} pageToasts={{ topic: 'page', alive: { current: true } }} />);
-    await userEvent.click(screen.getByRole('button'));
-    view.unmount();
-    await act(async () => answers[0]!.reject(new Error('Refused.')));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('This note is no longer in the project.', expect.objectContaining({ topic: 'page' })));
-  });
-
-  it('Retry on the failed re-read reads the note again', async () => {
-    const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
-    const { api, answers } = heldApi();
-    const changed = misread({ manuscript: { expected: 'Dinah', recorded: 'Diana and' } });
-    api.findingsGet = vi.fn().mockRejectedValueOnce(new Error('This note is no longer in the project.')).mockResolvedValue(changed);
-    const { onNoteRead } = show(misread(), api);
-    await userEvent.click(screen.getByRole('button', { name: NAME }));
-    await act(async () => answers[0]!.reject(new Error('Refused.')));
-    await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith(
-        'This note is no longer in the project.',
-        expect.objectContaining({ action: expect.objectContaining({ label: 'Retry' }) }),
-      ),
-    );
-    const options = toast.mock.calls.find((call) => call[0] === 'This note is no longer in the project.')![1]!;
-    await act(async () => options.action!.onAction());
-    await waitFor(() => expect(onNoteRead).toHaveBeenCalledWith(changed));
-    expect(api.findingsGet).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -256,13 +208,13 @@ describe('TreatAsSame: the host that never answers, and the narrator who moves o
 
   it('keeps the note busy when the narrator selects another note and comes back, so there is no second request', async () => {
     const { api, answers } = heldApi();
-    const { rerender, onNoteRead } = show(misread(), api);
+    const { rerender, onReadAgain } = show(misread(), api);
     await userEvent.click(screen.getByRole('button', { name: NAME }));
     const other = misread({ id: 'f2', manuscript: { expected: 'Alice', recorded: 'Alyss' } });
-    rerender(<TreatAsSame finding={other} api={api} onNoteRead={onNoteRead} />);
+    rerender(<TreatAsSame finding={other} api={api} onReadAgain={onReadAgain} />);
     // The other note is not busy: the request belongs to f1.
     expect(screen.getByRole('button', { name: NAME }).getAttribute('aria-busy')).toBeNull();
-    rerender(<TreatAsSame finding={misread()} api={api} onNoteRead={onNoteRead} />);
+    rerender(<TreatAsSame finding={misread()} api={api} onReadAgain={onReadAgain} />);
     const back = screen.getByRole('button', { name: NAME });
     expect(back.getAttribute('aria-busy')).toBe('true');
     await userEvent.click(back);
@@ -279,18 +231,5 @@ describe('TreatAsSame: the host that never answers, and the narrator who moves o
     expect(screen.getByRole('button', { name: NAME }).getAttribute('aria-busy')).toBe('true');
     await act(async () => answers[0]!.resolve('Added equivalence: Dinah = Dina'));
     await waitFor(() => expect(screen.getByRole('button', { name: NAME }).getAttribute('aria-busy')).toBeNull());
-  });
-
-  it('a refusal that arrives after another note was selected re-reads the first note, not the one shown', async () => {
-    vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
-    const { api, answers } = heldApi();
-    const { rerender, onNoteRead } = show(misread(), api);
-    await userEvent.click(screen.getByRole('button', { name: NAME }));
-    const other = misread({ id: 'f2', manuscript: { expected: 'Alice', recorded: 'Alyss' } });
-    rerender(<TreatAsSame finding={other} api={api} onNoteRead={onNoteRead} />);
-    await act(async () => answers[0]!.reject(new Error('Refused.')));
-    await waitFor(() => expect(api.findingsGet).toHaveBeenCalledWith('f1'));
-    expect(api.findingsGet).not.toHaveBeenCalledWith('f2');
-    await waitFor(() => expect(onNoteRead).toHaveBeenCalledWith(expect.objectContaining({ id: 'f1' })));
   });
 });

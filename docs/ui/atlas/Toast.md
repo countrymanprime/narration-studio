@@ -38,7 +38,6 @@ Storybook title: `Primitives/Toast`. Source: `src/components/primitives/Toast.ts
 - `src/components/booth/page/BoothNextPage.tsx`
 - `src/components/booth/page/useBoothPage.ts`
 - `src/components/booth/passagemap/usePassageMapWriter.ts`
-- `src/components/booth/pickups/usePickupSession.ts`
 - `src/components/booth/suspected/SuspectedLines.tsx`
 - `src/components/booth/useHeldToast.ts`
 - `src/components/booth/voices/useBoothVoices.ts`
@@ -83,7 +82,6 @@ Storybook title: `Primitives/Toast`. Source: `src/components/primitives/Toast.ts
 - `src/components/proof/ProofingStagePanel.tsx`
 - `src/components/proof/RenderAssociationSection.tsx`
 - `src/components/proof/inspector/HearIt.tsx`
-- `src/components/proof/inspector/equivalence.ts`
 - `src/components/proof/useProofingRender.ts`
 - `src/components/script/bookmarks/model/useBookmarkCommands.ts`
 - `src/components/script/page/ScriptPage.tsx`

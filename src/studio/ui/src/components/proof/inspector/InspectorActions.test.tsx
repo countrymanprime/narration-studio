@@ -39,11 +39,10 @@ function setup(finding: Finding, setupId: DawSetupId = 'reaper', props: { inert?
     findingsLoop: vi.fn(async () => ({ outcome: 'looping' as const, loopStart: 7, loopEnd: 14 })),
     findingsStopLoop: vi.fn(async () => ({ outcome: 'stopped' as const, restored: 3, kept: 0 })),
     transcriptAddEquivalence: vi.fn(async () => 'Added equivalence: Dinah = Dina'),
-    findingsGet: vi.fn(async () => finding),
   };
   const host = createMockApi();
   const goTo = vi.spyOn(host, 'findingsGoTo').mockResolvedValue({ outcome: 'navigated', projectTime: 12.4 });
-  const handlers = { onOpenScript: vi.fn(), onOpenBooth: vi.fn(), onReopen: vi.fn(), onNoteRead: vi.fn() };
+  const handlers = { onOpenScript: vi.fn(), onOpenBooth: vi.fn(), onReopen: vi.fn(), onReadAgain: vi.fn() };
   render(
     <ApiProvider api={host}>
       <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}}>

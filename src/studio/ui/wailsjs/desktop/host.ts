@@ -1309,6 +1309,8 @@ export function DiagnosticsState(): $CancellablePromise<string> {
 /**
  * EditingAccept records words of a chapter as accepted, so they are no longer flagged. Every key must name a word of the
  * chapter's current text, or nothing is saved; a word already accepted is not recorded twice.
+ * said is the words that are not in the script, each named by its index among the alignment's added words or the token it was
+ * heard as; where it was heard is read from the alignment, and one with no known place refuses the whole call.
  */
 export function EditingAccept(chapterID: string, keys: string[], said: editlog$0.SaidWord[]): $CancellablePromise<string> {
     return $Call.ByID(2697825286, chapterID, keys, said);

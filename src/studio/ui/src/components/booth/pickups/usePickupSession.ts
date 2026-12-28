@@ -3,8 +3,6 @@ import type { PickupItem, PickupList } from '../../../api/contracts/pickups';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { useCommand } from '../../../input/useCommand';
 import { useOverlay } from '../../../overlay/OverlayProvider';
-import { useOwnToasts } from '../../../hooks/useErrorToast';
-import { retryAction } from '../../primitives/Toast';
 import { NOT_WHILE_RECORDING } from '../../voicesamples/samplePlayerStore';
 import { HELD_TOPIC } from '../record/useRecordControl';
 import type { TakeChange } from '../record/takeMessage';
@@ -15,6 +13,10 @@ import type { Result } from '../../../studio/journal/createJournal';
 import type { BoothUnit } from '../reading/boothUnits';
 import { nextLine, openCount, pickupBars, ranOver, sessionLines } from './pickupBars';
 import { plural } from '../../../plural';
+import { useToldRead } from '../../storybible/useToldRead';
+import { useHeldInTake } from '../page/useHeldInTake';
+import type { NotRead } from '../page/useBoothStoryBible';
+import { useBoothReadAgain, type BoothReadAgain } from '../useSaidAfterTake';
 
 export type PickupSessionOptions = {
   /** The pickups the narrator opened the Booth on, in order. Empty: no session, and nothing here draws or listens. */
@@ -23,6 +25,14 @@ export type PickupSessionOptions = {
   chapterId: string;
   units: readonly BoothUnit[];
   recording: boolean;
+  /** A take runs or is starting: a list that was not read before it is drawn once it ends. */
+  taking?: boolean;
+  /** A take starts, runs or is being told: no new failed read is said until that is over. */
+  hush?: boolean;
+  /** The paragraph the reading is on. */
+  reading: string | undefined;
+  /** The reading first came on a line without a jump: the line, for the page to keep across chapters as it keeps a jump's. */
+  onReached?: (id: string) => void;
   /** Takes the page to a line: its chapter (when another) and its place in the text. */
   onJump: (line: PickupItem) => void;
   /** True (having said why) while the reading may not move, a press being under way: nothing changes, the pickup card included. */
@@ -56,6 +66,10 @@ export type StoppedTake = {
 export type PickupSessionModel = {
   active: boolean;
   lines: readonly PickupItem[];
+  /** Why `lines` is empty without that meaning there are none left. */
+  notRead?: NotRead;
+  /** The list's part of the page's Retry. */
+  again: BoothReadAgain;
   open: number;
   /** The line the reading is on, or null outside a session. */
   at: string | null;
@@ -63,6 +77,8 @@ export type PickupSessionModel = {
   bars: ReadonlyArray<{ paragraphId: string; done: boolean }>;
   jump: (id: string) => void;
   step: (direction: 1 | -1) => void;
+  /** The page has put the reading on this line itself, as it does on opening: the session is on it, whatever line the reading was on before. */
+  startOn: (id: string) => void;
   /** Takes an automatic line (from the speech check) off the list; the host keeps it off. */
   dismiss: (id: string) => Promise<void>;
   /** Marks the lines the take read over as recorded, and says so with an Undo unless `quiet`. Answers how many. */
@@ -77,44 +93,68 @@ export type PickupSessionModel = {
  */
 export function usePickupSession(options: PickupSessionOptions): PickupSessionModel {
   const { ids, chapterId, units, recording, onJump, blocked, initialAt = null, whileRecording } = options;
+  const { taking = recording, hush = taking, reading, onReached } = options;
   const pickups = usePort('pickups');
   const overlay = useOverlay();
   const journal = useJournalOrOwn();
   const active = ids.length > 0;
   const key = ids.join('\n');
-  const [list, setList] = useState<readonly PickupItem[]>([]);
+  const [list, setList] = useState<readonly PickupItem[]>();
   const [picked, setPicked] = useState<string | null>(initialAt);
-  const [attempt, setAttempt] = useState(0);
-  const ownToasts = useOwnToasts();
 
-  // Opening the Booth on a session reads the list again, so a pickup done in the DAW is done here and a reopened one is open here.
+  const {
+    read,
+    changed,
+    again: listRead,
+  } = useToldRead({
+    what: 'The pickups',
+    of: key,
+    ask: () => pickups.pickupsList(),
+    show: (answer) => setList(answer.pickups),
+  });
+  const again = useBoothReadAgain(listRead, hush);
+
+  // Opening the Booth on a session reads the list again, so a pickup done in the DAW is done here and a reopened one is open here. An Undo can come
+  // from the toast of a session already left ("Stop and open"): this one reads the list again when it changes.
   useEffect(() => {
     if (!active) return undefined;
-    let live = true;
-    pickups
-      .pickupsList()
-      .then((answer) => live && setList(answer.pickups))
-      // Reading the list changes nothing, so Retry reads it again (issue #2919).
-      .catch(
-        (reason) =>
-          live && overlay.toast(apiErrorMessage(reason), { tone: 'error', topic: ownToasts.topic, action: retryAction(() => setAttempt((n) => n + 1)) }),
-      );
-    return () => {
-      live = false;
-    };
-  }, [pickups, overlay, active, key, attempt, ownToasts]);
+    void read();
+    return onPickupListChanged(() => void read());
+  }, [active, key, pickups, read]);
 
-  // An Undo can come from the toast of a session already left ("Stop and open"): this one reads the list again when it changes.
-  useEffect(() => (active ? onPickupListChanged(() => setAttempt((n) => n + 1)) : undefined), [active]);
-
-  const lines = useMemo(() => (active ? sessionLines(list, ids) : []), [active, list, ids]);
+  // Held only while there was none: a line dismissed during a take still goes at once.
+  const unreadInTake = useHeldInTake(taking, list === undefined);
+  const drawn = unreadInTake ? undefined : list;
+  const lines = useMemo(() => (active ? sessionLines(drawn ?? [], ids) : []), [active, drawn, ids]);
+  const failed = useHeldInTake(taking, listRead.unread);
+  const notRead: NotRead = !active || drawn ? undefined : failed ? 'failed' : 'reading';
   const at = active ? (lines.find((item) => item.id === picked)?.id ?? lines[0]?.id ?? null) : null;
   const bars = useMemo(() => pickupBars(lines, chapterId), [lines, chapterId]);
 
-  const latest = useRef({ lines, at, units, chapterId, recording, onJump, blocked, whileRecording });
-  latest.current = { lines, at, units, chapterId, recording, onJump, blocked, whileRecording };
+  // What a stopped take marks: a list read while it ran counts, drawn or not.
+  const sessionList = useMemo(() => (active ? sessionLines(list ?? [], ids) : []), [active, list, ids]);
+  const known = useRef(sessionList);
+  known.current = sessionList;
+  // Until a jump, the session is on the line the reading first comes on; before that it is on none, and the first line is only marked.
+  const reached = picked === null && reading ? sessionList.find((item) => item.chapterId === chapterId && item.paragraphId === reading)?.id : undefined;
+  // The line reached is where the session is at once, so N goes on from it; the effect below keeps it, one step after the list is drawn.
+  const latest = useRef({ lines, at, picked, units, chapterId, recording, onJump, onReached, blocked, whileRecording });
+  latest.current = { lines, at: reached ?? at, picked: picked ?? reached ?? null, units, chapterId, recording, onJump, onReached, blocked, whileRecording };
+  useEffect(() => {
+    // A jump made in that step has moved on: it is not written over.
+    if (!reached || latest.current.picked !== reached) return;
+    setPicked(reached);
+    latest.current.onReached?.(reached);
+  }, [reached]);
 
-  const take = useCallback((answer: PickupList) => setList(answer.pickups), []);
+  // A mark or a dismissal answers with the whole list, so it is as good as a read of it.
+  const take = useCallback(
+    (answer: PickupList) => {
+      changed(true);
+      setList(answer.pickups);
+    },
+    [changed],
+  );
 
   const jumpTo = useCallback(
     (line: PickupItem | undefined) => {
@@ -125,6 +165,8 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
         return;
       }
       if (now.blocked?.()) return;
+      // Written here too, for a press that comes before the next draw.
+      now.picked = now.at = line.id;
       setPicked(line.id);
       now.onJump(line);
     },
@@ -132,7 +174,16 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
   );
 
   const jump = useCallback((id: string) => jumpTo(latest.current.lines.find((item) => item.id === id)), [jumpTo]);
-  const step = useCallback((direction: 1 | -1) => jumpTo(nextLine(latest.current.lines, latest.current.at, direction)), [jumpTo]);
+  // With the reading on no line yet, Next goes to the marked one and Previous to the last. A line with no place in the text cannot be gone to, so it counts as reached.
+  const step = useCallback(
+    (direction: 1 | -1) => {
+      const { lines: all, at: marked, picked: on, chapterId: here } = latest.current;
+      const first = all.find((item) => item.id === marked);
+      const none = on === null && !!first && (first.chapterId !== here || first.paragraphId !== null);
+      jumpTo(nextLine(all, none ? null : marked, direction));
+    },
+    [jumpTo],
+  );
   useCommand('booth.pickup.next', () => step(1), active);
   useCommand('booth.pickup.prev', () => step(-1), active);
 
@@ -155,7 +206,7 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
   const takeStopped = useCallback(
     async ({ began, stopped, quiet = false }: StoppedTake): Promise<TakeChange | undefined> => {
       const now = latest.current;
-      const targets = ranOver(now.lines, now.chapterId, now.units, began, stopped);
+      const targets = ranOver(known.current, now.chapterId, now.units, began, stopped);
       if (targets.length === 0) return undefined;
       // The marks are one journal entry, so Ctrl+Z and History take them back as the toast's Undo does.
       const marked = await journal.act<null>({
@@ -191,5 +242,5 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
     [pickups, overlay, take],
   );
 
-  return { active, lines, open: openCount(lines), at, bars, jump, step, dismiss, takeStopped };
+  return { active, lines, notRead, again, open: openCount(lines), at, bars, jump, step, startOn: setPicked, dismiss, takeStopped };
 }

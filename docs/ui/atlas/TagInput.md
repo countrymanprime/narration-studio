@@ -16,6 +16,7 @@ Storybook title: `Primitives/TagInput`. Source: `src/components/primitives/TagIn
 - Blank Is Not Added
 - Removing Keeps The Cursor In The Page
 - Accepting A Suggestion
+- Off With A Reason
 
 ## Used by
 

@@ -1,5 +1,4 @@
 import type { Finding } from '../../../types';
-import { useOwnToasts } from '../../../hooks/useErrorToast';
 import { IconButton } from '../../primitives/IconButton';
 import { ALREADY_TREATED, addEquivalence, oneWordMisread, useEquivalencePending, useEquivalenceTreated, type EquivalenceApi } from './equivalence';
 
@@ -13,20 +12,16 @@ export function TreatAsSame({
   finding,
   api,
   inert = false,
-  onNoteRead,
-  pageToasts,
+  onReadAgain,
 }: {
   finding: Finding;
   api: EquivalenceApi;
   /** The evidence changed: the button is off until the narrator takes the new evidence. */
   inert?: boolean;
-  /** The note as the host now holds it, read again after a refusal. */
-  onNoteRead: (finding: Finding) => void;
-  /** The page's, not this button's: it is drawn anew for each note, and a failed re-read outlives a step to the next one. */
-  pageToasts?: ReturnType<typeof useOwnToasts>;
+  /** Reads the page's notes again after a refusal. */
+  onReadAgain: () => void;
 }) {
   const pending = useEquivalencePending(finding.id);
-  const own = useOwnToasts();
   const treated = useEquivalenceTreated(finding);
   if (!oneWordMisread(finding)) return null;
   return (
@@ -35,7 +30,7 @@ export function TreatAsSame({
       disabled={inert}
       pending={pending}
       disabledReason={treated ? ALREADY_TREATED : undefined}
-      onClick={() => void addEquivalence(api, finding, onNoteRead, pageToasts ?? own)}
+      onClick={() => void addEquivalence(api, finding, onReadAgain)}
     />
   );
 }

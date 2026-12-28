@@ -215,4 +215,43 @@ describe('TagInput', () => {
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Add a vocabulary term' }));
     expect(screen.getByRole('button', { name: 'Remove Alice' }).className).toContain('after:min-h-6');
   });
+
+  it('switched off with a reason, says it in the box, reports nothing, and keeps the draft and the focus', async () => {
+    const report = { onAdd: vi.fn(), onRemove: vi.fn(), onAcceptSuggestion: vi.fn() };
+    const drawn = (disabledReason?: string) => (
+      <>
+        <TagInput
+          label="Vocabulary hints"
+          inputLabel="Add a vocabulary term"
+          placeholder="Add a term"
+          tags={['Alice']}
+          suggestions={['Zeph']}
+          emptyText="No hints yet"
+          disabledReason={disabledReason}
+          {...report}
+        />
+        <button type="button">Retry</button>
+      </>
+    );
+    const { rerender } = render(drawn());
+    const box = screen.getByRole<HTMLInputElement>('textbox', { name: 'Add a vocabulary term' });
+    await userEvent.type(box, 'Jun');
+    rerender(drawn('Not read.'));
+    expect(document.activeElement).toBe(box);
+    await userEvent.keyboard('o,{Enter}{Escape}{Backspace}');
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Alice' }));
+    await userEvent.click(screen.getByRole('button', { name: '+ Zeph' }));
+    await userEvent.click(box);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.paste(box, { clipboardData: { getData: () => 'a, b' } });
+    for (const said of Object.values(report)) expect(said).not.toHaveBeenCalled();
+    expect(box.value).toBe('Jun');
+    rerender(drawn());
+    await userEvent.type(box, '{Enter}');
+    expect(report.onAdd).toHaveBeenCalledWith('Jun');
+    cleanup();
+    render(<TagInput label="Hints" inputLabel="Add" tags={[]} suggestions={[]} emptyText="No hints yet" disabledReason="Not read." {...report} />);
+    expect(screen.getByText('Not read.')).toBeTruthy();
+    expect(screen.queryByText('No hints yet')).toBeNull();
+  });
 });

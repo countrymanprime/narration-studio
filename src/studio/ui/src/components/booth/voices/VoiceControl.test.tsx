@@ -54,6 +54,40 @@ describe('the voice control', () => {
     expect(screen.queryByRole('listbox', { name: 'Voices of this chapter' })).toBeNull();
   });
 
+  // #3850: a voice is not named as the one in use when the host's answer was not read; it can still be chosen.
+  it('names no voice that was not read, and still lists them', async () => {
+    const onChoose = vi.fn();
+    render(<Harness onChoose={onChoose} arm={{ state: 'armed' }} extra={{ unread: true }} />);
+    const trigger = screen.getByRole('button', { name: /^Voice:\s*Voice not read$/ });
+    expect(trigger.textContent).not.toContain('Narrator');
+    await userEvent.click(trigger);
+    const list = await screen.findByRole('listbox', { name: 'Voices of this chapter' });
+    const rows = within(list).getAllByRole('option');
+    expect(list.querySelector('[data-icon="check"]')).toBeNull();
+    expect(screen.queryByRole('img', { name: 'Armed in REAPER' })).toBeNull();
+    await userEvent.click(rows[1]);
+    expect(onChoose).toHaveBeenCalledWith(voices[1]);
+  });
+
+  it('says the voices were not read, not that they are being read, once the link’s read failed', () => {
+    render(
+      <VoiceControl
+        voices={[]}
+        choosing={false}
+        arm={{ state: 'unknown' }}
+        onChoose={vi.fn()}
+        open={false}
+        onOpenChange={vi.fn()}
+        folders
+        linkKind="unread"
+        unread
+      />,
+    );
+    const button = screen.getByRole('button', { name: 'Voices not read' });
+    expect(button.getAttribute('aria-busy')).toBeNull();
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+  });
+
   // #2878: `<bdi>` does not isolate an override, so the voice's name loses it.
   it('draws a track name without its bidi override, on the button and in the list', async () => {
     const odd: Voice = { ...voices[0], name: 'Nar\u202Erator' };

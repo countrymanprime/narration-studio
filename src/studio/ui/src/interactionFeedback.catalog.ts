@@ -67,6 +67,8 @@ for (const rows of AREAS) {
  * The list may only shrink: a new one needs a reason a reviewer accepts, and a narrator's action never belongs here.
  */
 export const SILENT_CATCHES: Record<string, string> = {
+  'src/components/storybible/useToldRead.ts#1':
+    'Only the limit on the wait of a Retry ends here: a read that fails is said by the read itself, and at the limit the Retry is free again with what was not read still said.',
   'src/components/booth/leave/askTakeBeforeClose.ts#1':
     'Closing the window: a DAW read that fails says nothing about the take, so it is asked about as one that may still be recording.',
   'src/components/booth/leave/askTakeBeforeClose.ts#2':
@@ -190,8 +192,10 @@ export const SILENT_CATCHES: Record<string, string> = {
   'src/App.tsx#7':
     'Best effort when leaving a Proof chapter view with a compare run through the nav: a reset that fails leaves the finished results in place, which is harmless.',
   'src/App.tsx#8': 'Best effort when leaving a Proof chapter view with a compare run through guarded Back/Forward: same as the nav, harmless either way.',
-  'src/components/proof/CompareRun.tsx#1': 'Reads the last model and chunk choice; the defaults stay usable and Settings reports a real error.',
-  'src/components/proof/CompareRun.tsx#2':
+  'src/components/proof/CompareRun.tsx#1': 'Start a new hints list reads the saved ones once more: a read that fails is why the new list is saved.',
+  'src/components/proof/CompareRun.tsx#2': 'Only what a Retry waits for while the new list is saved; the save itself says its failure.',
+  'src/components/proof/CompareRun.tsx#3': 'Reads the last model and chunk choice; the defaults stay usable and Settings reports a real error.',
+  'src/components/proof/CompareRun.tsx#4':
     'The "may have changed since comparison" background check: comparing a successful REAPER answer against the baseline is best-effort - a failure just leaves the note as it was; the next edit, or the 5 minute backstop, compares again.',
   'src/components/proof/NativeTakesPanel.tsx#1':
     "The panel's first read of the chapter's native takes; a failure just leaves it unrendered a moment longer until the next recording:state event (subscribeRecorderState) catches up, the same fallback useRecorder.ts::recorderState#2 already uses.",

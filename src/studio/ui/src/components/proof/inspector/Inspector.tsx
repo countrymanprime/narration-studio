@@ -1,4 +1,3 @@
-import type { useOwnToasts } from '../../../hooks/useErrorToast';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { QuietWindow } from '../../../quietWindow';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
@@ -103,7 +102,7 @@ export function Inspector({
   decisionGuard,
   onMoving,
   onRefused,
-  pageToasts,
+  onReadAgain,
 }: {
   finding: Finding;
   api: InspectorHostApi;
@@ -125,8 +124,8 @@ export function Inspector({
   onMoving?: (move: InspectorMove) => void;
   /** A decision or Reopen that was not saved, once it has answered. */
   onRefused?: () => void;
-  /** The page's own toasts, for a failure that outlives this note's Inspector. */
-  pageToasts?: ReturnType<typeof useOwnToasts>;
+  /** Reads the page's notes again: a refusal that usually means a re-check changed this one. */
+  onReadAgain?: () => void;
 }) {
   const overlay = useOverlay();
   const evidence = useShownEvidence({ api, finding, order, onSelect, onChanged });
@@ -207,8 +206,7 @@ export function Inspector({
           onOpenScript={onOpenScript}
           onOpenBooth={onOpenBooth}
           onReopen={() => void decide('unreviewed')}
-          onNoteRead={(next) => onChanged(next, false)}
-          pageToasts={pageToasts}
+          onReadAgain={() => onReadAgain?.()}
         />
       </div>
       <div

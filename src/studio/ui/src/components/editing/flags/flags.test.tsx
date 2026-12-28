@@ -139,7 +139,9 @@ describe('accepting records the words and Undo puts the flag back', () => {
     keys,
     api,
     onChange,
+    of = doc,
   }: {
+    of?: ChapterDoc;
     journal: Journal;
     chapterId: string;
     keys: string[];
@@ -148,14 +150,48 @@ describe('accepting records the words and Undo puts the flag back', () => {
   }) {
     return (
       <ApiProvider api={api}>
-        <Inner journal={journal} chapterId={chapterId} keys={keys} onChange={onChange} />
+        <Inner journal={journal} chapterId={chapterId} keys={keys} onChange={onChange} of={of} />
       </ApiProvider>
     );
   }
-  function Inner({ journal, chapterId, keys, onChange }: { journal: Journal; chapterId: string; keys: string[]; onChange?: () => void }) {
-    const accept = useAcceptWords({ journal, chapterId, doc, onChange });
+  function Inner({ journal, chapterId, keys, onChange, of }: { journal: Journal; chapterId: string; keys: string[]; onChange?: () => void; of: ChapterDoc }) {
+    const accept = useAcceptWords({ journal, chapterId, doc: of, onChange });
     return <button onClick={() => void accept(keys)}>go</button>;
   }
+
+  // #4559: an added word goes to the host by what was heard and where, never by its `xN` as a script word.
+  it.each([
+    ['its place among the added words', { said: 2 }, { index: 2 }],
+    ['the token it was heard as', { token: 9 }, { token: 9 }],
+  ])('sends an added word apart from the script keys, with %s', async (_name, src, sent) => {
+    const of = marksDoc();
+    const um = firstOf(of, 'extra');
+    um.src = { item: 0, start: 1, ...src };
+    const api = createMockApi();
+    const accept = vi.spyOn(api, 'editingAccept').mockResolvedValue({ chapterId: 'c1', words: [], changed: [um.key] });
+    const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'unknown' });
+    render(<Harness journal={journal} chapterId="c1" keys={[um.key]} api={api} of={of} />);
+    fireEvent.click(screen.getByText('go'));
+    await waitFor(() => expect(accept).toHaveBeenCalledWith('c1', [], [{ key: um.key, text: um.text, ...sent }]));
+  });
+
+  // The host may keep an added word under another N than the page asked with: Undo takes back the one it answered.
+  it('Undo takes back the keys the host says it recorded', async () => {
+    const of = marksDoc();
+    const um = firstOf(of, 'extra');
+    um.src = { item: 0, start: 1, said: 0 };
+    const api = createMockApi();
+    const recorded = `${um.pid}:x7`;
+    vi.spyOn(api, 'editingAccept').mockResolvedValue({ chapterId: 'c1', words: [], changed: [recorded] });
+    const unaccept = vi.spyOn(api, 'editingUnaccept').mockResolvedValue({ chapterId: 'c1', words: [], changed: [recorded] });
+    const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'unknown' });
+    const toastUndo = vi.spyOn(overlay, 'toastUndo');
+    render(<Harness journal={journal} chapterId="c1" keys={[um.key]} api={api} of={of} />);
+    fireEvent.click(screen.getByText('go'));
+    await waitFor(() => expect(toastUndo).toHaveBeenCalled());
+    await act(async () => void (await toastUndo.mock.calls[0][1]()));
+    expect(unaccept).toHaveBeenCalledWith('c1', [recorded]);
+  });
 
   it('writes through the port as one journalled command and offers Undo', async () => {
     const api = createMockApi();
@@ -238,6 +274,20 @@ describe('accepting records the words and Undo puts the flag back', () => {
     fireEvent.click(screen.getByText('It is right, accept'));
     expect(props.accept).toHaveBeenCalledWith([firstOf(doc, 'mis').key]);
     expect(props.onClose).toHaveBeenCalled();
+  });
+
+  // With nothing to take, the card goes as every other button closes it: the keyboard goes to the flagged word.
+  it('hands the keyboard to the word when there is nothing to take', () => {
+    const um = firstOf(doc, 'extra');
+    const word = document.body.appendChild(document.createElement('button'));
+    word.dataset.k = um.key;
+    try {
+      card({ flag: um.key });
+      fireEvent.click(screen.getByText('Keep this addition'));
+      expect(document.activeElement).toBe(word);
+    } finally {
+      word.remove();
+    }
   });
 
   it('Keep this addition accepts the whole run of extra words', () => {

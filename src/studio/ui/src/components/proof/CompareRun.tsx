@@ -1,5 +1,7 @@
-import { useOwnToasts } from '../../hooks/useErrorToast';
-import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
+import { useErrorToast } from '../../hooks/useErrorToast';
+import { focusWhatCameIn } from '../layout/focusWhatCameIn';
+import { useReadsMessage, useToldRead } from '../storybible/useToldRead';
+import { apiErrorMessage, describeApiError, readableFailure } from '../../api/errorMessage';
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faFileExport, faPlay, faRotateLeft, faTriangleExclamation, faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons';
@@ -15,6 +17,7 @@ import { AssetFacts } from '../assets/AssetFacts';
 import { AssetInstallPrompt } from '../assets/AssetInstallPrompt';
 import { Button } from '../primitives/Button';
 import { CapabilityGate, type CapabilityEntry } from '../primitives/CapabilityGate';
+import { ConfirmDialog } from '../primitives/ConfirmDialog';
 import { IconButton } from '../primitives/IconButton';
 import { Panel } from '../primitives/Panel';
 import { ProgressBar } from '../primitives/ProgressBar';
@@ -27,11 +30,15 @@ import { choiceLabel } from '../settings/data/values';
 import { rowOf } from '../settings/registry/rows';
 import { ProofOptions } from './proofOptions/ProofOptions';
 import type { Notify } from '../primitives/Toast';
-import { retryAction } from '../primitives/Toast';
 import { ARRIVE_CLASSES } from '../primitives/changeHighlight';
 import { clock } from '../../clock';
 import { plural, pluralWord, formatCount } from '../../plural';
 import { focusIsLost } from '../../hooks/focusIsLost';
+
+/** After a Retry that worked the keyboard is in the box a term is typed in, where Enter with nothing typed does nothing. */
+const focusTerm = focusWhatCameIn({ within: '[data-after-retry]' });
+
+const READING_HINTS = 'Reading the saved hints…';
 
 /** The host rejects with its error text as a plain string; an Error carries it in `message`. */
 const errorText = apiErrorMessage;
@@ -170,33 +177,74 @@ export function CompareRun({
       }
     });
 
-  // Reading the saved hints changes nothing, so a failed read is an error toast with Retry (issue #2919).
-  const [hintsAttempt, setHintsAttempt] = useState(0);
-  const ownToasts = useOwnToasts();
+  // Until the saved hints are in, none can be added: a save writes the whole list, so it would replace what was not read.
+  const [hintsRead, setHintsRead] = useState(false);
+  const hintsKnown = useRef(hintsRead);
+  hintsKnown.current = hintsRead;
+  const readHints = () => api.transcriptHints();
+  const newHintsOut = useRef<Promise<void>>(undefined);
+  const savedHints = useToldRead({
+    what: 'The saved vocabulary hints',
+    // Never while a new list is being saved: its answer would be neither the old list nor the new one.
+    ask: () => (newHintsOut.current ? newHintsOut.current.then(readHints) : readHints()),
+    show: (saved) => {
+      if (hintsRead) return;
+      setAcceptedHints(saved);
+      setHintsRead(true);
+    },
+  });
+  const hintsUnread = !hintsRead && savedHints.again.unread;
+  const hintsOff = hintsRead ? undefined : hintsUnread ? 'The saved hints could not be read, so none can be added.' : READING_HINTS;
+  // Why a new list was not saved. It takes the place of the read's message, so a short window does not hide it behind that one; it goes once the hints are
+  // known, and gives way when a Retry has answered.
+  const [notSaved, setNotSaved] = useState('');
+  const sayNotSaved = useErrorToast(hintsUnread && notSaved ? `The new hints list was not saved: ${notSaved}` : '');
+  const unreadHints = hintsUnread ? [savedHints.again] : [];
+  const askAgain = useReadsMessage(notSaved ? [] : unreadHints, 'the comparison', notSaved ? unreadHints : []);
+  const readHintsAgain = () => askAgain()?.then(() => setNotSaved(''));
+  // The way past a file that cannot be read: an empty list, saved after a question. The host sets the old file aside first.
+  // Each question has its number, and 0 is none: a late answer closes only the question it was given in.
+  const [newHintsQuestion, setNewHintsQuestion] = useState(0);
+  const newHintsAsked = useRef(0);
+  // Closed only after the button that asked has gone, or the keyboard would be handed back to that button and lost with it.
   useEffect(() => {
-    let active = true;
-    (async () => {
+    if (!hintsUnread) setNewHintsQuestion(0);
+  }, [hintsUnread]);
+  const newHints = usePendingAction();
+  const onPage = useRef(true);
+  useEffect(() => {
+    onPage.current = true;
+    return () => void (onPage.current = false);
+  }, []);
+  const startNewHints = (question: number) =>
+    newHints.run(String(question), async () => {
+      // The host keeps a copy only of a file it cannot read, so a list that can be read by now is shown, never replaced.
+      const saved = await readHints().catch(() => undefined);
+      // The panel is gone, and the project may be another; or a Retry has read the list meanwhile: nothing is written.
+      if (!onPage.current || hintsKnown.current) return;
       try {
-        const saved = await api.transcriptHints();
-        if (active) setAcceptedHints(saved);
+        if (saved === undefined) {
+          const out = api.transcriptSaveHints([]);
+          newHintsOut.current = out.catch(() => undefined);
+          await out;
+        }
       } catch (error) {
-        // Non-blocking: the page stays usable. Adding a hint saves a fresh list over the unreadable file
-        // (the host keeps the old one as vocab_hints.json.corrupt).
-        if (active)
-          notify(
-            `The saved vocabulary hints could not be loaded: ${errorText(error)}. Hints you add now will replace them.`,
-            'error',
-            retryAction(() => setHintsAttempt((n) => n + 1)),
-            undefined,
-            undefined,
-            ownToasts.topic,
-          );
+        setNotSaved(readableFailure(error, 'The host gave no reason.'));
+        sayNotSaved();
+        setNewHintsQuestion((now) => (now === question ? 0 : now));
+        return;
+      } finally {
+        newHintsOut.current = undefined;
       }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [api, notify, hintsAttempt, ownToasts]);
+      if (!onPage.current) return;
+      // A Retry sent before this save has read the old list meanwhile: what the page shows stays, and is saved over the empty list.
+      if (hintsKnown.current) return void saveHints(hintsRef.current.accepted);
+      setAcceptedHints(saved ?? []);
+      setHintsRead(true);
+      if (saved) notify('The saved hints could be read after all, so they were kept.');
+    });
+  const { read: readSavedHints } = savedHints;
+  useEffect(() => void readSavedHints(), [api, readSavedHints]);
   useEffect(() => {
     (async () => {
       try {
@@ -533,15 +581,32 @@ export function CompareRun({
               tags={acceptedHints}
               suggestions={pendingHints}
               emptyText="No hints yet — add one, or suggest from the manuscript."
+              disabledReason={hintsOff}
               onAdd={addManualHint}
               onRemove={removeHint}
               onAcceptSuggestion={acceptHint}
               actions={
-                <TooltipTarget text="Suggest from manuscript">
-                  <IconButton label="Suggest from manuscript" onClick={() => void suggestHints()}>
+                <>
+                  {hintsUnread && (
+                    <IconButton
+                      ref={focusTerm}
+                      action="retry"
+                      label="Read the saved hints again"
+                      pending={savedHints.again.busy}
+                      onClick={() => void readHintsAgain()}
+                    />
+                  )}
+                  {hintsUnread && (
+                    <IconButton
+                      action="newHintsList"
+                      disabledReason={savedHints.again.busy ? READING_HINTS : undefined}
+                      onClick={() => setNewHintsQuestion(++newHintsAsked.current)}
+                    />
+                  )}
+                  <IconButton label="Suggest from manuscript" disabledReason={hintsOff} onClick={() => void suggestHints()}>
                     <FontAwesomeIcon icon={faWandMagicSparkles} />
                   </IconButton>
-                </TooltipTarget>
+                </>
               }
             />
           </div>
@@ -697,6 +762,20 @@ export function CompareRun({
             </p>
           )}
         </div>
+      )}
+      {newHintsQuestion > 0 && (
+        <ConfirmDialog
+          title="Start a new hints list?"
+          body="The saved hints could not be read. The old file is kept beside the new one."
+          confirmLabel="Start new list"
+          confirm={() => void startNewHints(newHintsQuestion)}
+          cancel={() => setNewHintsQuestion(0)}
+          pending={newHints.isPending(String(newHintsQuestion))}
+          blocked={newHints.isBlockedFor(String(newHintsQuestion)) ? 'The new hints list is still being saved.' : undefined}
+          focusCancel
+          // The button that asked goes with the question once the new list is saved.
+          returnFocus={() => phaseBlock.current?.querySelector<HTMLElement>('input[data-after-retry]') ?? null}
+        />
       )}
       {whisperPrompt && (
         <AssetInstallPrompt
