@@ -1,7 +1,8 @@
+import { retryAction } from '../../../primitives/Toast';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DawCapabilities } from '../../../../api/contracts/daw';
 import type { TakeEvidenceResult } from '../../../../api/contracts/takeEvidence';
-import { describeApiError } from '../../../../api/errorMessage';
+import { describeApiError, apiErrorMessage } from '../../../../api/errorMessage';
 import { useApi } from '../../../../api/ApiContext';
 import { overlay } from '../../../../overlay/overlayService';
 import { usePort } from '../../../../ports/usePort';
@@ -139,7 +140,10 @@ export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSt
     try {
       items = (await matcher.levelMatchPreview(passage.chapterId, LEVEL_METRIC, LEVEL_TARGET_DB, LEVEL_TOLERANCE)).candidates.length;
     } catch (error) {
-      overlay.toast(describeApiError(error), { tone: 'error' });
+      overlay.toast(`The levels could not be read: ${apiErrorMessage(error)}`, {
+        tone: 'error',
+        action: retryAction(() => void latest.current.run(passage, step)),
+      });
       return null;
     }
     const yes = await overlay.confirm({ title: `${label}?`, body: <PrepConfirmBody step={step} dawName={dawName} items={items} />, confirmLabel: label });

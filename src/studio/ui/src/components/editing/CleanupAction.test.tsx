@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CleanupAction } from './CleanupAction';
@@ -44,6 +44,22 @@ describe('CleanupAction', () => {
     renderAction();
     await screen.findByRole('button', { name: 'Match levels…' });
     expect(screen.queryByRole('button', { name: /Trim silence/ })).toBeNull();
+  });
+
+  it('says the levels could not be read, with a Retry that reads again', async () => {
+    const user = userEvent.setup();
+    const { api, notify } = renderAction({ daw: {} });
+    const preview = vi.spyOn(api, 'levelMatchPreview').mockRejectedValueOnce(new Error('REAPER did not answer.'));
+    const match = await screen.findByRole('button', { name: 'Match levels…' });
+    await waitFor(() => expect(match.getAttribute('aria-disabled')).toBeNull());
+    await user.click(match);
+    await waitFor(() => expect(notify).toHaveBeenCalled());
+    const [text, tone, retry] = notify.mock.calls[0]!;
+    expect(text).toBe('The levels could not be read: REAPER did not answer.');
+    expect(tone).toBe('error');
+    act(() => retry.onAction());
+    expect(await screen.findByRole('alertdialog', { name: 'Match levels' })).toBeTruthy();
+    expect(preview).toHaveBeenCalledTimes(2);
   });
 
   it('previews then matches the linked track’s item levels', async () => {

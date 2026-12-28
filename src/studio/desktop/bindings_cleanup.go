@@ -138,14 +138,14 @@ type levelMatchCandidate struct {
 // levelMatchCandidatesIn measures the chapter's items, reads their volumes from the DAW (the saved project lags until it is saved) and
 // returns the ones off target by more than the tolerance (levelnormalize.GainDeltaDB), so an item already matched is not one. An item whose
 // volumes come to silence is left alone, as a deliberate mute. Each candidate's GainDB is the volume to set, not a change to add (#4988).
-func levelMatchCandidatesIn(ctx context.Context, svc hostServices, chapterID string, target levelnormalize.Target) (candidates []levelMatchCandidate, state linksProjectState, refusal string, err error) {
+func levelMatchCandidatesIn(ctx context.Context, svc hostServices, chapterID string, target levelnormalize.Target) (candidates []levelMatchCandidate, skipped []bridge.StaleGainCandidate, state linksProjectState, refusal string, err error) {
 	measured, state, refusal, err := levelMatchMeasuredIn(svc, chapterID, target.Metric)
 	if err != nil || state != linksProjectReady || refusal != "" || len(measured) == 0 {
-		return nil, state, refusal, err
+		return nil, nil, state, refusal, err
 	}
 	role := gainAdjusterFrom(svc)
 	if role == nil {
-		return nil, state, "", bridge.ErrUnavailable
+		return nil, nil, state, "", bridge.ErrUnavailable
 	}
 	asked := make([]bridge.GainCandidate, len(measured))
 	for i, m := range measured {
@@ -153,10 +153,10 @@ func levelMatchCandidatesIn(ctx context.Context, svc hostServices, chapterID str
 	}
 	read, err := role.Read(ctx, asked)
 	if err != nil {
-		return nil, state, "", lateAnswerError(readAloudAdapterName(svc), err)
+		return nil, nil, state, "", lateAnswerError(readAloudAdapterName(svc), err)
 	}
 	if len(read.Items) == 0 {
-		return nil, state, "", errGainItemsGone
+		return nil, nil, state, "", errGainItemsGone
 	}
 	volumes := make(map[string]float64, len(read.Items))
 	for _, item := range read.Items {
@@ -180,9 +180,9 @@ func levelMatchCandidatesIn(ctx context.Context, svc hostServices, chapterID str
 		candidates = append(candidates, levelMatchCandidate{GainCandidate: candidate, deltaDB: deltaDB})
 	}
 	if len(candidates) == 0 && unchecked > 0 {
-		return nil, state, "", gainItemsUnchecked(unchecked)
+		return nil, nil, state, "", gainItemsUnchecked(unchecked)
 	}
-	return candidates, state, "", nil
+	return candidates, read.Stale, state, "", nil
 }
 
 type gainCandidateWire struct {
@@ -199,7 +199,7 @@ type levelMatchPreviewAnswer struct {
 
 func levelMatchPreviewIn(ctx context.Context, svc hostServices, chapterID, metric string, targetValueDB, toleranceDB float64) (levelMatchPreviewAnswer, error) {
 	target := levelnormalize.Target{Metric: levelnormalize.Metric(metric), ValueDB: targetValueDB, ToleranceDB: toleranceDB}
-	candidates, state, refusal, err := levelMatchCandidatesIn(ctx, svc, chapterID, target)
+	candidates, _, state, refusal, err := levelMatchCandidatesIn(ctx, svc, chapterID, target)
 	if err != nil {
 		return levelMatchPreviewAnswer{}, err
 	}
@@ -237,7 +237,7 @@ type levelMatchApplyAnswer struct {
 
 func levelMatchApplyIn(ctx context.Context, svc hostServices, chapterID, metric string, targetValueDB, toleranceDB float64) (levelMatchApplyAnswer, error) {
 	target := levelnormalize.Target{Metric: levelnormalize.Metric(metric), ValueDB: targetValueDB, ToleranceDB: toleranceDB}
-	candidates, state, refusal, err := levelMatchCandidatesIn(ctx, svc, chapterID, target)
+	candidates, skipped, state, refusal, err := levelMatchCandidatesIn(ctx, svc, chapterID, target)
 	if err != nil {
 		return levelMatchApplyAnswer{}, err
 	}
@@ -263,8 +263,10 @@ func levelMatchApplyIn(ctx context.Context, svc hostServices, chapterID, metric 
 	for i, c := range result.Changed {
 		changed[i] = gainChangeWire{ItemGUID: c.ItemGUID, BeforeVolume: c.BeforeVolume, AfterVolume: c.AfterVolume}
 	}
-	stale := make([]staleGainWire, len(result.Stale))
-	for i, s := range result.Stale {
+	// The items the read already found gone, or on another take, were not changed either.
+	left := append(skipped, result.Stale...)
+	stale := make([]staleGainWire, len(left))
+	for i, s := range left {
 		stale[i] = staleGainWire{FindingID: s.FindingID, ItemGUID: s.GUID, Reason: s.Reason}
 	}
 	return levelMatchApplyAnswer{Changed: changed, Stale: stale}, nil

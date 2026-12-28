@@ -88,7 +88,7 @@ func TestLevelMatchCandidatesInMeasuresTheLinkedTrack(t *testing.T) {
 	// its RMS sits well below -6 dBFS, so a target of -6 dBFS proposes a real gain change.
 	target := levelnormalize.Target{Metric: levelnormalize.MetricRMS, ValueDB: -6, ToleranceDB: 1}
 	svc, _ := gainServices(host)
-	candidates, state, refusal, err := levelMatchCandidatesIn(context.Background(), svc, "c-0001", target)
+	candidates, _, state, refusal, err := levelMatchCandidatesIn(context.Background(), svc, "c-0001", target)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestLevelMatchCandidatesInMeasuresTheLinkedTrack(t *testing.T) {
 func TestLevelMatchCandidatesInNoChangeWithinTolerance(t *testing.T) {
 	host := editingHost(t, false)
 	svc, _ := gainServices(host)
-	candidates, _, _, err := levelMatchCandidatesIn(context.Background(), svc, "c-0001", levelnormalize.Target{Metric: levelnormalize.MetricRMS, ValueDB: -200, ToleranceDB: 1000})
+	candidates, _, _, _, err := levelMatchCandidatesIn(context.Background(), svc, "c-0001", levelnormalize.Target{Metric: levelnormalize.MetricRMS, ValueDB: -200, ToleranceDB: 1000})
 	if err != nil {
 		t.Fatal(err)
 	}

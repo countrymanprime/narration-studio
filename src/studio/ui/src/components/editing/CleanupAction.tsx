@@ -1,3 +1,4 @@
+import { type Notify, retryAction } from '../primitives/Toast';
 import { useState } from 'react';
 import { useApi } from '../../api/ApiContext';
 import { describeApiError, apiErrorMessage } from '../../api/errorMessage';
@@ -7,7 +8,6 @@ import type { LevelMatchPreviewResult } from '../../types';
 import { Button } from '../primitives/Button';
 import { CapabilityGate } from '../primitives/CapabilityGate';
 import { ConfirmDialog } from '../primitives/ConfirmDialog';
-import type { Notify } from '../primitives/Toast';
 import { keepUnits } from './editingCheckText';
 import { plural } from '../../plural';
 
@@ -36,7 +36,7 @@ function LevelMatchAction({ chapterId, notify }: { chapterId: string; notify: No
   const action = usePendingAction();
   const [preview, setPreview] = useState<LevelMatchPreviewResult>();
 
-  const openPreview = () =>
+  const openPreview = (): Promise<void> =>
     action.run('gain-preview', async () => {
       try {
         const found = await api.levelMatchPreview(chapterId, LEVEL_MATCH_METRIC, LEVEL_MATCH_TARGET_DB, LEVEL_MATCH_TOLERANCE_DB);
@@ -46,7 +46,13 @@ function LevelMatchAction({ chapterId, notify }: { chapterId: string; notify: No
       } catch (reason) {
         const message = describeApiError(reason);
         if (NOTHING_TO_CHANGE.test(message)) notify(ALREADY_LEVEL, 'info');
-        else notify(message, 'error');
+        // Listing needs the DAW and changes nothing, so asking again is one press.
+        else
+          notify(
+            `The levels could not be read: ${apiErrorMessage(reason)}`,
+            'error',
+            retryAction(() => void openPreview()),
+          );
       }
     });
 
