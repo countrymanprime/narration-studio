@@ -25,6 +25,9 @@ async function spacePlays(page: Page, where: string) {
   await expect(hearing(page)).toHaveCount(1);
 }
 
+/** The address changes before the view draws: until the chapter button says Chapter 2, a key is still the view being left's. */
+const chapterTwoDrawn = (page: Page) => expect(page.getByRole('button', { name: /^Chapter: Chapter 2:/ })).toBeVisible();
+
 /** Types a note without adding it, presses Next chapter, and gives the question time to take a fresh press. */
 async function stepOverNote(page: Page, how: 'mouse' | 'keys') {
   await page.getByRole('textbox', { name: 'Add a note' }).fill('breath');
@@ -45,6 +48,7 @@ for (const size of [
         await open(page, size);
         await stepOverNote(page, 'mouse');
         await page.getByRole('button', { name: answer }).click();
+        await chapterTwoDrawn(page);
         await spacePlays(page, 'row');
       });
     }
@@ -101,8 +105,7 @@ for (const size of [
     test('a chapter picked on the strip: Space plays, and Tab goes into that chapter', async ({ page }) => {
       await open(page, size, '/proof');
       await page.locator('main button[aria-label^="Chapter 2:"]').click();
-      // The address changes before the view draws: until then the keys are still All chapters'.
-      await expect(page.getByRole('button', { name: /^Chapter: Chapter 2:/ })).toBeVisible();
+      await chapterTwoDrawn(page);
       await spacePlays(page, 'page');
       await page.keyboard.press('Tab');
       await expect.poll(() => focused(page)).toBe('Show the findings');
@@ -117,6 +120,7 @@ for (const answer of ['Discard & continue', 'Save & continue']) {
     await page.locator('main button[aria-label^="Chapter 2:"]').click();
     await page.waitForTimeout(900);
     await page.getByRole('button', { name: answer }).click();
+    await chapterTwoDrawn(page);
     await spacePlays(page, 'row');
   });
 }
