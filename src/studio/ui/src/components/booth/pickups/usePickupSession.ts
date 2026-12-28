@@ -137,11 +137,12 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
   known.current = sessionList;
   // Until a jump, the session is on the line the reading first comes on; before that it is on none, and the first line is only marked.
   const reached = picked === null && reading ? sessionList.find((item) => item.chapterId === chapterId && item.paragraphId === reading)?.id : undefined;
-  // The line reached is what N goes on from at once: the effect below keeps it, one step after the list is drawn.
+  // The line reached is where the session is at once, so N goes on from it; the effect below keeps it, one step after the list is drawn.
   const latest = useRef({ lines, at, picked, units, chapterId, recording, onJump, onReached, blocked, whileRecording });
-  latest.current = { lines, at, picked: picked ?? reached ?? null, units, chapterId, recording, onJump, onReached, blocked, whileRecording };
+  latest.current = { lines, at: reached ?? at, picked: picked ?? reached ?? null, units, chapterId, recording, onJump, onReached, blocked, whileRecording };
   useEffect(() => {
-    if (!reached) return;
+    // A jump made in that step has moved on: it is not written over.
+    if (!reached || latest.current.picked !== reached) return;
     setPicked(reached);
     latest.current.onReached?.(reached);
   }, [reached]);
@@ -164,6 +165,8 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
         return;
       }
       if (now.blocked?.()) return;
+      // Written here too, for a press that comes before the next draw.
+      now.picked = now.at = line.id;
       setPicked(line.id);
       now.onJump(line);
     },

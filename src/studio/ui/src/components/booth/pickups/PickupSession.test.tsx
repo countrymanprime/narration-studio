@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useLayoutEffect, useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PickupItem, PickupList } from '../../../api/contracts/pickups';
 import { CommandScope } from '../../../input/router';
@@ -82,8 +83,11 @@ function Session({
   whileRecording,
   jumps,
   reading = 'p1',
+  onDrawn,
 }: {
   ids: string[];
+  /** Runs once, as the lines are first drawn: before any effect that follows the draw. */
+  onDrawn?: () => void;
   /** The paragraph the reading is on: the page puts it on the session's first line. */
   reading?: string;
   recording?: boolean;
@@ -92,6 +96,12 @@ function Session({
 }) {
   const session = usePickupSession({ ids, chapterId: 'c3', units: UNITS, recording, whileRecording, onJump: jumps, reading });
   model = session;
+  const drawn = useRef(false);
+  useLayoutEffect(() => {
+    if (drawn.current || session.lines.length === 0) return;
+    drawn.current = true;
+    onDrawn?.();
+  });
   // As the page stops a take: the marks, then the suspected lines' step, which raises the take's one message.
   const suspected = useSuspectedPickups({ chapterId: 'c3', flags: [] });
   stop = async (take) => {
@@ -114,10 +124,14 @@ function Session({
   );
 }
 
-function mount(h: ReturnType<typeof host>, props: { ids: string[]; recording?: boolean; whileRecording?: string; reading?: string }, journal = newJournal()) {
+function mount(
+  h: ReturnType<typeof host>,
+  props: { ids: string[]; recording?: boolean; whileRecording?: string; reading?: string; onDrawn?: () => void },
+  journal = newJournal(),
+) {
   const jumps = vi.fn();
   const api = pageApi(h.api as never);
-  const tree = (next: { ids: string[]; recording?: boolean; whileRecording?: string; reading?: string }) => (
+  const tree = (next: { ids: string[]; recording?: boolean; whileRecording?: string; reading?: string; onDrawn?: () => void }) => (
     <BoothHost api={api} daw={dawFor('reaper')} journal={journal} overlay={overlay}>
       <CommandScope kind="booth">
         <Session {...next} jumps={jumps} />
@@ -179,6 +193,23 @@ describe('a pickup session in the Booth', () => {
     expect(model.at).toBe('a');
     press('N', { shiftKey: true });
     expect(model.at).toBe('d');
+  });
+
+  it.each([
+    ['p1', 'b', 'c'],
+    ['p2', 'c', 'd'],
+  ])('N pressed as the list is drawn, with the reading on %s, goes on from that line and the next press on', async (reading, first, second) => {
+    const { jumps } = mount(host(LIST()), {
+      ids: ['a', 'b', 'c', 'd'],
+      reading,
+      // Sent as the browser sends it: `act` inside a commit would hold the draw back.
+      onDrawn: () => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', code: 'KeyN', bubbles: true })),
+    });
+    await screen.findByText('Pickups · 4 of 4 left');
+    expect(jumps).toHaveBeenLastCalledWith(expect.objectContaining({ id: first }));
+    expect(model.at).toBe(first);
+    press('n');
+    expect(jumps).toHaveBeenLastCalledWith(expect.objectContaining({ id: second }));
   });
 
   it('until the reading comes on a line, N goes to the marked one and Shift+N to the last', async () => {
