@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // A failed read of the Script page's cache is said (#3824): the text is drawn without what the read would add, so the page raises the
 // host's sentence in an error toast with Retry, which reads again what failed. Over the browser mock host with one read made to refuse.
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
@@ -68,7 +68,7 @@ const raised = (toast: { mock: { calls: unknown[][] } }) =>
 
 const CUES = 'The dialogue cues could not be read.';
 const firstHeading = () => screen.findByRole('heading', { level: 2, name: 'Chapter 1: Down the Rabbit-Hole' }, { timeout: 3000 });
-const errorToast = (sentence: string) => screen.findByText(sentence, undefined, { timeout: 3000 });
+const errorToast = (sentence: string) => screen.findByText(sentence, { exact: false }, { timeout: 3000 });
 const retry = () => screen.getByRole('button', { name: 'Retry' });
 const chips = () => screen.queryAllByRole('button', { name: /^Speaker: / }).length;
 
@@ -106,6 +106,22 @@ describe('a failed read on Script', () => {
     await errorToast(CUES);
     expect(retry()).toBeTruthy();
     expect(chips()).toBe(0);
+  });
+
+  it('of the cues keeps a button on the page once the message has gone, which reads again and says it again (#3850)', async () => {
+    const { api, fails, asked } = refusing('guideDialogueCuesIn', CUES);
+    mount(api);
+    await errorToast(CUES);
+    act(() => overlay.getSnapshot().toasts.forEach((toast) => overlay.dismissToast(toast.id)));
+    const again = screen.getByRole('button', { name: 'Read again what could not be read' });
+    const before = asked.mock.calls.length;
+    fireEvent.click(again);
+    await waitFor(() => expect(asked.mock.calls.length).toBe(before + 1));
+    await errorToast(CUES);
+    fails.now = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Read again what could not be read' }));
+    await waitFor(() => expect(chips()).toBeGreaterThan(0), { timeout: 3000 });
+    expect(screen.queryByRole('button', { name: 'Read again what could not be read' })).toBeNull();
   });
 
   it('that answers after the page has gone says nothing', async () => {
@@ -148,7 +164,7 @@ describe('a failed read on Script', () => {
     await act(async () => {});
     // It is the failure already on show: Chapter 2's read ending does not take the toast away and raise it again.
     expect(raised(toast)).toBe(1);
-    expect(screen.getByText(CUES)).toBeTruthy();
+    expect(screen.getByText(CUES, { exact: false })).toBeTruthy();
     toast.mockRestore();
   });
 
@@ -178,12 +194,26 @@ describe('a failed read on Script', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull(), { timeout: 3000 });
   });
 
+  it('of a chapter’s text leaves the reason and Retry where the text would be, until it is there (#4608)', async () => {
+    const { api, fails } = refusing('manuscriptParagraphs', 'This chapter could not be read.');
+    mount(api);
+    await firstHeading();
+    const panel = () => screen.queryAllByRole('region', { name: 'This chapter could not be read' });
+    await waitFor(() => expect(panel().length).toBeGreaterThan(0), { timeout: 3000 });
+    // The message on top goes by itself; the block does not.
+    act(() => overlay.getSnapshot().toasts.forEach((toast) => overlay.dismissToast(toast.id)));
+    expect(panel().length).toBeGreaterThan(0);
+    fails.now = false;
+    fireEvent.click(within(panel()[0]!).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(document.querySelector('[data-para][data-ch="chapter-1"]')).not.toBeNull(), { timeout: 3000 });
+    expect(document.activeElement?.closest('[data-bound]')?.getAttribute('data-ch')).toBe('chapter-1');
+  });
+
   it.each([
     ['scriptPrepList', 'The prep states could not be read.', 'load'],
     ['guideEntities', 'The Story Bible could not be read.', 'load'],
     ['guideTypes', 'The Story Bible types could not be read.', 'load'],
     ['marksList', 'The marks could not be read.', 'load'],
-    ['manuscriptParagraphs', 'This chapter could not be read.', 'load'],
     // A first read of the chapter list that fails is the page's error state (LoadError); a later one keeps the workspace.
     ['manuscriptChapters', 'The chapters could not be read.', 'a later read'],
   ] as const)('of %s ("%s", on %s) says the host sentence with a Retry that reads it again', async (read, sentence, when) => {

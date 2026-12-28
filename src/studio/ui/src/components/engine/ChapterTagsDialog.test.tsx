@@ -2,6 +2,7 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { overlay } from '../../overlay/overlayService';
 import { ChapterTagsDialog } from './ChapterTagsDialog';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
@@ -173,6 +174,30 @@ describe('ChapterTagsDialog', () => {
       expect((await screen.findAllByRole('alert')).some((alert) => /did not answer/.test(alert.textContent ?? ''))).toBe(true);
       await user.click(screen.getByRole('button', { name: 'Check again' }));
       expect(preview).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a path typed after the deadline is still asked about when the first copy then arrives (#4826)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      let answer: (result: { outputPath: string }) => void = () => {};
+      const { onClose } = renderDialog({ chapterTagsEmbed: () => new Promise((resolve) => (answer = resolve)) }, { chapterTags: 'ready' });
+      await screen.findByText('Chapter 1');
+      const path = screen.getByLabelText('Combined book MP3 to add chapters to');
+      await user.type(path, 'C:\\Books\\Alice.mp3');
+      await user.click(screen.getByText(/I understand this writes a new file/));
+      await user.click(screen.getByRole('button', { name: 'Embed chapter tags' }));
+      await act(async () => void vi.advanceTimersByTime(61_000));
+      await user.clear(path);
+      await user.type(path, 'C:\\Books\\Other.mp3');
+      await act(async () => answer({ outputPath: 'C:\\Books\\Alice.chapters.mp3' }));
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(overlay.getSnapshot().dialogs.map((entry) => (entry.spec as { title: string }).title)).toEqual(['Discard what you entered?']));
+      expect(onClose).not.toHaveBeenCalled();
+      act(() => overlay.dismissDialogs());
     } finally {
       vi.useRealTimers();
     }

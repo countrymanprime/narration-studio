@@ -62,7 +62,7 @@ async function build(api: BookmarksApi, spot: Port['spot']): Promise<Port> {
     subscribeFocus: () => () => undefined,
   });
   const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'unknown' });
-  return { env: { journal, port: api, store }, spot };
+  return { env: { journal, port: api, store, manuscript: { manuscriptParagraphs: async () => [] } }, spot };
 }
 
 const mockPort = async (): Promise<Port> => {

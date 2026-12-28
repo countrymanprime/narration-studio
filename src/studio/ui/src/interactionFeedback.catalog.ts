@@ -67,6 +67,21 @@ for (const rows of AREAS) {
  * The list may only shrink: a new one needs a reason a reviewer accepts, and a narrator's action never belongs here.
  */
 export const SILENT_CATCHES: Record<string, string> = {
+  'src/components/storybible/useToldRead.ts#1':
+    'Only the limit on the wait of a Retry ends here: a read that fails is said by the read itself, and at the limit the Retry is free again with what was not read still said.',
+  'src/components/booth/leave/askTakeBeforeClose.ts#1':
+    'Closing the window: a DAW read that fails says nothing about the take, so it is asked about as one that may still be recording.',
+  'src/components/booth/leave/askTakeBeforeClose.ts#2':
+    'Closing the window: a stop that fails is the same as one never answered, and the next question says so with Close anyway.',
+  'src/components/script/bookmarks/model/useBookmarks.ts#1':
+    "The bookmarks read on mount: a failure is recorded in the store's `errors`; the B, [ and ] keys and the jump menu say it, with Retry, while no list is held.",
+  'src/components/script/bookmarks/model/useBookmarks.ts#2':
+    "The bookmarks Retry: a failure is recorded in the store's `errors` again, so the keys and the jump menu go on saying it.",
+  'src/components/script/bookmarks/model/useBookmarks.ts#3':
+    "The bookmarks asked again after the store was emptied: the same record and the same later reads as the mount's; it is not asked again while the failure stands.",
+  'src/components/layout/RunningMark.tsx#1': 'The session state read as the header mark mounts: a failed read draws no mark and the next state event sets it.',
+  'src/components/layout/RunningMark.tsx#2':
+    'A refused stop from the header mark: its reason is logged here and the narrator is told by the error toast that follows.',
   'src/components/editing/range/cut/useCutWords.tsx#1':
     "The cut records read again after a history change: a failed read leaves the cuts on screen, and the page's own read says when they cannot be read.",
   'src/studio/store/keyedCache.ts#1':
@@ -82,9 +97,7 @@ export const SILENT_CATCHES: Record<string, string> = {
   'src/studio/useParagraphIds.ts#1':
     "Retry of the paragraph ids from the Script page's toast: a failure is recorded on the key again, which raises the toast again.",
   'src/components/production/usePipelineSources.ts#1':
-    'The chapter list read for the pairing: unreadable, the Master cell and Next up\'s failing chapter stay absent and read "Not measured yet"; the store records the failure for the pages that show it.',
-  'src/components/production/usePipelineSources.ts#2':
-    "The delivery measurement read beside the list: unreadable, the Master cell and Next up's failing chapter stay absent, as before.",
+    'The chapter list read for the pairing: unreadable with none held, the page is its error card with Retry; the store records the failure for the pages that show it.',
   'src/studio/useChapters.ts#1':
     "A reader that mounts on a list whose read failed asks once more: the failure is recorded in the store's `errors` for the page that shows it.",
   'src/studio/useChapters.ts#2':
@@ -95,22 +108,24 @@ export const SILENT_CATCHES: Record<string, string> = {
     "The DAW's move to the chapter the page opened (Booth.follow_chapter_in_daw, Editing and Pickups): a failed call leaves the DAW where it was, which is where the narrator put it, and the page's own DAW notices say whether the DAW answers. A refusal (a chapter with no linked track) is the same: nothing moved, nothing lost.",
   'src/hooks/useDawSoloesChapter.ts#1':
     "The DAW's quiet around the chapter being recorded (dawSoloChapter and dawSoloRestore, Booth.follow_chapter_in_daw): a call that fails leaves the DAW as it was or leaves the chapter soloed, never anything else, and the DAW's own ledger puts a solo it could not be told to put back at the bridge's next start. The one rejection is swallowed so the next call in the order still runs; the page's own DAW notices say whether the DAW answers, and a narrator's action never waits on it.",
+  'src/inOrder.ts#1':
+    "The queue's own tail only, so a failed call does not stop the ones behind it: the caller still gets the failure from the promise it was given, and each caller words or swallows it (the mark saves toast it; the DAW solo queue has its own entry).",
   'src/projectFolder.ts#1':
     "Copying a place an earlier build kept under the raw folder to the normalised key, in localStorage, per project (the Booth's chapter places and the project's last chapter); with storage full or blocked the copy is skipped, the value is still read and used for this visit, and the next read tries the copy again.",
   'src/hooks/useDawPullBack.ts#1':
     "The pull-back to the page's chapter when the app window regains focus (Booth.follow_chapter_in_daw): a read or a move that failed leaves the DAW where the narrator put it, nothing is lost, and the page's own DAW notices say whether the DAW answers. The next focus asks again.",
   'src/components/chapterTracks/ChapterTrackState.tsx#1':
     "The quiet re-read of the links detail after a change made on a screen that already has its answer (`applyMappings`): the change itself is shown, and a failed re-read marks the state stale and is retried by the next poll or the screen's own refresh, which reports a failure.",
-  'src/components/chapterTracks/ChapterTrackState.tsx#2':
-    'The first read of the links detail for a screen that asked for it after the links were already read: a failure marks the state stale, the screen keeps showing the saved links, and the next poll or its own refresh reads it again and reports a failure.',
   'src/components/voicesamples/audioOutputs.ts#1':
     'Putting the sample player back on the system default failed after the chosen output could not be used: the element stays where it was, the caller already says the sample is not on the chosen output, and the sample still plays.',
   'src/components/editing/voicesample/sampleMarksContext.tsx#1':
     'The names of the characters the voice-sample dots are read for: a failed read leaves the names as they were, and a dot with no names is called "this character" and still plays. The dots are an extra on the page, and the Story Bible says what failed.',
-  'src/components/voicesamples/samplePlayerStore.ts#1':
-    "Another page's stop (Editing's playback, a take audition) threw while a sample was starting: the sample still starts, and that page's own audio is the thing that failed, not an action the narrator took.",
+  'src/playback/onePlay.ts#1':
+    "Another player's stop (Editing's script playback, a take, a range audition) threw while something else was starting to play: the new play still starts, and that player's own audio is the thing that failed, not an action the narrator took.",
   'src/components/settings/controls/AppearanceBodies.tsx#1':
     'The zoom read: a failure leaves the select at its last level, and the header zoom chip is the display of record.',
+  'src/components/credits/CreditsSetupDialog.tsx#1':
+    'Stops the page opening the setup dialog again after it was left with a Save out; the dialog is already gone, and a failure only means it may be offered again.',
   'src/components/settings/controls/CreditsBody.tsx#1':
     'A template that cannot be previewed is shown as unknown in the credits summary; Edit credits opens the editor, which shows the real error.',
   'src/motion.ts#1':
@@ -210,7 +225,8 @@ export const SILENT_CATCHES: Record<string, string> = {
   'src/components/script/scriptPageHost.ts#4':
     "Reading Script.definition_source for the Words tab's source menu (or moving the old localStorage choice into it); a failed read keeps the source the menu shows, and the next window focus reads again. A choice the narrator makes has its own toast on failure.",
   'src/components/booth/page/coldMode.ts#1': 'Blocked storage: the Booth then opens on Record, and the choice lasts as long as the chapter.',
-  'src/components/booth/page/lastPlace.ts#1': 'Blocked storage keeps no place either, so there is none for the take note to hold on to.',
+  'src/components/booth/page/lastPlace.ts#1': 'Blocked storage keeps no place either: the chapter then opens as the recording and the kept place say.',
+  'src/components/booth/page/lastPlace.ts#2': 'Blocked storage keeps no place either, so there is none for the take note to hold on to.',
   'src/components/booth/page/boothSize.ts#1':
     "Remembering the Booth's text size in localStorage; with storage blocked or full the size lasts for this visit and the next one opens at 40 px.",
   'src/components/script/page/tools/text/readerText.ts#1':
@@ -222,8 +238,6 @@ export const SILENT_CATCHES: Record<string, string> = {
     'Hydrates whatever run was already in flight, then refreshes the count; a failure here leaves the count at its last known value, and every narrator-triggered action still shows its own failure inline.',
   'src/components/proof/inspector/useShownEvidence.ts#1':
     'Re-reads a finding after the host refused a decision, only to tell changed evidence apart; when the re-read fails too, the inline alert still shows the host reason for the refusal, so nothing is hidden (the same reading the Proof Inspector makes).',
-  'src/components/editing/EditingCheckPanel.tsx#1':
-    "Reads the chapter's stored analysis-source choice on open; a failed read just leaves the default (items) selected, which is already correct for a chapter with no choice made yet, so there is nothing to guard or retry.",
   'src/components/engine/CleanupToolsDialog.tsx#1':
     'Hydrates whatever launch was already in flight when the dialog reopened; the narrator can press Open either way, and a launch shows its own failure inline.',
   'src/components/engine/RenderConfigDialog.tsx#1':
@@ -255,13 +269,8 @@ export const SILENT_CATCHES: Record<string, string> = {
   'src/components/booth/frame/useLevels.ts#1':
     'Releases the meter-only child on cleanup; nothing is left mounted to tell, and the next start works either way.',
   // The new Booth page (SN-O102): secondary reads that only add to a chapter that already reads.
-  'src/components/booth/page/useBoothData.ts#1': 'The credits templates only decide whether the picker offers the credits; with none, it offers the chapters.',
-  'src/components/booth/page/useBoothData.ts#2':
-    'Reading again how far each chapter is recorded after a take only moves where a chapter the narrator comes back to opens; without it the value read when the Booth opened stands.',
-  'src/components/booth/page/useBoothData.ts#3': 'The Story Bible entries only tint names and fill the side panel; without them the chapter reads unmarked.',
-  'src/components/booth/page/useBoothData.ts#4':
-    'The Story Bible types only colour the names and speakers; without them every entry keeps the fallback colour and the page still opens.',
-  'src/components/booth/page/useBoothData.ts#5': 'The dialogue cues only add speaker chips; without them every phrase reads as narration.',
+  'src/components/booth/page/useBoothData.ts#1':
+    'Taking the new recorded figures from a list that changed under the page only moves a note and where a chapter the narrator comes back to opens; without them the last figures stand, and the store says the failed read.',
   'src/components/booth/page/useBoothPage.ts#1':
     'The resume lookup only offers where the recording ends; a failure offers nothing and Record still starts at the end of the last item.',
 };

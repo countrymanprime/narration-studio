@@ -192,7 +192,9 @@ describe('play the selection', () => {
     expect(audio().volume).toBe(1);
     expect(state().playT).toBeNull();
     expect(state().sel).not.toBeNull();
-    expect(screen.getByText('/ 14:03', { exact: false }).parentElement?.textContent).toBe(`${clock(start, { full: true })} / 14:03`);
+    // The total in the position's own form (#3696).
+    const total = screen.getByText('/ 00:14:03', { exact: false });
+    expect(total.parentElement?.textContent).toMatch(new RegExp(`^${clock(start, { full: true })} / 00:14:03\\.\\d{3}$`));
     vi.useRealTimers();
   });
   it('writes one line to the host log about how the play of words ended', () => {
@@ -336,7 +338,7 @@ describe('the selection summary', () => {
     mount();
     dispatch({ type: 'select', anchor: 'p-1:0', head: 'p-1:1' });
     const summary = screen.getByText('2 words').closest('[data-bar-summary]')!;
-    expect(summary.textContent).toMatch(/\d{2}:\d{2}:\d{2}\.\d{3} to \d{2}:\d{2}:\d{2}\.\d{3} · \d\.\d s/);
+    expect(summary.textContent).toMatch(/\d{2}:\d{2}:\d{2}\.\d{3} to\s\d{2}:\d{2}:\d{2}\.\d{3} · \d\.\d s/);
     expect(summary.textContent).toContain('In the script');
     expect(screen.getByRole('toolbar', { name: 'Playback and selection' }).querySelector('[aria-live]')).toBeNull();
   });

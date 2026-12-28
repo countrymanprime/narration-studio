@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { KeyHints, PageFooterProvider } from './KeyHints';
 
@@ -120,5 +120,33 @@ describe('KeyHints, a hint with other ways and a pinned hint', () => {
     expect(within(rec).getAllByText('or')).toHaveLength(2);
     // Listed first in the document too, so a screen reader and the screen agree.
     expect(rec.compareDocumentPosition(document.getElementById('exit') as HTMLElement) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  });
+});
+
+describe('KeyHints, a control that has the keyboard (#4833)', () => {
+  it('stands the held entry in the hint’s place, drops a null one, and goes back when the keyboard leaves', () => {
+    render(
+      <>
+        <KeyHints
+          hints={[
+            { keys: ['←', '→'], label: 'Word', id: 'w', held: { 'range-edge': { keys: ['←', '→'], label: 'Edge' } } },
+            { keys: ['↑', '↓'], label: 'Notes', id: 'n', held: { 'range-edge': null } },
+            { keys: [], label: 'Unbound', id: 'u', held: { 'range-edge': { keys: ['E'], label: 'Stands' } } },
+          ]}
+        />
+        <div tabIndex={0} data-key-strip="range-edge" data-testid="handle" />
+      </>,
+    );
+    const strip = () => screen.getByRole('note').textContent;
+    expect(strip()).toContain('Word');
+    expect(strip()).not.toContain('Unbound');
+    act(() => screen.getByTestId('handle').focus());
+    expect(strip()).toContain('Edge');
+    expect(strip()).toContain('Stands');
+    expect(strip()).not.toContain('Notes');
+    act(() => screen.getByTestId('handle').blur());
+    expect(strip()).toContain('Word');
+    expect(strip()).toContain('Notes');
+    expect(strip()).not.toContain('Stands');
   });
 });

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { describeApiError } from '../../../../api/errorMessage';
 import type { ExtractionDecision, ExtractionScanJob, ExtractionSource, ExtractionSuggestion } from '../../../../api/contracts/extraction';
-import { retryAction } from '../../../primitives/Toast';
 import { overlay } from '../../../../overlay/overlayService';
 import { usePort } from '../../../../ports/usePort';
+import { useToldRead, type ReadAgain } from '../../useToldRead';
 import { availableSourceIds } from './selectors';
 
 /** How often a running scan is asked for its progress. Nothing is asked while the scan is idle or after it ended. */
@@ -28,9 +28,9 @@ export type Suggestions = {
   /** The host's source list, for the row's source marks. */
   sources: readonly ExtractionSource[];
   loaded: boolean;
-  /** The sentence a first load failed with, for the page's load error. */
-  error: string | null;
   reload: () => Promise<void>;
+  /** The Retry of each read. A running scan is asked again every second by itself, so its state needs none. */
+  again: { list: ReadAgain; sources: ReadAgain; scan: ReadAgain };
   /** Shows a decision, or the undo of one, in the list without asking the host again. */
   changed: (decision: ExtractionDecision) => void;
   scan: ExtractionScan;
@@ -47,12 +47,10 @@ export function useSuggestions({ pollMs = POLL_MS }: { pollMs?: number } = {}): 
   const [suggestions, setSuggestions] = useState<readonly ExtractionSuggestion[]>([]);
   const [sources, setSources] = useState<readonly ExtractionSource[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [job, setJob] = useState<ExtractionScanJob | null>(null);
   const [starting, setStarting] = useState(false);
   const [unansweredSince, setUnansweredSince] = useState<number | null>(null);
   const alive = useRef(true);
-  const everLoaded = useRef(false);
   const busy = useRef({ starting: false, cancelling: false });
 
   useEffect(() => {
@@ -60,52 +58,38 @@ export function useSuggestions({ pollMs = POLL_MS }: { pollMs?: number } = {}): 
     return () => void (alive.current = false);
   }, []);
 
-  // A failed read is an error toast; the reads (the list, the sources, the scan state) change nothing, so each passes Retry (issue #2919).
-  const fail = useCallback(
-    (cause: unknown, again?: () => void) =>
-      alive.current && overlay.toast(describeApiError(cause), { tone: 'error', action: again ? retryAction(again) : undefined }),
-    [],
-  );
+  const fail = useCallback((cause: unknown) => alive.current && overlay.toast(describeApiError(cause), { tone: 'error' }), []);
 
-  const reload = useCallback(async () => {
-    try {
-      const list = await port.extractionList();
-      if (!alive.current) return;
-      setSuggestions(list);
-      setError(null);
-      everLoaded.current = true;
+  const list = useToldRead({
+    what: 'The suggestions',
+    ask: () => port.extractionList(),
+    show: (next) => {
+      setSuggestions(next);
       setLoaded(true);
-    } catch (cause) {
-      if (!alive.current) return;
-      if (everLoaded.current) fail(cause, () => void reload());
-      else setError(describeApiError(cause));
-    }
-  }, [port, fail]);
-
-  const readSources = useCallback((): void => {
-    port.extractionSources().then(
-      (all) => alive.current && setSources(all),
-      (cause) => fail(cause, readSources),
-    );
-  }, [port, fail]);
-  const readScan = useCallback((): void => {
-    // Counted from the question, not from the last answer: after the computer has slept, nothing has been left unanswered.
-    setUnansweredSince((since) => since ?? Date.now());
-    port.extractionScanState().then(
-      (state) => {
-        if (!alive.current) return;
-        setUnansweredSince(null);
-        setJob(state);
-      },
-      (cause) => fail(cause, readScan),
-    );
-  }, [port, fail]);
+    },
+  });
+  const sourceList = useToldRead({ what: 'The names of the suggestions’ sources', ask: () => port.extractionSources(), show: setSources });
+  const scanState = useToldRead({
+    what: 'The state of the scan',
+    ask: () => {
+      // Counted from the question, not from the last answer: after the computer has slept, nothing has been left unanswered.
+      setUnansweredSince((since) => since ?? Date.now());
+      return port.extractionScanState();
+    },
+    show: (state) => {
+      setUnansweredSince(null);
+      setJob(state);
+    },
+  });
+  const { read: reload } = list;
+  const { read: readSources } = sourceList;
+  const { read: readScan } = scanState;
 
   // The first load: the list, the sources and the scan left running when the narrator was elsewhere.
   useEffect(() => {
     void reload();
-    readSources();
-    readScan();
+    void readSources();
+    void readScan();
   }, [reload, readSources, readScan]);
 
   // The end of a scan: its last state (the sentences of what failed) and the list, once each.
@@ -113,7 +97,7 @@ export function useSuggestions({ pollMs = POLL_MS }: { pollMs?: number } = {}): 
     () =>
       system.subscribeJobEnded((event) => {
         if (event.kind !== 'extraction_scan') return;
-        readScan();
+        void readScan();
         void reload();
       }),
     [system, reload, readScan],
@@ -122,9 +106,7 @@ export function useSuggestions({ pollMs = POLL_MS }: { pollMs?: number } = {}): 
   const running = job?.phase === 'running';
   useEffect(() => {
     if (!running) return;
-    const timer = setInterval(() => {
-      readScan();
-    }, pollMs);
+    const timer = setInterval(() => void readScan(), pollMs);
     return () => clearInterval(timer);
   }, [running, pollMs, readScan]);
 
@@ -162,5 +144,6 @@ export function useSuggestions({ pollMs = POLL_MS }: { pollMs?: number } = {}): 
     setSuggestions((list) => list.map((s) => now.get(s.id) ?? s));
   }, []);
 
-  return { suggestions, sources, loaded, error, reload, changed, scan: { job, starting, running, unansweredSince, start, cancel } };
+  const again = { list: list.again, sources: sourceList.again, scan: running ? { ...scanState.again, unread: false } : scanState.again };
+  return { suggestions, sources, loaded, reload, again, changed, scan: { job, starting, running, unansweredSince, start, cancel } };
 }

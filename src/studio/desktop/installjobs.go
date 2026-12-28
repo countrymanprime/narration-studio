@@ -146,7 +146,7 @@ func (h *Host) startInstall(spec installSpec) (map[string]any, error) {
 			continue
 		}
 		ctx, cancel := context.WithCancel(context.Background())
-		downloading := "Downloading and verifying the approved " + spec.noun + "…"
+		downloading := "Downloading and checking the approved file…"
 		id := fmt.Sprintf("%s-%d-%d", spec.kind, time.Now().UnixNano(), installSeq.Add(1))
 		ctx = runlog.WithRun(ctx, h.jobRuns.begin(h.runLog, id, spec.endedKind, "asset_id", spec.assetID))
 		job := &installJob{id: id, kind: spec.kind, assetID: spec.assetID, phase: installPhaseDownloading,

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { findToast } from '../../../fixtures/toasts';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -120,7 +121,14 @@ describe('Settings: Project', () => {
     await open('Project');
     await openAdvanced();
     await userEvent.click(within(row('project.data')).getByRole('button', { name: 'Clear derived data…' }));
-    const dialog = await screen.findByRole('alertdialog', { name: 'Clear derived project data?' });
+    const dialog = await screen.findByRole('alertdialog', { name: 'Clear this project’s data?' });
+    // It says everything that goes, the narrator's own samples and dictionary first, and the keyboard is on Cancel (#4934).
+    expect(
+      within(dialog).getByText(
+        /^This deletes the manuscript, your voice samples and your dictionary, and clears everything made from the manuscript: .* The link to the REAPER project file is removed too.* Other settings stay\. This cannot be undone\.$/,
+      ),
+    ).toBeTruthy();
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(clear).not.toHaveBeenCalled();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(clear).not.toHaveBeenCalled();
@@ -196,6 +204,40 @@ describe('Settings: Project', () => {
       expect(within(summary.querySelector<HTMLElement>('[data-credits="Retail sample"]')!).getByText(/Chosen|Not chosen/)).toBeTruthy();
     });
 
+    // #4502: one narrator name. Credits shows the one in use and the way to the row; the editor stays as it is.
+    it('shows the narrator name in use and takes the narrator to its box, keeping the editor and what is typed in it', async () => {
+      const api = createMockApi();
+      await renderPage({ api });
+      await open('Project');
+      const credits = row('project.credits');
+      await userEvent.click(await within(credits).findByRole('button', { name: 'Edit credits…' }));
+      const body = await within(credits).findByLabelText('Body');
+      await userEvent.type(body, ' Typed and not saved.');
+      const line = () => credits.querySelector<HTMLElement>('[data-credits-narrator]')!;
+      await waitFor(() => expect(line().textContent).toContain('Not set'));
+      await userEvent.click(within(line()).getByRole('button', { name: 'Add narrator name' }));
+      const box = within(row('project.narrator')).getByRole('textbox', { name: 'Narrator name (all projects)' });
+      await waitFor(() => expect(document.activeElement).toBe(box));
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect((body as HTMLTextAreaElement).value).toContain('Typed and not saved.');
+
+      await userEvent.type(box, 'Ada Reader{Enter}');
+      await waitFor(() => expect(line().textContent).toContain('Ada Reader· all projects'));
+
+      await userEvent.click(within(row('project.narrator')).getByRole('button', { name: /^Override/ }));
+      const own = await within(row('project.narrator')).findByRole('textbox', { name: 'Narrator name (this project)' });
+      await userEvent.clear(own);
+      await userEvent.type(own, 'Sam Booth{Enter}');
+      await waitFor(() => expect(line().textContent).toContain('Sam Booth· this project'));
+      await userEvent.click(within(line()).getByRole('button', { name: 'Change narrator name' }));
+      await waitFor(() => expect(document.activeElement).toBe(own));
+    });
+
+    it('a /settings#narrator link lands on the Narrator name box', async () => {
+      await renderPage({ initialCategory: 'Narrator' });
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Narrator name (all projects)' })));
+    });
+
     it('a /settings#credits link lands on the row', async () => {
       await renderPage({ initialCategory: 'Credits' });
       await screen.findByRole('heading', { level: 2, name: 'Project' });
@@ -253,7 +295,7 @@ describe('Settings: Project', () => {
       const rename = vi.spyOn(api, 'guideTypeRename');
       await userEvent.clear(nameField('Place'));
       await userEvent.tab();
-      expect(await within(types()).findByText('Give the type a new name.')).toBeTruthy();
+      await findToast('Give the type a new name.');
       expect(rename).not.toHaveBeenCalled();
       expect(nameField('Place').value).toBe('Place');
       await userEvent.clear(nameField('Place'));
@@ -285,7 +327,7 @@ describe('Settings: Project', () => {
       const api = await openTypes();
       const add = vi.spyOn(api, 'guideTypeAdd');
       await userEvent.click(within(types()).getByRole('button', { name: 'Add type' }));
-      expect(await within(types()).findByText('Give the type a new name.')).toBeTruthy();
+      await findToast('Give the type a new name.');
       expect(add).not.toHaveBeenCalled();
     });
 

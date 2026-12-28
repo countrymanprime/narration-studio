@@ -83,7 +83,7 @@ func (request LocateRequest) validate() error {
 		return fmt.Errorf("the recorded range is longer than %g seconds", MaxTailSeconds)
 	}
 	if !filepath.IsAbs(request.ModelDir) {
-		return errors.New("install the Whisper model before locating")
+		return errors.New("install the transcription model before finding where you stopped")
 	}
 	return nil
 }

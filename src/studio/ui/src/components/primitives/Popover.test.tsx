@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Button } from './Button';
 import { Popover, POPOVER_POPUP_ATTRIBUTE, popupBottomReserve, useWindowHeight } from './Popover';
 import { pageTakesFocusFromLeavingPopups } from './focusReturn';
@@ -304,5 +304,29 @@ describe('useWindowHeight (issue 2809)', () => {
     act(() => set(500));
     expect(result.current).toBe(844);
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: original });
+  });
+});
+
+// An anchored popover does not follow its control, so it closes once the control has moved away (#3855).
+describe('an anchored popover whose control moves', () => {
+  it.each([
+    ['a scroll that moves it past 24 px', () => fireEvent.scroll(document), 25, false],
+    ['a smaller scroll', () => fireEvent.scroll(document), 24, true],
+    ['a resize of the window', () => fireEvent.resize(window), 0, false],
+  ])('%s', async (_name, act_, moved, stays) => {
+    let top = 100;
+    const onOpenChange = vi.fn();
+    const control = document.body.appendChild(document.createElement('button'));
+    control.getBoundingClientRect = () => new DOMRect(0, top, 10, 10);
+    render(
+      <Popover anchor={new DOMRect(0, 100, 10, 10)} returnTo={control} label="Who" open onOpenChange={onOpenChange}>
+        <button type="button">inside</button>
+      </Popover>,
+    );
+    await screen.findByRole('dialog', { name: 'Who' });
+    top += moved;
+    act_();
+    expect(onOpenChange.mock.calls.length === 0).toBe(stays);
+    control.remove();
   });
 });

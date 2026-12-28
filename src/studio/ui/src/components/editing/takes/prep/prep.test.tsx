@@ -16,6 +16,7 @@ import { createJournal, type Journal } from '../../../../studio/journal/createJo
 import { buildWordMenu } from '../../menu/wordMenuRegistry';
 import { marksDoc } from '../../script/scriptFixtures';
 import { summarize } from '../../model';
+import { LEVELS_STILL_OUT } from '../../levelMatchKey';
 import { LINE_BUSY, createLineBusy, useKeepTakes } from '../keepTake';
 import { unevenPassage } from '../takeFixtures';
 import { TakeLines } from '../TakeLines';
@@ -340,6 +341,10 @@ describe('normalise-uses-the-item-gain-path', () => {
     expect(levelMatchPreview).toHaveBeenCalledTimes(1);
     expect(levelMatchPreview.mock.calls[0][0]).toBe('5');
     expect(confirm).toHaveBeenCalledTimes(1);
+    // #4988: the volume is set, not added to, so the question says a hand-set one goes.
+    const asked = render(<>{(confirm.mock.calls[0]![0] as { body: ReactNode }).body}</>);
+    expect(asked.container.textContent).toContain('replacing a volume you set on it by hand');
+    asked.unmount();
     expect(levelMatchApply).toHaveBeenCalledTimes(1);
     expect(deleteRange).not.toHaveBeenCalled();
     expect((await journal.entries())[0].label).toMatch(/Normalised/);
@@ -354,6 +359,34 @@ describe('normalise-uses-the-item-gain-path', () => {
     fireEvent.click(button('Normalise'));
     await flush();
     expect(levelMatchPreview).not.toHaveBeenCalled();
+  });
+});
+
+// #4972: Normalise and Match levels set the same volumes, so one still out holds both.
+describe('normalise-is-not-sent-while-a-level-match-is-out', () => {
+  it('a second Normalise on a page drawn while the first is still out sends nothing and says why', async () => {
+    levelMatchApply.mockImplementation(() => new Promise(() => {}));
+    const api = { ...createMockApi(), levelMatchPreview, levelMatchApply };
+    daw = makeDaw('reaper');
+    const takes: TakesPort = { evidence: evidence as TakesPort['evidence'] };
+    const page = (
+      <ApiProvider api={api}>
+        <PortOverrides clients={{ daw, takes }}>
+          <Page passage={unevenPassage()} />
+        </PortOverrides>
+      </ApiProvider>
+    );
+    render(page);
+    await flush();
+    fireEvent.click(button('Normalise'));
+    await flush();
+    cleanup();
+    render(page);
+    await flush();
+    fireEvent.click(button('Normalise'));
+    await flush();
+    expect(levelMatchApply).toHaveBeenCalledTimes(1);
+    expect(toast.mock.calls.map((call: unknown) => JSON.stringify(call)).join()).toContain(LEVELS_STILL_OUT);
   });
 });
 
@@ -429,7 +462,7 @@ describe('stale-evidence-is-never-shown-as-current', () => {
     await flush();
     expect(deleteRange).toHaveBeenCalledTimes(1);
     expect(document.querySelector('[data-evidence]')).toBeNull();
-    expect(document.querySelector('[data-takes-footer]')!.textContent).toMatch(/could not be measured again/);
+    expect(document.querySelector('[data-takes-footer] [data-prep-status="stale"]')!.textContent).toBe('Figures not measured');
   });
 });
 

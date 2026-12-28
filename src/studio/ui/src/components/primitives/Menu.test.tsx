@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Dialog } from './Dialog';
 import { Menu } from './Menu';
 
 afterEach(cleanup);
@@ -345,6 +346,37 @@ describe('Menu items while it leaves', () => {
     fireEvent.click(item);
     await end();
     expect(choose).not.toHaveBeenCalled();
+  });
+
+  // The dialog an item opens can have an Escape before it has the keyboard, which is still on the leaving item (#4424).
+  it('leaves the dialog an item opened its Escape while the item still has the keyboard', async () => {
+    const close = vi.fn();
+    function Opens() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <Menu items={[{ key: 'import', label: 'Import entries', onSelect: () => setOpen(true) }]}>More actions</Menu>
+          {open && (
+            <Dialog title="Import entries" onClose={close} dismissOnOutsidePress={false} actions={null}>
+              Paste here
+            </Dialog>
+          )}
+        </>
+      );
+    }
+    let endExit: () => void = () => {};
+    const finished = new Promise<void>((resolve) => (endExit = resolve));
+    proto.getAnimations = () => [{ finished }];
+    render(<Opens />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    const item = await screen.findByRole('menuitem', { name: 'Import entries' });
+    fireEvent.click(item);
+    await screen.findByRole('dialog');
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.keyDown(item, { key: 'Escape', code: 'Escape' });
+    expect(close).toHaveBeenCalledOnce();
+    endExit();
   });
 
   it('an item is pressed again once the menu is opened again during its exit', async () => {

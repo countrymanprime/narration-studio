@@ -24,7 +24,7 @@ func runFakeLocator(mode string) bool {
 	}
 	switch mode {
 	case "locate-crash":
-		fmt.Fprintln(os.Stderr, "Loading Whisper model 'tiny' from the locally verified asset cache...")
+		fmt.Fprintln(os.Stderr, "Loading the transcription model 'tiny' from the locally verified asset cache...")
 		fmt.Fprintln(os.Stderr, "live_asr.py: error: Chapter 'c9' was not found among the narration chapters.")
 		os.Exit(2)
 	case "locate-silent":

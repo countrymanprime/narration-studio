@@ -1,5 +1,5 @@
 // What the shell does before it lets the narrator leave a page that holds something (#3400): a box that saves on blur is committed before a key press
-// moves the page, a dialog is not left by a browser Back, and Save & continue never traps the narrator when a save does not answer. The editors that hold
+// moves the page, a browser Back closes a dialog and stays, and Save & continue never traps the narrator when a save does not answer. The editors that hold
 // drafts of their own are driven by their screen's specs.
 import { expect, test, type Page } from '@playwright/test';
 import { pressOnQuestion } from './helpers/questionKey';
@@ -25,8 +25,8 @@ test('Alt+Left with the cursor still in a Settings box that saves on blur keeps 
   await expect(page.getByRole('textbox', { name: /Narrator name/ })).toHaveValue('Ada Reader');
 });
 
-// The modal dialogs are exempt from the registry (draftHolders.guard.test.ts) because the exits are off while one is open: a typed project name stays.
-test('Alt+Left with the New project dialog open does not leave it, and the typed name stays', async ({ page }) => {
+// Back does what Escape does over a dialog (#4771): a dialog with typed text asks first, and the picker stays.
+test('Alt+Left with the New project dialog open asks as Escape does, and Keep editing keeps the typed name', async ({ page }) => {
   await page.goto('/');
   await settlePage(page);
   await switchProject(page);
@@ -34,6 +34,9 @@ test('Alt+Left with the New project dialog open does not leave it, and the typed
   const dialog = page.getByRole('dialog', { name: /new project/i });
   await dialog.getByRole('textbox').first().fill('A Book Not Yet Made');
   await page.keyboard.press('Alt+ArrowLeft');
+  const question = page.getByRole('alertdialog');
+  await question.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(question).toHaveCount(0);
   await expect(dialog.getByRole('textbox').first()).toHaveValue('A Book Not Yet Made');
 });
 
@@ -48,13 +51,13 @@ test('Alt+Left from a focused invalid number box asks every time', async ({ page
     await box.fill('abc');
     await page.keyboard.press('Alt+ArrowLeft');
     await expect(unsaved(page, 'Unsaved changes'), `attempt ${attempt + 1}`).toBeVisible();
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Keep editing' }).click();
     await expect(box).toBeFocused();
     await expect(box).toHaveValue('abc');
   }
 });
 
-test('a browser Back with a dialog open and nothing held leaves the dialog and the page where they were', async ({ page }) => {
+test('a browser Back with a dialog open closes the dialog and leaves the page where it was', async ({ page }) => {
   await page.goto('/');
   await settlePage(page);
   await goToPage(page, 'Script');
@@ -64,13 +67,13 @@ test('a browser Back with a dialog open and nothing held leaves the dialog and t
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  // The stopped Back is put back by another history move, which the dialog does not wait for (#4504).
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // The stopped Back is put back by another history move, which closing the dialog does not wait for (#4504).
   await expect.poll(() => page.evaluate(() => window.location.pathname)).toBe('/script');
 });
 
 // A save that never answers must not trap the narrator: after its limit the buttons come back and the text is still there.
-test('a Settings save that never answers gives Cancel and Discard back after 15 seconds, and the edit stays', async ({ page }) => {
+test('a Settings save that never answers gives Keep editing and Discard back after 15 seconds, and the edit stays', async ({ page }) => {
   await page.clock.install();
   await page.addInitScript(() => {
     (window as unknown as { __NARRATION_MOCK_OVERRIDES__: unknown }).__NARRATION_MOCK_OVERRIDES__ = { saveSettings: () => new Promise(() => {}) };
@@ -84,13 +87,13 @@ test('a Settings save that never answers gives Cancel and Discard back after 15 
   await switchProject(page);
   const question = unsaved(page, 'Unsaved changes');
   await question.getByRole('button', { name: 'Save & continue' }).click();
-  await expect(question.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  await expect(question.getByRole('button', { name: 'Keep editing' })).toBeDisabled();
   await page.keyboard.press('Escape');
   await expect(question).toBeVisible();
   await page.clock.fastForward(16_000);
-  await expect(question.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+  await expect(question.getByRole('button', { name: 'Keep editing' })).toBeEnabled();
   await expect(page.locator('[data-toast-stack]').getByText('Saving is taking too long. What you typed is still here.')).toBeVisible();
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(box).toHaveValue('7');
   await switchProject(page);
   await unsaved(page, 'Unsaved changes').getByRole('button', { name: 'Discard & continue' }).click();
@@ -108,7 +111,7 @@ test('the question opened from the keyboard shows a focus ring on the way to sta
   await page.keyboard.press('Alt+ArrowLeft');
   const question = unsaved(page, 'Unsaved changes');
   await expect(question).toBeVisible();
-  const cancel = question.getByRole('button', { name: 'Cancel' });
+  const cancel = question.getByRole('button', { name: 'Keep editing' });
   await expect(cancel).toBeFocused();
   const outline = await cancel.evaluate((node) => {
     const style = getComputedStyle(node);
@@ -117,7 +120,7 @@ test('the question opened from the keyboard shows a focus ring on the way to sta
   expect(outline).toEqual({ style: 'solid', width: '2px' });
 });
 
-// Cancel has the focus when the question opens, so the second Enter of a double press must not answer it before the narrator has seen it (#3446 E7).
+// Keep editing has the focus when the question opens, so the second Enter of a double press must not answer it before the narrator has seen it (#3446 E7).
 test('a second Enter within 300 ms of the one that asked does not dismiss the question', async ({ page }) => {
   await page.goto('/');
   await settlePage(page);
@@ -133,7 +136,7 @@ test('a second Enter within 300 ms of the one that asked does not dismiss the qu
   await expect(question).toBeVisible();
   await page.waitForTimeout(600);
   await expect(question).toBeVisible();
-  await question.getByRole('button', { name: 'Cancel' }).click();
+  await question.getByRole('button', { name: 'Keep editing' }).click();
   await expect(question).toHaveCount(0);
 });
 
@@ -149,7 +152,7 @@ test('a click on the backdrop leaves the focus inside the question', async ({ pa
   await expect(question).toBeVisible();
   for (let attempt = 0; attempt < 5; attempt += 1) {
     await page.mouse.click(5, 450);
-    await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await expect(question.getByRole('button', { name: 'Keep editing' })).toBeFocused();
   }
 });
 
@@ -189,7 +192,7 @@ test.describe('a tap on the backdrop', () => {
     await expect(question).toBeVisible();
     await page.touchscreen.tap(5, 450);
     await page.waitForTimeout(500);
-    await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await expect(question.getByRole('button', { name: 'Keep editing' })).toBeFocused();
   });
 });
 
@@ -204,7 +207,7 @@ test('a click on the backdrop during a slow save keeps the focus inside the ques
   await switchProject(page);
   const question = unsaved(page, 'Unsaved changes');
   await question.getByRole('button', { name: 'Save & continue' }).click();
-  await expect(question.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  await expect(question.getByRole('button', { name: 'Keep editing' })).toBeDisabled();
   await page.mouse.click(5, 450);
   await page.waitForTimeout(400);
   expect(await page.evaluate(() => Boolean(document.activeElement?.closest('[role="alertdialog"]')))).toBe(true);
@@ -215,7 +218,7 @@ test('Enter on the way to stay, after the echo window, answers the question', as
   await holdSettingsEdit(page);
   await page.keyboard.press('Alt+ArrowLeft');
   const question = unsaved(page, 'Unsaved changes');
-  await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await expect(question.getByRole('button', { name: 'Keep editing' })).toBeFocused();
   await pressOnQuestion(page, 'Enter');
   await expect(question).toHaveCount(0);
 });

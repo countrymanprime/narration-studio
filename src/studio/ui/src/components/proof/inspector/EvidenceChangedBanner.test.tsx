@@ -33,14 +33,23 @@ describe('banner-is-an-alert-with-both-texts', () => {
 });
 
 describe('note-steps-move-and-stop-at-the-ends', () => {
-  it('moves by one and disables the button at its end', async () => {
+  it('moves by one and is off with its reason at its end, keeping the keyboard', async () => {
     const onStep = vi.fn();
     const { rerender } = render(<NoteSteps canPrev canNext onStep={onStep} />);
     await userEvent.click(screen.getByRole('button', { name: 'Previous note' }));
     await userEvent.click(screen.getByRole('button', { name: 'Next note' }));
     expect(onStep.mock.calls).toEqual([[-1], [1]]);
     rerender(<NoteSteps canPrev={false} canNext={false} onStep={onStep} />);
-    expect((screen.getByRole('button', { name: 'Previous note' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: 'Next note' }) as HTMLButtonElement).disabled).toBe(true);
+    for (const [name, reason] of [
+      ['Previous note', 'This is the first note.'],
+      ['Next note', 'This is the last note.'],
+    ] as const) {
+      const button = screen.getByRole('button', { name }) as HTMLButtonElement;
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      expect(button.getAttribute('aria-description')).toBe(reason);
+      expect(button.disabled).toBe(false);
+      await userEvent.click(button);
+    }
+    expect(onStep).toHaveBeenCalledTimes(2);
   });
 });

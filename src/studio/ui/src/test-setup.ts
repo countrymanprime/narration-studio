@@ -4,8 +4,11 @@ import fc from 'fast-check';
 import { resetDawToast } from './components/connection/useDawToast';
 import { resetOpenOnce } from './components/connection/useOpenOnce';
 import { resetPickHold } from './input/pickHold';
+import { forgetAnsweredKeys } from './components/primitives/dialogClosed';
 import { forgetEchoClicks } from './components/primitives/echoGuard';
 import { forgetProofMemory } from './components/proof/proofMemory';
+import { forgetShownBibles } from './components/storybible/chosenEntry';
+import { forgetKeptText } from './studio/drafts/unsavedDrafts';
 import { forgetAppMoved } from './hooks/useAppHistory';
 import { forgetSharedChapter } from './sharedChapter';
 import { clearToasts } from './fixtures/toasts';
@@ -41,6 +44,9 @@ afterEach(() => {
   cleanup();
   // What Proof keeps for a Back (the selected note, an unsaved decision note) is the session's, never a test's.
   forgetProofMemory();
+  // Nor is what the Story Bible showed in a history entry: a memory router gives every test the same first one.
+  forgetShownBibles();
+  forgetKeptText();
   forgetAppMoved();
   // Nor is a last chapter held in memory (a write storage refused, one that waited for a project).
   forgetSharedChapter();
@@ -54,6 +60,7 @@ afterEach(() => {
   // the earlier one saw, whenever the page did not see the condition clear in between (a slow machine).
   resetOpenOnce();
   forgetEchoClicks();
+  forgetAnsweredKeys();
   // Nor is what the app kept in storage (the Booth's, Editing's and Proof's last chapter, the theme): a test that opened a chapter would otherwise leave the next
   // test's Booth opening on it and writing it into the address (crossPage.matrix, Open Booth).
   if (typeof window !== 'undefined') {

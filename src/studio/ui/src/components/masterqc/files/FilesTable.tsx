@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useContextProvider, type ContextProvider } from '../../../registries/context';
 import type { DeliveryProfile, MeasureFileResult } from '../../../types';
 import { IconButton } from '../../primitives/IconButton';
@@ -8,8 +8,8 @@ import { statusTone } from '../../../kinds/statusTone';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../primitives/Table';
 import type { FileActions } from './FileActions';
-import { buildChapterRows, buildRows, sharedWaiting, type Cell, type ChapterSlot, type FileRow, type TextMatch } from './rows';
-import { useDawGates, type Gate } from './useDawGates';
+import { buildChapterRows, buildRows, sharedWaiting, type Cell, type ChapterSlot, type FileRow, type TextMatches } from './rows';
+import type { DawGates, Gate } from './useDawGates';
 import { useMasterSelection } from './useMasterSelection';
 
 /** The file a right-click landed on: the marker in the row's first cell. */
@@ -51,6 +51,14 @@ const STAT = {
 const NARROW_MESSAGE = '@max-[44rem]:col-[1/-1] @max-[44rem]:row-2 @max-[44rem]:empty:hidden';
 /** The sticky header row is 36 px (2.25rem): a row scrolled into view stops below it, not under it (`scrollIntoView` honours `scroll-padding-top` of the scrolling box). */
 export const HEADER_CLEARANCE = '[scroll-padding-top:2.25rem]';
+/** Brings a row into `box` below its sticky header, scrolling the box and nothing around it. */
+function scrollWithin(box: HTMLElement, row: Element): void {
+  const outer = box.getBoundingClientRect();
+  const inner = row.getBoundingClientRect();
+  const header = box.querySelector('thead')?.getBoundingClientRect().height ?? 0;
+  if (inner.top < outer.top + header) box.scrollTop -= outer.top + header - inner.top;
+  else if (inner.bottom > outer.bottom) box.scrollTop += inner.bottom - outer.bottom;
+}
 /** More chapters than this scroll inside the card, which shows about ten rows (rule 6, #2639). */
 const SCROLL_AFTER = 9;
 const NOWRAP = 'whitespace-nowrap';
@@ -101,7 +109,7 @@ function Result({ row }: { row: FileRow }) {
 
 /**
  * The table panel's header row (the mock's `.ph`): `heading` (the page title, the chapter bar and the profile pill) at the left; at the
- * right the one refresh icon, "Check the files again". The page's run controls (`controls`, which the mock lacks) sit in a strip under it,
+ * right "Check the files again", with the icon the run button has for it (the round arrows mean "read again"). The page's run controls (`controls`, which the mock lacks) sit in a strip under it,
  * and under that the card's notices (`notices`: a run's progress, what could not be read, the lines rows share), each at the card's inset.
  */
 function FilesHeader({
@@ -109,19 +117,20 @@ function FilesHeader({
   controls,
   notices,
   actions,
+  gates,
 }: {
   heading?: ReactNode;
   controls?: ReactNode;
   notices: readonly ReactNode[];
   actions: Pick<FileActions, 'onRecheck'>;
+  gates: DawGates;
 }) {
-  const gates = useDawGates();
   const gate: Gate = gates.recheck;
   return (
     <>
       <div className={PANEL_HEADER_CLASS}>
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">{heading}</div>
-        <IconButton action="retry" label="Check the files again" disabledReason={gate.ok ? undefined : gate.reason} onClick={actions.onRecheck} />
+        <IconButton action="recheckFiles" disabledReason={gate.ok ? undefined : gate.reason} onClick={actions.onRecheck} />
       </div>
       {controls && <div className="flex flex-wrap items-center justify-end gap-2 border-b border-[var(--border)] px-4 py-2 last:border-b-0">{controls}</div>}
       {notices.length > 0 && <div className="flex flex-col gap-2 border-b border-[var(--border)] px-4 py-3 text-sm last:border-b-0">{notices}</div>}
@@ -148,6 +157,8 @@ export function FilesTable({
   onSelect,
   onOpening,
   actions,
+  gates,
+  linked,
 }: {
   files: readonly MeasureFileResult[];
   /** Without one (still being read) the panel holds its header only. */
@@ -156,11 +167,11 @@ export function FilesTable({
   slots?: readonly ChapterSlot[];
   /** Open pickups by chapter id (the Pickups page's list); a row with no file says how many it waits on. */
   openPickups?: Readonly<Record<string, number>>;
-  /** The current Recording Check of each measured file's chapter by file path, for the Text column; a file without one says "Not checked". */
-  texts?: Readonly<Record<string, TextMatch>>;
+  /** The current Recording Check of each measured file's chapter by file path, for the Text column; a file without one says "Not checked", one that could not be read "Not read". */
+  texts?: TextMatches;
   /** The page title, chapter bar and profile pill, drawn in the panel's header. */
   heading?: ReactNode;
-  /** The page's run controls, drawn beside the refresh icon. */
+  /** The page's run controls, drawn beside "Check the files again". */
   controls?: ReactNode;
   /** The page's notices for this card (a run's progress, a read that failed), drawn under the controls; a falsy one is skipped. */
   notices?: readonly ReactNode[];
@@ -169,6 +180,10 @@ export function FilesTable({
   /** The opening pick the table makes when nothing is selected, apart from the narrator's own (see `useMasterSelection`). */
   onOpening?: (fileId: string) => void;
   actions: FileActions;
+  /** What the DAW lets the files do, the page's one read of it. */
+  gates: DawGates;
+  /** The row a link asked for: it is shown even if the page has to move. */
+  linked?: string;
 }) {
   const rows = useMemo(() => {
     if (!profile) return [];
@@ -186,11 +201,20 @@ export function FilesTable({
     [bind],
   );
   const rowCount = rows.length;
+  // The link already shown: coming back to its chapter later is a step like any other.
+  const shownLink = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!current || !scroller || rowCount === 0) return;
     const mark = [...scroller.querySelectorAll('[data-file]')].find((node) => node.getAttribute('data-file') === current);
-    mark?.closest('tr')?.scrollIntoView?.({ block: 'nearest' });
-  }, [current, scroller, rowCount]);
+    const row = mark?.closest('tr');
+    if (!row) return;
+    // Stepping to a chapter scrolls the table's own box only: moving the page would take the chapter arrows from under the pointer (#4631).
+    if (current === linked && shownLink.current !== linked) {
+      shownLink.current = linked;
+      // Not returned: newer engines answer with a promise, which React would call as the effect's cleanup.
+      row.scrollIntoView?.({ block: 'nearest' });
+    } else scrollWithin(scroller, row);
+  }, [current, scroller, rowCount, linked]);
   // A message rows share is said once, in the card, and no row repeats it; with no file measured at all one line says so for every row.
   const shared = useMemo(() => sharedWaiting(rows), [rows]);
   const sharedTexts = useMemo(() => new Set(shared.map((group) => group.text)), [shared]);
@@ -199,7 +223,6 @@ export function FilesTable({
     : files.length === 0
       ? [NOTHING_MEASURED, ...shared.filter((group) => !rows.some((row) => row.noFile && row.waiting === group.text)).map((group) => group.line)]
       : shared.map((group) => group.line);
-  const gates = useDawGates();
 
   const provider = useMemo<ContextProvider>(
     () => ({
@@ -249,6 +272,7 @@ export function FilesTable({
           )),
         ]}
         actions={actions}
+        gates={gates}
       />
       {/* The keys sit on the wrapper: a row's own Enter and Space come from `TableRow`, the arrows from here. It is the containing block of
           the cells' screen-reader text (`sr-only`, absolute), so that text scrolls with the table instead of widening the page. */}
@@ -261,7 +285,7 @@ export function FilesTable({
           role="group"
           aria-label="Per-file checks scroll area"
         >
-          <Table label="Per-file checks" columns={COLUMNS} className={`${TABLE_FLOOR} ${NARROW_TABLE}`}>
+          <Table grid label="Per-file checks" columns={COLUMNS} className={`${TABLE_FLOOR} ${NARROW_TABLE}`}>
             <TableHead sticky>
               <TableRow>
                 <TableHeader className={NOWRAP}>{HEADING.file}</TableHeader>

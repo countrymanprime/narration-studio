@@ -1,15 +1,24 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { BOOKMARKS_UNREAD, type BookmarksFailure } from './useBookmarks';
+import { retryAction } from '../../../primitives/Toast';
+import { useOwnToasts } from '../../../../hooks/useErrorToast';
+import { overlay } from '../../../../overlay/overlayService';
 import type { Bookmark } from '../../../../api/contracts/bookmarks';
 import { EDITABLE } from '../../../../input/targets';
 import { useCommand } from '../../../../input/useCommand';
 import { useCommandProvider, type ProvidedCommand } from '../../../../input/commandProviders';
 import { useSearchSource, type SearchHit, type SearchSource } from '../../../../registries/search';
-import { bookmarkListTitle, bookmarkMenuLabel, bookmarkSnippet, stepBookmarksWrapped, type LineText, type Spot } from './selectors';
+import { bookmarkListTitle, bookmarkMenuLabel, bookmarkSnippet, nowhereToGo, stepBookmarksWrapped, type LineText, type Spot } from './selectors';
 
 const BOOKMARKS_GROUP = 'Bookmarks';
+/** The one topic of everything a bookmark step says: each replaces the one before (#4788). */
+export const BOOKMARK_STEP_TOPIC = 'bookmark-step';
+
+const NONE: readonly Bookmark[] = [];
 
 export type BookmarkCommandsOptions = {
-  bookmarks: readonly Bookmark[];
+  /** Undefined until the first read lands. */
+  bookmarks: readonly Bookmark[] | undefined;
   chapters: readonly { id: string; name: string }[];
   lineText: LineText;
   /** Opens a bookmark where the page shows it (the page owns scrolling and the Booth owns its reading position). */
@@ -18,8 +27,10 @@ export type BookmarkCommandsOptions = {
   onHere?: () => void;
   /** Where stepping starts: the line the page says the narrator is on. */
   stepFrom?: () => Spot | null;
-  /** Said when a step finds no bookmark. */
-  onNone?: () => void;
+  /** The list could not be read: the keys and the jump menu say so, with Retry, in place of acting on an empty list. */
+  failure?: BookmarksFailure;
+  /** Told why a step has nowhere to go, as the sentence to show. */
+  onNone?: (sentence: string) => void;
   /** Said when a step went round the book: past the last bookmark to the first (`1`), or back from the first to the last (`-1`). */
   onWrapped?: (dir: 1 | -1) => void;
 };
@@ -30,22 +41,60 @@ export type BookmarkCommandsOptions = {
  * the handlers for them.
  */
 export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
-  const { bookmarks, chapters, lineText, onGoTo, onHere, stepFrom, onNone, onWrapped } = options;
+  const { bookmarks: read, chapters, lineText, onGoTo, onHere, stepFrom, onNone, onWrapped, failure } = options;
+  const bookmarks = read ?? NONE;
   const canStep = stepFrom !== undefined;
+  const ownToasts = useOwnToasts();
+  const sayFailure = useCallback(() => {
+    if (!failure) return;
+    // Retry takes the message away, and a read that fails again with the same words draws nothing new: it is said again with the press, and goes when
+    // the list is read (below), as `useErrorToast` does.
+    const raise = () =>
+      overlay.toast(failure.message, {
+        tone: 'error',
+        topic: ownToasts.topic,
+        action: retryAction(() => {
+          void failure.retry();
+          raise();
+        }),
+      });
+    raise();
+  }, [failure, ownToasts]);
+  // The list was read: a message still up saying it could not be goes.
+  useEffect(() => {
+    if (!failure) overlay.dismissTopic(ownToasts.topic);
+  }, [failure, ownToasts]);
+
+  // A bookmark added or deleted makes what a step said before it ("No bookmarks yet.", "your only bookmark") untrue. Only a change of the count
+  // does: the first read, and a page drawn again for another chapter (the Booth), keep what a step has just said (#4824).
+  const count = useRef(read?.length);
+  useEffect(() => {
+    if (read === undefined) return;
+    if (count.current !== undefined && count.current !== read.length) overlay.dismissTopic(BOOKMARK_STEP_TOPIC);
+    count.current = read.length;
+  }, [read]);
 
   const step = useCallback(
     (dir: 1 | -1) => {
+      if (failure) return sayFailure();
       const found = stepBookmarksWrapped(bookmarks, chapters, dir, stepFrom?.() ?? null);
-      if (!found) return onNone?.();
+      if (!found) {
+        const { sentence, goTo } = nowhereToGo(bookmarks);
+        if (goTo) onGoTo(goTo);
+        return onNone?.(sentence);
+      }
       onGoTo(found.bookmark);
+      // An ordinary step says nothing, and what the one before said is no longer about where the narrator is.
       if (found.wrapped) onWrapped?.(dir);
+      else overlay.dismissTopic(BOOKMARK_STEP_TOPIC);
     },
-    [bookmarks, chapters, stepFrom, onGoTo, onNone, onWrapped],
+    [bookmarks, chapters, stepFrom, onGoTo, onNone, onWrapped, failure, sayFailure],
   );
 
   // The router keeps a plain key out of a field; Alt+[ and Alt+] carry a modifier, so the check is repeated here.
   const typing = (target: EventTarget | null): boolean => target instanceof Element && target.closest(EDITABLE) !== null;
-  useCommand('bookmark.here', (e) => !typing(e.target) && onHere?.(), onHere !== undefined);
+  const here = useMemo(() => (onHere && failure ? sayFailure : onHere), [onHere, failure, sayFailure]);
+  useCommand('bookmark.here', (e) => !typing(e.target) && here?.(), onHere !== undefined);
   useCommand('bookmark.next', (e) => !typing(e.target) && step(1), canStep);
   useCommand('bookmark.prev', (e) => !typing(e.target) && step(-1), canStep);
 
@@ -60,7 +109,9 @@ export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
         hint: `${b.note} ${chapterName(b.chapterId)}`.trim().toLowerCase(),
         run: () => onGoTo(b),
       }));
-      if (onHere) out.push({ id: 'bookmark.menu.here', group: BOOKMARKS_GROUP, label: 'Bookmark here', hint: 'add', run: onHere });
+      if (failure)
+        out.push({ id: 'bookmark.menu.retry', group: BOOKMARKS_GROUP, label: BOOKMARKS_UNREAD, sub: 'Retry', staysOpen: 'Reading…', run: failure.retry });
+      if (here) out.push({ id: 'bookmark.menu.here', group: BOOKMARKS_GROUP, label: 'Bookmark here', hint: 'add', run: here });
       if (canStep) {
         out.push(
           { id: 'bookmark.menu.next', group: BOOKMARKS_GROUP, label: 'Next bookmark', run: () => step(1) },
@@ -69,7 +120,7 @@ export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
       }
       return out;
     },
-    [bookmarks, lineText, chapterName, onGoTo, onHere, canStep, step],
+    [bookmarks, lineText, chapterName, onGoTo, here, canStep, step, failure],
   );
   useCommandProvider(provider);
 
@@ -80,8 +131,9 @@ export function useBookmarkCommands(options: BookmarkCommandsOptions): void {
         const title = bookmarkListTitle(b, lineText, chapterName(b.chapterId));
         const words = bookmarkSnippet(b, lineText);
         const sub = [b.note.trim(), chapterName(b.chapterId)].filter(Boolean).join(' · ');
-        const haystack = `${title} ${b.note} ${words} ${chapterName(b.chapterId)}`.toLowerCase();
-        return haystack.includes(needle) ? [{ group: BOOKMARKS_GROUP, title, sub: sub || undefined, run: () => onGoTo(b) }] : [];
+        // "bookmark" itself finds every one, as it does in the whole jump menu (`Ctrl+K`).
+        const haystack = `bookmark ${title} ${b.note} ${words} ${chapterName(b.chapterId)}`.toLowerCase();
+        return haystack.includes(needle) ? [{ group: BOOKMARKS_GROUP, title, sub: sub || undefined, pageOnly: true, run: () => onGoTo(b) }] : [];
       });
     },
     [bookmarks, lineText, chapterName, onGoTo],

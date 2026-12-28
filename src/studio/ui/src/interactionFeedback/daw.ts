@@ -95,6 +95,7 @@ export const dawFeedback = {
   ),
   'src/ports/daw.ts::readAloudRecordStart#1': adapter('Forwards Record to REAPER.'),
   'src/ports/daw.ts::readAloudRecordStartAt#1': adapter("Forwards Record from the narrator's punch."),
+  'src/ports/daw.ts::readAloudRecordStartAtEnd#1': adapter('Forwards Record from the end.'),
   'src/ports/daw.ts::readAloudRecordStop#1': adapter('Forwards Stop recording.'),
   'src/ports/daw.ts::workspaceUseTake#1': adapter('Forwards Use this take.'),
   'src/ports/daw.ts::workspaceHideTakes#1': adapter('Forwards Hide other takes; the binding already answers a DawResult.'),
@@ -203,7 +204,7 @@ export const dawFeedback = {
     'ok',
     "The tracks of the saved project and the matcher's best match for the chapter, read with the chapter links through the shared chapter-track state (so every screen sees the answer), on open and with every Check again; the dialog says it is reading them, and a failed read of either is written in it with Check again.",
   ),
-  'src/components/booth/page/BoothNextPage.tsx::chapterTrackMatch#1': row(
+  'src/components/connection/usePrefetchMatch.ts::chapterTrackMatch#1': row(
     'effect',
     'file-io',
     'na',
@@ -212,7 +213,7 @@ export const dawFeedback = {
     'silent',
     'na',
     'exempt',
-    "Reads the chapter's tracks ahead when the Booth knows the chapter (and again when the DAW comes back or the last read is over 30 s old), so the not-linked dialog opens with them (#3669); it only warms what the dialog reads for itself, and a failed read leaves nothing behind, so the dialog reads the tracks on open and says so in its own words.",
+    "Reads a chapter's tracks ahead when the Booth knows the chapter, and when Editing knows it has no usable link (and again when the DAW comes back or the last read is over 30 s old), so the not-linked dialog opens with them (#3669); it only warms what the dialog reads for itself, and a failed read leaves nothing behind, so the dialog reads the tracks on open and says so in its own words.",
   ),
   // The Chapter links panel's nested-chapters repair (#2838; components/engine/useChapterFolders.ts, src/studio/desktop/chapterfolders.go).
   'src/components/engine/useChapterFolders.ts::chapterFoldersCheck#1': row(

@@ -30,7 +30,6 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 
 - `src/components/booth/CompanionShell.tsx`
 - `src/components/booth/ResumePrompt.tsx`
-- `src/components/booth/UnresolvedCreditsWarning.tsx`
 - `src/components/booth/frame/LevelsMenu.tsx`
 - `src/components/booth/page/BoothUnavailable.tsx`
 - `src/components/booth/record/RecordSetup.tsx`
@@ -39,6 +38,7 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/booth/voices/WhoIsInDialog.tsx`
 - `src/components/connection/ChapterLinkDialog.tsx`
 - `src/components/connection/ResolveShell.tsx`
+- `src/components/connection/useLinkTrack.tsx`
 - `src/components/credits/CreditsSetupBanner.tsx`
 - `src/components/credits/CreditsSetupDialog.tsx`
 - `src/components/delivery/page/OutputPanel.tsx`
@@ -58,7 +58,7 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/editing/flags/FlagCard.tsx`
 - `src/components/editing/menu/marks/NoteDialog.tsx`
 - `src/components/editing/output/OutputControls.tsx`
-- `src/components/editing/page/NoAudioBanner.tsx`
+- `src/components/editing/page/NoAudioMark.tsx`
 - `src/components/editing/range/cut/CutDialog.tsx`
 - `src/components/editing/range/fx/FxDialog.tsx`
 - `src/components/editing/range/replace/ReplaceDialog.tsx`
@@ -126,6 +126,7 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/proof/RenderAssociationSection.tsx`
 - `src/components/proof/checkcard/CheckCard.tsx`
 - `src/components/proof/checkcard/FindingRow.tsx`
+- `src/components/proof/frame/WaveformWindow.tsx`
 - `src/components/proof/inspector/DecisionButtons.tsx`
 - `src/components/proof/inspector/EvidenceChangedBanner.tsx`
 - `src/components/proof/inspector/FindingThread.tsx`
@@ -135,17 +136,14 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/proof/proofOptions/ProofOptions.tsx`
 - `src/components/recordingcheck/CheckRecordingsButton.tsx`
 - `src/components/recordingcheck/CheckRecordingsDialog.tsx`
-- `src/components/recordingcheck/CheckResult.tsx`
 - `src/components/recordingcheck/RunningView.tsx`
 - `src/components/recordingcheck/background/BackgroundCheckStatus.tsx`
 - `src/components/recordingcheck/background/BackgroundChecksNotice.tsx`
 - `src/components/schedule/MilestoneDialog.tsx`
 - `src/components/schedule/SchedulePage.tsx`
 - `src/components/script/dictionaryInstall.tsx`
-- `src/components/script/page/chapters/CreditsSection.tsx`
 - `src/components/script/page/layout/SkipToRail.tsx`
 - `src/components/script/page/rail/threads/NoteCard.tsx`
-- `src/components/script/page/rail/threads/ThreadsTab.tsx`
 - `src/components/script/page/rail/words/DefinitionBlock.tsx`
 - `src/components/script/page/rail/words/DefinitionSourceMenu.tsx`
 - `src/components/script/page/rail/words/ExternalLinks.tsx`
@@ -179,6 +177,7 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/stages/StageEvidence.tsx`
 - `src/components/stages/StageSuggestion.tsx`
 - `src/components/storybible/CommonsAudioLookup.tsx`
+- `src/components/storybible/CueSpeakerPicker.tsx`
 - `src/components/storybible/FilterMenu.tsx`
 - `src/components/storybible/Guide.tsx`
 - `src/components/storybible/GuideDetail.tsx`

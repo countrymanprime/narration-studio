@@ -3,7 +3,8 @@ import { WARN_COLOUR } from '../../../../kinds/entityColour';
 import type { CreditsRenderResult } from '../../../../api/contracts/credits';
 import { CREDITS_LABEL, creditsParagraphs, type CreditsKind } from '../../../booth/readerModel';
 import { CREDITS_STOP } from '../../../credits/creditsRows';
-import { Button } from '../../../primitives/Button';
+import { HeaderChip } from '../../../primitives/HeaderChip';
+import { TooltipTarget } from '../../../primitives/Tooltip';
 import { IconButton } from '../../../primitives/IconButton';
 import { InsetCard } from '../../../primitives/InsetCard';
 import { KindMark } from '../../../primitives/KindMark';
@@ -13,10 +14,23 @@ import { CardFacts, EndOf, cardFacts, type Ended } from './ChapterCard';
 import { PrepSegment } from './PrepSegment';
 import { plural } from '../../../../plural';
 
+/** How many tokens have no value; its hint names them, and a press opens Fill in where the page has it. */
+function UnresolvedChip({ tokens, onFillIn }: { tokens: readonly string[]; onFillIn?: () => void }) {
+  const count = plural(tokens.length, 'unresolved token');
+  const named = tokens.join(', ');
+  return (
+    <TooltipTarget text={`No value yet: ${named}.${onFillIn ? ' Press to fill in.' : ''}`}>
+      <HeaderChip tone="warning" focusable={!onFillIn} onClick={onFillIn} aria-label={`${count}: ${named}${onFillIn ? '. Fill in' : ''}`}>
+        {count}
+      </HeaderChip>
+    </TooltipTarget>
+  );
+}
+
 // The mock lists the credits as chapters (`fixtures/alice.ts`), so the reader draws them as one: the end of the chapter before, a card
 // labelled "Credits" with Record in Booth, the title, the facts and "My prep", then the text the template renders. The section is a
 // boundary of its own (`data-bound`, `data-ch` the credits' prep id), so the header names it and the chapter list marks it while it
-// is at the top. The unresolved tokens and Fill in have no equivalent in the mock (D22) and sit in the card's banner row.
+// is at the top. The unresolved tokens have no equivalent in the mock (D22): a chip in the card's title row, which opens Fill in.
 export function CreditsSection({
   kind,
   preview,
@@ -24,8 +38,11 @@ export function CreditsSection({
   onRecord,
   onFillIn,
   bannerShown = false,
+  wph,
 }: {
   kind: CreditsKind;
+  /** Words per finished hour (`useChosenWph`); undefined while unread. */
+  wph: number | undefined;
   /** The first template of this kind, rendered; absent while it is read. */
   preview?: CreditsRenderResult;
   /** The chapter the closing credits follow. */
@@ -49,8 +66,11 @@ export function CreditsSection({
         <div className="flex flex-col">
           {ended && <EndOf ended={ended} />}
           <InsetCard as="section" fill frame="roomy" aria-label={title} className="flex flex-col gap-2 font-sans">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex min-h-8 items-center gap-2">
               <SectionLabel>Credits</SectionLabel>
+              {/* The tokens with no value are a chip in the card's own title row, so nothing under it moves when they are read. */}
+              {preview && preview.unresolved.length > 0 && !bannerShown && <UnresolvedChip tokens={preview.unresolved} onFillIn={onFillIn} />}
+              <span className="flex-1" />
               {onRecord && count > 0 && <IconButton action="recordInBooth" label={`Record ${title} in Booth`} onClick={onRecord} />}
             </div>
             <h2
@@ -59,23 +79,11 @@ export function CreditsSection({
             >
               {title}
             </h2>
-            <CardFacts facts={cardFacts(count, facts(id))} />
+            <CardFacts facts={cardFacts(count, facts(id), wph)} />
             <div className="flex flex-wrap items-center gap-3">
               <SectionLabel>My prep</SectionLabel>
               <PrepSegment chapter={{ id, title }} />
             </div>
-            {preview && preview.unresolved.length > 0 && !bannerShown && (
-              <div className="flex items-center gap-2 rounded-lg bg-[var(--warn-soft)] px-3 py-2 text-sm text-[var(--warn-text)]">
-                <span className="flex-1">
-                  {plural(preview.unresolved.length, 'unresolved token')}: {preview.unresolved.join(', ')}
-                </span>
-                {onFillIn && (
-                  <Button size="sm" variant="secondary" onClick={onFillIn}>
-                    Fill in
-                  </Button>
-                )}
-              </div>
-            )}
           </InsetCard>
         </div>
       </div>

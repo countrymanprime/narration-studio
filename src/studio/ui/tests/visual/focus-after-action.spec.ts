@@ -205,6 +205,11 @@ test.describe('no press leaves focus on the page', () => {
     // The mock's comparison runs to its end by itself.
     await compare.getByRole('button', { name: 'New comparison' }).waitFor({ timeout: 60_000 });
     await kept(page);
+    // Export keeps the keyboard while it runs and once nothing is left to export (#3318): never natively disabled.
+    const exporting = compare.getByRole('button', { name: /^Export/ });
+    await press(page, exporting);
+    await expect(compare.getByRole('button', { name: 'Export 0 markers' })).toHaveAttribute('aria-disabled', 'true', { timeout: 60_000 });
+    await expect(exporting).toBeFocused();
     await press(page, compare.getByRole('button', { name: 'New comparison' }));
     await compare.getByRole('button', { name: 'Start comparison' }).waitFor();
     await kept(page);

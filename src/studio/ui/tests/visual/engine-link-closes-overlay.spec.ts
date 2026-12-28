@@ -47,7 +47,8 @@ test('Editing check from a chapter row: the engine pointer closes the panel and 
   await page.getByRole('menuitem', { name: 'Editing check…' }).click();
   const panel = page.getByRole('dialog', { name: /^Editing check: / });
   await panel.getByRole('button', { name: 'Check editing' }).click();
-  await panel.getByRole('button', { name: 'Open the audio engine panel' }).click();
+  // The refusal asks in its own dialog over the panel; the pointer closes both.
+  await page.getByRole('dialog', { name: 'This chapter can’t be checked yet' }).getByRole('button', { name: 'Open the audio engine panel' }).click();
   await page.getByRole('dialog', { name: 'Audio engine' }).waitFor();
   await page.waitForTimeout(600);
   expect(await page.getByRole('dialog').count(), `open dialogs: ${(await dialogs(page)).join(' | ')}`).toBe(1);

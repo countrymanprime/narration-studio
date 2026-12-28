@@ -1,12 +1,12 @@
 // The rows of Master & QC's per-file checks, drawn from what the host measured and judged: a cell is a
 // measured value or a dash, and a check row exists only for a rule the host answered `met` or `not_met`. A rule it did not
 // measure (`not_measurable`, `not_checked`, `off`) has no row here, and no value is made up for it.
-import { chapterName } from '../../../chapterName';
+import { headingName } from '../../../chapterHeading';
 import type { DeliveryProfile, DeliveryRule, DeliveryRuleResult, ManuscriptChapter, MeasureFileResult, MeasureReport } from '../../../types';
 import { chapterForFile, fileOf } from '../../master/chapterFile';
 import { formatLevel } from '../../master/deliveryFormat';
 import { formatBound, formatRuleValue } from '../../master/deliveryProfile';
-import { fileVerdict, type FileVerdict } from '../../master/fileVerdict';
+import { fileVerdict, suggestedFix, type FileVerdict, type Fix } from '../../master/fileVerdict';
 import { clock } from '../../../clock';
 import { plural } from '../../../plural';
 
@@ -23,13 +23,18 @@ export type TextMatch = {
 /** The Text cell of a file nothing current backs: the file has no chapter, or its chapter has no current check. Never a guess. */
 const NOT_CHECKED: Cell = { text: 'Not checked', missed: false, unchecked: true };
 
-function textCell(match: TextMatch | undefined, slotId?: string): Cell {
+/** What the Text column knows of each file: a figure, or `unread` when the chapters or the chapter's check could not be read. */
+export type TextMatches = Readonly<Record<string, TextMatch | 'unread'>>;
+const NOT_READ: Cell = { ...NOT_CHECKED, text: 'Not read' };
+
+function textCell(match: TextMatch | 'unread' | undefined, slotId?: string): Cell {
+  if (match === 'unread') return NOT_READ;
   return match && (match.chapterId === undefined || slotId === undefined || match.chapterId === slotId)
     ? { text: `${match.percent}%`, missed: !match.met }
     : NOT_CHECKED;
 }
 
-type CheckRow = { ruleId: string; label: string; passed: boolean; value: string; limit: string };
+type CheckRow = { ruleId: string; label: string; passed: boolean; value: string; limit: string; fix?: Fix };
 
 export type FileRow = {
   /** The file's path, which the host keys its results by. */
@@ -62,14 +67,14 @@ const DASH = '—';
 const isSampleFile = (file: MeasureFileResult): boolean => /sample/i.test(file.name);
 
 /**
- * The files named the way the manuscript names them: a chapter's file by its chapter's name (`chapterName`), the retail sample
+ * The files named the way the manuscript names them: a chapter's file by its chapter's name (`headingName`), the retail sample
  * "Retail sample", and a file that matches no chapter by its own file name. Only `name` changes; a file stays keyed by its path.
  */
 export function labelFiles(files: readonly MeasureFileResult[], chapters: readonly ManuscriptChapter[]): MeasureFileResult[] {
   return files.map((file) => {
     if (isSampleFile(file)) return { ...file, name: 'Retail sample' };
     const chapter = chapterForFile(file, chapters);
-    return chapter ? { ...file, name: chapterName(chapter) } : file;
+    return chapter ? { ...file, name: headingName(chapter) } : file;
   });
 }
 
@@ -108,7 +113,9 @@ function checkRows(file: MeasureFileResult, profile: DeliveryProfile): CheckRow[
       result.value === null
         ? DASH
         : `${formatRuleValue(rule, result.value)}${rule.unit && rule.metric !== 'duration_seconds' && rule.metric !== 'sample_rate' && rule.metric !== 'channels' ? ` ${rule.unit}` : ''}`;
-    return [{ ruleId: rule.id, label: rule.label, passed: result.status === 'met', value, limit: formatBound(rule) }];
+    const passed = result.status === 'met';
+    const fix = passed ? undefined : suggestedFix(rule, result, isSampleFile(file));
+    return [{ ruleId: rule.id, label: rule.label, passed, value, limit: formatBound(rule), ...(fix ? { fix } : {}) }];
   });
 }
 
@@ -122,13 +129,7 @@ function peakCell(report: MeasureReport, file: MeasureFileResult, profile: Deliv
   return cell(sample ? report.sample_peak_dbfs : report.true_peak_dbtp, resultFor(file, profile, ['true_peak_dbtp', 'sample_peak_dbfs']), formatLevel);
 }
 
-function measuredRow(
-  file: MeasureFileResult,
-  profile: DeliveryProfile,
-  report: MeasureReport,
-  texts?: Readonly<Record<string, TextMatch>>,
-  slotId?: string,
-): FileRow {
+function measuredRow(file: MeasureFileResult, profile: DeliveryProfile, report: MeasureReport, texts?: TextMatches, slotId?: string): FileRow {
   return {
     id: file.path,
     name: file.name,
@@ -144,13 +145,13 @@ function measuredRow(
   };
 }
 
-function rowOf(file: MeasureFileResult, profile: DeliveryProfile, name = file.name, texts?: Readonly<Record<string, TextMatch>>, slotId?: string): FileRow {
+function rowOf(file: MeasureFileResult, profile: DeliveryProfile, name = file.name, texts?: TextMatches, slotId?: string): FileRow {
   if (file.status === 'measured' && file.report) return { ...measuredRow(file, profile, file.report, texts, slotId), name };
   const waiting = waitingText(file);
   return { id: file.path, name, verdict: 'none', waiting: waiting.text, waitingPill: waiting.pill, waitingShared: waiting.shared, checks: [] };
 }
 
-export function buildRows(files: readonly MeasureFileResult[], profile: DeliveryProfile, texts?: Readonly<Record<string, TextMatch>>): FileRow[] {
+export function buildRows(files: readonly MeasureFileResult[], profile: DeliveryProfile, texts?: TextMatches): FileRow[] {
   return files.map((file) => rowOf(file, profile, file.name, texts));
 }
 
@@ -178,7 +179,7 @@ export function buildChapterRows(
   profile: DeliveryProfile,
   slots: readonly ChapterSlot[],
   openPickups?: Readonly<Record<string, number>>,
-  texts?: Readonly<Record<string, TextMatch>>,
+  texts?: TextMatches,
 ): FileRow[] {
   const claimed = new Set<string>();
   const waitingRow = (id: string, name: string, open?: number): FileRow => ({
@@ -187,14 +188,15 @@ export function buildChapterRows(
     verdict: 'none',
     waiting: noFileText(open),
     waitingPill: 'Waiting',
-    waitingShared: noFileText(open).toLowerCase(),
+    // Said of several rows at once, it names them: other files may well have been measured (#4273).
+    waitingShared: open ? noFileText(open).toLowerCase() : 'no file measured for them yet',
     noFile: true,
     checks: [],
   });
   const unsampled = files.filter((candidate) => !isSampleFile(candidate));
   const rows = slots.map((slot) => {
     const file = fileOf(slot, unsampled, slots);
-    const name = chapterName(slot);
+    const name = headingName(slot);
     if (!file) return waitingRow(slot.id, name, openPickups?.[slot.id]);
     claimed.add(file.path);
     return rowOf(file, profile, name, texts, slot.id);
@@ -206,7 +208,7 @@ export function buildChapterRows(
 }
 
 /**
- * The waiting messages two or more rows share, each said once for the table ("14 rows marked Waiting: no file measured yet · not
+ * The waiting messages two or more rows share, each said once for the table ("14 rows marked Waiting: no file measured for them yet · not
  * mastered."), so a row repeats none of them; a row whose message is its own keeps it in the row.
  */
 export function sharedWaiting(rows: readonly FileRow[]): { text: string; line: string }[] {

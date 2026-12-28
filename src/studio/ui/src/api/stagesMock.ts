@@ -89,7 +89,7 @@ const UNKNOWN_REASONS: Record<StageUnknownCause, string> = {
   unmapped_track: 'Link this chapter to the REAPER track it is recorded on.',
   unconfirmed_mapping: 'A track’s name matches this chapter. Confirm the link to check its recording.',
   multiple_tracks: 'This chapter is linked to more than one REAPER track. Keep one link.',
-  measurement_unavailable: 'The recording cannot be checked here: the Whisper model Small is not installed.',
+  measurement_unavailable: 'The recording cannot be checked here: the Small transcription model is not installed.',
   project_unreadable: 'Choose the saved REAPER project file in the audio engine panel.',
   provider_error: 'could not check: the recording check results could not be read',
 };

@@ -11,7 +11,7 @@ afterEach(cleanup);
 const tool = (id: string) => ANALYSIS_TOOLS.find((candidate) => candidate.id === id)!;
 
 describe('ConsentDialog', () => {
-  it('names one tool in its title, with its facts and licence, and focuses Download', () => {
+  it('names one tool in its title, with its facts and licence, and focuses Cancel', () => {
     render(<ConsentDialog tools={[tool('gliner')]} cancel={vi.fn()} download={vi.fn()} />);
     const dialog = screen.getByRole('dialog', { name: 'Download GLiNER' });
     const facts = dialog.querySelector('[data-consent="gliner"]') as HTMLElement;
@@ -21,7 +21,7 @@ describe('ConsentDialog', () => {
     expect(within(facts).getByText('Takes').nextElementSibling?.textContent).toBe('about 2 min per book');
     expect(within(facts).getByRole('link', { name: 'Apache-2.0' }).getAttribute('href')).toBe(tool('gliner').licenseUrl);
     expect(dialog.querySelector('[data-consent-total]')).toBeNull();
-    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Download' }));
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));
   });
 
   it('several-tools-in-one-consent: lists both and the total, and one Download hands both back', () => {

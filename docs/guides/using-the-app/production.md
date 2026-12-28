@@ -67,7 +67,7 @@ The six figures are one card; each opens the page it counts. Every amount of tim
   them once a pickup session has been timed (the count stands alone until then). Each chapter's **Pickups** cell in the pipeline counts
   the same lines, so the cells add up to the tile.
 - **Delivery check**: chapters that pass, fail or are not checked yet. It reads "Not measured
-  yet" until the host reports a check per chapter.
+  yet" until the host reports a check per chapter, and **Not read** if the check could not be read.
 - **Due**: the due date and what the pace says about it, or **Not set** ("Set it on the Schedule") before one is set. It opens [Schedule](schedule.md).
 
 Under the figures, **Where the book stands** splits the book's finished hours by stage, estimated
@@ -75,7 +75,7 @@ from each chapter's own progress in five parts: **Delivered** (the chapters you 
 **Recorded** and **Not recorded yet**. A chapter still being recorded counts for the share of its audio measured so far, **This
 week** says how much was recorded this week and in the last 24 hours (from the built-in recorder's
 take log), and **Recording check** counts the chapters checked as of the last save, out of date,
-and never checked; its icon opens **Check recordings** with the out-of-date and unchecked chapters
+and never checked; press one that has any to list its chapters over the page (the list scrolls when long), and press Escape or anywhere else to close it. The card's icon opens **Check recordings** with the out-of-date and unchecked chapters
 already chosen. **Recorded vs plan** draws the plan, today's recorded audio and the day the whole book is estimated done (the date on [Schedule](schedule.md)'s pill); its calendar icon, **Open schedule**, opens [Schedule](schedule.md). Above 1280 px **Recording check** and **Next up** share the right-hand column, and the chart runs down to the foot of the pipeline, to at most 28 rem; a long book stretches the pipeline, not the chart. In a window 1280 px wide or less the three small cards become two, with **Where the book stands** across both, and below 640 px one; **Next up** and the chart sit side by side above the pipeline, so what to do next comes before the table.
 A figure with nothing honest to work from says "Not measured yet" and why, rather than 0.
 
@@ -99,7 +99,7 @@ chapter being recorded (with **Open Booth** and **Start timer**), a pickup sessi
 Pickups list has open lines, and the first chapter whose
 measured file fails the delivery check, with each failed check, its value and its limit
 ("noise floor −57.8 dBFS (limit ≤ −60 dBFS)") and **Inspect failed check**, which opens
-[Master & QC](master-and-qc.md). It reads "Nothing needs you right now" when there is nothing to list. The pickup session is titled "Pickup session · 3 lines" and names the chapters the lines are in, by their short names: "Chapter 3", "Chapter 3 and Chapter 7" or "Chapter 3, Chapter 7 and Chapter 9". When there are more than three, the names would not fit on one line, a name holds "and" or a comma, or two chapters would read the same, it says a count, "6 chapters", which opens the full headings one to a line in a list that scrolls inside the card; press it again to close the list. Before you record the pickups, match the mic, gain and position to the first take. Its percent recorded is the
+[Master & QC](master-and-qc.md). It reads "Nothing needs you right now" when there is nothing to list. With nothing to list and the pickup list or the delivery check unread, it says that instead ("The pickups could not be read.", "The delivery check could not be read."); beside other items it says nothing of them. The pickup session is titled "Pickup session · 3 lines" and names the chapters the lines are in, by their short names: "Chapter 3", "Chapter 3 and Chapter 7" or "Chapter 3, Chapter 7 and Chapter 9". When there are more than three, the names would not fit on one line, a name holds "and" or a comma, or two chapters would read the same, it says a count, "6 chapters", which opens the full headings one to a line in a list over the page, which scrolls when long; Escape closes it. A single chapter whose name does not fit the line is shown cut to two lines, with the whole name behind **Full name**. A chapter with a blank heading is listed as "Untitled chapter (3 of 14)", its place in the book, and one the book does not hold as "Unknown chapter". A heading of any length is cut to three lines on an item; the pipeline names the chapter in full. If the pickup list cannot be read, the **Open pickups** figure shows — with **Not read** under it, the pickup session is left out and a message says why, with **Retry**. The message leaves after about 20 seconds; **Read the pickups again** stays in the title row of **Next up** until the list is read, and the keyboard then goes to the first item. Before you record the pickups, match the mic, gain and position to the first take. Its percent recorded is the
 same figure as the chapter's **Record** cell, its tip, the **Rec.** figure's name and the Booth's "Recorded through" note and chapter menus (one number on every page: a chapter with a recorded second on its track is never shown at 0% (audio under one second counts as none: the **Rec.** figure says **None yet**, the cell 0%), and never at 100% until it is recorded to the end). Every total on this page counts the
 narration chapters only: a chapter removed from recording, and reference material, are left out here and in [Schedule](schedule.md).
 
@@ -107,18 +107,22 @@ narration chapters only: a chapter removed from recording, and reference materia
 
 The pipeline has one row per narration chapter. The cells are one stop in the Tab order (the scroll area and the two column-info marks in the header come before them): Tab enters them on the cell you last used, the arrow keys move between cells (Left and Right along a row, Up and Down in a column), Home and End go to the ends of a row, and the next Tab leaves it. A book of more than 150 chapters draws only the rows near the window, one row height each with the name held to two lines (the full name is in its tip), so a book of thousands of chapters opens in seconds; scrolling draws the rest, and the browser's find-in-page only finds rows that are drawn. In a narrow window the stages scroll sideways under the chapter names, which stay in view, with a shadow on the side that has more. **Rec.** is the audio
 on the chapter's confirmed track in the saved project (`1h 12m`, or `<0h 01m` for under a minute), and **Est.** beside it (`1h 20m`; `<0h 01m` for a chapter of a few words, like Opening credits) is the
-chapter's finished length estimated from its words. Every column header is centred; the chapter names under Chapter are left aligned. When Rec. has no length, it says why: **None yet** (linked, nothing recorded),
+chapter's finished length estimated from its words. An **Est.** in the warning colour is longer than one file may be under your [delivery profile](delivery.md), for a chapter still to be recorded; its tip says the limit. Every column header is centred; the chapter names under Chapter are left aligned. When Rec. has no length, it says why: **None yet** (linked, nothing recorded),
 **Not linked** (no track is linked to the chapter: link one in the chapter's track panel), **Several tracks** (keep one in the track
-panel), **Track missing** (the linked track is no longer in the project; in a Voice folders project these words say **Several folders** and **Folder missing**), **No project** (no saved project could be read) or **Not
+panel), **Not saved yet** (the linked track is in REAPER but the project has not been saved since: save it to keep the track), **Can't tell** or **Checking the tracks…** (REAPER's list could not be checked yet and the saved project does not have the linked track; see [the audio engine panel](navigation.md#the-audio-engine-panel)), **Track missing** (the linked track is no longer in the project; in a Voice folders project these words say **Several folders** and **Folder missing**), **No project** (no saved project could be read) or **Not
 read**. The Rec. cell's tip and its name for a screen reader also say how far the
-chapter is recorded, the place the [Booth](booth.md#where-you-stopped) reopens it at: *Recorded through ¶ 12 (38%)*, or *Recorded to
-the end*, with *about* when the figure comes only from the track's length.
+chapter is recorded, the place the [Booth](booth.md#where-you-stopped) reopens it at: _Recorded through ¶ 12 (38%)_, or _Recorded to
+the end_, with _about_ when the figure comes only from the track's length.
 
-The Record cell's tip names the chapter's recording check (*Recording check: …*). Until the track links are known, it says **Reading tracks…**, not that no track is linked. After the app is reopened they are known at once from the tracks last read (the header's **Last read … · refreshing**), so it says that only when the last read has nothing for this project.
+The Record cell's tip names the chapter's recording check (_Recording check: …_). Until the track links are known, it says **Reading tracks…**, not that no track is linked. After the app is reopened they are known at once from the tracks last read (the header's **Last read … · refreshing**), so it says that only when the last read has nothing for this project. If the track links cannot be read, a message says why, with **Retry**, the tip says _Recording check: Not read_, and **Show in REAPER** and **Chapter track…** in the row's menu say so too. The message leaves after about 20 seconds; **Read again what could not be read** stays in the title row of **Chapter pipeline** until they are read. It is one button for the track links, the [credits](#the-credits), and what the Prep, Proof, Pickups, Master and QC cells read. The Rec. and Est. columns come with the page, not from this button.
 
 A ✓ in **Record** beside **Not linked** is not a contradiction: the tick is the chapter's stage, and you can set a stage by hand
 on a chapter that has no track, or keep it after unlinking the track. Nothing measures that chapter's audio until you link a track
 in its track panel, and the Record cell's tip says so.
+
+A ✓ in **Record** can also stand beside a recording that stops short, for example at paragraph 14 (58%): the tick is still the
+chapter's stage, and the cell's tip and name say both. This is said only when the reach was measured, by a recording check or by
+the Booth's takes, not from the track's length.
 
 **Record**, **Edit** and **Proof** follow the chapter's stage, which you set (the row's status, or **Confirm** on its
 [readiness](#stage-readiness)); the app does not move a stage on by itself. They show a check mark (✓) for a stage done, a half
@@ -129,7 +133,7 @@ recorded, the same figure as the Booth's, when the app knows it; otherwise it is
 circle while in progress and a dash when not started. **Pickups** counts the chapter's
 open lines once it is recorded to the end (0 when none are open). **Master** and **QC** come from
 the files measured on [Master & QC](master-and-qc.md): mastered, and PASS or FAIL. A cell with nothing to
-read says "Not measured yet". A cell's colour is the colour of its status everywhere in the app: green for done or passing, blue for under way,
+read says "Not measured yet". If the prep, the proof notes, the pickup list or the delivery check cannot be read, their cells say **Not read** instead (a Proof check mark stays, with _Notes: Not read_ in its tip), a message says why, with **Retry**, and **Read again what could not be read** stays in the title row of **Chapter pipeline** until they are read. It reads only what failed. A **Pickups** cell says so only for a chapter recorded to the end, and the pickups are also read again from **Next up**: a press on either button reads them for both. A cell's colour is the colour of its status everywhere in the app: green for done or passing, blue for under way,
 amber for open pickups, red for a failed check, grey for not started. A cell opens its stage for the chapter: Script, the Booth, the editing
 check, Proof, Pickups or Master & QC. The board grows with the chapter list, and the table scrolls sideways in a narrow window.
 
@@ -180,8 +184,8 @@ the first opening and first closing template in
 lists that chapter in the opening row's place. Prep is the state you set under **My prep** on the credits' card in [Script](script.md), as for a chapter (an unresolved token is warned about in the **Credits…** panel, it does not change Prep), Record,
 Edit and Proof follow the row's status, and a stage nothing measures yet is a dash. Right-click a credits row for the same menu as a chapter's (**Open Proof**, **Editing check…**, **Chapter track…** and the rest) plus **Credits…**, which shows the template's name, words and estimated length (including
 room tone), a warning for an unresolved token (`[Author]` never filled in) with **Fill in under
-Settings > Credits**, its status, its Recorded length (once its own track is linked - never an
-estimate), and a **Check recordings** icon beside **Open in Script**. A kind with no template has no row; add one in [Settings, Credits](settings.md#credits).
+Settings > Credits** (**Settings > Narrator name** when the name is all that is missing), its status, its Recorded length (once its own track is linked - never an
+estimate), and a **Check recordings** icon beside **Open in Script**. If the credits cannot be read, a message says why, **Read again what could not be read** stays in the title row of **Chapter pipeline**, and the panel says "The credits could not be read." with **Retry** until they are. When it is the credit templates that cannot be read, the pipeline has no credits rows; they come back once a Retry works. A kind with no template has no row; add one in [Settings, Credits](settings.md#credits).
 Checking credits works the same as [checking a chapter's recording](#checking-a-chapters-recording)
 below, against the credits template's rendered text rather than a manuscript chapter.
 
@@ -189,32 +193,33 @@ below, against the credits template's rendered text rather than a manuscript cha
 
 ## Checking a chapter's recording
 
-The recording check transcribes the audio items on a chapter's REAPER track with Whisper, then compares the words with the
+The recording check transcribes the audio items on a chapter's REAPER track with the transcription model, then compares the words with the
 chapter's text in order. Every way to start it opens the same **Check recordings** dialog, with the same options and the same
 settings: the Recording check card's icon (with the out-of-date and unchecked chapters ticked), a row's **Check recordings** in
 the pipeline's row menu, a credits row's check, **Check recordings** in a chapter's readiness, and the matching buttons on
 [Proof](proof.md#one-chapter), [Pickups](pickups.md) and [Editing](editing.md) (each with its chapter ticked). Nothing runs until
 you press **Check**. Save the project in REAPER before checking, because the check reads the saved file, not the open session. A chapter with no linked track gets a track picker in its row (and in Editing's check panel); a track another chapter holds is refused there with that chapter's name, so a link is never taken from a chapter unseen. Move a track between chapters from the audio engine panel's **Chapter links**.
 
-**Speech model** is the first pass. **Look again with a larger model** adds a second pass: the **Larger model** transcribes again only
-the passages that are missing and the words Whisper scored under the **Also look again at words scored under**
-share. **Chunk length** (the same lengths as Settings: 60, 120, 300, 600 or 900 s) cuts each recording into pieces, **Overlap between chunks** (0 to 10 s) is how much neighbouring pieces overlap, so a
-word on an edge is whole in one of them, and **Parallel workers** (1 to 8) is how many recordings, or pieces of one long recording, are
-transcribed side by side (each holds a copy of the model in memory). **Transcribe each recording whole** turns the chunks off and leaves one, and
-**Automatic: plan it from the processors, the free memory and the model** hands the count back to the app. The line under it says what will run
-and why, for example "Automatic: 3 transcriptions at once, using 6 of 8 processors for the Large v3 model. Set by the memory: …". A setting the controls do not offer, such as a 4 min chunk edited by hand, shows its real figure
-and is kept until you change it. A line under the choices says what will run, in words. **Chapters at once** checks that many of the ticked chapters together, each with its own share of the
-processors and the memory, and starts the next as each ends. The options start at the values in Settings, and the check runs exactly what the dialog
+**Transcription model** does the first listening. **Look again with a larger model** adds a second: the **Larger model** transcribes again only
+what is missing or unclear, the words less certain than **Also look again at words less certain than**. How a recording is cut up and shared
+out is under **Advanced**, closed each time the dialog opens: **Piece length** (the same lengths as Settings: 60, 120, 300, 600 or 900 s),
+**Overlap between pieces** (0 to 10 s, so that no word is cut in half), **Transcriptions at once** (1 to 8: how many recordings, or pieces of
+one long recording, are transcribed side by side; each holds a copy of the model in memory), **Automatic: as many as this computer can run**
+and **Chapters at once**. **Do not cut recordings into pieces** turns the pieces off. The line under Advanced says what will run, for example
+"Small, in 1 min pieces, as many at once as this computer can run.", whether Advanced is open or not; with it open, the line by the slider says
+why, for example "Automatic: 3 transcriptions at once, using 6 of 8 processors for the Large v3 model. Set by the memory: …". A setting the
+controls do not offer, such as a 4 min piece edited by hand, shows its real figure and is kept until you change it. **Chapters at once** checks
+that many of the ticked chapters together, each with its own share of the processors and the memory, and starts the next as each ends. The options start at the values in Settings, and the check runs exactly what the dialog
 shows, so a chapter is checked the same way wherever you start it, including in the background. A model that is not installed yet
 is marked **(not installed)** in the lists and named under the options; **Check** then asks before downloading it, with the model's
 facts and the real download progress, and checks the same chapters once it is installed. When only the larger model of a second
-look is missing, the question also offers **Check with … only**, which checks with the first pass alone (untick **Look again with a
+look is missing, the question also offers **Check with … only**, which checks with the first model alone (untick **Look again with a
 larger model** for the same choice up front).
 
 The chapters list each recorded chapter with its check state and last result. The options and the chapters scroll together when they do not fit, with a shadow at the edge that has more; **Audio to check** (the recorded time of the ticked chapters, or **Not measured**), the line that says what a check adds (skipped, changed or unclear lines become pickups) and **Cancel** and **Check** (it names how many chapters, as in **Check 1 chapter**) stay in view
-under them. It gives no estimate of how long the check will take. While it runs, a box of fixed size shows what the check is doing, and each chapter has its bar under its name with its own count (its chunks done, and the passages its re-check has finished). The box holds the overall bar, the phase (**First pass**, **First pass and re-check**, **Re-check**, **Finishing**), the models, the time so far and three figures; hover or focus a figure for what it means. **Chunks** is the pieces of audio transcribed so far out of all of them; a recording shorter than the chunk length is one piece, and the tooltip says so, because one piece cannot run side by side with anything. **Workers** is the transcriptions running now out of the number the check really runs (what **Automatic** chose, or the number you set when fewer can be used). **Re-check** is the passages the larger model has looked at out of those sent to it so far (a trailing **+** means more may still come while the first pass runs), **None** when nothing was doubtful, **Waiting** before the first pass has found any, and **Off** when the check has no second look. Its tooltip names the model and why: words the first model was unsure of, places where it heard nothing, or, when so much was in doubt, whole recordings. The time is a clock, not an estimate: the passages for the larger model are only known as the first pass goes, so no end time is shown. A run of one chapter keeps the box, stopped, above that chapter's result. **Stop checking**, beside the line naming the model, stops the run; the chapter's Recording check card on Proof has the same **Stop checking**. Escape while it runs asks first. A run of one chapter ends on that chapter's result in the dialog; a run of several closes it with a message giving the totals. A chapter with a stored check has **Show result** in its row. Opened with no chapter in mind (Proof's all-chapters view), the dialog ticks the chapters whose check is not up to date.
+under them. If the chapters, the transcription models or a chapter's result cannot be read, the dialog says which and why where the list or the result would be, with **Retry**. It gives no estimate of how long the check will take. While it runs, a box of fixed size shows what the check is doing, and each chapter has its bar under its name with its own count (its pieces done, and the passages the larger model has looked at again). The box holds the overall bar, the phase (**Transcribing**, **Transcribing and looking again**, **Looking again**, **Finishing**), the models, the time so far and three figures; hover or focus a figure for what it means. **Pieces** is the pieces of audio transcribed so far out of all of them; a recording shorter than the piece length is one piece, and the tooltip says so, because one piece cannot run side by side with anything. **At once** is the transcriptions running now out of the number the check really runs (what **Automatic** chose, or the number you set when fewer can be used). **Looked again** is the passages the larger model has looked at out of those sent to it so far (a trailing **+** means more may still come while the first model runs), **None** when nothing was doubtful, **Waiting** before the first model has found any, and **Off** when the check has no second look. Its tooltip names the model and why: words the first model was unsure of, places where it heard nothing, or, when so much was in doubt, whole recordings. The time is a clock, not an estimate: the passages for the larger model are only known as the first model goes, so no end time is shown. A run of one chapter keeps the box, stopped, above that chapter's result. **Stop checking**, beside the line naming the model, stops the run; the chapter's Recording check card on Proof has the same **Stop checking**. Escape closes the dialog as **X** does, and in the Booth the take key closes it and starts or stops the take. Closing the dialog does not stop the run: chapters still waiting are started as usual, and a **Checking** chip in every page's header, beside your DAW's chip, shows how far it is; press it for what is being checked, **Show** (which opens the dialog on the run again) and **Stop checking**. The Booth has the same chip in its top bar. Each chapter that finishes says so in a message naming it (**Checked Chapter 1: Down the Rabbit-Hole · text present 2,093 of 2,093 words.**). A run of several chapters ends with one more that counts them and gives the totals. A long chapter name is cut with an ellipsis, so the figures after it always show. **Stop checking** anywhere, the card on Proof too, stops the whole run, so no next chapter starts. Opening **Check recordings** for a chapter the run does not have says so, with **Check after these** to add it. If the window is reloaded, the check in progress is found again and shown the same way; chapters that had not started yet are not. A run of one chapter ends on that chapter's result in the dialog; a run of several closes it with a message giving the totals. A chapter with a stored check has **Show result** in its row. Opened with no chapter in mind (Proof's all-chapters view), the dialog ticks the chapters whose check is not up to date.
 
-![Proof - a recording check running: the activity box with the chunks done, the workers busy and the larger model's re-check](../../images/ui/proof-check-recordings-running.webp)
+![Proof - a recording check running: the activity box with the pieces done, the transcriptions running and the larger model's second look](../../images/ui/proof-check-recordings-running.webp)
 
 ![Proof - the Check recordings dialog before a run, with the options shared with every page](../../images/ui/proof-check-recordings-dialog.webp)
 
@@ -229,7 +234,7 @@ A chapter's result names the saved project file it was read from ("Based on the 
 as a **chapter summary first**: "Passes the check", or "Not complete" naming the one thing that fails first ("Not complete:
 paragraph 14: 9 words not read"), then an unread start or end stated in plain words ("Recorded to paragraph N of M"), then the
 chapter's own figures (text present, paragraphs fully read, audio checked, pace in words a minute), two to a row, with **Check
-again** and **Open in Editing**. Under that, **Pickups** lists only the check's own interior gaps worth reading again on their own —
+again** and **Open in Editing** (on Editing, the chapter already on screen has no **Open in Editing**: **Done** closes). Under that, **Pickups** lists only the check's own interior gaps worth reading again on their own —
 a skipped block, a short read or different text read — each with its paragraphs, word count, first and last missing words, where
 the gap sits in the audio, and **Go to paragraph** to open the manuscript there. An unread start or end is unfinished recording, not
 a pickup, so it never appears in that list. Below the check's own gaps, **Pickup notes (Proof)** shows the chapter's other unreviewed
@@ -245,15 +250,15 @@ A result goes **out of date** when the saved project changes under it (an item a
 to another take, an audio file changed) or the chapter's text changes. The result says which, keeps the old counts labelled as
 from then, and offers **Check again**; only the changed items are transcribed again.
 
-With Settings' **Two-pass check** turned on ([Settings](settings.md)), a check runs a fast first pass, then re-checks only whatever it
-reports missing with a stronger model: the result reads "Checked ... with the tiny Whisper model; 3 passages re-checked with the
-large-v3-turbo Whisper model", with each re-checked pickup marked "Confirmed missing by ...".
+With Settings' **Look again with a larger model** turned on ([Settings](settings.md)), a fast first model transcribes everything, then a larger one looks again only at whatever it
+could not find: the result reads "Checked ... with the tiny model; 3 passages looked at again with the
+large-v3-turbo model", with each pickup looked at again marked "Confirmed missing by ...".
 
 A changed chapter can also be re-checked on its own, in the background, once REAPER has been quiet for a few minutes and the app
 is not otherwise busy (**Check changed chapters in the background**, in Settings, or for this project in Production's **Open
 Recording check rules**); starting a check yourself always pre-empts it.
 
-On Production, **Jump to or run** (Ctrl+K) has **Open Recording check rules**: a dialog with what the check judges a chapter by, for this project: **Share of each paragraph that must be read**, **Longest run of missing words allowed**, **Longest misread still counted as read**, **Shortest match that counts as read** and **Check changed chapters in the background**. They are proposed values, chosen on synthetic recordings and not yet calibrated on real narration. Each number box has its range under it, and a number outside the range becomes the nearest allowed value. A change is saved at once and the last check is read again; the first two only change how a stored check is judged, but the next two change which words count, so earlier checks read as out of date and those chapters need checking again. **Reset** hands a rule back to the computer-wide value or the default. Settings, **Recording check rules** under Speech to text, has these rules with a **Global** / **This project** switch, and also the crossover between neighbouring chunks, how many chapters are checked at once and whether passages Whisper is unsure of are re-checked: one store, two ways to reach it.
+On Production, **Jump to or run** (Ctrl+K) has **Open Recording check rules**: a dialog with what the check judges a chapter by, for this project: **Share of each paragraph that must be read**, **Longest run of missing words allowed**, **Longest misread still counted as read**, **Shortest match that counts as read** and **Check changed chapters in the background**. They are proposed values, chosen on synthetic recordings and not yet calibrated on real narration. Each number box has its range under it, and a number outside the range becomes the nearest allowed value. A change is saved at once and the last check is read again; the first two only change how a stored check is judged, but the next two change which words count, so earlier checks read as out of date and those chapters need checking again. **Reset** hands a rule back to the computer-wide value or the default. Settings, **Recording check rules** under Speech to text, has these rules with a **Global** / **This project** switch, and also the overlap between pieces, how many chapters are checked at once and whether the larger model looks again at unclear words: one store, two ways to reach it.
 
 ![Production - the Recording check rules dialog opened from Jump to or run](../../images/ui/production-recording-check-rules.webp)
 
@@ -341,6 +346,12 @@ file a line such as an epigraph goes back into the chapter's text so it is narra
 
 ![Import manuscript, step 2 of 2: the import options above one accordion of chapters, character suggestions and repairs, with a sample of the selected chapter below](../../images/ui/production-import-confirm.webp)
 
+If you press **Import** and it turns out the project already has a manuscript the page did not know about, the app asks **Replace the
+manuscript?** before anything changes, with the keyboard on **Keep the current manuscript**. **Replace and reset** clears everything made from the old manuscript: the Story Bible and its voice references, notes, bookmarks,
+marks, script prep, the pickup list, statuses, editing records, recording checks, Proof findings, comparison results, vocabulary hints, words treated as the same, which rendered file
+each chapter uses, and the links to chapter tracks. The audio in REAPER, your rendered files, your voice samples and your
+dictionary are not changed. It cannot be undone.
+
 **Chapters** lists every chapter the importer found in two columns, each with a switch to the left of
 its name. Switch a chapter off to leave it out of the recording. The chapter's subtitle sits under its
 name on a smaller, dimmer line, and the number of words is at the right, level with the name. A heading with a label shows the
@@ -357,7 +368,21 @@ list's last line fades out while more lies below it. Resting the pointer on a ch
 under the box, a fixed size so it never jumps, set in the same title and subtitle lines.
 
 The footer has one secondary action, **Back**, and the import itself. The Close button at the top
-cancels. **Close when the import finishes** (on by default, an app setting also under Settings, App &
+cancels. Once you press **Import** the import has started and cannot be stopped: **Back**, the Close
+button and Escape are off until the app answers. If it has not answered after 10 seconds, a line says it
+is taking longer than it should, and you can close the review with the Close button or Escape; the import
+may still finish. A message then says how it ended, and pressing **Import manuscript** while it still runs
+shows its progress; **Continue in background** or Escape closes that again.
+
+If the import fails, the window says what became of the project and why: **The manuscript was not imported** for a first import, **The manuscript was not
+replaced, and nothing was changed** when a replacement failed before anything was cleared, and **The import stopped part way** when something had been
+cleared or written by then.
+
+![A replacement that failed: the window says the manuscript was not replaced and nothing was changed, then why](../../images/ui/production-import-failed.webp)
+
+![The import review 10 seconds after Import with no answer: a line says it is taking longer than it should, the Close button is on and Back is off](../../images/ui/production-import-overdue.webp)
+
+**Close when the import finishes** (on by default, an app setting also under Settings, App &
 updates) closes the import window as soon as the manuscript is written; turn it off to read the
 activity log until you press Close. When the project's Story Bible has no entries yet, the import then builds
 it ([Story Bible](story-bible.md#built-after-an-import)) and a message says what it made; turn **Build the
@@ -394,7 +419,7 @@ unresolved tokens. The dialog is prefilled from whatever the manuscript's own ti
 copyright line already say, with the source of each guess shown underneath; a field with nothing
 detected starts empty. Save only writes the fields you confirm — nothing already set in
 [Settings, Credits](settings.md#credits) is changed. **Not now** leaves it for this session;
-**Don't ask for this project** stops it until you replace the manuscript. With a field changed and not saved, Escape, the close button, **Not now** and **Don't ask for this project** each ask **Discard what you typed?** first (**Keep editing** or **Discard**); only Save keeps what you typed. Either way, a banner
+**Don't ask for this project** stops it until you replace the manuscript. With a field changed and not saved, Escape, the close button, **Not now** and **Don't ask for this project** each ask **Discard what you typed?** first (**Keep editing** or **Discard**); only Save keeps what you typed. While a save is still waiting for an answer, Escape, the close button and **Not now** close the dialog at once and the save carries on (**Don't ask for this project** waits for it). If it then fails, or has no answer after 15 seconds, a message names the book and stays until you dismiss it; **Open credits setup** opens the dialog again with what you typed and says why the save failed. With another book open the message has no button and gives the reason itself. Dismissing it keeps your text: that book's dialog opens with it. Either way, a banner
 stays above the figures — and above the [Script](script.md) page's own Opening credits
 card — with **Fill in** to reopen the same dialog for as long as a token stays unresolved.
 

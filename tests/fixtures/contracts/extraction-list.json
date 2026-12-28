@@ -5,6 +5,7 @@
     "entryId": null,
     "evidence": [],
     "fp": "entry|the dodo",
+    "fromId": "e1",
     "id": "s2",
     "kind": "entry",
     "payload": {
@@ -28,6 +29,7 @@
     "entryId": "white-rabbit",
     "evidence": [],
     "fp": "alias|white rabbit|rabbit",
+    "fromId": "white-rabbit",
     "id": "s3",
     "kind": "alias",
     "payload": {
@@ -44,6 +46,7 @@
     "entryId": "white-rabbit",
     "evidence": [],
     "fp": "alias|white rabbit|alice",
+    "fromId": "white-rabbit",
     "id": "s9",
     "kind": "alias",
     "payload": {
@@ -61,6 +64,7 @@
     "entryId": "alice",
     "evidence": [],
     "fp": "relationship|alice|follows|white rabbit",
+    "fromId": "alice",
     "id": "s5",
     "kind": "relationship",
     "payload": {
@@ -71,7 +75,8 @@
     },
     "reason": "No confidence was given.",
     "source": "imported",
-    "status": "needs-verification"
+    "status": "needs-verification",
+    "toId": "white-rabbit"
   },
   {
     "applied": {
@@ -90,6 +95,7 @@
       }
     ],
     "fp": "claim|white rabbit|talk|worries about being late",
+    "fromId": "white-rabbit",
     "id": "s1",
     "kind": "claim",
     "payload": {
@@ -117,6 +123,7 @@
       }
     ],
     "fp": "property|alice|habit|finds things rude",
+    "fromId": "alice",
     "id": "s4",
     "kind": "property",
     "payload": {
@@ -141,6 +148,7 @@
       }
     ],
     "fp": "property|the duchess|manner|stern",
+    "fromId": "duchess",
     "id": "s7",
     "kind": "property",
     "payload": {

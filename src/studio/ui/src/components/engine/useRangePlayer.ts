@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAppliedOutput, type OutputPrefs } from './outputPrefs';
-import { onSampleStart } from '../voicesamples/samplePlayerStore';
+import { onPlayStart } from '../../playback/onePlay';
 import { refusedForRecording, registerAppAudio } from '../../playback/appAudio';
 
 // Fixed lead-in/trail-off ("pre/post roll") around a matched span. Not a setting (YAGNI): nothing calls for
@@ -28,6 +28,8 @@ export function useRangePlayer(
   roll: { pre: number; post: number } = { pre: AUDITION_PRE_ROLL_SECONDS, post: AUDITION_POST_ROLL_SECONDS },
   // The narrator's volume, mute, speed and output (Editing's output controls); absent leaves the element as the webview makes it.
   output?: OutputPrefs,
+  // Told where the audio is (source seconds) as it plays, for a caller that shows it.
+  onTime?: (time: number) => void,
 ) {
   const audioRef = useRef<HTMLAudioElement | undefined>(undefined);
   if (!audioRef.current) audioRef.current = new Audio();
@@ -45,12 +47,15 @@ export function useRangePlayer(
   loopRef.current = loop;
   const rollRef = useRef(roll);
   rollRef.current = roll;
+  const onTimeRef = useRef(onTime);
+  onTimeRef.current = onTime;
 
   useEffect(() => {
     const audio = audioRef.current!;
     const onTimeUpdate = () => {
       const active = rangeRef.current;
       if (!active) return;
+      onTimeRef.current?.(audio.currentTime);
       const stopAt = active.rangeEnd + rollRef.current.post;
       if (audio.currentTime < stopAt) return;
       if (loopRef.current) {
@@ -70,9 +75,13 @@ export function useRangePlayer(
       setIsPlaying(false);
       setLoadError(true);
     };
+    // A file that ends before the range does (or before its roll after) is over too.
+    const onEnded = () => setIsPlaying(false);
+    audio.addEventListener('ended', onEnded);
     audio.addEventListener('timeupdate', onTimeUpdate);
     audio.addEventListener('error', onError);
     return () => {
+      audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('timeupdate', onTimeUpdate);
       audio.removeEventListener('error', onError);
     };
@@ -107,17 +116,20 @@ export function useRangePlayer(
     setIsPlaying(false);
   }, []);
 
-  // A voice sample starting takes the audio (docs/prds/character-voice-samples.prd.md, Playback).
-  useEffect(() => onSampleStart(stop), [stop]);
+  // Something else starting to play takes the audio (playback/onePlay.ts).
+  useEffect(() => onPlayStart(stop), [stop]);
   const sounding = useRef(isPlaying);
   sounding.current = isPlaying;
   useEffect(
     () =>
-      registerAppAudio(() => {
-        if (!sounding.current) return false;
-        stop();
-        return true;
-      }),
+      registerAppAudio(
+        () => {
+          if (!sounding.current) return false;
+          stop();
+          return true;
+        },
+        () => sounding.current,
+      ),
     [stop],
   );
 

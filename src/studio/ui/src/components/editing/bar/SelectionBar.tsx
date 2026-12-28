@@ -3,7 +3,7 @@ import { StatusBadge } from '../../primitives/StatusBadge';
 import { IconButton } from '../../primitives/IconButton';
 import { isLow, summarize } from '../model';
 import { useEditingPage } from '../script/EditingPageState';
-import { clock } from '../../../clock';
+import { clock, clockRange, clockRangeShown } from '../../../clock';
 import { useSelectionActions } from './selectionActions';
 import type { ScriptPlayback } from './useScriptPlayback';
 import { plural } from '../../../plural';
@@ -64,10 +64,12 @@ export function SelectionBar({
           onClick={playback.toggle}
         />
         <IconButton action="nextWord" repeats onClick={() => playback.skip(1)} />
-        {/* The position (12 characters in `full`) and the chapter's length: where the row is too narrow (a small window) the length drops under the position, never cut off. */}
-        <span className="ml-1.5 min-w-0 font-['IBM_Plex_Mono',ui-monospace,monospace] text-[15px] font-medium">
+        {/* The position (12 characters in `full`) and the chapter's length: where the row is too narrow (a small window) the length drops under the position, never cut off. From 60 to 72 rem of bar it sits under the position in any case, so the summary beside the transport keeps the bar's height (#3696). */}
+        <span className="ml-1.5 min-w-0 font-['IBM_Plex_Mono',ui-monospace,monospace] text-[15px] font-medium @min-[60rem]/bar:@max-[72rem]/bar:leading-[1.125rem]">
           <span className="whitespace-nowrap">{clock(at, { full: true })}</span>{' '}
-          <span className="whitespace-nowrap text-[var(--text-muted)]">/ {clock(end)}</span>
+          <span className="text-[length:var(--font-size-label)] whitespace-nowrap text-[var(--text-muted)] @min-[60rem]/bar:@max-[72rem]/bar:block @min-[60rem]/bar:@max-[72rem]/bar:leading-3.5">
+            / {clock(end, { full: true })}
+          </span>
         </span>
       </div>
       {output}
@@ -86,10 +88,9 @@ export function SelectionBar({
             {summary.audible.length > 0 ? (
               <span
                 className="order-last min-w-0 font-['IBM_Plex_Mono',ui-monospace,monospace] text-[length:var(--font-size-label)] text-[var(--text-muted)] @min-[60rem]/bar:basis-full @min-[60rem]/bar:leading-3.5"
-                title={`${clock(summary.start, { full: true })} to ${clock(summary.end, { full: true })} · ${summary.len.toFixed(1)} s`}
+                title={`${clockRange(summary.start, summary.end, { full: true })} · ${summary.len.toFixed(1)} s`}
               >
-                {clock(summary.start, { full: true })} to {clock(summary.end, { full: true })}{' '}
-                <span className="whitespace-nowrap">· {summary.len.toFixed(1)} s</span>
+                {clockRangeShown(summary.start, summary.end, { full: true })} <span className="whitespace-nowrap">· {summary.len.toFixed(1)} s</span>
               </span>
             ) : null}
             {allCut ? (

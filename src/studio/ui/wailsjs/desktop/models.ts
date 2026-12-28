@@ -211,6 +211,39 @@ export class GuideCueSpeaker {
 }
 
 /**
+ * GuideCueState is a quoted line's speaker as it stood before the narrator changed it, as GuideRestoreCue takes it back.
+ */
+export class GuideCueState {
+    "speakerEntityId": string | null;
+    "speakerSource": string;
+    "corrected": boolean;
+    "reason"?: string;
+
+    /** Creates a new GuideCueState instance. */
+    constructor($$source: Partial<GuideCueState> = {}) {
+        if (!("speakerEntityId" in $$source)) {
+            this["speakerEntityId"] = null;
+        }
+        if (!("speakerSource" in $$source)) {
+            this["speakerSource"] = "";
+        }
+        if (!("corrected" in $$source)) {
+            this["corrected"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GuideCueState instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GuideCueState {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new GuideCueState($$parsedSource as Partial<GuideCueState>);
+    }
+}
+
+/**
  * GuidePronunciationAlternate is a pronunciation's kept alternate as GuidePronunciationRestore takes it: ipa, source and, when it has one,
  * confidence.
  */

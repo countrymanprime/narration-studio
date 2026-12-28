@@ -18,6 +18,16 @@ const SAMPLES = '?mockVoiceSamples=bible';
 // The manuscript whose chapter headings vary: a title alone, a long subtitle (api/mockHost/manuscript.ts).
 const HEADINGS = '?mockManuscript=mixed';
 
+/** Makes one read of the mock host fail from the page's first call; one more call, one more read. */
+const failRead = (page: Page, read: string, reason: string) =>
+  page.addInitScript(
+    ({ read, reason }) => {
+      const host = window as unknown as { __NARRATION_MOCK_OVERRIDES__?: Record<string, unknown> };
+      host.__NARRATION_MOCK_OVERRIDES__ = { ...host.__NARRATION_MOCK_OVERRIDES__, [read]: () => Promise.reject(new Error(reason)) };
+    },
+    { read, reason },
+  );
+
 const record = (page: Page) => page.getByRole('button', { name: /^Record$/ });
 // The DAW refuses the start with a sentence, as the mock's REAPER does with a locked track: a press ends with its refusal, and a start chosen by a click is kept.
 const REFUSAL = 'REAPER refused to start recording because the armed track is locked, so nothing was recorded. Unlock it and try again.';
@@ -139,6 +149,19 @@ async function setBoothColumnWidth(page: Page, key: 'Home' | 'End'): Promise<voi
   await page.getByRole('slider', { name: 'Column width' }).waitFor({ state: 'hidden' });
 }
 
+/** Record options opened and the pre-roll's "i" pressed from the keyboard. Nothing is scrolled here, so a spec sees what the app itself shows. */
+export async function openPrerollNote(page: Page): Promise<void> {
+  await readyToRecord(page, `?mockDawMeters=unarmed`);
+  await page.getByRole('button', { name: 'Record options' }).click();
+  const menu = page.getByRole('dialog', { name: 'Record options' });
+  await menu.getByText('Pre-roll off · 2 measures (4.0 s)').waitFor();
+  const info = menu.getByRole('button', { name: 'About REAPER’s pre-roll' });
+  // Reached with the keyboard and pressed with Shift+Enter, as a narrator without a mouse would (plain Enter is the take key in the Booth, owner rule #4175).
+  for (let i = 0; i < 40 && !(await info.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Enter');
+  await menu.getByText(/Pre-roll: Toggle pre-roll on record/).waitFor();
+}
+
 export const boothDrivers: Record<string, Driver> = {
   'address-checking': async (page) => {
     await openCheckingLink(page, '/booth?chapter=gone');
@@ -251,7 +274,7 @@ export const boothDrivers: Record<string, Driver> = {
     await dialog.getByRole('button', { name: 'Create a new folder' }).waitFor();
     await dialog.getByRole('group', { name: 'Tracks in the new folder' }).waitFor();
   },
-  // Closed with its X: the chip above the footer and the footer's sentence say what Record waits for; a press of Record reopens the dialog.
+  // Closed with its X: the chip on the top bar and the footer's sentence say what Record waits for; a press of Record reopens the dialog.
   'record-unlinked-closed': async (page) => {
     await openBooth(page, UNLINKED);
     const dialog = page.getByRole('dialog', { name: /is not linked to a track$/ });
@@ -309,7 +332,7 @@ export const boothDrivers: Record<string, Driver> = {
     await dialog.getByRole('button', { name: 'Create a new track' }).click();
     await dialog.waitFor({ state: 'detached' });
     await statuses(page)
-      .getByText(/is in REAPER, linked here/)
+      .getByText(/created in REAPER and linked/)
       .first()
       .waitFor();
     await record(page).and(page.locator(':enabled:not([aria-disabled="true"])')).waitFor();
@@ -516,7 +539,7 @@ export const boothDrivers: Record<string, Driver> = {
     await record(page).click();
     // The mock host answers after its own short delays: run them, then hold the clock so the timer behind the question stays put.
     await page.clock.runFor(2_000);
-    await page.getByRole('alertdialog', { name: /^Download local \w+ model\?$/ }).waitFor();
+    await page.getByRole('alertdialog', { name: /^Download the (live|transcription) model\?$/ }).waitFor();
   },
   'recorded-partly': async (page) => {
     // A reload for the next width reopens the chapter left at the last one (the kept place).
@@ -603,15 +626,12 @@ export const boothDrivers: Record<string, Driver> = {
   },
   // The pre-roll's "i" opened from the keyboard: the note, inside the menu, says what the pre-roll does and where to change it in REAPER.
   'levels-menu-preroll-about': async (page) => {
-    await readyToRecord(page, `?mockDawMeters=unarmed`);
-    await page.getByRole('button', { name: 'Record options' }).click();
-    const menu = page.getByRole('dialog', { name: 'Record options' });
-    await menu.getByText('Pre-roll off · 2 measures (4.0 s)').waitFor();
-    const info = menu.getByRole('button', { name: 'About REAPER’s pre-roll' });
-    // Reached with the keyboard and pressed with Shift+Enter, as a narrator without a mouse would (plain Enter is the take key in the Booth, owner rule #4175).
-    for (let i = 0; i < 40 && !(await info.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
-    await page.keyboard.press('Shift+Enter');
-    await menu.getByText(/Pre-roll: Toggle pre-roll on record/).waitFor();
+    await openPrerollNote(page);
+    // A short window's menu scrolls, and the note opens under its last row: without the scroll the capture is the closed state's (#4846).
+    await page
+      .getByRole('dialog', { name: 'Record options' })
+      .getByText(/Pre-roll: Toggle pre-roll on record/)
+      .scrollIntoViewIfNeeded();
   },
   'room-tone-kept': async (page) => {
     await readyToRecord(page, `?mockRoomTone=-58.6`);
@@ -698,7 +718,7 @@ export const boothDrivers: Record<string, Driver> = {
     await page.getByRole('region', { name: 'Pickups' }).getByRole('button', { name: 'Open in Booth at this line' }).first().click();
     await page.getByRole('button', { name: /^Record$/ }).waitFor();
     await page
-      .getByText(/^Pickups · \d+ open$/)
+      .getByText(/^Pickups · (\d+ of \d+ left|all \d+ done|1 left|1 done)$/)
       .first()
       .waitFor();
     await page.locator('[data-booth-text] [data-pickup]').first().waitFor();
@@ -712,6 +732,30 @@ export const boothDrivers: Record<string, Driver> = {
     await page.goto(`/booth?credits=closing&mockCreditsMissing=1`);
     await settlePage(page);
     await page.getByRole('heading', { name: 'The closing credits are not set up' }).waitFor();
+  },
+  'credits-unread': async (page) => {
+    await failRead(page, 'creditsTemplates', 'The credits file is in use by another program.');
+    await page.goto(`/booth?credits=opening`);
+    await settlePage(page);
+    await page.getByRole('heading', { name: 'The credits could not be read' }).waitFor();
+  },
+  'names-unread': async (page) => {
+    await failRead(page, 'guideEntities', 'The Story Bible file is in use by another program.');
+    await page.goto(`/booth`);
+    await settlePage(page);
+    await boothChapterReady(page);
+    await page.getByRole('button', { name: 'Read again what could not be read' }).waitFor();
+    await page.locator('[data-toast-text]', { hasText: 'The Story Bible could not be read' }).waitFor();
+  },
+  'pickups-unread': async (page) => {
+    await failRead(page, 'pickupsList', 'The pickups file is in use by another program.');
+    await failRead(page, 'boothVoiceGet', 'REAPER did not answer.');
+    await page.goto(`/booth?mockVoiceFolders=1&pickups=k1`);
+    await settlePage(page);
+    await boothChapterReady(page);
+    await page.getByRole('button', { name: 'Read again what could not be read' }).waitFor();
+    await page.getByRole('button', { name: /^Voice:\s*Voice not read$/ }).waitFor();
+    await page.locator('[data-toast-text]', { hasText: 'The pickups could not be read' }).waitFor();
   },
   // The Booth in the Dark theme, chosen the way a narrator chooses it (Settings' Appearance panel). If the Booth ever forced one
   // palette again, this would render the same as 'setup' and the suite's identical-states check would fail the run.

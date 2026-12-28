@@ -720,13 +720,14 @@ export function createStudioStore<R extends SlotRegistry>(options: StudioStoreOp
     },
     generation: () => epoch,
     reset() {
-      clearHeld();
-      ahead = undefined;
-      clearAheadTimer();
-      // The host attached a project and has not said which: readers that name theirs wait for `setProject`.
+      // The host attached a project and has not said which: readers that name theirs wait for `setProject`. Set before the store is emptied, so a
+      // subscriber hearing that sees `unheard()`.
       if (onProject !== undefined) confirmed = false;
       unheard = true;
       newsAt = undefined;
+      ahead = undefined;
+      clearAheadTimer();
+      clearHeld();
       wake();
     },
     setProject(raw) {

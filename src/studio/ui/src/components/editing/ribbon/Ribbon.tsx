@@ -11,12 +11,14 @@ import type { RibbonLayout } from './ribbonLayout';
 import { RangeOverlay } from './RangeOverlay';
 import { type Span } from './rangeMath';
 import { ScrollEnd, ZoomRow } from './RibbonControls';
+import { NO_LINE_AUDIO, WAVEFORM_UNREAD } from './useRibbonPeaks';
 import { useRangeInteraction } from './useRangeInteraction';
+import type { RangeWords } from './rangeMath';
 import { useRibbonView } from './useRibbonView';
 import { useScrollGestures } from './useScrollGestures';
 import { useWaveSwell } from './useWaveSwell';
 import { placeholderColumns } from './waveSwell';
-import { clock } from '../../../clock';
+import { clock, clockRangeShown } from '../../../clock';
 
 /** The waveform's own height (CSS pixels): the lane, not the peaks in it. */
 const HEIGHT = 56;
@@ -36,7 +38,8 @@ const GESTURES = 'Drag: select. Right-drag, wheel or two fingers: scroll. Right-
 interface RibbonRange {
   words: readonly DocItem[];
   range: Span | null;
-  onRange: (span: Span, phase: 'drag' | 'commit') => void;
+  onRange: (span: Span, phase: 'drag' | 'commit', by?: 'keys') => void;
+  barOf?: (keys: string[]) => RangeWords;
   /** A tap on the waveform (no drag) at a time on the document's clock. */
   onTap: (t: number) => void;
 }
@@ -128,6 +131,7 @@ export function RibbonView({
     words: choose?.words ?? [],
     range: choose?.range ?? null,
     onRange: choose?.onRange ?? (() => {}),
+    barOf: choose?.barOf,
     onTap: choose?.onTap ?? (() => {}),
   });
   const touches = useRef(new Map<number, number>()).current;
@@ -167,7 +171,10 @@ export function RibbonView({
     // One column for each bar, so the window is reduced once per span and width, not once per frame.
     return peaksWindowAll(peaks, shownLayout.t0, shownLayout.t1, barLayout(measured).count);
   }, [peaks, loading, scale, shownLayout.t0, shownLayout.t1, measured]);
-  const empty = placeholder ? false : peaks ? columns === null && measured > 0 : true;
+  // Told from the audio, not from the width: the note takes the canvas's place, so a width that is only known while the canvas is there
+  // would swap the two for ever (a view past the audio, on the first draw, #4090).
+  const silent = useMemo(() => !!peaks && peaksWindowAll(peaks, shownLayout.t0, shownLayout.t1, 1) === null, [peaks, shownLayout.t0, shownLayout.t1]);
+  const empty = placeholder ? false : peaks ? silent : true;
   // The host's resolution, for the note on what a bar is at this zoom.
 
   // What the frame loop reads, so it keeps running while the host's playhead and the layout change under it.
@@ -270,7 +277,7 @@ export function RibbonView({
       }
     : {};
 
-  const why = reason ?? 'This line lies outside the audio the host read.';
+  const why = reason ?? NO_LINE_AUDIO;
   const t0Shown = shownLayout.t0;
   const t1Shown = shownLayout.t1;
   const description = describe ? describe(t0Shown, t1Shown) : layout.description;
@@ -280,7 +287,7 @@ export function RibbonView({
     </div>
   ) : empty ? (
     <p className="m-0 flex min-w-0 flex-1 items-center px-3 text-xs text-[var(--text-muted)]" style={{ minHeight: HEIGHT }} data-ribbon-empty>
-      No audio to draw. {why}
+      {why === WAVEFORM_UNREAD ? why : `No audio to draw. ${why}`}
     </p>
   ) : (
     <div
@@ -288,6 +295,7 @@ export function RibbonView({
       {...(choose
         ? {
             'data-ribbon-surface': '',
+            'data-key-strip': 'waveform',
             role: 'group',
             tabIndex: 0,
             'aria-label': 'Waveform',
@@ -316,7 +324,7 @@ export function RibbonView({
           <div data-ribbon-head className="flex items-baseline gap-2 px-3 pt-1.5 text-xs text-[var(--text-muted)]">
             <span className="font-mono font-semibold text-[var(--text)]">{head.take ?? '—'}</span>
             <span>
-              {head.take ? 'active take' : 'recording'} · {clock(layout.t0, { full: true })} to {clock(layout.t1, { full: true })}
+              {head.take ? 'active take' : 'recording'} · {clockRangeShown(layout.t0, layout.t1, { full: true })}
             </span>
           </div>
         ) : null}
@@ -349,14 +357,15 @@ export function RibbonView({
       data-ribbon-pid={layout.pid}
       data-wave-dock
     >
-      {bare ? (
-        <div className="flex h-8 flex-none items-center gap-1.5 px-3 text-xs text-[var(--text-muted)]">
-          {headRow}
-          {placeholder ? <span data-ribbon-reading>{why}</span> : null}
-        </div>
-      ) : (
-        <ZoomRow t0={layout.t0} ribbon={ribbon} head={headRow} gestures={GESTURES} />
-      )}
+      {/* One row in every state, so a zoom button keeps its place and the keyboard while there is nothing to zoom (#3696). */}
+      <ZoomRow
+        t0={layout.t0}
+        ribbon={ribbon}
+        head={headRow}
+        gestures={GESTURES}
+        off={bare ? (placeholder ? 'Reading the waveform' : 'No audio to draw') : undefined}
+        note={placeholder ? <span data-ribbon-reading>{why}</span> : null}
+      />
       <div className="flex min-h-0 items-stretch gap-1 px-2 py-1">
         <ScrollEnd dir={-1} ribbon={ribbon} />
         <div className="flex min-w-0 flex-1 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)]">{lane}</div>

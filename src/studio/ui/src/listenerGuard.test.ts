@@ -16,6 +16,9 @@ const PERMANENT: Record<string, Reason> = {
   'src/components/primitives/echoGuard.ts': {
     note: 'notes the own `timeStamp` of the click or key press being handled, in the one listener that also notes the clicks for `useEchoGuard`, so an echo guard judges a press by when it was made, not when a busy page got to it (#3633): it acts on nothing, not a command',
   },
+  'src/components/primitives/ChapterStepper.tsx': {
+    note: 'Home and End on the chapter control do not scroll the page (#4386): it only stops the browser’s own scroll, on the window so that a command bound to the key has run first, not a command',
+  },
   'src/components/primitives/inputModality.ts': { note: 'tracks the last input modality (keyboard vs pointer), not a command' },
   'src/components/primitives/Tooltip.tsx': { note: 'Escape closes the tooltip (WCAG 1.4.13), a widget key owned by the primitive, not a command' },
   'src/components/script/page/tools/select/SelectionTool.tsx': {
@@ -24,10 +27,13 @@ const PERMANENT: Record<string, Reason> = {
   'src/components/booth/voices/afterPrompt.ts': {
     note: 'Escape within the moment after Link or create a folder cancels the dialog that is about to open, a key owned by that pending open and heard for 250 ms only, not a command',
   },
-  'src/components/booth/side/BoothSidePanel.tsx': { note: 'Escape closes the side panel when it is a drawer, a widget key owned by the panel, not a command' },
-  'src/components/recordingcheck/CheckRecordingsDialog.tsx': {
-    note: 'Escape while a check runs asks to stop it, a widget key owned by the dialog, not a command',
+  'src/hooks/useKeepFocusInside.ts': {
+    note: 'only watches: a key ends the following of a control it moved focus to (#4446), so the narrator’s own scroll is left alone. It runs no action and prevents nothing, not a command',
   },
+  'src/hooks/focusIsLost.ts': {
+    note: 'only watches: a key ends the wait of a focus asked for now and given later (`askFocus`, #4685), so a narrator who has gone on keeps the keyboard. It runs no action and prevents nothing, not a command',
+  },
+  'src/components/booth/side/BoothSidePanel.tsx': { note: 'Escape closes the side panel when it is a drawer, a widget key owned by the panel, not a command' },
   'src/components/voicesamples/samplePlayerStore.ts': {
     note: "Escape stops the voice sample that is playing, on whatever page plays it and only while one does, a key owned by that transient playback state like the tooltip's; a catalogue row would share Escape with every page's own Escape row and be shadowed by each of them",
   },
@@ -44,6 +50,9 @@ const PERMANENT: Record<string, Reason> = {
     note: "Home and End on a windowed list jump its own scroll box at once: the browser's animated scroll is stopped part of the way by the window putting rows back. Native scroll keys, not a command; a text box, a picker and a menu keep their own",
   },
   'src/components/booth/useFollowCursor.ts': { note: 'isScrollKey detects a hand scroll, not a command' },
+  'src/components/primitives/ChapterStepper.test.tsx': {
+    note: "a test stands in for the router: it listens on the document to prove that Home and End reach the app's keys before the chapter control stops the scroll (#4895); the router's own listener is in src/input/",
+  },
   'src/components/primitives/Menu.test.tsx': {
     note: "a test stands in for the router: it listens on the document to prove that a Ctrl+Alt+Space chord pressed on a menu item still reaches the page once (#4195); the router's own listener is in src/input/",
   },
@@ -185,12 +194,12 @@ describe('command listeners stay inside src/input/', () => {
   // Escape meant for the popup (at 800 px the drawer closed and the Text settings popover stayed). Each such listener says how it yields.
   test('every capture-phase Escape listener yields to an open popup above it, and a new one says how', () => {
     const YIELDS: Record<string, string> = {
-      'src/components/booth/side/BoothSidePanel.tsx': 'returns while `closableLayerOpen()`: the popup over the drawer takes the Escape, the drawer the next',
+      'src/components/booth/side/BoothSidePanel.tsx':
+        'returns while `keyLayerOpen()`: whatever is open over the drawer, a dialog or a question too, or a hint on one of its own controls, takes the Escape, the drawer the next',
       'src/components/booth/voices/afterPrompt.ts': 'returns while `closableLayerOpen()`: a popup takes the Escape, the pending open waits for the next one',
       'src/components/primitives/Toast.tsx':
         "its capture-phase keydown (F6's menu return) only cancels a pending refocus on any key and handles no Escape, closes nothing and prevents nothing: there is nothing to yield; the Escape that closes a toast is the toast's own React handler",
       'src/components/primitives/Tooltip.tsx': 'closes its own note, the topmost thing it owns, and prevents nothing else',
-      'src/components/recordingcheck/CheckRecordingsDialog.tsx': 'a modal dialog: nothing is open above it that the take key could be closing',
       'src/input/useGestureCapture.ts': 'the key-learning capture owns every key while it listens, a dialog of its own',
     };
     const found = sourceFiles(srcRoot)
@@ -202,9 +211,9 @@ describe('command listeners stay inside src/input/', () => {
       });
     expect(
       found.sort(),
-      'a capture-phase keydown listener that handles Escape: make it yield to an open popup (closableLayerOpen) and add it with its reason',
+      'a capture-phase keydown listener that handles Escape: make it yield to whatever is open above it (`input/targets.ts`) and add it with its reason',
     ).toEqual(Object.keys(YIELDS).sort());
     const panel = readFileSync(join(uiRoot, 'src/components/booth/side/BoothSidePanel.tsx'), 'utf8');
-    expect(panel).toContain('closableLayerOpen()');
+    expect(panel).toContain('keyLayerOpen()');
   });
 });

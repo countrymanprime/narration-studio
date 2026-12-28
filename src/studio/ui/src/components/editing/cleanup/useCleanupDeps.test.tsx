@@ -184,3 +184,17 @@ describe('useCleanupDeps', () => {
     expect(onCuts).not.toHaveBeenCalled();
   });
 });
+
+// #4564: the page's Clean up asks the records about the gap before the DAW is asked.
+describe('useCleanupDeps checkTrim', () => {
+  it('asks the records with the gap’s range and answers their refusal in the trim’s place', async () => {
+    const api = createMockApi();
+    const check = vi.spyOn(api, 'editingCutCheck').mockRejectedValue(new Error('the audio overlaps a cut made earlier. Undo that one first'));
+    const { wrapper } = wrapperFor('reaper', undefined, ['5'], api);
+    const { result } = renderHook(() => useCleanupDeps(NO_CUTS), { wrapper });
+    await waitFor(() => expect(result.current).toBeDefined());
+    const answer = await result.current?.checkTrim?.({ chapterId: '5', itemGuid: 'item-twice', start: 12, end: 13, mode: 'mute' });
+    expect(answer?.refused).toBe('This gap was not trimmed: the audio overlaps a cut made earlier. Undo that one first.');
+    expect(check).toHaveBeenCalledWith('5', expect.objectContaining({ a: 12, b: 13, keys: [], guid: '5/item-twice@12' }));
+  });
+});

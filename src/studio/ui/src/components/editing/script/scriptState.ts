@@ -8,6 +8,12 @@ import type { Span } from '../ribbon/rangeMath';
 export interface PageState {
   /** The word the cursor is on. */
   cursor: string | null;
+  /** True while the cursor is where it was left, put there as the chapter opened: not a move, so the DAW is not told of it until the narrator places it. */
+  restored?: boolean;
+  /** How many moves a key has made: the script brings the cursor's word into sight after each, and after no other move (#4757). */
+  keyMoves?: number;
+  /** The move that was a flag key's (`keyMoves` then): its card is brought into sight with the word. */
+  cardMove?: number;
   /** A run of whole words, from where it began to where the pointer or the keys took it. */
   sel: Sel | null;
   /** The word whose card is open, or `dup:<paragraph>` for a doubled read. */
@@ -21,6 +27,8 @@ export interface PageState {
    * word; `sel` holds the words it covers. Any other way of moving the selection drops it, so it never outlives the words it was drawn for.
    */
   span?: Span | null;
+  /** The selection a drag on the waveform made: the waveform announces it, so the page says nothing about it itself. */
+  dragged?: { sel: Sel | null };
   /**
    * The stretch the bottom waveform shows, seconds on the document's clock, while the narrator scrolls it by hand: the script marks the lines in
    * it and brings them into view. Moving the cursor or the selection lets it go, and the waveform follows the cursor's line again.
@@ -29,11 +37,11 @@ export interface PageState {
 }
 
 export type PageAction =
-  | { type: 'place'; key: string }
+  | { type: 'place'; key: string; byKey?: boolean; card?: boolean }
   | { type: 'extend'; key: string }
-  | { type: 'select'; anchor: string; head: string }
+  | { type: 'select'; anchor: string; head: string; byKey?: boolean; card?: boolean }
   /** A range drawn on the waveform: the words it covers (none: null) and the exact span. */
-  | { type: 'selectSpan'; span: Span; anchor: string | null; head: string | null }
+  | { type: 'selectSpan'; span: Span; anchor: string | null; head: string | null; drag?: boolean }
   /** The range and the words it selected let go, leaving a card open. */
   | { type: 'dropRange' }
   /** The words moved under the range (a cut re-timed the line), so the exact span no longer fits them: the words stay selected. */
@@ -55,24 +63,36 @@ const isDup = (flag: string): boolean => flag.startsWith('dup:');
 /** Moving to `key` with `sel`: a card stays open only for the word it belongs to (or a doubled read). */
 function move(s: PageState, key: string, sel: Sel | null): PageState {
   const flag = s.flag && s.flag !== key && !isDup(s.flag) ? null : s.flag;
-  return { ...s, cursor: key, sel, flag, ...(s.span ? { span: null } : {}), ...(s.view ? { view: null } : {}) };
+  const moved = { ...s };
+  delete moved.restored;
+  delete moved.dragged;
+  return { ...moved, cursor: key, sel, flag, ...(s.span ? { span: null } : {}), ...(s.view ? { view: null } : {}) };
+}
+
+function keyed(s: PageState, { byKey, card }: { byKey?: boolean; card?: boolean }): PageState {
+  if (!byKey) return s;
+  const keyMoves = (s.keyMoves ?? 0) + 1;
+  return { ...s, keyMoves, ...(card ? { cardMove: keyMoves } : {}) };
 }
 
 export function pageReducer(s: PageState, a: PageAction): PageState {
   switch (a.type) {
     case 'place':
-      return move(s, a.key, null);
+      return keyed(move(s, a.key, null), a);
     case 'extend': {
       const anchor = s.sel?.anchor ?? s.cursor;
       return anchor ? move(s, a.key, { anchor, head: a.key }) : move(s, a.key, null);
     }
     case 'select':
-      return move(s, a.head, { anchor: a.anchor, head: a.head });
-    case 'selectSpan':
+      return keyed(move(s, a.head, { anchor: a.anchor, head: a.head }), a);
+    case 'selectSpan': {
       // A range is drawn on the view the narrator scrolled to, so it keeps that view: letting it go would move the waveform under the pointer.
-      return a.head && a.anchor
-        ? { ...move(s, a.head, { anchor: a.anchor, head: a.head }), span: a.span, ...(s.view ? { view: s.view } : {}) }
-        : { ...s, sel: null, span: a.span };
+      const next =
+        a.head && a.anchor
+          ? { ...move(s, a.head, { anchor: a.anchor, head: a.head }), span: a.span, ...(s.view ? { view: s.view } : {}) }
+          : { ...s, sel: null, span: a.span };
+      return a.drag ? { ...next, dragged: { sel: next.sel } } : next;
+    }
     case 'dropSpan':
       return s.span ? { ...s, span: null } : s;
     case 'dropRange':

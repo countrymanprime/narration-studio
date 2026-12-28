@@ -212,3 +212,24 @@ func TestPlayRangeAndPlayFromSendTheTrackAndRefuseOneThatIsNotAGUID(t *testing.T
 		t.Errorf("%d commands were sent, a refused track sends nothing", got)
 	}
 }
+
+// #4655: the own stop asks REAPER to stop only the app's play, and a script older than it (no third field) has stopped whatever played.
+func TestStopOwnPlayAnswersWhetherREAPERStoppedTheAppsPlay(t *testing.T) {
+	for flag, want := range map[string]bool{"1": true, "0": false, "": true} {
+		actions, client, dir := newActionsSession(t, true)
+		fake := startFakeReaper(t, client, dir, func(command []string) [][]string {
+			answer := []string{"TRANSPORT_STOPPED", run(command), "5.000000"}
+			if flag != "" {
+				answer = append(answer, flag)
+			}
+			return [][]string{answer}
+		})
+		got, err := actions.StopOwnPlay(context.Background())
+		if err != nil || got != want {
+			t.Errorf("flag %q: StopOwnPlay = %v, %v, want %v", flag, got, err, want)
+		}
+		if command := fake.commands()[0]; command[1] != "stop_play" || command[len(command)-1] != "own" {
+			t.Errorf("command = %q", command)
+		}
+	}
+}

@@ -1,7 +1,8 @@
 import { PendingSpinner } from './PendingSpinner';
 import { ignoreKeyRepeat } from './keyRepeat';
 import type { ComponentPropsWithRef } from 'react';
-import { nameFor, tooltipFor, CATALOG, type CatalogRow, type IconName } from '../../icons.catalog';
+import { nameFor, tooltipWithKey, CATALOG, type CatalogRow, type IconName } from '../../icons.catalog';
+import { useCommandKey } from '../../input/commandKey';
 import { Icon } from './Icon';
 import { TooltipTarget } from './Tooltip';
 import { useEchoGuard } from './echoGuard';
@@ -46,6 +47,8 @@ type Base = Omit<ComponentPropsWithRef<'button'>, 'aria-label' | 'title'> & {
   onGatedPress?: () => void;
   /** What the tooltip says when the button is usable, in place of its label: for a button whose label is a short name and whose hint says what pressing it will do. */
   hint?: string;
+  /** The hint for keyboard focus, in place of `hint` (`TooltipTarget keyboardText`): the same words with the key that presses the button. */
+  keyboardHint?: string;
   /** A held Enter or Space presses the button again with every key repeat (stepping, zooming, scrolling). Absent, a held key presses once, so a play control does not toggle with every repeat (`keyRepeat.ts`). */
   repeats?: boolean;
 };
@@ -80,6 +83,7 @@ export function IconButton({
   disabledReason,
   onGatedPress,
   hint,
+  keyboardHint,
   onClick,
   onKeyDown,
   repeats = false,
@@ -87,17 +91,21 @@ export function IconButton({
   ...rest
 }: Props) {
   const echo = useEchoGuard(replacesPressed);
+  // The key of the action's own command, as it is now; a button with its own `label` names none.
+  const key = useCommandKey(label === undefined && action !== undefined ? (CATALOG[action] as CatalogRow).command : undefined);
   const gated = pending || Boolean(disabledReason);
   const name = label ?? (action === undefined ? undefined : nameFor(action));
   const button = (
     <button
       type={type}
       aria-label={name}
-      aria-keyshortcuts={label === undefined && action !== undefined ? CATALOG[action].shortcut : undefined}
+      aria-keyshortcuts={key.aria}
       aria-busy={pending || undefined}
       aria-disabled={gated || undefined}
       // The reason a button is off is its description for assistive technology, as the hint is for the pointer.
       aria-description={disabledReason || undefined}
+      // A button meant to repeat takes every quick click too: a stepping arrow may be drawn again by its own step (`dialogClosed.ts`).
+      data-repeats={repeats || undefined}
       // A press does nothing while pending or gated, and it does not submit a form either (`preventDefault` stops the native submit).
       onClick={
         gated
@@ -132,5 +140,14 @@ export function IconButton({
   );
   // An action brings its own hint (the tooltip, then its shortcut); a gated button's hint is its reason, so the narrator who hovers or tabs to
   // it learns why it is off. A button with only a `label` keeps the caller's composition.
-  return action === undefined ? button : <TooltipTarget text={disabledReason ?? hint ?? label ?? tooltipFor(action)}>{button}</TooltipTarget>;
+  return action === undefined ? (
+    button
+  ) : (
+    <TooltipTarget
+      text={disabledReason || (hint ?? label ?? tooltipWithKey(nameFor(action), key.label))}
+      keyboardText={disabledReason ? undefined : keyboardHint}
+    >
+      {button}
+    </TooltipTarget>
+  );
 }

@@ -29,11 +29,13 @@ import { CoverageStrip } from './CoverageStrip';
 import { EffectInspector } from './EffectInspector';
 import { EffectHostProvider, type EffectHost } from './EffectSettings';
 import { EffectsList } from './EffectsList';
-import { capSentence, capState, coverageOf, coverageOfEffects, FX_CAP_LABEL, FX_CAP_PCT, impactOf } from './effectsMath';
+import { capSentence, overCapSentence, capState, coverageOf, coverageOfEffects, FX_CAP_LABEL, FX_CAP_PCT, impactOf } from './effectsMath';
 import { EffectsTab, effectsCount, type EffectsTabProps } from './EffectsTab';
 import { MANY, ONE, TOTAL, wordFx } from './effectsFixtures';
 import { OnWords } from './OnWords';
 import { fxCapOf } from './useFxCap';
+import { onPlayStart, startingPlay } from '../../../playback/onePlay';
+import { forgetCompare, startCompare, stopCompare } from './compareRun';
 import { registerEffectsSection } from './registerEffectsSection';
 
 afterEach(() => {
@@ -124,7 +126,7 @@ describe('the list, the words and the inspector', () => {
     render(<OnWords effects={MANY} cuts={[]} onSelect={select} onRemove={remove} />);
     const row = document.querySelector('[data-wfx="fx1"]') as HTMLElement;
     expect(row.textContent).toContain('Podcast Voice');
-    expect(row.textContent).toContain('“The first” · 00:00:10.000–00:00:22.000');
+    expect(row.textContent).toContain('“The first” · 00:00:10.000 to\u00a000:00:22.000');
     expect(screen.getByText('On words · 3')).toBeTruthy();
     fireEvent.click(within(row).getByRole('button', { name: 'Select the words' }));
     expect(select).toHaveBeenCalledWith(MANY[0]);
@@ -139,7 +141,7 @@ describe('the list, the words and the inspector', () => {
     render(<EffectsList effects={MANY} cuts={[]} total={TOTAL} selectedId="fx2" onSelect={() => {}} />);
     const rows = [...document.querySelectorAll('[data-fxr]')];
     expect(rows.map((r) => r.getAttribute('data-fxr'))).toEqual(['fx1', 'fx2', 'fx3']);
-    expect(rows[0].closest('tr')?.textContent).toContain('00:00:10.000–00:00:22.000');
+    expect(rows[0].closest('tr')?.textContent).toContain('00:00:10.000 to\u00a000:00:22.000');
     expect(rows[0].closest('tr')?.textContent).toContain('6.0%');
     expect(rows[1].getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByText('Effects · 3')).toBeTruthy();
@@ -148,7 +150,7 @@ describe('the list, the words and the inspector', () => {
   it('marks the row the inspector shows, cuts a long name to one line with the name as its hint, and scrolls sideways', () => {
     render(<EffectsList effects={MANY} cuts={[]} total={TOTAL} selectedId="fx2" onSelect={() => {}} />);
     const rows = [...document.querySelectorAll('[data-fxr]')].map((b) => b.closest('tr')!);
-    expect(rows.map((r) => r.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false']);
+    expect(rows.map((r) => r.getAttribute('aria-current'))).toEqual([null, 'true', null]);
     const name = within(rows[1]).getByText('Warmth');
     expect(name.className).toContain('truncate');
     expect(name.getAttribute('title')).toBe('Warmth');
@@ -250,14 +252,15 @@ describe('the inspector header and Show in the DAW', () => {
 describe('Add effect', () => {
   const add = (over: Partial<Parameters<typeof AddEffect>[0]> = {}) => {
     const onAdd = vi.fn();
-    render(<AddEffect hasSelection reason="" impact={{ before: 6, after: 7, over: false, far: false }} cap={FX_CAP_PCT} list={LIST} onAdd={onAdd} {...over} />);
+    render(<AddEffect hasSelection reason="" impact={{ before: 6, after: 7, over: false, far: false }} list={LIST} onAdd={onAdd} {...over} />);
     return onAdd;
   };
   it('add-effect-needs-a-selection: with no words it is off and says so', () => {
     const onAdd = add({ hasSelection: false, impact: null });
-    const b = screen.getByRole('button', { name: 'Add effect' }) as HTMLButtonElement;
-    expect(b.disabled).toBe(true);
-    expect(screen.getByText(SELECT_FIRST)).toBeTruthy();
+    const b = screen.getByRole('button', { name: 'Add effect' });
+    expect(b.getAttribute('aria-disabled')).toBe('true');
+    expect(b.getAttribute('aria-description')).toBe(SELECT_FIRST);
+    fireEvent.click(b);
     expect(onAdd).not.toHaveBeenCalled();
   });
   it('with a selection it asks for the question, and shows what coverage becomes', () => {
@@ -268,25 +271,26 @@ describe('Add effect', () => {
   });
   it('a DAW that cannot shows its own reason and keeps the control, disabled', () => {
     add({ reason: 'REAPER is not running.' });
-    expect((screen.getByRole('button', { name: 'Add effect' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('REAPER is not running.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add effect' }).getAttribute('aria-description')).toBe('REAPER is not running.');
   });
   it('lists the DAW’s own chains under their source', () => {
     add();
     expect(within(screen.getByRole('group', { name: SOURCE })).getByText('Podcast Voice.RfxChain')).toBeTruthy();
   });
-  it('cap-warns-before-it-is-crossed-never-silently: over it the button reads Add anyway; a much larger cover says more', () => {
+  it('over the cap nothing is drawn over the button: the question it opens says it', () => {
     add({ impact: { before: 9, after: 12, over: true, far: false } });
-    expect(screen.getByRole('alert').textContent).toContain('from 9.0% to 12.0%, over the 10.0% cap.');
-    expect(screen.getByRole('button', { name: 'Add anyway' })).toBeTruthy();
-    cleanup();
-    add({ impact: { before: 9, after: 25, over: true, far: true } });
-    expect(screen.getByRole('alert').textContent).toContain('more than twice the cap');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add effect' }).getAttribute('aria-disabled')).toBeNull();
   });
   it('the command refuses without the confirmation over the cap', () => {
     const range = summarize(doc, ['p-1:0', 'p-1:1'], [], (t) => t).ranges[0];
     expect(capSentence(MANY, [], TOTAL, { start: 50, end: 70 })).toBe('This takes coverage from 12.0% to 22.0%, over the 10.0% cap.');
     expect(capSentence(ONE, [], TOTAL, range)).toBe('');
+    // 22% is more than twice the 10% cap, and the question says so.
+    expect(overCapSentence(MANY, [], TOTAL, { start: 50, end: 70 }, 10)).toBe(
+      'This takes coverage from 12.0% to 22.0%, over the 10.0% cap. That is more than twice the cap.',
+    );
+    expect(overCapSentence(ONE, [], TOTAL, range)).toBe('');
     expect(impactOf(MANY, [], TOTAL, { start: 50, end: 70 }).far).toBe(true);
     const plan = planRange(withFxRange(DAW_SETUPS.reaper, 'native'), 'fx_range');
     const summary = summarize(doc, ['p-1:0', 'p-1:1'], [], (t) => t);
@@ -339,7 +343,7 @@ describe('the tab', () => {
     fireEvent.click(document.querySelector('button[data-fx="fx3"]') as HTMLElement);
     expect(within(inspector()).getByText('De-ess', { selector: 'h3' })).toBeTruthy();
     expect(within(inspector()).getByText('“Second”')).toBeTruthy();
-    expect(within(inspector()).getByText('00:01:40.000–00:01:44.000')).toBeTruthy();
+    expect(within(inspector()).getByText('00:01:40.000 to 00:01:44.000')).toBeTruthy();
     expect(within(inspector()).getByText('2.0% of this chapter')).toBeTruthy();
   });
   // Alignment audit R3ED-7: with words selected the inspector showed the first effect, not the one on the selection.
@@ -362,17 +366,15 @@ describe('the tab', () => {
   });
   it('add-effect-needs-a-selection and, with one, opens the question', () => {
     const view = render(withApi(<EffectsTab {...base()} />));
-    expect((screen.getByRole('button', { name: 'Add effect' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(SELECT_FIRST)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add effect' }).getAttribute('aria-description')).toBe(SELECT_FIRST);
     view.rerender(withApi(<EffectsTab {...base({ effects: ONE, selected: ['p-2:0', 'p-2:1'] })} />));
     fireEvent.click(screen.getByRole('button', { name: 'Add effect' }));
-    expect(fxStub.ask).toHaveBeenCalledWith(['p-2:0', 'p-2:1']);
+    expect(fxStub.ask).toHaveBeenCalledWith(['p-2:0', 'p-2:1'], undefined, expect.any(Function));
   });
   it('a DAW that cannot add shows the capability’s reason as a note', () => {
     fxStub = { ...fxStub, refusalOf: () => 'REAPER cannot add effects to a range here.' };
     render(withApi(<EffectsTab {...base({ effects: ONE, selected: ['p-2:0'] })} />));
-    expect((screen.getByRole('button', { name: 'Add effect' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('REAPER cannot add effects to a range here.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add effect' }).getAttribute('aria-description')).toBe('REAPER cannot add effects to a range here.');
   });
   it('the cap can be changed and the state follows it', async () => {
     const api = createMockApi();
@@ -389,10 +391,11 @@ describe('the tab', () => {
     expect(screen.getByText('Within the cap')).toBeTruthy();
     fireEvent.change(field(), { target: { value: '40' } });
     expect(screen.getByText('Over the cap')).toBeTruthy();
-    expect(screen.getByRole('alert').textContent).toContain('over the 40.0% cap');
+    expect(screen.queryByRole('alert')).toBeNull();
     await waitFor(async () => expect(fxCapOf(await api.settingsForScope('project'))).toBe(40));
   });
   it('a refused save puts the cap back and says why; a host without the field keeps the default', async () => {
+    const toast = vi.spyOn(overlay, 'toast');
     const api = createMockApi();
     const saveSettings = vi.fn(async () => {
       throw new Error('setting fx_cap_pct must be between 1 and 100 %');
@@ -405,17 +408,27 @@ describe('the tab', () => {
     const field = () => screen.getByRole('textbox', { name: FX_CAP_LABEL }) as HTMLInputElement;
     await waitFor(() => expect(field().disabled).toBe(false));
     fireEvent.change(field(), { target: { value: '50' } });
-    await waitFor(() => expect(screen.getByText('setting fx_cap_pct must be between 1 and 100 %')).toBeTruthy());
+    // A toast, which the re-read of the stored cap does not take away.
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        'The effect cap was not saved: setting fx_cap_pct must be between 1 and 100 %',
+        expect.objectContaining({ tone: 'error' }),
+      ),
+    );
     fireEvent.blur(field());
     await waitFor(() => expect(field().value).toBe('10'));
     expect(screen.getByText('Over the cap')).toBeTruthy();
     expect(saveSettings).toHaveBeenCalledWith('Editing', 'project', { fx_cap_pct: '50' });
     expect(fxCapOf({})).toBe(FX_CAP_PCT);
   });
-  it('over the cap the button reads Add anyway', () => {
-    render(withApi(<EffectsTab {...base({ selected: ['p-1:0', 'p-1:1', 'p-1:2', 'p-1:3', 'p-1:4', 'p-1:5', 'p-1:6', 'p-1:7', 'p-1:8'], total: 40 })} />));
-    expect(screen.getByRole('button', { name: 'Add anyway' })).toBeTruthy();
-    expect(screen.getByRole('alert').textContent).toContain('over the 10.0% cap');
+  it('over the cap, Add effect asks with the cap’s sentence', () => {
+    const many = ['p-1:0', 'p-1:1', 'p-1:2', 'p-1:3', 'p-1:4', 'p-1:5', 'p-1:6', 'p-1:7', 'p-1:8'];
+    render(withApi(<EffectsTab {...base({ selected: many, total: 40 })} />));
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add effect' }));
+    const cap = vi.mocked(fxStub.ask).mock.calls.at(-1)![2]!;
+    const range = summarize(doc, many, [], (t) => t).ranges[0];
+    expect(cap(range)).toContain('over the 10.0% cap');
   });
   it('recorder-and-audacity-wording: the built-in recorder names itself; Audacity lists its macros under its source', async () => {
     dawSetup = DAW_SETUPS.builtin;
@@ -549,17 +562,21 @@ describe('the inspector with a DAW that has the commands', () => {
       stopFxCompare: () => (stopsInDaw++, base.stopFxCompare()),
     };
   };
-  const show = (fx: WordFx, daw: DawClient, h: EffectHost = host()) =>
-    render(
-      <ApiProvider api={{ ...createMockApi(), ...log, dawCapabilities: async () => DAW_SETUPS.reaper }}>
+  const show = (fx: WordFx, daw: DawClient, h: EffectHost = host()) => {
+    const api = { ...createMockApi(), ...log, dawCapabilities: async () => DAW_SETUPS.reaper };
+    const tree = (shown: WordFx) => (
+      <ApiProvider api={api}>
         <PortOverrides clients={{ daw }}>
           <EffectHostProvider value={h}>
-            <EffectInspector fx={fx} cuts={[]} total={TOTAL} dawName="REAPER" onRemove={() => {}} />
+            <EffectInspector fx={shown} cuts={[]} total={TOTAL} dawName="REAPER" onRemove={() => {}} />
           </EffectHostProvider>
           <OverlayHost />
         </PortOverrides>
-      </ApiProvider>,
+      </ApiProvider>
     );
+    const view = render(tree(fx));
+    return { ...view, showEffect: (next: WordFx) => view.rerender(tree(next)) };
+  };
   const inspector = () => within(screen.getByRole('region', { name: 'Effect' }));
   beforeEach(() => {
     sets = [];
@@ -568,6 +585,7 @@ describe('the inspector with a DAW that has the commands', () => {
     compares = [];
     stopsInDaw = 0;
     pageStops = 0;
+    forgetCompare();
     shown = [];
     bypassed = false;
     log = fakeFxLog();
@@ -604,22 +622,23 @@ describe('the inspector with a DAW that has the commands', () => {
     bypassed = true;
     bypasses = [];
     show(MANY[2], daw);
-    const inspector = () => within(screen.getByRole('region', { name: 'Effect' }));
     const off = await screen.findByRole('checkbox', { name: 'Bypass this effect' });
     await waitFor(() => expect(off.getAttribute('aria-checked')).toBe('true'));
+    const confirm = vi.spyOn(overlay, 'confirm').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     fireEvent.click(off);
-    expect(inspector().getByRole('alert').textContent).toContain('Turning this on takes coverage over the 10.0% cap.');
-    expect(bypasses).toEqual([]);
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(inspector().queryByRole('alert')).toBeNull();
-    // The question took its buttons with it: focus is back on the box (#4513).
-    expect(document.activeElement).toBe(off);
+    expect(confirm).toHaveBeenCalledWith({
+      title: 'Turn this effect on?',
+      body: 'Turning this on takes coverage over the 10.0% cap.',
+      confirmLabel: 'Turn on anyway',
+    });
+    // A second press while the question is up does not ask again.
+    fireEvent.click(off);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    await act(async () => {});
     expect(bypasses).toEqual([]);
     fireEvent.click(off);
-    fireEvent.click(screen.getByRole('button', { name: 'Turn on anyway' }));
-    expect(document.activeElement).toBe(off);
     await waitFor(() => expect(bypasses).toEqual([false]));
-    expect(inspector().queryByRole('alert')).toBeNull();
+    confirm.mockRestore();
   });
 
   it('a slider sends the one value it was let go on', async () => {
@@ -669,6 +688,107 @@ describe('the inspector with a DAW that has the commands', () => {
     expect(bypasses).toEqual([false]);
     expect(await journal.entries()).toEqual([]);
     expect(log.effects.find((f) => f.id === 'fx1')?.bypassed).toBe(false);
+  });
+
+  // #4139: one thing plays at a time, the DAW's Compare included.
+  it('ends a Compare when something else starts to play, and holds that play until the DAW has stopped', async () => {
+    show(MANY[0], dawWith(withFxRange(DAW_SETUPS.reaper, 'native')));
+    await screen.findByRole('textbox', { name: 'Mode' });
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    await inspector().findByRole('status');
+    let waited: Promise<unknown> | undefined;
+    act(() => void (waited = startingPlay()));
+    expect(waited).toBeDefined();
+    await act(async () => void (await waited));
+    expect(stopsInDaw).toBe(1);
+    expect(inspector().queryByRole('status')).toBeNull();
+    // With no Compare running there is nothing to stop or wait for.
+    expect(startingPlay()).toBeUndefined();
+  });
+
+  it('stops the other players as a Compare starts, and stops a Compare the DAW has not answered yet', async () => {
+    const base = dawWith(withFxRange(DAW_SETUPS.reaper, 'native'));
+    let answer = (): void => undefined;
+    const daw: DawClient = {
+      ...base,
+      compareFxRange: (range) =>
+        new Promise((resolve) => {
+          answer = () => void base.compareFxRange(range).then(resolve);
+        }),
+    };
+    const other = vi.fn();
+    const leave = onPlayStart(other);
+    show(MANY[0], daw);
+    await screen.findByRole('textbox', { name: 'Mode' });
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    expect(other).toHaveBeenCalledTimes(1);
+    leave();
+    let waited: Promise<unknown> | undefined;
+    act(() => void (waited = startingPlay()));
+    // The stop goes to the DAW after the Compare it stops, not before it.
+    expect(stopsInDaw).toBe(0);
+    await act(async () => {
+      answer();
+      await waited;
+    });
+    expect(stopsInDaw).toBe(1);
+    expect(inspector().queryByRole('status')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Compare' })).toBeTruthy();
+  });
+
+  it('holds every play until the stop has landed, and a Compare asked meanwhile waits for it too', async () => {
+    const base = dawWith(withFxRange(DAW_SETUPS.reaper, 'native'));
+    const order: string[] = [];
+    let landed = (): void => undefined;
+    const daw: DawClient = {
+      ...base,
+      compareFxRange: (range) => (order.push('compare'), base.compareFxRange(range)),
+      stopFxCompare: () =>
+        new Promise((resolve) => {
+          order.push('stop');
+          landed = () => void base.stopFxCompare().then(resolve);
+        }),
+    };
+    show(MANY[0], daw);
+    await screen.findByRole('textbox', { name: 'Mode' });
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    await inspector().findByRole('status');
+    fireEvent.click(screen.getByRole('button', { name: 'Stop comparing' }));
+    await waitFor(() => expect(order).toEqual(['compare', 'stop']));
+    // A second and a third play, while that stop is still out, are held by it as the first would be.
+    expect(startingPlay()).toBeDefined();
+    expect(startingPlay()).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    await act(async () => void (await Promise.resolve()));
+    expect(order).toEqual(['compare', 'stop']);
+    await act(async () => landed());
+    await waitFor(() => expect(order).toEqual(['compare', 'stop', 'compare']));
+  });
+
+  it.each([
+    ['the inspector goes (the drawer closed, another tab)', (view: ReturnType<typeof show>) => view.unmount()],
+    ['another effect is shown', (view: ReturnType<typeof show>) => view.showEffect(MANY[1])],
+  ])('stops the Compare when %s', async (_name, leave) => {
+    const view = show(MANY[0], dawWith(withFxRange(DAW_SETUPS.reaper, 'native')));
+    await screen.findByRole('textbox', { name: 'Mode' });
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    await inspector().findByRole('status');
+    // Leaving alone tells the DAW to stop: no play starts here that would stop it instead.
+    act(() => void leave(view));
+    await waitFor(() => expect(stopsInDaw).toBe(1));
+  });
+
+  it('reads the effect again when a Compare ends, in an inspector that did not start it', async () => {
+    const base = dawWith(withFxRange(DAW_SETUPS.reaper, 'native'));
+    let reads = 0;
+    const daw: DawClient = { ...base, fxRangeParams: (range) => (reads++, base.fxRangeParams(range)) };
+    show(MANY[0], daw);
+    await screen.findByRole('textbox', { name: 'Mode' });
+    const before = reads;
+    // A Compare another inspector started, stopped while this one is shown.
+    await act(async () => void startCompare({ send: async () => 60, stop: async () => undefined }));
+    await act(async () => void (await stopCompare()));
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
   });
 
   it('a refused Compare adds no entry and says why', async () => {

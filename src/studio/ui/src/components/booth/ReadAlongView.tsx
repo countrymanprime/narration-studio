@@ -8,7 +8,7 @@ import { ReaderKey } from './ReaderKey';
 import { ReaderText } from './ReaderText';
 import type { ReaderMark } from './readerModel';
 import type { FollowCursor } from './useFollowCursor';
-import { ENGINE_LABELS, type TeleprompterSession } from './useTeleprompterSession';
+import type { TeleprompterSession } from './useTeleprompterSession';
 
 type Props = {
   session: TeleprompterSession;
@@ -78,11 +78,6 @@ export function ReadAlongView({ session: t, follow, header, marks, onOpenMark, a
     // layout is centred.
     <div className={`w-full min-w-0 space-y-4 ${dense ? '' : fullBleed ? 'max-w-[68.25rem]' : 'mx-auto max-w-3xl'}`}>
       {header}
-      {(t.error || t.host.phase === 'error') && (
-        <p role="alert" className="text-sm" style={{ color: 'var(--danger-text)' }}>
-          {t.error || t.host.message}
-        </p>
-      )}
       {t.rows.length > 0 &&
         (fullBleed || dense ? (
           <div className="py-2">{text}</div>
@@ -95,11 +90,11 @@ export function ReadAlongView({ session: t, follow, header, marks, onOpenMark, a
       {t.prompt && (
         <AssetInstallPrompt
           ask={{
-            title: `Download local ${ENGINE_LABELS[t.prompt.engine]} model?`,
-            body: `The ${t.prompt.model.displayName} ${ENGINE_LABELS[t.prompt.engine]} model listens for your voice. It is not bundled with the app and will be stored in your per-user asset cache.`,
+            title: 'Download the live model?',
+            body: `The ${t.prompt.model.displayName} model follows your voice as you read. It is downloaded once and kept on this computer.`,
             confirmLabel: 'Download model',
           }}
-          workTitle={`Downloading ${ENGINE_LABELS[t.prompt.engine]} model`}
+          workTitle="Downloading the live model"
           install={t.modelInstall}
           dismiss={t.closeModelPrompt}
         >

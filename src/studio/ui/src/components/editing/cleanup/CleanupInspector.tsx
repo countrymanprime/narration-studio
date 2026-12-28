@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
 import type { DawCapabilities } from '../../../api/contracts/daw';
 import { Button } from '../../primitives/Button';
 import { Disclosure } from '../../primitives/Disclosure';
@@ -112,19 +111,15 @@ export function CleanupInspector(p: CleanupInspectorProps) {
           {p.previewNote.text}
         </p>
       ) : null}
-      {reason ? (
-        <p id="cleanup-note" className="m-0 text-[length:var(--font-size-sm)] text-[var(--text-muted)]">
-          {reason}
-        </p>
-      ) : null}
       {/* Preview and Apply stay in view at the drawer's foot while the settings above them scroll (alignment audit XED-11, R3ED-8). */}
       <div data-cleanup-actions="" className="sticky bottom-0 -mx-3 -mb-3 flex items-center gap-2 border-t border-[var(--border)] bg-[var(--surface)] p-3">
-        <Button variant="secondary" disabled={!p.selected} onClick={p.previewNote?.playing ? p.onStopPreview : p.onPreview} onKeyDown={ignoreKeyRepeat}>
+        <Button variant="secondary" disabled={!p.selected} onClick={p.previewNote?.playing ? p.onStopPreview : p.onPreview}>
           {p.previewNote?.playing ? 'Stop preview' : 'Preview'}
         </Button>
         <span className="flex-1" />
         {/* It keeps focus while it applies, so a held Enter must not apply a second time once it is free (#4513). */}
-        <Button pending={p.busy} disabled={!p.selected || reason !== null} onClick={p.onApply} onKeyDown={ignoreKeyRepeat}>
+        {/* Off with its reason in its hint, so nothing above the foot moves when the DAW stops answering. */}
+        <Button pending={p.busy} disabled={reason === null && !p.selected} disabledReason={reason ?? ''} onClick={p.onApply}>
           Apply to {p.selected} selected
         </Button>
         {p.repairTools}

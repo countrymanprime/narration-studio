@@ -20,7 +20,7 @@ async function setup() {
   const [chapter] = withoutCredits((await api.manuscriptChapters()).chapters);
   const lines = await api.manuscriptParagraphs(chapter!.id);
   const spot = (line = 0, offset = 2): BookmarkSpot => ({ chapterId: chapter!.id, paragraphId: lines[line]!.id, offset });
-  const env: BookmarkEnv = { journal, port: api, store };
+  const env: BookmarkEnv = { journal, port: api, store, manuscript: api };
   return { api, store, journal, env, spot, focus: () => focus() };
 }
 
@@ -33,7 +33,7 @@ describe('add-journals-with-a-remove-inverse', () => {
     expect(added.ok && added.value.created).toBe(true);
     const bookmark = added.ok ? added.value.bookmark : null!;
     const [row] = await s.journal.entries();
-    expect(row).toMatchObject({ label: 'Added a bookmark', touches: [`bookmarks/${bookmark.id}`], undoable: true });
+    expect(row).toMatchObject({ label: expect.stringMatching(/^Added the bookmark “.+”$/), touches: [`bookmarks/${bookmark.id}`], undoable: true });
     expect(slot(s)).toHaveLength(1);
     const remove = vi.spyOn(s.api, 'bookmarksRemove');
     expect((await s.journal.undo(row!.id)).ok).toBe(true);
@@ -71,7 +71,7 @@ describe('edit-journals-with-the-old-text', () => {
     expect(edited.ok && edited.value.bookmark).toMatchObject({ label: 'New', note: 'New note' });
     expect(slot(s)![0]).toMatchObject({ label: 'New' });
     const [row] = await s.journal.entries();
-    expect(row).toMatchObject({ label: 'Edited a bookmark', touches: [`bookmarks/${id}`] });
+    expect(row).toMatchObject({ label: expect.stringMatching(/^Edited the bookmark “.+”$/), touches: [`bookmarks/${id}`] });
     expect((await s.journal.undo(row!.id)).ok).toBe(true);
     expect(slot(s)![0]).toMatchObject({ label: 'Old', note: 'Old note' });
   });
@@ -130,7 +130,10 @@ describe('later-entry-on-the-same-bookmark-refuses-undo', () => {
     const edited = await editBookmark(s.env, added.ok ? added.value.bookmark.id : '', 'Name', '');
     const addId = added.ok ? added.value.entryId! : -1;
     const refusal = await s.journal.undo(addId);
-    expect(refusal).toMatchObject({ ok: false, refusal: { reason: "Undo 'Edited a bookmark' first. It changed the same thing." } });
+    expect(refusal).toMatchObject({
+      ok: false,
+      refusal: { reason: expect.stringMatching(/^Undo 'Edited the bookmark “.+”' first\. It changed the same thing\.$/) },
+    });
     expect(slot(s)).toHaveLength(1);
     expect((await s.journal.undo(edited.ok ? edited.value.entryId : -1)).ok).toBe(true);
     expect((await s.journal.undo(addId)).ok).toBe(true);
@@ -256,6 +259,65 @@ describe('no-path-reaches-the-host', () => {
   });
 });
 
+describe('the steps before a delete follow the bookmark its Undo makes again (#4684)', () => {
+  const newest = async (s: Awaited<ReturnType<typeof setup>>) => s.journal.undoLast();
+
+  it('add, edit, delete, then Ctrl+Z three times: back, old text, gone', async () => {
+    const s = await setup();
+    const added = await addBookmark(s.env, s.spot());
+    const id = added.ok ? added.value.bookmark.id : '';
+    await editBookmark(s.env, id, 'Roses', 'red');
+    await removeBookmark(s.env, id);
+    expect((await newest(s)).ok).toBe(true);
+    expect(await s.api.bookmarksList()).toMatchObject([{ label: 'Roses', note: 'red' }]);
+    expect((await newest(s)).ok).toBe(true);
+    expect(await s.api.bookmarksList()).toMatchObject([{ label: '', note: '' }]);
+    expect((await newest(s)).ok).toBe(true);
+    expect(await s.api.bookmarksList()).toEqual([]);
+    expect(await s.journal.entries()).toEqual([]);
+  });
+
+  it('a second delete and Undo are followed too', async () => {
+    const s = await setup();
+    await addBookmark(s.env, s.spot());
+    for (let round = 0; round < 2; round += 1) {
+      await removeBookmark(s.env, (await s.api.bookmarksList())[0]!.id);
+      expect((await newest(s)).ok).toBe(true);
+    }
+    expect((await newest(s)).ok).toBe(true);
+    expect(await s.api.bookmarksList()).toEqual([]);
+  });
+
+  it('a stopping place: set, moved, cleared, then Ctrl+Z three times', async () => {
+    const s = await setup();
+    await setStop(s.env, s.spot(0, 0));
+    await setStop(s.env, s.spot(1, 0));
+    await removeBookmark(s.env, stopsOf(await s.api.bookmarksList())[0]!.id);
+    expect((await newest(s)).ok).toBe(true);
+    expect((await newest(s)).ok).toBe(true);
+    expect(stopsOf(await s.api.bookmarksList())).toMatchObject([{ paragraphId: s.spot(0, 0).paragraphId }]);
+    expect((await newest(s)).ok).toBe(true);
+    expect(await s.api.bookmarksList()).toEqual([]);
+  });
+
+  it('a stopping place that is not there at all is let go too', async () => {
+    const s = await setup();
+    const set = await setStop(s.env, s.spot(0, 0));
+    await s.api.bookmarksRemove(set.ok ? set.value.stop.id : '');
+    expect(await newest(s)).toMatchObject({ ok: false, refusal: { reason: 'That bookmark is no longer there.' } });
+    expect(await s.journal.entries()).toEqual([]);
+  });
+
+  it('a step whose bookmark is not there says so once and is let go, never silently spent', async () => {
+    const s = await setup();
+    const added = await addBookmark(s.env, s.spot());
+    await s.api.bookmarksRemove(added.ok ? added.value.bookmark.id : '');
+    await s.store.load('bookmarks');
+    expect(await newest(s)).toMatchObject({ ok: false, refusal: { reason: 'That bookmark is no longer there.' } });
+    expect(await s.journal.entries()).toEqual([]);
+  });
+});
+
 const stopsOf = (list: readonly Bookmark[] | undefined) => (list ?? []).filter((bookmark) => bookmark.kind === 'stop');
 
 describe('a-stopping-place-is-one-per-chapter-with-undo', () => {
@@ -264,7 +326,7 @@ describe('a-stopping-place-is-one-per-chapter-with-undo', () => {
     const set = await setStop(s.env, s.spot(1, 0));
     expect(set.ok && set.value).toMatchObject({ stop: { kind: 'stop', offset: 0 }, replaced: null });
     const [row] = await s.journal.entries();
-    expect(row).toMatchObject({ label: 'Set the stopping place', undoable: true });
+    expect(row).toMatchObject({ label: expect.stringMatching(/^Set the stopping place in Chapter 1: /), undoable: true });
     expect(stopsOf(slot(s))).toHaveLength(1);
     expect((await s.journal.undo(row!.id)).ok).toBe(true);
     expect(await s.api.bookmarksList()).toEqual([]);
@@ -330,5 +392,51 @@ describe('a-stopping-place-is-one-per-chapter-with-undo', () => {
     await s.api.bookmarksSetStop(s.spot().chapterId, s.spot(1, 0).paragraphId, 0);
     expect((await s.journal.undo(second!.id)).ok).toBe(false);
     expect(stopsOf(await s.api.bookmarksList()).map((stop) => stop.paragraphId)).toEqual([s.spot(1, 0).paragraphId]);
+  });
+});
+
+describe('a change names the bookmark it is about (#4777)', () => {
+  const labels = (s: Awaited<ReturnType<typeof setup>>) => s.journal.entries().then((rows) => rows.map((row) => row.label));
+
+  it('by the words it sits on, then by its label, long and right-to-left ones included', async () => {
+    const s = await setup();
+    const added = await addBookmark(s.env, s.spot());
+    if (!added.ok) throw new Error(added.refusal.reason);
+    const { id } = added.value.bookmark;
+    const [first] = await labels(s);
+    expect(first).toMatch(/^Added the bookmark “.+”$/);
+    // The book's words are cut in the history too.
+    expect((await s.journal.entries())[0]!.detail).toBeUndefined();
+
+    await editBookmark(s.env, id, 'שלום עולם', '');
+    await editBookmark(s.env, id, 'a label that is long enough to be cut short in it', '');
+    await removeBookmark(s.env, id);
+    const [deleted, secondEdit, firstEdit] = await labels(s);
+    // The name is the one the bookmark had when the change was made.
+    expect(firstEdit).toBe(first!.replace('Added', 'Edited'));
+    expect(secondEdit).toBe('Edited the bookmark “\u2068שלום עולם\u2069”');
+    expect(deleted).toBe('Deleted the bookmark “a label that is long enough to be cut s…”');
+    expect((await s.journal.entries())[0]!.detail).toBe('Deleted the bookmark “a label that is long enough to be cut short in it”');
+  });
+
+  it('never waits for the words: a read that never answers holds back no add, edit or delete', async () => {
+    const s = await setup();
+    const env = { ...s.env, manuscript: { manuscriptParagraphs: () => new Promise<never>(() => {}) } };
+    const added = await addBookmark(env, s.spot());
+    if (!added.ok) throw new Error(added.refusal.reason);
+    expect((await editBookmark(env, added.value.bookmark.id, '', 'a note')).ok).toBe(true);
+    expect((await removeBookmark(env, added.value.bookmark.id)).ok).toBe(true);
+    expect(await s.journal.entries()).toHaveLength(3);
+    expect((await labels(s))[2]).toMatch(/^Added a bookmark/);
+  });
+
+  it('by its chapter where it has no words to quote', async () => {
+    const s = await setup();
+    const env = { ...s.env, manuscript: { manuscriptParagraphs: async () => [] } };
+    await addBookmark(env, s.spot());
+    await setStop(env, s.spot(1));
+    const rows = await labels(s);
+    expect(rows[1]).toMatch(/^Added a bookmark in Chapter 1: /);
+    expect(rows[0]).toMatch(/^Set the stopping place in Chapter 1: /);
   });
 });

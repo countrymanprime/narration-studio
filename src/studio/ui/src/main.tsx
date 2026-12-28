@@ -19,6 +19,7 @@ import { parseDawLatency, withDawLatency } from './api/dawLatency';
 import { withCoalescedReads } from './api/withCoalescedReads';
 import type { RecordingMockSeed } from './api/recordingMock';
 import { createMockApi } from './api/mockApi';
+import { MOCK_BIBLE_READS } from './api/mockHost/state';
 import { installMockAudioOutputs, MOCK_AUDIO_OUTPUT_MODES } from './api/mockHost/audioOutputs';
 import { scenarioFromToday } from './api/productionMock';
 import { MOCK_FIDELITY, mockFidelityFrom } from './api/mockHost/mockFidelity';
@@ -135,6 +136,8 @@ const mockCreditsMissing = mockParams.has('mockCreditsMissing');
 // `?mockNoManuscript=1` boots a project with no manuscript imported yet, so
 // Home shows its manuscript-not-found banner and Proofing/Story Bible are locked.
 const mockNoManuscript = mockParams.has('mockNoManuscript');
+// `&mockUnseenManuscript=1` with it: the host has a manuscript after all, so Import is answered with the reset question.
+const mockUnseenManuscript = mockParams.has('mockUnseenManuscript');
 // `?mockPickupList=unreadable|loading` makes every read of the Pickups list fail, to see the page's reason and Retry without a host, or never answer, to see it loading.
 const mockPickupList = (['unreadable', 'loading'] as const).find((seed) => seed === mockParams.get('mockPickupList'));
 // `?mockPickupChapters=many` spreads the sample open pickups over every chapter (one each), so Production's Next up names several chapters (#4304).
@@ -147,7 +150,7 @@ const mockManuscriptCandidate = mockParams.has('mockManuscriptCandidate');
 // plus four of the owner's chapter-heading shapes - source capitals
 // with a subtitle, no subtitle, a long subtitle, and a title already ending in a colon - so a chapter's name reads
 // the same way everywhere it is drawn.
-const mockManuscriptMixed = mockParams.get('mockManuscript') === 'mixed';
+const mockManuscript = (['mixed', 'long'] as const).find((seed) => seed === mockParams.get('mockManuscript'));
 // `?mockTeleprompter=listening|waiting|done|flagged` boots the teleprompter already part-way
 // through the first chapter, as a session the host kept running (`flagged`: further in, with suspected flags raised; `checked`: the same, after the
 // confirmation pass confirmed the first and cleared the last);
@@ -305,10 +308,18 @@ const mockPlan = (['loading', 'fails'] as const).find((seed) => seed === mockPar
 const mockChapters = (['loading', 'fails', 'reread-hangs'] as const).find((seed) => seed === mockParams.get('mockChapters'));
 // `?mockChapterRead=fails` makes the read of one chapter's check state fail, so Editing's chapter and Proof's chapter view show their error and Retry.
 const mockChapterRead = (['fails'] as const).find((seed) => seed === mockParams.get('mockChapterRead'));
-// `?mockProfileRead=fails` makes the read of the delivery profiles fail, so Master & QC says so and offers Retry.
-const mockProfileRead = (['fails'] as const).find((seed) => seed === mockParams.get('mockProfileRead'));
+// `?mockProfileRead=fails` makes the read of the delivery profiles fail, `unreadable` makes the narrator's own profiles unreadable so the host judges by
+// the default, so Master & QC says so and offers Retry.
+const mockProfileRead = (['fails', 'unreadable'] as const).find((seed) => seed === mockParams.get('mockProfileRead'));
 // `?mockCuesRead=fails` makes the read of the dialogue cues a reader draws fail, so Script says so and offers Retry.
 const mockCuesRead = (['fails'] as const).find((seed) => seed === mockParams.get('mockCuesRead'));
+// `?mockCreditsRead=fails` makes the read of the credit templates fail, so Production lists no credits, says so and offers Retry.
+const mockCreditsRead = (['fails'] as const).find((seed) => seed === mockParams.get('mockCreditsRead'));
+// `?mockBibleReads=entries,suggestions,sources,scan,prompts` makes any of those reads of the Story Bible fail (`entries`: every one after the first).
+const askedBibleReads = (mockParams.get('mockBibleReads') ?? '').split(',');
+const mockBibleReads = MOCK_BIBLE_READS.filter((read) => askedBibleReads.includes(read));
+// `?mockGuideSave=fails` makes a Story Bible entry's Save fail a moment after it is pressed, so a late failure can be seen.
+const mockGuideSave = (['fails'] as const).find((seed) => seed === mockParams.get('mockGuideSave'));
 // `?mockSettings=loading|unreadable|save-fails` makes the settings file never answer a read, fail every read, or refuse every save as read-only,
 // so Settings can be seen loading, unreadable and failing to save.
 const mockSettings = (['loading', 'unreadable', 'save-fails', 'odd-chunk'] as const).find((seed) => seed === mockParams.get('mockSettings'));
@@ -589,6 +600,9 @@ const mockInitial = {
   ...(mockChapterRead ? { chapterRead: mockChapterRead } : {}),
   ...(mockProfileRead ? { profileRead: mockProfileRead } : {}),
   ...(mockCuesRead ? { cuesRead: mockCuesRead } : {}),
+  ...(mockCreditsRead ? { creditsRead: mockCreditsRead } : {}),
+  ...(mockBibleReads.length > 0 ? { bibleReads: mockBibleReads } : {}),
+  ...(mockGuideSave ? { guideSave: mockGuideSave } : {}),
   ...(mockPlan ? { planRead: mockPlan } : {}),
   ...(mockHold.length > 0 ? { held: mockHold } : {}),
   ...(mockHoldTracksMs !== undefined ? { heldTracksMs: mockHoldTracksMs } : {}),
@@ -601,6 +615,9 @@ const mockInitial = {
   ...(mockHoldEdits ? { holdEdits: true } : {}),
   ...(mockInvalidPayload ? { invalidPayload: mockInvalidPayload } : {}),
   ...(mockNoManuscript ? { noManuscript: true } : {}),
+  ...(mockUnseenManuscript ? { unseenManuscript: true } : {}),
+  ...(mockParams.has('mockImportHangs') ? { importHangs: true } : {}),
+  ...(mockParams.has('mockImportFails') ? { importFails: true } : {}),
   ...(mockPickupList ? { pickupList: mockPickupList } : {}),
   ...(mockPickupChapters ? { pickupChapters: 'many' as const } : {}),
   ...(mockNoDaw ? { dawFileLinked: false } : {}),
@@ -656,7 +673,7 @@ const mockInitial = {
   ...(mockEmptyTracks ? { emptyTracks: true } : {}),
   ...(mockNestedChapters ? { nestedChapters: true } : {}),
   ...(mockManuscriptCandidate ? { manuscriptCandidate: { path: 'C:/Projects/Alice-in-Wonderland/manuscript.docx', name: 'manuscript.docx' } } : {}),
-  ...(mockManuscriptMixed ? { mockManuscript: 'mixed' as const } : {}),
+  ...(mockManuscript ? { mockManuscript } : {}),
   ...(chapterLink === 'missing'
     ? {
         chapterTrackMappings: [

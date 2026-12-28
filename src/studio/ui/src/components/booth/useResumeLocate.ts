@@ -8,13 +8,13 @@ export type LocateState = { kind: 'loading' } | { kind: 'failed'; message: strin
 
 /**
  * Asks the host where the chapter's recording ends (`TeleprompterLocate`) once when the read-aloud dialog opens,
- * again for a track the narrator picks, and again after the Whisper model it needed was downloaded. It only reads; the
+ * again for a track the narrator picks, and again after the transcription model it needed was downloaded. It only reads; the
  * model download it may need waits for the narrator's confirm (`modelInstall` behind `WhisperModelPrompt`).
  *
  * `enabled` false holds every lookup back (the Companion offers the recorded position first and asks the recording only when the narrator
  * wants a different start); `locate` and `retry` do nothing until it is true.
  *
- * `model` is the session's Whisper model, read when a lookup starts: changing it later does not re-run the transcription.
+ * `model` is the session's transcription model, read when a lookup starts: changing it later does not re-run the transcription.
  */
 export function useResumeLocate(chapterId: string, model: string, enabled = true) {
   const api = useApi();
@@ -33,12 +33,13 @@ export function useResumeLocate(chapterId: string, model: string, enabled = true
   enabledRef.current = enabled;
   const locate = useCallback(
     (trackGuid?: string) => {
-      if (!enabledRef.current) return;
+      if (!enabledRef.current) return Promise.resolve();
       const id = ++latest.current;
       trackRef.current = trackGuid;
       setState({ kind: 'loading' });
       const options = { model: modelRef.current, ...(trackGuid ? { trackGuid } : {}) };
-      void api
+      // The promise settles with the read, so a Retry stays busy until then.
+      return api
         .teleprompterLocate(chapterId, options)
         .then((result) => id === latest.current && setState({ kind: 'answered', result }))
         .catch((reason) => id === latest.current && setState({ kind: 'failed', message: apiErrorMessage(reason) }));
@@ -47,7 +48,7 @@ export function useResumeLocate(chapterId: string, model: string, enabled = true
   );
 
   useEffect(() => {
-    locate();
+    void locate();
     return () => {
       latest.current += 1;
     };
@@ -60,7 +61,7 @@ export function useResumeLocate(chapterId: string, model: string, enabled = true
     cancel: (jobId) => api.whisperInstallCancel(jobId),
     onSuccess: () => {
       setAsking(false);
-      locate(trackRef.current);
+      void locate(trackRef.current);
     },
   });
 

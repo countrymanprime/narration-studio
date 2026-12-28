@@ -8,6 +8,7 @@ import type {
   GuideDeleted,
   GuideEntity,
   GuideEvidence,
+  GuideAliasRemoveResult,
   GuideMergeResult,
   GuideNote,
   GuidePreview,
@@ -128,6 +129,8 @@ export const guideCreatedSchema = z.object({ id: z.string() });
 
 /** What GuideMerge answers: the undo id, in the form the host and the sidecar check. */
 export const guideMergeResultSchema = z.object({ undoId: z.string().regex(/^[0-9a-f]{16}$/) }).strict() satisfies z.ZodType<GuideMergeResult>;
+/** `GuideAliasRemove`'s answer, the same shape as a merge's: an undo id. */
+export const guideAliasRemoveResultSchema = guideMergeResultSchema satisfies z.ZodType<GuideAliasRemoveResult>;
 
 /** What GuideDeleteAll answers: two counts. */
 export const guideDeletedSchema = z
@@ -154,7 +157,7 @@ const guideDialogueCueEvidenceSchema = z.object({
   reason: z.string().optional(),
 }) satisfies z.ZodType<GuideDialogueCueEvidence>;
 
-const speakerSourceSchema = z.enum(['tag', 'continuation', 'proximity', 'unknown', 'correction', 'local-model']);
+const speakerSourceSchema = z.enum(['tag', 'continuation', 'proximity', 'unknown', 'correction', 'local-model', 'narration']);
 
 const guideDialogueCueSchema = z.object({
   id: z.string(),

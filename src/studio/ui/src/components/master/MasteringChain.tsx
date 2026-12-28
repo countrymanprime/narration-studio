@@ -1,15 +1,21 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useApi } from '../../api/ApiContext';
 import { apiErrorMessage } from '../../api/errorMessage';
 import type { MasteringProvider, MasteringProviders } from '../../api/contracts/mastering';
 import { useErrorToast } from '../../hooks/useErrorToast';
 import { overlay } from '../../overlay/overlayService';
 import { HelpButton } from '../primitives/HelpButton';
+import { focusWhatCameIn } from '../layout/focusWhatCameIn';
+import { useBusyUntilAnswered } from '../layout/useBusyUntilAnswered';
+import { IconButton } from '../primitives/IconButton';
 import { Panel } from '../primitives/Panel';
 import { RadioGroup } from '../primitives/RadioGroup';
 import { Badge } from '../primitives/StatusBadge';
 import { TooltipTarget } from '../primitives/Tooltip';
 import { saveMasteringChoiceRequest, useMasteringChoiceSaving } from './masterRequests';
+
+/** After a Retry that works the keyboard goes to the chain the project masters with. */
+const focusChoice = focusWhatCameIn({ within: '[role="radiogroup"]' });
 
 const MUTED = { color: 'var(--text-muted)' };
 
@@ -28,37 +34,42 @@ export function useMasteringProviders(): {
   problem?: string;
   saveProblem?: string;
   saving: boolean;
-  reload: () => void;
+  /** Reads the rows again; settles once that read has answered. */
+  reload: () => Promise<void>;
   choose: (name: string) => void;
 } {
   const api = useApi();
   const [providers, setProviders] = useState<MasteringProviders>();
   const [problem, setProblem] = useState<string>();
   const [saveProblem, setSaveProblem] = useState<string>();
-  const [attempt, setAttempt] = useState(0);
   const saving = useMasteringChoiceSaving();
   const asked = useRef(0);
   const shown = useRef(0);
-  const show = (ticket: number, state: MasteringProviders) => {
-    if (ticket < shown.current) return false;
+  const alive = useRef(true);
+  const show = useCallback((ticket: number, state: MasteringProviders) => {
+    if (!alive.current || ticket < shown.current) return false;
     shown.current = ticket;
     setProviders(state);
     setProblem(undefined);
     return true;
-  };
-  useEffect(() => {
-    let active = true;
+  }, []);
+  const reload = useCallback(() => {
     asked.current += 1;
     const ticket = asked.current;
-    api
-      .masteringProviders()
-      .then((state) => active && show(ticket, state))
-      .catch((error) => active && setProblem(apiErrorMessage(error)));
+    return api.masteringProviders().then(
+      (state) => void show(ticket, state),
+      (error) => {
+        if (alive.current && ticket >= shown.current) setProblem(apiErrorMessage(error));
+      },
+    );
+  }, [api, show]);
+  useEffect(() => {
+    alive.current = true;
+    void reload();
     return () => {
-      active = false;
+      alive.current = false;
     };
-  }, [api, attempt]);
-  const reload = () => setAttempt((n) => n + 1);
+  }, [reload]);
   const choose = (name: string) => {
     setSaveProblem(undefined);
     asked.current += 1;
@@ -71,13 +82,13 @@ export function useMasteringProviders(): {
       },
       refused: (error) => {
         setSaveProblem(`The mastering chain was not saved: ${apiErrorMessage(error)}`);
-        reload();
+        void reload();
       },
       timedOut: () => {
         setSaveProblem(MASTERING_SAVE_NO_ANSWER);
-        reload();
+        void reload();
       },
-      late: reload,
+      late: () => void reload(),
     });
   };
   return { providers, problem, saveProblem, saving, reload, choose };
@@ -128,10 +139,11 @@ export function MasteringChain({
   saving?: boolean;
   locked?: boolean;
   onChoose?: (name: string) => void;
-  /** Reads the chains again: the failed read's toast offers it as Retry (issue #2919). */
-  retry?: () => void;
+  /** Reads the chains again: the failed read's toast and the card offer it as Retry (issue #2919), busy until it settles. */
+  retry?: () => void | Promise<void>;
 }) {
-  useErrorToast(problem && `The mastering chain could not be read: ${problem}`, retry);
+  const again = useBusyUntilAnswered(async () => retry?.());
+  useErrorToast(problem && !again.busy ? `The mastering chain could not be read: ${problem}` : undefined, retry && again.run);
   useErrorToast(saveProblem);
   const row = providers?.providers.find((candidate) => candidate.name === providers.effective);
   return (
@@ -140,67 +152,78 @@ export function MasteringChain({
     <Panel
       title="Mastering chain"
       actions={
-        row && (
-          <HelpButton label="About the mastering chain">
-            {
-              "One chain masters the whole book, for every platform. Master with chooses it: the built-in chain brings each file to the platform's RMS window and peak limit; your DAW's FX chain or an Audacity macro runs your own steps, and asks your approval before each export."
-            }
-          </HelpButton>
+        (problem || again.busy) && retry ? (
+          <IconButton ref={focusChoice} action="retry" size="sm" label="Read the mastering chain again" pending={again.busy} onClick={again.run} />
+        ) : (
+          row && (
+            <HelpButton label="About the mastering chain">
+              {
+                "One chain masters the whole book, for every platform. Master with chooses it: the built-in chain brings each file to the platform's RMS window and peak limit; your DAW's FX chain or an Audacity macro runs your own steps, and asks your approval before each export."
+              }
+            </HelpButton>
+          )
         )
       }
     >
-      {row && (
-        <>
-          {providers?.notice && (
-            <p role="status" className="mt-1 text-sm" style={{ color: 'var(--warn-text)' }}>
-              {providers.notice}
-            </p>
-          )}
-          {providers && providers.hasProject && onChoose && (
-            <div className="mb-3">
-              <RadioGroup
-                label="Master with"
-                value={providers.effective}
-                onChange={(name) => {
-                  if (name !== providers.effective) onChoose(name);
-                }}
-                options={providers.providers.map((candidate) => rowOption(candidate, saving || locked))}
-              />
-            </div>
-          )}
-          {row.chain.length > 0 ? (
-            <ol aria-label="Mastering steps" className="flex flex-wrap items-center gap-2">
-              {row.chain.map((step, index) => {
-                // The chain's last step is the platform's own gain target, not one of the book's fixed steps (mock 05:
-                // its chip alone is --accent-soft).
-                const last = index === row.chain.length - 1;
-                // The arrow leads its step inside the step's item, so a row that wraps never ends on a dangling arrow.
-                return (
-                  <li key={step.name} className="inline-flex items-center gap-2">
-                    {index > 0 && (
-                      <span aria-hidden="true" className="text-sm" style={MUTED}>
-                        →
-                      </span>
-                    )}
-                    <Badge
-                      label={`${step.name} · ${step.detail}`}
-                      colors={
-                        last
-                          ? { fill: 'var(--accent-soft)', text: 'var(--accent-strong)', line: 'transparent' }
-                          : { fill: 'var(--surface-2)', text: 'var(--text)', line: 'transparent' }
-                      }
-                    />
-                  </li>
-                );
-              })}
-            </ol>
-          ) : (
-            <p className="mt-2 text-sm" style={MUTED}>
-              Its steps are set in your DAW, not by the app.
-            </p>
-          )}
-        </>
+      {row && providers?.notice && (
+        <p role="status" className="mt-1 text-sm" style={{ color: 'var(--warn-text)' }}>
+          {providers.notice}
+        </p>
       )}
+      {/* As tall as its one line until the chain is there, whichever sentence that is, so a failed read moves nothing. */}
+      <div className="min-h-5">
+        {!row ? (
+          <p className="text-sm" style={MUTED}>
+            {problem ? 'The mastering chain could not be read.' : 'Reading the mastering chain…'}
+          </p>
+        ) : (
+          <>
+            {providers && providers.hasProject && onChoose && (
+              <div className="mb-3">
+                <RadioGroup
+                  label="Master with"
+                  value={providers.effective}
+                  onChange={(name) => {
+                    if (name !== providers.effective) onChoose(name);
+                  }}
+                  options={providers.providers.map((candidate) => rowOption(candidate, saving || locked))}
+                />
+              </div>
+            )}
+            {row.chain.length > 0 ? (
+              <ol aria-label="Mastering steps" className="flex flex-wrap items-center gap-2">
+                {row.chain.map((step, index) => {
+                  // The chain's last step is the platform's own gain target, not one of the book's fixed steps (mock 05:
+                  // its chip alone is --accent-soft).
+                  const last = index === row.chain.length - 1;
+                  // The arrow leads its step inside the step's item, so a row that wraps never ends on a dangling arrow.
+                  return (
+                    <li key={step.name} className="inline-flex items-center gap-2">
+                      {index > 0 && (
+                        <span aria-hidden="true" className="text-sm" style={MUTED}>
+                          →
+                        </span>
+                      )}
+                      <Badge
+                        label={`${step.name} · ${step.detail}`}
+                        colors={
+                          last
+                            ? { fill: 'var(--accent-soft)', text: 'var(--accent-strong)', line: 'transparent' }
+                            : { fill: 'var(--surface-2)', text: 'var(--text)', line: 'transparent' }
+                        }
+                      />
+                    </li>
+                  );
+                })}
+              </ol>
+            ) : (
+              <p className="mt-2 text-sm" style={MUTED}>
+                Its steps are set in your DAW, not by the app.
+              </p>
+            )}
+          </>
+        )}
+      </div>
     </Panel>
   );
 }

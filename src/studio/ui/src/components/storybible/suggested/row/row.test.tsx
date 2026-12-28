@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // SN-X41: the suggestion row, the confidence chip, the list and the accepted claims, ported from the research mock's
 // tests/extraction.test.tsx (the review queue, the confidence tooltip and the Story Bible page's suggestion cases).
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -270,13 +270,13 @@ describe('edit-then-accept-is-one-step', () => {
 });
 
 describe('accepting-says-so-and-offers-undo', () => {
-  it('toasts "Accepted" with an Undo that takes the decision back, and says nothing for a refusal', async () => {
+  it('toasts the name of the decision with an Undo that takes the decision back, and says nothing for a refusal', async () => {
     const u = userEvent.setup();
     const toastUndo = vi.spyOn(overlay, 'toastUndo');
     const needs = one((s) => s.payload.kind === 'alias' && s.payload.alias === 'Rabbit');
     renderRow(needs);
     await u.click(screen.getByRole('button', { name: 'Accept this suggestion' }));
-    await waitFor(() => expect(toastUndo).toHaveBeenCalledWith('Accepted', expect.any(Function), { entry: expect.any(Number) }));
+    await waitFor(() => expect(toastUndo).toHaveBeenCalledWith('Accepted “Rabbit”.', expect.any(Function), { entry: expect.any(Number) }));
     expect(await statusOf(needs.id)).toBe('accepted');
     await toastUndo.mock.calls[0]![1]();
     expect(await statusOf(needs.id)).toBe('needs-verification');
@@ -290,7 +290,7 @@ describe('decisions-are-journal-entries', () => {
     const needs = one((s) => s.payload.kind === 'alias' && s.payload.alias === 'Rabbit');
     const { unmount } = renderRow(needs);
     await u.click(screen.getByRole('button', { name: 'Accept this suggestion' }));
-    await waitFor(async () => expect((await journal.entries())[0]?.label).toBe('Accepted a suggestion'));
+    await waitFor(async () => expect((await journal.entries())[0]?.label).toBe('Accepted “Rabbit”'));
     expect(await statusOf(needs.id)).toBe('accepted');
     await journal.undoLast();
     expect(reopen).toHaveBeenCalledWith(needs.id);
@@ -300,7 +300,7 @@ describe('decisions-are-journal-entries', () => {
     const other = one((s) => s.payload.kind === 'entry' && s.status === 'needs-verification');
     renderRow(other);
     await u.click(screen.getByRole('button', { name: 'Reject this suggestion' }));
-    await waitFor(async () => expect((await journal.entries())[0]?.label).toBe('Rejected a suggestion'));
+    await waitFor(async () => expect((await journal.entries())[0]?.label).toMatch(/^Rejected “.+”$/));
     await journal.undoLast();
     expect(await statusOf(other.id)).toBe('needs-verification');
     cleanup();
@@ -308,7 +308,7 @@ describe('decisions-are-journal-entries', () => {
     const auto = one((s) => s.status === 'accepted-auto');
     renderRow(auto);
     await u.click(screen.getByRole('button', { name: 'Mark this suggestion reviewed' }));
-    await waitFor(async () => expect((await journal.entries())[0]?.label).toBe('Marked a suggestion reviewed'));
+    await waitFor(async () => expect((await journal.entries())[0]?.label).toMatch(/^Marked “.+” as reviewed$/));
     expect(await statusOf(auto.id)).toBe('accepted');
     await journal.undoLast();
     expect(await statusOf(auto.id)).toBe('accepted-auto');
@@ -457,5 +457,14 @@ describe('accepted-claims-are-labelled-read-only', () => {
     unmount();
     const { container } = render(wrap(<AcceptedClaims entryId="nobody" suggestions={claims} onGoToEvidence={onGoToEvidence} lineLabel={lineLabel} />));
     expect(container.querySelector('[data-claims]')).toBeNull();
+  });
+});
+
+describe('discarding a suggestion edit', () => {
+  it('puts focus back on Edit, not on the page (#4468)', async () => {
+    renderRow(one((s) => s.status === 'needs-verification'));
+    fireEvent.click(screen.getByRole('button', { name: /^Edit/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard edit' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Edit/ })));
   });
 });

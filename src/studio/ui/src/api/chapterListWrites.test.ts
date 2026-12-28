@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { NarrationApi } from '../types';
 import { createMockApi } from './mockApi';
 import { withCoalescedReads } from './withCoalescedReads';
-import { CHAPTER_LIST_WRITERS, onChapterListWritten, withChapterListWrites } from './chapterListWrites';
+import { CHAPTER_LIST_WRITERS, CHAPTER_LIST_WRITERS_WHEN, onChapterListWritten, withChapterListWrites } from './chapterListWrites';
 import { chaptersOf } from './chaptersOf';
 
 function apiOf(methods: Record<string, unknown>): NarrationApi {
@@ -62,6 +62,30 @@ describe('withChapterListWrites (#3658)', () => {
     for (const name of CHAPTER_LIST_WRITERS) expect(typeof api[name], name).toBe('function');
   });
 
+  it('a setting saved writes the list only when it is the narrator name (#4641)', async () => {
+    const api = withChapterListWrites(apiOf({ saveSettings: vi.fn(async () => ({})) }));
+    const heard = vi.fn();
+    const off = onChapterListWritten(heard);
+    await api.saveSettings('General', 'global', { close_import_when_done: 'true' });
+    expect(heard).not.toHaveBeenCalled();
+    await api.saveSettings('General', 'project', { narrator_name: null });
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(Object.keys(CHAPTER_LIST_WRITERS_WHEN)).toEqual(['saveSettings']);
+    off();
+  });
+
+  it('a new narrator name changes the count at the end of the opening credits (#4641)', async () => {
+    const api = withChapterListWrites(createMockApi());
+    const words = async () => (await api.manuscriptChapters()).chapters.find((chapter) => chapter.id === 'credits-opening')!.wordCount;
+    const before = await words();
+    const heard = vi.fn();
+    const off = onChapterListWritten(heard);
+    await api.saveSettings('General', 'global', { narrator_name: 'Ada Marguerite Finch Ellington' });
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(await words()).not.toBe(before);
+    off();
+  });
+
   it('pins the writers: a new one is a deliberate edit', () => {
     expect([...CHAPTER_LIST_WRITERS].sort()).toEqual(
       [
@@ -72,10 +96,14 @@ describe('withChapterListWrites (#3658)', () => {
         'chapterTrackSet',
         'chapterTrackUnlink',
         'clearProjectData',
+        'creditsSetupSave',
         'dawChoose',
         'dawLinkFound',
         'dawSaveProject',
+        'deleteCreditsTemplate',
         'linkDawFile',
+        'saveCreditsProjectValues',
+        'saveCreditsTemplate',
         'setCreditsStatus',
         'teleprompterStop',
         'tracksSelect',

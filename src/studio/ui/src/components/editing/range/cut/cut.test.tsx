@@ -245,7 +245,7 @@ describe('Delete words and audio', () => {
     await flush();
     await select('p-1:0', 'p-1:1');
     act(() => cut.remove());
-    await waitFor(() => expect(dialogText('data-cut-range')).toBe('00:00:00.650 to 00:00:01.250 · 0.6 s'));
+    await waitFor(() => expect(dialogText('data-cut-range')).toBe('00:00:00.650 to\u00a000:00:01.250 · 0.6 s'));
     expect(dialogText('data-cut-words')).toBe('Alice was');
     expect(dialog().querySelectorAll('[data-cut-strips] svg')).toHaveLength(2);
     expect(dialogText('data-cut-in')).toBe('Chapter 1 · track “Chapter 1”');
@@ -540,7 +540,7 @@ describe('Delete words and audio', () => {
     await flush();
     await select('p-1:0', 'p-1:1');
     const sentence = DAW_SETUPS['reaper-off'].capabilities.cut_range!.message!;
-    expect(button('Delete words and audio').getAttribute('aria-description')).toBe(`Delete words and audio (Del) — ${sentence}`);
+    expect(button('Delete words and audio').getAttribute('aria-description')).toBe(`Delete words and audio (Delete) — ${sentence}`);
     act(() => cut.remove());
     expect(toast).toHaveBeenLastCalledWith(sentence, { tone: 'error' });
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -563,7 +563,7 @@ describe('Delete words and audio', () => {
     mount();
     await flush();
     await select('p-1:2', 'p-1:2');
-    expect(button('Delete words and audio').getAttribute('aria-description')).toBe(`Delete words and audio (Del) — ${NO_AUDIO}`);
+    expect(button('Delete words and audio').getAttribute('aria-description')).toBe(`Delete words and audio (Delete) — ${NO_AUDIO}`);
     await select('p-1:3', 'p-1:4');
     act(() => cut.remove());
     await waitFor(() => expect(dialogText('data-cut-low')).toBe('Includes 1 low-confidence word: “tired”.'));
@@ -624,7 +624,7 @@ describe('Delete words and audio', () => {
     await flush();
     const um = doc.items.find((i) => i.kind === 'x')!.key;
     await select(um, um);
-    expect(button('Delete words and audio').getAttribute('aria-description')).toBe(`Delete words and audio (Del) — ${ONLY_SAID}`);
+    expect(button('Delete words and audio').getAttribute('aria-description')).toBe(`Delete words and audio (Delete) — ${ONLY_SAID}`);
   });
 
   // Issue 2074: a word only said, at the edge of a selection, has no token, so the DAW cut the script words alone while the dialog promised
@@ -689,6 +689,19 @@ describe('Delete words and audio', () => {
     act(() => cut.remove());
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(toast).toHaveBeenCalledWith(NO_AUDIO, { tone: 'error' });
+  });
+
+  // #4564: what the records would refuse is refused before the DAW is asked, never after it has cut.
+  it('asks the records before the DAW, and a refused record changes nothing', async () => {
+    log.editingCutCheck = () => Promise.reject(new Error('the audio overlaps a cut made earlier. Undo that one first'));
+    mount();
+    await flush();
+    await select('p-1:0', 'p-1:1');
+    act(() => cut.remove());
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
+    await confirm(/Delete 2 words and audio/);
+    expect(calls).toEqual([]);
+    expect(toast).toHaveBeenCalledWith('These words were not deleted: the audio overlaps a cut made earlier. Undo that one first.', { tone: 'error' });
   });
 
   it('atlas-and-axe: the dialog is named by its question and Cancel comes first in focus order', async () => {
@@ -756,7 +769,11 @@ describe('a mute over a delete still waiting (#4509)', () => {
     const deleteRange = vi.fn(() => new Promise((resolve) => answers.push(resolve)));
     const deps = {
       daw: { deleteRange, undoLast: vi.fn() },
-      log: { editingCutRecord: vi.fn(async () => ({ chapterId: 'chapter-1', cuts: [], changed: ['cut1'] })), editingCutRemove: vi.fn() },
+      log: {
+        editingCutCheck: vi.fn(async () => ({ chapterId: 'chapter-1', cuts: [] })),
+        editingCutRecord: vi.fn(async () => ({ chapterId: 'chapter-1', cuts: [], changed: ['cut1'] })),
+        editingCutRemove: vi.fn(),
+      },
       onCuts: () => undefined,
     } as never;
     const cut = (keys: string[], mute: boolean) =>
@@ -782,6 +799,7 @@ describe('a mute over a delete still waiting (#4509)', () => {
     const { cut, deleteRange, answers, done } = setup();
     const first = cut(['p-1:0', 'p-1:1'], false);
     const second = cut(keys, true);
+    await vi.waitFor(() => expect(deleteRange).toHaveBeenCalled());
     answers[0](done);
     expect((await first).ok).toBe(true);
     expect(await second).toMatchObject({ ok: false, refusal: { reason } });
@@ -792,6 +810,7 @@ describe('a mute over a delete still waiting (#4509)', () => {
     const { cut, deleteRange, answers, done } = setup();
     const first = cut(['p-1:0', 'p-1:1'], false);
     const second = cut(['p-1:0', 'p-1:1'], true);
+    await vi.waitFor(() => expect(deleteRange).toHaveBeenCalled());
     answers[0]({ ok: false, changed: false, message: 'No.', undoSteps: 0, refused: 'No.' });
     expect((await first).ok).toBe(false);
     await vi.waitFor(() => expect(deleteRange).toHaveBeenCalledTimes(2));
@@ -800,8 +819,9 @@ describe('a mute over a delete still waiting (#4509)', () => {
   });
 
   it('says one muted word kept its audio', async () => {
-    const { cut, answers, done } = setup();
+    const { cut, deleteRange, answers, done } = setup();
     const only = cut(['p-1:0'], true);
+    await vi.waitFor(() => expect(deleteRange).toHaveBeenCalled());
     answers[0](done);
     expect(await only).toMatchObject({ ok: true, value: { message: 'Muted 1 word in REAPER. Its audio is kept.' } });
   });

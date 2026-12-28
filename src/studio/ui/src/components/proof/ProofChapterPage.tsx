@@ -2,7 +2,7 @@ import { GuardedLink, useGuardedNavigate } from '../../studio/drafts/unsavedDraf
 import { headingName } from '../../chapterHeading';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
-import { EnginePanelLink } from '../engine/EnginePanelContext';
+import { useLinkTrack } from '../connection/useLinkTrack';
 import { useApi } from '../../api/ApiContext';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { chapterName } from '../../chapterName';
@@ -23,7 +23,7 @@ import { ProofingStagePanel } from './ProofingStagePanel';
 import { NativeTakesPanel } from './NativeTakesPanel';
 import { useChapterCompare } from './useChapterCompare';
 import { chapterTrackCountOf } from '../../api/chapterTrackItems';
-import { chapterLink, linkStateLabel, linkStateOf } from '../chapterTracks/chapterLink';
+import { chapterLink, linkStateLabel, linkStateOf, uncheckedList, uncheckedLead, type Unchecked } from '../chapterTracks/chapterLink';
 import { useVoiceLayout } from '../engine/voiceLayout';
 import { destinationFor } from '../engine/destination';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
@@ -50,21 +50,25 @@ type ChapterViewProps = {
   refreshKey: string;
 };
 
-/** One strip row for a chapter whose link is a problem: the state's shared word in bold, the sentence, and the way to the audio engine panel. */
-function LinkProblem({ state }: { state: 'unlinked' | 'missing' }) {
+/** One strip row for a chapter whose link is a problem: the state's shared word in bold, the sentence, and the way to fix it here. */
+function LinkProblem({ state, unchecked, fix }: { state: 'unlinked' | 'missing'; unchecked: Unchecked | null; fix: ReactNode }) {
   const layout = useVoiceLayout();
   const folders = layout === 'folders';
   const { noun } = destinationFor(layout);
-  const children =
-    state === 'unlinked'
-      ? `This chapter isn’t linked to a REAPER ${noun} yet. Link one from the Chapter links table in the audio engine panel.`
-      : `This chapter’s linked ${noun} is no longer in the project.`;
+  const children = state === 'unlinked' ? `This chapter isn’t linked to a REAPER ${noun} yet.` : `This chapter’s linked ${noun} is no longer in the project.`;
   return (
     <p>
-      <b className="font-semibold" style={{ color: 'var(--text)' }}>
-        {linkStateLabel(state, folders)}.
-      </b>{' '}
-      {children} <EnginePanelLink />
+      {unchecked ? (
+        <span style={{ color: unchecked.muted ? 'var(--text-muted)' : undefined }}>{uncheckedLead(unchecked, noun)}</span>
+      ) : (
+        <>
+          <b className="font-semibold" style={{ color: 'var(--text)' }}>
+            {linkStateLabel(state, folders)}.
+          </b>{' '}
+          {children}
+        </>
+      )}{' '}
+      {fix}
     </p>
   );
 }
@@ -98,8 +102,9 @@ function ChapterView({ chapterId, notify, transcript, dawFileLinked, goToManuscr
     links.outline !== undefined &&
     links.linksReadAt !== null &&
     linkStateOf(link, Boolean(chapterTrackCountOf(links.outline.tracks, linkedTrackGuid))) === 'missing';
-  const [read, setRead] = useState(false);
   const [reload, setReload] = useState(0);
+  const linkTrack = useLinkTrack(chapterId, chapter ? chapterName(chapter, 'short') : '', linkMissing ? 'missing' : 'unlinked', () => setReload((n) => n + 1));
+  const [read, setRead] = useState(false);
   // Retry after a failed read: counted apart from `reload` (which only re-reads the check's state) so both reads run again.
   const [attempt, setAttempt] = useState(0);
 
@@ -202,8 +207,8 @@ function ChapterView({ chapterId, notify, transcript, dawFileLinked, goToManuscr
         </p>
       ),
       // Said only once the links have answered: before that, no guid means not read yet.
-      links.linksReadAt !== null && !linkedTrackGuid && <LinkProblem key="link" state="unlinked" />,
-      linkMissing && <LinkProblem key="missing" state="missing" />,
+      links.linksReadAt !== null && !linkedTrackGuid && <LinkProblem key="link" state="unlinked" unchecked={null} fix={linkTrack.button} />,
+      linkMissing && <LinkProblem key="missing" state="missing" unchecked={uncheckedList(links.live)} fix={linkTrack.button} />,
     ].filter(Boolean);
     content = frame(
       `Proof · ${headingName(chapter)}`,
@@ -246,5 +251,10 @@ function ChapterView({ chapterId, notify, transcript, dawFileLinked, goToManuscr
     );
   }
 
-  return <CommandScope kind="page">{content}</CommandScope>;
+  return (
+    <CommandScope kind="page">
+      {content}
+      {linkTrack.dialog}
+    </CommandScope>
+  );
 }

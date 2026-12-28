@@ -110,7 +110,7 @@ describe('the strip follows the line', () => {
   it('redraws for another line', () => {
     mount(three, { key: 'p-2:1' });
     const l = stripLayout(doc, 'p-2', three.takes, {}, [], null)!;
-    expect(document.getElementById('timeline')!.textContent).toContain(`${clock(l.t0)} to ${clock(l.t1)}`);
+    expect(document.getElementById('timeline')!.textContent).toContain(`${clock(l.t0)} to\u00a0${clock(l.t1)}`);
   });
   it('a line with no takes shows no lanes', () => {
     mount(null);

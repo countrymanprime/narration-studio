@@ -54,10 +54,10 @@ function markDecorations(own: readonly Mark[], marks: Marks): WordDecoration[] {
     });
 }
 
-/** The notes drawn under a paragraph: a mark that carries text, and is not a question to the author (as the mock's `paragraphNotes`). */
+/** The notes drawn under a paragraph: every mark that carries text, a question to the author included (#4377). */
 function paragraphNotes(own: readonly Mark[], marks: Marks): ParagraphNote[] {
   return own
-    .filter((mark) => mark.text.trim() !== '' && !marks.types.find((type) => type.key === mark.type)?.asks)
+    .filter((mark) => mark.text.trim() !== '')
     .map((mark) => ({
       id: mark.id,
       paragraphId: mark.paragraphId,
@@ -67,18 +67,18 @@ function paragraphNotes(own: readonly Mark[], marks: Marks): ParagraphNote[] {
     }));
 }
 
-/** The mark on the clicked word, if any: the first standing mark whose range touches the word. */
-export function markAtWord(paragraphs: readonly ReadingParagraph[], marks: Marks, paragraphId: string, word: number): Mark | undefined {
+/** The marks on the clicked word: every standing mark whose range touches it, in the order the text draws them (#4907). */
+export function marksAtWord(paragraphs: readonly ReadingParagraph[], marks: Marks, paragraphId: string, word: number): Mark[] {
   const text = paragraphs.find((paragraph) => paragraph.id === paragraphId)?.text ?? '';
   const match = [...text.matchAll(/\S+/g)][word];
-  if (!match) return undefined;
+  if (!match) return [];
   const from = match.index;
   const to = from + match[0].length;
-  return standing(paragraphs, marks).find((mark) => mark.paragraphId === paragraphId && mark.end > mark.start && mark.start < to && mark.end > from);
+  return standing(paragraphs, marks).filter((mark) => mark.paragraphId === paragraphId && mark.end > mark.start && mark.start < to && mark.end > from);
 }
 
 /** What the side panel shows for a mark: its type's name, the words it marks, and its thread with the mark's own text first. */
-export function markNote(mark: Mark, marks: Marks): NonNullable<BoothReference['note']> {
+export function markNote(mark: Mark, marks: Marks): NonNullable<BoothReference['notes']>[number] {
   const name = marks.types.find((type) => type.key === mark.type)?.name ?? mark.type;
   const messages = [...(mark.text ? [{ text: mark.text }] : []), ...mark.thread.map((message) => ({ who: AUTHOR[message.who], text: message.text }))];
   return { name, quote: mark.quote, messages };

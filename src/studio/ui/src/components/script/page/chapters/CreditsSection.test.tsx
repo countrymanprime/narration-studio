@@ -24,7 +24,7 @@ function mount(props: Partial<React.ComponentProps<typeof CreditsSection>> = {})
   return render(
     <ApiProvider api={chapterHost()}>
       <StudioProvider>
-        <CreditsSection kind="opening" {...props} />
+        <CreditsSection kind="opening" wph={9300} {...props} />
       </StudioProvider>
     </ApiProvider>,
   );
@@ -58,12 +58,12 @@ describe('credits section', () => {
     expect(chip.getAttribute('data-kind')).toBe('entity');
     expect(chip.style.boxShadow).toContain('var(--warn)');
     expect(screen.getByText('[Author]')).toBeTruthy();
-    expect(screen.getByText(/2 unresolved tokens: Title, Author/)).toBeTruthy();
+    expect(screen.getByLabelText(/^2 unresolved tokens: Title, Author/).textContent).toBe('2 unresolved tokens');
   });
 
   it('says "1 unresolved token", singular, for one', () => {
     mount({ preview: preview('[Title] by You.', ['Title']) });
-    expect(screen.getByText(/1 unresolved token: Title/)).toBeTruthy();
+    expect(screen.getByLabelText(/^1 unresolved token: Title/).textContent).toBe('1 unresolved token');
   });
 
   it('renders one row per line, matching how the teleprompter splits the same text', () => {
@@ -79,17 +79,17 @@ describe('credits section', () => {
     expect(row.getAttribute('style')).toBeNull();
   });
 
-  it('shows Fill in beside the unresolved line only when there is one to show and a handler', async () => {
+  it('opens Fill in from the unresolved chip only when there is one to show and a handler', async () => {
     const onFillIn = vi.fn();
     mount({ preview: preview('[Title], written by [Author].', ['Title', 'Author']), onFillIn });
-    await userEvent.click(screen.getByRole('button', { name: 'Fill in' }));
+    await userEvent.click(screen.getByRole('button', { name: /Fill in$/ }));
     expect(onFillIn).toHaveBeenCalledTimes(1);
     cleanup();
     mount({ preview: preview('[Title], written by [Author].', ['Title', 'Author']) });
-    expect(screen.queryByRole('button', { name: 'Fill in' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Fill in$/ })).toBeNull();
     cleanup();
     mount({ preview: preview('Alice, written by Lewis Carroll.'), onFillIn });
-    expect(screen.queryByRole('button', { name: 'Fill in' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Fill in$/ })).toBeNull();
   });
 
   it('shows Record in Booth once there is something to read, and not on a card with nothing to read', async () => {

@@ -112,6 +112,6 @@ export const Refused: Story = {
   ),
   play: async ({ canvasElement }) => {
     const del = within(canvasElement).getByRole('button', { name: 'Delete words and audio' });
-    await expect(del.getAttribute('aria-description')).toBe(`Delete words and audio (Del) — ${OFF}`);
+    await expect(del.getAttribute('aria-description')).toBe(`Delete words and audio (Delete) — ${OFF}`);
   },
 };

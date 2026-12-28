@@ -3,7 +3,7 @@ import { describeApiError } from '../../api/errorMessage';
 import type { GuideEntity } from '../../api/contracts/storyBible';
 import type { VoiceTracksLayout, VoiceTracksState } from '../../api/contracts/voiceTracks';
 import type { Notify } from '../primitives/Toast';
-import { retryAction } from '../primitives/Toast';
+import { useToldRead } from '../storybible/useToldRead';
 import { usePort } from '../../ports/usePort';
 import { isCharacter } from '../../storyBibleTypes.selectors';
 import { useVoiceSetup } from './voiceLayout';
@@ -12,39 +12,26 @@ import { useVoiceSetup } from './voiceLayout';
 const VOICE_SWITCH_TOPIC = 'voice-switch';
 
 /** The project's voice setup (shared app-wide by VoiceSetupProvider) and the Story Bible's characters, read when the Engine panel opens;
- * each change saves at once and a refusal is a toast (frontend-primitives rule 7). */
+ * each change saves at once and a refusal is a toast (frontend-primitives rule 7). A failed read of the characters is `charactersAgain`: the card that
+ * misses them says so and holds the Retry (#3850). */
 export function useVoiceTracks(notify: Notify, { characters: wantCharacters = true }: { characters?: boolean } = {}) {
   const voiceTracks = usePort('voiceTracks');
   const storyBible = usePort('storyBible');
-  const { setup, readError, replace, show, restore, reload, beginSave } = useVoiceSetup();
+  const { setup, loaded, again, retryRead, replace, show, restore, beginSave } = useVoiceSetup();
   const [characters, setCharacters] = useState<GuideEntity[]>([]);
 
-  useEffect(() => {
-    // Reading the setup changes nothing, so Retry reads it again (issue #2919).
-    if (readError) notify(describeApiError(readError), 'error', retryAction(reload));
-  }, [readError, notify, reload]);
+  // The provider says a failed read, once. A card that has no saved setup to show holds a Retry too, which runs that message's (#3850).
+  const setupAgain = { ...again, unread: again.unread && !loaded, run: retryRead };
 
-  // A failed read of the characters is an error toast with Retry, which reads them again (issue #2919).
-  const [attempt, setAttempt] = useState(0);
+  const { read: readCharacters, again: charactersAgain } = useToldRead({
+    what: 'The characters',
+    ask: () => Promise.all([storyBible.guideEntities(), storyBible.guideTypes()]),
+    show: ([entities, types]) => setCharacters(entities.filter((entity) => isCharacter(types, entity.category))),
+  });
   useEffect(() => {
-    // The Settings row needs only the layout, so it never reads the Story Bible (and never toasts one of its failures).
-    if (!wantCharacters) return;
-    let active = true;
-    void Promise.all([storyBible.guideEntities(), storyBible.guideTypes()])
-      .then(([entities, types]) => active && setCharacters(entities.filter((entity) => isCharacter(types, entity.category))))
-      .catch(
-        (reason) =>
-          active &&
-          notify(
-            describeApiError(reason),
-            'error',
-            retryAction(() => setAttempt((n) => n + 1)),
-          ),
-      );
-    return () => {
-      active = false;
-    };
-  }, [storyBible, notify, wantCharacters, attempt]);
+    // The Settings row needs only the layout, so it never reads the Story Bible.
+    if (wantCharacters) void readCharacters();
+  }, [wantCharacters, readCharacters]);
 
   // Each change shows at once, built on the last one even before the host answers, so two quick ticks keep both (qa-breaker B3). A host
   // answer is taken only for the newest save on this setup (the provider counts them across every place that saves, and a project switch
@@ -78,7 +65,9 @@ export function useVoiceTracks(notify: Notify, { characters: wantCharacters = tr
 
   return {
     setup,
+    setupAgain,
     characters,
+    charactersAgain,
     setLayout: (layout: VoiceTracksLayout) =>
       save(
         (current) => ({ ...current, layout }),

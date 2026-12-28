@@ -559,6 +559,8 @@ export function createDawMock(seed: DawMockSeed = {}, script?: DawMockScript): D
     refuse: { sentence: string; code?: DawRefusalCode } | null;
     /** The project second a `playRange` stops itself at, while it plays; null for an open play. */
     stopAt: number | null;
+    /** The play the DAW runs is the one the app asked for, not stopped since (`own_play` in narration_transport.lua). */
+    ownPlay: boolean;
     wordTimes: WordTimes | null;
     changeCount: number;
     calls: { action: string; seconds: number; until?: number; chapterId?: string }[];
@@ -570,6 +572,7 @@ export function createDawMock(seed: DawMockSeed = {}, script?: DawMockScript): D
     watching: false,
     refuse: null,
     stopAt: null,
+    ownPlay: false,
     wordTimes: null,
     changeCount: MOCK_PROJECT_CHANGE_COUNT,
     calls: [],
@@ -757,6 +760,8 @@ export function createDawMock(seed: DawMockSeed = {}, script?: DawMockScript): D
       if (cursor !== undefined) sync.cursor = cursor;
       if (head !== undefined) sync.head = head;
       if (playing !== undefined) sync.playing = playing;
+      // A play that stops or records is no longer the app's: what plays after it is the narrator's.
+      if (playing === false || recording) sync.ownPlay = false;
       if (playing === false || (sync.stopAt !== null && sync.head >= sync.stopAt)) {
         if (sync.stopAt !== null && sync.head >= sync.stopAt) sync.playing = false;
         sync.stopAt = null;
@@ -955,9 +960,10 @@ export function createDawMock(seed: DawMockSeed = {}, script?: DawMockScript): D
         return { ...refusedMove(sentence), ...(code ? { code } : {}) };
       }
       // The bridge turns a play or a stop away while the DAW records, and answers with the recording code.
-      if ((action === 'play' || action === 'playRange' || action === 'stop') && (sync.recording || recordingNow()))
+      // An own stop answers that nothing of the app's was playing while the DAW records, as the script does.
+      if (action !== 'cursor' && action !== 'watch' && action !== 'stopOwn' && (sync.recording || recordingNow()))
         return { ...refusedMove(`${currentCapabilities(live).daw} is recording. Stop recording first.`), code: 'recording' };
-      if (action !== 'stop' && open !== 'linked')
+      if (action !== 'stop' && action !== 'stopOwn' && open !== 'linked')
         return refusedMove("REAPER does not have this book's project open, so its transport was left alone. Open the project in REAPER, then try again.");
       sync.calls.push({ action, seconds, ...(action === 'playRange' ? { until } : {}), ...(chapterId ? { chapterId } : {}) });
       if (action === 'cursor') sync.cursor = seconds;
@@ -966,14 +972,17 @@ export function createDawMock(seed: DawMockSeed = {}, script?: DawMockScript): D
         sync.cursor = seconds;
         sync.head = seconds;
         sync.stopAt = action === 'playRange' ? until : null;
+        sync.ownPlay = true;
       }
-      if (action === 'stop') {
+      const stops = action === 'stop' || (action === 'stopOwn' && sync.ownPlay);
+      if (stops) {
         sync.playing = false;
         sync.stopAt = null;
+        sync.ownPlay = false;
       }
       if (action === 'watch') sync.watching = true;
       streamPosition();
-      return { ok: true, changed: action !== 'watch', message: '', undoSteps: 0 };
+      return { ok: true, changed: action === 'stopOwn' ? stops : action !== 'watch', message: '', undoSteps: 0 };
     },
     subscribeDawPosition: (onUpdate) => {
       positionSubs.add(onUpdate);

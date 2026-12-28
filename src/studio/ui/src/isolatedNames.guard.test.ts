@@ -171,6 +171,9 @@ export function scanSource(file: string, source: string): Found {
 
 /** A name the app itself defines, not a narrator's or an author's: allowed, with why. The key is `<file>: <expression>`; an entry that no toast uses any more fails. */
 const APP_DEFINED: Record<string, string> = {
+  'components/chapterTracks/chapterLink.ts: unchecked.label': 'the app’s own words for a track it could not check (“Can’t tell”)',
+  "components/settings/data/SettingsStore.tsx: rowOf(rowId)?.label ?? 'The change'": 'a setting row’s own label, from the registry',
+  'components/booth/record/takeMessage.ts: takeUndone(take.title)': 'the sentence isolates the chapter title itself (takeWords.ts)',
   'components/booth/leave/useBoothLeaveGuard.ts: now.daw.name': 'the name of a DAW product (REAPER, Audacity) or the built-in recorder',
   'components/booth/page/useBoothPage.ts: recorderLabel': 'the name of a DAW product (REAPER, Audacity) or the built-in recorder',
   'components/booth/record/RecordSetup.tsx: Name': 'the name of a DAW product (REAPER, Audacity) or the built-in recorder',
@@ -188,7 +191,6 @@ const APP_DEFINED: Record<string, string> = {
   'components/proof/ProofPage.tsx: noteRow(next).resolution.label': 'the label of a resolution kind the app defines ("Fine as read")',
   'components/proof/CompareRun.tsx: modelLabel(value)': 'the name of a model the app ships',
   'components/master/MasteringChain.tsx: row.label': 'the label of a mastering step the app defines',
-  'components/editing/bar/SelectionActionButton.tsx: hint ?? label': 'the label of a button, in a tooltip',
   'components/storybible/usePreviewAudio.ts: error.name': 'the name of a browser error kind (AbortError)',
   'components/settings/models/AssetsStore.tsx: name': 'the name of a model the app ships',
   'components/storybible/GuideDetail.tsx: capitalize(stuck.label)':

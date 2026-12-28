@@ -1,7 +1,8 @@
 import { Collapsible as BaseCollapsible } from '@base-ui/react/collapsible';
 import { faChevronRight } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
+import { SCROLL_CUE, useScrollCue } from './scrollCue';
 
 // A titled group that opens and closes: the whole title row is the button (a chevron, the title as a letter-spaced uppercase
 // sub-heading, as the mock draws Settings' Advanced, and a short summary of what is inside), and the panel under it is not in the
@@ -11,12 +12,6 @@ import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 //
 // Controlled: the caller holds `open`, so a group can be opened for a reason of its own (a row was moved into it). `aside` sits beside the
 // button, never inside it, because a control inside a button is not valid: it is where an info icon goes.
-// The fade (`scrollCue`) is a mask, and a mask clips what lies outside the panel's border box, which is where the one global focus ring is drawn (2px outline, 2px offset):
-// a focusable panel would lose its ring while more lies below. So the mask image is laid 4px past the box on every side and not clipped to it (`mask-clip: no-clip`): the ring
-// lies on opaque mask at the top and sides, and the fade still starts 1.25rem above the box's bottom edge. The primitive carries no focus outline of its own (focusRing.test.ts).
-const FADE =
-  'data-[more-below]:[mask-image:linear-gradient(to_bottom,black_calc(100%-4px-1.25rem),transparent_calc(100%-4px))] data-[more-below]:[mask-size:calc(100%+8px)_calc(100%+8px)] data-[more-below]:[mask-position:-4px_-4px] data-[more-below]:[mask-repeat:no-repeat] data-[more-below]:[mask-clip:no-clip]';
-
 export function Disclosure({
   title,
   summary,
@@ -48,27 +43,7 @@ export function Disclosure({
   children: ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
-  const update = useCallback(() => {
-    const element = panel.current;
-    if (!element) return;
-    const more = element.scrollHeight - element.clientHeight - element.scrollTop > 1;
-    if (more) element.setAttribute('data-more-below', '');
-    else element.removeAttribute('data-more-below');
-  }, []);
-  useEffect(() => {
-    const element = panel.current;
-    if (!scrollCue || !element) return;
-    update();
-    element.addEventListener('scroll', update, { passive: true });
-    // The panel's own size changes with the window and its content with the list; the observer is absent in jsdom.
-    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(update);
-    observer?.observe(element);
-    for (const child of Array.from(element.children)) observer?.observe(child);
-    return () => {
-      element.removeEventListener('scroll', update);
-      observer?.disconnect();
-    };
-  }, [scrollCue, open, update]);
+  useScrollCue(panel, scrollCue, open);
   return (
     <BaseCollapsible.Root open={open} onOpenChange={onOpenChange} className={className}>
       <div className="flex flex-none items-center gap-1">
@@ -88,7 +63,7 @@ export function Disclosure({
       </div>
       <BaseCollapsible.Panel
         ref={panel}
-        className={`${panelClassName} ${scrollCue ? FADE : ''}`.trim() || undefined}
+        className={`${panelClassName} ${scrollCue ? SCROLL_CUE : ''}`.trim() || undefined}
         tabIndex={panelFocusable ? 0 : undefined}
         keepMounted={keepMounted}
       >

@@ -30,6 +30,7 @@ import { createHostFxChains } from '../../../../ports/fxchains';
 import { returnToScript } from '../../script/returnToScript';
 import { useChooseInDaw, type FxChooser } from './useChooseInDaw';
 import { useDawCapabilities } from '../../../../hooks/useDawCapabilities';
+import { openContextMenu } from '../../../primitives/openContextMenu';
 
 export interface FxWordsOptions {
   journal: Pick<Journal, 'act' | 'undo'>;
@@ -60,7 +61,7 @@ export interface FxWords {
   /** Opens the menu of the DAW's effects at an element. */
   openMenu: (anchor: HTMLElement) => void;
   /** Asks first, then adds the chain to the words. A refusal is a toast and nothing opens. */
-  ask: (keys: readonly string[], chainId?: string) => void;
+  ask: (keys: readonly string[], chainId?: string, cap?: (range: Range) => string) => void;
   /** Takes the effect off through the history. */
   remove: (fx: WordFx) => Promise<void>;
   /** The F key handler for `useEditingKeys`. */
@@ -91,8 +92,8 @@ export function useFxWords({ journal, chapterId, chapterName, effects, cuts, loc
     [chains, daw, workspace],
   );
   const [dawList, setList] = useState<FxList | null>(null);
-  const { names, error, toggle } = useFxFavourites();
-  const favourites = useMemo<FxFavourites>(() => ({ names, error, toggle }), [names, error, toggle]);
+  const { names, error, toggle, retry: rereadFavourites } = useFxFavourites();
+  const favourites = useMemo<FxFavourites>(() => ({ names, error, toggle, retry: rereadFavourites }), [names, error, toggle, rereadFavourites]);
   const list = useMemo(() => (dawList ? favouritesFirst(dawList, names) : null), [dawList, names]);
   const [listWhy, setListWhy] = useState('');
   const anchor = useRef<HTMLSpanElement>(null);
@@ -123,7 +124,10 @@ export function useFxWords({ journal, chapterId, chapterName, effects, cuts, loc
   }, [port, plan]);
 
   const docCuts = useMemo(() => docCutsOf(cuts), [cuts]);
-  const planOf = useCallback((summary: SelSummary): FxPlan => fxPlanFor({ plan, summary, locator, effects, cap }), [plan, locator, effects, cap]);
+  const planOf = useCallback(
+    (summary: SelSummary, capOf = cap): FxPlan => fxPlanFor({ plan, summary, locator, effects, cap: capOf }),
+    [plan, locator, effects, cap],
+  );
   /** Why Add FX is off: the plan's refusal, else the list's own sentence when the DAW cannot list. */
   const refusalOf = useCallback((summary: SelSummary): string => planOf(summary).refusal || (list ? '' : listWhy), [planOf, list, listWhy]);
   const planRefusal = useCallback((summary: SelSummary): string => planOf(summary).refusal, [planOf]);
@@ -175,7 +179,7 @@ export function useFxWords({ journal, chapterId, chapterName, effects, cuts, loc
   );
 
   const ask = useCallback(
-    (keys: readonly string[], chainId?: string) => {
+    (keys: readonly string[], chainId?: string, cap?: (range: Range) => string) => {
       if (!keys.length) return overlay.toast(NO_SELECTION);
       const span = spanForKeys(state.span, keys, selected);
       const sum = summarize(doc, [...keys], docCuts, (t) => t);
@@ -200,7 +204,7 @@ export function useFxWords({ journal, chapterId, chapterName, effects, cuts, loc
             locator={locator}
             span={span}
             snap={snap}
-            overOf={(summary) => planOf(summary).over}
+            overOf={(summary) => planOf(summary, cap).over}
             compareReason={compareReason}
             onCompare={(summary, chain) => void compare(summary, chain)}
             onCancel={close}
@@ -248,8 +252,7 @@ export function useFxWords({ journal, chapterId, chapterName, effects, cuts, loc
   const openMenu = useCallback((el: HTMLElement) => {
     const box = el.getBoundingClientRect();
     const target = anchor.current ?? el;
-    const at = (y: number) =>
-      target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: box.left, clientY: y }));
+    const at = (y: number) => openContextMenu(target, { left: box.left, bottom: y });
     if (!el.closest('[role="toolbar"][aria-label="Playback and selection"]')) return void at(box.bottom);
     at(box.top);
     requestAnimationFrame(() => {

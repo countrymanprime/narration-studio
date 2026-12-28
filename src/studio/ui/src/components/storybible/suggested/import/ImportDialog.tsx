@@ -26,6 +26,7 @@ import {
   readableFailure,
   tooBigSentence,
 } from './importModel';
+import { focusWhatCameIn } from '../../../layout/focusWhatCameIn';
 import { useImportPreview } from './useImportPreview';
 import { useImportPrompts } from './useImportPrompts';
 import { plural } from '../../../../plural';
@@ -36,6 +37,9 @@ const FORMATS = [
   { value: 'json', label: 'JSON' },
   { value: 'csv', label: 'CSV' },
 ] as const;
+
+/** After a Retry that worked the keyboard is on Copy prompt, which it was for. */
+const focusPrompt = focusWhatCameIn({ within: '[data-import-prompt]' });
 
 function copy(text: string, done: string): void {
   const failed = () => overlay.toast('Copy failed.', { tone: 'error' });
@@ -154,7 +158,7 @@ export type ImportDialogProps = {
 export function ImportDialog({ onClose, onChanged, exitGuard }: ImportDialogProps) {
   const port = usePort('extraction');
   const journal = useJournal();
-  const prompts = useImportPrompts();
+  const { prompts, again: promptsAgain } = useImportPrompts();
   const [text, setText] = useState('');
   const [hint, setHint] = useState<ImportFormat>();
   const [fileName, setFileName] = useState('');
@@ -191,7 +195,8 @@ export function ImportDialog({ onClose, onChanged, exitGuard }: ImportDialogProp
       alive.current = false;
     };
   }, []);
-  const example = prompts[exampleFormat]?.example ?? '';
+  const example = prompts[exampleFormat]?.example;
+  const noExample = promptsAgain.unread ? 'The example could not be read.' : 'Reading the example…';
   // Escape closes through the overlay host, which asks this first: pasted text or a chosen file is dropped only by the button that says Discard import, and an exit asks (#3400).
   const typed = Boolean(text.trim() || fileName);
   // While Add runs the text is on its way to the host, so closing the dialog drops nothing and asks nothing.
@@ -231,7 +236,7 @@ export function ImportDialog({ onClose, onChanged, exitGuard }: ImportDialogProp
     const format = (text.trim() && plan?.format) || exampleFormat;
     const prompt = prompts[format];
     if (prompt) copy(prompt.prompt, 'Prompt copied. Paste it into your LLM, followed by the manuscript.');
-    else overlay.toast('The prompt is not ready yet.', { tone: 'error' });
+    else overlay.toast(promptsAgain.unread ? 'The prompt could not be read.' : 'The prompt is not ready yet.', { tone: 'error' });
   };
 
   const add = async () => {
@@ -303,11 +308,17 @@ export function ImportDialog({ onClose, onChanged, exitGuard }: ImportDialogProp
             </span>
           )}
           <span className="flex-1" />
+          {/* First in its group, so no other button moves for it (#3850). */}
+          {promptsAgain.unread && (
+            <IconButton ref={focusPrompt} action="retry" label="Read the prompt and the example again" pending={promptsAgain.busy} onClick={promptsAgain.run} />
+          )}
           {/* Words, not two bare icons at the row's end (R3SB1-13): what each does is on the button. */}
-          <Button variant="secondary" onClick={copyPrompt}>
-            <Icon name="copyPrompt" />
-            Copy prompt
-          </Button>
+          <span data-import-prompt className="contents">
+            <Button variant="secondary" onClick={copyPrompt}>
+              <Icon name="copyPrompt" />
+              Copy prompt
+            </Button>
+          </span>
           <Button variant="secondary" aria-pressed={showExample} onClick={() => setShowExample(!showExample)}>
             <Icon name={showExample ? 'hideExample' : 'showExample'} />
             {showExample ? 'Hide example' : 'Show example'}
@@ -329,14 +340,18 @@ export function ImportDialog({ onClose, onChanged, exitGuard }: ImportDialogProp
                 look="segmented"
               />
               <span className="flex-1" />
-              <IconButton action="copyExample" onClick={() => copy(example, 'Example copied.')} />
+              <IconButton
+                action="copyExample"
+                disabledReason={example === undefined ? noExample : undefined}
+                onClick={() => example !== undefined && copy(example, 'Example copied.')}
+              />
             </div>
             <pre
               tabIndex={0}
               aria-label="Format example"
               className="max-h-48 overflow-auto rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg)] p-3 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap"
             >
-              {example}
+              {example ?? noExample}
             </pre>
           </div>
         )}

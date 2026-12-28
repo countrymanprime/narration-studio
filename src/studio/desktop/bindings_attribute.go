@@ -44,3 +44,22 @@ func (h *Host) GuideRestoreSpeakers(previous []GuideCueSpeaker) (string, error) 
 	}
 	return encodeBinding(service.RestoreSpeakers(rows))
 }
+
+// GuideCueState is a quoted line's speaker as it stood before the narrator changed it, as GuideRestoreCue takes it back.
+type GuideCueState struct {
+	SpeakerEntityID *string `json:"speakerEntityId"`
+	SpeakerSource   string  `json:"speakerSource"`
+	Corrected       bool    `json:"corrected"`
+	Reason          string  `json:"reason,omitempty"`
+}
+
+// GuideRestoreCue undoes the narrator's change of one line's speaker: the line goes back exactly as state says it was, confirmed or
+// not, which GuideCorrectCue, always a confirmation, cannot do.
+func (h *Host) GuideRestoreCue(cueID string, state GuideCueState) (string, error) {
+	defer h.holdProject()()
+	svc := h.services().guide
+	if svc == nil {
+		return "", errNoProject
+	}
+	return encodeBinding(nil, svc.RestoreCue(cueID, guide.CueState(state)))
+}

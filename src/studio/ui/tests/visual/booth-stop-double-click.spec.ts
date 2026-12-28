@@ -71,3 +71,158 @@ test('Record works again a moment after a stop', async ({ page }) => {
   await expect.poll(() => dawRecording(page)).toBe(true);
   expect(await takeCalls(page)).toEqual(['readAloudRecordStart', 'readAloudRecordStop', 'readAloudRecordStart']);
 });
+
+// #4254: the toast's Undo stays up into the next take; a second Space just after the one that stopped it must not press it.
+test("Space twice with focus on Take saved's Undo stops the take once and undoes nothing", async ({ page }) => {
+  await takeRunning(page);
+  await stop(page).click();
+  await expect(record(page)).toBeVisible();
+  await pastStartGuard(page);
+  await record(page).click();
+  await expect(stop(page)).toBeVisible();
+  await pastStartGuard(page);
+  await page.getByRole('button', { name: /^Undo/ }).focus();
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(150);
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(1200);
+  const calls = await page.evaluate(() => (window.__hostCalls ?? []).map((call) => call.name));
+  expect(calls.filter((name) => name === 'dawUndoLast')).toEqual([]);
+  expect(await takeCalls(page)).toEqual(['readAloudRecordStart', 'readAloudRecordStop', 'readAloudRecordStart', 'readAloudRecordStop']);
+});
+
+// #4265: the release of a Space held through the stop window must not press the focused Record button.
+test('a Space held through the stop window on a focused Record starts no take when released', async ({ page }) => {
+  await takeRunning(page);
+  await stop(page).click();
+  await expect(record(page)).toBeVisible();
+  await record(page).focus();
+  await page.waitForTimeout(200);
+  for (let i = 0; i < 3; i += 1) {
+    await page.keyboard.down('Space');
+    await page.waitForTimeout(500);
+  }
+  await page.keyboard.up('Space');
+  await page.waitForTimeout(1200);
+  expect(await takeCalls(page)).toEqual(['readAloudRecordStart', 'readAloudRecordStop']);
+  expect(await dawRecording(page)).toBe(false);
+});
+
+// #4242: a double click on a chapter arrow moves one chapter.
+test('a double click on Next chapter or Previous chapter moves one chapter', async ({ page }) => {
+  await page.goto('/?mockCallLog=1');
+  await settlePage(page);
+  await goToPage(page, 'Booth');
+  await expect(record(page)).toBeEnabled();
+  const picker = page.getByRole('button', { name: /^Chapter: / });
+  const first = (await picker.getAttribute('aria-label')) ?? '';
+  await page.getByRole('button', { name: 'Next chapter' }).click();
+  await expect(picker).not.toHaveAttribute('aria-label', first);
+  const second = (await picker.getAttribute('aria-label')) ?? '';
+  await page.getByRole('button', { name: 'Previous chapter' }).click();
+  await expect(picker).toHaveAttribute('aria-label', first);
+  await page.getByRole('button', { name: 'Next chapter' }).dblclick();
+  await page.waitForTimeout(800);
+  await expect(picker).toHaveAttribute('aria-label', second);
+  await page.getByRole('button', { name: 'Previous chapter' }).dblclick();
+  await page.waitForTimeout(800);
+  await expect(picker).toHaveAttribute('aria-label', first);
+});
+
+// #4276: the second click of the double click that opens the Booth lands on its text, and must change nothing there.
+test("the second click of a double click on the nav's Booth item selects no word and moves no start point", async ({ page }) => {
+  await page.goto('/?mockCallLog=1');
+  await settlePage(page);
+  await goToPage(page, 'Script');
+  const item = (await page
+    .getByRole('link', { name: 'Booth' })
+    .or(page.getByRole('button', { name: 'Booth', exact: true }))
+    .first()
+    .boundingBox())!;
+  await page.mouse.click(item.x + item.width / 2, item.y + item.height / 2);
+  // As soon as the text is drawn: a real second click comes 150 to 300 ms after the first.
+  await page.locator('[data-booth-text] [data-state="cur"]').waitFor();
+  // A sentence on screen that is not the one the take would start at.
+  const text = await page.evaluate(() => {
+    for (const unit of document.querySelectorAll('[data-booth-text] [data-unit]:not([data-state="cur"])')) {
+      const box = unit.getClientRects()[0];
+      if (!box || box.top < 200 || box.bottom > window.innerHeight - 200) continue;
+      return { x: box.x, y: box.y, width: box.width, height: box.height };
+    }
+    throw new Error('no other sentence on screen');
+  });
+  const start = () => page.locator('[data-state="cur"]').first().getAttribute('data-unit');
+  const before = await start();
+  const selected = () => page.evaluate(() => window.getSelection()?.toString());
+  const selectedBefore = await selected();
+  await page.mouse.move(text.x + text.width / 2, text.y + text.height / 2);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  await page.waitForTimeout(300);
+  expect(await start()).toBe(before);
+  expect(await selected()).toBe(selectedBefore);
+});
+
+// #4598: the arrows come before the chapter's name, so neither moves as the name changes and repeated presses stay on them.
+for (const size of [
+  { width: 960, height: 640 },
+  { width: 1440, height: 900 },
+]) {
+  for (const name of ['Booth', 'Proof'] as const) {
+    test(`both chapter arrows stay put while stepping on ${name} at ${size.width}x${size.height}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await page.goto('/');
+      await settlePage(page);
+      await goToPage(page, name);
+      const arrows = [page.getByRole('button', { name: 'Previous chapter' }), page.getByRole('button', { name: 'Next chapter' })];
+      const left = async () => Promise.all(arrows.map(async (arrow) => (await arrow.boundingBox())!.x));
+      const picker = page.getByRole('button', { name: /^Chapter: / });
+      const label = () => picker.getAttribute('aria-label');
+      // Proof opens on All chapters: its first step lands on a chapter.
+      if (name === 'Proof') await arrows[1].click();
+      await expect(picker).toBeVisible();
+      const start = await left();
+      for (let step = 0; step < 4; step += 1) {
+        const before = await label();
+        const next = (await arrows[1].boundingBox())!;
+        await page.mouse.click(next.x + next.width / 2, next.y + next.height / 2);
+        await expect(picker).not.toHaveAttribute('aria-label', before!);
+        await expect(arrows[1]).toBeVisible();
+        expect(await left()).toEqual(start);
+      }
+    });
+  }
+}
+
+// #4598: below 1360 px the rail opens over the page on hover; choosing a page in it closes it, so it does not cover the arrows.
+test('a chapter arrow is reached straight after choosing its page in the side navigation at 960', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.goto('/');
+  await settlePage(page);
+  for (const [name, arrow] of [
+    ['Proof', 'Next chapter'],
+    ['Editing', 'Previous chapter'],
+  ] as const) {
+    await page.mouse.move(600, 500);
+    const item = page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name });
+    await item.hover();
+    await item.click();
+    const picker = page.getByRole('button', { name: /^Chapter: / });
+    // The page before has a picker too: this one is read only once the new page is drawn (#4704).
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+    await expect(picker).toBeVisible();
+    // Editing steps back from a later chapter.
+    if (arrow === 'Previous chapter') {
+      const first = (await picker.getAttribute('aria-label'))!;
+      await page.keyboard.press('Alt+ArrowDown');
+      await expect(picker).not.toHaveAttribute('aria-label', first);
+    }
+    const button = page.getByRole('button', { name: arrow });
+    // The bar is drawn again with the chapter: measure it once it is back.
+    await expect(button).toBeVisible();
+    const before = await picker.getAttribute('aria-label');
+    const box = (await button.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(picker).not.toHaveAttribute('aria-label', before!);
+  }
+});

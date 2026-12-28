@@ -299,4 +299,34 @@ describe('a failed read of the diagnostics state', () => {
     pressToastAction(await findToast('The diagnostics could not be read'));
     await waitFor(() => expect(diagnosticsState).toHaveBeenCalledTimes(2));
   });
+
+  it('keeps a button in the card once the message has gone, until the read answers (#3850)', async () => {
+    const diagnosticsState = vi
+      .fn<NarrationApi['diagnosticsState']>()
+      .mockRejectedValueOnce(new Error('the host did not answer'))
+      .mockResolvedValue(contract('diagnostics-idle.json'));
+    await openDiagnostics({ overrides: { diagnosticsState } });
+    await findToast('The diagnostics could not be read');
+    await userEvent.click(screen.getByRole('button', { name: 'Read the diagnostics again' }));
+    await waitFor(() => expect(diagnosticsState).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Read the diagnostics again' })).toBeNull());
+  });
+
+  it('keeps the keyboard on that button while the read is out and when it fails again (#3850)', async () => {
+    let refuse: (reason: Error) => void = () => undefined;
+    const diagnosticsState = vi
+      .fn<NarrationApi['diagnosticsState']>()
+      .mockRejectedValueOnce(new Error('the host did not answer'))
+      .mockImplementation(() => new Promise((_, reject) => (refuse = reject)));
+    await openDiagnostics({ overrides: { diagnosticsState } });
+    await findToast('The diagnostics could not be read');
+    const button = screen.getByRole('button', { name: 'Read the diagnostics again' });
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(button);
+    await act(async () => refuse(new Error('the host did not answer')));
+    expect(button.getAttribute('aria-busy')).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
 });

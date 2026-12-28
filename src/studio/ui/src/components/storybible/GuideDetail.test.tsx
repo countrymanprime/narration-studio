@@ -438,7 +438,46 @@ describe('Story Bible Appears in', () => {
 });
 
 describe('speaker colour field in the entry', () => {
-  it('puts the colour back to Automatic with one host call', async () => {
+  it('reads the saved text again when the colour then fails, so nothing sends the old text back (#3447)', async () => {
+    const api = createMockApi();
+    vi.spyOn(api, 'guideSetSpeakerColor').mockRejectedValueOnce(new Error('The file is in use.'));
+    const row = WIRE_ENTITIES.find((entity) => entity.category === 'Character' && !entity.locked)!;
+    const reload = vi.fn().mockResolvedValue(undefined);
+    const notify = vi.fn();
+    render(
+      <ApiProvider api={api}>
+        <GuideDetail entity={row} entities={WIRE_ENTITIES} reload={reload} notify={notify} goToManuscript={vi.fn()} />
+      </ApiProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit this entry' }));
+    fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'Speaker colour' })).getByRole('radio', { name: /Rose/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes to this entry' }));
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('The entry was saved, but its speaker colour was not'), 'error'));
+    // Still in edit, with the colour picked, to save again.
+    expect(screen.getByRole('radio', { name: /Rose/ }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Save changes to this entry' })).toBeTruthy();
+  });
+
+  it('writes nothing when the edit is cancelled (#3447)', async () => {
+    const api = createMockApi();
+    const call = vi.spyOn(api, 'guideSetSpeakerColor');
+    const row = { ...WIRE_ENTITIES.find((entity) => entity.category === 'Character' && !entity.locked)!, speaker_color: 3 };
+    render(
+      <ApiProvider api={api}>
+        <GuideDetail entity={row} entities={WIRE_ENTITIES} reload={vi.fn().mockResolvedValue(undefined)} notify={vi.fn()} goToManuscript={vi.fn()} />
+      </ApiProvider>,
+    );
+    const automatic = async () => within(await screen.findByRole('radiogroup', { name: 'Speaker colour' })).getByRole('radio', { name: /^Automatic \(/ });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit this entry' }));
+    fireEvent.click(await automatic());
+    fireEvent.click(screen.getByRole('button', { name: /^Discard changes/ }));
+    expect(call).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    expect((await automatic()).getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('writes the colour back to Automatic only on Save, with one host call', async () => {
     const api = createMockApi();
     const call = vi.spyOn(api, 'guideSetSpeakerColor');
     const notify = vi.fn();
@@ -450,8 +489,11 @@ describe('speaker colour field in the entry', () => {
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Edit this entry' }));
     fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'Speaker colour' })).getByRole('radio', { name: /^Automatic \(/ }));
+    expect(call).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes to this entry' }));
     await waitFor(() => expect(call).toHaveBeenCalledWith(row.id, 0));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith(`Speaker colour set to Automatic for ${row.canonical_name}.`));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('Entry saved.'));
+    expect(call).toHaveBeenCalledTimes(1);
   });
 
   it('is not offered on a place', () => {

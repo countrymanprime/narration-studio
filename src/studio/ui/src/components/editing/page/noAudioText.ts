@@ -1,4 +1,5 @@
-import type { VoiceTracksLayout } from '../../../api/contracts/voiceTracks';
+import { uncheckedLead } from '../../chapterTracks/chapterLink';
+import type { ShownLayout } from '../../engine/voiceLayout';
 import { destinationFor, READING_TRACKS } from '../../engine/destination';
 import type { ChapterAudio } from './chapterSource';
 
@@ -12,12 +13,7 @@ export interface NoAudioText {
  * Why a chapter shows no audio and the way forward, in one place so the notice and the link dialog say the same thing. `daw` is the DAW's own
  * name, or null for the built-in recorder, which has no track to link: nothing is recorded there until the narrator records it.
  */
-export function noAudioText(
-  audio: Exclude<ChapterAudio, { kind: 'ready' }>,
-  chapter: string,
-  daw: string | null,
-  layout: VoiceTracksLayout = 'flat',
-): NoAudioText {
+export function noAudioText(audio: Exclude<ChapterAudio, { kind: 'ready' }>, chapter: string, daw: string | null, layout: ShownLayout): NoAudioText {
   // Nothing is known yet, so nothing is claimed: the tracks are being read, not missing.
   if (audio.kind === 'reading') return { headline: READING_TRACKS, next: '' };
   if (daw === null) {
@@ -36,7 +32,9 @@ export function noAudioText(
       };
     case 'missing':
       return {
-        headline: `${chapter}’s linked ${destinationFor(layout).noun} is not in the saved project, so there is no audio to edit.`,
+        headline: audio.unchecked
+          ? `${uncheckedLead(audio.unchecked, destinationFor(layout).noun)} ${chapter} has no audio to edit meanwhile.`
+          : `${chapter}’s linked ${destinationFor(layout).noun} is not in the saved project, so there is no audio to edit.`,
         next: 'The script is shown without what was heard.',
       };
     case 'empty':

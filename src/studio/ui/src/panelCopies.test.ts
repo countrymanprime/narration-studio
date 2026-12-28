@@ -25,7 +25,6 @@ const CEILING: Record<Copy, Record<string, number>> = {
   card: {
     // The companion panel's own card is at 0 (src/studio/ui/src/components/booth/CompanionShell.tsx: full-bleed sections, not cards).
     // Not cards. A warning on a tinted fill, which neither Panel nor InsetCard draws.
-    'src/components/booth/UnresolvedCreditsWarning.tsx': 1,
     // A card that is a button (the .rpp picker's rows): a Panel is a section, not a control.
     'src/components/engine/EnginePanel.tsx': 1,
     // The chapter card's sticky header rounds its own top corners (`rounded-lg border-b-0`); the card is PANEL_FRAME_CLASS.
@@ -43,9 +42,9 @@ const CEILING: Record<Copy, Record<string, number>> = {
     'src/components/editing/ribbon/Ribbon.tsx': 1,
   },
   eyebrow: {
-    // The shell's nav group headings and the header's Project label, and the three `.section-label` selectors of the collapsed rail's
+    // The shell's nav group headings and the header's Project label, and the two `.section-label` selectors of the collapsed rail's
     // class string (they style the label, they do not draw one).
-    'src/components/layout/AppShell.tsx': 6,
+    'src/components/layout/AppShell.tsx': 5,
     // Page components not yet on the primitives: the Booth, Master and Script.
     'src/components/booth/CompanionShell.tsx': 1,
   },

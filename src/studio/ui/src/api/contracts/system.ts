@@ -42,6 +42,8 @@ export type Bootstrap = {
    * Whether the DAW project currently open matches the linked file. `false` means "unknown", for the same reason as `dawReachable`.
    */
   dawProjectMatches: boolean;
+  /** The chapter of the DAW take this app started and has not stopped; absent when there is none. A page that was reloaded knows its own take by it (#4769). */
+  takeChapterId?: string;
   manuscript: { id: string; format: string; sourceName: string; importedAt: string; narratableWordCount: number; narratableChapterCount: number } | null;
   /** A manuscript file found in the project folder that has not been imported yet. Offered, never imported automatically. */
   manuscriptCandidate?: { path: string; name: string } | null;
@@ -139,8 +141,8 @@ export interface SystemApi {
   /** The narrator's answer to the close question: true closes the window now (they saved, or chose Discard & continue), false keeps it open. */
   windowCloseAnswer(closeWindow: boolean): Promise<void>;
   /** The `window:close-requested` event: the host cancelled a close of the window because the page holds a draft, and wants the unsaved-changes question put. */
-  subscribeWindowCloseRequested(onRequested: () => void): () => void;
+  subscribeWindowCloseRequested(onRequested: (request?: WindowCloseRequested) => void): () => void;
 }
 
-/** The payload of `window:close-requested`: nothing (the request is the event itself). */
-export type WindowCloseRequested = Record<string, never>;
+/** The payload of `window:close-requested`: whether the host holds a take of this app's, running or starting, and whether it is only starting (#4769). */
+export type WindowCloseRequested = { taking?: boolean; starting?: boolean };

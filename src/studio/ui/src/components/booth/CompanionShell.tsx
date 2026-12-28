@@ -1,3 +1,6 @@
+import { nameFor, tooltipWithKey } from '../../icons.catalog';
+import { commandKey } from '../../input/commandKey';
+import { useUserKeymap } from '../../input/useUserKeymap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faUpRightAndDownLeftFromCenter } from '@fortawesome/free-solid-svg-icons';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
@@ -7,6 +10,9 @@ import { apiErrorMessage } from '../../api/errorMessage';
 import type { DawTransport } from '../../api/contracts/daw';
 import { useDawState } from '../../daw/useDawSession';
 import { useCommand } from '../../input/useCommand';
+import { TOAST_ERROR_MAX_CHARS, useErrorToast } from '../../hooks/useErrorToast';
+import { shortened } from '../../visibleText';
+import { UnreadLine } from '../layout/UnreadLine';
 import { Button } from '../primitives/Button';
 import { useWholeWindow } from './companion/useWholeWindow';
 import { CompactShell } from '../primitives/CompactShell';
@@ -15,7 +21,6 @@ import { Kbd } from '../primitives/Kbd';
 import { InsetCard } from '../primitives/InsetCard';
 import { StatusBadge, type StatusTone } from '../primitives/StatusBadge';
 import { Toolbar, ToolbarButton } from '../primitives/Toolbar';
-import { ignoreKeyRepeat } from '../primitives/keyRepeat';
 import { ReadAlongView } from './ReadAlongView';
 import type { ReaderMark } from './readerModel';
 import type { FollowCursor } from './useFollowCursor';
@@ -24,9 +29,11 @@ import { CompanionThisChapter } from './CompanionThisChapter';
 import type { ThisChapterRead } from './companion/useRecordedThrough';
 import { PickupsCompanionSummary } from '../pickups/PickupsCompanionSummary';
 import { clockTenths } from '../../clock';
+import { askFocus, type AskedFocus } from '../../hooks/focusIsLost';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import { bookLine } from './companion/bookLine';
 import { useStopFailedSentence } from './listening/useStopFailedSentence';
+import { listeningProblem } from './listening/listeningProblem';
 
 type Props = {
   session: TeleprompterSession;
@@ -117,6 +124,14 @@ function Section({ title, badge, children, first = false }: { title: string; bad
 export function CompanionShell({ session: t, follow, chapterTitle, chapterId, thisChapter, marks, onFullApp, onOpenMark, header, projectName }: Props) {
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const [escapeArmed, setEscapeArmed] = useState(false);
+  const scriptBox = useRef<HTMLDivElement>(null);
+  // A Retry of the text goes with its line once the text is read: the keyboard moves to the box that now holds the text.
+  const textAsk = useRef<AskedFocus>(null);
+  const retryText = () => {
+    textAsk.current?.cancel();
+    textAsk.current = askFocus();
+    return t.retryText();
+  };
   const escapeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const windowError = useCompanionWindow();
   const transport = useDawTransport();
@@ -130,18 +145,45 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
   }, [root]);
   useEffect(() => () => clearTimeout(escapeTimer.current), []);
 
+  useErrorToast(windowError && `The window was not pinned beside your DAW: ${windowError}`);
+  // A text that could not be read is said as itself, not as the listening's failure (the session keeps both in `error`).
+  const textFailed = t.textError !== undefined;
+  const textUnread = t.rows.length === 0 && (textFailed || (chapterId !== undefined && !chapterId.startsWith('credits') && t.paragraphs === undefined));
+  useErrorToast(textFailed ? `The chapter’s text was not read: ${t.textError}` : null, () => void retryText());
+  const failed = textFailed ? '' : t.error || (t.host.phase === 'error' ? t.host.message.trim() || 'the listening session ended with an error.' : '');
+  useEffect(() => {
+    if (textUnread) return;
+    textAsk.current?.give(() => scriptBox.current);
+    textAsk.current?.cancel();
+    textAsk.current = null;
+  }, [textUnread]);
+  useEffect(() => () => textAsk.current?.cancel(), []);
+  const sayFailureAgain = useErrorToast(failed && `The text cannot follow your voice: ${failed}`);
+
   const listening = t.active && !t.paused;
-  const playPauseDisabled = t.host.phase === 'starting' || t.host.phase === 'stopping' || (!t.active && !t.canStart);
+  // Why Play is off, on the button itself: a press on it is the keyboard's way to the reason.
+  const playOff = textFailed
+    ? 'The chapter’s text was not read.'
+    : t.host.phase === 'starting'
+      ? 'Reading is starting.'
+      : t.host.phase === 'stopping'
+        ? 'Reading is stopping.'
+        : !t.active && !t.canStart
+          ? shortened(listeningProblem(t) ?? (t.startReason || 'Reading cannot start yet.'), TOAST_ERROR_MAX_CHARS)
+          : undefined;
   const onPlayPause = () => {
-    if (!t.active) void t.start();
+    // A start that fails with the same words as the last one is said again.
+    if (!t.active) void Promise.resolve(t.start()).then(sayFailureAgain);
     else t.pause(listening);
   };
   const onStop = () => {
     t.stop();
   };
   useCommand('reading.toggle', () => {
-    if (!playPauseDisabled) onPlayPause();
+    if (!playOff) onPlayPause();
   });
+  const playKey = commandKey(useUserKeymap(), 'reading.toggle');
+  const playKeys = playKey.keys;
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
@@ -178,11 +220,6 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
           </Button>
         }
       >
-        {windowError && (
-          <p role="alert" className="text-xs" style={{ color: 'var(--danger-text)' }}>
-            Couldn&apos;t pin the window beside your DAW: {windowError}
-          </p>
-        )}
         <p role="status" className="text-xs empty:hidden" style={{ color: 'var(--text-muted)' }}>
           {escapeArmed ? 'Press Esc again to return to the full app.' : ''}
         </p>
@@ -191,9 +228,18 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
           {chapterTitle && !t.active && <p className="mb-2 font-semibold">{chapterTitle}</p>}
           <Toolbar label="Companion commands">
             <ToolbarButton
-              // An icon with a tooltip that names the action and its key (rule 1); the catalogue's Play and Pause carry Space.
+              disabled={Boolean(playOff)}
+              // An icon with a tooltip that names the action and its key (rule 1). The key is this window's own, Record or stop, not Editing's Play.
               render={
-                <IconButton action={listening ? 'pause' : 'play'} aria-pressed={listening} onClick={onPlayPause} disabled={playPauseDisabled} size="sm" />
+                <IconButton
+                  action={listening ? 'pause' : 'play'}
+                  hint={tooltipWithKey(nameFor(listening ? 'pause' : 'play'), playKey.label)}
+                  aria-keyshortcuts={playKey.aria}
+                  aria-pressed={listening}
+                  onClick={onPlayPause}
+                  disabledReason={playOff}
+                  size="sm"
+                />
               }
             />
             <ToolbarButton
@@ -211,7 +257,7 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
             {t.active && (
               <ToolbarButton
                 render={
-                  <Button aria-label="Follow" onKeyDown={ignoreKeyRepeat} onClick={follow.resume} disabled={follow.following} size="sm">
+                  <Button aria-label="Follow" onClick={follow.resume} disabled={follow.following} size="sm">
                     Follow
                   </Button>
                 }
@@ -227,12 +273,18 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
             {/* The focus ring is the wrapper's outline: a mask clips its own element's outline, so the scrolling (masked) box inside can not draw it. */}
             <div data-testid="companion-script-focus" className="has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--focus)]">
               <div
+                ref={scriptBox}
                 tabIndex={0}
                 role="group"
                 aria-label="Script text, scrollable"
-                className="max-h-[12rem] overflow-y-auto [mask-image:linear-gradient(to_bottom,black_calc(100%-1.25rem),transparent)] focus:outline-none"
+                // The fade says there is more to scroll; the unread line is all there is, and the fade would cover it.
+                className={`max-h-[12rem] overflow-y-auto focus:outline-none ${textUnread ? 'p-1' : '[mask-image:linear-gradient(to_bottom,black_calc(100%-1.25rem),transparent)]'}`}
               >
-                <ReadAlongView session={t} follow={follow} marks={marks} onOpenMark={onOpenMark} hideKey dense />
+                {textUnread ? (
+                  <UnreadLine failed={textFailed} reading="Reading the chapter’s text…" unread="The text was not read." retry={retryText} />
+                ) : (
+                  <ReadAlongView session={t} follow={follow} marks={marks} onOpenMark={onOpenMark} hideKey dense />
+                )}
               </div>
             </div>
           </InsetCard>
@@ -244,10 +296,14 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
           {/* Mock 07's two columns of key cap and action, one key per row with the caps right-aligned (XBO-17). Only the keys this window
               really answers: the mock's F9-F12 work from inside REAPER, which needs a global hotkey the app does not have, so they are not listed. */}
           <dl className="grid grid-cols-[max-content_1fr] items-center gap-x-3 gap-y-1.5">
-            <dt className="flex justify-end">
-              <Kbd keys={['Space']} />
-            </dt>
-            <dd>Play or pause</dd>
+            {playKeys.length > 0 && (
+              <>
+                <dt className="flex justify-end">
+                  <Kbd keys={playKeys} />
+                </dt>
+                <dd>Play or pause</dd>
+              </>
+            )}
             <dt className="flex justify-end gap-1">
               <Kbd keys={['Esc']} />
               <Kbd keys={['Esc']} />

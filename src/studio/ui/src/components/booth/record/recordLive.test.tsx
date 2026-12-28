@@ -717,6 +717,18 @@ describe('the lane read on a slow DAW link', () => {
     expect(daw.notify).not.toHaveBeenCalled();
   });
 
+  it('drops a read asked before a take that answers after it started (#4365)', async () => {
+    const { daw, answer, shownStatus } = await slowReads();
+    daw.client.recordStart = async () => ({ ok: true, changed: false, message: '', undoSteps: 0 });
+    await answer(1, READY);
+    await waitFor(() => expect(daw.result.current.disabled).toBe(false));
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await act(() => daw.result.current.toggle());
+    expect(daw.result.current.recording).toBe(true);
+    await answer(2, NOT_HERE);
+    expect(shownStatus()).toBe('ready');
+  });
+
   // The timer asks again long before the host gives up, so a give-up is never the newest read's.
   it('says the DAW is quiet when a read is given up on and nothing has answered since it was asked, although a newer read is out', async () => {
     const { answer, shownStatus } = await slowReads();

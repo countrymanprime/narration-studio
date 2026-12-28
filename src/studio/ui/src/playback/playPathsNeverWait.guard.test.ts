@@ -63,17 +63,20 @@ describe('no-play-path-waits-on-a-readiness-check', () => {
     },
   );
 
-  // #4124: for every pair of play paths on one page, starting one stops the other. The editing page's pair is the script and a take: each is handed the
-  // other's stop. Primitives that start a play ignore a held key's repeat (`keyRepeat.ts`).
-  // The Editing page's play paths and how they stop each other. Wired both ways: script <-> take (`stopChapter` / `stopTake` in EditingBody). One way only
-  // (a voice sample starting stops the others, `onSampleStart`: the script's `halt` and every `useRangePlayer`, so a take's app audio): a sample does not stop a
-  // take that plays in the DAW, and the script's or a take's Play does not stop a sample or the Effects tab's Compare. Those pairs are not covered here (#4139).
+  // #4124 and #4139: for every pair of play paths on the Editing page, starting one stops the other. Each registers how to stop it (`onPlayStart`) and
+  // says when it is about to play (`startingPlay`), in `playback/onePlay.ts`. Primitives that start a play ignore a held key's repeat (`keyRepeat.ts`).
   it.each([
-    ['components/editing/bar/useScriptPlayback.ts', /onSampleStart\(halt\)/],
-    ['components/engine/useRangePlayer.ts', /onSampleStart\(stop\)/],
-    ['components/editing/takes/useTakeAudition.ts', /stopChapter:\s*quiet|quiet\(\)|stopChapter\(\)/],
-  ])('%s is one end of a pair of play paths on its page (script <-> take both ways; samples one way, #4139)', (file, wired) => {
-    expect(all.find((s) => s.file === file)!.text).toMatch(wired);
+    ['components/editing/bar/useScriptPlayback.ts', /onPlayStart\(halt\)/, /startingPlay\(halt\)/],
+    ['components/editing/takes/useTakeAudition.ts', /onPlayStart\(stopFromOutside\)/, /startingPlay\(stopFromOutside\)/],
+    ['components/voicesamples/samplePlayerStore.ts', /onPlayStart\(stopSample\)/, /startingPlay\(stopSample\)/],
+    ['components/editing/effects/compareRun.ts', /onPlayStart\(stopCompare\)/, null],
+    ['components/editing/effects/EffectSettings.tsx', null, /startingPlay\(\)/],
+    ['components/editing/voicesample/VoiceSampleDialog.tsx', null, /startingPlay\(\)/],
+    ['components/engine/useRangePlayer.ts', /onPlayStart\(stop\)/, null],
+  ])('%s is wired into one-thing-plays (it stops when another starts, and says when it starts)', (file, stops, starts) => {
+    const text = all.find((s) => s.file === file)!.text;
+    if (stops) expect(text).toMatch(stops);
+    if (starts) expect(text).toMatch(starts);
   });
   it("the editing page hands the script and a take each other's stop", () => {
     const text = all.find((s) => s.file === 'components/editing/page/EditingBody.tsx')!.text;
@@ -81,14 +84,14 @@ describe('no-play-path-waits-on-a-readiness-check', () => {
     expect(text).toMatch(/stopTake:\s*\(\)\s*=>\s*auditionRef\.current\?\.stop\(\)/);
     expect(text).toMatch(/auditionRef\.current\s*=\s*audition/);
   });
-  it.each(['components/primitives/IconButton.tsx'])('%s ignores a repeated Enter or Space keydown', (file) => {
+  it.each(['components/primitives/Button.tsx', 'components/primitives/IconButton.tsx'])('%s ignores a repeated Enter or Space keydown', (file) => {
     expect(all.find((s) => s.file === file)!.text).toMatch(/\bignoreKeyRepeat\(event\)/);
   });
-  // A `Button` (or native `button`) with an `onClick` whose element draws a play, stop or pause icon, or says Play, Stop, Hear, Preview, Compare or A then B,
-  // passes `ignoreKeyRepeat` as its `onKeyDown`: a held Enter would otherwise press it again with every repeat (`IconButton` does it itself). The walk reads every
+  // A native `button` with an `onClick` whose element draws a play, stop or pause icon, or says Play, Stop, Hear, Preview, Compare or A then B,
+  // passes `ignoreKeyRepeat` as its `onKeyDown`: a held Enter would otherwise press it again with every repeat (`Button` and `IconButton` do it themselves). The walk reads every
   // component's JSX by label and icon, so a play control with an unusual label, or a label held in a variable, is not seen (named in the PR). A dialog's own
   // buttons keep `holdEnter`'s rule (none of them says Play).
-  it('every Button that plays passes ignoreKeyRepeat', () => {
+  it('every native button that plays passes ignoreKeyRepeat', () => {
     const PLAYS = /name="(play|stop|pause)"|\bfa(Play|Stop|Pause)\b|\b(Play|Hear|Preview|Compare|A then B)\b|Stop (voice|hearing|take|preview)|'Stop'|'Play'/;
     const missing: string[] = [];
     for (const { file, text } of all) {
@@ -96,7 +99,7 @@ describe('no-play-path-waits-on-a-readiness-check', () => {
       const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
       const visit = (node: ts.Node): void => {
         const opening = ts.isJsxElement(node) ? node.openingElement : ts.isJsxSelfClosingElement(node) ? node : null;
-        if (opening && ['Button', 'button'].includes(opening.tagName.getText())) {
+        if (opening && opening.tagName.getText() === 'button') {
           const attr = (name: string) => opening.attributes.properties.find((a) => ts.isJsxAttribute(a) && a.name.getText() === name);
           if (attr('onClick') && PLAYS.test(node.getText()) && !attr('onKeyDown')?.getText().includes('ignoreKeyRepeat')) {
             missing.push(`${file}:${sf.getLineAndCharacterOfPosition(node.getStart()).line + 1}`);

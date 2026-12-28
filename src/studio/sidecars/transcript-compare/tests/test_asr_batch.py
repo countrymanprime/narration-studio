@@ -123,7 +123,7 @@ def test_transcribe_reports_load_then_transcribe_progress(monkeypatch):
 
     compare.transcribe(b"fake-audio", "small", "en", progress_path="/unused")
 
-    assert calls[0] == ("LOAD", 15, "Loading Whisper model 'small' (first use may download it)...")
+    assert calls[0] == ("LOAD", 15, "Loading the transcription model 'small' (first use may download it)...")
     stages = [stage for stage, _pct, _message in calls]
     assert stages[1:] == ["TRANSCRIBE", "TRANSCRIBE"]
     # The last report reflects the final segment (2.0s of a 2.0s recording): 18 + 72% done.
@@ -136,7 +136,7 @@ def test_transcribe_reports_loading_from_the_asset_cache_when_model_dir_is_given
 
     compare.transcribe(b"fake-audio", "small", "en", progress_path="/unused", model_dir="/models/small")
 
-    assert calls[0] == ("LOAD", 15, "Loading Whisper model 'small'...")
+    assert calls[0] == ("LOAD", 15, "Loading the transcription model 'small'...")
 
 
 def test_transcribe_raises_cancelled_once_the_progress_file_is_marked_cancelled(tmp_path):

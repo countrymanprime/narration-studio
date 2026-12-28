@@ -1,7 +1,8 @@
+import { keymapFromBindings } from '../../../input/keymap';
 import { describe, expect, it } from 'vitest';
 import { COMMAND_CATALOG } from '../../../input/commands.catalog';
 import { gesture } from '../../../input/gestures';
-import { defaultKeymap } from '../../../input/keymap';
+import { defaultKeymap, type Keymap } from '../../../input/keymap';
 import { EDITING_FOOTER_SPEC, editOffHints, editingKeyHints, enterHintLabel } from './editingKeyHints';
 
 describe('key-hints-footer', () => {
@@ -45,13 +46,29 @@ describe('key-hints-footer', () => {
   });
 
   it('Enter names what it does in the state the page is in', () => {
-    expect(enterHintLabel({ takesOpen: true, onFlag: false })).toBe('Keep take');
-    expect(enterHintLabel({ takesOpen: true, onFlag: true })).toBe('Keep take');
-    expect(enterHintLabel({ takesOpen: false, onFlag: true })).toBe('Open flag card');
-    expect(enterHintLabel({ takesOpen: false, onFlag: false })).toBe('Keep take (T picks which)');
+    expect(enterHintLabel({ takesOpen: true, onFlag: false, takesKey: 'T' })).toBe('Keep take');
+    expect(enterHintLabel({ takesOpen: true, onFlag: true, takesKey: 'T' })).toBe('Keep take');
+    expect(enterHintLabel({ takesOpen: false, onFlag: true, takesKey: 'T' })).toBe('Open flag card');
+    expect(enterHintLabel({ takesOpen: false, onFlag: false, takesKey: 'T' })).toBe('Keep take (T picks which)');
     const label = (spec: Parameters<typeof editingKeyHints>[1]) => editingKeyHints(keymap, spec).find((h) => h.id === 'hint-editing.keep')?.label;
-    expect(label(EDITING_FOOTER_SPEC.map((h) => (h.id === 'editing.keep' ? { ...h, label: enterHintLabel({ takesOpen: false, onFlag: true }) } : h)))).toBe(
-      'Open flag card',
-    );
+    expect(
+      label(EDITING_FOOTER_SPEC.map((h) => (h.id === 'editing.keep' ? { ...h, label: enterHintLabel({ takesOpen: false, onFlag: true, takesKey: 'T' }) } : h))),
+    ).toBe('Open flag card');
+  });
+});
+
+describe('a pair with one key taken away (#4857)', () => {
+  it('keeps its word beside the key that is left, and goes only when both are gone', () => {
+    const word = (changes: Keymap) => editingKeyHints({ ...defaultKeymap(), ...changes }).find((hint) => hint.label === 'Word');
+    expect(word({ 'workspace.word.prev': [] })?.keys).toEqual(['→']);
+    expect(word({ 'workspace.word.next': [] })?.keys).toEqual(['←']);
+  });
+
+  it('keeps the takes hint on the previous take’s key when the next one has none, and names no key when neither has', () => {
+    const takes = (bindings: Record<string, string[]>) =>
+      editingKeyHints(keymapFromBindings(bindings, COMMAND_CATALOG, false)).find((h) => h.id === 'hint-editing.takes.next');
+    expect(takes({ 'editing.takes.next': [] })?.keys).toEqual(['Shift', 'T']);
+    expect(takes({ 'editing.takes.next': [], 'editing.takes.prev': [] })).toBeUndefined();
+    expect(enterHintLabel({ takesOpen: false, onFlag: false, takesKey: '' })).toBe('Keep take');
   });
 });

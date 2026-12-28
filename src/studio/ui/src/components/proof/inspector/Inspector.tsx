@@ -1,3 +1,4 @@
+import type { useOwnToasts } from '../../../hooks/useErrorToast';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { QuietWindow } from '../../../quietWindow';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
@@ -8,6 +9,7 @@ import { Button } from '../../primitives/Button';
 import { Field } from '../../primitives/Field';
 import { SectionLabel } from '../../primitives/SectionLabel';
 import { categoryLabel, noteTime, repeatOf } from '../findingFormat';
+import { useOverlay } from '../../../overlay/OverlayProvider';
 import { fixKindOf, savedMessage, type FixKind } from '../resolution';
 import { DecisionButtons } from './DecisionButtons';
 import { DIFF_CLASS, quoteClass } from './quoteStyle';
@@ -75,6 +77,9 @@ function Quote({ label, markup, which }: { label: string; markup: string; which:
   );
 }
 
+/** What a press in the panel is about to do to the selected note. */
+export type InspectorMove = { kind: 'decision' | 'reopen' } | { kind: 'step'; delta: -1 | 1 };
+
 /**
  * The rebuilt Inspector for one note: the time and type, the steps, the DAW and link actions, what the script says against what was heard,
  * the decision with its optional note, and the check's confidence. It reads no store and imports no router: the note, the host
@@ -96,6 +101,9 @@ export function Inspector({
   spot,
   typeControl,
   decisionGuard,
+  onMoving,
+  onRefused,
+  pageToasts,
 }: {
   finding: Finding;
   api: InspectorHostApi;
@@ -113,7 +121,14 @@ export function Inspector({
   typeControl?: ReactNode;
   /** The note the page last saved a decision for and the quiet window since, so a press for another note just after is ignored (a double press, a held key). The page holds it: the Inspector remounts for the next note. Absent, nothing is ignored. */
   decisionGuard?: { lastId: { current: string }; window: QuietWindow };
+  /** A press that moves to another note, or means to (a decision, Reopen, Previous and Next note), before it does. The page says where the keyboard goes. */
+  onMoving?: (move: InspectorMove) => void;
+  /** A decision or Reopen that was not saved, once it has answered. */
+  onRefused?: () => void;
+  /** The page's own toasts, for a failure that outlives this note's Inspector. */
+  pageToasts?: ReturnType<typeof useOwnToasts>;
 }) {
+  const overlay = useOverlay();
   const evidence = useShownEvidence({ api, finding, order, onSelect, onChanged });
   const [outcome, setOutcome] = useState<{ message: string; failed: boolean }>();
   const [saving, setSaving] = useState<{ status: FindingReviewStatus; fix?: FixKind }>();
@@ -134,6 +149,7 @@ export function Inspector({
     // A press right after a saved decision is the second half of a double press or a held key: the page has already moved to the next note, so it
     // would decide that one too (#3114).
     if (decisionGuard && decisionGuard.lastId.current !== shown.id && decisionGuard.window.quiet()) return;
+    onMoving?.(status === 'unreviewed' ? { kind: 'reopen' } : { kind: 'decision' });
     setOutcome(undefined);
     setSaving({ status, fix: chosen });
     const result = await evidence.decide(status, chosen);
@@ -142,7 +158,10 @@ export function Inspector({
       decisionGuard.lastId.current = shown.id;
       decisionGuard.window.start();
     }
-    setOutcome(result.ok ? { message: savedMessage(status, chosen ?? fix), failed: false } : { message: result.message, failed: true });
+    if (!result.ok) onRefused?.();
+    // A failure floats, where it is seen at any size: a line in the panel can be below the window, with the keyboard on a row (#4892).
+    if (!result.ok) overlay.toast(result.message, { tone: 'error', topic: 'proof-decision' });
+    setOutcome(result.ok ? { message: savedMessage(status, chosen ?? fix), failed: false } : undefined);
   };
   // A re-check can land while the narrator is down at the takes: the banner that says why the row is off is at the top of the note, so go there.
   const note = useRef<HTMLDivElement>(null);
@@ -154,6 +173,7 @@ export function Inspector({
     if (scroller.parentElement) scroller.parentElement.scrollTop = 0;
   }, [changed]);
   const step = (delta: -1 | 1) => {
+    onMoving?.({ kind: 'step', delta });
     const result = evidence.step(delta);
     setOutcome(result.ok ? undefined : { message: result.message, failed: true });
   };
@@ -177,7 +197,7 @@ export function Inspector({
             {heading}
           </h2>
           {typeControl ?? <span className="text-sm text-[var(--text-muted)]">{shownFindingNoteType(shown)}</span>}
-          <NoteSteps canPrev={evidence.canPrev && !evidence.change} canNext={evidence.canNext && !evidence.change} onStep={step} />
+          <NoteSteps canPrev={evidence.canPrev} canNext={evidence.canNext} disabled={evidence.change !== null} onStep={step} />
         </div>
         {/* Right under the head, so Hear it stands in one place for every note, in view (#4108). */}
         <InspectorActions
@@ -188,6 +208,7 @@ export function Inspector({
           onOpenBooth={onOpenBooth}
           onReopen={() => void decide('unreviewed')}
           onNoteRead={(next) => onChanged(next, false)}
+          pageToasts={pageToasts}
         />
       </div>
       <div
@@ -229,16 +250,18 @@ export function Inspector({
             onDecide={(status, chosen) => void decide(status, chosen)}
           />
         </div>
-        <Field
-          label="Note with the decision (optional)"
-          placeholder="Note with the decision (optional)"
-          labelHidden
-          compact
-          textarea
-          value={evidence.note}
-          onChange={(value) => evidence.setNote([...value].slice(0, MAX_REVIEW_NOTE_LENGTH).join(''))}
-          hint={noteLength >= COUNTER_FROM ? `${noteLength} of ${MAX_REVIEW_NOTE_LENGTH}` : undefined}
-        />
+        <div data-decision-note={shown.id}>
+          <Field
+            label="Note with the decision (optional)"
+            placeholder="Note with the decision (optional)"
+            labelHidden
+            compact
+            textarea
+            value={evidence.note}
+            onChange={(value) => evidence.setNote([...value].slice(0, MAX_REVIEW_NOTE_LENGTH).join(''))}
+            hint={noteLength >= COUNTER_FROM ? `${noteLength} of ${MAX_REVIEW_NOTE_LENGTH}` : undefined}
+          />
+        </div>
         {outcome?.failed ? (
           <p role="alert" className="text-sm text-[var(--danger-text)]">
             {outcome.message}

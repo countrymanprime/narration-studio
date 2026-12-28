@@ -21,12 +21,12 @@ describe('CheckActivityPanel', () => {
   it('names each figure and its meaning for a screen reader, and draws the phase, models and time', () => {
     render(<CheckActivityPanel view={view} percent={42} startedAt={0} ticking={false} now={() => 161_000} />);
     expect(screen.getByRole('progressbar', { name: 'Overall progress' })).toBeTruthy();
-    expect(screen.getByText('First pass and re-check')).toBeTruthy();
+    expect(screen.getByText('Transcribing and looking again')).toBeTruthy();
     expect(screen.getByText('small → large-v3-turbo')).toBeTruthy();
     expect(screen.getByText('2:41')).toBeTruthy();
-    expect(screen.getByLabelText('Chunks: 40 of 112. Pieces of audio transcribed; a short recording is one piece.')).toBeTruthy();
-    expect(screen.getByLabelText(/^Workers: 4\/5 busy\. Automatic runs 4 at once/)).toBeTruthy();
-    expect(screen.getByLabelText(/^Re-check: 3 of 7\+\. large-v3-turbo re-checks passages/)).toBeTruthy();
+    expect(screen.getByLabelText('Pieces: 40 of 112. Pieces of audio transcribed; a short recording is one piece.')).toBeTruthy();
+    expect(screen.getByLabelText(/^At once: 4\/5 busy\. Automatic runs 4 at once/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Looked again: 3 of 7\+\. large-v3-turbo looks again at passages/)).toBeTruthy();
   });
 
   it('keeps its size when nothing has been reported', () => {

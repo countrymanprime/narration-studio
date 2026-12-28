@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import type { DawCapabilities, DawResult } from '../../../api/contracts/daw';
 import type { EditCut } from '../../../api/contracts/editCuts';
 import { usePort } from '../../../ports/usePort';
-import { origTime } from '../model/cuts';
+import { origRange } from '../model/cuts';
 import type { CleanupDeps, RangeTrim } from './cleanupApply';
 import type { CleanupRow } from './cleanupRows';
 import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
@@ -41,13 +41,10 @@ export function useCleanupDeps({ cuts, onCuts }: CleanupCuts): CleanupDeps | und
   const dawName = caps?.daw ?? '';
   return useMemo(() => {
     if (!caps) return undefined;
-    const trim = ({ chapterId, itemGuid, start, end }: RangeTrim): Promise<DawResult> =>
-      daw.trimRange({ chapterId, itemId: itemGuid, start, end, fadeMs: TRIM_FADE_MS });
-    const record = async ({ chapterId, itemGuid, start, end }: RangeTrim, result: DawResult): Promise<void> => {
-      if (!result.changed) return;
-      const a = r3(origTime(latest.current.cuts, start));
+    const cutOf = ({ chapterId, itemGuid, start, end }: RangeTrim, undoSteps: number) => {
+      const a = r3(origRange(latest.current.cuts, start, end).a);
       const b = r3(a + (end - start));
-      const change = await log.editingCutRecord(chapterId, {
+      return {
         pid: '',
         keys: [],
         text: `A gap of ${Math.round((end - start) * 100) / 100} s`,
@@ -55,12 +52,28 @@ export function useCleanupDeps({ cuts, onCuts }: CleanupCuts): CleanupDeps | und
         b,
         off0: a,
         off1: b,
-        mode: 'close',
+        mode: 'close' as const,
         fadeMs: TRIM_FADE_MS,
         daw: dawName,
         guid: `${chapterId}/${itemGuid}@${start}`,
-        undoSteps: result.undoSteps,
-      });
+        undoSteps,
+      };
+    };
+    const trim = ({ chapterId, itemGuid, start, end }: RangeTrim): Promise<DawResult> =>
+      daw.trimRange({ chapterId, itemId: itemGuid, start, end, fadeMs: TRIM_FADE_MS });
+    // The record's rules are asked before the DAW, so a trim is never made and then refused (#4564).
+    const checkTrim = async (range: RangeTrim): Promise<DawResult | null> => {
+      try {
+        await log.editingCutCheck(range.chapterId, cutOf(range, 0));
+        return null;
+      } catch (e) {
+        const refused = `This gap was not trimmed: ${e instanceof Error ? e.message : String(e)}.`;
+        return { ok: false, changed: false, message: refused, undoSteps: 0, refused };
+      }
+    };
+    const record = async (range: RangeTrim, result: DawResult): Promise<void> => {
+      if (!result.changed) return;
+      const change = await log.editingCutRecord(range.chapterId, cutOf(range, result.undoSteps));
       latest.current = { ...latest.current, cuts: change.cuts };
       latest.current.onCuts(change.cuts);
     };
@@ -75,6 +88,7 @@ export function useCleanupDeps({ cuts, onCuts }: CleanupCuts): CleanupDeps | und
       });
     return {
       trim,
+      checkTrim,
       record,
       trimmed,
       ...(reducible ? { reduce: (request) => daw.reduceRangeGain(request) } : {}),

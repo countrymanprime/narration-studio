@@ -57,6 +57,8 @@ export type LiveTracks = {
   readAt: number | null;
   /** A read is in flight. */
   busy: boolean;
+  /** No read has answered and one was given up (`LIVE_TRACKS_ABANDON_MS`): nothing is said of it, and no link is judged on it. */
+  unanswered?: true;
   /** A read the narrator asked for (Refresh) is in flight; the timer's and focus's reads are not shown as busy. */
   refreshing: boolean;
   /** The last read carried REAPER's track-list revision, so a change arrives as `daw_tracks_changed` and a page that polls for the DAW's state may poll less. */
@@ -246,6 +248,7 @@ export function useLiveTracks({
           // on the backoff (a REAPER that does not answer costs each read its limit).
           if (reason instanceof AbandonedRead) {
             revision.current = '';
+            if (!hasProject.current) setState((previous) => ({ ...previous, unanswered: true }));
             if (!pressed && !force) {
               failures.current += 1;
               skipTicks.current = liveTracksBackoffMs(failures.current) / LIVE_TRACKS_POLL_MS - 1;

@@ -5,14 +5,20 @@ import { isCharacter } from '../../storyBibleTypes.selectors';
 
 /** How a quoted line's speaker chip is drawn: `confirmed` (solid) once the narrator confirmed or picked the speaker, `suggested`
  * (dashed) for any speaker found automatically, `unknown` ("?") for nobody. */
-export type CueSpeakerState = 'confirmed' | 'suggested' | 'unknown';
+/** `narration`: the narrator said the line is not speech (#4257); it has no speaker and is not one still to be found. */
+export type CueSpeakerState = 'confirmed' | 'suggested' | 'unknown' | 'narration';
 
 /** Whether the narrator chose this line's speaker: a correction. Every other speaker is a suggestion. */
 export const cueIsConfirmed = (cue: Pick<GuideDialogueCue, 'corrected' | 'speaker_source'>): boolean => cue.corrected || cue.speaker_source === 'correction';
 
 /** The chip state of a line whose speaker is `speaker` (null for nobody the page can name). */
 export const cueSpeakerState = (cue: Pick<GuideDialogueCue, 'corrected' | 'speaker_source'>, speaker: unknown): CueSpeakerState =>
-  !speaker ? 'unknown' : cueIsConfirmed(cue) ? 'confirmed' : 'suggested';
+  cue.speaker_source === 'narration' ? 'narration' : !speaker ? 'unknown' : cueIsConfirmed(cue) ? 'confirmed' : 'suggested';
+
+/** A line set to narration that stands in no quotation marks: it is plain text again, with no chip. A quotation's offsets take in its
+ * two marks and its `quote_text` does not, so anything else is not one. */
+export const isPlainNarration = (cue: Pick<GuideDialogueCue, 'speaker_source' | 'quote_start' | 'quote_end' | 'quote_text'>): boolean =>
+  cue.speaker_source === 'narration' && cue.quote_end - cue.quote_start !== [...cue.quote_text].length + 2;
 
 /** The entries a line's chip can name: every character (`isCharacter`: a speaking type, or a Needs Review or Draft entry not yet
  * filed), the same list the speaker picker offers. A line given to any other entry (a place, an item) has no speaker. */

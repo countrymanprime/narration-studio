@@ -40,8 +40,11 @@ export type CommandDescriptor = {
    * and must be reachable from any (#4246, keyboard walkthrough of #4253).
    */
   throughLayers?: true;
+  /** Runs from a field or a widget too, while its key is Escape, unless that one used it (`preventDefault`). */
+  fromFields?: boolean;
   /** A modified gesture that a text field already answers (Ctrl+Z is the field's own undo): the router leaves it to the field and runs the command from anywhere else. */
-  fieldsKeep?: true;
+  /** Or `'typing'`: a field keeps the key only while it has typing of its own to take back (`fieldKeepsUndo`, #4695). */
+  fieldsKeep?: true | 'typing';
   /**
    * The Booth's take keys: the router offers the gesture to the command in the document's capture phase, before the control that has focus acts on it, and the command answers whether it takes it
    * (`takeKeys.ts`). Only a `booth` row may set it, so no key outside the Booth is claimed ahead of a focused control (`commands.catalog.test.ts`).
@@ -73,6 +76,9 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     defaults: [key('ArrowLeft', ['Alt']), key('BrowserBack'), key('BracketLeft', ['Mod'])],
     group: 'Go to',
     surfaces: ['jumpMenu', 'help', 'settings'],
+    // Over a popup they close it (`closeLayerForBack`, #4771): claimed ahead of it, since a dialog or menu keeps the arrow keys to itself.
+    throughLayers: true,
+    beatsFocus: true,
   },
   {
     id: 'nav.forward',
@@ -81,6 +87,9 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     defaults: [key('ArrowRight', ['Alt']), key('BrowserForward'), key('BracketRight', ['Mod'])],
     group: 'Go to',
     surfaces: ['jumpMenu', 'help', 'settings'],
+    // Over a popup they close it (`closeLayerForBack`, #4771): claimed ahead of it, since a dialog or menu keeps the arrow keys to itself.
+    throughLayers: true,
+    beatsFocus: true,
   },
   // Settings from anywhere (the VS Code binding); the page offers Back to where the narrator was.
   {
@@ -281,6 +290,8 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     group: 'Editing',
     surfaces: ['help', 'settings'],
   },
+  // No default key: it is rare, and in the jump menu and the waveform's menu (#4844).
+  { id: 'editing.range.make', label: 'Make a range of the selected words', scope: 'page', defaults: [], group: 'Editing', surfaces: ['settings'] },
   {
     id: 'editing.menu',
     label: 'Open the menu of the cursor word',
@@ -289,12 +300,22 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     group: 'Editing',
     surfaces: ['help', 'settings'],
   },
-  { id: 'editing.chapter.next', label: 'Next chapter', scope: 'page', defaults: [key('ArrowDown', ['Alt'])], group: 'Editing', surfaces: ['help', 'settings'] },
+  // A field or a list of choices keeps the chord: Alt+Down opens a select (#4703).
+  {
+    id: 'editing.chapter.next',
+    label: 'Next chapter',
+    scope: 'page',
+    defaults: [key('ArrowDown', ['Alt'])],
+    fieldsKeep: true,
+    group: 'Editing',
+    surfaces: ['help', 'settings'],
+  },
   {
     id: 'editing.chapter.prev',
     label: 'Previous chapter',
     scope: 'page',
     defaults: [key('ArrowUp', ['Alt'])],
+    fieldsKeep: true,
     group: 'Editing',
     surfaces: ['help', 'settings'],
   },
@@ -358,6 +379,27 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     group: 'Script',
     surfaces: ['help', 'settings'],
   },
+  // Selecting words by keyboard (#4382), on the keys Editing extends its selection by. They act only while the reader or a line of it has focus.
+  {
+    id: 'script.select.shrink',
+    label: 'Select one word less in the script',
+    scope: 'page',
+    repeats: true,
+    defaults: [key('ArrowLeft', ['Shift'])],
+    shadows: ['editing.word.extend.prev'],
+    group: 'Script',
+    surfaces: ['help', 'settings'],
+  },
+  {
+    id: 'script.select.extend',
+    label: 'Select words in the script, one more at a time',
+    scope: 'page',
+    repeats: true,
+    defaults: [key('ArrowRight', ['Shift'])],
+    shadows: ['editing.word.extend.next'],
+    group: 'Script',
+    surfaces: ['help', 'settings'],
+  },
   {
     id: 'script.escape',
     label: 'Close Find, or the drawer',
@@ -395,6 +437,7 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     scope: 'page',
     defaults: [key('ArrowDown'), key('KeyJ')],
     shadows: ['workspace.paragraph.next'],
+    repeats: true,
     group: 'Proof',
     surfaces: ['help', 'settings'],
   },
@@ -404,6 +447,7 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     scope: 'page',
     defaults: [key('ArrowUp'), key('KeyK')],
     shadows: ['workspace.paragraph.prev'],
+    repeats: true,
     group: 'Proof',
     surfaces: ['help', 'settings'],
   },
@@ -445,6 +489,8 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     scope: 'page',
     defaults: [key('Escape')],
     shadows: ['editing.escape', 'script.escape'],
+    // The way out of a chapter is the same from its sliders, lists and note boxes (#4023).
+    fromFields: true,
     group: 'Proof',
     surfaces: ['help', 'settings'],
   },
@@ -526,6 +572,16 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     defaults: [key('ArrowLeft')],
     group: 'Booth',
     repeats: true,
+    surfaces: ['help', 'settings'],
+  },
+  {
+    id: 'booth.menu',
+    label: 'Open the menu of the word you are on',
+    scope: 'booth',
+    defaults: [key('F10', ['Shift']), key('ContextMenu')],
+    // A text field's own menu (cut, copy, paste) stays the field's.
+    fieldsKeep: true,
+    group: 'Booth',
     surfaces: ['help', 'settings'],
   },
   { id: 'booth.roll', label: 'Roll again', scope: 'booth', defaults: [key('KeyR')], group: 'Booth', surfaces: ['help', 'settings'] },
@@ -658,14 +714,14 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
   // refusal, said in a toast, not a silent "Not while recording". No text field in the app answers Ctrl+S, so there is no `fieldsKeep`: it saves from a field too, and preventDefault stops the webview's own save.
   {
     id: 'project.save',
-    label: 'Save the DAW project',
+    label: 'Save the open form and the DAW project',
     scope: 'global',
     defaults: [key('KeyS', ['Mod'])],
     group: 'Edit',
     surfaces: ['jumpMenu', 'help', 'settings'],
   },
   // Undo the last change in the journal, as the mock's Ctrl+Z and its "Undo" jump row do. The router lets a modified gesture through a text
-  // field, which would take the field's own undo, so `fieldsKeep` makes it step aside there.
+  // field, which would take the field's own undo, so `fieldsKeep` makes it step aside where there is typing to take back (`fieldKeepsUndo`, #4695).
   {
     id: 'undo.last',
     label: 'Undo the last change',
@@ -674,7 +730,7 @@ export const COMMAND_CATALOG: readonly CommandDescriptor[] = [
     group: 'Edit',
     // Not in `jumpMenu`: the shell's provider lists it as "Undo: <last change>" (components/layout/useShellCommands.ts), with the journal's label.
     surfaces: ['help', 'settings'],
-    fieldsKeep: true,
+    fieldsKeep: 'typing',
   },
 ];
 

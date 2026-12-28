@@ -16,13 +16,15 @@ function Harness({
   window,
   onSort = () => {},
   findings = notesFixture(),
+  initial = null,
 }: {
   all?: boolean;
   window?: NoteWindow;
   onSort?: (s: NoteSort) => void;
   findings?: ReturnType<typeof notesFixture>;
+  initial?: string | null;
 }) {
-  const [sel, setSel] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(initial);
   const [sort, setSort] = useState<NoteSort>('time');
   return (
     <TooltipProvider>
@@ -148,6 +150,21 @@ describe('in-view-chip-only-when-the-window-is-narrower', () => {
   });
 });
 
+// #4683: a zoom can take the waveform past the selected note; its row stays, so a decision key marks the note the Note panel shows.
+describe('in-view-keeps-the-selected-note', () => {
+  it('lists the selected note though the window has passed it', () => {
+    const window = { start: 10, len: 100, total: 760 };
+    const all = notesFixture();
+    const view = render(<Harness all={false} window={window} />);
+    const listed = dataRows().length;
+    view.unmount();
+    const outside = all.find((finding) => (finding.time_range?.start ?? 0) > window.start + window.len)!;
+    render(<Harness all={false} window={window} initial={outside.id} />);
+    expect(dataRows()).toHaveLength(listed + 1);
+    expect(dataRows().filter((row) => row.getAttribute('aria-current') === 'true')).toHaveLength(1);
+  });
+});
+
 // #2800 (qa B1): a chapter whose open notes have no time (retired take-review notes) read "0 of 2 / No notes match" under In view.
 describe('in-view-keeps-notes-with-no-time', () => {
   it('lists a chapter whose notes have no time, with In view on', () => {
@@ -185,21 +202,16 @@ describe('sources-line-names-the-analyzers', () => {
 });
 
 describe('selection-and-keys', () => {
-  it('moves with the arrows and J/K, selects with Enter, keeps one row in the tab order', async () => {
+  // The note keys are the page's commands, with the narrator's own keys (`ProofPage.test.tsx`, #4857).
+  it('selects with a press and with Enter, keeps one row in the tab order', async () => {
     render(<Harness />);
     expect(dataRows().filter((r) => r.tabIndex === 0)).toHaveLength(1);
     await userEvent.click(dataRows()[0]);
-    expect(dataRows()[0].getAttribute('aria-selected')).toBe('true');
-    await userEvent.keyboard('{ArrowDown}');
-    expect(dataRows()[1].getAttribute('aria-selected')).toBe('true');
-    await userEvent.keyboard('j');
-    expect(dataRows()[2].getAttribute('aria-selected')).toBe('true');
-    await userEvent.keyboard('k{ArrowUp}');
-    expect(dataRows()[0].getAttribute('aria-selected')).toBe('true');
+    expect(dataRows()[0].getAttribute('aria-current')).toBe('true');
     expect(dataRows().filter((r) => r.tabIndex === 0)).toEqual([dataRows()[0]]);
     dataRows()[3].focus();
     await userEvent.keyboard('{Enter}');
-    expect(dataRows()[3].getAttribute('aria-selected')).toBe('true');
+    expect(dataRows()[3].getAttribute('aria-current')).toBe('true');
   });
   it('leaves the keys to the find field while typing', async () => {
     render(<Harness />);
@@ -230,7 +242,7 @@ describe('focus-follows-a-selection-the-page-moves', () => {
     act(() => rows[0].focus());
     expect(document.activeElement).toBe(rows[0]);
     view.rerender(<Moved selectedId={second} />);
-    expect(document.activeElement).toBe(screen.getAllByRole('row').find((r) => r.getAttribute('aria-selected') === 'true'));
+    expect(document.activeElement).toBe(screen.getAllByRole('row').find((r) => r.getAttribute('aria-current') === 'true'));
   });
 
   it('leaves focus alone when it was not on a row (the Inspector, the sort box)', () => {
@@ -309,7 +321,7 @@ describe('ctrl-f-is-the-jump-menus-on-proof', () => {
     const field = await screen.findByRole('textbox', { name: 'Find in notes' });
     expect((field as HTMLInputElement).value).toBe('rowan');
     expect(dataRows()).toHaveLength(1);
-    expect(dataRows()[0]?.getAttribute('aria-selected')).toBe('true');
+    expect(dataRows()[0]?.getAttribute('aria-current')).toBe('true');
   });
 
   it('offers nothing once the panel is gone', () => {

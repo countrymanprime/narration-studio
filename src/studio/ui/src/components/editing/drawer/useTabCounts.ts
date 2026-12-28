@@ -13,14 +13,14 @@ export function proposalTotal(findings: readonly Finding[]): number {
 /**
  * The two counts the drawer's tabs wear that the page does not already hold: the clean-up proposals of the chapter's audio (the tab adds the
  * flags to them), and the chapter's backups. Both are read from the ports the tabs read, so a tab and its label agree. A read that fails
- * leaves the count at 0; the tab itself says why.
+ * leaves the clean-up count at 0 and the backups tab with none; the tab itself says why.
  */
-export function useTabCounts(chapterId: string, backups: boolean): { proposals: number; backups: number } {
+export function useTabCounts(chapterId: string, backups: boolean): { proposals: number; backups: number | null } {
   const findingsPort = usePort('findings');
   const editing = usePort('editing');
   const daw = usePort('daw');
   const [found, setFound] = useState<{ chapterId: string; n: number } | null>(null);
-  const [kept, setKept] = useState<{ chapterId: string; n: number } | null>(null);
+  const [kept, setKept] = useState<{ chapterId: string; n: number | null } | null>(null);
   const [version, setVersion] = useState(0);
 
   useEffect(() => onCleanupChanged(() => setVersion((v) => v + 1)), []);
@@ -46,7 +46,8 @@ export function useTabCounts(chapterId: string, backups: boolean): { proposals: 
     let live = true;
     daw.backups().then(
       (all) => live && setKept({ chapterId, n: all.filter((b) => b.chapterId === chapterId).length }),
-      () => undefined,
+      // Not read is not none: the tab wears no count.
+      () => live && setKept({ chapterId, n: null }),
     );
     return () => {
       live = false;

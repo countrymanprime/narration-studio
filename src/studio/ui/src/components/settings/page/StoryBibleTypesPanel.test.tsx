@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { clearToasts, findToast, toastTexts } from '../../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -113,7 +114,7 @@ describe('Story Bible types panel (SN-M53)', () => {
     // A taken name is refused by the host: its sentence shows and the field goes back.
     fireEvent.change(nameField('Location'), { target: { value: 'Character' } });
     fireEvent.blur(nameField('Location'));
-    expect((await within(panel()).findByRole('alert')).textContent).toContain('already');
+    await findToast('already');
     expect(nameField('Location').value).toBe('Location');
     expect((await api.guideTypes()).map((type) => type.name)).toContain('Location');
   });
@@ -150,18 +151,18 @@ describe('Story Bible types panel (SN-M53)', () => {
     await waitFor(() => expect(addButton.getAttribute('aria-disabled')).toBeNull(), { timeout: 3000 });
     fireEvent.click(addButton);
     expect(add).not.toHaveBeenCalled();
-    expect((await within(panel()).findByRole('alert')).textContent).toContain('Give the type a new name.');
+    await findToast('Give the type a new name.');
     fireEvent.change(newType, { target: { value: 'character' } });
     fireEvent.click(addButton);
     await waitFor(() => expect(add).toHaveBeenCalledWith('character'));
-    expect((await within(panel()).findByRole('alert')).textContent).toContain('already');
+    await findToast('already');
     expect(newType.value).toBe('character');
 
     fireEvent.change(newType, { target: { value: 'Creature' } });
     fireEvent.keyDown(newType, { key: 'Enter' });
     await screen.findByRole('textbox', { name: 'Type name: Creature' });
     expect(newType.value).toBe('');
-    expect(within(panel()).queryByRole('alert')).toBeNull();
+    await waitFor(() => expect(toastTexts()).toEqual([]));
   });
 
   it('a second press on Remove before the host answers removes nothing more (the next row moves under the pointer)', async () => {
@@ -315,7 +316,30 @@ describe('Story Bible types panel (SN-M53)', () => {
         <StoryBibleTypesPanel />
       </ApiProvider>,
     );
-    expect((await within(panel()).findByRole('alert')).textContent).toContain('no project is open');
+    expect((await findToast('no project is open')).action?.label).toBe('Retry');
+    expect(within(panel()).queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps a Retry in the panel after the toast has gone, and takes the toast away with the panel', async () => {
+    const api = createMockApi();
+    const real = api.guideTypes.bind(api);
+    let failing = true;
+    api.guideTypes = async () => {
+      if (failing) throw new Error('no project is open');
+      return real();
+    };
+    const view = render(
+      <ApiProvider api={api}>
+        <StoryBibleTypesPanel />
+      </ApiProvider>,
+    );
+    await findToast('no project is open');
+    clearToasts();
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Retry' }));
+    await findToast('no project is open');
+    view.unmount();
+    expect(toastTexts()).toEqual([]);
+    failing = false;
   });
 });
 
@@ -435,6 +459,18 @@ describe('text typed in New type is held until it is added (#3457)', () => {
     expect(registry.heldNow()).toEqual([]);
   });
 
+  it('marks the New type box for the refused name only (#4634)', async () => {
+    const api = await mount();
+    vi.spyOn(api, 'guideTypeAdd').mockRejectedValueOnce(new Error('That type is already there.'));
+    const box = within(panel()).getByRole('textbox', { name: 'New type' });
+    fireEvent.change(box, { target: { value: 'Character' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(box.getAttribute('aria-invalid')).toBe('true'));
+    fireEvent.change(box, { target: { value: 'Potion' } });
+    expect(box.getAttribute('aria-invalid')).toBeNull();
+    act(() => registry.discard());
+  });
+
   it('a name whose add is on its way is not held, and the add is sent once (#3457 B12)', async () => {
     const api = await mount();
     const real = api.guideTypeAdd.bind(api);
@@ -455,5 +491,18 @@ describe('text typed in New type is held until it is added (#3457)', () => {
     await act(async () => undefined); // the queued rename starts a microtask later
     await act(async () => finish());
     await waitFor(() => expect((within(panel()).getByRole('textbox', { name: 'New type' }) as HTMLInputElement).value).toBe(''));
+  });
+});
+
+describe('a held Enter in New type (#3495)', () => {
+  it('adds nothing and says nothing', async () => {
+    const api = createMockApi();
+    const add = vi.spyOn(api, 'guideTypeAdd');
+    await renderPanel(api);
+    const box = within(panel()).getByRole('textbox', { name: 'New type' });
+    fireEvent.change(box, { target: { value: 'Creature' } });
+    fireEvent.keyDown(box, { key: 'Enter', repeat: true });
+    fireEvent.keyDown(box, { key: 'Enter', isComposing: true });
+    expect(add).not.toHaveBeenCalled();
   });
 });

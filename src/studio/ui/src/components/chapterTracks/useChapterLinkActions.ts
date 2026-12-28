@@ -5,7 +5,7 @@ import { usePort } from '../../ports/usePort';
 import { useReadChapters } from '../../studio/useChapters';
 import { chapterNameLookup } from './useChapterNameOf';
 import { describeApiError } from '../../api/errorMessage';
-import { hasVisibleText, isolatedIfRtl, spaceOutInvisible } from '../../visibleText';
+import { hasVisibleText, isolatedIfRtl, shortened, spaceOutInvisible } from '../../visibleText';
 
 /** The title the host kept with a displaced chapter's link, trimmed, or undefined when it is empty: the takeover sentence then says "a chapter no
  * longer in the manuscript", so none is silent or reads " was linked to that track" with no name (#3053). */
@@ -15,7 +15,7 @@ export function keptTitle(storedTitle: unknown): string | undefined {
   const clean = spaceOutInvisible(storedTitle).replace(/\s+/g, ' ').trim();
   // A title made only of characters that draw nothing names nobody: it falls back like an empty one.
   if (!hasVisibleText(clean)) return undefined;
-  return clean.length > MAX_TITLE ? `${clean.slice(0, MAX_TITLE - 1)}…` : clean;
+  return shortened(clean, MAX_TITLE);
 }
 /** A chapter's name as the Link a track dialog and the sentences around it say it: cleaned and clipped like a kept title, and "This chapter" when blank. */
 export function dialogChapterName(name: string): string {

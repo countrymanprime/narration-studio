@@ -47,6 +47,45 @@ function sized() {
 const translate = (el: HTMLElement) => parseFloat(/-?[\d.]+(?=px)/.exec(el.style.transform)![0]);
 const wheel = (box: HTMLElement, deltaY: number, deltaMode = 0) => act(() => void fireEvent.wheel(box, { deltaY, deltaMode }));
 
+describe('a move of the view before the page has drawn it', () => {
+  beforeEach(sized);
+  afterEach(() => vi.unstubAllGlobals());
+
+  // The first turn of the wheel draws paragraphs at their real height, so the text changes size before React redraws with `browse` (#4700).
+  it('stays where the wheel put it when the text changes size before the redraw', () => {
+    const watchers: (() => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(watch: () => void) {
+          watchers.push(watch);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    // `onBrowse` is a spy, so `browse` stays false, as it is between the wheel and the redraw.
+    const { box, text, onBrowse } = setup({ position: { paragraphId: 'p1', word: 0 } });
+    const rest = translate(text);
+    wheel(box, 100);
+    const moved = translate(text);
+    expect(moved).not.toBe(rest);
+    act(() => watchers.forEach((watch) => watch()));
+    expect(translate(text)).toBe(moved);
+    expect(onBrowse).toHaveBeenLastCalledWith(true);
+  });
+
+  it('comes back when the page puts the view back on the reading', () => {
+    const { box, text, props, rerender } = setup({ position: { paragraphId: 'p1', word: 0 } });
+    const rest = translate(text);
+    wheel(box, 100);
+    rerender(<BoothText {...props} browse />);
+    expect(translate(text)).not.toBe(rest);
+    rerender(<BoothText {...props} />);
+    expect(translate(text)).toBe(rest);
+  });
+});
+
 describe('read and unread text colour', () => {
   it('draws only what has been read in the muted colour; the sentence being read and everything not yet read keep the full text colour', () => {
     setup();
@@ -134,6 +173,12 @@ describe('one-phrase-is-lit-the-ones-read-are-dimmed-and-one-word-is-marked', ()
     // The Garden is a Place: the registry's entity mark in the place hue, a tint with a 2px line.
     const garden = [...document.querySelectorAll<HTMLElement>('[data-word]')].find((word) => word.textContent === 'garden')!;
     expect(garden.style.boxShadow).toBe('inset 0 -2px 0 var(--place)');
+  });
+
+  it('gives a note the key that presses it, and prints nothing but the text and the notes', () => {
+    const { container } = setup({ notes: sampleNotes, pressKey: { label: 'Shift+Enter', aria: 'Shift+Enter', matches: () => false } });
+    expect(container.querySelector('[data-note]')!.getAttribute('aria-keyshortcuts')).toBe('Shift+Enter');
+    expect(container.textContent).not.toContain('native-control-ok');
   });
 
   it('draws a narrator mark in its type’s colour and the line style it chose, not always a solid underline (D8)', () => {
@@ -312,6 +357,33 @@ describe('starting-a-take-brings-the-view-back', () => {
     expect(translate(text)).not.toBeCloseTo(y0);
     rerender(<BoothText {...props} browse={false} />);
     expect(translate(text)).toBeCloseTo(y0);
+  });
+});
+
+describe('looking-ahead-while-the-voice-moves-on', () => {
+  beforeEach(sized);
+  afterEach(() => vi.unstubAllGlobals());
+
+  // An observer made again for every word reports the size at once each time, and the view was put back after being moved: the text flashed (#4676).
+  it('watches the size once, whatever word is being read', () => {
+    let made = 0;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor() {
+          made += 1;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const { box, rerender, props } = setup({ position: { paragraphId: 'p1', word: 0 } });
+    wheel(box, 100);
+    rerender(<BoothText {...props} browse />);
+    const before = made;
+    rerender(<BoothText {...props} browse position={{ paragraphId: 'p2', word: 6 }} />);
+    rerender(<BoothText {...props} browse position={{ paragraphId: 'p3', word: 0 }} />);
+    expect(made).toBe(before);
   });
 });
 
@@ -562,5 +634,45 @@ describe('the cursor is the only mark of where a take starts (#3858)', () => {
     expect(document.querySelectorAll('[data-start]')).toHaveLength(0);
     expect(document.body.innerHTML).not.toContain('Next take starts here');
     expect(document.querySelectorAll('[data-current]')).toHaveLength(1);
+  });
+});
+
+describe('a list opened from a speaker chip', () => {
+  it('moves no reading position and clears nothing when its search box is clicked (#4259)', async () => {
+    const onBackground = vi.fn();
+    const { onSeek } = setup({ onBackground });
+    await userEvent.click(screen.getAllByRole('button', { name: /Change speaker/ })[0]);
+    await userEvent.click(await screen.findByRole('combobox'));
+    expect(onSeek).not.toHaveBeenCalled();
+    expect(onBackground).not.toHaveBeenCalled();
+  });
+});
+
+describe('BoothText with several marks on a word (#4377)', () => {
+  const span = { paragraphId: 'p1', start: 0, end: 5 };
+  const marks = (count: number) =>
+    (['underline', 'double', 'dotted', 'wavy'] as const)
+      .slice(0, count)
+      .map((style) => ({ ...span, kind: 'mark' as const, colour: 'info' as const, style, title: style }));
+  const paragraphs = [{ id: 'p1', text: 'Alice sat down.' }];
+
+  it('draws each further mark as a line inside the word and keeps its words', () => {
+    const { container } = setup({ paragraphs, position: undefined, decorations: marks(3), notes: [] });
+    const word = container.querySelector('[data-word="0"]')!;
+    expect(word.querySelectorAll('[data-mark-line]')).toHaveLength(2);
+    expect(word.textContent).toBe('Alice');
+    expect(word.getAttribute('title')).toBe('underline, double, dotted');
+    expect(container.querySelector('[data-more-marks]')).toBeNull();
+  });
+
+  it('says how many marks it had no room for under the paragraph', () => {
+    const { container } = setup({ paragraphs, position: undefined, decorations: marks(4), notes: [] });
+    expect(container.querySelector('[data-more-marks]')?.textContent).toBe('+1 mark');
+  });
+
+  it('counts two alike marks as two', () => {
+    const twice = [...marks(3), { ...marks(1)[0]!, title: 'query' }, { ...marks(1)[0]!, title: 'query' }];
+    const { container } = setup({ paragraphs, position: undefined, decorations: twice, notes: [] });
+    expect(container.querySelector('[data-more-marks]')?.textContent).toBe('+2 marks');
   });
 });

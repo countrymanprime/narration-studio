@@ -4,7 +4,18 @@ import { pressAgeMs } from '../components/primitives/echoGuard';
 import type { ClaimEvent, CommandClaim, CommandClaims } from './router';
 import { holdAgain, notePick, pickHeld, resetPickHold } from './pickHold';
 import { STOP_GUARD_MS } from './stopGuard';
-import { closableLayerOpen, insidePicker, insideQuestionLayer, OWNS_KEYS, pickerOpen, questionLayerOpen, takesTypedText } from './targets';
+import {
+  closableLayerOpen,
+  insidePicker,
+  insideQuestionLayer,
+  OWNS_KEYS,
+  pickerOpen,
+  questionLayerOpen,
+  softLayerOpen,
+  softLayerShown,
+  takesTypedText,
+  topKeyLayer,
+} from './targets';
 
 /**
  * The Booth's take keys (`reading.toggle`: Space, Enter, the numpad's Enter, and a pedal's Space; `booth.mode.switch`: Ctrl+Alt+Space) start or stop a take, whatever has focus or is open
@@ -17,6 +28,7 @@ import { closableLayerOpen, insidePicker, insideQuestionLayer, OWNS_KEYS, picker
  * - Space, or any key that would insert text (a letter a take key was rebound to), in a field that takes typed text (the speaker and voice search): typing works. A key that types
  *   nothing (F8, PageDown: a footswitch's key) is the take's there too. A field in a popup that is already leaving keeps nothing: it is going.
  * A toast's button is no exception: the take key does not press it, so a take key right after a press on one is a take key like any other.
+ * - Enter in a bookmark editor's box while the DAW's own take runs (`data-enter-saves`): it saves there, since the app cannot stop that take (#4796).
  * There is one more, inside "Stop recording?" only: a button the narrator moved to there does what it says (`focusedAnswerButton`). There is no other exception. A Booth that cannot record (a gate, a start under way, a take REAPER started) still takes the key, and the page says why instead of the focused control acting.
  */
 
@@ -81,7 +93,10 @@ export function takeKeyClaim(event: ClaimEvent, takeRunning = false): CommandCla
     if (!event.repeat) armPickHold(event.target as Element, at);
     return null;
   }
-  // With no picker open, Enter is the take even in a box that takes a newline (owner rule, #4175); the Booth has no multi-line box, so no note is lost. A key that inserts nothing (F8) is the take's too.
+  // With no picker open, Enter is the take even in a box that takes a newline (owner rule, #4175). The Booth's one such box, a bookmark's Note, saves what
+  // was typed as its popup closes, and Shift+Enter makes the new line; the editor says both (#4708). A key that inserts nothing (F8) is the take's too.
+  // A box marked `data-enter-saves` keeps Enter: a text editor open over a take the DAW itself started, which the app cannot stop (#4796).
+  if (plainEnter && event.target instanceof Element && event.target.matches('input, textarea') && event.target.closest('[data-enter-saves]')) return null;
   const typed = event.types === true && !enter;
   const leaving = event.target instanceof Element && event.target.closest(CLOSING) !== null;
   if (typed && takesTypedText(event.target) && !leaving) return null;
@@ -102,17 +117,17 @@ const sendEscape = (): void => {
  * Closes the popup the take key found open (a menu, a popover, the engine panel) the way Escape does. The take acts at once; the popup is going. An Escape closes one layer: a note that a
  * focused icon opened (a tooltip is a popover too) or a menu opened from a row of the engine panel takes the first one, so a layer that is still open a frame later gets another, a few times at most.
  */
-function closeTopLayer(closing: () => void | (() => void)): () => void {
-  if (!closableLayerOpen()) return () => {};
+function closeTopLayer(closing: () => void | (() => void), layerOpen: () => boolean = closableLayerOpen): () => void {
+  if (!layerOpen()) return () => {};
   const undo = closing();
   sendEscape();
   let rounds = 3;
   let frame = 0;
   const again = (): void => {
     frame = 0;
-    if (--rounds < 0 || questionLayerOpen() || !closableLayerOpen()) {
+    if (--rounds < 0 || questionLayerOpen() || !layerOpen()) {
       // A layer that is still open when the retries end, or a question that opened meanwhile, did not close: it keeps its own hand-back.
-      if (typeof undo === 'function' && closableLayerOpen()) undo();
+      if (typeof undo === 'function' && layerOpen()) undo();
       return;
     }
     sendEscape();
@@ -123,6 +138,38 @@ function closeTopLayer(closing: () => void | (() => void)): () => void {
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
   };
+}
+
+/** How long `closeSoftLayers` waits for a closed popup to leave the page, and then for it to hand the focus back. */
+const LAYERS_GONE_MS = 1000;
+const HAND_BACK_MS = 50;
+
+/**
+ * Closes every open menu, popover and list as its own Escape would (a bookmark's editor saves), for a question nobody on the page asked for: the window's
+ * close (#4769). Resolves once they are off the page and the focus is back where they were opened from, so the question opens with nothing over it.
+ */
+export async function closeSoftLayers(): Promise<void> {
+  if (!softLayerShown()) return;
+  closeTopLayer(() => {}, softLayerOpen);
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  for (let waited = 0; softLayerShown() && waited < LAYERS_GONE_MS; waited += HAND_BACK_MS) await pause(HAND_BACK_MS);
+  await pause(HAND_BACK_MS);
+}
+
+/**
+ * What Back and Forward do with a panel, dialog, menu or popover over the page (#4771): the top one closes as its own Escape would, and the page stays. A question
+ * (an alert dialog) stays up, unless it holds a text box (the mastering approval's Macro): that one is a form, whose Escape asks for itself (#4826). So does a dialog that Escape does not close while it works. False when nothing is over the page, so the move goes on.
+ */
+export function closeLayerForBack(): boolean {
+  const top = topKeyLayer();
+  if (!top) return false;
+  const question = top.closest('[role="alertdialog"]');
+  if (!question || Array.from(question.querySelectorAll('input, textarea')).some(takesTypedText))
+    closeTopLayer(
+      () => {},
+      () => topKeyLayer() === top,
+    );
+  return true;
 }
 
 /** What a take key runs, and what the router asks before it (`useCommand(id, run, true, claims)`): `act` starts or stops the take, after the open popup has closed; `closing` runs first when one is open (the Booth hands the page its focus: `claimFocusForPage(true)`). */
@@ -170,6 +217,8 @@ export function useTakeKey(
       }
       return;
     }
+    // "Stop recording?" still up with no take running (it ended, and is about to be asked again): the key has nothing to stop and starts nothing (#4770).
+    if (takeRunning && !takeRunning() && document.querySelector('[data-take-key="act"]')) return;
     cancelRetry.current();
     cancelRetry.current = closeTopLayer(closing);
     // The take acts at once, and a failure of it is noted in the run log, not left as an unhandled rejection (the press already answers the narrator in its own way).
@@ -179,7 +228,7 @@ export function useTakeKey(
     } catch (error) {
       failed(error);
     }
-  }, [act, closing, inQuestion, onHeld]);
+  }, [act, closing, inQuestion, onHeld, takeRunning]);
   const claims = useCallback<CommandClaims>(
     (event) => {
       const running = takeRunning?.() ?? false;

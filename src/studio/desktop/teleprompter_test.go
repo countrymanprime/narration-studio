@@ -310,7 +310,7 @@ func TestTeleprompterStartRejectsAMoonshineModelOutsideTheApprovedCatalog(t *tes
 	host, closeServer := hostForMoonshineStart(t, "windows")
 	defer closeServer()
 
-	if _, err := host.TeleprompterStart(map[string]string{"engine": "moonshine", "model": "medium"}); err == nil || !strings.Contains(err.Error(), "Moonshine") {
+	if _, err := host.TeleprompterStart(map[string]string{"engine": "moonshine", "model": "medium"}); err == nil || !strings.Contains(err.Error(), "the selected live model is not in the approved catalog") {
 		t.Fatalf("err = %v, want a model outside the Moonshine catalog refused", err)
 	}
 }
@@ -320,7 +320,7 @@ func TestTeleprompterStartReportsAMissingMoonshineCatalog(t *testing.T) {
 	defer closeServer()
 	host.platform = "windows"
 
-	if _, err := host.TeleprompterStart(map[string]string{"engine": "moonshine"}); err == nil || !strings.Contains(err.Error(), "Moonshine catalog is unavailable") {
+	if _, err := host.TeleprompterStart(map[string]string{"engine": "moonshine"}); err == nil || !strings.Contains(err.Error(), "the approved live model catalog is unavailable") {
 		t.Fatalf("err = %v", err)
 	}
 }

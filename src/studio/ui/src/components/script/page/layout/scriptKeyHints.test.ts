@@ -14,19 +14,31 @@ describe('the key hints under the Script reader', () => {
 
   it("are the mock Legend's, in its order, with the caps from the keymap", () => {
     expect(scriptKeyHints(keymap).map((hint) => [hint.keys, hint.label])).toEqual([
-      [['↑', '↓'], 'scroll'],
-      [['←', '→'], 'prep state'],
-      [['Alt', '↑', '↓'], 'chapter'],
-      [['B'], 'bookmark'],
-      [['Alt', '[', ']'], 'bookmarks'],
-      [['Ctrl', 'F'], 'search'],
+      [['↑', '↓'], 'Scroll'],
+      [['←', '→'], 'Prep state'],
+      [['Shift', '←', '→'], 'Select words'],
+      [['Alt', '↑', '↓'], 'Chapter'],
+      [['B'], 'Bookmark'],
+      [['Ctrl', 'F'], 'Search'],
+    ]);
+  });
+
+  it('with words selected, say what the keys do then and leave the prep state out', () => {
+    expect(scriptKeyHints(keymap, true).map((hint) => [hint.keys, hint.label])).toEqual([
+      [['↑', '↓'], 'Scroll'],
+      [['←', '→'], 'Word'],
+      [['Shift', '←', '→'], 'Select words'],
+      [['Enter'], 'Toolbar'],
+      [['Esc'], 'Clear'],
+      [['B'], 'Bookmark'],
+      [['Ctrl', 'F'], 'Search'],
     ]);
   });
 
   it('a rebound key shows its new gesture, and a command with no gesture leaves its hint out', () => {
     const rebound = { ...keymap, 'bookmark.here': [gesture('keyboard', 'KeyM')], 'jump.page': [] };
     const hints = scriptKeyHints(rebound);
-    expect(hints.find((hint) => hint.label === 'bookmark')?.keys).toEqual(['M']);
-    expect(hints.some((hint) => hint.label === 'search')).toBe(false);
+    expect(hints.find((hint) => hint.label === 'Bookmark')?.keys).toEqual(['M']);
+    expect(hints.some((hint) => hint.label === 'Search')).toBe(false);
   });
 });

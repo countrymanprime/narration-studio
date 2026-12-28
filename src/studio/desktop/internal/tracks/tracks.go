@@ -195,6 +195,8 @@ type Track struct {
 	// .rpp's ISBUS deltas. Audacity has no folders: 0 and false.
 	Depth    int  `json:"depth"`
 	IsFolder bool `json:"isFolder"`
+	// NotSaved is true for a track on the DAW's live list that the saved project file does not have yet (#3416). TracksLive sets it.
+	NotSaved bool `json:"notSaved,omitempty"`
 
 	// HasFXChain records the track's own <FXCHAIN> presence (distinct from
 	// a take's <TAKEFX>); not yet part of the wire contract (json:"-"), see

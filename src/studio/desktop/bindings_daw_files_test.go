@@ -50,6 +50,8 @@ type fakeFiles struct {
 	stopped  bool
 }
 
+func (*fakeFiles) OnPreview(func(dawport.PreviewPosition)) {}
+
 func (f *fakeFiles) PreviewFileRange(_ context.Context, preview dawport.FilePreview) (dawport.FilePreviewStarted, error) {
 	f.previews = append(f.previews, preview)
 	if f.err != nil {

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // What the Booth offers the jump menu under "On this page": its chapters, the transport, and a pickup session's steps.
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -18,7 +18,8 @@ import type { NarrationApi } from '../../../types';
 import { openJumpMenu } from '../../layout/JumpMenu';
 import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
 import { BoothNextPage } from './BoothNextPage';
-import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
+import { BoothHost, CHAPTERS, dawFor, newJournal, pageApi } from './testPage';
+import { chaptersOf } from '../../../api/chaptersOf';
 import type { DawSetupId } from '../../../fixtures/daw';
 
 beforeEach(() => forgetAppTake());
@@ -174,6 +175,120 @@ describe('Booth page commands', () => {
     await waitFor(() => expect(item('pickups.next').disabledReason).toBeUndefined());
     await run('pickups.next');
     await waitFor(() => expect(address).toContain('chapter=c2'));
+  });
+
+  // The address names a place before the lines: the page stays there, and the first Next must not pass the first line.
+  const NAMED = '?chapter=c1&para=p1&at=0&pickups=k2,k3';
+  const twoLines = () => ({ pickups: [pickup('k2', 'c1', 'p2', 'Off with her head'), pickup('k3', 'c1', 'p3', 'She turned')], leftOut: [] });
+  const readingIn = () => document.querySelector('[data-booth-text] [data-current]')?.closest('[data-unit]')?.textContent ?? '';
+  const pressN = (shiftKey = false) => act(async () => void fireEvent.keyDown(document.body, { key: shiftKey ? 'N' : 'n', code: 'KeyN', shiftKey }));
+  const NEXT = {
+    'the N key': () => pressN(),
+    'the jump menu': () => run('pickups.next'),
+  };
+  it.each([
+    ['the N key', 'before the text'],
+    ['the N key', 'late'],
+    ['the jump menu', 'before the text'],
+    ['the jump menu', 'late'],
+  ] as const)('%s goes to the marked line first from a place the address names, the lines read %s', async (how, when) => {
+    const base = pageApi();
+    const held: { text?: () => void; lines?: () => void } = {};
+    const api: Partial<NarrationApi> = {
+      ...pickupApi(),
+      pickupsList: () => (when === 'late' ? new Promise((resolve) => (held.lines = () => resolve(twoLines()))) : Promise.resolve(twoLines())),
+      manuscriptParagraphs: (...args) =>
+        when === 'late'
+          ? base.manuscriptParagraphs(...args)
+          : new Promise((resolve) => (held.text = () => void base.manuscriptParagraphs(...args).then(resolve))),
+    };
+    renderPage({ search: NAMED, api });
+    const listed = () => waitFor(() => expect(document.querySelectorAll('[data-pj]')).toHaveLength(2));
+    if (when !== 'late') {
+      await listed();
+      await act(async () => held.text?.());
+    }
+    await ready();
+    await act(async () => held.lines?.());
+    await listed();
+    await waitFor(() => expect(readingIn()).toContain('Garden'));
+    expect(document.querySelector('[data-pj="k2"]')?.getAttribute('aria-current')).toBe('true');
+    await NEXT[how]();
+    await waitFor(() => expect(readingIn()).toContain('Off with her head'));
+    await NEXT[how]();
+    await waitFor(() => expect(readingIn()).toContain('She turned'));
+  });
+
+  it('a place the address names that the chapter lacks does not keep the session from its first line', async () => {
+    renderPage({ search: '?chapter=c1&para=gone&at=3&pickups=k2,k3', api: { ...pickupApi(), pickupsList: async () => twoLines() } });
+    await waitFor(() => expect(readingIn()).toContain('Off with her head'));
+    expect(document.querySelector('[data-pj="k2"]')?.getAttribute('aria-current')).toBe('true');
+  });
+
+  it('after a bookmark jump to another chapter the first N goes to the session’s first line', async () => {
+    let read = () => {};
+    const held = new Promise<void>((resolve) => (read = resolve));
+    const api = pageApi({ ...pickupApi(), pickupsList: () => held.then(twoLines) });
+    await api.bookmarksAdd('c2', 'q1', 2);
+    renderPage({ search: '?chapter=c1&pickups=k2,k3', api });
+    await ready();
+    await waitFor(async () => {
+      await act(async () => void fireEvent.keyDown(document.body, { key: ']', code: 'BracketRight', altKey: true }));
+      expect(address).toContain('chapter=c2');
+    });
+    await waitFor(() => expect(readingIn()).toContain('A new day'));
+    await act(async () => read());
+    await waitFor(() => expect(document.querySelectorAll('[data-pj]')).toHaveLength(2));
+    await pressN();
+    await waitFor(() => expect(readingIn()).toContain('Off with her head'));
+  });
+
+  it('a chapter with no title, which opens on another line of the session, still starts it on its first', async () => {
+    const pickups = [pickup('k3', 'c1', 'p3', 'She turned'), pickup('k1', 'c1', 'p1', 'The Garden')];
+    const manuscriptChapters = async () => chaptersOf(CHAPTERS.map((chapter) => ({ ...chapter, title: '' })));
+    renderPage({ search: '?chapter=c1&pickups=k3,k1', api: { ...pickupApi(), manuscriptChapters, pickupsList: async () => ({ pickups, leftOut: [] }) } });
+    await waitFor(() => expect(readingIn()).toContain('She turned'));
+    expect(document.querySelector('[data-pj="k3"]')?.getAttribute('aria-current')).toBe('true');
+  });
+
+  it('a line the reading was on in another chapter is not gone back to by Next', async () => {
+    renderPage({ search: '?chapter=c1&para=p3&at=0&pickups=k1,k2', api: pickupApi() });
+    await ready();
+    await waitFor(() => expect(item('pickups.next').disabledReason).toBeUndefined());
+    await run('chapter.c2');
+    await waitFor(() => expect(readingIn()).toContain('Chapter Two'));
+    await waitFor(() => expect(item('pickups.next').disabledReason).toBeUndefined());
+    await run('pickups.next');
+    await waitFor(() => expect(readingIn()).toContain('A new day'));
+    expect(address).toContain('chapter=c2');
+  });
+
+  it('Previous goes to the last line from a place the address names', async () => {
+    renderPage({ search: NAMED, api: { ...pickupApi(), pickupsList: async () => twoLines() } });
+    await ready();
+    await waitFor(() => expect(item('pickups.prev').disabledReason).toBeUndefined());
+    await run('pickups.prev');
+    await waitFor(() => expect(readingIn()).toContain('She turned'));
+    expect(document.querySelector('[data-pj="k3"]')?.getAttribute('aria-current')).toBe('true');
+  });
+
+  it('says of a pickup session whose lines are not read that they are not, never that it has none (#3850)', async () => {
+    let refuse = () => {};
+    const pickupsList = () => new Promise<never>((_, reject) => (refuse = () => reject(new Error('the pickups file is locked'))));
+    renderPage({ search: '?chapter=c1&pickups=k1,k2', api: { ...pickupApi(), pickupsList } });
+    await ready();
+    const reasons = () => items('Pickups').map((i) => i.disabledReason);
+    await waitFor(() => expect(reasons()).toEqual(['Reading the pickups…', 'Reading the pickups…']));
+    await act(async () => refuse());
+    await waitFor(() => expect(reasons()).toEqual(['The pickups could not be read.', 'The pickups could not be read.']));
+  });
+
+  it('offers Record from the end only while a start is marked (#3320)', async () => {
+    renderPage();
+    await ready();
+    expect(items('Transport').map((i) => i.id)).not.toContain('transport.recordFromEnd');
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'ArrowDown', code: 'ArrowDown' }));
+    await waitFor(() => expect(item('transport.recordFromEnd').label).toBe('Record from the end'));
   });
 
   it('leaves-the-Booth-from-the-menu', async () => {

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
+import { profileStandIn } from '../../master/profileStandIn';
+import { activeProfile } from '../../master/fileLength';
 import { usePort } from '../../../ports/usePort';
 import type { DeliveryProfile, DeliveryProfilesState } from '../../../types';
-import { deliveryProfileKey } from '../../master/deliveryProfile';
 import { Button } from '../../primitives/Button';
 import { Heading } from '../../primitives/Heading';
 import { Panel } from '../../primitives/Panel';
@@ -20,10 +21,6 @@ import { hasVisibleText } from '../../../visibleText';
 /** The longest profile name the host saves (deliverySaveProfile refuses more); checked here so the refusal reads like the blank-name one. */
 const MAX_NAME_LENGTH = 80;
 const NAME_KEPT = ', so the name was left as it was.';
-
-/** The profile the project is judged against: the one the project chose, else the Global default. */
-const activeProfile = (state: DeliveryProfilesState): DeliveryProfile | undefined =>
-  state.profiles.find((profile) => deliveryProfileKey(profile) === state.projectProfile) ?? state.profiles[0];
 
 /**
  * The Delivery page's profile card (the mock's first panel): the profile menu, the "Built in" pill or the editable name, "Checks on every
@@ -58,6 +55,7 @@ export function ProfileCard({
   const working = useRef(false);
   const menu = useRef<HTMLSelectElement>(null);
   const profile = state && activeProfile(state);
+  const standIn = profileStandIn(state?.notice, profile);
   useEffect(() => {
     if (profile) onProfile?.(profile, limitsOf(profile));
   }, [profile, onProfile]);
@@ -171,7 +169,7 @@ export function ProfileCard({
         )}
         {(error || state.notice) && (
           <p role={error ? 'alert' : 'status'} className="text-sm" style={{ color: error ? 'var(--danger-text)' : 'var(--warn-text)' }}>
-            {error ?? state.notice}
+            {error ?? (standIn?.cause === 'gone' ? standIn.sentence : state.notice)}
           </p>
         )}
       </div>

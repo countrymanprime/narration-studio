@@ -1,17 +1,19 @@
 import { aboutHours } from '../productionFormat';
+import type { ShownLayout } from '../../engine/voiceLayout';
+import { SPLIT_ADVICE, minutesOverLimit, overLimitHeadline, type FileLengthLimit } from '../../master/fileLength';
 import { audibleSeconds, hasAudio, recordedAtOf, recordedPercent, throughPercent } from '../../../recordedThrough';
 import type { ChapterStatus, RecordedThrough, RecordedUnavailable } from '../../../api/contracts/manuscript';
 import type { ProductionChapter } from '../composeOverview';
-import { chapterName, chapterParts } from '../../../chapterName';
+import { chapterParts } from '../../../chapterName';
+import { headingName } from '../../../chapterHeading';
 import { stageDone } from '../../../chapterStatus';
 import { spokenMarked } from '../../../clock';
 import { hm } from '../../schedule/dates';
 import { WPH } from '../../schedule/estimates';
 import { chapterCheckStatusText, type ChapterCheckStatus } from '../chapterCheckStatus';
 import { plural } from '../../../plural';
-import { linkStateLabel } from '../../chapterTracks/chapterLink';
+import { linkStateLabel, NOT_SAVED_YET, uncheckedSentence, uncheckedSpoken, type Unchecked } from '../../chapterTracks/chapterLink';
 import { destinationFor } from '../../engine/destination';
-import type { VoiceTracksLayout } from '../../../api/contracts/voiceTracks';
 
 /** The page a cell goes to (the mock's `cellAct`): Prep goes to the Script, Record to the Booth, Edit to Editing, Master and QC to Master. */
 export type GoTarget = 'script' | 'booth' | 'editing' | 'proof' | 'pickups' | 'master';
@@ -53,6 +55,8 @@ export type PipelineRow = {
   recorded: RecordedFigure;
   /** The estimated finished length of the chapter from its words at the planning rate, or a dash. */
   estimate: string;
+  /** Set when the estimate is over the delivery profile's longest file: the sentence the Est. cell's tip says (#3788). */
+  tooLong?: string;
   /** The column of the stage the chapter is in: the readiness chip sits on it. */
   current: PipelineColumn;
   cells: Record<PipelineColumn, PipelineCell>;
@@ -72,6 +76,10 @@ export const COLUMN_LABEL: Record<PipelineColumn, string> = {
 export type PipelineSources = {
   /** `chapterCheckStatus` per chapter: the recording check's freshness, read without a click. */
   checks?: Readonly<Record<string, ChapterCheckStatus>>;
+  /** Chapters linked to a track the DAW has and the saved file does not: their length is not measured yet, and the track is not missing (#3416). */
+  notSaved?: ReadonlySet<string>;
+  /** Chapters whose link would read missing while the DAW's list was not read (#3416). */
+  unchecked?: ReadonlyMap<string, Unchecked>;
   /** Notes cleared and notes in all per chapter (SN-Q2's counters). A chapter with no entry, or none in all, has no notes. */
   proof?: Readonly<Record<string, { cleared: number; total: number }>>;
   /** Prep per chapter, from the prep completeness summary. */
@@ -80,10 +88,14 @@ export type PipelineSources = {
   pickups?: Readonly<Record<string, number>>;
   /** The delivery review per chapter: whether it is mastered and the QC verdict ("PASS" or the failing verdict). */
   master?: Readonly<Record<string, { mastered: boolean; qc: string | null }>>;
+  /** The sources that could not be read: their cells say "Not read", not "Not measured yet". `master` is the Master and QC cells'. */
+  unread?: Readonly<Partial<Record<'proof' | 'prep' | 'master' | 'pickups', boolean>>>;
   /** Words per finished hour of the schedule's basis (`useEffectiveWph`); the standard when absent. */
   wph?: number;
   /** The project's Voice folders layout, for the words that name what a chapter links to (a track, or a folder); flat when absent. */
-  layout?: VoiceTracksLayout;
+  layout?: ShownLayout;
+  /** The longest file the delivery profile takes; absent while unread or when it sets none. */
+  lengthLimit?: FileLengthLimit;
 };
 
 export const NOT_MEASURED = 'Not measured yet';
@@ -106,11 +118,12 @@ const notStarted = (column: PipelineColumn, target: GoTarget): PipelineCell => c
 const done = (column: PipelineColumn, target: GoTarget, tip: string): PipelineCell => cell(column, target, 'done', TICK, 'done', tip);
 const underWay = (column: PipelineColumn, target: GoTarget, tip: string): PipelineCell => cell(column, target, 'progress', UNDER_WAY, 'in progress', tip);
 const unknown = (column: PipelineColumn, target: GoTarget, go = true): PipelineCell => cell(column, target, 'none', DASH, 'not measured yet', NOT_MEASURED, go);
+const notRead = (column: PipelineColumn, target: GoTarget): PipelineCell => cell(column, target, 'none', DASH, 'not read', 'Not read');
 
 const clockOf = (seconds: number): string => hm(seconds / 3600);
 
 /** Why a chapter has no recorded length, as the Rec. column's word and its tip (`recordedlengths.go`'s reasons), in the project's layout words. */
-const unavailable = (layout: VoiceTracksLayout): Record<RecordedUnavailable, { text: string; tip: string }> => {
+const unavailable = (layout: ShownLayout): Record<RecordedUnavailable, { text: string; tip: string }> => {
   const folders = layout === 'folders';
   const { noun } = destinationFor(layout);
   return {
@@ -151,13 +164,36 @@ function throughWords(chapter: { recordedThrough?: RecordedThrough; recordedSeco
   };
 }
 
-function recordedFigure(name: string, chapter: ProductionChapter, estimate: string, layout: VoiceTracksLayout): RecordedFigure {
+function recordedFigure(
+  name: string,
+  chapter: ProductionChapter,
+  estimate: string,
+  layout: ShownLayout,
+  notSaved: boolean,
+  unchecked: Unchecked | undefined,
+): RecordedFigure {
   const words = throughWords(chapter);
-  const figure = measuredFigure(name, chapter, estimate, layout);
+  const figure = measuredFigure(name, chapter, estimate, layout, notSaved, unchecked);
   return words ? { ...figure, label: `${figure.label}, ${words.label}`, tip: `${figure.tip} · ${words.tip}` } : figure;
 }
 
-function measuredFigure(name: string, chapter: ProductionChapter, estimate: string, layout: VoiceTracksLayout): RecordedFigure {
+function measuredFigure(
+  name: string,
+  chapter: ProductionChapter,
+  estimate: string,
+  layout: ShownLayout,
+  notSaved: boolean,
+  unchecked: Unchecked | undefined,
+): RecordedFigure {
+  if (notSaved) {
+    const { noun } = destinationFor(layout);
+    return {
+      kind: 'none',
+      text: NOT_SAVED_YET,
+      label: `${name}: ${NOT_SAVED_YET.toLowerCase()}`,
+      tip: `The linked ${noun} is in REAPER but not in the saved project. Save the project to keep it`,
+    };
+  }
   const seconds = audibleSeconds(chapter.recordedSeconds);
   const of = estimate === DASH ? ', no estimate' : ` of ${aboutHours(estimate)} estimated`;
   if (seconds !== null && hasAudio(seconds)) {
@@ -169,17 +205,19 @@ function measuredFigure(name: string, chapter: ProductionChapter, estimate: stri
       tip: `${text} recorded${of} · on the linked ${destinationFor(layout).noun} in the saved project, before editing`,
     };
   }
-  const state =
-    seconds === 0
+  const state = unchecked
+    ? { text: unchecked.label, tip: uncheckedSentence(unchecked, destinationFor(layout).noun) }
+    : seconds === 0
       ? { text: 'None yet', tip: `Linked to its ${destinationFor(layout).noun}, with nothing recorded on it yet` }
       : chapter.recordedUnavailable
         ? unavailable(layout)[chapter.recordedUnavailable]
         : NOT_READ;
-  return { kind: 'none', text: state.text, label: `${name}: recorded ${state.text.toLowerCase()}`, tip: state.tip };
+  const label = unchecked ? `${name}: ${uncheckedSpoken(unchecked)}` : `${name}: recorded ${state.text.toLowerCase()}`;
+  return { kind: 'none', text: state.text, label, tip: state.tip };
 }
 
-function recordCell(chapter: ProductionChapter, check: ChapterCheckStatus | undefined, wph: number, layout: VoiceTracksLayout): PipelineCell {
-  const status = check ? chapterCheckStatusText(chapterName(chapter), check, undefined, layout) : undefined;
+function recordCell(chapter: ProductionChapter, check: ChapterCheckStatus | undefined, wph: number, layout: ShownLayout): PipelineCell {
+  const status = check ? chapterCheckStatusText(headingName(chapter), check, undefined, layout) : undefined;
   const checkLine = status ? `Recording check: ${status.label}${status.detail ? ` · ${status.detail}` : ''}` : '';
   const withCheck = (tip: string): string => (checkLine ? `${tip} · ${checkLine}` : tip);
   const seconds = audibleSeconds(chapter.recordedSeconds);
@@ -187,6 +225,14 @@ function recordCell(chapter: ProductionChapter, check: ChapterCheckStatus | unde
   // The tick is the chapter's stage. With no track linked (a stage set by hand, or kept after the link was removed) nothing measures it.
   const noTrack = chapter.recordedUnavailable === 'unlinked' && seconds === null;
   if (stageDone(chapter.status, 'rec')) {
+    // The stage can be done while the recording stops short: say both (#3735). Only for a reach that was measured (a check or followed takes):
+    // the estimate from the track's length would tell a quick reader's finished chapter it is not complete.
+    const reach = chapter.recordedThrough;
+    const short = reach?.confident && !reach.complete ? throughWords(chapter) : null;
+    if (short) {
+      const tip = withCheck(['The chapter’s stage is Recorded', short.tip, length].filter(Boolean).join(' · '));
+      return cell('record', 'booth', 'done', TICK, `stage done, ${short.label}`, tip);
+    }
     return done(
       'record',
       'booth',
@@ -236,9 +282,14 @@ function editCell(chapter: ProductionChapter): PipelineCell {
   return notStarted('edit', 'editing');
 }
 
-function proofCell(chapter: ProductionChapter, notes: { cleared: number; total: number } | undefined): PipelineCell {
+function proofCell(chapter: ProductionChapter, notes: { cleared: number; total: number } | undefined, unread?: boolean): PipelineCell {
   const total = notes?.total ?? 0;
   const counted = notes && total > 0 ? `${notes.cleared} of ${plural(total, 'note')} cleared` : '';
+  if (unread) {
+    // The tick is the chapter's stage, which is known; only the notes are not.
+    if (stageDone(chapter.status, 'proof')) return cell('proof', 'proof', 'done', TICK, 'done, notes not read', 'Proofed · Notes: Not read');
+    return notRead('proof', 'proof');
+  }
   if (stageDone(chapter.status, 'proof')) return done('proof', 'proof', counted || 'Proofed');
   if (notes && total > 0) {
     const percent = Math.floor((notes.cleared / total) * 100);
@@ -255,27 +306,31 @@ function proofCell(chapter: ProductionChapter, notes: { cleared: number; total: 
   return notStarted('proof', 'proof');
 }
 
-function prepCell(prep: 'prepped' | 'progress' | 'none' | undefined): PipelineCell {
+function prepCell(prep: 'prepped' | 'progress' | 'none' | undefined, unread?: boolean): PipelineCell {
+  if (unread) return notRead('prep', 'script');
   if (prep === 'prepped') return done('prep', 'script', 'Prepped');
   if (prep === 'progress') return underWay('prep', 'script', 'Prep in progress');
   if (prep === 'none') return cell('prep', 'script', 'none', DASH, 'not started', 'Prep not started');
   return unknown('prep', 'script');
 }
 
-function pickupsCell(chapter: ProductionChapter, open: number | undefined): PipelineCell {
+function pickupsCell(chapter: ProductionChapter, open: number | undefined, unread?: boolean): PipelineCell {
   // Pickups wait for a chapter recorded to the end: until then nothing is left to pick up.
   if (!stageDone(chapter.status, 'rec')) return cell('pickups', 'pickups', 'none', DASH, 'waiting for the recording', 'Waits for the full recording', false);
+  if (unread) return notRead('pickups', 'pickups');
   if (open === undefined) return cell('pickups', 'pickups', 'none', DASH, 'not measured yet', 'Pickups are counted for the whole project');
   if (open === 0) return cell('pickups', 'pickups', 'done', '0', '0 open', 'No open pickups');
   return cell('pickups', 'pickups', 'open', String(open), `${open} open`, `${open} open pickups`);
 }
 
-function masterCell(review: { mastered: boolean; qc: string | null } | undefined): PipelineCell {
+function masterCell(review: { mastered: boolean; qc: string | null } | undefined, unread?: boolean): PipelineCell {
+  if (unread) return notRead('master', 'master');
   if (!review) return unknown('master', 'master');
   return review.mastered ? done('master', 'master', 'Mastered') : cell('master', 'master', 'none', DASH, 'not mastered', 'Not mastered');
 }
 
-function qcCell(review: { mastered: boolean; qc: string | null } | undefined): PipelineCell {
+function qcCell(review: { mastered: boolean; qc: string | null } | undefined, unread?: boolean): PipelineCell {
+  if (unread) return notRead('qc', 'master');
   if (!review) return unknown('qc', 'master');
   if (review.qc === 'PASS') return cell('qc', 'master', 'done', 'PASS', 'PASS', 'Passes the delivery check');
   if (review.qc) return cell('qc', 'master', 'open', review.qc, `fails: ${review.qc}`, `Fails the delivery check: ${review.qc}`);
@@ -299,22 +354,26 @@ export function buildPipelineRows(chapters: readonly ProductionChapter[], source
     const open = sources.pickups?.[chapter.id];
     const review = sources.master?.[chapter.id];
     const cells: Record<PipelineColumn, PipelineCell> = {
-      prep: prepCell(sources.prep?.[chapter.id]),
+      prep: prepCell(sources.prep?.[chapter.id], sources.unread?.prep),
       record: recordCell(chapter, sources.checks?.[chapter.id], wph, layout),
       edit: editCell(chapter),
-      proof: proofCell(chapter, sources.proof?.[chapter.id]),
-      pickups: pickupsCell(chapter, open),
-      master: masterCell(review),
-      qc: qcCell(review),
+      proof: proofCell(chapter, sources.proof?.[chapter.id], sources.unread?.proof),
+      pickups: pickupsCell(chapter, open, sources.unread?.pickups),
+      master: masterCell(review, sources.unread?.master),
+      qc: qcCell(review, sources.unread?.master),
     };
-    const name = chapterName(chapter);
+    const name = headingName(chapter);
     const estimate = chapter.wordCount > 0 ? hm(chapter.wordCount / wph) : DASH;
+    const over = minutesOverLimit(chapter, wph, sources.lengthLimit);
     return {
       id: chapter.id,
       name,
       parts: chapterParts(chapter),
-      recorded: recordedFigure(name, chapter, estimate, layout),
+      recorded: recordedFigure(name, chapter, estimate, layout, !!sources.notSaved?.has(chapter.id), sources.unchecked?.get(chapter.id)),
       estimate,
+      ...(over !== undefined && sources.lengthLimit
+        ? { tooLong: `About ${over} min, o${overLimitHeadline(sources.lengthLimit).slice(1, -1)}. ${SPLIT_ADVICE}` }
+        : {}),
       current: currentColumn(chapter.status, open),
       cells,
     };

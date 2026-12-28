@@ -1,14 +1,18 @@
+import { NARRATION_PICK } from '../../api/contracts/storyBible';
 import { useCallback, useEffect, useState } from 'react';
 import { describeApiError } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
 import { cueSuggestionReason, suggestionReasonLine } from '../manuscript/dialogueCues.selectors';
-import { attributeCue, UNKNOWN_SPEAKER } from '../../studio/commands/attributeCue';
+import { UNKNOWN_SPEAKER, type CueToCorrect } from '../../studio/commands/attributeCue';
+import { answerOrder } from '../../studio/answerOrder';
 import { useJournalOrOwn } from '../../studio/StudioProvider';
-import { usePendingAction } from '../../hooks/usePendingAction';
-import type { GuideDialogueCue, GuideEntity } from '../../types';
+import type { GuideDialogueCue, GuideEntity, GuideType } from '../../types';
 import { InsetCard } from '../primitives/InsetCard';
-import { Select } from '../primitives/Select';
-import type { Notify } from '../primitives/Toast';
+import { CueSpeakerPicker } from './CueSpeakerPicker';
+import type { ChapterRef } from './appearsInModel';
+
+/** A speaker chosen for a cue in an entry's edit: the cue as it stood, for Undo, and who it goes to. */
+export type CuePicks = Record<string, { from: CueToCorrect; to: string }>;
 
 /**
  * Dialogue cues attributed to this speaker, or left unknown, with a correction control
@@ -20,47 +24,58 @@ export function DialogueCueAttribution({
   entity,
   entities,
   canSpeak,
-  notify,
+  types,
+  chapters = [],
   readOnly = false,
+  picked = {},
+  onPick,
+  busy = false,
 }: {
   entity: GuideEntity;
   entities: GuideEntity[];
   /** Whether an entry of this category can speak, by its type's Can speak flag: only those are offered as a cue's speaker. */
   canSpeak: (category: string) => boolean;
-  notify: Notify;
+  types: readonly GuideType[];
+  /** The manuscript's chapters: a cue's chapter heading names who is in it. */
+  chapters?: readonly ChapterRef[];
+  /** The speakers chosen in the entry's edit and not saved yet, by cue id (#3447): the entry's Save writes them, Cancel drops them. */
+  picked?: CuePicks;
+  onPick?: (cue: GuideDialogueCue, speakerEntityId: string) => void;
+  /** A save is out: a pick waits, or it would be judged against the speaker the save is replacing. */
+  busy?: boolean;
   /** An entry's read view shows who each cue is attributed to; changing it comes with Edit. */
   readOnly?: boolean;
 }) {
   const api = useApi();
   const journal = useJournalOrOwn();
-  const mutation = usePendingAction();
   const [cues, setCues] = useState<GuideDialogueCue[]>();
   const [loadError, setLoadError] = useState<string>();
 
-  const load = useCallback(async () => {
-    try {
-      setCues(await api.guideDialogueCues());
-      setLoadError(undefined);
-    } catch (error) {
-      setLoadError(describeApiError(error));
-    }
-  }, [api]);
+  // Every read takes its place in one order: a late answer never puts an undone speaker back.
+  const [cueOrder] = useState(answerOrder);
+  const load = useCallback(
+    async (quiet = false) => {
+      const asked = cueOrder();
+      try {
+        const next = await api.guideDialogueCues();
+        if (!asked.show()) return;
+        setCues(next);
+        setLoadError(undefined);
+      } catch (error) {
+        // A failed re-read in the background keeps the list the narrator is looking at.
+        if (!quiet && !asked.late()) setLoadError(describeApiError(error));
+      }
+    },
+    [api, cueOrder],
+  );
   useEffect(() => {
     void load();
   }, [load]);
+  // An Undo changes a line without this section asking: read again, so the next change records the line as it is now.
+  useEffect(() => journal.subscribe(() => void load(true)), [journal, load]);
 
-  const correct = (cue: GuideDialogueCue, speakerEntityId: string) =>
-    mutation.run(`correct:${cue.id}`, async () => {
-      try {
-        const done = await attributeCue(journal, api, cue, speakerEntityId);
-        if (!done.ok) return notify(done.refusal.reason, 'error');
-        notify(speakerEntityId === UNKNOWN_SPEAKER ? 'Cue cleared to unknown.' : 'Cue attribution corrected.');
-        await load();
-      } catch (error) {
-        notify(describeApiError(error), 'error');
-      }
-    });
-
+  // A line that is narration is nobody's.
+  const relevant = (cues ?? []).filter((cue) => cue.speaker_source !== 'narration' && (cue.speaker_entity_id === entity.id || cue.speaker_entity_id === null));
   if (loadError)
     return (
       <p className="text-sm" style={{ color: 'var(--danger-text)' }}>
@@ -68,10 +83,10 @@ export function DialogueCueAttribution({
       </p>
     );
 
-  const relevant = (cues ?? []).filter((cue) => cue.speaker_entity_id === entity.id || cue.speaker_entity_id === null);
   const speakerOptions = [
-    { value: UNKNOWN_SPEAKER, label: 'Unknown' },
     ...entities.filter((row) => canSpeak(row.category)).map((row) => ({ value: row.id, label: row.canonical_name })),
+    { value: NARRATION_PICK, label: 'Narration' },
+    { value: UNKNOWN_SPEAKER, label: 'Unknown' },
   ];
 
   if (relevant.length === 0) return null;
@@ -82,13 +97,18 @@ export function DialogueCueAttribution({
       <ul className="space-y-1.5">
         {relevant.map((cue) => {
           // A reason explains a suggested speaker: none for a line whose entry is gone or no longer speaks.
-          const reason = speakerOptions.some((option) => option.value === cue.speaker_entity_id) ? cueSuggestionReason(cue) : undefined;
+          const held = picked[cue.id];
+          // Nor for one the narrator has just given to someone else.
+          const reason =
+            (!held || held.to === cue.speaker_entity_id) && speakerOptions.some((option) => option.value === cue.speaker_entity_id)
+              ? cueSuggestionReason(cue)
+              : undefined;
           return (
             <InsetCard as="li" key={cue.id}>
               <p className="text-sm">“{cue.quote_text}”</p>
               <div className="mt-1 flex flex-wrap items-center gap-2">
                 <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  {cue.corrected ? 'Corrected' : cue.speaker_source === 'unknown' ? 'Unattributed' : 'Attributed'}
+                  {!readOnly && held ? 'Not saved yet' : cue.corrected ? 'Corrected' : cue.speaker_source === 'unknown' ? 'Unattributed' : 'Attributed'}
                 </span>
                 {readOnly ? (
                   cue.speaker_entity_id && (
@@ -97,12 +117,17 @@ export function DialogueCueAttribution({
                     </span>
                   )
                 ) : (
-                  <Select
-                    label={`Speaker for “${cue.quote_text}”`}
-                    value={cue.speaker_entity_id ?? UNKNOWN_SPEAKER}
-                    disabled={mutation.isBusy}
-                    onChange={(value) => void correct(cue, value)}
-                    options={speakerOptions}
+                  <CueSpeakerPicker
+                    cue={cue}
+                    value={held?.to ?? cue.speaker_entity_id ?? UNKNOWN_SPEAKER}
+                    held={held !== undefined}
+                    entities={entities}
+                    types={types}
+                    cues={cues ?? []}
+                    own={entity.id}
+                    heading={chapters.find((chapter) => chapter.id === cue.chapterId)}
+                    busy={busy}
+                    onPick={(value) => onPick?.(cue, value)}
                   />
                 )}
               </div>

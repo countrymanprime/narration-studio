@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Button } from './Button';
 import { IconButton } from './IconButton';
-import { ignoreKeyRepeat } from './keyRepeat';
 import { Toolbar, ToolbarButton } from './Toolbar';
 
 afterEach(cleanup);
@@ -188,17 +187,7 @@ describe('a held Space on a toolbar button', () => {
     const onClick = vi.fn();
     render(
       <Toolbar label="Transport">
-        <ToolbarButton
-          render={
-            kind === 'IconButton' ? (
-              <IconButton label="Play" onClick={onClick} />
-            ) : (
-              <Button onClick={onClick} onKeyDown={ignoreKeyRepeat}>
-                Play
-              </Button>
-            )
-          }
-        />
+        <ToolbarButton render={kind === 'IconButton' ? <IconButton label="Play" onClick={onClick} /> : <Button onClick={onClick}>Play</Button>} />
       </Toolbar>,
     );
     const button = screen.getByRole('button', { name: 'Play' });

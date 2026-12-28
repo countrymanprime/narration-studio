@@ -5,7 +5,8 @@ import { InsetCard } from '../../primitives/InsetCard';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { statusLabel, statusTone } from '../../../kinds/statusTone';
 import { registerBoothSection } from '../side/sections';
-import { DIM_CLASS, SideSection } from '../side/SideSection';
+import { DIM_CLASS, PICKUPS_NOT_READ, SideSection } from '../side/SideSection';
+import { pickupsLabel } from './pickupBars';
 import type { PickupSessionModel } from './usePickupSession';
 import { pickupTime } from '../../pickups/list/pickupRows';
 
@@ -69,8 +70,10 @@ export function PickupSession({
 }) {
   if (!session.active) return null;
   return (
-    <SideSection title={`Pickups · ${session.open} open`} id="booth-pickups">
-      {session.lines.length === 0 ? <div className={DIM_CLASS}>Nothing left in this session.</div> : null}
+    <SideSection title={pickupsLabel(session.lines)} id="booth-pickups">
+      {session.lines.length === 0 ? (
+        <div className={DIM_CLASS}>{session.notRead ? PICKUPS_NOT_READ[session.notRead] : 'Nothing left in this session.'}</div>
+      ) : null}
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {session.lines.map((line) => (
           <PickupCard

@@ -153,7 +153,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'recording-reaper-path-invalid',
     description:
-      'Settings, Recording & DAW, Advanced: a REAPER program path that does not end in reaper.exe is refused in the row with "This is not the path to reaper.exe..." and the old value stays',
+      'Settings, Recording & DAW, Advanced: a REAPER program path that does not end in reaper.exe is refused with an error toast "This is not the path to reaper.exe..." and the old value stays',
     ...REFLOW,
     ...KEEPS_DESKTOP_SCROLL,
   },
@@ -175,7 +175,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'speech-advanced',
     description:
-      'Settings, Speech to text with Advanced open: the Recording check rows (Two-pass check, First-pass model, Re-check model, Parallel processes, Coverage chunk length) and, under Transcription, the Compare chunk length',
+      'Settings, Speech to text with Advanced open: the Recording check rows (Look again with a larger model, First model, Larger model, Transcriptions at once, Recording check piece length) and, under Transcription, the Compare piece length',
     ...REFLOW,
     ...KEEPS_DESKTOP_SCROLL,
   },
@@ -183,14 +183,14 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'speech-odd-chunk-values',
     description:
-      'Settings, Speech to text with Advanced open (?mockSettings=odd-chunk), scrolled to the Coverage chunk length row: a hand-edited 240 s reads "240 s" and is marked Changed (the Compare chunk length row above it holds "abc" and reads "abc (invalid)")',
+      'Settings, Speech to text with Advanced open (?mockSettings=odd-chunk), scrolled to the Recording check piece length row: a hand-edited 240 s reads "240 s" and is marked Changed (the Compare piece length row above it holds "abc" and reads "abc (invalid)")',
     ...REFLOW,
     ...KEEPS_DESKTOP_SCROLL,
   },
   {
     page: 'settings',
     state: 'speech-coverage-chunk',
-    description: 'Settings, Speech to text with Advanced open, scrolled to the Coverage chunk length row at the end of the Recording check rows',
+    description: 'Settings, Speech to text with Advanced open, scrolled to the Recording check piece length row at the end of the Recording check rows',
     ...REFLOW,
     ...KEEPS_DESKTOP_SCROLL,
   },
@@ -241,20 +241,22 @@ export const settingsStates: StateEntry[] = [
   {
     page: 'settings',
     state: 'models-failed',
-    description: 'Settings, Models & downloads after a download failed (?mockAssets=download-fails): the reason is written in the row with Retry and Dismiss',
+    description:
+      'Settings, Models & downloads after a download failed (?mockAssets=download-fails): the reason in an error toast, with Retry and Dismiss in the row',
     ...REFLOW,
   },
   {
     page: 'settings',
     state: 'models-needs-repair',
-    description: 'Settings, Models & downloads with a model that failed its check (?mockAssets=damaged): Needs repair, with Repair and Remove in its row',
+    description:
+      'Settings, Models & downloads with a model that failed its check (?mockAssets=damaged): Needs repair (the reason in the hint of its badge), with Repair and Remove in its row',
     ...REFLOW,
   },
   {
     page: 'settings',
     state: 'models-checking',
     description:
-      'Settings, Models & downloads after Check the files on the Whisper model, with a host that has not answered yet (?mockAssetsVerify=hangs): Checking the files in its row and the check button spinning, Remove hidden until it ends',
+      'Settings, Models & downloads after Check the files on a transcription model, with a host that has not answered yet (?mockAssetsVerify=hangs): Checking the files in its row and the check button spinning, Remove hidden until it ends',
     // Driven per viewport so the scrolled-to row is in frame at each width.
     reloadPerViewport: true,
     ...REFLOW,
@@ -263,7 +265,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'models-long-name',
     description:
-      'Settings, Models & downloads with a Whisper model whose name is long (?mockAssetNames=long): the name wraps in its cell and Check the files and Remove stay on the name line, inside the row at 390 px',
+      'Settings, Models & downloads with a transcription model whose name is long (?mockAssetNames=long): the name wraps in its cell and Check the files and Remove stay on the name line, inside the row at 390 px',
     // Driven per viewport so the scrolled-to row is in frame at each width.
     reloadPerViewport: true,
     ...REFLOW,
@@ -306,7 +308,10 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'models-remove-refused',
     description:
-      'Settings, Models & downloads after Remove was confirmed on the only installed transcription model: an alert says it was not removed and names the setting that needs it',
+      'Settings, Models & downloads with the pointer on Remove of the only installed transcription model: it is off and its tooltip names the setting that needs it',
+    // The tooltip is the capture: the pointer stays on the button, hovered afresh at each width.
+    pointer: 'keep',
+    reloadPerViewport: true,
     ...REFLOW,
   },
   {
@@ -326,7 +331,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'models-error',
     description:
-      'Settings, Models & downloads when the list cannot be read (?mockAssetsList=fails): "The list of models could not be read." with the reason and Retry',
+      'Settings, Models & downloads when the list cannot be read (?mockAssetsList=fails): the error toast "The list of models could not be read:" with the reason and Retry, and Retry and Open the folder under the heading',
     ...REFLOW,
   },
   {
@@ -438,7 +443,7 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'project-data-confirm',
     description:
-      'Settings, Project, Advanced: the danger confirm "Clear derived project data?" opened from Clear derived data…, naming what is removed and that settings remain',
+      'Settings, Project, Advanced: the danger confirm "Clear this project\'s data?" opened from Clear derived data…, naming everything that goes and that settings stay',
     ...REFLOW,
   },
   {
@@ -608,7 +613,7 @@ export const settingsStates: StateEntry[] = [
   {
     page: 'settings',
     state: 'about-check-failed',
-    description: 'Settings, App & updates after a check that could not reach GitHub (?mockUpdate=failed)',
+    description: 'Settings, App & updates after a check that could not reach GitHub (?mockUpdate=failed): a Check failed badge and an error toast with Retry',
     ...REFLOW,
     ...KEEPS_DESKTOP_SCROLL,
   },
@@ -762,7 +767,7 @@ export const settingsStates: StateEntry[] = [
     sameAs: {
       of: 'settings/page-top',
       reason: 'The category list folds only where the page is narrower than 760 px; wider, it is always open and this is the top of the page.',
-      viewports: ['desktop'],
+      viewports: ['desktop', 'small-desktop'],
     },
     ...REFLOW,
     ...FOLDS_WITH_THE_PAGE_WIDTH,
@@ -777,14 +782,14 @@ export const settingsStates: StateEntry[] = [
     page: 'settings',
     state: 'unreadable',
     description:
-      'Settings when the settings file cannot be read (?mockSettings=unreadable): "Your settings could not be read." with the reason and Retry, and the rows disabled',
+      'Settings when the settings file cannot be read (?mockSettings=unreadable): the error toast "Your settings could not be read." with Retry, a Retry button beside the search, and the rows disabled',
     ...REFLOW,
   },
   {
     page: 'settings',
     state: 'save-failed',
     description:
-      'Settings after a change could not be saved (?mockSettings=save-fails): "Changes cannot be saved right now." above the pane, and the row names the reason and keeps the old value',
+      'Settings after a change could not be saved (?mockSettings=save-fails): an error toast names the setting and the reason, and the row keeps the old value',
     ...REFLOW,
   },
   {

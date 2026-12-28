@@ -25,9 +25,17 @@ func hostWithCredits(t *testing.T) *Host {
 	return host
 }
 
+// saveWithNarrator saves the project's values with narrator as the name set for this project in Settings.
+func saveWithNarrator(host *Host, narrator, title, subtitle, author, series, bookNumber, copyrightText, year, holder, publisher string) (string, error) {
+	if err := host.saveSettings("General", "project", map[string]*string{"narrator_name": &narrator}); err != nil {
+		return "", err
+	}
+	return host.CreditsSaveProjectValues(title, subtitle, author, series, bookNumber, copyrightText, year, holder, publisher)
+}
+
 func TestCreditsScriptRendersTheFirstTemplateOfTheKindWithTheProjectValues(t *testing.T) {
 	host := hostWithCredits(t)
-	if _, err := host.CreditsSaveProjectValues("Alice", "", "Lewis Carroll", "", "", "", "", "", "", "Ada Finch"); err != nil {
+	if _, err := saveWithNarrator(host, "Ada Finch", "Alice", "", "Lewis Carroll", "", "", "", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -44,7 +52,7 @@ func TestCreditsScriptRendersTheFirstTemplateOfTheKindWithTheProjectValues(t *te
 
 func TestCreditsScriptEqualsWhatThePreviewShows(t *testing.T) {
 	host := hostWithCredits(t)
-	if _, err := host.CreditsSaveProjectValues("Alice", "", "Lewis Carroll", "", "", "", "", "", "", ""); err != nil {
+	if _, err := host.CreditsSaveProjectValues("Alice", "", "Lewis Carroll", "", "", "", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	templates, err := host.creditTemplates.List()

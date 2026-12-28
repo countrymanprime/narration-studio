@@ -3,9 +3,10 @@ import { plural } from '../../../../../plural';
 import { shortName } from '../../../../../studio/drafts/draftSentence';
 import { isolatedIfRtl } from '../../../../../visibleText';
 import { useSharedSave, useUnsavedDraft } from '../../../../../studio/drafts/unsavedDrafts';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { overlay } from '../../../../../overlay/overlayService';
 import { hearNameAction } from '../../../../../icons.catalog';
+import { UnreadLine } from '../../../../layout/UnreadLine';
 import { Button } from '../../../../primitives/Button';
 import { IconButton } from '../../../../primitives/IconButton';
 import { InsetCard } from '../../../../primitives/InsetCard';
@@ -13,7 +14,7 @@ import { SectionLabel } from '../../../../primitives/SectionLabel';
 import { StatusBadge } from '../../../../primitives/StatusBadge';
 import type { Notify } from '../../../../primitives/Toast';
 import { NamePronunciation, NAMES_GRID } from '../../../../storybible/source/NamePronunciation';
-import { CandidatesCheckAgain, PronunciationCandidateList, usePronunciationCandidates } from '../../../../storybible/source/PronunciationCandidates';
+import { PronunciationCandidateList, usePronunciationCandidates } from '../../../../storybible/source/PronunciationCandidates';
 import { USER_DICTIONARY_MAX_SAY as MAX_SAY } from '../../../../../api/contracts/pronunciationSources';
 import { TextField } from '../../../../primitives/TextField';
 import { RailFieldRow } from '../RailOptionRow';
@@ -44,6 +45,8 @@ export function WordCard({ word, host }: { word: string; host: WordsHost }) {
   const entry = name ? entries.entryById(name.entryId) : undefined;
   const hear = name && hearOf(name.entryId, name.status === 'set', name.aliasIndex);
   const lookup = usePronunciationCandidates(word, !name);
+  // The word whose record was removed here: with the last one gone the list gives way to the save box, which then takes the focus (#4468).
+  const removedFrom = useRef<string>(undefined);
   const toast: Notify = (text, tone) => overlay.toast(text, tone ? { tone } : undefined);
 
   return (
@@ -91,15 +94,24 @@ export function WordCard({ word, host }: { word: string; host: WordsHost }) {
       {!name && (
         <div className="space-y-1.5" aria-busy={lookup.status === 'loading' || undefined}>
           <SectionLabel as="div">From the dictionaries</SectionLabel>
-          {lookup.status === 'error' ? (
-            <CandidatesCheckAgain view={lookup} />
+          {/* One line while the dictionaries are read and when they could not be, so a failed read moves nothing below it. */}
+          {lookup.status === 'error' || (lookup.status !== 'ready' && lookup.answer.candidates.length === 0) ? (
+            <UnreadLine
+              failed={lookup.status === 'error'}
+              reading="Reading the dictionaries…"
+              unread="The dictionaries could not be read."
+              retry={lookup.retry}
+            />
           ) : lookup.status === 'ready' && lookup.answer.candidates.length === 0 ? (
-            <SaveToMyDictionary word={word} onSave={(say) => commands.saveToMyDictionary(word, say)} />
+            <SaveToMyDictionary word={word} onSave={(say) => commands.saveToMyDictionary(word, say)} takeFocus={removedFrom.current === word} />
           ) : (
             <PronunciationCandidateList
               word={word}
               candidates={lookup.answer.candidates}
-              onRemove={(candidate) => void commands.removeFromMyDictionary(word, candidate.say)}
+              onRemove={(candidate) => {
+                removedFrom.current = word;
+                void commands.removeFromMyDictionary(word, candidate.say);
+              }}
             />
           )}
         </div>
@@ -118,7 +130,11 @@ export function WordCard({ word, host }: { word: string; host: WordsHost }) {
 }
 
 /** A word no dictionary has: how the narrator says it, saved to their own dictionary (never the Story Bible). */
-function SaveToMyDictionary({ word, onSave }: { word: string; onSave: (say: string) => Promise<boolean> }) {
+function SaveToMyDictionary({ word, onSave, takeFocus }: { word: string; onSave: (say: string) => Promise<boolean>; takeFocus: boolean }) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (takeFocus && (!document.activeElement || document.activeElement === document.body)) input.current?.focus({ preventScroll: true });
+  }, [takeFocus]);
   const [say, setSay] = useState('');
   const [busy, setBusy] = useState(false);
   const saveNow = async (): Promise<boolean> => {
@@ -149,13 +165,14 @@ function SaveToMyDictionary({ word, onSave }: { word: string; onSave: (say: stri
     <RailFieldRow
       field={
         <TextField
+          ref={input}
           label={`Pronunciation of ${word} for my dictionary`}
           mono
           maxLength={MAX_SAY}
           value={say}
           onChange={setSay}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') void save();
+          onEnter={() => {
+            if (say.trim() && !busy) void save();
           }}
         />
       }

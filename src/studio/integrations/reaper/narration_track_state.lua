@@ -23,13 +23,7 @@ local event = core.event
 -- A chapter track holds tens of items; the limit keeps one answer from flooding events.log if a track holds thousands.
 local ITEM_LIMIT = 1000
 
-local function normalize_guid(guid)
-  local bare = tostring(guid or ''):gsub('[{}%s]', ''):upper()
-  if bare == '' then
-    return ''
-  end
-  return '{' .. bare .. '}'
-end
+local normalize_guid = core.normalize_guid
 local function seconds(value)
   return string.format('%.6f', value or 0)
 end
@@ -38,15 +32,7 @@ local function guid_of(getter, object)
   return normalize_guid(guid)
 end
 
-local function find_track(guid)
-  for index = 0, reaper.CountTracks(0) - 1 do
-    local track = reaper.GetTrack(0, index)
-    if normalize_guid(reaper.GetTrackGUID(track)) == guid then
-      return track
-    end
-  end
-  return nil
-end
+local find_track = core.find_track
 local function armed(track)
   return reaper.GetMediaTrackInfo_Value(track, 'I_RECARM') ~= 0
 end

@@ -6,6 +6,7 @@ import type { DawChoice } from '../../api/contracts/daw';
 import { createMockApi } from '../../api/mockApi';
 import { DAW_SETUPS } from '../../fixtures/daw';
 import type { NarrationApi } from '../../types';
+import { registerAppAudio } from '../../playback/appAudio';
 import { useDawConnecting, useReopenOnBridgeProblem } from './useDawConnecting';
 import { resetOpenOnce } from './useOpenOnce';
 
@@ -196,5 +197,26 @@ describe('useReopenOnBridgeProblem', () => {
     );
     await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
     expect(second).not.toHaveBeenCalled();
+  });
+
+  it('does not ask over a running play (#4056)', async () => {
+    const off = registerAppAudio(
+      () => false,
+      () => true,
+    );
+    const reopen = vi.fn();
+    render(
+      <ApiProvider
+        api={createMockApi({
+          dawCapabilities: async () => structuredClone(DAW_SETUPS['reaper-off']),
+          dawChoice: async () => choice({ bridge: { installed: true, startsWithReaper: true, problem: 'The bridge did not answer the second time.' } }),
+        })}
+      >
+        <Reopener reopen={reopen} />
+      </ApiProvider>,
+    );
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(reopen).not.toHaveBeenCalled();
+    off();
   });
 });

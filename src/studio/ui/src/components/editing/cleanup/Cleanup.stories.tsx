@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, within } from 'storybook/test';
+import { expect, fn, within, waitFor } from 'storybook/test';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
 import { DAW_SETUPS } from '../../../fixtures/daw';
@@ -112,8 +112,9 @@ export const InspectorBreathsApplies: Story = {
 export const InspectorNoDawCommand: Story = {
   render: () => shell(<CleanupInspector {...inspector('clicks')} />, 420, { dawCapabilities: async () => DAW_SETUPS.builtin }),
   play: async ({ canvasElement }) => {
-    await expect(await within(canvasElement).findByText(DAW_SETUPS.builtin.capabilities['click_repair']?.message ?? '')).toBeTruthy();
-    await expect((within(canvasElement).getByRole('button', { name: /^Apply to/ }) as HTMLButtonElement).disabled).toBe(true);
+    const apply = () => within(canvasElement).getByRole('button', { name: /^Apply to/ });
+    await waitFor(() => expect(apply().getAttribute('aria-description')).toBe(DAW_SETUPS.builtin.capabilities['click_repair']?.message));
+    await expect(apply().getAttribute('aria-disabled')).toBe('true');
   },
 };
 

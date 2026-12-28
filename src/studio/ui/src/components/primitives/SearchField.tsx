@@ -1,6 +1,7 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faXmark } from '@fortawesome/free-solid-svg-icons';
-import { useRef, type ComponentPropsWithRef, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, type ComponentPropsWithRef, type KeyboardEvent } from 'react';
+import { noteTyped } from '../../input/targets';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
 import { TextField } from './TextField';
@@ -33,18 +34,36 @@ export function SearchField({
   leadingIcon?: boolean;
 }) {
   const fieldRef = useRef<HTMLInputElement>(null);
+  // Emptied by the narrator (the clear button, Escape, or deleting through a question), the box still holds their typing as far as Ctrl+Z goes: it keeps the key, so one more
+  // press does not take back a change in the app (#4766).
+  const emptying = useRef(false);
+  useLayoutEffect(() => {
+    if (value === '' && emptying.current && fieldRef.current) {
+      emptying.current = false;
+      noteTyped(fieldRef.current);
+    }
+  }, [value]);
   return (
     <div className="relative w-full">
       <TextField
         ref={fieldRef}
         label={label}
         value={value}
-        onChange={onChange}
+        onChange={(next) => {
+          // Deleted by hand too: a question may put the text back and empty the box only after its answer.
+          emptying.current = next === '';
+          onChange(next);
+        }}
         placeholder={placeholder}
         autoFocus={autoFocus}
-        onKeyDown={onKeyDown}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && value) emptying.current = true;
+          onKeyDown?.(event as KeyboardEvent<HTMLInputElement>);
+        }}
         {...combobox}
-        style={{ ...(value ? { paddingRight: '2.25rem' } : {}), ...(leadingIcon ? { paddingLeft: '2.25rem' } : {}) }}
+        data-search-field
+        // A placeholder too long for a narrow box ends in an ellipsis, not in half a letter.
+        style={{ textOverflow: 'ellipsis', ...(value ? { paddingRight: '2.25rem' } : {}), ...(leadingIcon ? { paddingLeft: '2.25rem' } : {}) }}
       />
       {leadingIcon && (
         <span data-search-icon className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--text-muted)]">
@@ -59,6 +78,7 @@ export function SearchField({
             size="xs"
             label={clearLabel}
             onClick={() => {
+              emptying.current = true;
               onChange('');
               fieldRef.current?.focus();
             }}

@@ -24,10 +24,13 @@ describe('COMMAND_CATALOG', () => {
     expect(findCommand('project.back')!.label.length).toBeLessThanOrEqual(32);
   });
 
-  it('has a non-empty label and at least one default gesture for every command', () => {
+  it('has a non-empty label and at least one default gesture for every command but those listed as having none', () => {
+    // Rare enough that a key of its own is too much (the designer's ruling on #4844): in the jump menu and in Settings for a narrator who wants one.
+    const keyless = new Set(['editing.range.make']);
     for (const command of COMMAND_CATALOG) {
       expect(command.label.length).toBeGreaterThan(0);
-      expect(command.defaults.length).toBeGreaterThan(0);
+      if (keyless.has(command.id)) expect(command.defaults).toEqual([]);
+      else expect(command.defaults.length).toBeGreaterThan(0);
     }
   });
 
@@ -85,8 +88,11 @@ describe('rows listed on the shortcut sheet only', () => {
 });
 
 describe('COMMAND_CATALOG beatsFocus', () => {
-  it('is set only on Booth rows, and on the two take keys', () => {
-    const rows = COMMAND_CATALOG.filter((command) => command.beatsFocus);
+  // Back and Forward claim only with a popup over the page (App.tsx), which would otherwise keep their arrow keys (#4771).
+  it('is set only on Booth rows (the two take keys), and on Back and Forward', () => {
+    const nav = ['nav.back', 'nav.forward'];
+    const rows = COMMAND_CATALOG.filter((command) => command.beatsFocus && !nav.includes(command.id));
+    expect(COMMAND_CATALOG.filter((command) => command.beatsFocus && nav.includes(command.id))).toHaveLength(2);
     expect(rows.map((command) => command.id).sort()).toEqual(['booth.mode.switch', 'reading.toggle']);
     for (const row of rows) expect(row.scope, `${row.id} scope`).toBe('booth');
   });
@@ -137,12 +143,12 @@ describe('Ctrl+Alt chords and text fields', () => {
 });
 
 describe('the undo row', () => {
-  it('undo-last-row: Mod+Z, global, listed in the sheet and Settings (the jump menu lists it as the provider\'s "Undo: <label>"), and a text field keeps its own', () => {
+  it('undo-last-row: Mod+Z, global, listed in the sheet and Settings (the jump menu lists it as the provider\'s "Undo: <label>"), and a box typed in keeps its own (#4695)', () => {
     const row = findCommand('undo.last');
     expect(row?.scope).toBe('global');
     expect(row?.defaults.map((gesture) => `${gesture.modifiers.join('+')}+${gesture.code}`)).toEqual(['Mod+KeyZ']);
     expect(row?.surfaces).toEqual(['help', 'settings']);
-    expect(row?.fieldsKeep).toBe(true);
+    expect(row?.fieldsKeep).toBe('typing');
   });
 });
 

@@ -15,6 +15,7 @@
     "entryId": "white-rabbit",
     "evidence": [],
     "fp": "alias|white rabbit|rabbit",
+    "fromId": "white-rabbit",
     "id": "s3",
     "kind": "alias",
     "payload": {

@@ -1,6 +1,7 @@
 import { Input } from '@base-ui/react/input';
 import type { ComponentPropsWithRef } from 'react';
 import type { ControlNaming } from './controlNaming';
+import { enterKey } from './enterKey';
 
 // The look every text control shares; the wrapper owns it, not a global rule or a per-page copy.
 // The size is set separately (SANS_CLASSES/MONO_CLASSES): a `text-*` utility can't be layered safely, since two of them in one
@@ -29,6 +30,8 @@ type Props = Omit<ComponentPropsWithRef<'input'>, 'aria-label' | 'id' | 'value' 
     mono?: boolean;
     // A value the narrator can read and select but not change.
     readOnly?: boolean;
+    // What Enter does in the box: the same as its Save (`enterKey`).
+    onEnter?: () => void;
     // `md` is 36px high, `sm` 32px.
     size?: keyof typeof SIZE_CLASSES;
   };
@@ -37,11 +40,27 @@ type Props = Omit<ComponentPropsWithRef<'input'>, 'aria-label' | 'id' | 'value' 
 // event. Use `Field` when the control has a visible label, a hint or an error. It passes standard input attributes and the
 // ref through (`placeholder`, `disabled`, `onKeyDown`, and the `role` and `aria-*` of the alias combobox), so a widget can build
 // on it.
-export function TextField({ label, value, onChange, type = 'text', mono = false, readOnly = false, size = 'md', className = '', ...rest }: Props) {
+export function TextField({
+  label,
+  value,
+  onChange,
+  type = 'text',
+  mono = false,
+  readOnly = false,
+  size = 'md',
+  className = '',
+  onEnter,
+  onKeyDown,
+  ...rest
+}: Props) {
   const ownsWidth = /(^|\s)!?w-/.test(className);
   return (
     <Input
       {...rest}
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        if (onEnter) enterKey(onEnter)(event);
+      }}
       type={type}
       aria-label={label}
       value={value}

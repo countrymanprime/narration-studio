@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -136,6 +136,20 @@ describe('ProofChapterPage', () => {
     expect(await screen.findByText(/isn’t linked to a REAPER track yet/)).toBeTruthy();
   });
 
+  // #2828: the chapter is linked without leaving Proof, through the app's one link dialog.
+  it('links a track from the line that says there is none, and the line goes', async () => {
+    const api = renderWorkspace({}, { chapterTrackMappings: [] });
+    const set = vi.spyOn(api, 'chapterTrackSet');
+    await userEvent.click(await screen.findByRole('button', { name: 'Link track' }));
+    const dialog = await screen.findByRole('dialog', { name: /is not linked to a track$/ });
+    const link = await within(dialog).findByRole('button', { name: 'Link track' });
+    await waitFor(() => expect(link.getAttribute('aria-disabled')).not.toBe('true'), { timeout: 3000 });
+    await userEvent.click(link);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(set).toHaveBeenCalledWith(chapter.id, expect.any(String));
+    await waitFor(() => expect(screen.queryByText(/isn’t linked to a REAPER track yet/)).toBeNull());
+  });
+
   // #3394 (walkthrough): a link to a track the project lacks looked the same as a linked chapter on this page.
   it('says the linked track is missing when the link points at a track the project lacks', async () => {
     renderWorkspace(
@@ -195,7 +209,7 @@ describe('ProofChapterPage compare run', () => {
     const user = userEvent.setup();
     renderWorkspace({}, {}, { dawFileLinked: false });
     await user.click(await screen.findByRole('button', { name: 'Review last run' }));
-    await waitFor(() => expect((screen.getByRole('button', { name: /Export \d+ marker/ }) as HTMLButtonElement).disabled).toBe(true));
+    await waitFor(() => expect(screen.getByRole('button', { name: /Export \d+ marker/ }).getAttribute('aria-disabled')).toBe('true'));
   });
 });
 

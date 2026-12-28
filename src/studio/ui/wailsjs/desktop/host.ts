@@ -607,7 +607,7 @@ export function CreditsPreview(body: string): $CancellablePromise<string> {
 
 /**
  * CreditsProjectValues returns the current project's own credit token
- * values, the global narrator default, and suggestions seeded from the
+ * values and suggestions seeded from the
  * imported manuscript's front matter and file metadata for any
  * field the project has not set yet. It never writes anything: suggestions
  * are for the narrator to accept or ignore. detected carries the same
@@ -639,10 +639,11 @@ export function CreditsRetailSample(): $CancellablePromise<string> {
 
 /**
  * CreditsSaveProjectValues saves this project's own credit token values onto
- * the project manifest.
+ * the project manifest. The narrator name is not one of them: it is the Narrator name setting, and a value still waiting to be
+ * moved there (narrator_migrate.go) is kept as it is, by this and by Clear credits.
  */
-export function CreditsSaveProjectValues(title: string, subtitle: string, author: string, series: string, bookNumber: string, copyrightText: string, year: string, copyrightHolder: string, publisher: string, narrator: string): $CancellablePromise<string> {
-    return $Call.ByID(4267966884, title, subtitle, author, series, bookNumber, copyrightText, year, copyrightHolder, publisher, narrator);
+export function CreditsSaveProjectValues(title: string, subtitle: string, author: string, series: string, bookNumber: string, copyrightText: string, year: string, copyrightHolder: string, publisher: string): $CancellablePromise<string> {
+    return $Call.ByID(4267966884, title, subtitle, author, series, bookNumber, copyrightText, year, copyrightHolder, publisher);
 }
 
 /**
@@ -680,11 +681,12 @@ export function CreditsSetupDismiss(scope: string): $CancellablePromise<string> 
 /**
  * CreditsSetupSave fills the project's empty credits values from the prompt's fields (Values JSON keys to values)
  * and never replaces one already set, so an empty or stale prompt field cannot clear or overwrite the narrator's
- * own value. It returns the new state. "Use for all my projects" saves the global narrator through the settings
- * binding instead, with no narrator field here.
+ * own value. It returns the new state. The "narrator" field goes to the Narrator name setting, not to the project's
+ * values: with useForAll as the all-projects name, which also drops this project's own one, else as this project's
+ * name, and nothing when it is already the all-projects one.
  */
-export function CreditsSetupSave(fields: { [_ in string]?: string }): $CancellablePromise<string> {
-    return $Call.ByID(829535288, fields);
+export function CreditsSetupSave(fields: { [_ in string]?: string }, useForAll: boolean): $CancellablePromise<string> {
+    return $Call.ByID(829535288, fields, useForAll);
 }
 
 /**
@@ -1338,6 +1340,14 @@ export function EditingCandidates(chapterID: string): $CancellablePromise<string
 }
 
 /**
+ * EditingCutCheck answers the chapter's cuts when the cut could be recorded, and rejects with the sentence EditingCutRecord
+ * would refuse it with when it could not. It saves nothing: the page asks before it asks the DAW to cut.
+ */
+export function EditingCutCheck(chapterID: string, cut: editlog$0.CutRequest): $CancellablePromise<string> {
+    return $Call.ByID(835025278, chapterID, cut);
+}
+
+/**
  * EditingCutRecord stores a cut after the DAW accepted the deleteRange: it carries the DAW's guid and undo steps, and is
  * refused, with nothing saved, when its words are not in the paragraph's current text, its range or options are not ones the
  * app sends, or it overlaps a cut already stored on the same take.
@@ -1602,7 +1612,7 @@ export function ExtractionReject(id: string): $CancellablePromise<string> {
 /**
  * ExtractionReopen is the undo of accept, reject and review: the suggestion goes back to the status the 75% rule gives
  * it now. An automatic acceptance stays applied and is flagged Review again; one that needs verification has what the
- * decision applied taken back. An edited text stays as edited.
+ * decision applied taken back. An accepted text the narrator had edited goes back to the suggested one.
  */
 export function ExtractionReopen(id: string): $CancellablePromise<string> {
     return $Call.ByID(1021499254, id);
@@ -1736,6 +1746,20 @@ export function FindingsThread(id: string, op: string, messageID: string, who: s
 }
 
 /**
+ * GuideAliasRemove takes one name off a Story Bible entry and answers the undo id GuideAliasRestore takes.
+ */
+export function GuideAliasRemove(id: string, text: string): $CancellablePromise<string> {
+    return $Call.ByID(4088259950, id, text);
+}
+
+/**
+ * GuideAliasRestore puts back the name one GuideAliasRemove took off, with everything it had, or rejects with the reason it cannot.
+ */
+export function GuideAliasRestore(id: string, undoID: string): $CancellablePromise<string> {
+    return $Call.ByID(2477023056, id, undoID);
+}
+
+/**
  * GuideAttributeSpeakers attributes every unconfirmed quoted line and returns {cues, attributed, filled, changed, keptConfirmed,
  * previous, modelFilled, modelNote}. It runs under the same deadline as a refresh after an import, and a failure writes nothing.
  */
@@ -1854,6 +1878,14 @@ export function GuideRescan(id: string): $CancellablePromise<string> {
 }
 
 /**
+ * GuideRestoreCue undoes the narrator's change of one line's speaker: the line goes back exactly as state says it was, confirmed or
+ * not, which GuideCorrectCue, always a confirmation, cannot do.
+ */
+export function GuideRestoreCue(cueID: string, state: $models.GuideCueState): $CancellablePromise<string> {
+    return $Call.ByID(1795203079, cueID, state);
+}
+
+/**
  * GuideRestoreSpeakers undoes an attribution run: it puts each listed line back to its earlier suggestion unless the narrator has
  * confirmed or edited it since. It returns the number of lines restored.
  */
@@ -1937,7 +1969,7 @@ export function GuideUnrelate(id: string, otherID: string, label: string): $Canc
 
 /**
  * LevelMatchApply re-measures the same items LevelMatchPreview would (never the narrator's last-seen answer) and
- * sends every item that still needs a change to REAPER's apply_item_gain, in one undo block.
+ * sends every item that still needs a change to REAPER's set_item_gain, in one undo block.
  */
 export function LevelMatchApply(chapterID: string, metric: string, targetValueDB: number, toleranceDB: number): $CancellablePromise<string> {
     return $Call.ByID(3552837571, chapterID, metric, targetValueDB, toleranceDB);
@@ -1946,8 +1978,7 @@ export function LevelMatchApply(chapterID: string, metric: string, targetValueDB
 /**
  * LevelMatchPreview measures every analyzable item on chapterID's linked track and proposes the gain change that
  * would bring each one within toleranceDB of targetValueDB on metric ("integrated_lufs" or "rms_dbfs",
- * levelnormalize.Metric's own values). It changes nothing: REAPER's item volumes are read only when LevelMatchApply
- * is called.
+ * levelnormalize.Metric's own values), counting the volumes REAPER has on each item now. It changes nothing.
  */
 export function LevelMatchPreview(chapterID: string, metric: string, targetValueDB: number, toleranceDB: number): $CancellablePromise<string> {
     return $Call.ByID(1028701999, chapterID, metric, targetValueDB, toleranceDB);
@@ -2051,6 +2082,13 @@ export function MarksAdd(chapterID: string, paragraphID: string, start: number, 
 }
 
 /**
+ * MarksChange gives a mark another type or other opening text in place and returns the mark: its id, replies and times are kept.
+ */
+export function MarksChange(id: string, typeKey: string, text: string): $CancellablePromise<string> {
+    return $Call.ByID(4212812524, id, typeKey, text);
+}
+
+/**
  * MarksDeleteMessage removes the thread's message at index and returns {mark, message}: the mark as it now is and the
  * message removed, for MarksRestoreMessage to put back.
  */
@@ -2089,10 +2127,25 @@ export function MarksReply(id: string, who: string, text: string): $CancellableP
 }
 
 /**
+ * MarksRestore puts a deleted mark back as it was, id, replies and times included, and returns it.
+ */
+export function MarksRestore(mark: marks$0.Mark): $CancellablePromise<string> {
+    return $Call.ByID(4170493094, mark);
+}
+
+/**
  * MarksRestoreMessage puts a deleted message back at index (0 to the thread's length) and returns the mark.
  */
 export function MarksRestoreMessage(id: string, index: number, message: marks$0.Message): $CancellablePromise<string> {
     return $Call.ByID(3946024165, id, index, message);
+}
+
+/**
+ * MarksRestoreType puts a removed mark type back at index in the list, with the marks removed with it as the narrator saw them,
+ * and returns the types and the marks. It is all or nothing: refused, changing nothing, when it no longer fits (#4531).
+ */
+export function MarksRestoreType(markType: marks$0.MarkType, index: number, removed: marks$0.Resolved[]): $CancellablePromise<string> {
+    return $Call.ByID(1593554678, markType, index, removed);
 }
 
 /**
@@ -2731,6 +2784,14 @@ export function ReadAloudRecordStart(chapterID: string): $CancellablePromise<str
  */
 export function ReadAloudRecordStartAt(chapterID: string, at: number): $CancellablePromise<string> {
     return $Call.ByID(3456773893, chapterID, at);
+}
+
+/**
+ * ReadAloudRecordStartAtEnd is ReadAloudRecordStart for "Record from the end": the take starts after the chapter's last item wherever the DAW's
+ * cursor stands, never where the last take stopped. The app's own recorder always records at the end of its audio.
+ */
+export function ReadAloudRecordStartAtEnd(chapterID: string): $CancellablePromise<string> {
+    return $Call.ByID(1733847946, chapterID);
 }
 
 export function ReadAloudRecordStop(): $CancellablePromise<string> {

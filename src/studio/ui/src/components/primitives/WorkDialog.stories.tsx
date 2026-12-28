@@ -53,7 +53,7 @@ export const RunningWithProgress: Story = {
 export const DownloadWithBytes: Story = {
   args: {
     title: 'Downloading preview voice',
-    job: { ...runningJob, kind: 'asset_install', message: 'Downloading and verifying the approved voice…', detail: '44 of 109 MB', percent: 40, logs: [] },
+    job: { ...runningJob, kind: 'asset_install', message: 'Downloading and checking the approved file…', detail: '44 of 109 MB', percent: 40, logs: [] },
   },
   play: async () => {
     const bar = await screen.findByRole('progressbar', { name: 'Downloading preview voice progress' });

@@ -1,3 +1,4 @@
+import { useCommandKey } from '../../../input/commandKey';
 import { useEffect, useRef, useState } from 'react';
 import { usePendingAction } from '../../../hooks/usePendingAction';
 import { usePort } from '../../../ports/usePort';
@@ -74,6 +75,7 @@ export function HearIt({
   /** What happened, for the row to say; `undefined` clears it. */
   onResult: (result: { message: string; failed: boolean } | undefined) => void;
 }) {
+  const hearKey = useCommandKey('proof.note.hear').aria;
   const tracks = usePort('tracks');
   const daw = usePort('daw');
   const player = useRangePlayer(tracks.mediaUrl, ROLL);
@@ -89,7 +91,7 @@ export function HearIt({
   // Stops a DAW loop nobody is waiting for any more (the note was left, or its answer came after the deadline); a failed stop is said, and where to stop it.
   const dropLoop = useRef(() => {});
   dropLoop.current = () => {
-    void stopAndSay(dawName, stopFailedToast, () => stopLoop.current().then(refusalOf));
+    void stopAndSay(dawName, stopFailedToast, () => dawPlayOwner.whileStopping(() => stopLoop.current()).then(refusalOf));
   };
   // The newest press, so a Retry offered for an older one, or after the note was left, plays nothing.
   const newest = useNewestPlay(NOTE_ACTION_TOPIC);
@@ -130,7 +132,12 @@ export function HearIt({
       else {
         looped.current = false;
         dawPlayOwner.release();
-        await stopAndSay(dawName, stopFailedToast, () => api.findingsStopLoop().then(refusalOf));
+        // Not waited for (#4147): the button answers the press at once, as on every other surface, and a stop the DAW refuses or
+        // never answers is said, unless a newer press has since started a loop, which that would contradict.
+        const say = (text: string) => {
+          if (!looped.current) stopFailedToast(text);
+        };
+        void stopAndSay(dawName, say, () => dawPlayOwner.whileStopping(() => api.findingsStopLoop()).then(refusalOf));
       }
       setPlaying(null);
       setResult(undefined);
@@ -229,7 +236,7 @@ export function HearIt({
     <IconButton
       action={on ? 'stop' : 'play'}
       label={on ? STOP_HEARING_LABEL : `${HEAR_LABEL}, ${HEAR_AROUND_SECONDS} s either side`}
-      aria-keyshortcuts="Space"
+      aria-keyshortcuts={hearKey}
       // What is playing can always be stopped, a changed evidence or not.
       disabled={inert && !on}
       disabledReason={finding.time_range ? undefined : NO_TIME}

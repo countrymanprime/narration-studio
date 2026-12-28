@@ -77,7 +77,7 @@ function hostOffer(spans: readonly TeleprompterSpan[], result: TeleprompterLocat
   if (result.status === 'asset_required')
     return {
       kind: 'none',
-      note: `Finding where you stopped listens to the end of your recording with the ${result.model.displayName} Whisper model, which is not downloaded yet.`,
+      note: `Finding where you stopped listens to the end of your recording with the ${result.model.displayName} transcription model, which is not downloaded yet.`,
     };
   const { verdict } = result;
   if (verdict.kind === 'prompter_only' && verdict.prompter) return offerFromPlace(spans, verdict.prompter, 'booth');
