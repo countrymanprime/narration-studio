@@ -1,4 +1,16 @@
-import { type RefObject, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import {
+  type RefObject,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { ShowInDawButton } from '../../engine/ShowInDaw';
 import type { PickupItem } from '../../../api/contracts/pickups';
 import { useOverlay } from '../../../overlay/OverlayProvider';
@@ -22,7 +34,7 @@ import { AddPickup, useAddPickup } from './AddPickup';
 import { lineText, pickupTime, groupByChapter, inScope, sourceLabel, sourceTitle, pickupKind, typeLabel, ALL_SCOPE, type ChapterRef } from './pickupRows';
 import { reasonSentence } from '../../../api/errorMessage';
 import { TooltipTarget } from '../../primitives/Tooltip';
-import { usePlace, useStuckHeights } from './useStuckHead';
+import { lineInSight, usePlace, useStuckHeights } from './useStuckHead';
 import { formatCount } from '../../../plural';
 import { ScriptLine } from './ScriptLine';
 import { FINE_LABEL, fineUnavailable, NO_NOTE, PICKUP_ROW, usePickupsContextMenu } from './usePickupsContextMenu';
@@ -267,6 +279,7 @@ export function PickupsTable({
   onFine,
   where,
   dawDialog,
+  chapterInSight,
 }: {
   /** Every pickup the host lists. */
   pickups: readonly PickupItem[];
@@ -305,6 +318,8 @@ export function PickupsTable({
   where?: (pickup: PickupItem) => ReactNode;
   /** What the page puts at the header's right edge for the DAW: its not-connected dialog (the state itself is a toast, #4060). */
   dawDialog?: ReactNode;
+  /** Set to answer the chapter of the line the narrator is on, for a step from every chapter (#4395). */
+  chapterInSight?: RefObject<(() => string | undefined) | null>;
 }) {
   const overlay = useOverlay();
   const body = useRef<HTMLDivElement>(null);
@@ -376,11 +391,19 @@ export function PickupsTable({
      not, nothing is selected and the list starts at its top. */
   // Null until the list has been read: the chapter it first opens on (the one left for the Booth) is no change.
   const shownScope = useRef<string | null>(null);
+  // Read before the other chapter's rows are drawn: whether the keyboard is on a line that may be about to go (Alt+Down from a line).
+  const keyboardOnLine = useRef(false);
+  if (shownScope.current !== scope) keyboardOnLine.current = Boolean(body.current?.querySelector('tbody')?.contains(document.activeElement));
   useLayoutEffect(() => {
     if (read.kind !== 'ready') return;
     const before = shownScope.current;
     shownScope.current = scope;
     if (before === null || before === scope) return;
+    // Its line has gone with the chapter: the keyboard goes to the new chapter's first line, or to the list's region when it has none (#4395).
+    if (keyboardOnLine.current && !region.current?.contains(document.activeElement)) {
+      if (order.length) return goTo(order[0]!);
+      region.current?.focus();
+    }
     if (selected && order.includes(selected)) {
       const row = rowOf(selected);
       if (row) showWithWhere(row)?.();
@@ -591,6 +614,11 @@ export function PickupsTable({
       if (!event.repeat) onOpenInBooth([pickup]);
     }
   };
+
+  useImperativeHandle(chapterInSight, () => () => {
+    const row = region.current && lineInSight(region.current, selected);
+    return list.find((pickup) => pickup.id === row?.dataset.pk)?.chapterId;
+  });
 
   const playOffId = useId();
 

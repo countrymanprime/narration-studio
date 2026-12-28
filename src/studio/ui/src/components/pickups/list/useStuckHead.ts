@@ -31,6 +31,19 @@ export function useStuckHeights(card: RefObject<HTMLElement | null>): void {
   }, [card]);
 }
 
+/** The line the narrator is on as the list stands: the selected one if it is in sight under the stuck title and headings, else the first in sight. */
+export function lineInSight(section: HTMLElement, selected: string | null): HTMLElement | undefined {
+  const area = scrollerOf(section);
+  const { top, bottom } = 'getBoundingClientRect' in area ? area.getBoundingClientRect() : { top: 0, bottom: area.innerHeight };
+  const from = top + (parseFloat(section.style.getPropertyValue('--pickup-head')) || 0);
+  const rows = [...section.querySelectorAll<HTMLElement>('tr[data-pk]')];
+  const inSight = (row: HTMLElement) => {
+    const at = row.getBoundingClientRect();
+    return at.top >= from - 1 && at.bottom <= bottom + 1;
+  };
+  return rows.find((each) => each.dataset.pk === selected && inSight(each)) ?? rows.find((each) => each.getBoundingClientRect().bottom > from + 1);
+}
+
 /**
  * The place the headings say: the selected line while it is in sight, else the first line in sight under them; 0 with no line. Held by the
  * component that draws it, so a new place draws that and not the whole table.
@@ -44,14 +57,7 @@ export function usePlace(card: RefObject<HTMLElement | null>, order: readonly st
     let frame = 0;
     const find = () => {
       frame = 0;
-      const { top, bottom } = 'getBoundingClientRect' in area ? area.getBoundingClientRect() : { top: 0, bottom: area.innerHeight };
-      const from = top + (parseFloat(section.style.getPropertyValue('--pickup-head')) || 0);
-      const rows = [...section.querySelectorAll<HTMLElement>('tr[data-pk]')];
-      const inSight = (row: HTMLElement) => {
-        const at = row.getBoundingClientRect();
-        return at.top >= from - 1 && at.bottom <= bottom + 1;
-      };
-      const row = rows.find((each) => each.dataset.pk === selected && inSight(each)) ?? rows.find((each) => each.getBoundingClientRect().bottom > from + 1);
+      const row = lineInSight(section, selected);
       const at = row ? order.indexOf(row.dataset.pk!) : -1;
       setPlace(at + 1);
     };
