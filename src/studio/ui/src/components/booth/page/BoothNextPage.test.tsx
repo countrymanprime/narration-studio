@@ -499,16 +499,23 @@ describe('every-way-out-asks-while-recording', () => {
     await record(page);
     await act(async () => driver.go('/booth?chapter=c2'));
     await waitFor(() => expect(page.dialog()?.spec.title).toBe('Stop recording?'));
-    await act(async () => page.dialog()!.answer(true));
-    await screen.findByText('court.', { exact: false });
-    expect(page.daw.recordStop).toHaveBeenCalledTimes(1);
-    const starts = page.daw.recordStart.mock.calls.length;
-    // A raw key: `press` clears the guard first, as a narrator waiting a moment does.
-    await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space' }));
-    await settle();
-    await act(async () => void fireEvent.keyDown(document.body, { key: 'Enter', code: 'Enter' }));
-    await settle();
-    expect(page.daw.recordStart.mock.calls.length).toBe(starts);
+    // A second press is inside the double-press interval of the stop (#5027). The clock is held, so a slow machine drawing the next chapter does not
+    // turn it into a new press.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await act(async () => page.dialog()!.answer(true));
+      await screen.findByText('court.', { exact: false });
+      expect(page.daw.recordStop).toHaveBeenCalledTimes(1);
+      const starts = page.daw.recordStart.mock.calls.length;
+      // A raw key: `press` clears the guard first, as a narrator waiting a moment does.
+      await act(async () => void fireEvent.keyDown(document.body, { key: ' ', code: 'Space' }));
+      await settle();
+      await act(async () => void fireEvent.keyDown(document.body, { key: 'Enter', code: 'Enter' }));
+      await settle();
+      expect(page.daw.recordStart.mock.calls.length).toBe(starts);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // Owner rule (#4175): a chapter change opens no standing hold on the take key. Only the press that picked the row, and that same press repeating, starts nothing; the next separate press works at once.
