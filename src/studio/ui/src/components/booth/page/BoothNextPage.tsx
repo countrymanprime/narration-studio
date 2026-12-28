@@ -649,6 +649,8 @@ function BoothSession({
     recording: control.recording,
     taking,
     hush: storyBible.hush,
+    reading: page.position?.paragraphId,
+    onReached: onPick,
     onJump: jumpToLine,
     blocked: page.moveBlocked,
     initialAt: pickAt,
@@ -682,9 +684,11 @@ function BoothSession({
     });
     return (marks?.count ?? 0) + added;
   };
-  // The reading starts on the session's line when it is in this chapter: opened from Pickups, or after a jump to another chapter. A place the address names is kept.
+  // The reading starts on the session's line when it is in this chapter: opened from Pickups, or after a jump to another chapter. A place the address names
+  // is kept when the chapter has it.
   const startLine = pickups.lines.find((line) => line.id === pickups.at);
-  const placed = useRef(from !== undefined);
+  const placed = useRef(false);
+  const { startOn } = pickups;
   // Where the text was first drawn: the list is being read since then, and however late it comes it does not take a narrator who has moved or recorded back to
   // the first line.
   const openedAt = useRef<ReadingPosition>(undefined);
@@ -693,11 +697,14 @@ function BoothSession({
     if (placed.current || units.length === 0 || paragraphs.length === 0) return;
     openedAt.current ??= spot;
     const moved = spot?.paragraphId !== openedAt.current?.paragraphId || spot?.word !== openedAt.current?.word;
-    if (taking || moved) placed.current = true;
+    if (taking || moved || paragraphs.some((paragraph) => paragraph.id === from?.paragraphId)) placed.current = true;
     if (placed.current || !startLine) return;
     placed.current = true;
-    if (startLine.chapterId === chapter?.id && startLine.paragraphId) pick(startLine.paragraphId, 0);
-  }, [startLine, units.length, chapter?.id, pick, spot, paragraphs.length, taking]);
+    if (startLine.chapterId !== chapter?.id || !startLine.paragraphId) return;
+    startOn(startLine.id);
+    onPick(startLine.id);
+    pick(startLine.paragraphId, 0);
+  }, [startLine, units.length, chapter?.id, pick, startOn, onPick, spot, paragraphs, from, taking]);
 
   const bookmarkUndoKey = useMemo(
     () => (undoGesture ? { keys: gestureKeys(undoGesture), shortcut: gestureAriaShortcut(undoGesture) } : undefined),

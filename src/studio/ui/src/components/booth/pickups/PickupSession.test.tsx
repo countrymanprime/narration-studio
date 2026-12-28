@@ -81,13 +81,16 @@ function Session({
   recording = false,
   whileRecording,
   jumps,
+  reading = 'p1',
 }: {
   ids: string[];
+  /** The paragraph the reading is on: the page puts it on the session's first line. */
+  reading?: string;
   recording?: boolean;
   whileRecording?: string;
   jumps: (line: PickupItem) => void;
 }) {
-  const session = usePickupSession({ ids, chapterId: 'c3', units: UNITS, recording, whileRecording, onJump: jumps });
+  const session = usePickupSession({ ids, chapterId: 'c3', units: UNITS, recording, whileRecording, onJump: jumps, reading });
   model = session;
   // As the page stops a take: the marks, then the suspected lines' step, which raises the take's one message.
   const suspected = useSuspectedPickups({ chapterId: 'c3', flags: [] });
@@ -111,10 +114,10 @@ function Session({
   );
 }
 
-function mount(h: ReturnType<typeof host>, props: { ids: string[]; recording?: boolean; whileRecording?: string }, journal = newJournal()) {
+function mount(h: ReturnType<typeof host>, props: { ids: string[]; recording?: boolean; whileRecording?: string; reading?: string }, journal = newJournal()) {
   const jumps = vi.fn();
   const api = pageApi(h.api as never);
-  const tree = (next: { ids: string[]; recording?: boolean; whileRecording?: string }) => (
+  const tree = (next: { ids: string[]; recording?: boolean; whileRecording?: string; reading?: string }) => (
     <BoothHost api={api} daw={dawFor('reaper')} journal={journal} overlay={overlay}>
       <CommandScope kind="booth">
         <Session {...next} jumps={jumps} />
@@ -125,7 +128,7 @@ function mount(h: ReturnType<typeof host>, props: { ids: string[]; recording?: b
   return {
     jumps,
     journal,
-    rerender: (next: { ids: string[]; recording?: boolean; whileRecording?: string }) => view.rerender(tree(next)),
+    rerender: (next: { ids: string[]; recording?: boolean; whileRecording?: string; reading?: string }) => view.rerender(tree(next)),
     unmount: view.unmount,
   };
 }
@@ -176,6 +179,38 @@ describe('a pickup session in the Booth', () => {
     expect(model.at).toBe('a');
     press('N', { shiftKey: true });
     expect(model.at).toBe('d');
+  });
+
+  it('until the reading comes on a line, N goes to the marked one and Shift+N to the last', async () => {
+    const { jumps } = mount(host(LIST()), { ids: ['b', 'c', 'd'], reading: 'p1' });
+    await screen.findByText('Pickups · 3 of 3 left');
+    expect(model.at).toBe('b');
+    press('n');
+    expect(jumps).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'b' }));
+    press('n');
+    expect(jumps).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'c' }));
+    cleanup();
+    const back = mount(host(LIST()), { ids: ['b', 'c', 'd'], reading: 'p1' });
+    await screen.findByText('Pickups · 3 of 3 left');
+    press('N', { shiftKey: true });
+    expect(back.jumps).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'd' }));
+  });
+
+  it('the line the reading comes on by itself is the one the session is on, and N goes on from it', async () => {
+    const { jumps, rerender } = mount(host(LIST()), { ids: ['a', 'b', 'c'], reading: 'p3' });
+    await screen.findByText('Pickups · 3 of 3 left');
+    rerender({ ids: ['a', 'b', 'c'], reading: 'p2' });
+    await waitFor(() => expect(model.at).toBe('b'));
+    rerender({ ids: ['a', 'b', 'c'], reading: 'p3' });
+    press('n');
+    expect(jumps).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'c' }));
+  });
+
+  it('a first line with no place in the text does not hold N', async () => {
+    const { jumps } = mount(host([{ ...line('u', 'c3', ''), paragraphId: null }, ...LIST()]), { ids: ['u', 'b'], reading: 'p1' });
+    await screen.findByText('Pickups · 2 of 2 left');
+    press('n');
+    expect(jumps).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'b' }));
   });
 
   it('n-goes-to-the-next-pickup: N and Shift+N do nothing outside a session', async () => {
@@ -552,7 +587,7 @@ describe('the side panel section', () => {
     expect(boothSections()[0].id).toBe('pickups');
     const h = host(LIST());
     function Panel() {
-      const session = usePickupSession({ ids: ['a', 'b'], chapterId: 'c3', units: UNITS, recording: false, onJump: () => undefined });
+      const session = usePickupSession({ ids: ['a', 'b'], chapterId: 'c3', units: UNITS, recording: false, reading: undefined, onJump: () => undefined });
       return (
         <PickupSessionProvider value={{ session }}>
           <BoothSidePanel data={sideData()} open drawer={false} onOpenChange={() => undefined} />

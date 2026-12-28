@@ -651,7 +651,7 @@ To mark where you mean to stop, right-click a word, or a page's label, and choos
 end; the rest of the list is on [Pickups](pickups.md)), and the side panel lists them first, each with its chapter
 and time on a card of its own: a chip says **Open** or **Recorded**, and the line you are on is framed. In the text, each pickup
 line has a bar down its left side and starts a little further in. Click a line, or press **N** and **Shift+N**, to go to the next or previous one, in another
-chapter when needed (not during a take). A line the recording check found is tagged **Automatic**; dismissing it removes it from
+chapter when needed (not during a take). If the reading has not been on any of the lines yet, as after a bookmark jump, **N** goes to the framed line and **Shift+N** to the last one. A line the recording check found is tagged **Automatic**; dismissing it removes it from
 [Pickups](pickups.md) as well.
 
 ![Booth opened from Pickups: the pickup session in the top bar, at the line to record](../../images/ui/booth-pickup-session.webp)
@@ -711,7 +711,7 @@ If the Story Bible's names, their colours or who speaks each line cannot be read
 
 The same button, in the same way, reads two more things:
 
-- **The lines of a [pickup session](#a-pickup-session).** The side panel says **The pickups could not be read.** in place of the list. Until the lines are read a take marks none of them recorded. Once they are, the reading goes to the session's first line, unless you have moved or recorded since.
+- **The lines of a [pickup session](#a-pickup-session).** The side panel says **The pickups could not be read.** in place of the list. Until the lines are read a take marks none of them recorded. Once they are, the reading goes to the session's first line, unless you have moved or recorded since, or the Booth was opened at a place of its own (a bookmark, or a link that names a line).
 - **The voice the chapter records on**, on a [Voice folders](#recording-each-voice-on-its-own-track) project. The voice control reads **Voice not read** instead of naming a voice that may not be the one in use. You can still open the list and choose one, which also settles it. If the chapter's link could not be read, so that its voices are not known, the control reads **Voices not read** and is off until it is.
 
 With several of these missing there is one button, and it reads all of them. It is busy only while every one of them is being read.

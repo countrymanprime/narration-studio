@@ -29,6 +29,10 @@ export type PickupSessionOptions = {
   taking?: boolean;
   /** A take starts, runs or is being told: no new failed read is said until that is over. */
   hush?: boolean;
+  /** The paragraph the reading is on. */
+  reading: string | undefined;
+  /** The reading first came on a line without a jump: the line, for the page to keep across chapters as it keeps a jump's. */
+  onReached?: (id: string) => void;
   /** Takes the page to a line: its chapter (when another) and its place in the text. */
   onJump: (line: PickupItem) => void;
   /** True (having said why) while the reading may not move, a press being under way: nothing changes, the pickup card included. */
@@ -73,6 +77,8 @@ export type PickupSessionModel = {
   bars: ReadonlyArray<{ paragraphId: string; done: boolean }>;
   jump: (id: string) => void;
   step: (direction: 1 | -1) => void;
+  /** The page has put the reading on this line itself, as it does on opening: the session is on it, whatever line the reading was on before. */
+  startOn: (id: string) => void;
   /** Takes an automatic line (from the speech check) off the list; the host keeps it off. */
   dismiss: (id: string) => Promise<void>;
   /** Marks the lines the take read over as recorded, and says so with an Undo unless `quiet`. Answers how many. */
@@ -87,7 +93,7 @@ export type PickupSessionModel = {
  */
 export function usePickupSession(options: PickupSessionOptions): PickupSessionModel {
   const { ids, chapterId, units, recording, onJump, blocked, initialAt = null, whileRecording } = options;
-  const { taking = recording, hush = taking } = options;
+  const { taking = recording, hush = taking, reading, onReached } = options;
   const pickups = usePort('pickups');
   const overlay = useOverlay();
   const journal = useJournalOrOwn();
@@ -125,11 +131,19 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
   const at = active ? (lines.find((item) => item.id === picked)?.id ?? lines[0]?.id ?? null) : null;
   const bars = useMemo(() => pickupBars(lines, chapterId), [lines, chapterId]);
 
-  const latest = useRef({ lines, at, units, chapterId, recording, onJump, blocked, whileRecording });
-  latest.current = { lines, at, units, chapterId, recording, onJump, blocked, whileRecording };
+  const latest = useRef({ lines, at, picked, units, chapterId, recording, onJump, onReached, blocked, whileRecording });
+  latest.current = { lines, at, picked, units, chapterId, recording, onJump, onReached, blocked, whileRecording };
   // What a stopped take marks: a list read while it ran counts, drawn or not.
-  const known = useRef(lines);
-  known.current = active ? sessionLines(list ?? [], ids) : [];
+  const sessionList = useMemo(() => (active ? sessionLines(list ?? [], ids) : []), [active, list, ids]);
+  const known = useRef(sessionList);
+  known.current = sessionList;
+  // Until a jump, the session is on the line the reading first comes on; before that it is on none, and the first line is only marked.
+  const reached = picked === null && reading ? sessionList.find((item) => item.chapterId === chapterId && item.paragraphId === reading)?.id : undefined;
+  useEffect(() => {
+    if (!reached) return;
+    setPicked(reached);
+    latest.current.onReached?.(reached);
+  }, [reached]);
 
   // A mark or a dismissal answers with the whole list, so it is as good as a read of it.
   const take = useCallback(
@@ -156,7 +170,16 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
   );
 
   const jump = useCallback((id: string) => jumpTo(latest.current.lines.find((item) => item.id === id)), [jumpTo]);
-  const step = useCallback((direction: 1 | -1) => jumpTo(nextLine(latest.current.lines, latest.current.at, direction)), [jumpTo]);
+  // With the reading on no line yet, Next goes to the marked one and Previous to the last. A line with no place in the text cannot be gone to, so it counts as reached.
+  const step = useCallback(
+    (direction: 1 | -1) => {
+      const { lines: all, at: marked, picked: on, chapterId: here } = latest.current;
+      const first = all.find((item) => item.id === marked);
+      const none = on === null && !!first && (first.chapterId !== here || first.paragraphId !== null);
+      jumpTo(nextLine(all, none ? null : marked, direction));
+    },
+    [jumpTo],
+  );
   useCommand('booth.pickup.next', () => step(1), active);
   useCommand('booth.pickup.prev', () => step(-1), active);
 
@@ -215,5 +238,5 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
     [pickups, overlay, take],
   );
 
-  return { active, lines, notRead, again, open: openCount(lines), at, bars, jump, step, dismiss, takeStopped };
+  return { active, lines, notRead, again, open: openCount(lines), at, bars, jump, step, startOn: setPicked, dismiss, takeStopped };
 }
