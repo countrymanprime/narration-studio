@@ -52,3 +52,13 @@ describe('the alignment port reads a repeat', () => {
     expect(words.every((w) => w.repeats === undefined)).toBe(true);
   });
 });
+
+describe('the alignment port numbers the added words the DAW is asked to cut', () => {
+  it('counts every added word in the order of the runs, and gives none to one with no place', async () => {
+    const [extra] = golden.extras;
+    const words = extra.words!;
+    const unplaced = { ...extra, words: words.map((w) => ({ ...w, timing: 'unplaced' as const })) };
+    const answer = await heard({ ...golden, extras: [unplaced, extra] });
+    expect(answer.filter((w) => w.added).map((w) => w.said)).toEqual([...words.map(() => undefined), ...words.map((_, k) => words.length + k)]);
+  });
+});

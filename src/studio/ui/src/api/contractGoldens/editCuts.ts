@@ -6,5 +6,6 @@ export const editCutsGoldens: Record<string, z.ZodType> = {
   'edit-cuts-list.json': editCutsSchema,
   'edit-cuts-record.json': editCutsChangeSchema,
   'edit-cuts-record-wordless.json': editCutsChangeSchema,
+  'edit-cuts-record-said.json': editCutsChangeSchema,
   'edit-cuts-remove.json': editCutsChangeSchema,
 };

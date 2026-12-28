@@ -266,6 +266,21 @@ describe('actions another slice supplies', () => {
     off();
   });
 
+  // Found by the narrator walkthrough of #4055: after its own delete the card stayed, reading Heard “”.
+  it('draws nothing once its words are cut', () => {
+    const um = firstOf(doc, 'extra');
+    const cut = marksDoc({ cuts: [{ id: 'c1', a: 0, b: 1, mode: 'close', keys: [um.key], off0: um.off0!, off1: um.off1! }] });
+    const script = document.body.appendChild(document.createElement('div'));
+    script.setAttribute('data-script', '');
+    script.tabIndex = 0;
+    const props = card({ flag: um.key }, cut);
+    expect(screen.queryByRole('note')).toBeNull();
+    // It closes for real (an Undo then opens no card), and the keyboard it held goes to the script.
+    expect(props.onClose).toHaveBeenCalled();
+    expect(document.activeElement).toBe(script);
+    script.remove();
+  });
+
   it('Leave in place closes a doubled read and changes nothing', () => {
     const stack = vi.fn();
     const off = registerFlagAction('stackAsTakes', stack);

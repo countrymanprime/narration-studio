@@ -791,6 +791,7 @@
         "src/components/master/MasteringApprovalDialog.tsx",
         "src/components/production/ManuscriptImport.tsx",
         "src/components/production/RemoveFromRecordingDialog.tsx",
+        "src/components/proof/CompareRun.tsx",
         "src/components/script/page/tools/select/MarksDialog.tsx",
         "src/components/settings/CreditsPanel.tsx",
         "src/components/settings/DeliveryProfilesPanel.tsx",
@@ -1727,6 +1728,7 @@
         "src/components/project/ProjectPicker.tsx",
         "src/components/proof/CompareRun.tsx",
         "src/components/proof/PreviewPanel.tsx",
+        "src/components/proof/ProofPage.tsx",
         "src/components/proof/ProoferSheet.tsx",
         "src/components/proof/checkcard/CheckCard.tsx",
         "src/components/proof/frame/WaveformWindow.tsx",
@@ -4115,7 +4117,8 @@
         "Backspace Removes The Last Tag",
         "Blank Is Not Added",
         "Removing Keeps The Cursor In The Page",
-        "Accepting A Suggestion"
+        "Accepting A Suggestion",
+        "Off With A Reason"
       ],
       "consumers": [
         "src/components/proof/CompareRun.tsx",
@@ -4383,7 +4386,6 @@
         "src/components/proof/ProofingStagePanel.tsx",
         "src/components/proof/RenderAssociationSection.tsx",
         "src/components/proof/inspector/HearIt.tsx",
-        "src/components/proof/inspector/equivalence.ts",
         "src/components/proof/useProofingRender.ts",
         "src/components/script/bookmarks/model/useBookmarkCommands.ts",
         "src/components/script/page/ScriptPage.tsx",

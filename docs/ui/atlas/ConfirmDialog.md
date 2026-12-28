@@ -33,6 +33,7 @@ Storybook title: `Primitives/ConfirmDialog`. Source: `src/components/primitives/
 - `src/components/master/MasteringApprovalDialog.tsx`
 - `src/components/production/ManuscriptImport.tsx`
 - `src/components/production/RemoveFromRecordingDialog.tsx`
+- `src/components/proof/CompareRun.tsx`
 - `src/components/script/page/tools/select/MarksDialog.tsx`
 - `src/components/settings/CreditsPanel.tsx`
 - `src/components/settings/DeliveryProfilesPanel.tsx`
