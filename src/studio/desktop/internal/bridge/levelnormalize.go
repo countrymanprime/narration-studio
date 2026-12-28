@@ -15,7 +15,9 @@ import (
 // minus the level of the source audio, internal/levelnormalize), so sending it twice changes nothing the second time (#4988). Unlike a cleanup
 // candidate, a gain change touches the whole item: there is no take or cut range.
 type GainCandidate struct {
-	ItemGUID  string
+	ItemGUID string
+	// TakeGUID is the take whose audio was measured, empty for none: REAPER leaves the item alone when another take is active.
+	TakeGUID  string
 	GainDB    float64
 	FindingID string
 }
@@ -34,7 +36,7 @@ type ReadGainResult struct {
 }
 
 // StaleGainCandidate is one candidate GAIN_STALE reported: its finding id, the item GUID that failed, and why: "item" when it is not in the
-// project, "take" when its take is turned all the way down, so no item volume can bring it to a level.
+// project, "take" when its active take is not the one measured, or is turned all the way down.
 type StaleGainCandidate struct {
 	FindingID, GUID, Reason string
 }
@@ -117,7 +119,7 @@ func (c *LevelMatchClient) SetTimeout(timeout time.Duration) {
 // Apply asks REAPER to set every candidate's item volume (set_item_gain), in one undo block. A candidate GAIN_STALE reports is left untouched.
 func (c *LevelMatchClient) Apply(ctx context.Context, candidates []GainCandidate) (ApplyGainResult, error) {
 	got, err := c.request(ctx, "set_item_gain", candidates, func(candidate GainCandidate) []string {
-		return []string{candidate.ItemGUID, formatSeconds(candidate.GainDB), candidate.FindingID}
+		return []string{candidate.ItemGUID, candidate.TakeGUID, formatSeconds(candidate.GainDB), candidate.FindingID}
 	})
 	if err != nil {
 		return ApplyGainResult{}, err
@@ -128,7 +130,7 @@ func (c *LevelMatchClient) Apply(ctx context.Context, candidates []GainCandidate
 // Read asks REAPER what each candidate's item and take volumes are now (read_item_gain). It changes nothing; the candidates' GainDB is not sent.
 func (c *LevelMatchClient) Read(ctx context.Context, candidates []GainCandidate) (ReadGainResult, error) {
 	got, err := c.request(ctx, "read_item_gain", candidates, func(candidate GainCandidate) []string {
-		return []string{candidate.ItemGUID, candidate.FindingID}
+		return []string{candidate.ItemGUID, candidate.TakeGUID, candidate.FindingID}
 	})
 	if err != nil {
 		return ReadGainResult{}, err
@@ -165,12 +167,13 @@ func (c *LevelMatchClient) request(ctx context.Context, command string, candidat
 		if c.client.Retract(target) {
 			return none, ErrNoAnswer
 		}
-		// A read leaves nothing to land.
-		if !waitsLate(command, nil) {
-			return none, ErrAnswerLate
-		}
-		// REAPER read the command, so a gain change may be about to land: wait for its answer, as Actions does.
+		// REAPER read the command, so wait for its answer, as Actions does: a gain change may be about to land, and a slow read is still wanted
+		// (a match reads first, so giving up on it early would refuse a match a slow link could make).
 		if got, err = awaitLate(ctx, run.done, lateWait); err != nil {
+			// A read changes nothing, so it is not said to have maybe done something.
+			if !waitsLate(command, nil) {
+				return none, ErrNoAnswer
+			}
 			return none, err
 		}
 	case <-ctx.Done():

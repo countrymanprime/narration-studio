@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	"desktop/internal/bridge"
@@ -231,6 +232,17 @@ func TestLevelMatchSaysSoWhenTheItemsAreGone(t *testing.T) {
 	svc := gainServicesWith(host, &goneItems{})
 	if _, err := levelMatchPreviewIn(context.Background(), svc, "c-0001", string(levelnormalize.MetricRMS), -6, 1); !errors.Is(err, errGainItemsGone) {
 		t.Fatalf("error = %v, want the items said to have changed, not a claim that none needs a change", err)
+	}
+}
+
+// #4988: with the readable items on target and others not checkable, the answer does not claim that every item is level.
+func TestLevelMatchDoesNotCallTheTrackLevelWhenAnItemWasNotChecked(t *testing.T) {
+	host := editingHost(t, false)
+	silent := reaperItems{item: 0, take: 1}
+	svc := gainServicesWith(host, &silent)
+	_, err := levelMatchPreviewIn(context.Background(), svc, "c-0001", string(levelnormalize.MetricRMS), -6, 1)
+	if err == nil || errors.Is(err, errNoGainCandidates) || !strings.Contains(err.Error(), "could not be checked") {
+		t.Fatalf("error = %v, want the unchecked item said", err)
 	}
 }
 

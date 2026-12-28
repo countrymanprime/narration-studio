@@ -49,7 +49,7 @@ func TestApplyGainWritesThePayloadAndAnswersWhatChanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := strings.Join([]string{testItem, "6.020600", "f-1"}, "|") + "\n"
+	want := strings.Join([]string{testItem, "", "6.020600", "f-1"}, "|") + "\n"
 	if string(payload) != want {
 		t.Fatalf("payload = %q, want %q", payload, want)
 	}
@@ -157,7 +157,7 @@ func TestReadGainSendsTheItemsAndAnswersTheirVolumes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := testItem + "|f-1\n"; string(payload) != want {
+	if want := testItem + "||f-1\n"; string(payload) != want {
 		t.Fatalf("payload = %q, want %q", payload, want)
 	}
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"strings"
 
@@ -25,6 +26,16 @@ var errNoGainCandidates = errors.New("no item on this chapter's linked track nee
 // errGainItemsGone is for items the saved project holds that the DAW no longer has: saying "none needs a change" would be a claim about items
 // nothing was read of.
 var errGainItemsGone = errors.New("the linked track's items have changed in REAPER since the project was saved: save the project and try again")
+
+// gainItemsUnchecked is for a track whose readable items are all on target while others could not be checked: "every item is level" would be
+// false.
+func gainItemsUnchecked(count int) error {
+	noun := "items on this chapter's linked track"
+	if count == 1 {
+		noun = "item on this chapter's linked track"
+	}
+	return fmt.Errorf("%d %s could not be checked (changed in REAPER since the project was saved, or turned all the way down); the others are already within the level", count, noun)
+}
 
 func gainAdjusterFrom(svc hostServices) dawport.GainAdjuster {
 	if svc.dawPortResolver == nil {
@@ -68,6 +79,7 @@ func metricValueOf(report measure.Report, metric levelnormalize.Metric) *float64
 // levelMeasured is one item's level of source audio, which neither the item's volume nor its take's is part of.
 type levelMeasured struct {
 	itemGUID string
+	takeGUID string
 	level    float64
 }
 
@@ -108,7 +120,7 @@ func levelMatchMeasuredIn(svc hostServices, chapterID string, metric levelnormal
 				continue
 			}
 			if value := metricValueOf(report, metric); value != nil {
-				measured = append(measured, levelMeasured{itemGUID: source.ItemGUID, level: *value})
+				measured = append(measured, levelMeasured{itemGUID: source.ItemGUID, takeGUID: source.TakeGUID, level: *value})
 			}
 		}
 		return measured, linksProjectReady, "", nil
@@ -137,7 +149,7 @@ func levelMatchCandidatesIn(ctx context.Context, svc hostServices, chapterID str
 	}
 	asked := make([]bridge.GainCandidate, len(measured))
 	for i, m := range measured {
-		asked[i] = bridge.GainCandidate{ItemGUID: m.itemGUID, FindingID: "gain:" + m.itemGUID}
+		asked[i] = bridge.GainCandidate{ItemGUID: m.itemGUID, TakeGUID: m.takeGUID, FindingID: "gain:" + m.itemGUID}
 	}
 	read, err := role.Read(ctx, asked)
 	if err != nil {
@@ -150,9 +162,12 @@ func levelMatchCandidatesIn(ctx context.Context, svc hostServices, chapterID str
 	for _, item := range read.Items {
 		volumes[strings.ToUpper(item.ItemGUID)] = item.ItemVolume * item.TakeVolume
 	}
+	unchecked := 0
 	for i, m := range measured {
-		volume := volumes[strings.ToUpper(m.itemGUID)]
-		if volume <= 0 {
+		volume, found := volumes[strings.ToUpper(m.itemGUID)]
+		if !found || volume <= 0 {
+			// Gone, another take, or turned all the way down: nothing can be said of its level.
+			unchecked++
 			continue
 		}
 		heard := m.level + 20*math.Log10(volume)
@@ -163,6 +178,9 @@ func levelMatchCandidatesIn(ctx context.Context, svc hostServices, chapterID str
 		candidate := asked[i]
 		candidate.GainDB = target.ValueDB - m.level
 		candidates = append(candidates, levelMatchCandidate{GainCandidate: candidate, deltaDB: deltaDB})
+	}
+	if len(candidates) == 0 && unchecked > 0 {
+		return nil, state, "", gainItemsUnchecked(unchecked)
 	}
 	return candidates, state, "", nil
 }

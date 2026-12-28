@@ -336,6 +336,30 @@
     "replace": "if true then\n    reaper.Undo_BeginBlock2(0)"
   },
   {
+    "name": "set_item_gain divides by a take turned all the way down",
+    "file": "narration_level_normalize.lua",
+    "find": "if take == 0 then",
+    "replace": "if false then"
+  },
+  {
+    "name": "set_item_gain counts an inverted take as a negative volume",
+    "file": "narration_level_normalize.lua",
+    "find": "take and math.abs(reaper.GetMediaItemTakeInfo_Value(take, 'D_VOL')) or 1",
+    "replace": "take and reaper.GetMediaItemTakeInfo_Value(take, 'D_VOL') or 1"
+  },
+  {
+    "name": "set_item_gain writes an item that is already there",
+    "file": "narration_level_normalize.lua",
+    "find": "> entry.volume * 1e-6 then",
+    "replace": ">= 0 then"
+  },
+  {
+    "name": "the level match acts on a take that was not measured",
+    "file": "narration_level_normalize.lua",
+    "find": "elseif row.take_text ~= '' and",
+    "replace": "elseif false and"
+  },
+  {
     "name": "set_item_gain forgets the take's volume",
     "file": "narration_level_normalize.lua",
     "find": "entry.volume = 10 ^ (entry.gain_db / 20) / take",

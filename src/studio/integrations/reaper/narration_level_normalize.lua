@@ -17,6 +17,7 @@ local UNDO_APPLY_GAIN = core.brand.name .. ': apply level-match gain'
 local normalize_guid = core.normalize_guid
 local item_guid = core.item_guid
 local find_item = core.find_item
+local take_guid = core.take_guid
 
 local function recording()
   return math.floor(reaper.GetPlayState() / 4) % 2 == 1
@@ -28,8 +29,8 @@ local function take_volume(item)
   return take and math.abs(reaper.GetMediaItemTakeInfo_Value(take, 'D_VOL')) or 1
 end
 
--- Payload rows are `item_guid|gain_db|finding_id` (set) or `item_guid|finding_id` (read); a row that is not well-formed is dropped rather than
--- guessed at.
+-- Payload rows are `item_guid|take_guid|gain_db|finding_id` (set) or `item_guid|take_guid|finding_id` (read); a row that is not well-formed is
+-- dropped rather than guessed at. take_guid is the take the host measured, empty for none.
 local function read_payload(path, with_gain)
   local input = io.open(path, 'r')
   if not input then
@@ -37,24 +38,28 @@ local function read_payload(path, with_gain)
   end
   local rows = {}
   for line in input:lines() do
-    local fields = pipe_fields((line:gsub('\r$', '')), with_gain and 3 or 2)
-    local item_text, finding_id = fields[1], fields[with_gain and 3 or 2]
-    local gain_db = with_gain and tonumber(fields[2]) or nil
+    local fields = pipe_fields((line:gsub('\r$', '')), with_gain and 4 or 3)
+    local item_text, take_text, finding_id = fields[1], fields[2], fields[with_gain and 4 or 3]
+    local gain_db = with_gain and tonumber(fields[3]) or nil
     if (item_text or '') ~= '' and (finding_id or '') ~= '' and (gain_db or not with_gain) then
-      rows[#rows + 1] = { item_text = item_text, gain_db = gain_db, finding_id = finding_id }
+      rows[#rows + 1] = { item_text = item_text, take_text = take_text or '', gain_db = gain_db, finding_id = finding_id }
     end
   end
   input:close()
   return rows
 end
 
--- The rows whose item is in the project, after reporting the rest.
+-- The rows whose item is in the project with the measured take still the active one, after reporting the rest: another take's level was never
+-- measured, so its volume says nothing about what would be heard.
 local function resolve(session_dir, run_id, rows)
   local found = {}
   for _, row in ipairs(rows) do
     local item = find_item(normalize_guid(row.item_text))
+    local take = item and reaper.GetActiveTake(item)
     if not item then
       event(session_dir, 'GAIN_STALE', run_id, row.finding_id, row.item_text, 'item')
+    elseif row.take_text ~= '' and (not take or normalize_guid(take_guid(take)) ~= normalize_guid(row.take_text)) then
+      event(session_dir, 'GAIN_STALE', run_id, row.finding_id, row.item_text, 'take')
     else
       found[#found + 1] = { item = item, guid = item_guid(item), gain_db = row.gain_db, row = row }
     end
@@ -94,7 +99,10 @@ local function set_item_gain(session_dir, run_id, path)
       event(session_dir, 'GAIN_STALE', run_id, entry.row.finding_id, entry.row.item_text, 'take')
     else
       entry.volume = 10 ^ (entry.gain_db / 20) / take
-      plan[#plan + 1] = entry
+      -- An item already there is not written, so sending the same set twice makes no second undo point.
+      if math.abs(reaper.GetMediaItemInfo_Value(entry.item, 'D_VOL') - entry.volume) > entry.volume * 1e-6 then
+        plan[#plan + 1] = entry
+      end
     end
   end
   if #plan > 0 then

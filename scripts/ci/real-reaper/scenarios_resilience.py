@@ -103,7 +103,7 @@ def project_switched(env: Env) -> str:
     env.refused("select_track", fx["ch2"], tag="TRACK_STALE")
     env.refused("go_to", fx["ch1"], "end", "", tag="TRACK_STALE")
     env.refused("apply_fx_chain", fx["ch1"], "Missing.RfxChain")
-    gain = env.send("set_item_gain", env.payload("g.txt", [f"{fx['first']}|-6|f1"]), until="GAIN_APPLIED")
+    gain = env.send("set_item_gain", env.payload("g.txt", [f"{fx['first']}||-6|f1"]), until="GAIN_APPLIED")
     assert any(e[0] == "GAIN_STALE" for e in gain) and gain[-1][2] == "0", f"gain answered {gain}"
     env.refused("hide_takes", fx["first"], GUID_NONE, tag="ITEM_STALE")
     env.refused("delete_range", fx["first"], "1", "2", "gap", "0", tag="ITEM_STALE")

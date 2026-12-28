@@ -888,7 +888,7 @@ end
 
 function rows.A14(ctx, r)
   local fx, daw = ctx.fx, ctx.daw
-  local events = ctx.send('set_item_gain', daw.write_payload('gain.txt', { fx.fast .. '|-6|g1' }))
+  local events = ctx.send('set_item_gain', daw.write_payload('gain.txt', { fx.fast .. '||-6|g1' }))
   local item, applied = find(events, 'GAIN_ITEM'), find(events, 'GAIN_APPLIED')
   r:check(
     'A14.1 GAIN_ITEM 1.000000 -> 0.501187, GAIN_APPLIED 1',
@@ -902,15 +902,15 @@ function rows.A14(ctx, r)
     others = others and (facts.guid == daw.normalize(fx.fast) or close_to(facts.vol, 1, 0.000001))
   end
   r:check("A14.4 no other item's volume changed", others)
-  find(ctx.send('set_item_gain', daw.write_payload('gain-again.txt', { fx.fast .. '|-6|g2' })), 'GAIN_APPLIED')
+  find(ctx.send('set_item_gain', daw.write_payload('gain-again.txt', { fx.fast .. '||-6|g2' })), 'GAIN_APPLIED')
   r:check('A14.5 the same -6 dB again leaves 0.501187', close_to(daw.item_facts(fx.fast).vol, 0.501187, 0.000001), daw.item_facts(fx.fast).vol)
   if daw.undo() == nil then
-    r:not_run('A14.6 one Undo puts back the volume before it', 'the harness fake has no undo')
+    r:not_run('A14.6 one Undo puts back 1.000000', 'the harness fake has no undo')
   else
-    r:check('A14.6 one Undo puts back the volume before it', close_to(daw.item_facts(fx.fast).vol, 0.501187, 0.000001), daw.item_facts(fx.fast).vol)
+    r:check('A14.6 one Undo puts back 1.000000', close_to(daw.item_facts(fx.fast).vol, 1, 0.000001), daw.item_facts(fx.fast).vol)
   end
   local count_before = daw.change_count()
-  local stale = ctx.send('set_item_gain', daw.write_payload('gain-stale.txt', { UNKNOWN_GUID .. '|-3|g9' }))
+  local stale = ctx.send('set_item_gain', daw.write_payload('gain-stale.txt', { UNKNOWN_GUID .. '||-3|g9' }))
   r:check(
     'A14.7 an unknown item answers GAIN_STALE, applies 0 and makes no undo point',
     find(stale, 'GAIN_STALE')[3] == 'g9' and find(stale, 'GAIN_APPLIED')[3] == '0' and daw.change_count() == count_before,

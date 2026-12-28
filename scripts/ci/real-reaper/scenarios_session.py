@@ -178,7 +178,7 @@ def fx_chains_refusals(env: Env) -> str:
 def item_gain(env: Env) -> str:
     fx = two_chapters(env)
     base = env.render_mix("gain_before", 0.0, 3.0).tone(0.2, 2.8, 440.0)  # tone_a's pitch: Chapter 2 plays tone_b over it
-    payload = env.payload("gain.txt", [f"{fx['first']}|-6|f1"])
+    payload = env.payload("gain.txt", [f"{fx['first']}||-6|f1"])
     others = env.witness("Chapter 1")
     events = env.send("set_item_gain", payload, until="GAIN_APPLIED")
     assert env.witness("Chapter 1") == others, "set_item_gain changed another track, the master or a marker (row A10)"
@@ -191,15 +191,15 @@ def item_gain(env: Env) -> str:
     assert state["undo"] == undo_label("apply level-match gain"), state["undo"]
     quieter = env.render_mix("gain_after", 0.0, 3.0).tone(0.2, 2.8, 440.0)
     near(db(quieter / base), -6.0, 0.15, "rendered level change (dB)")
-    env.ok("set_item_gain", env.payload("again.txt", [f"{fx['first']}|-6|f2"]), until="GAIN_APPLIED")
+    env.ok("set_item_gain", env.payload("again.txt", [f"{fx['first']}||-6|f2"]), until="GAIN_APPLIED")
     near(items_on(env.snapshot(), "Chapter 1")[0]["volume"], 0.501187, 1e-5, "D_VOL after the same gain again")
-    read = env.send("read_item_gain", env.payload("read.txt", [f"{fx['first']}|r1"]), until="ITEM_GAIN_READ")
+    read = env.send("read_item_gain", env.payload("read.txt", [f"{fx['first']}||r1"]), until="ITEM_GAIN_READ")
     volumes = next(e for e in read if e[0] == "ITEM_GAIN")
     near(float(volumes[3]), 0.501187, 1e-5, "read item volume")
     near(float(volumes[4]), 1.0, 1e-6, "read take volume")
     undo_once(env)
-    near(items_on(env.snapshot(), "Chapter 1")[0]["volume"], 0.501187, 1e-5, "D_VOL after one Undo")
-    stale = env.send("set_item_gain", env.payload("stale.txt", ["{00000000-0000-4000-8000-000000000001}|-3|f3"]), until="GAIN_APPLIED")
+    near(items_on(env.snapshot(), "Chapter 1")[0]["volume"], 1.0, 1e-5, "D_VOL after one Undo")  # the repeat made no undo point
+    stale = env.send("set_item_gain", env.payload("stale.txt", ["{00000000-0000-4000-8000-000000000001}||-3|f3"]), until="GAIN_APPLIED")
     assert any(e[0] == "GAIN_STALE" for e in stale) and stale[-1][2] == "0", f"stale item answered {stale}"
     return f"D_VOL 1.0 -> 0.501187; render {db(quieter / base):+.2f} dB; undo restores"
 
