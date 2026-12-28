@@ -622,10 +622,11 @@ export function ProofPage({
   const pickFromStrip = useCallback(
     (next: string) => {
       let atOnce = true;
-      guarded(() => {
-        choose(next);
-        if (!atOnce) followRef.current(next);
-      });
+      const followed = (to: string) => {
+        followRef.current(to);
+        return to;
+      };
+      guarded(() => choose(atOnce ? next : followed(next)));
       atOnce = false;
     },
     [guarded, choose],
