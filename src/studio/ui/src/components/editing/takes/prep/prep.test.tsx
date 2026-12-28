@@ -386,7 +386,7 @@ describe('normalise-is-not-sent-while-a-level-match-is-out', () => {
     fireEvent.click(button('Normalise'));
     await flush();
     expect(levelMatchApply).toHaveBeenCalledTimes(1);
-    expect(toast.mock.calls.map((call) => JSON.stringify(call)).join()).toContain(LEVELS_STILL_OUT);
+    expect(toast.mock.calls.map((call: unknown) => JSON.stringify(call)).join()).toContain(LEVELS_STILL_OUT);
   });
 });
 
