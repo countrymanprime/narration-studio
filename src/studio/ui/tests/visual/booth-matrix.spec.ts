@@ -513,7 +513,7 @@ test.describe('the other controls', () => {
     const errors = watch(page);
     await openBooth(page, `?mockAssets=missing`);
     await record(page).click();
-    const question = page.getByRole('alertdialog', { name: /^Download local \w+ model\?$/ });
+    const question = page.getByRole('alertdialog', { name: /^Download the (live|transcription) model\?$/ });
     await expect(question).toBeVisible({ timeout: 10_000 });
     await page.keyboard.press('Escape');
     await expect(question).toBeHidden();

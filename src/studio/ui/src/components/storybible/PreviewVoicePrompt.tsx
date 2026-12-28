@@ -32,7 +32,7 @@ export function PreviewVoicePrompt({
     <AssetInstallPrompt
       ask={{
         title: 'Download local preview voice?',
-        body: `This local voice is needed to play “${name}”. It is not bundled with the app and will be stored in your per-user asset cache.`,
+        body: `This local voice is needed to play “${name}”. It is downloaded once and kept on this computer.`,
         confirmLabel: 'Download voice',
       }}
       workTitle="Downloading preview voice"

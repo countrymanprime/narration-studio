@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { isolatedIfRtl } from '../../../visibleText';
-import { describeApiError } from '../../../api/errorMessage';
+import { describeApiError, apiErrorMessage } from '../../../api/errorMessage';
 import type { VoiceSample } from '../../../api/contracts/voiceSamples';
 import { usePendingAction } from '../../../hooks/usePendingAction';
 import { usePort } from '../../../ports/usePort';
@@ -9,6 +9,7 @@ import type { Notify } from '../../primitives/Toast';
 import { EditVoiceSampleDialog } from './EditVoiceSampleDialog';
 import { MoveVoiceSampleDialog, type MoveChoice } from './MoveVoiceSampleDialog';
 import { sampleLength, sampleName } from './voiceSampleModel';
+import { useSameQuestion } from '../../../hooks/useSameQuestion';
 
 export type SampleActions = {
   rename: (sample: VoiceSample) => void;
@@ -52,6 +53,7 @@ export function useVoiceSampleActions({
   const mutation = usePendingAction();
   const { run } = mutation;
   const [open, setOpen] = useState<Open>();
+  const sameQuestion = useSameQuestion(open);
 
   const actions = useMemo<SampleActions>(
     () => ({
@@ -132,17 +134,19 @@ export function useVoiceSampleActions({
         confirmLabel="Delete"
         confirmVariant="danger"
         pending={mutation.isPending(`delete:${sample.id}`)}
+        blocked={mutation.isBlockedFor(`delete:${sample.id}`) ? 'Another change to the samples is still running.' : ''}
         cancel={() => close(sample)}
         confirm={() =>
           void mutation.run(`delete:${sample.id}`, async () => {
+            const stillAsked = sameQuestion();
             try {
               const removed = await port.voiceSampleRemove(sample.id);
-              setOpen(undefined);
+              if (stillAsked()) setOpen(undefined);
               onRemoved(sample);
               await refresh();
               notify(removed.removed === 0 ? 'Already deleted.' : 'Voice sample deleted.');
             } catch (error) {
-              notify(describeApiError(error), 'error');
+              notify(`The voice sample was not deleted: ${apiErrorMessage(error)}`, 'error');
             }
           })
         }

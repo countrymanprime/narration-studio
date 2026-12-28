@@ -291,9 +291,9 @@ flowchart LR
 - **The stored result names both models.** `StoredResult.Model`/`ReportView.model` keep naming the first pass only,
   for compatibility (`docs/utilities/recording-coverage.md#the-model-cascade`'s "stays the first-pass model for compatibility", Q13); a `recheck` field
   (`{model, wholeChapter, windows, seconds}`) carries the rest, absent for a plain check or a cascade run
-  that found nothing missing. The dialog reads "Checked ... with the tiny Whisper model; 1 passage re-checked with
-  the large-v3-turbo Whisper model", and every pickup still listed - windowed or whole-chapter, every one of them
-  was seen by both models - reads "Confirmed missing by the large-v3-turbo Whisper model."
+  that found nothing missing. The dialog names the models, never the engine: "Checked ... with the tiny model; 1 passage re-checked with
+  the large-v3-turbo model", and every pickup still listed - windowed or whole-chapter, every one of them
+  was seen by both models - reads "Confirmed missing by the large-v3-turbo model."
 - **The missing-model choice (MC4).** The first-pass model keeps the existing first-use gate
   (`asset_required`, shared with Transcript Compare and the teleprompter): not installed, the check cannot run.
   A missing re-check model instead answers `recheck_asset_required`, and the dialog offers "Check with tiny only"

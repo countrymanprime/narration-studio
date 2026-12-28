@@ -621,7 +621,7 @@ export function CompareRun({
                 ? state.logs
                 : logVerbosity === 'Quiet'
                   ? state.logs.filter((line) => /complete|error|cancel/i.test(line))
-                  : state.logs.filter((line) => /Exported|Loaded|Whisper|Chunk|complete|error|match|cancel/i.test(line))
+                  : state.logs.filter((line) => /Exported|Loaded|Whisper|transcription model|Chunk|complete|error|match|cancel/i.test(line))
               ).map((line) => (
                 <div key={line} className="border-b border-[var(--border)] px-[0.45rem] py-1">
                   {line}
@@ -702,7 +702,7 @@ export function CompareRun({
         <AssetInstallPrompt
           ask={{
             title: 'Download the transcription model?',
-            body: `The ${whisperPrompt.model.displayName} model is needed to transcribe this comparison. It is not bundled with the app and will be stored in your per-user asset cache.`,
+            body: `The ${whisperPrompt.model.displayName} model is needed to transcribe this comparison. It is downloaded once and kept on this computer.`,
             confirmLabel: 'Download model',
           }}
           workTitle="Downloading the transcription model"

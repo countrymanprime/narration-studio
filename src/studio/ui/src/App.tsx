@@ -1750,9 +1750,9 @@ function AppRoutes() {
     registerActions: (actions: { save: () => Promise<boolean>; discard: () => Promise<void> }) => {
       settingsActions.current = actions;
     },
-    onProjectDataCleared: async () => {
+    onProjectDataCleared: async (stay?: boolean) => {
       await refreshBootstrap();
-      guardedNavigate('/');
+      if (!stay) guardedNavigate('/');
     },
     onLinkDawFile: () => void linkDawFile(),
     go: guardedNavigate,
@@ -1832,6 +1832,8 @@ function AppRoutes() {
       // The way to stay always takes the focus first: Enter never discards or saves by default.
       focusCancel
       pending={resolving}
+      // Each wait here has its own limit (`withinSaveLimit`), after which the question can be answered again.
+      endsItself
       {...(canSave ? { danger: () => discardMove(pendingMove), dangerLabel: 'Discard & continue' } : { danger: undefined, dangerLabel: undefined })}
       confirm={() => {
         // Nothing here can be saved: the only way on is to discard.

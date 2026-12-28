@@ -1738,6 +1738,20 @@ export function FindingsThread(id: string, op: string, messageID: string, who: s
 }
 
 /**
+ * GuideAliasRemove takes one name off a Story Bible entry and answers the undo id GuideAliasRestore takes.
+ */
+export function GuideAliasRemove(id: string, text: string): $CancellablePromise<string> {
+    return $Call.ByID(4088259950, id, text);
+}
+
+/**
+ * GuideAliasRestore puts back the name one GuideAliasRemove took off, with everything it had, or rejects with the reason it cannot.
+ */
+export function GuideAliasRestore(id: string, undoID: string): $CancellablePromise<string> {
+    return $Call.ByID(2477023056, id, undoID);
+}
+
+/**
  * GuideAttributeSpeakers attributes every unconfirmed quoted line and returns {cues, attributed, filled, changed, keptConfirmed,
  * previous, modelFilled, modelNote}. It runs under the same deadline as a refresh after an import, and a failure writes nothing.
  */
@@ -2117,6 +2131,14 @@ export function MarksRestore(mark: marks$0.Mark): $CancellablePromise<string> {
  */
 export function MarksRestoreMessage(id: string, index: number, message: marks$0.Message): $CancellablePromise<string> {
     return $Call.ByID(3946024165, id, index, message);
+}
+
+/**
+ * MarksRestoreType puts a removed mark type back at index in the list, with the marks removed with it as the narrator saw them,
+ * and returns the types and the marks. It is all or nothing: refused, changing nothing, when it no longer fits (#4531).
+ */
+export function MarksRestoreType(markType: marks$0.MarkType, index: number, removed: marks$0.Resolved[]): $CancellablePromise<string> {
+    return $Call.ByID(1593554678, markType, index, removed);
 }
 
 /**

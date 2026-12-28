@@ -29,6 +29,7 @@ import { useTrackPlayback } from '../engine/useTrackPlayback';
 import { clock, clockRangeShown } from '../../clock';
 import { plural } from '../../plural';
 import { trackName } from '../tracks/trackName';
+import { useSameQuestion } from '../../hooks/useSameQuestion';
 
 const noop = () => {};
 
@@ -139,12 +140,15 @@ export function ChapterTrackPanel({
       setBusy(false);
     }
   };
+  // The panel this question was asked over: a late answer must not close one opened since.
+  const samePanel = useSameQuestion(open ? chapterId : undefined);
   const remove = async (kind: ManuscriptContentKind) => {
+    const stillShown = samePanel();
     setBusy(true);
     try {
       await onRemoveFromRecording(kind);
       setRemoveOpen(false);
-      onClose();
+      if (stillShown()) onClose();
     } catch {
       // The caller already showed why (its own notify); leave the confirm open so the narrator can retry or cancel.
     } finally {

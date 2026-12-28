@@ -106,7 +106,7 @@ const PARAS: TextParagraph[] = [
   { id: 'p-1', text: 'Alice was tired of sitting' },
   { id: 'p-2', text: 'by her sister on the bank' },
 ];
-const ENGINE = { id: 'whisper:small', name: 'Whisper small' };
+const ENGINE = { id: 'whisper:small', name: 'small' };
 /** Contiguous 0.3 s words from `start`, source seconds. */
 const said = (pid: string, text: string, start: number, item = 0, from = 0): HeardWord[] =>
   text.split(' ').map((w, i) => ({ text: w, paragraphId: pid, ordinal: from + i, item, off0: start + i * 0.3, off1: start + (i + 1) * 0.3, conf: 0.95 }));

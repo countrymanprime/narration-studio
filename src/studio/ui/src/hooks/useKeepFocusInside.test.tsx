@@ -5,6 +5,9 @@ import { useRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useKeepFocusInside } from './useKeepFocusInside';
 
+const gives = vi.hoisted(() => ({ page: false }));
+vi.mock('./useGiveBackUnclickedPress', () => ({ clickGivesThePageTheKeyboard: () => gives.page }));
+
 afterEach(cleanup);
 
 function Panel({ names, off = '', grouped = false }: { names: string[]; off?: string; grouped?: boolean }) {
@@ -37,6 +40,35 @@ const settled = () => act(async () => {});
 const focus = (name: string) => act(() => button(name).focus());
 
 describe('useKeepFocusInside', () => {
+  // Where Space plays, a click gives the keyboard back to a box, and the same click can take the box away (#4932).
+  it('leaves the page the keyboard when a text box goes with what a click did, then and at the next change', async () => {
+    function WithBox({ box, names }: { box: boolean; names: string[] }) {
+      const ref = useRef<HTMLDivElement>(null);
+      useKeepFocusInside(ref);
+      return (
+        <div ref={ref}>
+          {box && <input aria-label="Note" />}
+          {names.map((name) => (
+            <button key={name} type="button">
+              {name}
+            </button>
+          ))}
+        </div>
+      );
+    }
+    const view = render(<WithBox box names={['One']} />);
+    act(() => screen.getByRole('textbox').focus());
+    gives.page = true;
+    view.rerender(<WithBox box={false} names={['One']} />);
+    await settled();
+    expect(document.activeElement).toBe(document.body);
+    // A key later the click no longer counts, and nothing is held for the change that follows.
+    gives.page = false;
+    view.rerender(<WithBox box={false} names={['One', 'Two']} />);
+    await settled();
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('moves to the same-named button of the same group when the pressed one is replaced', async () => {
     const view = render(<Panel grouped names={['One', 'Two']} />);
     focus('Two');

@@ -31,7 +31,7 @@ for (const size of [
   { name: 'desktop', width: 1440, height: 900 },
   { name: 'small-desktop', width: 1024, height: 768 },
 ]) {
-  test(`Proof chapter / the Whisper model buttons stay on one row / ${size.name}`, async ({ page }) => {
+  test(`Proof chapter / the transcription model buttons stay on one row / ${size.name}`, async ({ page }) => {
     await drive(page, 'compare-setup', size);
     const model = compare(page).getByRole('group', { name: 'Transcription model' }).getByRole('button');
     const tops = new Set<number>();

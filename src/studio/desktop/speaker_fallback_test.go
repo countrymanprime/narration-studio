@@ -261,25 +261,26 @@ func TestOverlappingRunsOfOneLocalModelFallbackKeepTheirOwnAnswers(t *testing.T)
 	}
 }
 
-// slowAsker answers like the fake after a wait, or with the context's error when the run's time ends first.
-type slowAsker struct{ wait time.Duration }
+// stallingAsker answers its first question at once and holds every later one until the run's time is up.
+type stallingAsker struct{ asked *int }
 
-func (a slowAsker) Ask(ctx context.Context, q localmodel.Question) (localmodel.Answer, error) {
-	select {
-	case <-ctx.Done():
-		return localmodel.Answer{}, ctx.Err()
-	case <-time.After(a.wait):
+func (a stallingAsker) Ask(ctx context.Context, q localmodel.Question) (localmodel.Answer, error) {
+	*a.asked++
+	if *a.asked == 1 {
 		return localmodeltest.Asker{}.Ask(ctx, q)
 	}
+	<-ctx.Done()
+	return localmodel.Answer{}, ctx.Err()
 }
 
-// The run's time ends while the model reads: what it had answered is kept and the narrator is told it ran out of time.
+// The run's time ends while the model reads: what it had answered is kept and the narrator is told it ran out of time. The first
+// answer does not wait, so a slow machine has the whole two seconds to reach it.
 func TestALocalModelThatRunsOutOfTimeKeepsTheAnswersAlreadyGiven(t *testing.T) {
 	svc := speakerFallbackProject(t)
 	source := fakeLocalModel(10)
-	source.Ask = slowAsker{wait: 200 * time.Millisecond}
+	source.Ask = stallingAsker{asked: new(int)}
 	svc.SetSpeakerFallback(localModelSpeakerFallback(source))
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	result, err := svc.AttributeSpeakers(ctx)
 	if err != nil {

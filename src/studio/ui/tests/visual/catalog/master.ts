@@ -265,7 +265,7 @@ export const masterStates: StateEntry[] = [
     page: 'master',
     state: 'chapters-load-failed',
     description:
-      'Master & QC when the chapters cannot be read (?mockChapters=fails): the page as usual and an error toast "The chapters could not be read, so the files keep their file names" with the reason and a Retry button that reads the chapters again',
+      'Master & QC when the chapters cannot be read (?mockChapters=fails): the page as usual, "Chapters: not read" in the Delivery package, and an error toast "The chapters could not be read, so the files keep their file names" with the reason and a Retry button that reads the chapters again',
   },
   {
     page: 'master',

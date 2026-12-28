@@ -486,7 +486,7 @@ func (s *Service) prepareAndLaunch(request Request) (*job, error) {
 		return nil, err
 	}
 	if request.Transcription.Model == "" {
-		return nil, unknown(ReasonInvalidParams, "a Whisper model is needed to check a recording")
+		return nil, unknown(ReasonInvalidParams, "a transcription model is needed to check a recording")
 	}
 	if s.config.Python == "" {
 		return nil, unknown(ReasonSidecarMissing, "configure the Transcript Compare executable before checking a recording")

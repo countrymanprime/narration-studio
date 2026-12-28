@@ -374,6 +374,12 @@ is taking longer than it should, and you can close the review with the Close but
 may still finish. A message then says how it ended, and pressing **Import manuscript** while it still runs
 shows its progress; **Continue in background** or Escape closes that again.
 
+If the import fails, the window says what became of the project and why: **The manuscript was not imported** for a first import, **The manuscript was not
+replaced, and nothing was changed** when a replacement failed before anything was cleared, and **The import stopped part way** when something had been
+cleared or written by then.
+
+![A replacement that failed: the window says the manuscript was not replaced and nothing was changed, then why](../../images/ui/production-import-failed.webp)
+
 ![The import review 10 seconds after Import with no answer: a line says it is taking longer than it should, the Close button is on and Back is off](../../images/ui/production-import-overdue.webp)
 
 **Close when the import finishes** (on by default, an app setting also under Settings, App &
