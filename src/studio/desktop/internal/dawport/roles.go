@@ -63,6 +63,7 @@ type (
 
 	GainCandidate   = bridge.GainCandidate
 	ApplyGainResult = bridge.ApplyGainResult
+	ReadGainResult  = bridge.ReadGainResult
 
 	FilePreview        = bridge.FilePreview
 	FilePreviewStarted = bridge.FilePreviewStarted
@@ -535,8 +536,9 @@ type FXManager interface {
 	ApplyFXChain(ctx context.Context, track, chain string) (FXChainApplied, error)
 }
 
-// GainAdjuster applies per-item gain to match levels.
+// GainAdjuster reads and sets per-item gain to match levels. Read changes nothing.
 type GainAdjuster interface {
+	Read(ctx context.Context, candidates []GainCandidate) (ReadGainResult, error)
 	Apply(ctx context.Context, candidates []GainCandidate) (ApplyGainResult, error)
 }
 

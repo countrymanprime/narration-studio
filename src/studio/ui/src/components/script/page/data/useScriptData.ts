@@ -3,6 +3,8 @@
 // selectors of `script.selectors.ts` to what is loaded, and run the journalled commands of `scriptCommands.ts`. A refusal is
 // the host's sentence in a toast and nothing is journalled. No other file of the page names a port.
 
+import { askFocus } from '../../../../hooks/focusIsLost';
+import { offerPlainNarrationUndo } from '../../../manuscript/offerPlainNarrationUndo';
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { isolatedIfRtl } from '../../../../visibleText';
 import type { ManuscriptChapter, ManuscriptParagraph, ManuscriptSearchResult } from '../../../../api/contracts/manuscript';
@@ -481,7 +483,15 @@ export function useScriptCommands() {
         else undoOffer(`Attributed ${plural(moved, 'line')}.${model}${kept}${note}`, done.entryId);
         return true;
       },
-      confirmSpeaker: async (cueId: string, entryId: string) => said(await commands.confirmSpeaker(env, cueId, entryId)) !== null,
+      confirmSpeaker: async (cueId: string, entryId: string) => {
+        const ask = askFocus();
+        const done = said(await commands.confirmSpeaker(env, cueId, entryId));
+        const cue = Object.values(data.getState().cues)
+          .flatMap((held) => held.value ?? [])
+          .find((row) => row.id === cueId);
+        if (done?.entryId != null) offerPlainNarrationUndo(journal, cue, entryId, done.entryId, ask);
+        return done !== null;
+      },
       /** Makes (or finds) the Story Bible entry for a selected name and says which, as the mock does. Answers the entry's id. */
       async createEntryFrom(category: string, text: string) {
         const done = said(await commands.createEntryFrom(env, category, text));

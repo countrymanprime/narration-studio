@@ -266,7 +266,7 @@ export function EffectSettings({
   const target = useMemo(() => targetOf(fx, chapterId, locator), [fx, chapterId, locator]);
   const [read, setRead] = useState<Read>({ kind: 'reading' });
   const [tick, setTick] = useState(0);
-  const [asking, setAsking] = useState(false);
+  const asking = useRef(false);
   const reload = useCallback(() => setTick((n) => n + 1), []);
 
   useEffect(() => journal.subscribe(reload), [journal, reload]);
@@ -294,7 +294,6 @@ export function EffectSettings({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read again when the target or the history changes, not when the record follows the DAW
   }, [daw, target, tick]);
-  useEffect(() => setAsking(false), [fx.id]);
 
   /** Runs a command through the history and says what happened; the controls read the DAW again after it. */
   const act = useCallback(
@@ -316,13 +315,18 @@ export function EffectSettings({
     return impactOf(others, cuts, total, span, fxCap.cap).over;
   }, [host.effects, fx.id, cuts, total, span, fxCap.cap]);
 
-  // Answering the over-cap question takes its buttons away: focus goes back to the box that raised it (#4513).
-  const bypassBox = useRef<HTMLDivElement>(null);
-  const focusBypass = () => bypassBox.current?.querySelector<HTMLElement>('[role="checkbox"], input')?.focus();
-  const setBypass = (bypass: boolean, confirmed = false) => {
-    if (!target) return;
-    if (!bypass && !confirmed && overCap()) return setAsking(true);
-    setAsking(false);
+  const setBypass = async (bypass: boolean) => {
+    if (!target || asking.current) return;
+    if (!bypass && overCap()) {
+      asking.current = true;
+      const yes = await overlay.confirm({
+        title: 'Turn this effect on?',
+        body: `Turning this on takes coverage over the ${fmtPct(fxCap.cap)} cap.`,
+        confirmLabel: 'Turn on anyway',
+      });
+      asking.current = false;
+      if (!yes) return;
+    }
     void act(bypassCommand(daw, log, onEffects, target, fx, bypass));
   };
 
@@ -379,37 +383,11 @@ export function EffectSettings({
         {ready && !settings.length ? <p className="m-0 text-[var(--text-muted)]">This effect lists no settings.</p> : null}
         {ready && read.truncated ? <p className="m-0 text-[length:var(--font-size-sm)] text-[var(--text-muted)]">Only the first settings are shown.</p> : null}
       </div>
-      <div ref={bypassBox} onKeyDownCapture={ignoreKeyRepeat}>
-        <Checkbox checked={bypassed} disabled={!ready || phase !== 'idle'} onChange={(on) => setBypass(on)}>
+      <div onKeyDownCapture={ignoreKeyRepeat}>
+        <Checkbox checked={bypassed} disabled={!ready || phase !== 'idle'} onChange={(on) => void setBypass(on)}>
           Bypass this effect
         </Checkbox>
       </div>
-      {asking ? (
-        <div role="alert" className="flex flex-col gap-2 rounded-[var(--radius-button)] bg-[var(--warn-soft)] p-2 text-[length:var(--font-size-sm)]">
-          <span>Turning this on takes coverage over the {fmtPct(fxCap.cap)} cap.</span>
-          <span className="flex gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                focusBypass();
-                setAsking(false);
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => {
-                focusBypass();
-                setBypass(false, true);
-              }}
-            >
-              Turn on anyway
-            </Button>
-          </span>
-        </div>
-      ) : null}
       <div className="flex items-center gap-2">
         <Button variant="secondary" size="sm" disabled={!ready || phase !== 'idle'} onClick={preview}>
           Preview

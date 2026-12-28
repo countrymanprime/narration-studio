@@ -11,7 +11,7 @@ import { ANNOUNCE_SETTLE_MS } from '../script/useAnnounceCursor';
 import { useLayerOpen } from '../../connection/useLayerOpen';
 import { keyLayerPresent } from '../../../input/targets';
 import type { ChapterAudio } from './chapterSource';
-import { isLinkProblem } from './NoAudioBanner';
+import { isLinkProblem } from './NoAudioMark';
 import { noAudioText } from './noAudioText';
 import { dialogChapterName } from '../../chapterTracks/useChapterLinkActions';
 

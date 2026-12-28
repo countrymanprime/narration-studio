@@ -15,11 +15,9 @@ export function createCleanupActionMock(seed?: CleanupActionSeed): CleanupAction
 
   return {
     levelMatchPreview: async () => {
-      if (gainCandidates.length === 0) throw new Error("no item on this chapter's linked track needs a gain change");
       return { candidates: wireClone(gainCandidates) };
     },
     levelMatchApply: async () => {
-      if (gainCandidates.length === 0) throw new Error("no item on this chapter's linked track needs a gain change");
       const changed = gainCandidates.map((candidate) => ({
         itemGuid: candidate.itemGuid,
         beforeVolume: 1,

@@ -31,9 +31,14 @@ export type ParaProps = {
 const NO_FIND: readonly FindRange[] = [];
 
 /** The registry kind a speaker chip is drawn as (D6): a confirmed speaker in its entry's colour, a suggested one dashed, an unknown one neutral and dashed. */
-const CHIP_KIND: Record<PhraseLayer['state'], KindId> = { confirmed: 'speaker', suggested: 'speaker-suggested', unknown: 'speaker-unknown' };
+const CHIP_KIND: Record<PhraseLayer['state'], KindId> = {
+  confirmed: 'speaker',
+  suggested: 'speaker-suggested',
+  unknown: 'speaker-unknown',
+  narration: 'speaker-narration',
+};
 
-const STATE_WORDS: Record<PhraseLayer['state'], string> = { confirmed: 'confirmed', suggested: 'suggested', unknown: 'unknown' };
+const STATE_WORDS: Record<PhraseLayer['state'], string> = { confirmed: 'confirmed', suggested: 'suggested', unknown: 'unknown', narration: 'narration' };
 
 /** The speaker chip at the start of a quoted phrase. It draws its label from an attribute, so the paragraph's text is unchanged. */
 function Chip({ phrase, onPick }: { phrase: PhraseLayer; onPick?: ParaProps['onPickSpeaker'] }) {
@@ -45,7 +50,7 @@ function Chip({ phrase, onPick }: { phrase: PhraseLayer; onPick?: ParaProps['onP
   const colours = kindChipColors(kind, phrase.colour ?? undefined);
   // A local model's suggestion is told apart from the search's own without opening it: in the chip's name and its tooltip.
   const how = phrase.byModel ? SUGGESTED_BY_MODEL.toLowerCase() : STATE_WORDS[phrase.state];
-  const name = phrase.state === 'unknown' ? 'speaker unknown' : `${phrase.label}, ${how}`;
+  const name = phrase.state === 'unknown' ? 'speaker unknown' : phrase.state === 'narration' ? 'Narration' : `${phrase.label}, ${how}`;
   return (
     // native-control-ok: the chip is an inline label in running text, with no box of its own; Button and IconButton draw a bordered control
     <button

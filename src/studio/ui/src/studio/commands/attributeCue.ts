@@ -1,3 +1,4 @@
+import { NARRATION_PICK } from '../../api/contracts/storyBible';
 import { apiErrorMessage } from '../../api/errorMessage';
 import type { GuideDialogueCue, StoryBibleApi } from '../../api/contracts/storyBible';
 import type { Command, Journal, Result } from '../journal/createJournal';
@@ -26,7 +27,12 @@ export function attributeCueCommand(storyBible: CueApi, cue: CueToCorrect, speak
   };
   const { speaker_source: source, corrected, evidence } = cue;
   return {
-    label: 'Confirmed a speaker',
+    label:
+      speakerEntityId === NARRATION_PICK
+        ? 'Set a line to narration'
+        : speakerEntityId === UNKNOWN_SPEAKER
+          ? 'Set a line’s speaker to unknown'
+          : 'Confirmed a speaker',
     touches: [`storyBible/cues/${cue.id}`],
     run: () => attempt(() => storyBible.guideCorrectCue(cue.id, speakerEntityId)),
     undo: () =>

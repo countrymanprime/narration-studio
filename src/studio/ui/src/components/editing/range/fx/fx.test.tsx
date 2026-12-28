@@ -655,6 +655,10 @@ describe('over the cap or on top of an effect', () => {
     await flush();
     await choose();
     await waitFor(() => expect(dialogText('data-fx-over')).toBe('This takes effect coverage from 20% to 35%, over the 30% cap.'));
+    // First in the dialog, above Words, so it is not below the edge; and read with Cancel, which the question opens on.
+    const over = dialog().querySelector('[data-fx-over]')!;
+    expect(dialog().querySelector('[data-fx-dialog]')!.firstElementChild).toBe(over);
+    expect(within(dialog()).getByRole('button', { name: 'Cancel' }).getAttribute('aria-describedby')).toBe(over.id);
     expect(within(dialog()).getByRole('button', { name: 'Add anyway' })).toBeTruthy();
   });
 

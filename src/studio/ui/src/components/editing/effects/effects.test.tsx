@@ -29,7 +29,7 @@ import { CoverageStrip } from './CoverageStrip';
 import { EffectInspector } from './EffectInspector';
 import { EffectHostProvider, type EffectHost } from './EffectSettings';
 import { EffectsList } from './EffectsList';
-import { capSentence, capState, coverageOf, coverageOfEffects, FX_CAP_LABEL, FX_CAP_PCT, impactOf } from './effectsMath';
+import { capSentence, overCapSentence, capState, coverageOf, coverageOfEffects, FX_CAP_LABEL, FX_CAP_PCT, impactOf } from './effectsMath';
 import { EffectsTab, effectsCount, type EffectsTabProps } from './EffectsTab';
 import { MANY, ONE, TOTAL, wordFx } from './effectsFixtures';
 import { OnWords } from './OnWords';
@@ -252,14 +252,15 @@ describe('the inspector header and Show in the DAW', () => {
 describe('Add effect', () => {
   const add = (over: Partial<Parameters<typeof AddEffect>[0]> = {}) => {
     const onAdd = vi.fn();
-    render(<AddEffect hasSelection reason="" impact={{ before: 6, after: 7, over: false, far: false }} cap={FX_CAP_PCT} list={LIST} onAdd={onAdd} {...over} />);
+    render(<AddEffect hasSelection reason="" impact={{ before: 6, after: 7, over: false, far: false }} list={LIST} onAdd={onAdd} {...over} />);
     return onAdd;
   };
   it('add-effect-needs-a-selection: with no words it is off and says so', () => {
     const onAdd = add({ hasSelection: false, impact: null });
-    const b = screen.getByRole('button', { name: 'Add effect' }) as HTMLButtonElement;
-    expect(b.disabled).toBe(true);
-    expect(screen.getByText(SELECT_FIRST)).toBeTruthy();
+    const b = screen.getByRole('button', { name: 'Add effect' });
+    expect(b.getAttribute('aria-disabled')).toBe('true');
+    expect(b.getAttribute('aria-description')).toBe(SELECT_FIRST);
+    fireEvent.click(b);
     expect(onAdd).not.toHaveBeenCalled();
   });
   it('with a selection it asks for the question, and shows what coverage becomes', () => {
@@ -270,25 +271,26 @@ describe('Add effect', () => {
   });
   it('a DAW that cannot shows its own reason and keeps the control, disabled', () => {
     add({ reason: 'REAPER is not running.' });
-    expect((screen.getByRole('button', { name: 'Add effect' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('REAPER is not running.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add effect' }).getAttribute('aria-description')).toBe('REAPER is not running.');
   });
   it('lists the DAW’s own chains under their source', () => {
     add();
     expect(within(screen.getByRole('group', { name: SOURCE })).getByText('Podcast Voice.RfxChain')).toBeTruthy();
   });
-  it('cap-warns-before-it-is-crossed-never-silently: over it the button reads Add anyway; a much larger cover says more', () => {
+  it('over the cap nothing is drawn over the button: the question it opens says it', () => {
     add({ impact: { before: 9, after: 12, over: true, far: false } });
-    expect(screen.getByRole('alert').textContent).toContain('from 9.0% to 12.0%, over the 10.0% cap.');
-    expect(screen.getByRole('button', { name: 'Add anyway' })).toBeTruthy();
-    cleanup();
-    add({ impact: { before: 9, after: 25, over: true, far: true } });
-    expect(screen.getByRole('alert').textContent).toContain('more than twice the cap');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add effect' }).getAttribute('aria-disabled')).toBeNull();
   });
   it('the command refuses without the confirmation over the cap', () => {
     const range = summarize(doc, ['p-1:0', 'p-1:1'], [], (t) => t).ranges[0];
     expect(capSentence(MANY, [], TOTAL, { start: 50, end: 70 })).toBe('This takes coverage from 12.0% to 22.0%, over the 10.0% cap.');
     expect(capSentence(ONE, [], TOTAL, range)).toBe('');
+    // 22% is more than twice the 10% cap, and the question says so.
+    expect(overCapSentence(MANY, [], TOTAL, { start: 50, end: 70 }, 10)).toBe(
+      'This takes coverage from 12.0% to 22.0%, over the 10.0% cap. That is more than twice the cap.',
+    );
+    expect(overCapSentence(ONE, [], TOTAL, range)).toBe('');
     expect(impactOf(MANY, [], TOTAL, { start: 50, end: 70 }).far).toBe(true);
     const plan = planRange(withFxRange(DAW_SETUPS.reaper, 'native'), 'fx_range');
     const summary = summarize(doc, ['p-1:0', 'p-1:1'], [], (t) => t);
@@ -364,17 +366,15 @@ describe('the tab', () => {
   });
   it('add-effect-needs-a-selection and, with one, opens the question', () => {
     const view = render(withApi(<EffectsTab {...base()} />));
-    expect((screen.getByRole('button', { name: 'Add effect' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(SELECT_FIRST)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add effect' }).getAttribute('aria-description')).toBe(SELECT_FIRST);
     view.rerender(withApi(<EffectsTab {...base({ effects: ONE, selected: ['p-2:0', 'p-2:1'] })} />));
     fireEvent.click(screen.getByRole('button', { name: 'Add effect' }));
-    expect(fxStub.ask).toHaveBeenCalledWith(['p-2:0', 'p-2:1']);
+    expect(fxStub.ask).toHaveBeenCalledWith(['p-2:0', 'p-2:1'], undefined, expect.any(Function));
   });
   it('a DAW that cannot add shows the capability’s reason as a note', () => {
     fxStub = { ...fxStub, refusalOf: () => 'REAPER cannot add effects to a range here.' };
     render(withApi(<EffectsTab {...base({ effects: ONE, selected: ['p-2:0'] })} />));
-    expect((screen.getByRole('button', { name: 'Add effect' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('REAPER cannot add effects to a range here.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add effect' }).getAttribute('aria-description')).toBe('REAPER cannot add effects to a range here.');
   });
   it('the cap can be changed and the state follows it', async () => {
     const api = createMockApi();
@@ -391,10 +391,11 @@ describe('the tab', () => {
     expect(screen.getByText('Within the cap')).toBeTruthy();
     fireEvent.change(field(), { target: { value: '40' } });
     expect(screen.getByText('Over the cap')).toBeTruthy();
-    expect(screen.getByRole('alert').textContent).toContain('over the 40.0% cap');
+    expect(screen.queryByRole('alert')).toBeNull();
     await waitFor(async () => expect(fxCapOf(await api.settingsForScope('project'))).toBe(40));
   });
   it('a refused save puts the cap back and says why; a host without the field keeps the default', async () => {
+    const toast = vi.spyOn(overlay, 'toast');
     const api = createMockApi();
     const saveSettings = vi.fn(async () => {
       throw new Error('setting fx_cap_pct must be between 1 and 100 %');
@@ -407,17 +408,27 @@ describe('the tab', () => {
     const field = () => screen.getByRole('textbox', { name: FX_CAP_LABEL }) as HTMLInputElement;
     await waitFor(() => expect(field().disabled).toBe(false));
     fireEvent.change(field(), { target: { value: '50' } });
-    await waitFor(() => expect(screen.getByText('setting fx_cap_pct must be between 1 and 100 %')).toBeTruthy());
+    // A toast, which the re-read of the stored cap does not take away.
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        'The effect cap was not saved: setting fx_cap_pct must be between 1 and 100 %',
+        expect.objectContaining({ tone: 'error' }),
+      ),
+    );
     fireEvent.blur(field());
     await waitFor(() => expect(field().value).toBe('10'));
     expect(screen.getByText('Over the cap')).toBeTruthy();
     expect(saveSettings).toHaveBeenCalledWith('Editing', 'project', { fx_cap_pct: '50' });
     expect(fxCapOf({})).toBe(FX_CAP_PCT);
   });
-  it('over the cap the button reads Add anyway', () => {
-    render(withApi(<EffectsTab {...base({ selected: ['p-1:0', 'p-1:1', 'p-1:2', 'p-1:3', 'p-1:4', 'p-1:5', 'p-1:6', 'p-1:7', 'p-1:8'], total: 40 })} />));
-    expect(screen.getByRole('button', { name: 'Add anyway' })).toBeTruthy();
-    expect(screen.getByRole('alert').textContent).toContain('over the 10.0% cap');
+  it('over the cap, Add effect asks with the cap’s sentence', () => {
+    const many = ['p-1:0', 'p-1:1', 'p-1:2', 'p-1:3', 'p-1:4', 'p-1:5', 'p-1:6', 'p-1:7', 'p-1:8'];
+    render(withApi(<EffectsTab {...base({ selected: many, total: 40 })} />));
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add effect' }));
+    const cap = vi.mocked(fxStub.ask).mock.calls.at(-1)![2]!;
+    const range = summarize(doc, many, [], (t) => t).ranges[0];
+    expect(cap(range)).toContain('over the 10.0% cap');
   });
   it('recorder-and-audacity-wording: the built-in recorder names itself; Audacity lists its macros under its source', async () => {
     dawSetup = DAW_SETUPS.builtin;
@@ -611,22 +622,23 @@ describe('the inspector with a DAW that has the commands', () => {
     bypassed = true;
     bypasses = [];
     show(MANY[2], daw);
-    const inspector = () => within(screen.getByRole('region', { name: 'Effect' }));
     const off = await screen.findByRole('checkbox', { name: 'Bypass this effect' });
     await waitFor(() => expect(off.getAttribute('aria-checked')).toBe('true'));
+    const confirm = vi.spyOn(overlay, 'confirm').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     fireEvent.click(off);
-    expect(inspector().getByRole('alert').textContent).toContain('Turning this on takes coverage over the 10.0% cap.');
-    expect(bypasses).toEqual([]);
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(inspector().queryByRole('alert')).toBeNull();
-    // The question took its buttons with it: focus is back on the box (#4513).
-    expect(document.activeElement).toBe(off);
+    expect(confirm).toHaveBeenCalledWith({
+      title: 'Turn this effect on?',
+      body: 'Turning this on takes coverage over the 10.0% cap.',
+      confirmLabel: 'Turn on anyway',
+    });
+    // A second press while the question is up does not ask again.
+    fireEvent.click(off);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    await act(async () => {});
     expect(bypasses).toEqual([]);
     fireEvent.click(off);
-    fireEvent.click(screen.getByRole('button', { name: 'Turn on anyway' }));
-    expect(document.activeElement).toBe(off);
     await waitFor(() => expect(bypasses).toEqual([false]));
-    expect(inspector().queryByRole('alert')).toBeNull();
+    confirm.mockRestore();
   });
 
   it('a slider sends the one value it was let go on', async () => {

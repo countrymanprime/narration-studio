@@ -18,6 +18,7 @@ import { positionOf, unitAtPosition, type ReadingPosition } from './readingPosit
 import { ReaderColumn } from '../../primitives/ReaderColumn';
 import { DEFAULT_TEXT_PREFS, readerColumn } from '../../script/page/tools/text/readerText';
 import { SpeakerChip } from './SpeakerChip';
+import type { SpeakerChoice } from './SpeakerPickList';
 import { useBrowseView, type BrowseView } from './useBrowseView';
 import { TooltipTarget } from '../../primitives/Tooltip';
 import { tabGoesBack, tabIsMovingFocus } from '../../primitives/echoGuard';
@@ -54,7 +55,7 @@ type Props = {
   speakers: readonly string[];
   /** The speaker's own colour (`speakerColour`, D6: its entry's, no hash); none for a speaker with no entry. */
   speakerColour?: (speaker: string) => EntityColour | undefined;
-  onSetSpeaker: (phraseKey: string, speaker: string) => void;
+  onSetSpeaker: (phraseKey: string, choice: SpeakerChoice) => void;
   /** Story Bible tints and marked-word underlines, and the notes drawn under a paragraph. */
   decorations?: readonly WordDecoration[];
   notes?: readonly ParagraphNote[];
@@ -96,7 +97,7 @@ type UnitProps = {
   speakers: readonly string[];
   colour?: EntityColour;
   onSeek: (paragraphId: string, word: number) => void;
-  onSetSpeaker: (phraseKey: string, speaker: string) => void;
+  onSetSpeaker: (phraseKey: string, choice: SpeakerChoice) => void;
   seekWord: (unit: BoothUnit, word: number) => number;
 };
 
@@ -187,8 +188,16 @@ const inOwnDom = (event: { currentTarget: Element; target: EventTarget }): boole
 const UnitView = memo(function UnitView({ unit, index, mode, wcur, ghost, words, paragraph, speakers, colour, onSeek, onSetSpeaker, seekWord }: UnitProps) {
   return (
     <>
-      {unit.quoted && !unit.cont ? (
-        <SpeakerChip phraseKey={unit.key} speaker={unit.speaker} confirmed={unit.confirmed} colour={colour} speakers={speakers} onSetSpeaker={onSetSpeaker} />
+      {(unit.quoted || unit.toldAsNarration) && !unit.cont ? (
+        <SpeakerChip
+          phraseKey={unit.key}
+          speaker={unit.speaker}
+          narration={unit.toldAsNarration}
+          confirmed={unit.confirmed}
+          colour={colour}
+          speakers={speakers}
+          onSetSpeaker={onSetSpeaker}
+        />
       ) : null}
       <span
         data-unit={index}
@@ -363,7 +372,7 @@ export function BoothText({
     latest.current.onBrowse(false);
     latest.current.onSeek(paragraphId, word);
   }, []);
-  const setSpeaker = useCallback((phraseKey: string, speaker: string) => latest.current.onSetSpeaker(phraseKey, speaker), []);
+  const setSpeaker = useCallback((phraseKey: string, choice: SpeakerChoice) => latest.current.onSetSpeaker(phraseKey, choice), []);
   const speakersKey = speakers.join('\u0000');
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the names are the key: a new array with the same names is the same list
   const speakerList = useMemo(() => speakers, [speakersKey]);
@@ -411,7 +420,9 @@ export function BoothText({
         if (inOwnDom(event) && !(event.target as Element).closest('[data-unit],[data-note],button')) onBackground?.();
       }}
       data-booth-text
-      className="relative h-full overflow-hidden px-[calc(var(--page-gutter)+1.75rem)] before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:z-[2] before:h-[90px] before:bg-gradient-to-b before:from-[var(--bg)] before:to-transparent before:content-[''] after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:z-[2] after:h-[90px] after:bg-gradient-to-t after:from-[var(--bg)] after:to-transparent after:content-['']"
+      // Focused only by the app, when the control that had the keyboard is gone (a plain line set to narration).
+      tabIndex={-1}
+      className="relative h-full overflow-hidden px-[calc(var(--page-gutter)+1.75rem)] outline-none before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:z-[2] before:h-[90px] before:bg-gradient-to-b before:from-[var(--bg)] before:to-transparent before:content-[''] after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:z-[2] after:h-[90px] after:bg-gradient-to-t after:from-[var(--bg)] after:to-transparent after:content-['']"
     >
       <PressKeyContext.Provider value={quiet ? null : pressKey}>
         <ReaderColumn

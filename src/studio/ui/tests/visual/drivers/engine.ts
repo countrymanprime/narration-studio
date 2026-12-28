@@ -314,9 +314,10 @@ export const engineDrivers: Record<string, Driver> = {
     await table.getByRole('img', { name: 'Track missing' }).first().waitFor();
   },
   'editing-check-unmapped': async (page) => {
-    const panel = await openEditingCheckFromEngine(page, 'mockEditingRefusal=unmapped');
+    await openEditingCheckFromEngine(page, 'mockEditingRefusal=unmapped');
     await clickVisible(page, 'button', 'Check editing');
-    await panel.getByText('This chapter can’t be checked yet').waitFor();
+    // The refusal asks for the track link in its own dialog, over the panel.
+    await page.getByRole('dialog', { name: 'This chapter can’t be checked yet' }).waitFor();
   },
   'link-chapters-track-folders': async (page) => {
     await page.goto('/?mockTrackFolders=1');

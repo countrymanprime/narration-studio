@@ -14,5 +14,7 @@ Storybook title: `Booth/SpeakerPickList`. Source: `src/components/booth/reading/
 
 ## Used by
 
+- `src/components/booth/page/useBoothSpeakers.ts`
+- `src/components/booth/reading/BoothText.tsx`
 - `src/components/booth/reading/SpeakerChip.tsx`
 - `src/components/script/page/ScriptPage.tsx`

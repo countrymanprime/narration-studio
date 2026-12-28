@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DictionaryEntry } from '../../../../../api/contracts/dictionary';
 import { apiErrorMessage } from '../../../../../api/errorMessage';
+import { useErrorToast } from '../../../../../hooks/useErrorToast';
+import { UnreadLine } from '../../../../layout/UnreadLine';
 import { Button } from '../../../../primitives/Button';
 import { InsetCard } from '../../../../primitives/InsetCard';
 import { useDictionary } from '../../data/useScriptData';
@@ -16,11 +18,13 @@ type Answer =
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Reads the one word's definition from the chosen source. The web page reads nothing; the online service is asked for this word alone. */
-function useAnswer(word: string, source: DefinitionSource, host: Pick<WordsHost, 'onlineDefinition'>): { answer: Answer | null; again: () => void } {
+function useAnswer(word: string, source: DefinitionSource, host: Pick<WordsHost, 'onlineDefinition'>): { answer: Answer | null; again: () => Promise<void> } {
   const lookup = useDictionary();
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [round, setRound] = useState(0);
   const { onlineDefinition } = host;
+  // Whoever asked again, told when that read has answered.
+  const waiting = useRef<() => void>(undefined);
   useEffect(() => {
     if (source === 'web') {
       setAnswer(null);
@@ -28,7 +32,11 @@ function useAnswer(word: string, source: DefinitionSource, host: Pick<WordsHost,
     }
     let live = true;
     setAnswer({ kind: 'loading' });
-    const put = (next: Answer) => live && setAnswer(next);
+    const put = (next: Answer) => {
+      if (!live) return;
+      setAnswer(next);
+      waiting.current?.();
+    };
     if (source === 'local') {
       void lookup(word).then((result) => {
         if (!result.ok) return put({ kind: 'failed', message: result.message });
@@ -45,12 +53,20 @@ function useAnswer(word: string, source: DefinitionSource, host: Pick<WordsHost,
       live = false;
     };
   }, [word, source, lookup, onlineDefinition, round]);
-  return { answer, again: useCallback(() => setRound((n) => n + 1), []) };
+  const again = useCallback(
+    () =>
+      new Promise<void>((resolve) => {
+        waiting.current = resolve;
+        setRound((n) => n + 1);
+      }),
+    [],
+  );
+  return { answer, again };
 }
 
-function Notice({ tone, children }: { tone?: 'danger'; children: ReactNode }) {
+function Notice({ children }: { children: ReactNode }) {
   return (
-    <InsetCard fill tone={tone} className="text-sm" role="status">
+    <InsetCard fill className="text-sm" role="status">
       {children}
     </InsetCard>
   );
@@ -73,37 +89,46 @@ export function DefinitionBlock({
   onUse?: (say: string, sourceId: string) => void;
 }) {
   const { answer, again } = useAnswer(word, source, host);
-  if (source === 'web' || !answer) return null;
   const label = DEFINITION_SOURCES[source];
-  if (answer.kind === 'loading')
-    return (
-      <div className="text-sm text-[var(--text-muted)]">
-        {label}: looking up “{word}”…
-      </div>
+  useErrorToast(
+    source !== 'web' && answer?.kind === 'failed' ? `${label} cannot be reached. The web links below still work. ${answer.message}` : '',
+    () => void again(),
+  );
+  // One box in every state, so the Retry that brings the answer in can hand the keyboard to it.
+  const box = useRef<HTMLDivElement>(null);
+  if (source === 'web' || !answer) return null;
+  const inBox = (child: ReactNode) => (
+    <div ref={box} tabIndex={-1}>
+      {child}
+    </div>
+  );
+  // One line for looking up and for a failed look-up, so the failure moves nothing below it.
+  if (answer.kind === 'loading' || answer.kind === 'failed')
+    return inBox(
+      <UnreadLine
+        failed={answer.kind === 'failed'}
+        reading={`${label}: looking up “${word}”…`}
+        unread={`${label} cannot be reached.`}
+        retry={again}
+        otherwise={() => box.current}
+      />,
     );
   if (answer.kind === 'gate') {
-    return (
+    return inBox(
       <Notice>
         <b>{label}</b> is not installed.
         {host.installPrompt?.(answer.gate, again)}
-      </Notice>
-    );
-  }
-  if (answer.kind === 'failed') {
-    return (
-      <Notice tone="danger">
-        <b>{label}</b> cannot be reached. The web links below still work. {answer.message}
-      </Notice>
+      </Notice>,
     );
   }
   if (answer.kind === 'entries') {
     if (answer.entries.length === 0)
-      return (
+      return inBox(
         <div className="text-sm text-[var(--text-muted)]">
           {label}: no entry for “{word}”.
-        </div>
+        </div>,
       );
-    return (
+    return inBox(
       <InsetCard fill className="space-y-2 text-sm">
         <div className="text-[var(--text-muted)]">{label}</div>
         {answer.entries.map((entry) => (
@@ -112,14 +137,14 @@ export function DefinitionBlock({
           </div>
         ))}
         <div className="text-xs text-[var(--text-muted)]">{answer.attribution}</div>
-      </InsetCard>
+      </InsetCard>,
     );
   }
   if (answer.rows.length === 0) {
     const hint = answer.suggestions.length > 0 ? ` It suggests: ${answer.suggestions.join(', ')}.` : '';
-    return <div className="text-sm text-[var(--text-muted)]">{`${label}: no entry for “${word}”.${hint}`}</div>;
+    return inBox(<div className="text-sm text-[var(--text-muted)]">{`${label}: no entry for “${word}”.${hint}`}</div>);
   }
-  return (
+  return inBox(
     <InsetCard fill className="space-y-2 text-sm">
       <div className="text-[var(--text-muted)]">
         {label} · {answer.notation}
@@ -135,6 +160,6 @@ export function DefinitionBlock({
           )}
         </div>
       ))}
-    </InsetCard>
+    </InsetCard>,
   );
 }

@@ -12,5 +12,6 @@
       "itemGuid": "{ITEM-2}",
       "reason": "item"
     }
-  ]
+  ],
+  "silent": 1
 }
