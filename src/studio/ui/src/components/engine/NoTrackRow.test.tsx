@@ -212,7 +212,7 @@ describe('the Voices card\'s "No track" row', () => {
     const retry = await screen.findByRole('button', { name: 'Read again what could not be read' });
     expect(screen.getByRole('row', { name: /No track/ }).textContent).toContain('Could not be read');
     await waitFor(() =>
-      expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toEqual(['Parts of the Voices card could not be read: The Story Bible is busy.']),
+      expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toEqual(['The characters could not be read: The Story Bible is busy.']),
     );
     retry.focus();
     await userEvent.keyboard('{Enter}');
@@ -271,11 +271,48 @@ describe('the Voices card\'s "No track" row', () => {
     );
     const view = render(at(WIRE_CHAPTERS[0].id));
     const said = () => overlay.getSnapshot().toasts;
-    await waitFor(() => expect(said().map((toast) => toast.text)).toEqual(['Parts of the Voices card could not be read: busy']));
+    await waitFor(() => expect(said().map((toast) => toast.text)).toEqual(['The characters could not be read: busy']));
     act(() => overlay.dismissToast(said()[0].id));
     view.rerender(at(WIRE_CHAPTERS[1].id));
     await waitFor(() => expect(api.guideDialogueCues).toHaveBeenCalledTimes(2));
     await act(async () => {});
     expect(said()).toEqual([]);
+  });
+
+  it('says nothing of a chapter that is still being read, after another could not be', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    let fail!: () => void;
+    api.guideDialogueCues = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('busy'))
+      .mockReturnValue(new Promise((_, reject) => (fail = () => reject(new Error('busy')))));
+    const at = (id: string) => (
+      <ApiProvider api={api}>
+        <table>
+          <tbody>
+            <NoTrackRow
+              chapterId={id}
+              voices={VOICES}
+              choices={[]}
+              characters={[{}]}
+              narrow={false}
+              recording={false}
+              notify={() => {}}
+              onAdded={() => {}}
+              onAssigned={() => {}}
+            />
+          </tbody>
+        </table>
+      </ApiProvider>
+    );
+    const view = render(at(WIRE_CHAPTERS[0].id));
+    await screen.findByText('Could not be read');
+    view.rerender(at(WIRE_CHAPTERS[1].id));
+    expect(screen.queryByText('Could not be read')).toBeNull();
+    expect(overlay.getSnapshot().toasts).toEqual([]);
+    await waitFor(() => expect(api.guideDialogueCues).toHaveBeenCalledTimes(2));
+    await act(async () => fail());
+    expect(screen.getByText('Could not be read')).toBeTruthy();
+    expect(overlay.getSnapshot().toasts).toHaveLength(1);
   });
 });

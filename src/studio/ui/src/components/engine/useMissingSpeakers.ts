@@ -30,6 +30,7 @@ export function useMissingSpeakers(chapterId: string, voices: readonly Voice[]):
       return { chapterId, paragraphs, entities, types, cues };
     },
     show: setText,
+    of: chapterId,
   });
   useEffect(() => void read(), [read, chapterId]);
   const missing = useMemo(() => {

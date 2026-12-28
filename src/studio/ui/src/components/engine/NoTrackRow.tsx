@@ -68,11 +68,16 @@ export function NoTrackRow({
 }) {
   const { chapterId, voices, narrow } = row;
   const { missing, again } = useMissingSpeakers(chapterId, voices);
-  const told = charactersAgain ? [charactersAgain, again] : [again];
-  const noticed = setupAgain ? [setupAgain] : [];
-  // The setup's message is told where it is read (`useVoiceTracks`); this Retry reads it too.
-  const readAgain = useReadsMessage(told, 'the Voices card', noticed);
-  const unread = [...told, ...noticed].filter((read) => read.unread);
+  const reads = [charactersAgain, setupAgain, again].filter((read) => read !== undefined);
+  // One message: the characters', whichever chapter is shown, since who speaks takes them too; else the chapter's own. The setup's is told where it is
+  // read (`useVoiceTracks`). The Retry reads all that failed.
+  const told = charactersAgain?.unread ? charactersAgain : again;
+  const readAgain = useReadsMessage(
+    [told],
+    'the Voices card',
+    reads.filter((read) => read !== told),
+  );
+  const unread = reads.filter((read) => read.unread);
   if (unread.length > 0) {
     const reason = <span className="font-normal text-[var(--text-muted)]">Could not be read</span>;
     return (

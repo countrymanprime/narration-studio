@@ -8,7 +8,7 @@ for (const [read, card, name, sentence] of [
   ['guideDialogueCues', 'Voices', 'Read again what could not be read', /^Who speaks in the chapter could not be read: /],
   ['tracksDiscover', 'REAPER project', 'Read the project again', /^The REAPER project file could not be read: /],
   // Read for the characters and for who speaks: one message and one Retry for both.
-  ['guideEntities', 'Voices', 'Read again what could not be read', /^Parts of the Voices card could not be read: /],
+  ['guideEntities', 'Voices', 'Read again what could not be read', /^The characters could not be read: /],
   ['voiceTracksGet', 'Voices', 'Read again what could not be read', /^The voice setup could not be read: /],
 ] as const) {
   for (const width of [960, 480]) {
