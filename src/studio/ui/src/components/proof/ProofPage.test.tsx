@@ -1360,6 +1360,62 @@ describe('ProofPage later read failures', () => {
     expect(button(HEAD)).toBeTruthy();
   });
 
+  it('the title row’s Retry can be pressed while one of the two it reads is out, and is busy once both are', async () => {
+    const api = createMockApi();
+    const chapters = controlled(api, 'manuscriptChapters');
+    const pickups = controlled(api, 'pickupsList');
+    pickups.mode = 'fail';
+    renderPage({ api, at: '/proof?chapter=chapter-1' });
+    await waitFor(() => expect(button(HEAD)).toBeTruthy());
+    pickups.mode = 'hold';
+    await userEvent.click(button(HEAD)!);
+    await waitFor(() => expect(busy(HEAD)).toBe(true));
+    // The chapters fail meanwhile: a press still reads them.
+    chapters.mode = 'fail';
+    await linkAgain();
+    await findToast('Parts of Proof could not be read');
+    expect(busy(HEAD)).toBe(false);
+    chapters.mode = 'hold';
+    await userEvent.click(button(HEAD)!);
+    await waitFor(() => expect(chapters.held).toHaveLength(1));
+    expect(busy(HEAD)).toBe(true);
+    await act(async () => {
+      [...pickups.held, ...chapters.held].forEach((read) => read.resolve());
+    });
+    await waitFor(() => expect(button(HEAD)).toBeNull());
+  });
+
+  it('the opening page’s Retry stays, busy and with the keyboard, while it reads, and a second press asks nothing', async () => {
+    const api = createMockApi();
+    const notes = controlled(api, 'findingsList');
+    notes.mode = 'fail';
+    renderPage({ api });
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    act(() => retry.focus());
+    notes.mode = 'hold';
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(notes.held).toHaveLength(1));
+    expect(screen.getByRole('button', { name: 'Retry' })).toBe(retry);
+    expect(retry.getAttribute('aria-busy')).toBe('true');
+    await userEvent.keyboard('{Enter}');
+    expect(notes.held).toHaveLength(1);
+    await act(async () => notes.held[0]!.reject());
+    await waitFor(() => expect(retry.getAttribute('aria-busy')).not.toBe('true'));
+    expect(document.activeElement).toBe(retry);
+  });
+
+  it('the opening page opens by itself once the shared chapter list is read elsewhere', async () => {
+    const api = createMockApi();
+    const chapters = controlled(api, 'manuscriptChapters');
+    chapters.mode = 'fail';
+    renderPage({ api });
+    await screen.findByText('This page could not be loaded');
+    chapters.mode = 'ok';
+    act(() => void window.dispatchEvent(new Event('focus')));
+    expect(await noteRows()).not.toHaveLength(0);
+    expect(screen.queryByText('This page could not be loaded')).toBeNull();
+  });
+
   it('a read of the chapter just left says nothing, and its Retry does not come along', async () => {
     const api = createMockApi();
     const notes = controlled(api, 'findingsList');
