@@ -56,6 +56,23 @@ for (const size of [
       await expect.poll(() => focused(page)).toBe('Next chapter');
     });
 
+    for (const from of ['a note’s row', 'the page'] as const) {
+      test(`an arrow key from ${from}, answered with the keyboard, ends on the new chapter’s row, and Space plays`, async ({ page }) => {
+        await open(page, size);
+        await page.getByRole('textbox', { name: 'Add a note' }).fill('breath');
+        if (from === 'a note’s row') await page.locator('tr[data-row]').first().focus();
+        else await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+        await page.keyboard.press('ArrowRight');
+        await expect(page.getByRole('button', { name: 'Keep editing' })).toBeFocused();
+        await page.waitForTimeout(900);
+        await page.getByRole('button', { name: 'Discard & continue' }).press('Enter');
+        await expect.poll(() => focused(page)).toBe('row');
+        // A press right after the answer is taken for part of it.
+        await page.waitForTimeout(900);
+        await spacePlays(page, 'row');
+      });
+    }
+
     test('Keep editing goes back to the note being typed', async ({ page }) => {
       await open(page, size);
       await stepOverNote(page, 'mouse');

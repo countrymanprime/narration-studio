@@ -610,8 +610,8 @@ export function ProofPage({
         // A question held the step up: it ends on the selected note's row, not back on the arrow, where Space would step again (#4961).
         if (atOnce) return;
         if (byMouse || lastPressWasPointer()) followRef.current(chosenScope.current);
-        // Pressed and answered with keys: back on the button that was pressed, not on the chapter list the new chapter may hand it to.
-        else if (pressed instanceof HTMLElement && pressed !== document.body) followRef.current(chosenScope.current, pressed);
+        // Pressed and answered with keys: back where the key was pressed, not on the chapter list the new chapter may hand it to.
+        else followRef.current(chosenScope.current, pressed instanceof HTMLElement && pressed !== document.body ? pressed : undefined);
       });
       atOnce = false;
     },
@@ -874,7 +874,8 @@ export function ProofPage({
           next,
           (at) => at.matches('[data-chapter-picker]'),
           false,
-          () => pressed,
+          // A note's row pressed on with an arrow key goes with its chapter: the new chapter's selected row stands in.
+          () => (pressed.isConnected ? pressed : (document.querySelector<HTMLElement>(SELECTED_ROW) ?? pagePlace())),
         )
       : followToRow(next, () => true));
   toRowFromMenu.current = () => void followToRow(all ? ALL_CHAPTERS : scope, () => true, true);
