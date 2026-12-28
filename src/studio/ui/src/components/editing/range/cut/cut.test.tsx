@@ -752,6 +752,42 @@ describe('Delete words and audio', () => {
     expect(whole.container.querySelector('[data-cut-estimate]')).toBeNull();
   });
 
+  // #4563: one click on a word left the buttons off, "There is no audio", while the Delete key cut it.
+  it('the bar buttons act on the word under the cursor, as their keys do, and say when there is no word', async () => {
+    mount();
+    await flush();
+    expect(button('Delete words and audio').getAttribute('aria-description')).toContain('Select words first.');
+    await act(async () => page.dispatch({ type: 'place', key: 'p-1:1' }));
+    act(() => fireEvent.click(button('Delete words and audio')));
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Delete 1 word and its audio?' })).toBeTruthy());
+    expect(dialogText('data-cut-words')).toBe('was');
+  });
+
+  it('with the cursor on a cut word the bar offers Restore for it, and not Delete or Mute', async () => {
+    mount();
+    await flush();
+    await select('p-1:0', 'p-1:0');
+    act(() => cut.remove());
+    await confirm(/Delete 1 word and audio/);
+    await act(async () => page.dispatch({ type: 'place', key: 'p-1:0' }));
+    expect(screen.queryByRole('button', { name: 'Delete words and audio' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Mute/ })).toBeNull();
+    last = 'this';
+    await act(async () => void fireEvent.click(button('Restore these words')));
+    await flush();
+    expect(undoCalls).toEqual([['cut_range', 1]]);
+  });
+
+  it('a word with no audio is refused with one sentence by the button and the key', async () => {
+    mount();
+    await flush();
+    await act(async () => page.dispatch({ type: 'place', key: 'p-1:2' }));
+    expect(button('Delete words and audio').getAttribute('aria-description')).toContain(NO_AUDIO);
+    act(() => cut.remove());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(toast).toHaveBeenCalledWith(NO_AUDIO, { tone: 'error' });
+  });
+
   // #4561: the buttons refused a title-and-body selection while the Delete key dropped the title's untokened words and asked.
   it('refuses the Delete key over the title and body, as the buttons do', async () => {
     const { inTitle } = await import('../common/locate');
