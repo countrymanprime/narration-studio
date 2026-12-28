@@ -2120,6 +2120,14 @@ export function MarksRestoreMessage(id: string, index: number, message: marks$0.
 }
 
 /**
+ * MarksRestoreType puts a removed mark type back at index in the list, with the marks removed with it as the narrator saw them,
+ * and returns the types and the marks. It is all or nothing: refused, changing nothing, when it no longer fits (#4531).
+ */
+export function MarksRestoreType(markType: marks$0.MarkType, index: number, removed: marks$0.Resolved[]): $CancellablePromise<string> {
+    return $Call.ByID(1593554678, markType, index, removed);
+}
+
+/**
  * MarksSaveTypes replaces the mark types, in the narrator's order; a type with no key is new. At least one is kept, and
  * removing a type that marks use is refused with the count unless removeUses is set, which removes those marks too.
  */

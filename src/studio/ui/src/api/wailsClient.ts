@@ -541,6 +541,17 @@ export const wailsClient: NarrationApi = {
   // The stored fields only: where the mark is now (its line, whether it is stale) is worked out again by the host.
   marksRestore: ({ paragraph: _line, stale: _stale, staleReason: _reason, status, ...mark }) =>
     decode(markSchema, 'MarksRestore', host.MarksRestore({ ...mark, status: status ?? '' })),
+  // `stale` goes too: the host puts a mark that was already stale back as it was, and refuses one that has become so.
+  marksRestoreType: (type, index, marks) =>
+    decode(
+      marksSchema,
+      'MarksRestoreType',
+      host.MarksRestoreType(
+        type,
+        index,
+        marks.map((mark) => ({ ...mark, status: mark.status ?? '' })),
+      ),
+    ),
   marksSetStatus: (id, status) => decode(markSchema, 'MarksSetStatus', host.MarksSetStatus(id, status)),
   editingCutsList: (chapterId) => decode(editCutsSchema, 'EditingCutsList', host.EditingCutsList(chapterId)),
   editingCutRecord: (chapterId, cut) => decode(editCutsChangeSchema, 'EditingCutRecord', host.EditingCutRecord(chapterId, cut)),

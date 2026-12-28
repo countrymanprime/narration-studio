@@ -108,6 +108,8 @@ export const SILENT_CATCHES: Record<string, string> = {
     "The DAW's move to the chapter the page opened (Booth.follow_chapter_in_daw, Editing and Pickups): a failed call leaves the DAW where it was, which is where the narrator put it, and the page's own DAW notices say whether the DAW answers. A refusal (a chapter with no linked track) is the same: nothing moved, nothing lost.",
   'src/hooks/useDawSoloesChapter.ts#1':
     "The DAW's quiet around the chapter being recorded (dawSoloChapter and dawSoloRestore, Booth.follow_chapter_in_daw): a call that fails leaves the DAW as it was or leaves the chapter soloed, never anything else, and the DAW's own ledger puts a solo it could not be told to put back at the bridge's next start. The one rejection is swallowed so the next call in the order still runs; the page's own DAW notices say whether the DAW answers, and a narrator's action never waits on it.",
+  'src/inOrder.ts#1':
+    "The queue's own tail only, so a failed call does not stop the ones behind it: the caller still gets the failure from the promise it was given, and each caller words or swallows it (the mark saves toast it; the DAW solo queue has its own entry).",
   'src/projectFolder.ts#1':
     "Copying a place an earlier build kept under the raw folder to the normalised key, in localStorage, per project (the Booth's chapter places and the project's last chapter); with storage full or blocked the copy is skipped, the value is still read and used for this visit, and the next read tries the copy again.",
   'src/hooks/useDawPullBack.ts#1':
