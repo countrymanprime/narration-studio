@@ -182,6 +182,14 @@ const ACTIONS_INSET = 'px-[var(--space-6)] max-[360px]:px-3 [@media(max-width:36
 // empty `actions` would draw a padded blank row under the body.
 const hasContent = (node: ReactNode): boolean => node !== undefined && node !== null && node !== false && node !== '';
 
+/**
+ * Whether the key was cancelled only because it landed on a disabled menu item: Base UI cancels every key but Tab there. Every item of a menu that is
+ * leaving is disabled (`useLeaving`) and still has the keyboard as the dialog it opened appears, and nothing has answered that Escape (#4424).
+ */
+function cancelledByDisabledItem(event: Event): boolean {
+  return event.target instanceof Element && event.target.matches('[role^="menuitem"][aria-disabled="true"]');
+}
+
 // The control a dialog was opened from, remembered for a moment as it goes away: the same dialog opened again straight after (Ctrl+K, Escape, Ctrl+K in quick
 // succession) finds focus on nothing, since the first has not handed it back yet, and would take the page for its opener (#3416). Only the same dialog
 // (its title): another dialog opened from the page, a page-wide key's or a confirm that stays on <body>, has no business returning to this opener.
@@ -487,7 +495,7 @@ export function Dialog({
         // icon. A hint that shows because the mouse rests there goes with the dialog (#3502).
         if (
           !dismiss ||
-          details.event.defaultPrevented ||
+          (details.event.defaultPrevented && !cancelledByDisabledItem(details.event)) ||
           hintOwnsEscape(popupRef.current) ||
           (popupRef.current !== null && layersOver(popupRef.current, POPOVER_POPUP_SELECTOR).length > 0)
         )
