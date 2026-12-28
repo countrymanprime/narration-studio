@@ -1094,9 +1094,9 @@ export const ROWS: readonly SettingMeta[] = [
     scope: 'computer',
     def: '1',
     desc: 'Scales the whole window.',
-    more: 'Scales the whole window. Ctrl + plus, Ctrl + minus and Ctrl 0 change it from anywhere.',
+    more: 'Scales the whole window. The zoom keys, listed in the keyboard shortcuts, change it from anywhere.',
     used: ['production', 'script', 'booth', 'editing', 'proof', 'master'],
-    also: 'Zoom chip in the header, Ctrl + / −',
+    also: 'Zoom chip in the header, the zoom keys',
     syn: 'scale size dpi',
   },
   {

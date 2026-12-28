@@ -13,6 +13,10 @@ const WRITTEN: readonly [string, RegExp][] = [
   ['a chapter arrow’s key written out', /stepKeys=\{\[\s*['"`]/g],
   ['a chord written into a tip or a label', /['"`>][^'"`<>\n]*\((?:Ctrl|Alt|Shift|Meta)\+(?![a-z])[^)\n]*\)/g],
   ['a chord written for the icon catalogue', /action\([^\n]*'(?:Ctrl|Alt|Shift|Meta)\+[^']*'\)/g],
+  ['a menu row’s key written out', /shortcut: \[\s*['"`]/g],
+  ['a button’s key written out', /shortcut=['"{]/g],
+  ['one key written into a tip', /['"`][^'"`<>\n]* \((?:[A-Z]|Del|Delete|Enter|Space|F\d{1,2})\)['"`]/g],
+  ['a key written into a sentence', /['"`][^'"`\n]*(?:\b[Pp]ress [A-Z]\b|\bCtrl \+ (?:plus|minus|\d))[^'"`\n]*['"`]/g],
 ];
 
 /** The caps of the commands' own default keys. Escape is left out: a dialog, a drawer and the Companion close on it themselves, with no command. */
@@ -60,6 +64,12 @@ describe('written keys', () => {
     "history: action(faClock, 'undo history', 'Open the undo history', 'Ctrl+Shift+H'),",
     "<KeyChord keys={['Ctrl', 'Z']} />",
     "<Kbd keys={['Space']} />",
+    "{ key: 'show', label: 'Show takes', shortcut: ['T'] }",
+    '<SelectionActionButton shortcut="Delete" />',
+    'hint="Add FX (F)"',
+    "hint: 'Delete words and audio (Del)',",
+    "const HOW = 'select words and press V.';",
+    "more: 'Ctrl + plus and Ctrl 0 change it.',",
   ])('it sees %s', (line) => {
     expect(found(line)).not.toEqual([]);
   });

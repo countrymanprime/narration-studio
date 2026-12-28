@@ -211,7 +211,15 @@ export function useVoiceSample({ chapterId, heading, workspace, items, mediaUrl,
         order: 20,
         where: 'both',
         render: ({ keys, allCut }) =>
-          allCut ? null : <SelectionActionButton icon="voiceSample" label="Voice sample" hint="Mark a voice sample (V)" onClick={() => latest.current(keys)} />,
+          allCut ? null : (
+            <SelectionActionButton
+              icon="voiceSample"
+              label="Voice sample"
+              hint="Mark a voice sample"
+              command="editing.voice-sample"
+              onClick={() => latest.current(keys)}
+            />
+          ),
       }),
       registerWordMenuSection({
         // In the Mark band, with Mark as and Add note, not among the takes.

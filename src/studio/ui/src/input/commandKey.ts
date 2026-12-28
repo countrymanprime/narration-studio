@@ -19,6 +19,14 @@ export function commandKey(keymap: Keymap, command: CommandId | undefined): { la
   return { label: keys.join('+'), keys, aria: first ? ariaKeyShortcuts([first]) : undefined };
 }
 
+export const useKeymapInView = (): Keymap => useContext(KeymapContext) ?? (defaults ??= defaultKeymap());
+
 export function useCommandKey(command: CommandId | undefined): ReturnType<typeof commandKey> {
-  return commandKey(useContext(KeymapContext) ?? (defaults ??= defaultKeymap()), command);
+  return commandKey(useKeymapInView(), command);
 }
+
+/** The command's key as a menu row draws it (`ContextMenuItem.shortcut`): nothing where it has none. */
+export const menuKey = (keymap: Keymap, command: CommandId): { shortcut?: string[] } => {
+  const { keys } = commandKey(keymap, command);
+  return keys.length > 0 ? { shortcut: keys } : {};
+};

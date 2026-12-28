@@ -49,7 +49,7 @@ import { useNavCounts } from './components/layout/useNavCounts';
 import { StartupScreen, type StartupState } from './components/layout/StartupScreen';
 import { focusPreviousToast, focusToasts, setToastFocusKeys, type ToastTone } from './components/primitives/Toast';
 import { gestureAriaShortcut, gestureKeys } from './input/hints';
-import { commandKey } from './input/commandKey';
+import { commandKey, menuKey } from './input/commandKey';
 import { KeymapProvider } from './input/KeymapProvider';
 import { useProjectPicker } from './hooks/useProjectPicker';
 import { useToasts } from './hooks/useToasts';
@@ -1325,8 +1325,8 @@ function AppRoutes() {
   });
   // The menu on empty space in <main> (the mock's page menu, `app/context.ts`): Go to with the current page checked, the jump menu, Search this page, and View.
   const contextTail = [
-    { key: 'jump', label: 'Jump menu…', shortcut: ['Ctrl', 'K'], onSelect: () => openJump() },
-    { key: 'search', label: 'Search this page', shortcut: ['Ctrl', 'F'], onSelect: () => openJump(undefined, undefined, 'page') },
+    { key: 'jump', label: 'Jump menu…', ...menuKey(keymap, 'jump.open'), onSelect: () => openJump() },
+    { key: 'search', label: 'Search this page', ...menuKey(keymap, 'jump.page'), onSelect: () => openJump(undefined, undefined, 'page') },
   ] satisfies ContextMenuItem[];
   const contextMenu = {
     fallback: (): ContextMenuItem[] => [
@@ -1351,21 +1351,21 @@ function AppRoutes() {
           {
             key: 'zoom-in',
             label: 'Zoom in',
-            shortcut: ['Ctrl', '='],
+            ...menuKey(keymap, 'zoom.in'),
             unavailable: zoom.canZoomIn ? undefined : 'Already at the largest size',
             onSelect: () => void zoom.zoomIn(),
           },
           {
             key: 'zoom-out',
             label: 'Zoom out',
-            shortcut: ['Ctrl', '-'],
+            ...menuKey(keymap, 'zoom.out'),
             unavailable: zoom.canZoomOut ? undefined : 'Already at the smallest size',
             onSelect: () => void zoom.zoomOut(),
           },
           {
             key: 'zoom-reset',
             label: 'Reset zoom',
-            shortcut: ['Ctrl', '0'],
+            ...menuKey(keymap, 'zoom.reset'),
             unavailable: zoom.percent === 100 ? 'Already 100%' : undefined,
             onSelect: () => void zoom.reset(),
           },

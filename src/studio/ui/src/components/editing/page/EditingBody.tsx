@@ -374,8 +374,8 @@ export function EditingBody(props: EditingBodyProps) {
   // The word menu: play and copy, marks, takes.
   useEditingWordMenu(playback.playFrom);
   useMarkMenuSections(chapterId);
-  const latest = useRef({ lines, gate, keep, setLineOpen });
-  latest.current = { lines, gate, keep, setLineOpen };
+  const latest = useRef({ lines, gate, keep, setLineOpen, keymap });
+  latest.current = { lines, gate, keep, setLineOpen, keymap };
   useEffect(
     () =>
       registerTakesMenuSection({
@@ -383,6 +383,7 @@ export function EditingBody(props: EditingBodyProps) {
         show: (line) => latest.current.setLineOpen(line.id, true),
         keep: (line, take) => void latest.current.keep.keep(line, take),
         gate: () => latest.current.gate,
+        keymap: () => latest.current.keymap,
       }),
     [],
   );
@@ -414,7 +415,7 @@ export function EditingBody(props: EditingBodyProps) {
             <SelectionActionButton
               icon="showTakes"
               label="Takes of this line"
-              hint="Takes of this line (T)"
+              command="editing.takes.next"
               onClick={() => latest.current.setLineOpen(line.id, true)}
             />
           );

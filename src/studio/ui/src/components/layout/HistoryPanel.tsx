@@ -135,7 +135,7 @@ function HistoryPanel({ journal, dawName, pressFocused }: { journal: HistoryJour
         {pressFocused ? (
           <>
             <KeyChord keys={pressFocused} />
-            presses the focused button ·
+            {undoKeys.length > 0 ? 'presses the focused button ·' : 'presses the focused button'}
           </>
         ) : null}
         {undoKeys.length > 0 ? (

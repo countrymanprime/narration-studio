@@ -1,3 +1,4 @@
+import { nameFor, tooltipWithKey } from '../../icons.catalog';
 import { commandKey } from '../../input/commandKey';
 import { useUserKeymap } from '../../input/useUserKeymap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -181,7 +182,8 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
   useCommand('reading.toggle', () => {
     if (!playOff) onPlayPause();
   });
-  const { keys: playKeys } = commandKey(useUserKeymap(), 'reading.toggle');
+  const playKey = commandKey(useUserKeymap(), 'reading.toggle');
+  const playKeys = playKey.keys;
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
@@ -227,8 +229,18 @@ export function CompanionShell({ session: t, follow, chapterTitle, chapterId, th
           <Toolbar label="Companion commands">
             <ToolbarButton
               disabled={Boolean(playOff)}
-              // An icon with a tooltip that names the action and its key (rule 1); the catalogue's Play and Pause carry Space.
-              render={<IconButton action={listening ? 'pause' : 'play'} aria-pressed={listening} onClick={onPlayPause} disabledReason={playOff} size="sm" />}
+              // An icon with a tooltip that names the action and its key (rule 1). The key is this window's own, Record or stop, not Editing's Play.
+              render={
+                <IconButton
+                  action={listening ? 'pause' : 'play'}
+                  hint={tooltipWithKey(nameFor(listening ? 'pause' : 'play'), playKey.label)}
+                  aria-keyshortcuts={playKey.aria}
+                  aria-pressed={listening}
+                  onClick={onPlayPause}
+                  disabledReason={playOff}
+                  size="sm"
+                />
+              }
             />
             <ToolbarButton
               render={

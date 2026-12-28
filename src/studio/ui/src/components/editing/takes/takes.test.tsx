@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { defaultKeymap } from '../../../input/keymap';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { useRef, useState } from 'react';
@@ -427,7 +428,7 @@ describe('menu-section-offers-the-takes', () => {
     const passage = measuredPassage();
     const keep = vi.fn();
     const show = vi.fn();
-    const remove = registerTakesMenuSection({ passageOf: () => passage, show, keep, gate: () => ({ ok: true }) });
+    const remove = registerTakesMenuSection({ keymap: () => defaultKeymap(), passageOf: () => passage, show, keep, gate: () => ({ ok: true }) });
     const items = buildWordMenu(selection()).groups.flat();
     remove();
     expect(items.map((i) => i.label)).toEqual(['Show takes of this line', 'Keep T-7 (active)', 'Keep T-8', 'Keep T-9']);
@@ -440,6 +441,7 @@ describe('menu-section-offers-the-takes', () => {
   });
   it('is off with the DAW’s reason when it cannot, and offers no Keep on a line with one take', () => {
     const remove = registerTakesMenuSection({
+      keymap: () => defaultKeymap(),
       passageOf: () => measuredPassage(),
       show: () => {},
       keep: () => {},
@@ -448,7 +450,13 @@ describe('menu-section-offers-the-takes', () => {
     const items = buildWordMenu(selection()).groups.flat();
     remove();
     expect(items.filter((i) => i.key.startsWith('keep-take')).every((i) => i.unavailable === 'REAPER is not running.')).toBe(true);
-    const removeOne = registerTakesMenuSection({ passageOf: () => singleTakePassage(), show: () => {}, keep: () => {}, gate: () => ({ ok: true }) });
+    const removeOne = registerTakesMenuSection({
+      keymap: () => defaultKeymap(),
+      passageOf: () => singleTakePassage(),
+      show: () => {},
+      keep: () => {},
+      gate: () => ({ ok: true }),
+    });
     const one = buildWordMenu(selection()).groups.flat();
     expect(one.some((i) => i.key.startsWith('keep-take'))).toBe(false);
     expect(one.some((i) => i.key === 'show-takes')).toBe(true);
