@@ -314,3 +314,28 @@ for (const [name, away, said] of [
     expect(await takeCalls(page)).toEqual([]);
   });
 }
+
+// #5027: a tap reaches the page as a first click every time, so a double tap is told by its time, as two key presses are.
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true });
+  for (const gap of [150, 350]) {
+    test(`a double tap ${gap} ms apart on Stop stops once and starts nothing`, async ({ page }) => {
+      await takeRunning(page);
+      const box = (await stop(page).boundingBox())!;
+      await page.touchscreen.tap(box.x + 10, box.y + box.height / 2);
+      await page.waitForTimeout(gap);
+      await page.touchscreen.tap(box.x + 10, box.y + box.height / 2);
+      await page.waitForTimeout(1500);
+      expect(await takeCalls(page)).toEqual(['readAloudRecordStart', 'readAloudRecordStop']);
+      expect(await dawRecording(page)).toBe(false);
+    });
+  }
+  test('a tap after the double-press interval starts a take', async ({ page }) => {
+    await takeRunning(page);
+    await stop(page).tap();
+    await expect(record(page)).toBeVisible();
+    await page.waitForTimeout(650);
+    await record(page).tap();
+    await expect(stop(page)).toBeVisible();
+  });
+});

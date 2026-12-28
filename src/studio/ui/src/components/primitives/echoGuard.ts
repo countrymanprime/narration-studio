@@ -14,7 +14,8 @@ let previous: Click | undefined;
 // - a click: `current` is its own click and `previous` the one before, for `useEchoGuard`;
 // - a click or a key: `handling`, its own `timeStamp`. A busy page handles the second click of a double click seconds late, and a guard that counts from when the
 //   handler runs would see it long after its window (#3633).
-let handling: { tab: boolean; shift: boolean; stamp: number; seen: number; type: string; detail: number; held: boolean; sequence?: Click } | undefined;
+let handling:
+  { tab: boolean; shift: boolean; stamp: number; seen: number; type: string; detail: number; held: boolean; finger: boolean; sequence?: Click } | undefined;
 // Whether the last key down was a held key repeating: a button turns each repeat into a click of its own, which does not say so itself.
 let keyRepeating = false;
 // The last Enter or Space pressed, until a pointer's click: the key a dialog mounting now was raised with.
@@ -38,6 +39,8 @@ if (typeof window !== 'undefined') {
       type: event.type,
       detail,
       held: keyRepeating,
+      // A finger's or a pen's tap is a click the system does not count in pairs: each arrives as a first click.
+      finger: event instanceof MouseEvent && ['touch', 'pen'].includes((event as PointerEvent).pointerType),
       ...(sequence ? { sequence } : {}),
     };
     if (handling.tab) {
@@ -77,16 +80,16 @@ export function pressAgeMs(): number {
 }
 
 /**
- * How the press now being handled was made, for a control that must tell the second half of a double press from a new one. `click`: a pointer's click.
- * `held`: a held key repeating. `sinceSequenceBegan`: for the second or a later click of a double click, how long ago its first click was made; else null.
+ * How the press now being handled was made, for a control that must tell the second half of a double press from a new one. `click`: a mouse's click
+ * (not a tap, which nothing but its time tells from a double tap). `held`: a held key repeating. `sinceSequenceBegan`: for the second or a later click of a double click, how long ago its first click was made; else null.
  * Null when no press is being handled (a pedal, a timer, a call after an await).
  */
 export function handledPress(): { click: boolean; held: boolean; sinceSequenceBegan: number | null } | null {
   if (!handling || performance.now() - handling.seen > 50) return null;
-  const click = handling.type === 'click' && handling.detail >= 1;
+  const counted = handling.type === 'click' && handling.detail >= 1;
   // `note` takes the sequence before this click's own is made, so for a second click it is the one the first click began.
-  const began = click && handling.detail >= 2 ? handling.sequence?.began : undefined;
-  return { click, held: !click && handling.held, sinceSequenceBegan: began === undefined ? null : Date.now() - began };
+  const began = counted && handling.detail >= 2 ? handling.sequence?.began : undefined;
+  return { click: counted && !handling.finger, held: !counted && handling.held, sinceSequenceBegan: began === undefined ? null : Date.now() - began };
 }
 
 /** Enter or Space when `control` was just pressed with it, else undefined. */

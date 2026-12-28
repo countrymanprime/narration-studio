@@ -1267,9 +1267,11 @@ export function useRecordControl({
     const made = now() - pressAgeMs();
     // Made before the stop was answered and handled after it (a busy page): what was pressed was still Stop.
     if (made < lastStop.answeredAt && pressAgeMs() > 0) return true;
-    // A click says which it is: the second of the double click whose first one was the Stop, or a new click, which starts (#5027).
-    if (press?.click) return press.sinceSequenceBegan !== null && press.sinceSequenceBegan >= now() - lastStop.at - 50;
-    // Two key or pedal presses carry nothing to tell them apart but their time. A stop made with the mouse has no second key press.
+    // The second of the double click whose first one was the Stop.
+    if (press && press.sinceSequenceBegan !== null && press.sinceSequenceBegan >= now() - lastStop.at - 50) return true;
+    // Any other click of the mouse says it is a new one, and starts (#5027).
+    if (press?.click) return false;
+    // Two key, pedal or finger presses carry nothing to tell them apart but their time. A stop made with the mouse has no second one.
     // A clock set back since the stop puts the press before it: that holds nothing off.
     const apart = made - lastStop.at;
     return lastStop.by !== 'click' && apart >= 0 && apart < ECHO_WINDOW_MS;
