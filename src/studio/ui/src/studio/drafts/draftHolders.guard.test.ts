@@ -233,7 +233,7 @@ const SETTINGS_PANE: Replacer[] = [
 const PROOF_MOVES: Replacer[] = [
   { file: 'proof/ProofPage.tsx', control: 'another note', asks: /if \(id !== selectedRef\.current\) guarded\(\(\) => select\(id\)\)/ },
   { file: 'proof/ProofPage.tsx', control: 'another chapter', asks: /guarded\(\(\) => choose\(next\)\)/ },
-  { file: 'proof/ProofPage.tsx', control: 'the chapter step', asks: /guarded\(\(\) => step\(direction\)\)/ },
+  { file: 'proof/ProofPage.tsx', control: 'the chapter step', asks: /guarded\(\(\) => \{\s*step\(direction\);/ },
   { file: 'proof/ProofPage.tsx', control: 'Undo of a decision (it returns to the note)', asks: /else guardedRef\.current\(move\)/ },
   { file: 'proof/ProofPage.tsx', control: 'a clicked row in the notes list', asks: /guarded\(\(\) => \{\s*select\(id\)/ },
 ];
