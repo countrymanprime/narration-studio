@@ -509,6 +509,13 @@ export const boothStates: StateEntry[] = [
   },
   {
     page: 'booth',
+    state: 'pickups-unread',
+    description:
+      'Booth opened from Pickups on a Voice folders project when neither the pickups nor the voice the chapter records on can be read: "The pickups could not be read." in the side panel, "Voice not read" on the voice control, a message with the reason and Retry for each, and one "Read again what could not be read" in the top bar for both',
+    ...REFLOW,
+  },
+  {
+    page: 'booth',
     state: 'dark',
     description:
       'Booth (as setup) with Dark selected in Settings > Appearance - the Booth follows the app theme, so this differs from setup only in the palette',

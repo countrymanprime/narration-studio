@@ -94,6 +94,7 @@ import { BoothGutter, BoothMessage } from './BoothMessage';
 import { creditsFixAnchor } from '../../../creditsFix';
 import { CreditsWarning } from './CreditsWarning';
 import { bodyParagraphIndex, creditsParagraphs, entityAtWord, headingParagraphs, readingParagraphsOf } from './readingSource';
+import type { ReadingPosition } from '../reading/readingPosition';
 import { useMoveTarget } from './useMoveTarget';
 import { useFollowChapterInDaw } from '../../../hooks/useDawGoesToChapter';
 import { useArmBoothOnOpen, useFollowDawOnOpen, useLatchOnce, useMoveDawOnOpen, useReleaseBoothMonitorOnLeave } from './useDawFollow';
@@ -516,7 +517,6 @@ function BoothSession({
   const cues = (cuesUnread ? undefined : storyBible.cues) ?? NONE;
   const namesNotRead = useHeldInTake(taking, storyBible.namesNotRead);
   const castNotRead = useHeldInTake(taking, storyBible.castNotRead);
-  const readAgain = useHeldInTake(taking, storyBible.again.shown);
   const paragraphs = useMemo(
     () =>
       source.kind === 'credits'
@@ -640,6 +640,10 @@ function BoothSession({
     chapterId: chapter?.id ?? '',
     units,
     recording: control.recording,
+    taking,
+    hush: storyBible.hush,
+    reading: page.position?.paragraphId,
+    onReached: onPick,
     onJump: jumpToLine,
     blocked: page.moveBlocked,
     initialAt: pickAt,
@@ -673,14 +677,27 @@ function BoothSession({
     });
     return (marks?.count ?? 0) + added;
   };
-  // The reading starts on the session's line when it is in this chapter: opened from Pickups, or after a jump to another chapter.
+  // The reading starts on the session's line when it is in this chapter: opened from Pickups, or after a jump to another chapter. A place the address names
+  // is kept when the chapter has it.
   const startLine = pickups.lines.find((line) => line.id === pickups.at);
   const placed = useRef(false);
+  const { startOn } = pickups;
+  // Where the text was first drawn: the list is being read since then, and however late it comes it does not take a narrator who has moved or recorded back to
+  // the first line.
+  const openedAt = useRef<ReadingPosition>(undefined);
+  const spot = page.position;
   useEffect(() => {
-    if (placed.current || !startLine || units.length === 0) return;
+    if (placed.current || units.length === 0 || paragraphs.length === 0) return;
+    openedAt.current ??= spot;
+    const moved = spot?.paragraphId !== openedAt.current?.paragraphId || spot?.word !== openedAt.current?.word;
+    if (taking || moved || paragraphs.some((paragraph) => paragraph.id === from?.paragraphId)) placed.current = true;
+    if (placed.current || !startLine) return;
     placed.current = true;
-    if (startLine.chapterId === chapter?.id && startLine.paragraphId) pick(startLine.paragraphId, 0);
-  }, [startLine, units.length, chapter?.id, pick]);
+    if (startLine.chapterId !== chapter?.id || !startLine.paragraphId) return;
+    startOn(startLine.id);
+    onPick(startLine.id);
+    pick(startLine.paragraphId, 0);
+  }, [startLine, units.length, chapter?.id, pick, startOn, onPick, spot, paragraphs, from, taking]);
 
   const bookmarkUndoKey = useMemo(
     () => (undoGesture ? { keys: gestureKeys(undoGesture), shortcut: gestureAriaShortcut(undoGesture) } : undefined),
@@ -874,6 +891,7 @@ function BoothSession({
     chapterId: recordId,
     recording: control.recording,
     heldInDaw: control.recording && !control.startedByApp ? heldInDawSentence(control.capabilities?.daw, 'change the voice') : undefined,
+    hush: storyBible.hush,
     punchStarting: page.passageVoiceHeld,
     coldRead: coldMode,
     notify: voiceToast,
@@ -887,6 +905,12 @@ function BoothSession({
     asking: whoAsk !== null,
     startOut: page.takeStarting,
   });
+  // One Retry for all the page could not read, in the top bar: it reads what is not being read already, and is busy only while all of it is.
+  const missing = [storyBible.again, pickups.again, ...voices.again].filter((read) => read.shown);
+  const readMissing = () => missing.filter((read) => !read.busy).forEach((read) => read.run());
+  const readAgain = useHeldInTake(taking, missing.length > 0);
+  // During a take it may only go: the voice pressed then is named.
+  const voiceUnread = useHeldInTake(taking, voices.unread) && voices.unread;
   dropOwedTake.current = voices.dropOwedTake;
   voiceChoiceOut.current = voices.whenChosen;
   dropVoiceWait.current = voices.dropWaiting;
@@ -1011,7 +1035,7 @@ function BoothSession({
     recordFromEnd: page.recordFromEnd,
     movePhrase: page.movePhrase,
     exit: page.exit,
-    pickups: { active: pickups.active, lines: pickups.lines.length, step: pickups.step },
+    pickups: { active: pickups.active, lines: pickups.lines.length, notRead: pickups.notRead, step: pickups.step },
     keymap,
     search: find.items,
     coldRead,
@@ -1321,9 +1345,9 @@ function BoothSession({
                     ref={keepFocusOnRemoval}
                     action="retry"
                     label="Read again what could not be read"
-                    pending={storyBible.again.busy}
+                    pending={missing.length > 0 && missing.every((read) => read.busy)}
                     disabledReason={control.recording ? whileRecording : inTake ? NOT_WHILE_STARTING : ''}
-                    onClick={storyBible.again.run}
+                    onClick={readMissing}
                   />
                 ) : undefined
               }
@@ -1550,6 +1574,7 @@ function BoothSession({
                 onUseFor={(character) => askWho({ kind: 'character', character, choice: 'existing' })}
                 folders={voices.folders}
                 linkKind={voices.linkKind}
+                unread={voiceUnread}
                 unchecked={voices.unchecked}
                 creating={creating}
                 onCreateTracks={control.recording || coldMode ? undefined : () => void createTracks()}

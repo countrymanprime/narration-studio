@@ -17,13 +17,14 @@ import { usePort } from '../../../ports/usePort';
 import { destinationFor, type ChapterLinkKind } from '../../engine/destination';
 import { useVoiceLayout, useVoiceSetup } from '../../engine/voiceLayout';
 import { assignmentOf, folderChildren, folderVoices, type Voice } from '../../engine/voices';
-import { AbandonedRead, untilAbandoned } from '../../engine/useLiveTracks';
 import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
 import { voiceName, withAddedVoices, type WhoCharacter } from './whoIsIn';
 import { addMissingTracks } from './addMissingTracks';
 import { shortName } from '../../../studio/drafts/draftSentence';
 import type { BoothVoiceTrack } from '../../../api/contracts/voiceTracks';
 import { chapterLink } from '../../chapterTracks/chapterLink';
+import { useToldRead } from '../../storybible/useToldRead';
+import { useBoothReadAgain, type BoothReadAgain } from '../useSaidAfterTake';
 
 /** A name in that message, cut so the two sentences stay within a toast's two lines. */
 const cut = (name: string) => shortName(name, 18);
@@ -89,6 +90,10 @@ export type BoothVoices = {
   /** Null when no choice is out. Otherwise it resolves once the host has answered every choice, true when the voice shown is the one it took: what a
    * take waits for, so a Record press records on the voice shown. The waiting press is then the one that records, not the key's. */
   whenChosen: () => Promise<boolean> | null;
+  /** Which voice the host records on, or the link that says which voices there are, could not be read: `current` is a stand-in, not the host's voice. */
+  unread: boolean;
+  /** The parts of the page's Retry for those reads. */
+  again: readonly BoothReadAgain[];
 };
 
 /**
@@ -112,9 +117,12 @@ export function useBoothVoices({
   heldInDaw,
   startOut,
   punchStarting,
+  hush = recording,
 }: {
   chapterId: string;
   recording: boolean;
+  /** A take starts, runs or is being told: no new failed read is said until that is over. */
+  hush?: boolean;
   /** The main button reads Cold read and no take runs (#3430): no voice is chosen, no lane is set and no arm is read at the DAW. */
   coldRead?: boolean;
   notify: (text: string, tone?: 'error' | 'info', action?: ToastAction, topic?: string) => void;
@@ -177,84 +185,53 @@ export function useBoothVoices({
   // Every track some chapter is linked to: such a track is that chapter's own, never a voice of this one (as the host decides).
   const linkedTracks = useMemo(() => trackState.mappings.map((mapping) => mapping.trackGuid.toLowerCase()), [trackState.mappings]);
 
-  // Whether the last host-voice read failed, so a run of failures toasts once, not on every tick (as useLiveTracks does). A press of the
-  // toast's Retry always answers: it toasts again when the read fails again, or it clears the failure.
-  const failing = useRef(false);
   // A change made here, or a refusal that says the tracks moved: read the shared tracks and the host's voice again.
   const refreshTracks = trackState.refresh;
   const refreshAll = useCallback(() => {
     refreshTracks();
     setRevision((n) => n + 1);
   }, [refreshTracks]);
-  const retryPressed = useRef(false);
-  const ownToasts = useOwnToasts();
   // The read after an add has a topic of its own: the other reads' failure, said right after it, must not take its Retry away.
   const readBackToasts = useOwnToasts();
-  const failed = useCallback(
-    (reason: unknown, pressed: boolean) => {
-      if (pressed || !failing.current)
-        notify(
-          describeApiError(reason),
-          'error',
-          retryAction(() => {
-            retryPressed.current = true;
-            setRevision((n) => n + 1);
-          }),
-          ownToasts.topic,
-        );
-      failing.current = true;
-    },
-    [notify, ownToasts],
-  );
-
-  // Counts the changes this page made to the voice the host records on and to the voices it added (a choice, an add). A read of the host
-  // that began before such a change answers for the voice as it was: its result must not put the old voice back or drop the lane just
-  // added (#3645, a lane that vanished and a selection that fell back to lane 1).
+  // Counts the choices and adds made here, so an add knows whether a voice was chosen while it waited.
   const localChanges = useRef(0);
+
+  // Which voice the host records on. A failed read keeps the last answer underneath, and the control says it is not known (`unread`); the voices are still listed.
+  // A slow read is not a failure: it waits, says nothing, and counts whenever it answers. One begun before a choice or an add the host took answers for the voice as
+  // it was (`voiceChanged`): it must not put the old voice back or drop the lane just added (#3645, a lane that vanished and a selection that fell back to lane 1).
+  const {
+    read: readVoice,
+    changed: voiceChanged,
+    again: voiceRead,
+  } = useToldRead({
+    what: 'The voice this chapter records on',
+    of: `${chapterId} ${link}`,
+    ask: () => voiceTracks.boothVoiceGet(chapterId),
+    show: (voice) => {
+      const selected = voice.outcome === 'selected' || voice.outcome === 'switched';
+      setHostVoice({ chapterId, guid: selected ? (voice.trackGuid ?? '') : '', added: voice.added ?? [] });
+    },
+  });
+  const voiceMissing = !!link && voiceRead.unread;
+  const voiceAgain = useBoothReadAgain(voiceRead, hush);
+  // The links are not read again by themselves for minutes, and until they are the chapter's voices are not known. Their message is the shared state's own.
+  const linksUnread = trackState.reading && trackState.linksReadAt === null && (trackState.linksFailed || trackState.linksRefused);
+  const { linksRetry } = trackState;
+  const again: BoothReadAgain[] = [
+    { ...voiceAgain, shown: !!link && voiceAgain.shown },
+    { shown: linksUnread || (linksRetry.busy && trackState.linksReadAt === null), busy: linksRetry.busy, run: linksRetry.run },
+  ];
 
   // The characters and the voice the host records on, read again whenever the shared tracks are (`readAt`) and after a change made here.
   useEffect(() => {
     if (!chapterId) return;
-    let live = true;
-    const startedAt = localChanges.current;
-    const pressed = retryPressed.current;
-    retryPressed.current = false;
     if (!link) {
       setHostVoice({ chapterId, guid: '', added: [] });
-      failing.current = false;
       return;
     }
     void readCharacters();
-    const work = voiceTracks
-      .boothVoiceGet(chapterId)
-      .then((voice) => {
-        if (live) failing.current = false;
-        return voice;
-      })
-      // A failed read is a toast; the voices are still listed, and the control shows the Narrator voice a start with no choice uses.
-      .catch((reason: unknown) => {
-        if (live) failed(reason, pressed);
-        return undefined;
-      })
-      .then((voice) => {
-        if (!live || localChanges.current !== startedAt) return;
-        setHostVoice({
-          chapterId,
-          guid: voice?.outcome === 'selected' || voice?.outcome === 'switched' ? (voice.trackGuid ?? '') : '',
-          added: voice?.added ?? [],
-        });
-      });
-    // A slow read is not a failure: it waits. One that never returns is given up quietly (the next read of the shared tracks starts another).
-    // The wait ends with the effect, so its timer never outlives the page it was for.
-    const stop = new AbortController();
-    void untilAbandoned(work, stop.signal).catch((reason: unknown) => {
-      if (live && !(reason instanceof AbandonedRead)) failed(reason, pressed);
-    });
-    return () => {
-      live = false;
-      stop.abort();
-    };
-  }, [chapterId, link, trackState.readAt, readCharacters, voiceTracks, failed, revision]);
+    void readVoice();
+  }, [chapterId, link, trackState.readAt, readCharacters, voiceTracks, readVoice, revision]);
 
   // REAPER's arms, read on the voice the host records on (ReadAloudReaperState reads the chosen voice of a folder): again after a choice,
   // and when a take starts or stops, which arms and puts back. A failed read is unknown, never the last answer given as fact.
@@ -418,7 +395,8 @@ export function useBoothVoices({
   // What `createMissing` puts back, read when it runs and not when its caller rendered.
   const currentGuid = useRef('');
   const hasNarrator = useRef(false);
-  currentGuid.current = current?.guid ?? '';
+  // Not a stand-in for a voice that was not read: putting that back would change the one the host records on.
+  currentGuid.current = voiceMissing && !asked ? '' : (current?.guid ?? '');
   hasNarrator.current = voices.some((voice) => voice.narrator);
   // Set by a voice key pressed with no take running; the answer to the choice starts the take (see `send`).
   const recordOnChoice = useRef(false);
@@ -464,10 +442,15 @@ export function useBoothVoices({
             }
             const guid = answer.trackGuid;
             localChanges.current += 1;
+            voiceChanged(true);
             setHostVoice((last) => ({ chapterId, guid, added: last.chapterId === chapterId ? last.added : [] }));
           }
         })
-        .catch((reason: unknown) => notify(describeApiError(reason), 'error'))
+        .catch((reason: unknown) => {
+          notify(describeApiError(reason), 'error');
+          // Nothing says whether the host took it.
+          voiceChanged(false);
+        })
         .finally(() => {
           sending.current = undefined;
           const here = chapterNow.current === chapterId;
@@ -490,7 +473,7 @@ export function useBoothVoices({
           else void startTake?.();
         });
     },
-    [voiceTracks, chapterId, notify, refreshAll, startTake],
+    [voiceTracks, chapterId, notify, refreshAll, startTake, voiceChanged],
   );
 
   const choose = useCallback(
@@ -599,6 +582,8 @@ export function useBoothVoices({
         // A voice chosen while the add waited keeps its place: the late lane is listed, not selected (the host does the same).
         const keepChoice = localChanges.current !== changesBefore;
         localChanges.current += 1;
+        // With a choice made meanwhile, which of the two the host records on is its word.
+        voiceChanged(!keepChoice);
         setHostVoice((last) => ({
           chapterId,
           guid: keepChoice && last.chapterId === chapterId ? last.guid : guid,
@@ -627,11 +612,12 @@ export function useBoothVoices({
         return undefined;
       }
     },
-    [voiceTracks, chapterId, notify, replace, setup.tracks, characters, refreshAll, refusedForStart, readBackToasts],
+    [voiceTracks, chapterId, notify, replace, setup.tracks, characters, refreshAll, refusedForStart, readBackToasts, voiceChanged],
   );
   const add = useCallback(async (name: string, characterIds: string[]) => (await addOne(name, characterIds)) !== undefined, [addOne]);
   // Makes the tracks the chapter's characters lack (#4228): a Narrator first when the folder has none, then one per character, stopping at the first refusal.
-  // The host chooses each track it adds, so the voice the take records on is put back at the end: making tracks never changes what Record uses.
+  // The host chooses each track it adds, so the voice the take records on is put back at the end, and Record uses what it did. One that was not read cannot be:
+  // Record then uses the Narrator just made, or where there was one already the last track added, and the control names it.
   const createMissing = useCallback(
     async (people: ReadonlyArray<{ id: string; name: string }>): Promise<boolean> => {
       let back = currentGuid.current;
@@ -815,5 +801,7 @@ export function useBoothVoices({
     step,
     arm,
     reload,
+    unread: voiceMissing || linksUnread,
+    again,
   };
 }

@@ -31,6 +31,8 @@ export interface RangeTrim {
  */
 export interface CleanupDeps {
   trim: (trim: RangeTrim) => Promise<DawResult>;
+  /** The record's own rules, asked before the trim: a refusal to answer in the trim's place, or null (#4564). */
+  checkTrim?: (trim: RangeTrim) => Promise<DawResult | null>;
   /** Records an accepted trim in the chapter's cuts. */
   record: (trim: RangeTrim, result: DawResult) => Promise<void>;
   /** The DAW's reduction of stretches of a take (Breaths, Plosives, Noise); a page that lends none keeps those Apply buttons off. */
@@ -123,7 +125,10 @@ export function applyCleanupCommand(
       const calls = kind === 'gaps' ? trimCalls(todo, params, chapterId, deps, outcome) : takeCalls(kind, todo, params, chapterId, deps, outcome);
       if (!calls) return { ok: false, refusal: { code: 'no_daw_command', reason: 'No DAW command for this yet.' } };
       for (const call of calls) {
-        const result = await call.send();
+        const no = await call.check?.();
+        // The check is a wait of its own: nothing is sent once another project is open.
+        if (call.check && !(await stillOpen())) return PROJECT_CHANGED;
+        const result = no ?? (await call.send());
         if (!(await stillOpen())) return PROJECT_CHANGED;
         if (!result.ok) {
           if (result.code === 'stale') {
@@ -156,6 +161,7 @@ type DawSpan = { start: number; end: number };
 /** One DAW call of an apply: the rows it covers, what it sends and what is recorded once the DAW accepted it. */
 interface Call {
   keys: string[];
+  check?: () => Promise<DawResult | null> | undefined;
   send: () => Promise<DawResult>;
   done?: (result: DawResult) => Promise<void>;
 }
@@ -173,7 +179,7 @@ function trimCalls(todo: readonly CleanupRow[], params: CleanupParams, chapterId
     }
     const range = trimRange(row, params);
     const trim: RangeTrim = { chapterId, itemGuid: row.itemGuid, start: range.start, end: range.end, mode: 'mute' };
-    calls.push({ keys: [row.key], send: () => deps.trim(trim), done: (result) => deps.record(trim, result) });
+    calls.push({ keys: [row.key], check: () => deps.checkTrim?.(trim), send: () => deps.trim(trim), done: (result) => deps.record(trim, result) });
   }
   return calls;
 }

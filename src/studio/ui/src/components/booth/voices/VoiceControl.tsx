@@ -84,12 +84,29 @@ function TriggerFace({ children }: { children: ReactNode }) {
   );
 }
 
+/** Why the control names no voice after a failed read; the page's Retry is in the top bar. */
+const VOICES_NOT_READ_WHY = 'The chapter’s track link could not be read, so its voices are not known.';
+const VOICE_NOT_READ_WHY = 'Which voice this chapter records on could not be read. Choose the voice to record (Num .)';
+
+/** The face of the button when what it would name could not be read. */
+function NotReadFace({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex items-center gap-2 normal-case">
+      <span className="flex-none text-[var(--warn-text)]">
+        <Icon name="problem" />
+      </span>
+      <span className="whitespace-nowrap">{children}</span>
+    </span>
+  );
+}
+
 /**
  * The voice control of a project that records on a folder of voices when the chapter has none to show yet: a folder linked with no children, a plain
  * track, no link, every track turned off. It says why and offers the one next step, so the lane dropdown is never missing (#4228).
  */
 function NoVoices({
   linkKind,
+  unread,
   unchecked,
   missing,
   creating,
@@ -99,6 +116,8 @@ function NoVoices({
   openedByKey,
 }: {
   linkKind: BoothVoices['linkKind'];
+  /** The link could not be read: busy with nothing would be a wait that does not end. */
+  unread: boolean;
   unchecked: BoothVoices['unchecked'];
   /** The names of the chapter's characters with no track. */
   missing: readonly string[];
@@ -112,6 +131,12 @@ function NoVoices({
   const why = destinationFor('folders').noVoiceKeys(linkKind, unchecked);
   // The tracks are still being read: nothing is missing yet, so the face is the busy button with the Engine panel's word for it, no warning, no list to open and so no
   // caret (#4303). Its reason is the hint every gated control carries (`TooltipTarget`), on hover and on focus.
+  if (linkKind === 'unread' && unread)
+    return (
+      <Button id={VOICE_CONTROL_ID} variant="secondary" disabledReason={VOICES_NOT_READ_WHY}>
+        <NotReadFace>Voices not read</NotReadFace>
+      </Button>
+    );
   if (linkKind === 'unread')
     return (
       <TooltipTarget text={READING_TRACKS_WHY}>
@@ -190,6 +215,7 @@ export function VoiceControl({
   onUseFor,
   folders = false,
   linkKind = 'none',
+  unread = false,
   unchecked = null,
   onCreateTracks,
   creating = false,
@@ -218,6 +244,8 @@ export function VoiceControl({
   folders?: boolean;
   /** What the chapter's link points at, which says why there is no voice. */
   linkKind?: BoothVoices['linkKind'];
+  /** What the host records on, or the chapter's link, could not be read: no voice is named as the one in use. */
+  unread?: boolean;
   unchecked?: BoothVoices['unchecked'];
   /** Creates the tracks the chapter's characters lack, or opens the link dialog when there is no folder to create them in. Offered whenever a character of the chapter has no track. */
   onCreateTracks?: () => void;
@@ -267,7 +295,7 @@ export function VoiceControl({
               <span className="truncate" title={voiceName(voice)}>
                 <bdi>{voiceName(voice)}</bdi>
               </span>
-              {voice.guid === current?.guid && arm.state === 'armed' ? <ArmDot /> : null}
+              {voice.guid === current?.guid && !unread && arm.state === 'armed' ? <ArmDot /> : null}
             </span>
           ),
           // The characters on the row's second line: beside the name they crowd it out of a narrow window.
@@ -314,11 +342,12 @@ export function VoiceControl({
         label: 'Add a track',
       });
     return rows;
-  }, [voices, needle, current, arm.state, characters, grouped, onAddLane, without, withoutNames, onCreateTracks]);
+  }, [voices, needle, current, unread, arm.state, characters, grouped, onAddLane, without, withoutNames, onCreateTracks]);
   if (!current)
     return folders ? (
       <NoVoices
         linkKind={linkKind}
+        unread={unread}
         unchecked={unchecked}
         missing={withoutNames}
         creating={creating}
@@ -331,13 +360,17 @@ export function VoiceControl({
 
   const several = arm.state === 'several';
   const standingIn = standIn && current.narrator ? standIn : undefined;
+  // A voice just pressed is named at once, whatever was not read before it.
+  const unknown = unread && !choosing && !standingIn;
   // The tooltip names the key that opens the list and, when REAPER has several tracks armed, what Record will do about it; for a character
   // with no track, who records it instead.
   const tip = standingIn
     ? `${standingIn.name} has no track · ${recording ? 'recording' : 'armed'} on ${voiceName(current)}${keyLabel(current) ? ` (${keyLabel(current)})` : ''}`
     : several
       ? `${arm.count ?? 'Several'} tracks armed in REAPER · Record arms only this one`
-      : 'Choose the voice to record (Num .)';
+      : unknown
+        ? VOICE_NOT_READ_WHY
+        : 'Choose the voice to record (Num .)';
   const changeOpen = (next: boolean) => {
     if (!next) setQuery('');
     onOpenChange(next);
@@ -409,16 +442,20 @@ export function VoiceControl({
                 <span className="sr-only">has no track, recording on</span>
               </>
             ) : null}
-            {standingIn ? null : <KeyNumber voice={current} />}
-            <span className="min-w-0 truncate">
-              <SpeakerTag
-                label={voiceName(current)}
-                speakerId={current.characters[0]?.id ?? (current.narrator ? 'narrator' : current.guid)}
-                // A title of its own would cover the button's hint; only a name long enough to be cut needs it.
-                nameTip={voiceName(current).length > 20}
-              />
-            </span>
-            {arm.state === 'armed' ? <ArmDot /> : null}
+            {standingIn || unknown ? null : <KeyNumber voice={current} />}
+            {unknown ? (
+              <NotReadFace>Voice not read</NotReadFace>
+            ) : (
+              <span className="min-w-0 truncate">
+                <SpeakerTag
+                  label={voiceName(current)}
+                  speakerId={current.characters[0]?.id ?? (current.narrator ? 'narrator' : current.guid)}
+                  // A title of its own would cover the button's hint; only a name long enough to be cut needs it.
+                  nameTip={voiceName(current).length > 20}
+                />
+              </span>
+            )}
+            {arm.state === 'armed' && !unknown ? <ArmDot /> : null}
             {several ? (
               <span className="flex-none text-[var(--warn-text)]">
                 <Icon name="problem" />
@@ -437,7 +474,7 @@ export function VoiceControl({
           query={query}
           onQueryChange={setQuery}
           options={options}
-          selectedId={current.guid}
+          selectedId={unknown ? undefined : current.guid}
           onPick={pick}
           empty="No voice matches."
         />

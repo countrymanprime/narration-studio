@@ -1,5 +1,5 @@
 /** The selection model and what a selection comes to: a run of whole words in the order of the text, with a time range to cut or treat. */
-import { origTime, type CutSpan } from './cuts';
+import { origRange, type CutSpan } from './cuts';
 import { READING_TRACKS } from '../../engine/destination';
 import { flagged, isLow, r3, type ChapterDoc, type DocItem, type ScriptParagraph } from './doc';
 import { clamp } from '../../../clamp';
@@ -134,8 +134,8 @@ export function summarize(doc: ChapterDoc, keys: string[], cuts: readonly CutSpa
       end,
       off0: r3((first.off0 as number) + pad),
       off1: r3((last.off1 as number) - pad),
-      a: r3(origTime(cuts, start)),
-      b: r3(origTime(cuts, end)),
+      a: r3(origRange(cuts, start, end).a),
+      b: r3(origRange(cuts, start, end).b),
       text: joinWords(g),
     };
   });
