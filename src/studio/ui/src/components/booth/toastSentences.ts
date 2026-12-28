@@ -76,6 +76,8 @@ export const dawNoAnswerSentence = (name: string): string => `${name} did not sa
 export const dawStoppedSentence = (name: string): string => `${name} stopped recording, so the Booth started no take.`;
 /** The take the DAW held turned out to be this chapter's. */
 export const dawFollowedSentence = (name: string): string => `${name} is already recording this chapter’s take, so the Booth is following it.`;
+/** A press right after a take that ended by itself (the chapter's last word, a stop in the DAW): it was aimed at Stop, so it starts nothing and says so. */
+export const TAKE_JUST_ENDED = 'The take had just ended, so that press started nothing. Press Record to start a new one.';
 /** A press dropped before the DAW had it, because the narrator moved on: said where they land (#5027). */
 export const DROPPED_BY_CHAPTER = 'No take was started: the chapter changed first. Press Record to start one here.';
 export const DROPPED_BY_LEAVING = 'No take was started: you left the Booth first. Press Record in the Booth to start one.';

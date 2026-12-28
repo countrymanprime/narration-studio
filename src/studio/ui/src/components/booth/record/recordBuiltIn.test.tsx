@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
@@ -356,6 +356,55 @@ describe('the window after a stop outlives the page that opened it (#3633)', () 
       await vi.advanceTimersByTimeAsync(STOP_GUARD_MS + 10);
     });
     expect(second.result.current.echoesStop()).toBe(false);
+  });
+});
+
+describe('which press after a stop is ignored (#5027, UI review of #5028)', () => {
+  const stopped = async (how?: { automatic: boolean }) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const view = hook(BUILTIN, createMockApi());
+    await waitFor(() => expect(view.result.current.disabled).toBe(false));
+    await act(() => view.result.current.toggle());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(START_GUARD_MS + 10)));
+    if (!how) fireEvent.click(document.body, { detail: 1 });
+    await act(() => view.result.current.toggle(undefined, how));
+    expect(view.result.current.recording).toBe(false);
+    return view;
+  };
+  const after = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const click = (view: Awaited<ReturnType<typeof stopped>>, detail = 1) => {
+    fireEvent.click(document.body, { detail });
+    return view.result.current.echoesStop();
+  };
+  const key = (view: Awaited<ReturnType<typeof stopped>>, extra: { repeat?: boolean } = {}) => {
+    fireEvent.keyDown(document.body, { key: ' ', code: 'Space', ...extra });
+    return view.result.current.echoesStop();
+  };
+
+  it('a take that ended by itself: a click or a key aimed at Stop a moment later starts nothing, and one after the window does', async () => {
+    const view = await stopped({ automatic: true });
+    await after(400);
+    expect(click(view)).toBe(true);
+    await after(300);
+    expect(key(view)).toBe(true);
+    await after(STOP_GUARD_MS);
+    expect(click(view)).toBe(false);
+  });
+
+  it("the narrator's own click on Stop holds nothing off: not a new click, nor a take key", async () => {
+    const view = await stopped();
+    await after(100);
+    expect(click(view)).toBe(false);
+    expect(key(view)).toBe(false);
+  });
+
+  it('a held key starts nothing however long after; once let go, a click from a screen reader is a press of its own', async () => {
+    const view = await stopped();
+    await after(5_000);
+    expect(key(view, { repeat: true })).toBe(true);
+    fireEvent.keyUp(document.body, { key: ' ', code: 'Space' });
+    await after(10);
+    expect(click(view, 0)).toBe(false);
   });
 });
 

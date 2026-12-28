@@ -60,6 +60,9 @@ if (typeof window !== 'undefined') {
   };
   window.addEventListener('click', note, true);
   window.addEventListener('keydown', note, true);
+  // A key that was let go is no longer held: a click from a screen reader or voice control after it is a press of its own. A task later, so the click that
+  // letting go of Space makes is still the held key's.
+  window.addEventListener('keyup', () => setTimeout(() => (keyRepeating = false)), true);
 }
 /**
  * True when focus arriving now is a Tab or Shift+Tab press moving it. `fromNowhere`: it comes from no element, where the press that brings it may never reach the page

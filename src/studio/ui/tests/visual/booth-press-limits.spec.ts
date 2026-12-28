@@ -314,7 +314,7 @@ test('a take started in the DAW right after such a Stop gets its listening once 
   await pastStartGuard(page);
   await page.keyboard.press('Space');
   await expect(page.getByRole('button', { name: /^Record$/ })).toBeEnabled({ timeout: 3000 });
-  // Not at once: a take REAPER starts within a second of the app's own Stop is not picked up in the next seconds (seen on main too).
+  // Not at once: a take REAPER starts within a second of the app's own Stop is not followed, on main too (#5029).
   await page.waitForTimeout(1100);
   await page.evaluate(() => window.__NARRATION_MOCK_DAW__?.record('start'));
   await expect(stop(page)).toBeVisible({ timeout: 8000 });
