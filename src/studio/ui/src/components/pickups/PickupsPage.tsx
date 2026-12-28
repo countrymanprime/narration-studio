@@ -299,12 +299,13 @@ export function PickupsPage({
 
   /* The host keeps one pickup per chapter and line: a repeat comes back as the same list, which the narrator would see as nothing happening. */
   const add = async (chapterId: string, time: number, line: string) => {
-    const before = list.pickups.length;
+    const before = new Set(list.pickups.map((pickup) => pickup.id));
     const answer = await pickupsApi.pickupsAdd(chapterId, time, line);
-    if (answer.pickups.length <= before) {
+    if (answer.pickups.length <= before.size) {
       throw new Error('That line is already in this chapter’s list.');
     }
     await changing(Promise.resolve(answer));
+    return answer.pickups.find((pickup) => !before.has(pickup.id))?.id;
   };
 
   const dawName = !dawKind ? 'the DAW' : dawKind === 'none' ? 'the built-in recorder' : dawKind;

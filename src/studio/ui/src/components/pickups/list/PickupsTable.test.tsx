@@ -627,6 +627,72 @@ describe('PickupsTable', () => {
   });
 });
 
+describe('pickups after a line is added, and from Show where (#4395)', () => {
+  it('says which chapter the line went to and puts the keyboard on the new line', async () => {
+    const { onAdd, user, toasts } = setup();
+    onAdd.mockResolvedValue(AUDIO.id);
+    await user.click(screen.getByRole('button', { name: 'Add a pickup by hand' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Time in the recording' }), '1:35');
+    await user.type(screen.getByRole('textbox', { name: 'Line to re-record' }), 'A line{Enter}');
+    await waitFor(() => expect(toasts().map((t) => t.text)).toEqual(['Added to Chapter 1 · The Orchard.']));
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-pk')).toBe(AUDIO.id));
+    expect(document.activeElement?.getAttribute('aria-current')).toBe('true');
+  });
+
+  const fill = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: 'Add a pickup by hand' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Time in the recording' }), '1:35');
+    await user.type(screen.getByRole('textbox', { name: 'Line to re-record' }), 'A line{Enter}');
+  };
+  const frames = () =>
+    act(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))));
+  const current = () => document.querySelector('tr[aria-current="true"]')?.getAttribute('data-pk');
+
+  it('an answer that comes after the form was closed moves nothing', async () => {
+    const { onAdd, user, toasts } = setup();
+    let answer: (id: string) => void = () => {};
+    onAdd.mockImplementation(() => new Promise<string>((resolve) => (answer = resolve)));
+    await fill(user);
+    await user.keyboard('{Escape}');
+    const line = document.querySelector<HTMLTableRowElement>('tr[data-pk]')!;
+    await user.click(line);
+    await act(async () => answer(AUDIO.id));
+    await frames();
+    expect(toasts()).toHaveLength(1);
+    expect(current()).toBe(line.getAttribute('data-pk'));
+    expect(document.activeElement).toBe(line);
+  });
+
+  it('a line this view does not list leaves the selected line as it was', async () => {
+    const { onAdd, user } = setup();
+    onAdd.mockResolvedValue('you:not-in-view');
+    const line = document.querySelector<HTMLTableRowElement>('tr[data-pk]')!;
+    await user.click(line);
+    await fill(user);
+    await frames();
+    expect(current()).toBe(line.getAttribute('data-pk'));
+  });
+
+  it('a refused add says nothing was added and moves nothing', async () => {
+    const { onAdd, user, toasts } = setup();
+    onAdd.mockRejectedValue(new Error('That line is already in this chapter’s list.'));
+    await fill(user);
+    await frames();
+    expect(toasts().map((t) => t.text)).toEqual(['That line is already in this chapter’s list.']);
+    expect(current()).toBeUndefined();
+  });
+
+  it('a line key on a Show where button moves between lines', async () => {
+    const { user } = setup();
+    const rows = () => [...document.querySelectorAll<HTMLTableRowElement>('tr[data-pk]')];
+    await user.click(rows()[0]!);
+    const show = document.querySelector<HTMLElement>('[data-show-where]')!;
+    within(show).getAllByRole('button')[0]!.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(rows()[1]);
+  });
+});
+
 // Alignment audit (#2251), Pickups: what the DOM can show of the table's fixes; the geometry is measured in the real app
 // (tests/visual/pickups-alignment.spec.ts).
 describe('pickups-table-alignment', () => {

@@ -37,6 +37,7 @@ import { reasonSentence } from '../../../api/errorMessage';
 import { TooltipTarget } from '../../primitives/Tooltip';
 import { lineInSight, usePlace, useStuckHeights } from './useStuckHead';
 import { formatCount } from '../../../plural';
+import { isolatedIfRtl } from '../../../visibleText';
 import { ScriptLine } from './ScriptLine';
 import { FINE_LABEL, fineUnavailable, NO_NOTE, PICKUP_ROW, usePickupsContextMenu } from './usePickupsContextMenu';
 import { ARRIVE_CLASSES } from '../../primitives/changeHighlight';
@@ -302,7 +303,8 @@ export function PickupsTable({
   chaptersToCheck: readonly string[];
   onScope: (scope: string) => void;
   onStep: (direction: -1 | 1) => void;
-  onAdd: (chapterId: string, time: number, line: string) => Promise<unknown>;
+  /** Adds a line by hand and answers the new line's id. */
+  onAdd: (chapterId: string, time: number, line: string) => Promise<string | undefined>;
   onSetIncluded: (id: string, included: boolean) => Promise<unknown>;
   onSetDone: (id: string, done: boolean) => Promise<unknown>;
   /** Removes the pickup and answers how to put it back; the list offers that as Undo. */
@@ -454,11 +456,24 @@ export function PickupsTable({
 
   // A pickup is added to a chapter with text to re-read, so the credits are never the target.
   const addTo = chapters.find((chapter) => chapter.id === currentChapterId && !chapter.credits) ?? chapters.find((chapter) => !chapter.credits) ?? chapters[0];
+  /* The line just added: said at once, since it may land out of sight, and selected as the form closes (#4395). */
+  const added = useRef<string | undefined>(undefined);
+  /* Read when the answer comes: a form closed meanwhile means the narrator has moved on, and the keyboard stays where they are. */
+  const formOpen = useRef(adding);
+  formOpen.current = adding;
   const addForm = useAddPickup({
     chapterId: addTo?.id ?? '',
     chapters: chapters.filter((chapter) => !chapter.credits),
-    onAdd,
-    onDone: () => closeAdd(),
+    onAdd: async (chapterId, time, line) => {
+      added.current = await onAdd(chapterId, time, line);
+      overlay.toast(`Added to ${isolatedIfRtl(chapters.find((chapter) => chapter.id === chapterId)?.name ?? 'the list')}.`);
+    },
+    onDone: () => {
+      const id = formOpen.current ? added.current : undefined;
+      closeAdd();
+      // Two frames later, as for a jump-menu pick: the closing form hands the keyboard back first. A line this view does not list leaves the selection be.
+      if (id) requestAnimationFrame(() => requestAnimationFrame(() => latestOrder.current.includes(id) && goTo(id)));
+    },
     open: adding,
     onAsk: () => closeAdd(),
     onRefused: () => setAdding(true),
@@ -583,6 +598,13 @@ export function PickupsTable({
     ...(onFine ? { onFine: fine } : {}),
   });
 
+  const moveBy = (pickup: PickupItem, step: number | 'page-up' | 'page-down') => {
+    const from = order.indexOf(pickup.id);
+    if (step === 'page-down') goTo(order[pageTo(order, from, 1, rowOf)]!, true, 'top');
+    else if (step === 'page-up') goTo(order[pageTo(order, from, -1, rowOf)]!, true, 'low');
+    else goTo(order[clamp(from + step, 0, order.length - 1)]!);
+  };
+
   /* Up, Down, Home, End and the Page keys move between lines, the selection with them; Space includes or leaves out; Enter opens the line in the Booth.
      The line keys work from a row's buttons and box too, which have no use for them: from there they scrolled the page (#4395). */
   const rowKey = (event: KeyboardEvent<HTMLTableRowElement>, pickup: PickupItem) => {
@@ -599,10 +621,7 @@ export function PickupsTable({
     if (step === null && (event.target as Element).closest(OWN_KEYS)) return;
     if (step !== null) {
       event.preventDefault();
-      const from = order.indexOf(pickup.id);
-      if (step === 'page-down') goTo(order[pageTo(order, from, 1, rowOf)]!, true, 'top');
-      else if (step === 'page-up') goTo(order[pageTo(order, from, -1, rowOf)]!, true, 'low');
-      else goTo(order[clamp(from + step, 0, order.length - 1)]!);
+      moveBy(pickup, step);
     } else if (event.key === ' ') {
       event.preventDefault();
       if (!pickup.done) {
@@ -777,6 +796,7 @@ export function PickupsTable({
                       canFine={Boolean(onFine)}
                       onFine={() => fine(pickup)}
                       onGoToNote={() => onGoToProof(pickup.findingId)}
+                      onLineKey={(step) => moveBy(pickup, step)}
                     />
                   );
                 }
@@ -909,6 +929,7 @@ function ShowWhere({
   canFine,
   onFine,
   onGoToNote,
+  onLineKey,
 }: {
   windowKey: string;
   rowIndex?: number;
@@ -917,14 +938,26 @@ function ShowWhere({
   canFine: boolean;
   onFine: () => void;
   onGoToNote: () => void;
+  /** A line key pressed on one of its buttons: they move as from the line above, and no longer scroll the page (#4395). */
+  onLineKey: (step: number | 'page-up' | 'page-down') => void;
 }) {
   const noNote = !pickup.findingId;
   return (
     <TableRow data={{ 'data-show-where': pickup.id, 'data-window-key': windowKey }} rowIndex={rowIndex} className={NARROW_SPAN_ROW}>
       <TableCell colSpan={COLUMNS.length} className="bg-[var(--surface-2)]">
-        <section aria-label={`Where ${pickupTime(pickup.time)} is`} className="sticky left-2 flex max-w-[min(60rem,calc(100vw-5rem))] flex-col gap-2 py-1">
+        <section
+          onKeyDown={(event) => {
+            const step = lineStep(event);
+            if (step === null || !(event.target as Element).closest(OWN_KEYS)) return;
+            event.preventDefault();
+            onLineKey(step);
+          }}
+          aria-label={`Where ${pickupTime(pickup.time)} is`}
+          className="sticky left-2 flex max-w-[min(60rem,calc(100vw-5rem))] flex-col gap-2 py-1"
+        >
           {where?.(pickup)}
-          <div className="flex flex-wrap items-center gap-2">
+          {/* In a narrow card the two would wrap to ragged lines: stacked, at one width. */}
+          <div className="flex flex-wrap items-center gap-2 @max-[30rem]:flex-col @max-[30rem]:items-stretch @max-[30rem]:self-start">
             {canFine && (
               <Button variant="secondary" size="sm" disabledReason={noNote ? NO_NOTE : ''} onClick={onFine}>
                 {FINE_LABEL}
