@@ -43,3 +43,9 @@ func (h *Host) MarksRestore(mark marks.Mark) (string, error) {
 func (h *Host) MarksSetStatus(id, status string) (string, error) {
 	return encodeBinding(h.marks().SetStatus(id, status))
 }
+
+// MarksRestoreType puts a removed mark type back at index in the list, with the marks removed with it as the narrator saw them,
+// and returns the types and the marks. It is all or nothing: refused, changing nothing, when it no longer fits (#4531).
+func (h *Host) MarksRestoreType(markType marks.MarkType, index int, removed []marks.Resolved) (string, error) {
+	return encodeBinding(h.marks().RestoreType(markType, index, removed))
+}

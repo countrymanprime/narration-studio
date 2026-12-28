@@ -47,7 +47,7 @@ export type SettingsPageProps = {
   notify: Notify;
   onDirtyChange: (dirty: boolean) => void;
   registerActions: (actions: { save: () => Promise<boolean>; discard: () => Promise<void> }) => void;
-  onProjectDataCleared: () => Promise<void>;
+  onProjectDataCleared: (stay?: boolean) => Promise<void>;
   /** The shared "link a REAPER project file" action. */
   onLinkDawFile: () => void;
   /** Navigates the app through its leave guard. */

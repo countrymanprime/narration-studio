@@ -72,10 +72,19 @@ describe('MasterToSpecPanel: showing up', () => {
   it('scrolls to its files and puts the keyboard on them when picking first shows it', () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
-    const { rerender } = render(<MasterToSpecPanel jobs={jobs()} />);
+    const { rerender } = render(<MasterToSpecPanel jobs={jobs({ picking: true })} />);
     rerender(<MasterToSpecPanel jobs={jobs({ items: [item] })} />);
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(screen.getByRole('table', { name: 'Files to export' }).parentElement);
+  });
+
+  it('leaves the page and the keyboard where they are when a read brings the last run’s files back (#3850)', () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    const { rerender } = render(<MasterToSpecPanel jobs={jobs()} />);
+    rerender(<MasterToSpecPanel jobs={jobs({ items: [item] })} />);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('does not move the page when it is already showing on arrival or gains a file', () => {

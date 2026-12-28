@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from 'react';
 import { onScreen } from './onScreen';
+import { clickGivesThePageTheKeyboard } from './useGiveBackUnclickedPress';
 
 /** What a focused control was, so its stand-in on the next note can be found by name when the control itself is replaced. */
 type Held = { el: HTMLElement; group: string | null; name: string };
@@ -54,6 +55,12 @@ export function useKeepFocusInside(panel: RefObject<HTMLElement | null>, { preve
       // Focus is somewhere: nothing was lost (a move outside the panel has already dropped the hold, in `onFocusIn`).
       if (active && active !== document.body) return;
       const gone = !held.el.isConnected;
+      // A text box that went with what a click did had the keyboard only because the click gave it back (#4932): the page keeps it, so Space plays.
+      if (gone && held.el.matches('input, textarea') && clickGivesThePageTheKeyboard()) {
+        // Dropped, or the next change after a key would give the keyboard to a button of the panel after all.
+        held = null;
+        return;
+      }
       if (!gone && enabled(held.el) && !lost) return; // still there and on: the narrator blurred it themselves
       if (!gone && !enabled(held.el)) {
         lost = true; // switched off while saving: wait for it to come back

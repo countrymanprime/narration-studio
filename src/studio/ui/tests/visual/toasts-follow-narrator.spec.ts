@@ -362,6 +362,83 @@ test('Production at 960: after a Retry that works the keyboard is on the first c
   await expect(page.getByRole('table', { name: 'Chapter pipeline' }).locator('tbody').locator('a[href], button').first()).toBeFocused();
 });
 
+// Master & QC's reads: each failure is said, and its card keeps a Retry until it works (#3850).
+for (const [read, card, name, sentence] of [
+  ['pickupsList', 'Per-file checks', READ_AGAIN, /^The pickups could not be read: /],
+  ['measureState', 'Per-file checks', READ_AGAIN, /^The last check could not be read: /],
+  ['exportState', 'Master to spec', 'Read the export again', /^The export could not be read: /],
+] as const) {
+  test(`Master & QC, ${read}: the Retry moves no control, keeps the keyboard, and hands it to its card once the read works (#3850)`, async ({ page }) => {
+    await page.addInitScript((read) => {
+      const w = window as unknown as Record<string, unknown> & { __NARRATION_MOCK_BASE__?: Record<string, () => unknown> };
+      w.__NARRATION_MOCK_OVERRIDES__ = {
+        [read]: () =>
+          w.__READS_WORK__
+            ? w.__NARRATION_MOCK_BASE__![read]!()
+            : new Promise((_, reject) => setTimeout(() => reject(new Error('It could not be read from this project.')), 300)),
+      };
+    }, read);
+    await page.setViewportSize({ width: 960, height: 640 });
+    await page.goto('/master');
+    const region = page.getByRole('region', { name: card });
+    const button = region.getByRole('button', { name, exact: true });
+    await expect(button).toBeVisible();
+    await expect(drawn(page, sentence)).toBeVisible();
+    await settlePage(page);
+    for (const width of [960, 1440]) {
+      await page.setViewportSize({ width, height: 640 });
+      const places = (without: boolean) =>
+        button.evaluate((el, without) => {
+          const slot = el.parentElement!;
+          slot.style.display = without ? 'none' : '';
+          const boxes = [...document.querySelectorAll('main button, main input')]
+            .filter((other) => other !== el)
+            .map((other) => {
+              const { x, y, width, height } = other.getBoundingClientRect();
+              return [other.getAttribute('aria-label') ?? other.textContent, x, y, width, height].join(' ');
+            });
+          slot.style.display = '';
+          return boxes;
+        }, without);
+      expect(await places(false)).toEqual(await places(true));
+    }
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(button).toHaveAttribute('aria-busy', 'true');
+    await expect(button).toBeFocused();
+    await expect(button).not.toHaveAttribute('aria-busy', 'true');
+    await expect(button).toBeFocused();
+    await expect(drawn(page, sentence)).toBeVisible();
+    await page.evaluate(() => ((window as unknown as Record<string, unknown>).__READS_WORK__ = true));
+    await page.keyboard.press('Enter');
+    await expect(button).toHaveCount(0);
+    await expect(drawn(page, sentence)).toHaveCount(0);
+    await expect.poll(() => region.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  });
+}
+
+test('Master & QC, the chapters: Read again moves nothing on the page while it reads (#3850)', async ({ page }) => {
+  await refuseSlowly(page, 'manuscriptChapters');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/master?mockMeasure=spread');
+  const button = page.getByRole('button', { name: READ_AGAIN });
+  await expect(button).toBeVisible();
+  await settlePage(page);
+  const cards = () => page.evaluate(() => [...document.querySelectorAll('main section')].map((card) => card.getBoundingClientRect().toJSON()));
+  const before = await cards();
+  await button.press('Enter');
+  await expect(button).toHaveAttribute('aria-busy', 'true');
+  expect(await cards()).toEqual(before);
+  await expect(button).not.toHaveAttribute('aria-busy', 'true');
+  expect(await cards()).toEqual(before);
+});
+
+test('Master & QC: a profile the host could not read, so it judges by the default, is said and keeps a Retry (#3850)', async ({ page }) => {
+  await page.goto('/master?mockProfileRead=unreadable');
+  await expect(drawn(page, /^Your custom delivery profiles could not be read/)).toBeVisible();
+  await expect(page.getByRole('button', { name: READ_AGAIN })).toBeVisible();
+});
+
 // The Story Bible's reads: one Retry in the entries panel, before Filter and Sort, for whichever could not be read.
 for (const read of ['extractionList', 'extractionSources', 'extractionScanState'] as const) {
   test(`Story Bible, ${read}: the Retry outlasts the message, keeps the keyboard and moves no button (#3850)`, async ({ page }) => {
@@ -467,7 +544,6 @@ for (const width of [960, 1440]) {
     await expect(button).toBeFocused();
   });
 }
-
 // A Retry that says the same message keeps its button: the mouse must not leave the keyboard on it, where it would hold the toast for good (#4295).
 test('a mouse press on Retry that fails again leaves no focus on the toast', async ({ page }) => {
   await page.goto('/script?mockCuesRead=fails');

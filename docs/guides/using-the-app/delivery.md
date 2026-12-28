@@ -59,7 +59,8 @@ so your files are judged the same way as before.
 ![Delivery judged against a custom profile: its name and each limit can be edited in place](../../images/ui/delivery-custom-profile.webp)
 
 The card reads the profiles again when you return to the window, so a profile you changed or deleted in
-Settings is picked up. If the profiles cannot be read, the card says so, when the host last answered, and
+Settings is picked up. If the profile this project chose is gone, a line in the card says so and names the profile
+used instead. If the profiles cannot be read, the card says so, when the host last answered, and
 offers **Check again**.
 
 ## Before you build

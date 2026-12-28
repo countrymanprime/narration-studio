@@ -12,6 +12,7 @@ import type { DeliveryRuleResult, ManuscriptChapter, MeasureFileResult } from '.
 import { FileChecks } from './FileChecks';
 import type { FileActions } from './FileActions';
 import { FilesTable } from './FilesTable';
+import { useDawGates } from './useDawGates';
 import { buildRows, labelFiles, type TextMatch } from './rows';
 
 // Imported, not read from disk: the stories run in the browser, where there is no `fs`.
@@ -91,6 +92,7 @@ export function FilesDemo({
   /** The row a link asked for. */
   linked?: string;
 }) {
+  const gates = useDawGates();
   const [selected, setSelected] = useState<string | undefined>(initial);
   const pick = (id: string) => {
     setSelected(id);
@@ -109,12 +111,14 @@ export function FilesDemo({
         selected={selected}
         onSelect={pick}
         actions={actions}
+        gates={gates}
         linked={linked}
       />
       <FileChecks
         row={current ?? (selected === undefined ? undefined : undefined)}
         chapterLabel={selected !== undefined && !current ? 'Chapter 09' : undefined}
         actions={actions}
+        gates={gates}
       />
     </div>
   );

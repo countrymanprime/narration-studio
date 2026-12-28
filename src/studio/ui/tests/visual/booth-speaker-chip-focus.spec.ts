@@ -253,6 +253,28 @@ test('a hint goes when its button loses focus, after Tab has passed the text bot
   await expect(page.getByRole('tooltip')).toHaveCount(1);
 });
 
+// A busy machine handles a press late: the Tab's own move of focus still counts as one, so it stops on no label out of sight (#4665). Each key press is
+// held for 80 ms here, which is what a loaded runner did of its own.
+test('on a busy page a Tab still passes the labels out of sight and leaves the text where it is', async ({ page }) => {
+  await openBooth(page);
+  const textAt = () => page.evaluate(() => document.querySelector('[data-booth-text] > *')!.getBoundingClientRect().top);
+  const before = await textAt();
+  await page.getByRole('button', { name: 'Text settings' }).focus();
+  await page.evaluate(() =>
+    window.addEventListener(
+      'keydown',
+      () => {
+        const from = performance.now();
+        while (performance.now() - from < 80);
+      },
+      true,
+    ),
+  );
+  for (const key of ['Tab', 'Tab', 'Shift+Tab', 'Shift+Tab']) await page.keyboard.press(key);
+  await expect(page.getByRole('button', { name: 'Text settings' })).toBeFocused();
+  expect(await textAt()).toBe(before);
+});
+
 test('a scroll of the narrator’s own while the list is open wins over going back', async ({ page }) => {
   await openBooth(page);
   await readToChip(page);

@@ -79,6 +79,7 @@ import {
   restoredSpeakersSchema,
   speakerAttributionSchema,
   guideEntitiesSchema,
+  guideAliasRemoveResultSchema,
   guideMergeResultSchema,
   guidePreviewSchema,
   guidePronunciationSchema,
@@ -378,6 +379,8 @@ export const wailsClient: NarrationApi = {
   guideCreate: (name, category, aliases) => decode(guideCreatedSchema, 'GuideCreate', host.GuideCreate(name, category, aliases)).then((value) => value.id),
   guideMerge: (sourceId, targetId) => decode(guideMergeResultSchema, 'GuideMerge', host.GuideMerge(sourceId, targetId)),
   guideUnmerge: (undoId) => decode(voidResult, 'GuideUnmerge', host.GuideUnmerge(undoId)),
+  guideAliasRemove: (id, text) => decode(guideAliasRemoveResultSchema, 'GuideAliasRemove', host.GuideAliasRemove(id, text)),
+  guideAliasRestore: (id, undoId) => decode(voidResult, 'GuideAliasRestore', host.GuideAliasRestore(id, undoId)),
   guideDelete: (id) => decode(voidResult, 'GuideDelete', host.GuideDelete(id)),
   guideDeleteAll: () => decode(guideDeletedSchema, 'GuideDeleteAll', host.GuideDeleteAll(true)),
   guideRelate: (id, otherId, label) => decode(voidResult, 'GuideRelate', host.GuideRelate(id, otherId, label)),
@@ -541,6 +544,17 @@ export const wailsClient: NarrationApi = {
   // The stored fields only: where the mark is now (its line, whether it is stale) is worked out again by the host.
   marksRestore: ({ paragraph: _line, stale: _stale, staleReason: _reason, status, ...mark }) =>
     decode(markSchema, 'MarksRestore', host.MarksRestore({ ...mark, status: status ?? '' })),
+  // `stale` goes too: the host puts a mark that was already stale back as it was, and refuses one that has become so.
+  marksRestoreType: (type, index, marks) =>
+    decode(
+      marksSchema,
+      'MarksRestoreType',
+      host.MarksRestoreType(
+        type,
+        index,
+        marks.map((mark) => ({ ...mark, status: mark.status ?? '' })),
+      ),
+    ),
   marksSetStatus: (id, status) => decode(markSchema, 'MarksSetStatus', host.MarksSetStatus(id, status)),
   editingCutsList: (chapterId) => decode(editCutsSchema, 'EditingCutsList', host.EditingCutsList(chapterId)),
   editingCutRecord: (chapterId, cut) => decode(editCutsChangeSchema, 'EditingCutRecord', host.EditingCutRecord(chapterId, cut)),

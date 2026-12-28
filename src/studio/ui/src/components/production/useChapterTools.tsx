@@ -2,7 +2,7 @@ import { headingName } from '../../chapterHeading';
 import { isolatedIfRtl } from '../../visibleText';
 import { linkFailureSentence } from '../chapterTracks/linkFailure';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { describeApiError } from '../../api/errorMessage';
+import { describeApiError, apiErrorMessage } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
 import type { ManuscriptContentKind } from '../../api/contracts/manuscript';
 import type { ProductionChapter } from './composeOverview';
@@ -242,7 +242,7 @@ export function useChapterTools({ rows, credits, notify, go, active, refreshKey,
       notify(`${isolatedIfRtl(result.chapter.title)} removed from recording.`);
       await afterKind();
     } catch (error) {
-      notify(describeApiError(error), 'error');
+      notify(`The chapter was not removed from recording: ${apiErrorMessage(error)}`, 'error');
       throw error;
     }
   };

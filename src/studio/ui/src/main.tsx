@@ -308,8 +308,9 @@ const mockPlan = (['loading', 'fails'] as const).find((seed) => seed === mockPar
 const mockChapters = (['loading', 'fails', 'reread-hangs'] as const).find((seed) => seed === mockParams.get('mockChapters'));
 // `?mockChapterRead=fails` makes the read of one chapter's check state fail, so Editing's chapter and Proof's chapter view show their error and Retry.
 const mockChapterRead = (['fails'] as const).find((seed) => seed === mockParams.get('mockChapterRead'));
-// `?mockProfileRead=fails` makes the read of the delivery profiles fail, so Master & QC says so and offers Retry.
-const mockProfileRead = (['fails'] as const).find((seed) => seed === mockParams.get('mockProfileRead'));
+// `?mockProfileRead=fails` makes the read of the delivery profiles fail, `unreadable` makes the narrator's own profiles unreadable so the host judges by
+// the default, so Master & QC says so and offers Retry.
+const mockProfileRead = (['fails', 'unreadable'] as const).find((seed) => seed === mockParams.get('mockProfileRead'));
 // `?mockCuesRead=fails` makes the read of the dialogue cues a reader draws fail, so Script says so and offers Retry.
 const mockCuesRead = (['fails'] as const).find((seed) => seed === mockParams.get('mockCuesRead'));
 // `?mockCreditsRead=fails` makes the read of the credit templates fail, so Production lists no credits, says so and offers Retry.
@@ -616,6 +617,7 @@ const mockInitial = {
   ...(mockNoManuscript ? { noManuscript: true } : {}),
   ...(mockUnseenManuscript ? { unseenManuscript: true } : {}),
   ...(mockParams.has('mockImportHangs') ? { importHangs: true } : {}),
+  ...(mockParams.has('mockImportFails') ? { importFails: true } : {}),
   ...(mockPickupList ? { pickupList: mockPickupList } : {}),
   ...(mockPickupChapters ? { pickupChapters: 'many' as const } : {}),
   ...(mockNoDaw ? { dawFileLinked: false } : {}),

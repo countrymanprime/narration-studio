@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { fireEvent, act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, act, cleanup, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { MarkType } from '../../../../../api/contracts/marks';
 import { createMockApi } from '../../../../../api/mockApi';
 import { overlay } from '../../../../../overlay/overlayService';
+import { createJournal } from '../../../../../studio/journal/createJournal';
+import * as studio from '../../../../../studio/StudioProvider';
 import type { NarrationApi } from '../../../../../types';
 import { useSaveMarkTypes } from '../../../scriptPageHost';
 import { useMarks } from '../../data/useScriptData';
@@ -398,5 +400,129 @@ describe('a-double-click-removes-one-mark (#4466)', () => {
     expect(count()).toBe(5);
     await userEvent.click(bins()[4]!);
     expect(count()).toBe(4);
+  });
+});
+
+// A removed type comes back whole, with every mark it had, by one Undo (#4531).
+describe('undo of a removed mark type', () => {
+  function PageSave() {
+    const marks = useMarks();
+    const save = useSaveMarkTypes(marks.retry);
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen((was) => !was)}>
+          Toggle
+        </button>
+        {open && <MarksDialog saveMarkTypes={save} onClose={() => setOpen(false)} />}
+      </>
+    );
+  }
+
+  // A type from the middle of the list, so that its place is part of what comes back.
+  async function removeUsedType() {
+    const first = (await api.manuscriptParagraphs('chapter-1'))[0]!;
+    await api.marksAdd(first.chapterId, first.id, 0, 5, 'pace', 'n');
+    await api.marksAdd(first.chapterId, first.id, 6, 9, 'pace', '');
+    const before = await api.marksList();
+    const type = before.types.find((row) => row.key === 'pace')!;
+    const index = before.types.indexOf(type);
+    const offered = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
+    render(
+      <Host api={api}>
+        <PageSave />
+      </Host>,
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Define how you mark up' });
+    await waitFor(() => expect(within(dialog).getAllByLabelText('Mark name')).toHaveLength(before.types.length));
+    await userEvent.click(within(dialog).getAllByRole('button', { name: 'Remove' })[index]!);
+    await outwaitEcho();
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Remove \d+ uses? too\?$/ }));
+    await waitFor(() => expect(offered).toHaveBeenCalledOnce());
+    return { before, type, offered };
+  }
+
+  it('puts the type and its marks back as they were, after the dialog was closed and opened too', async () => {
+    const { before, type, offered } = await removeUsedType();
+    expect(offered.mock.calls[0]![0]).toContain(`Removed “${type.name}” and `);
+    expect((await api.marksList()).types.some((row) => row.key === type.key)).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Define how you mark up' })).toBeNull());
+    await userEvent.click(screen.getByRole('button', { name: 'Toggle' }));
+    await act(async () => void (await offered.mock.calls[0]![1]()));
+    expect(await api.marksList()).toEqual(before);
+    await waitFor(() => expect(screen.getAllByLabelText('Mark name')).toHaveLength(before.types.length));
+  });
+
+  it('goes back beside another of its name, as saving allows', async () => {
+    const { type, offered } = await removeUsedType();
+    const now = await api.marksList();
+    await api.marksSaveTypes([...now.types, { key: '', name: type.name, colour: 'ok', style: 'box', asks: false }], false);
+    await act(async () => void (await offered.mock.calls[0]![1]()));
+    expect((await api.marksList()).types.filter((row) => row.name === type.name)).toHaveLength(2);
+  });
+
+  it('keeps the step when the text has changed, and says what was not put back', async () => {
+    vi.spyOn(api, 'marksRestoreType').mockRejectedValue(new Error('the text under one of its marks has changed'));
+    const { type, offered } = await removeUsedType();
+    const undo = offered.mock.calls[0]![1];
+    const refused = { ok: false, refusal: { code: 'host_refused', reason: `“${type.name}” was not put back: the text under one of its marks has changed.` } };
+    expect(await undo()).toMatchObject(refused);
+    expect(await undo()).toMatchObject(refused);
+  });
+
+  it('lets the step go once the type is there again', async () => {
+    const { before, offered } = await removeUsedType();
+    await api.marksSaveTypes(before.types, false);
+    const undo = offered.mock.calls[0]![1];
+    expect(await undo()).toMatchObject({ ok: false, refusal: { reason: expect.stringContaining('was not put back: it is already in the list.') } });
+    expect(await undo()).toMatchObject({ ok: false, refusal: { code: 'already-undone' } });
+  });
+
+  it('keeps the step when the refusal can be put right', async () => {
+    vi.spyOn(api, 'marksRestoreType').mockRejectedValue(new Error('a project can keep at most 24 mark types'));
+    const { offered } = await removeUsedType();
+    const undo = offered.mock.calls[0]![1];
+    await undo();
+    expect(await undo()).toMatchObject({ ok: false, refusal: { code: 'host_refused' } });
+  });
+
+  it('names the type and its marks in History', async () => {
+    const journal = createJournal({ dawName: () => 'the DAW', dawLastAction: async () => 'unknown' });
+    vi.spyOn(studio, 'useJournalOrOwn').mockReturnValue(journal);
+    const { type } = await removeUsedType();
+    expect(journal.newest()?.label).toBe(`Removed the mark type “${type.name}” and 2 marks`);
+  });
+
+  // The dialog drops a row at once, so a second change can be made while the first save is out.
+  it('gives each of two quick removals its own Undo', async () => {
+    const offered = vi.spyOn(overlay, 'toastUndo').mockImplementation(() => undefined);
+    const real = api.marksSaveTypes.bind(api);
+    let release!: () => void;
+    vi.spyOn(api, 'marksSaveTypes').mockImplementationOnce(async (...args: Parameters<typeof real>) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return real(...args);
+    });
+    const { result } = renderHook(() => useSaveMarkTypes(() => undefined), { wrapper: ({ children }) => <Host api={api}>{children}</Host> });
+    const [first, second, ...rest] = (await api.marksList()).types;
+    const one = result.current([second!, ...rest], true);
+    const two = result.current(rest, true);
+    await waitFor(() => expect(release).toBeDefined());
+    release();
+    await act(async () => void (await Promise.all([one, two])));
+    expect(offered.mock.calls.map((call) => call[0])).toEqual([expect.stringContaining(first!.name), expect.stringContaining(second!.name)]);
+  });
+
+  it('saves nothing into a project opened while the save waited', async () => {
+    let open = true;
+    const journal = createJournal({ dawName: () => 'the DAW', dawLastAction: async () => 'unknown', projectMark: () => () => open });
+    vi.spyOn(studio, 'useJournalOrOwn').mockReturnValue(journal);
+    const saved = vi.spyOn(api, 'marksSaveTypes');
+    const { result } = renderHook(() => useSaveMarkTypes(() => undefined), { wrapper: ({ children }) => <Host api={api}>{children}</Host> });
+    const [, ...rest] = (await api.marksList()).types;
+    const done = result.current(rest, true);
+    open = false;
+    expect(await done).toBeNull();
+    expect(saved).not.toHaveBeenCalled();
   });
 });
