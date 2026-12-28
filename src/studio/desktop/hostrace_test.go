@@ -99,7 +99,7 @@ var stressReaders = []stressReader{
 	}},
 	{"MarksSetStatus (unknown mark)", func(h *Host) { _, _ = h.MarksSetStatus("missing", "open") }},
 	{"EditingAcceptedList", func(h *Host) { _, _ = h.EditingAcceptedList("missing") }},
-	{"EditingAccept (unknown chapter)", func(h *Host) { _, _ = h.EditingAccept("missing", []string{"missing:0"}) }},
+	{"EditingAccept (unknown chapter)", func(h *Host) { _, _ = h.EditingAccept("missing", []string{"missing:0"}, nil) }},
 	{"EditingUnaccept (unknown word)", func(h *Host) { _, _ = h.EditingUnaccept("missing", []string{"missing:0"}) }},
 	{"ProjectRecents", func(h *Host) { _, _ = h.ProjectRecents() }},
 	{"ProjectDefaultLocation", func(h *Host) { _, _ = h.ProjectDefaultLocation() }},

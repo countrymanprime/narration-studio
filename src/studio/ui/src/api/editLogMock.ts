@@ -2,10 +2,20 @@
 // manuscript's current text the way src/studio/desktop/internal/editlog does: a key the chapter's text lacks is refused and nothing
 // is saved, a word already accepted is not recorded twice, the list is in reading order, and a word whose text changed comes
 // back stale, never moved.
+import type { AddedWordAsk } from './contracts/editLog';
+import type { WorkspaceAlignmentResult } from './contracts/workspace';
 import type { AcceptedWord, AcceptedWords, AcceptedWordsChange, EditLogApi, ManuscriptChapter, ManuscriptParagraph } from '../types';
 import { wireClone } from './mockFixtures';
 
 type Stored = { chapterId: string; paragraphId: string; ordinal: number; text: string; acceptedAt: string };
+type Added = {
+  chapterId: string;
+  paragraphId: string;
+  ordinal: number;
+  text: string;
+  acceptedAt: string;
+  at: { itemGuid: string; start: number; end: number };
+};
 type Key = { key: string; paragraphId: string; ordinal: number };
 
 /** The most keys one call names, as the host allows. */
@@ -14,6 +24,18 @@ const MAX_KEYS = 5000;
 /** A paragraph's words, split the way the reader splits them. */
 const wordsOf = (text: string): string[] => text.split(/\s+/).filter(Boolean);
 const keyOf = (paragraphId: string, ordinal: number) => `${paragraphId}:${ordinal}`;
+const ADDED_KEY = /^([^:]+):x(0|[1-9]\d*)$/;
+const NOT_KEPT = 'the added words were not kept: where they are in the recording is not known';
+
+/** Where an added word was heard, as the host's saidAt reads it from the alignment. */
+function placeOf(view: WorkspaceAlignmentResult, ask: AddedWordAsk): Added['at'] | undefined {
+  const token = ask.token === undefined ? undefined : view.tokens[ask.token];
+  const added = ask.index === undefined ? undefined : view.extras.flatMap((extra) => extra.words ?? [])[ask.index];
+  const heard = token ?? (added?.text === ask.text && added.timing !== 'unplaced' ? added : undefined);
+  if (!heard || heard.item === undefined || heard.start === undefined || heard.end === undefined) return undefined;
+  const item = view.items.find((candidate) => candidate.index === heard.item);
+  return item ? { itemGuid: item.itemGuid, start: heard.start, end: heard.end } : undefined;
+}
 
 function parseKeys(keys: string[]): Key[] {
   if (keys.length === 0) throw new Error('choose a word first');
@@ -28,8 +50,15 @@ function parseKeys(keys: string[]): Key[] {
   return [...parsed.values()];
 }
 
-export function createEditLogMock(ready: Promise<unknown>, chapters: () => ManuscriptChapter[], paragraphs: () => ManuscriptParagraph[]): EditLogApi {
+export function createEditLogMock(
+  ready: Promise<unknown>,
+  chapters: () => ManuscriptChapter[],
+  paragraphs: () => ManuscriptParagraph[],
+  alignment: (chapterId: string) => Promise<WorkspaceAlignmentResult>,
+): EditLogApi {
   let stored: Stored[] = [];
+  let addedWords: Added[] = [];
+  const addedKeyOf = (word: Added) => `${word.paragraphId}:x${word.ordinal}`;
 
   const lineOf = (chapterId: string, paragraphId: string) =>
     paragraphs().find((paragraph) => paragraph.id === paragraphId && paragraph.chapterId === chapterId);
@@ -55,6 +84,24 @@ export function createEditLogMock(ready: Promise<unknown>, chapters: () => Manus
     const words = stored
       .filter((word) => word.chapterId === chapterId)
       .map(resolve)
+      .concat(
+        addedWords
+          .filter((word) => word.chapterId === chapterId)
+          .map((word) => {
+            const line = lineOf(chapterId, word.paragraphId);
+            const entry = {
+              key: addedKeyOf(word),
+              paragraphId: word.paragraphId,
+              ordinal: word.ordinal,
+              text: word.text,
+              acceptedAt: word.acceptedAt,
+              at: word.at,
+            };
+            return line
+              ? { ...entry, paragraph: line.index, stale: false }
+              : { ...entry, paragraph: null, stale: true, staleReason: 'paragraph_missing' as const };
+          }),
+      )
       .sort((a, b) => at(a) - at(b) || (a.paragraphId < b.paragraphId ? -1 : a.paragraphId > b.paragraphId ? 1 : 0) || a.ordinal - b.ordinal);
     return wireClone({ chapterId, words });
   };
@@ -66,9 +113,9 @@ export function createEditLogMock(ready: Promise<unknown>, chapters: () => Manus
       await ready;
       return list(chapterId);
     },
-    editingAccept: async (chapterId, keys) => {
+    editingAccept: async (chapterId, keys, said) => {
       await ready;
-      const parsed = parseKeys(keys);
+      const parsed = keys.length || !said.length ? parseKeys(keys) : [];
       if (!chapters().some((chapter) => chapter.id === chapterId)) throw new Error('that chapter is not in the manuscript');
       const texts = parsed.map((key) => {
         const line = lineOf(chapterId, key.paragraphId);
@@ -77,8 +124,29 @@ export function createEditLogMock(ready: Promise<unknown>, chapters: () => Manus
         if (text === undefined) throw new Error('that word is past the end of its line');
         return text;
       });
+      const view = said.length ? await alignment(chapterId) : undefined;
+      const placed = said.map((ask) => {
+        const [, paragraphId = '', ordinal = ''] = ADDED_KEY.exec(ask.key) ?? [];
+        const at = view && placeOf(view, ask);
+        if (!lineOf(chapterId, paragraphId) || !ask.text.trim() || !at) throw new Error(NOT_KEPT);
+        return { chapterId, paragraphId, ordinal: Number(ordinal), text: ask.text, at };
+      });
       const changed: string[] = [];
       const acceptedAt = new Date().toISOString();
+      for (const word of placed) {
+        const same = (other: Added) =>
+          other.chapterId === chapterId &&
+          other.paragraphId === word.paragraphId &&
+          other.text === word.text &&
+          other.at.itemGuid === word.at.itemGuid &&
+          Math.abs(other.at.start - word.at.start) < 0.05;
+        if (addedWords.some(same)) continue;
+        const next = { ...word, acceptedAt };
+        // A key another kept word holds is not taken: the next free N, as the host does.
+        while (addedWords.some((other) => other.chapterId === chapterId && addedKeyOf(other) === addedKeyOf(next))) next.ordinal += 1;
+        addedWords = [...addedWords, next];
+        changed.push(addedKeyOf(next));
+      }
       parsed.forEach((key, index) => {
         const text = texts[index] ?? '';
         const same = (word: Stored) => word.chapterId === chapterId && word.paragraphId === key.paragraphId && word.ordinal === key.ordinal;
@@ -92,8 +160,15 @@ export function createEditLogMock(ready: Promise<unknown>, chapters: () => Manus
     },
     editingUnaccept: async (chapterId, keys) => {
       await ready;
-      const remove = new Set(parseKeys(keys).map((key) => key.key));
+      const added = new Set(keys.filter((key) => ADDED_KEY.test(key)));
+      const script = keys.filter((key) => !added.has(key));
+      const remove = new Set(script.length || !added.size ? parseKeys(script).map((key) => key.key) : []);
       const changed: string[] = [];
+      addedWords = addedWords.filter((word) => {
+        if (word.chapterId !== chapterId || !added.has(addedKeyOf(word))) return true;
+        changed.push(addedKeyOf(word));
+        return false;
+      });
       stored = stored.filter((word) => {
         const key = keyOf(word.paragraphId, word.ordinal);
         if (word.chapterId !== chapterId || !remove.has(key)) return true;

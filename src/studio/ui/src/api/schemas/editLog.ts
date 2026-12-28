@@ -3,11 +3,12 @@ import type { AcceptedWord, AcceptedWords, AcceptedWordsChange } from '../contra
 
 export const acceptedWordSchema = z
   .object({
-    key: z.string().regex(/^[^:]+:(0|[1-9]\d*)$/),
+    key: z.string().regex(/^[^:]+:x?(0|[1-9]\d*)$/),
     paragraphId: z.string().min(1),
     ordinal: z.number().int().nonnegative(),
     text: z.string().min(1),
     acceptedAt: z.string(),
+    at: z.object({ itemGuid: z.string().optional(), start: z.number().optional(), end: z.number().optional() }).strict().optional(),
     paragraph: z.number().int().nullable(),
     stale: z.boolean(),
     staleReason: z.enum(['paragraph_missing', 'word_missing', 'text_changed']).optional(),

@@ -57,11 +57,11 @@ func TestEditLogBindingsAcceptListUnacceptRoundtrip(t *testing.T) {
 	if list := decodeAcceptedWords(t)(host.EditingAcceptedList("c-0001")); len(list.Words) != 0 || list.ChapterID != "c-0001" {
 		t.Fatalf("list of a new project = %+v", list)
 	}
-	change := decodeAcceptedChange(t)(host.EditingAccept("c-0001", []string{"p-000002:1", "p-000001:5"}))
+	change := decodeAcceptedChange(t)(host.EditingAccept("c-0001", []string{"p-000002:1", "p-000001:5"}, nil))
 	if acceptedKeys(change.Words) != "p-000001:5,p-000002:1" || strings.Join(change.Changed, ",") != "p-000002:1,p-000001:5" {
 		t.Fatalf("accept = %+v", change)
 	}
-	if again := decodeAcceptedChange(t)(host.EditingAccept("c-0001", []string{"p-000001:5"})); len(again.Changed) != 0 {
+	if again := decodeAcceptedChange(t)(host.EditingAccept("c-0001", []string{"p-000001:5"}, nil)); len(again.Changed) != 0 {
 		t.Fatalf("accepting again = %+v", again)
 	}
 	if list := decodeAcceptedWords(t)(hostOverProject(t, project).EditingAcceptedList("c-0001")); acceptedKeys(list.Words) != "p-000001:5,p-000002:1" {
@@ -79,7 +79,7 @@ func TestEditLogBindingsRefuseAWordTheManuscriptLacks(t *testing.T) {
 		chapterID string
 		keys      []string
 	}{{"c-0009", []string{"p-000001:0"}}, {"c-0002", []string{"p-000001:0"}}, {"c-0001", []string{"p-000002:4"}}, {"c-0001", []string{"p-000002:-1"}}, {"c-0001", nil}} {
-		if _, err := host.EditingAccept(call.chapterID, call.keys); err == nil {
+		if _, err := host.EditingAccept(call.chapterID, call.keys, nil); err == nil {
 			t.Errorf("accepting %+v succeeded", call)
 		}
 	}
@@ -93,11 +93,11 @@ func TestEditLogBindingsRefuseAPathShapedKey(t *testing.T) {
 	host, project := editLogHost(t)
 	outside := filepath.Join(filepath.Dir(project), "accepted-target")
 	for _, key := range []string{"../../../etc/passwd:0", outside + ":0"} {
-		if _, err := host.EditingAccept("c-0001", []string{key}); err == nil {
+		if _, err := host.EditingAccept("c-0001", []string{key}, nil); err == nil {
 			t.Errorf("a path-shaped key %q was accepted", key)
 		}
 	}
-	if _, err := host.EditingAccept("../../etc", []string{"p-000001:0"}); err == nil {
+	if _, err := host.EditingAccept("../../etc", []string{"p-000001:0"}, nil); err == nil {
 		t.Error("a path-shaped chapter id was accepted")
 	}
 	if _, err := os.Stat(outside); !os.IsNotExist(err) {
@@ -110,7 +110,7 @@ func TestEditLogBindingsWithNoProject(t *testing.T) {
 	if payload, err := host.EditingAcceptedList("c-0001"); err != nil || payload != `{"chapterId":"c-0001","words":[]}` {
 		t.Fatalf("list with no project = %s, %v", payload, err)
 	}
-	if _, err := host.EditingAccept("c-0001", []string{"p-000001:0"}); err == nil {
+	if _, err := host.EditingAccept("c-0001", []string{"p-000001:0"}, nil); err == nil {
 		t.Fatal("an accept with no project succeeded")
 	}
 	if _, err := host.EditingUnaccept("c-0001", []string{"p-000001:0"}); err == nil {
@@ -122,7 +122,7 @@ func TestEditLogBindingsWithNoProject(t *testing.T) {
 // the file too.
 func TestClearProjectDataRemovesAcceptedWords(t *testing.T) {
 	host, project := editLogHost(t)
-	decodeAcceptedChange(t)(host.EditingAccept("c-0001", []string{"p-000002:1"}))
+	decodeAcceptedChange(t)(host.EditingAccept("c-0001", []string{"p-000002:1"}, nil))
 	if _, err := host.ManuscriptClearProjectData(true); err != nil {
 		t.Fatal(err)
 	}
@@ -149,11 +149,11 @@ func TestEditLogBindingsAcceptAWordOfTheCredits(t *testing.T) {
 	if list := decodeChaptersAndCredits(t, host); list[0]["id"] != "credits-opening" {
 		t.Fatalf("the chapter list does not start with the opening credits: %v", list[0]["id"])
 	}
-	words := decodeAcceptedWords(t)(host.EditingAccept("credits-opening", []string{"credits-opening-p0:0"}))
+	words := decodeAcceptedWords(t)(host.EditingAccept("credits-opening", []string{"credits-opening-p0:0"}, nil))
 	if acceptedKeys(words.Words) != "credits-opening-p0:0" {
 		t.Fatalf("accepted = %+v", words)
 	}
-	if _, err := host.EditingAccept("credits-opening", []string{"credits-opening-p0:9999"}); err == nil {
+	if _, err := host.EditingAccept("credits-opening", []string{"credits-opening-p0:9999"}, nil); err == nil {
 		t.Fatal("a word the credits do not have is refused")
 	}
 }

@@ -36,7 +36,7 @@ export type EditLogHostApi = Pick<
 export function createHostEditLog(api: EditLogHostApi): EditLogPort {
   return {
     editingAcceptedList: (chapterId) => api.editingAcceptedList(chapterId),
-    editingAccept: (chapterId, keys) => api.editingAccept(chapterId, keys),
+    editingAccept: (chapterId, keys, said) => api.editingAccept(chapterId, keys, said),
     editingUnaccept: (chapterId, keys) => api.editingUnaccept(chapterId, keys),
     editingCutsList: (chapterId) => api.editingCutsList(chapterId),
     editingCutCheck: (chapterId, cut) => api.editingCutCheck(chapterId, cut),

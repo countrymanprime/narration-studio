@@ -149,7 +149,7 @@ const NOT_HEARD: Aligner = { engine: () => ({ id: '', name: '' }), snap: (s) => 
 export function docFromHeard(
   paragraphs: readonly TextParagraph[],
   answer: HeardAnswer,
-  extras: Partial<Pick<ChapterInput, 'cuts' | 'effects' | 'accepted'>> = {},
+  extras: Partial<Pick<ChapterInput, 'cuts' | 'effects' | 'accepted' | 'isKept'>> = {},
 ): ChapterDoc {
   const aligner = answer.heard ? alignerFor(answer.heard, paragraphs) : NOT_HEARD;
   return buildDoc({ paragraphs: paragraphs.map(toScriptParagraph), aligner, cuts: [], effects: [], accepted: [], ...extras });

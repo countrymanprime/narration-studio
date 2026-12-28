@@ -133,17 +133,65 @@ describe('a misread shows what was heard and how sure', () => {
 });
 
 describe('accepting records the words and Undo puts the flag back', () => {
-  function Harness({ journal, chapterId, keys, api }: { journal: Journal; chapterId: string; keys: string[]; api: ReturnType<typeof createMockApi> }) {
+  function Harness({
+    journal,
+    chapterId,
+    keys,
+    api,
+    onChange,
+    of = doc,
+  }: {
+    of?: ChapterDoc;
+    journal: Journal;
+    chapterId: string;
+    keys: string[];
+    api: ReturnType<typeof createMockApi>;
+    onChange?: () => void;
+  }) {
     return (
       <ApiProvider api={api}>
-        <Inner journal={journal} chapterId={chapterId} keys={keys} />
+        <Inner journal={journal} chapterId={chapterId} keys={keys} onChange={onChange} of={of} />
       </ApiProvider>
     );
   }
-  function Inner({ journal, chapterId, keys }: { journal: Journal; chapterId: string; keys: string[] }) {
-    const accept = useAcceptWords({ journal, chapterId, doc });
+  function Inner({ journal, chapterId, keys, onChange, of }: { journal: Journal; chapterId: string; keys: string[]; onChange?: () => void; of: ChapterDoc }) {
+    const accept = useAcceptWords({ journal, chapterId, doc: of, onChange });
     return <button onClick={() => void accept(keys)}>go</button>;
   }
+
+  // #4559: an added word goes to the host by what was heard and where, never by its `xN` as a script word.
+  it.each([
+    ['its place among the added words', { said: 2 }, { index: 2 }],
+    ['the token it was heard as', { token: 9 }, { token: 9 }],
+  ])('sends an added word apart from the script keys, with %s', async (_name, src, sent) => {
+    const of = marksDoc();
+    const um = firstOf(of, 'extra');
+    um.src = { item: 0, start: 1, ...src };
+    const api = createMockApi();
+    const accept = vi.spyOn(api, 'editingAccept').mockResolvedValue({ chapterId: 'c1', words: [], changed: [um.key] });
+    const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'unknown' });
+    render(<Harness journal={journal} chapterId="c1" keys={[um.key]} api={api} of={of} />);
+    fireEvent.click(screen.getByText('go'));
+    await waitFor(() => expect(accept).toHaveBeenCalledWith('c1', [], [{ key: um.key, text: um.text, ...sent }]));
+  });
+
+  // The host may keep an added word under another N than the page asked with: Undo takes back the one it answered.
+  it('Undo takes back the keys the host says it recorded', async () => {
+    const of = marksDoc();
+    const um = firstOf(of, 'extra');
+    um.src = { item: 0, start: 1, said: 0 };
+    const api = createMockApi();
+    const recorded = `${um.pid}:x7`;
+    vi.spyOn(api, 'editingAccept').mockResolvedValue({ chapterId: 'c1', words: [], changed: [recorded] });
+    const unaccept = vi.spyOn(api, 'editingUnaccept').mockResolvedValue({ chapterId: 'c1', words: [], changed: [recorded] });
+    const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'unknown' });
+    const toastUndo = vi.spyOn(overlay, 'toastUndo');
+    render(<Harness journal={journal} chapterId="c1" keys={[um.key]} api={api} of={of} />);
+    fireEvent.click(screen.getByText('go'));
+    await waitFor(() => expect(toastUndo).toHaveBeenCalled());
+    await act(async () => void (await toastUndo.mock.calls[0][1]()));
+    expect(unaccept).toHaveBeenCalledWith('c1', [recorded]);
+  });
 
   it('writes through the port as one journalled command and offers Undo', async () => {
     const api = createMockApi();
@@ -151,18 +199,31 @@ describe('accepting records the words and Undo puts the flag back', () => {
     const unaccept = vi.spyOn(api, 'editingUnaccept').mockResolvedValue({ chapterId: 'c1', words: [], changed: ['p-1:7'] });
     const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'unknown' });
     const toastUndo = vi.spyOn(overlay, 'toastUndo');
-    const changed = vi.fn();
     render(<Harness journal={journal} chapterId="c1" keys={['p-1:7']} api={api} />);
     fireEvent.click(screen.getByText('go'));
     await waitFor(() => expect(toastUndo).toHaveBeenCalledWith('Not flagged any more.', expect.any(Function), { entry: expect.any(Number) }));
-    expect(accept).toHaveBeenCalledWith('c1', ['p-1:7']);
+    expect(accept).toHaveBeenCalledWith('c1', ['p-1:7'], []);
     expect((await journal.entries()).length).toBe(1);
     const undo = toastUndo.mock.calls[0][1];
     await act(async () => {
       expect((await undo()).ok).toBe(true);
     });
     expect(unaccept).toHaveBeenCalledWith('c1', ['p-1:7']);
-    expect(changed).not.toHaveBeenCalled();
+  });
+
+  // Designer's review of #4566: Undo by key goes straight to the journal, and the page must still read the list again.
+  it('the page reads the list again when the entry is undone by key', async () => {
+    const api = createMockApi();
+    vi.spyOn(api, 'editingAccept').mockResolvedValue({ chapterId: 'c1', words: [], changed: ['p-1:7'] });
+    vi.spyOn(api, 'editingUnaccept').mockResolvedValue({ chapterId: 'c1', words: [], changed: ['p-1:7'] });
+    const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'unknown' });
+    const changed = vi.fn();
+    render(<Harness journal={journal} chapterId="c1" keys={['p-1:7']} api={api} onChange={changed} />);
+    fireEvent.click(screen.getByText('go'));
+    await waitFor(async () => expect((await journal.entries()).length).toBe(1));
+    changed.mockClear();
+    await act(async () => void (await journal.undo((await journal.entries())[0].id)));
+    expect(changed).toHaveBeenCalled();
   });
 
   it('marks the Proof note on the same words fine as read, and Undo puts it back as it was', async () => {
@@ -213,6 +274,20 @@ describe('accepting records the words and Undo puts the flag back', () => {
     fireEvent.click(screen.getByText('It is right, accept'));
     expect(props.accept).toHaveBeenCalledWith([firstOf(doc, 'mis').key]);
     expect(props.onClose).toHaveBeenCalled();
+  });
+
+  // With nothing to take, the card goes as every other button closes it: the keyboard goes to the flagged word.
+  it('hands the keyboard to the word when there is nothing to take', () => {
+    const um = firstOf(doc, 'extra');
+    const word = document.body.appendChild(document.createElement('button'));
+    word.dataset.k = um.key;
+    try {
+      card({ flag: um.key });
+      fireEvent.click(screen.getByText('Keep this addition'));
+      expect(document.activeElement).toBe(word);
+    } finally {
+      word.remove();
+    }
   });
 
   it('Keep this addition accepts the whole run of extra words', () => {
@@ -279,6 +354,37 @@ describe('actions another slice supplies', () => {
     expect(props.onClose).toHaveBeenCalled();
     expect(document.activeElement).toBe(script);
     script.remove();
+  });
+
+  // #4559: "Keep this addition" failed for every added word and closed the card all the same.
+  it('keeps the card open when the words cannot be kept', async () => {
+    const accept = vi.fn(() => Promise.resolve(false));
+    const props = card({ flag: firstOf(doc, 'extra').key, accept });
+    await act(async () => void fireEvent.click(screen.getByText('Keep this addition')));
+    expect(accept).toHaveBeenCalledOnce();
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  // A slow answer: the button holds, a second press sends nothing, and a card opened meanwhile is not closed by it.
+  it('holds the button while the answer is out, and a late answer closes no other card', async () => {
+    let answer: (ok: boolean) => void = () => undefined;
+    const accept = vi.fn(() => new Promise<boolean>((resolve) => (answer = resolve)));
+    const props = card({ flag: firstOf(doc, 'extra').key, accept });
+    fireEvent.click(screen.getByText('Keep this addition'));
+    fireEvent.click(screen.getByText('Keep this addition'));
+    expect(accept).toHaveBeenCalledOnce();
+    expect(screen.getByText('Keep this addition').closest('button')!.getAttribute('aria-busy')).toBe('true');
+    cleanup();
+    await act(async () => answer(true));
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  // Designer's review of #4566: the page draws the card afresh when the list is read again, so it closes on the word reading as kept.
+  it('closes itself once its word reads as kept', () => {
+    const um = firstOf(doc, 'extra');
+    const props = card({ flag: um.key }, marksDoc({ accepted: [um.key] }));
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(props.onClose).toHaveBeenCalled();
   });
 
   it('Leave in place closes a doubled read and changes nothing', () => {
