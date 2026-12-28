@@ -75,6 +75,7 @@ export function EditingHeader({
           action="cleanUpAndEffects"
           label="Clean up and effects"
           id="drawertoggle"
+          data-keeps-after-click="" // it opens a drawer (#4932, point 3)
           aria-pressed={drawerOpen}
           hint={tooltipWithKey('Clean up and effects', drawerKey.label)}
           aria-keyshortcuts={drawerKey.aria}

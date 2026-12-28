@@ -5,6 +5,7 @@ import {
   guideDialogueCuesSchema,
   speakerAttributionSchema,
   guideEntitiesSchema,
+  guideAliasRemoveResultSchema,
   guideMergeResultSchema,
   guidePreviewSchema,
   guidePronunciationSchema,
@@ -35,6 +36,7 @@ export const storyBibleGoldens: Record<string, z.ZodType> = {
   'guide-types-changed-default.json': guideTypesChangedSchema,
   'guide-types-changed.json': guideTypesChangedSchema,
   'guide-types-sidecar.json': guideTypesFileSchema,
+  'guide-alias-remove.json': guideAliasRemoveResultSchema,
   'guide-merge.json': guideMergeResultSchema,
   'guide-delete-all.json': guideDeletedSchema,
 };

@@ -7,7 +7,7 @@ import { useDawKind } from '../../useDawKind';
 import type { DiagnosticsJob, DiagnosticsSourceKind } from '../../types';
 import { useErrorToast } from '../../hooks/useErrorToast';
 import { Button } from '../primitives/Button';
-import { keepFocusOnRemoval } from '../layout/keepFocusOnRemoval';
+import { focusWhatCameIn } from '../layout/focusWhatCameIn';
 import { useBusyUntilAnswered } from '../layout/useBusyUntilAnswered';
 import { IconButton } from '../primitives/IconButton';
 import { Panel } from '../primitives/Panel';
@@ -22,6 +22,9 @@ import { loadDiagnosticsSource, saveDiagnosticsSource } from './lastSource';
 
 /** How often a running check is read. */
 const POLL_MS = 500;
+
+/** After a Retry that works the keyboard goes to the card's first control, the kind of files. */
+const focusKind = focusWhatCameIn({ within: '[role="group"]' });
 
 const MUTED = { color: 'var(--text-muted)' };
 
@@ -66,7 +69,7 @@ function TableScroll({ label, className = '', children }: { label: string; class
  * thresholds a check used (the narrator's own, from Settings > Silence cleanup). Findings view only: nothing here
  * applies a cut, because acting on a candidate in REAPER is not built here.
  */
-function CleanupSection({ job, openSettings }: { job: DiagnosticsJob | undefined; openSettings: () => void }) {
+function CleanupSection({ job, unread, openSettings }: { job: DiagnosticsJob | undefined; unread: boolean; openSettings: () => void }) {
   const dawName = useDawName();
   const files = job?.files ?? [];
   const candidates = files.flatMap((file) => file.cleanupFindings);
@@ -110,7 +113,7 @@ function CleanupSection({ job, openSettings }: { job: DiagnosticsJob | undefined
         </>
       ) : (
         <p className="mt-2 text-sm" style={MUTED}>
-          Reading the thresholds…
+          {unread ? THRESHOLDS_UNREAD : 'Reading the thresholds…'}
         </p>
       )}
       <ProofOptions title="Silence cleanup options" group="Master & QC" tool="Cleanup" keys={CLEANUP_OPTION_KEYS} />
@@ -118,7 +121,10 @@ function CleanupSection({ job, openSettings }: { job: DiagnosticsJob | undefined
   );
 }
 
-function ThresholdsPanel({ job }: { job: DiagnosticsJob | undefined }) {
+/** What a card says in place of the thresholds when the read that brings them failed; the Retry is in Diagnostics' title. */
+const THRESHOLDS_UNREAD = 'The thresholds could not be read.';
+
+function ThresholdsPanel({ job, unread }: { job: DiagnosticsJob | undefined; unread: boolean }) {
   return (
     <Panel title="Thresholds" actions={<Tooltip label="About the thresholds" text="Starting values, not a delivery specification" />}>
       {job ? (
@@ -134,7 +140,7 @@ function ThresholdsPanel({ job }: { job: DiagnosticsJob | undefined }) {
         </>
       ) : (
         <p className="text-sm" style={MUTED}>
-          Reading the thresholds…
+          {unread ? THRESHOLDS_UNREAD : 'Reading the thresholds…'}
         </p>
       )}
     </Panel>
@@ -243,6 +249,7 @@ export function DiagnosticsSection({
   const checkMeasured = () => check(async () => measuredPaths);
   const cancel = () => void api.diagnosticsCancel().then(setJob, (error) => setProblem(apiErrorMessage(error)));
 
+  const unread = !!jobError || readingAgain;
   const files = job?.files ?? [];
   const ended = job !== undefined && (job.phase === 'success' || job.phase === 'cancelled' || job.phase === 'error');
   const findings = files.flatMap((file) => file.findings);
@@ -256,9 +263,7 @@ export function DiagnosticsSection({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {/* The message goes after a while; the way to read again stays (#3850). */}
-            {(jobError || readingAgain) && (
-              <IconButton ref={keepFocusOnRemoval} action="retry" size="sm" label="Read the diagnostics again" pending={readingAgain} onClick={readAgain} />
-            )}
+            {unread && <IconButton ref={focusKind} action="retry" size="sm" label="Read the diagnostics again" pending={readingAgain} onClick={readAgain} />}
             <Tooltip label="About diagnostics" text={`Times to listen to in ${dawName}: nothing here is changed`} />
             {measuredPaths.length > 0 && (
               <Button variant="secondary" onClick={() => void checkMeasured()} pending={picking} disabledReason={running ? CHECK_RUNNING_REASON : undefined}>
@@ -301,36 +306,40 @@ export function DiagnosticsSection({
             {findings.length > 0 && <p className="mt-1 font-medium">{`${plural(findings.length, 'finding', 'findings')} to listen to.`}</p>}
           </div>
         )}
-        {files.length > 0 ? (
-          <>
-            <TableScroll label="Checked files" className="mt-3">
-              <CheckedFilesTable files={files} />
-            </TableScroll>
-            {findings.length > 0 ? (
-              <TableScroll label="Findings" className="mt-4">
-                <FindingsTable files={files} sourceKind={checkedKind} />
+        {/* As tall as its one line when there are no files, whichever sentence that is. */}
+        <div className="min-h-7">
+          {files.length > 0 ? (
+            <>
+              <TableScroll label="Checked files" className="mt-3">
+                <CheckedFilesTable files={files} />
               </TableScroll>
-            ) : (
-              ended &&
-              anyChecked && (
-                <p className="mt-3 text-sm" style={MUTED}>
-                  Nothing reached a threshold in the checked files. That is not a pass: it only means no clipping, level shift, room-tone change or long pause
-                  reached the thresholds below.
-                </p>
-              )
-            )}
-          </>
-        ) : (
-          !running &&
-          !jobError && (
-            <p className="mt-2 text-sm" style={MUTED}>
-              Nothing checked yet. Check the files you measured, or choose rendered chapters or raw recordings (WAV) to check.
-            </p>
-          )
-        )}
+              {findings.length > 0 ? (
+                <TableScroll label="Findings" className="mt-4">
+                  <FindingsTable files={files} sourceKind={checkedKind} />
+                </TableScroll>
+              ) : (
+                ended &&
+                anyChecked && (
+                  <p className="mt-3 text-sm" style={MUTED}>
+                    Nothing reached a threshold in the checked files. That is not a pass: it only means no clipping, level shift, room-tone change or long pause
+                    reached the thresholds below.
+                  </p>
+                )
+              )}
+            </>
+          ) : (
+            !running && (
+              <p className="mt-2 text-sm" style={MUTED}>
+                {unread
+                  ? 'The diagnostics could not be read.'
+                  : 'Nothing checked yet. Check the files you measured, or choose rendered chapters or raw recordings (WAV) to check.'}
+              </p>
+            )
+          )}
+        </div>
       </Panel>
-      <ThresholdsPanel job={job} />
-      <CleanupSection job={job} openSettings={openSettings} />
+      <ThresholdsPanel job={job} unread={unread} />
+      <CleanupSection job={job} unread={unread} openSettings={openSettings} />
     </div>
   );
 }

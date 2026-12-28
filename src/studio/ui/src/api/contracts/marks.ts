@@ -84,6 +84,9 @@ export interface MarksApi {
   /** Replaces the types, in order; at least one is kept. Removing a type that marks use is refused with the count unless
    * `removeUses` is set, which removes those marks too. A type that now asks opens its marks. */
   marksSaveTypes(types: MarkType[], removeUses: boolean): Promise<Marks>;
+  /** Puts a removed type back at `index` with the marks removed with it, as they were: the inverse of a `marksSaveTypes` that removed it.
+   * All or nothing: refused when the type or a mark is there again, a limit is reached, or the text under a mark that fitted has changed. */
+  marksRestoreType(type: MarkType, index: number, marks: Mark[]): Promise<Marks>;
   /** Adds a message to the end of a mark's thread, stamped with the host's time; an empty reply is refused. Its inverse is
    * deleting the last message. */
   marksReply(id: string, who: MarkThreadAuthor, text: string): Promise<Mark>;

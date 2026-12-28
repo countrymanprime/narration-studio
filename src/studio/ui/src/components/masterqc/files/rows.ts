@@ -23,7 +23,12 @@ export type TextMatch = {
 /** The Text cell of a file nothing current backs: the file has no chapter, or its chapter has no current check. Never a guess. */
 const NOT_CHECKED: Cell = { text: 'Not checked', missed: false, unchecked: true };
 
-function textCell(match: TextMatch | undefined, slotId?: string): Cell {
+/** What the Text column knows of each file: a figure, or `unread` when the chapters or the chapter's check could not be read. */
+export type TextMatches = Readonly<Record<string, TextMatch | 'unread'>>;
+const NOT_READ: Cell = { ...NOT_CHECKED, text: 'Not read' };
+
+function textCell(match: TextMatch | 'unread' | undefined, slotId?: string): Cell {
+  if (match === 'unread') return NOT_READ;
   return match && (match.chapterId === undefined || slotId === undefined || match.chapterId === slotId)
     ? { text: `${match.percent}%`, missed: !match.met }
     : NOT_CHECKED;
@@ -124,13 +129,7 @@ function peakCell(report: MeasureReport, file: MeasureFileResult, profile: Deliv
   return cell(sample ? report.sample_peak_dbfs : report.true_peak_dbtp, resultFor(file, profile, ['true_peak_dbtp', 'sample_peak_dbfs']), formatLevel);
 }
 
-function measuredRow(
-  file: MeasureFileResult,
-  profile: DeliveryProfile,
-  report: MeasureReport,
-  texts?: Readonly<Record<string, TextMatch>>,
-  slotId?: string,
-): FileRow {
+function measuredRow(file: MeasureFileResult, profile: DeliveryProfile, report: MeasureReport, texts?: TextMatches, slotId?: string): FileRow {
   return {
     id: file.path,
     name: file.name,
@@ -146,13 +145,13 @@ function measuredRow(
   };
 }
 
-function rowOf(file: MeasureFileResult, profile: DeliveryProfile, name = file.name, texts?: Readonly<Record<string, TextMatch>>, slotId?: string): FileRow {
+function rowOf(file: MeasureFileResult, profile: DeliveryProfile, name = file.name, texts?: TextMatches, slotId?: string): FileRow {
   if (file.status === 'measured' && file.report) return { ...measuredRow(file, profile, file.report, texts, slotId), name };
   const waiting = waitingText(file);
   return { id: file.path, name, verdict: 'none', waiting: waiting.text, waitingPill: waiting.pill, waitingShared: waiting.shared, checks: [] };
 }
 
-export function buildRows(files: readonly MeasureFileResult[], profile: DeliveryProfile, texts?: Readonly<Record<string, TextMatch>>): FileRow[] {
+export function buildRows(files: readonly MeasureFileResult[], profile: DeliveryProfile, texts?: TextMatches): FileRow[] {
   return files.map((file) => rowOf(file, profile, file.name, texts));
 }
 
@@ -180,7 +179,7 @@ export function buildChapterRows(
   profile: DeliveryProfile,
   slots: readonly ChapterSlot[],
   openPickups?: Readonly<Record<string, number>>,
-  texts?: Readonly<Record<string, TextMatch>>,
+  texts?: TextMatches,
 ): FileRow[] {
   const claimed = new Set<string>();
   const waitingRow = (id: string, name: string, open?: number): FileRow => ({

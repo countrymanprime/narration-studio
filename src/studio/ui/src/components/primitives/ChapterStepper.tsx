@@ -2,6 +2,7 @@ import { gestureFromKeyboardEvent, serializeGesture, type Gesture } from '../../
 import { gestureKeys } from '../../input/hints';
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import { clickGivesThePageTheKeyboard } from '../../hooks/useGiveBackUnclickedPress';
 import { askFocus, type AskedFocus } from '../../hooks/focusIsLost';
 import { overlay } from '../../overlay/overlayService';
 import { UNTITLED_CHAPTER } from '../../chapterHeading';
@@ -132,6 +133,8 @@ export function ChapterStepper({
       let control: string | null = null;
       if (on?.closest('[data-chapter-picker], [data-chapter-list]')) control = '[data-chapter-picker]';
       else if (on && box?.contains(on)) control = `[aria-label="${on.getAttribute('aria-label')}"]`;
+      // A click where Space plays leaves the keyboard with the page, so the next stepper is not handed it back (#4932).
+      if (clickGivesThePageTheKeyboard()) control = null;
       handedOn = { page, value: latest.current, held: control ? { control, ask: askFocus() } : null };
       queueMicrotask(() => {
         if (!handedOn) return;

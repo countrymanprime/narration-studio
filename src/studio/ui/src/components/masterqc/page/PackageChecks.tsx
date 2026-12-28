@@ -4,6 +4,7 @@ import { Panel } from '../../primitives/Panel';
 import { LoadingRegion, Skeleton } from '../../primitives/Skeleton';
 import { statusTone, type StatusId } from '../../../kinds/statusTone';
 import { StatusBadge } from '../../primitives/StatusBadge';
+import { CHECK_UNREAD } from './MeasureRun';
 import { packageCounts, packageItems, profileName, type PackageItem } from './packageItems';
 import { plural, formatCount } from '../../../plural';
 
@@ -26,6 +27,8 @@ export function PackageChecks({
   chapters,
   files,
   loading = false,
+  checkUnread = false,
+  chaptersUnread = false,
   encoded,
   onOpenDelivery,
 }: {
@@ -34,8 +37,12 @@ export function PackageChecks({
   files: readonly MeasureFileResult[];
   /** The profile or the chapters are still being read, so no count is drawn: "0 failing" would read as a pass. */
   loading?: boolean;
-  /** How many chapters are mastered and encoded, which is what Delivery builds from (the mock's "3 of 12 encoded" chip). */
-  encoded?: { done: number; total: number };
+  /** The last check could not be read: no file is counted, and none is called not ready. */
+  checkUnread?: boolean;
+  /** The chapters could not be read, so how many are not ready is not known. */
+  chaptersUnread?: boolean;
+  /** How many chapters are mastered and encoded, which is what Delivery builds from (the mock's "3 of 12 encoded" chip); `unread` when the export could not be read. */
+  encoded?: { done: number; total: number } | 'unread';
   onOpenDelivery: () => void;
 }) {
   const { failing, notReady } = packageCounts(chapters, files);
@@ -43,6 +50,7 @@ export function PackageChecks({
     ...packageItems(profile, files),
     ...failing.map((text): PackageItem => ({ state: 'bad', text })),
     ...(notReady > 0 ? [{ state: 'wait', text: `${plural(notReady, 'chapter', 'chapters')} not ready` } satisfies PackageItem] : []),
+    ...(chaptersUnread ? [{ state: 'wait', text: 'Chapters: not read' } satisfies PackageItem] : []),
   ];
   return (
     <aside aria-label={`Delivery package · ${profile ? profileName(profile) : '…'}`}>
@@ -53,6 +61,8 @@ export function PackageChecks({
               <Skeleton key={row} />
             ))}
           </LoadingRegion>
+        ) : checkUnread ? (
+          <p className="text-sm text-[var(--text-muted)]">{CHECK_UNREAD}</p>
         ) : (
           <ul className="flex flex-col gap-2 text-sm">
             {items.map((item, index) => (
@@ -70,7 +80,12 @@ export function PackageChecks({
         {/* The button keeps its own width (a full-width bar was the loudest thing on the stacked page, R4MS1-13) and waits for what it
             summarises. The mock's caption under it ("0 failing and 14 not ready.") only repeated the rows above, so it is gone (R4MS2-4). */}
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          {!loading && encoded && <StatusBadge tone="neutral" label={`${formatCount(encoded.done)} of ${formatCount(encoded.total)} encoded`} />}
+          {!loading && encoded && (
+            <StatusBadge
+              tone="neutral"
+              label={encoded === 'unread' ? 'Encoded: not read' : `${formatCount(encoded.done)} of ${formatCount(encoded.total)} encoded`}
+            />
+          )}
           <Button onClick={onOpenDelivery} disabled={loading}>
             Open Delivery
           </Button>
