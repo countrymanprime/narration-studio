@@ -10,12 +10,16 @@ import type { Notify } from '../primitives/Toast';
 import { entryRowElement } from './entryRowElement';
 import type { EntrySelection } from './useEntrySelection';
 import { useSameQuestion } from '../../hooks/useSameQuestion';
+import { useRequestOut } from '../../hooks/useRequestOut';
 
 /**
  * Deleting the ticked entries of the Story Bible's list in one step (#3662), for when an import pulls in junk. Returns the bar that takes the table's header row while any entry is
  * ticked, and the confirmation it opens. The host has one delete, so this asks it once per entry, one after the other, and reads the list once at the end: a failure part way
  * leaves the entries before it deleted and says how many went and why the first failure did. A locked entry is never asked for (the host refuses it); the question says how many are kept.
  */
+/** A bulk delete still out: it holds every entry it has not reached yet, too. */
+const BULK = 'entry-delete-bulk';
+
 export function useBulkDelete({
   entries,
   selection,
@@ -44,6 +48,7 @@ export function useBulkDelete({
   const kept = ticked.length - targets.length;
 
   const sameQuestion = useSameQuestion(asking);
+  const requests = useRequestOut(storyBible);
   const ask = () => {
     setQuestion((current) => current + 1);
     setAsking(true);
@@ -60,7 +65,8 @@ export function useBulkDelete({
       guarded(() => void run());
     } else void run();
   };
-  const run = async () => {
+  const run = () => requests.during(BULK, deleteTargets);
+  const deleteTargets = async () => {
     const stillAsked = sameQuestion();
     setSentBy(question);
     let done = 0;
@@ -68,7 +74,7 @@ export function useBulkDelete({
     let why: string | undefined;
     for (const entry of targets) {
       try {
-        await storyBible.guideDelete(entry.id);
+        await requests.during(`entry-delete:${entry.id}`, () => storyBible.guideDelete(entry.id));
         done += 1;
       } catch (error) {
         failed += 1;
@@ -117,7 +123,11 @@ export function useBulkDelete({
       confirmLabel={`Delete ${plural(targets.length, 'entry', 'entries')}`}
       confirmVariant="danger"
       pending={sentBy === question}
-      blocked={sentBy !== undefined && sentBy !== question ? 'Another deletion is still running.' : ''}
+      blocked={
+        sentBy !== question && (requests.isOut(BULK) || targets.some((entry) => requests.isOut(`entry-delete:${entry.id}`)))
+          ? 'Another deletion is still running.'
+          : ''
+      }
       confirm={confirm}
       cancel={() => setAsking(false)}
       returnFocus={() => (openId ? entryRowElement(openId) : null)}

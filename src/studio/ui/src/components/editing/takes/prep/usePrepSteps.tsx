@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, useMemo } from 'react';
 import type { DawCapabilities } from '../../../../api/contracts/daw';
 import type { TakeEvidenceResult } from '../../../../api/contracts/takeEvidence';
 import { describeApiError } from '../../../../api/errorMessage';
@@ -11,8 +11,22 @@ import { registerTakeControl } from '../takeControls';
 import type { LinePassage, LineTake } from '../types';
 import { PrepConfirmBody } from './PrepConfirm';
 import { PrepStatus, PrepStepButton, PrepStepDone } from './PrepControls';
-import { LEVEL_METRIC, LEVEL_TARGET_DB, LEVEL_TOLERANCE, STEP_TEXT, isTrim, normaliseCommand, trimCommand, type PrepStepId, type RangesOf } from './prepSteps';
+import {
+  LEVEL_METRIC,
+  LEVEL_TARGET_DB,
+  LEVEL_TOLERANCE,
+  STEP_TEXT,
+  isTrim,
+  normaliseCommand,
+  trimCommand,
+  type LevelMatcher,
+  type PrepStepId,
+  type RangesOf,
+} from './prepSteps';
 import { useDawCapabilities } from '../../../../hooks/useDawCapabilities';
+import { useRequestOut } from '../../../../hooks/useRequestOut';
+import { LEVELS_STILL_OUT, levelMatchKey } from '../../levelMatchKey';
+import { useChapterTrackProject } from '../../../chapterTracks/ChapterTrackState';
 
 export interface PrepOptions {
   journal: Pick<Journal, 'act' | 'undo'>;
@@ -46,7 +60,21 @@ const NO_RANGES = 'The pauses and breaths of this take have not been located yet
 export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSteps {
   const daw = usePort('daw');
   const takes = usePort('takes');
-  const matcher = useApi();
+  const api = useApi();
+  const project = useChapterTrackProject();
+  const { isOut, during } = useRequestOut(api);
+  // A level match of this chapter still out, from here or from Match levels, is not sent again (#4972).
+  const matcher = useMemo<LevelMatcher>(
+    () => ({
+      levelMatchPreview: (...args) => api.levelMatchPreview(...args),
+      levelMatchApply: async (chapterId, ...args) => {
+        const key = levelMatchKey(project, chapterId);
+        if (isOut(key)) throw new Error(LEVELS_STILL_OUT);
+        return during(key, () => api.levelMatchApply(chapterId, ...args));
+      },
+    }),
+    [api, project, isOut, during],
+  );
   const { caps: heard, failed } = useDawCapabilities();
   const caps: DawCapabilities | 'error' | null = failed ? 'error' : heard;
   const [fresh, setFresh] = useState<Record<string, TakeEvidenceResult>>({});

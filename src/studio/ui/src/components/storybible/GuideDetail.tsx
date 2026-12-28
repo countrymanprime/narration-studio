@@ -1678,7 +1678,11 @@ export function GuideDetail({
             confirmLabel="Delete entry"
             confirmVariant="danger"
             pending={mutation.isPending('delete')}
-            blocked={!mutation.isPending('delete') && requests.isOut(`entry-delete:${entity.id}`) ? 'This entry is still being deleted.' : ''}
+            blocked={
+              !mutation.isPending('delete') && (requests.isOut(`entry-delete:${entity.id}`) || requests.isOut('entry-delete-bulk'))
+                ? 'This entry is still being deleted.'
+                : ''
+            }
             confirm={() => void deleteEntry()}
             cancel={() => setConfirmation(undefined)}
             // Asked from the row's right-click menu, which closed with its menu: the row is where the narrator was (#3416). From this panel's own Delete button the dialog goes back to that button.

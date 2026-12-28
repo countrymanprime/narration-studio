@@ -8,6 +8,7 @@ import type { Notify } from '../../primitives/Toast';
 import { useSameQuestion } from '../../../hooks/useSameQuestion';
 import { CLEAR_DATA_SAYS } from '../../production/replaceClears';
 import { useRequestOut } from '../../../hooks/useRequestOut';
+import { useChapterTrackProject } from '../../chapterTracks/ChapterTrackState';
 
 /** The Clear button and its confirm, without a panel: the Settings page's Clear derived data row draws this. */
 export function ClearProjectData({
@@ -24,6 +25,8 @@ export function ClearProjectData({
   const clearing = usePendingAction();
   const sameQuestion = useSameQuestion(confirming);
   const requests = useRequestOut(manuscript);
+  // By project: another project's clear is not this one's.
+  const clearKey = `project-data-clear:${useChapterTrackProject() ?? ''}`;
   return (
     <>
       <Button variant="danger" onClick={() => setConfirming(true)}>
@@ -37,12 +40,12 @@ export function ClearProjectData({
           confirmVariant="danger"
           focusCancel
           pending={clearing.isPending('clear')}
-          blocked={!clearing.isPending('clear') && requests.isOut('project-data-clear') ? 'This project’s data is still being cleared.' : ''}
+          blocked={!clearing.isPending('clear') && requests.isOut(clearKey) ? 'This project’s data is still being cleared.' : ''}
           confirm={() =>
             void clearing.run('clear', async () => {
               const stillAsked = sameQuestion();
               try {
-                await requests.during('project-data-clear', () => manuscript.clearProjectData());
+                await requests.during(clearKey, () => manuscript.clearProjectData());
                 // A question left while it ran does not move the narrator when it ends (#4913).
                 const stay = !stillAsked();
                 setConfirming(false);

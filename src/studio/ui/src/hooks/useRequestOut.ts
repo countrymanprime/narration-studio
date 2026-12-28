@@ -36,5 +36,7 @@ export function useRequestOut(host: object) {
     },
     [host],
   );
-  return { isOut: (key: string) => out.get(host)?.has(key) ?? false, during };
+  /** Read as it is now, so a press is judged by what is out when it happens. */
+  const isOut = useCallback((key: string) => out.get(host)?.has(key) ?? false, [host]);
+  return { isOut, during };
 }

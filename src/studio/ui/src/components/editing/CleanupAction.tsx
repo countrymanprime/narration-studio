@@ -11,6 +11,8 @@ import type { Notify } from '../primitives/Toast';
 import { keepUnits } from './editingCheckText';
 import { plural } from '../../plural';
 import { useRequestOut } from '../../hooks/useRequestOut';
+import { LEVELS_STILL_OUT, levelMatchKey } from './levelMatchKey';
+import { useChapterTrackProject } from '../chapterTracks/ChapterTrackState';
 
 /**
  * Item gain: the editing check's row for `bridge.LevelMatchClient` (src/studio/desktop/internal/bridge/levelnormalize.go). It previews the items
@@ -36,7 +38,7 @@ function LevelMatchAction({ chapterId, notify }: { chapterId: string; notify: No
   const capability = useCapability('item_gain');
   const action = usePendingAction();
   const requests = useRequestOut(api);
-  const applyKey = `level-match:${chapterId}`;
+  const applyKey = levelMatchKey(useChapterTrackProject(), chapterId);
   const [preview, setPreview] = useState<LevelMatchPreviewResult>();
 
   const openPreview = () =>
@@ -99,7 +101,7 @@ function LevelMatchAction({ chapterId, notify }: { chapterId: string; notify: No
           confirm={() => void apply()}
           cancel={() => setPreview(undefined)}
           pending={action.isPending('gain-apply')}
-          blocked={!action.isPending('gain-apply') && requests.isOut(applyKey) ? 'This chapter’s levels are still being matched.' : ''}
+          blocked={!action.isPending('gain-apply') && requests.isOut(applyKey) ? LEVELS_STILL_OUT : ''}
           body={
             <div className="space-y-2">
               <p>
