@@ -1340,6 +1340,14 @@ export function EditingCandidates(chapterID: string): $CancellablePromise<string
 }
 
 /**
+ * EditingCutCheck answers the chapter's cuts when the cut could be recorded, and rejects with the sentence EditingCutRecord
+ * would refuse it with when it could not. It saves nothing: the page asks before it asks the DAW to cut.
+ */
+export function EditingCutCheck(chapterID: string, cut: editlog$0.CutRequest): $CancellablePromise<string> {
+    return $Call.ByID(835025278, chapterID, cut);
+}
+
+/**
  * EditingCutRecord stores a cut after the DAW accepted the deleteRange: it carries the DAW's guid and undo steps, and is
  * refused, with nothing saved, when its words are not in the paragraph's current text, its range or options are not ones the
  * app sends, or it overlaps a cut already stored on the same take.
