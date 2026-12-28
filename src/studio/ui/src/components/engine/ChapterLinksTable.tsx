@@ -21,11 +21,12 @@ import type { ChapterLinks } from './useChapterLinks';
 import type { ManuscriptChapter, TrackHead, TrackMapping } from '../../types';
 import type { ChapterTrackSummary } from '../../api/contracts/chapterTrackMap';
 import { addressPath } from '../../navigation/address';
-import type { ChapterTrackCreateResult } from '../../api/contracts/chapterTrackMap';
 import { chapterNameLookup } from '../chapterTracks/useChapterNameOf';
 import { useVoiceLayout, useVoiceSetup } from './voiceLayout';
-import { childNames, destinationFor, tracksNotReadWhy } from './destination';
-import { linkStateLabel, NOT_SAVED_YET, uncheckedList, uncheckedPhrase, type Unchecked } from '../chapterTracks/chapterLink';
+import { createdSentence, CREATE_OFF_UNREAD, destinationFor, READING_TRACKS, tracksNotReadWhy } from './destination';
+import { useDawCapabilities } from '../../hooks/useDawCapabilities';
+import { dawNameOf } from './ShowInDaw';
+import { linkStateLabel, UNREAD_LINK_LABEL, NOT_SAVED_YET, uncheckedList, uncheckedPhrase, type Unchecked } from '../chapterTracks/chapterLink';
 import { LiveTracksRefresh, LiveTracksStatus } from './LiveTracksStatus';
 import type { LiveTracks } from './useLiveTracks';
 import { folderChildren, folderLinkLabel, kindInWords as kindWords, wordsCount } from './voices';
@@ -82,8 +83,11 @@ export function ChapterLinksTable({ links, notify, live }: { links: ChapterLinks
   // The same words the Link chapters dialog gives for tracks that are not read yet: why the read failed when it did, else that it is running.
   const provisionalWhy = tracksNotReadWhy(live);
   const [editingChecking, setEditingChecking] = useState<ManuscriptChapter>();
-  const folders = useVoiceLayout() === 'folders';
-  const { setup } = useVoiceSetup();
+  const layout = useVoiceLayout();
+  const folders = layout === 'folders';
+  const { setup, reading, unknown } = useVoiceSetup();
+  // The DAW the created toast names, by the sentence the Booth says it in (#4115).
+  const dawName = dawNameOf(useDawCapabilities().caps);
   // Checked again whenever a link changes: a chapter linked to a track inside another chapter's folder is the case it reports (#2838).
   const nesting = useChapterFolders({ revision: linksKey(mappings), notify });
   // Nothing to link before a manuscript is imported: the mapping is scoped to a document.
@@ -100,7 +104,7 @@ export function ChapterLinksTable({ links, notify, live }: { links: ChapterLinks
           return;
         }
         live?.refresh();
-        notify(createdSentence(result, chapterName(chapter, 'short')), 'info');
+        notify(createdSentence(result, dawName), 'info');
       },
       (reason: unknown) => notify(linkFailureSentence('create', reason), 'error'),
     );
@@ -145,7 +149,7 @@ export function ChapterLinksTable({ links, notify, live }: { links: ChapterLinks
             <TableRow>
               <TableHeader>Chapter</TableHeader>
               <TableHeader>Status</TableHeader>
-              <TableHeader>{destinationFor(folders ? 'folders' : 'flat').Noun}</TableHeader>
+              <TableHeader>{destinationFor(layout).Noun}</TableHeader>
               <TableHeader hiddenLabel="Actions" />
             </TableRow>
           </TableHead>
@@ -163,6 +167,7 @@ export function ChapterLinksTable({ links, notify, live }: { links: ChapterLinks
                 createLocked={creatingChapterId !== '' && creatingChapterId !== row.chapter.id}
                 provisional={provisional}
                 provisionalWhy={provisionalWhy}
+                createOffWhy={unknown ? CREATE_OFF_UNREAD : reading ? READING_TRACKS : undefined}
                 unchecked={live ? uncheckedList(live) : null}
                 onCreate={() => create(row.chapter)}
                 onConfirm={(trackGuid) => {
@@ -232,17 +237,6 @@ export function recheckSentence(
   return how === 'saved' ? `${linked}, as the saved project has it.` : `${linked}.`;
 }
 
-/** The done toast: what the DAW made, named as it was given (a folder with the Narrator, and the voices and Extras it was made with), that it is not saved yet, and what is left when the create was partly done. */
-export function createdSentence(result: Extract<ChapterTrackCreateResult, { outcome: 'created' }>, short: string): string {
-  const named = childNames(result);
-  const rest = result.message ? ` ${result.message}` : '';
-  const who = isolatedIfRtl(short);
-  const made = isolatedIfRtl(trackName(result.track.name, result.track.index));
-  return result.voice
-    ? `Created the folder “${made}” with ${named ? `${named} tracks` : `a ${isolatedIfRtl(result.voice.name)} track`} and linked ${who} to it. Save the project to keep it.${rest}`
-    : `Created the track “${made}” and linked ${who} to it. Save the project to keep it.${rest}`;
-}
-
 /** How long a Cancel or Clear keeps its note of where focus goes: a Clear waits for the host to answer, and a slow answer is no reason to leave focus on the page. */
 const HAND_BACK_MS = 15_000;
 /**
@@ -275,6 +269,7 @@ function ChapterLinkRow({
   provisionalWhy,
   unchecked,
   onCreate,
+  createOffWhy,
   onConfirm,
   onRecheck,
   onClear,
@@ -295,6 +290,8 @@ function ChapterLinkRow({
   /** `uncheckedList`: a missing link reads this instead. */
   unchecked: Unchecked | null;
   onCreate: () => void;
+  /** Why Create is off while the voice setup is not known: it could make the wrong kind (#3295). */
+  createOffWhy?: string;
   onConfirm: (trackGuid: string) => void;
   /** Confirm pressed on the track the chapter is already linked to: reads again and says what it found. */
   onRecheck: () => Promise<'found' | 'gone' | 'failed'>;
@@ -303,7 +300,9 @@ function ChapterLinkRow({
 }) {
   const navigate = useGuardedNavigate();
   // In a Voice folders project a chapter's link is its folder, named with how many voices it holds.
-  const folders = useVoiceLayout() === 'folders';
+  const layout = useVoiceLayout();
+  const folders = layout === 'folders';
+  const destination = destinationFor(layout);
   const { setup } = useVoiceSetup();
   const choices = plainTrackChoices(tracks, mappings, row.chapter.id, nameOf);
   const linkedGuid = row.mapping?.trackGuid;
@@ -349,7 +348,7 @@ function ChapterLinkRow({
   // page, or on the panel's own container), never over a control the narrator moved to. The note is the table's single one (the row is drawn anew when its link is cleared).
   const actionsRef = useRef<HTMLSpanElement>(null);
   const replacementLabel = (to: 'change' | 'create') =>
-    to === 'change' ? `Change the ${folders ? 'folder' : 'track'} for ${short}` : `Create a ${folders ? 'folder' : 'track'} for ${short}`;
+    to === 'change' ? `Change the ${destination.noun} for ${short}` : `Create a ${destination.noun} for ${short}`;
   const askHandBack = (to: 'change' | 'create') => {
     handBack = { chapterId: row.chapter.id, to, label: replacementLabel(to), until: Date.now() + HAND_BACK_MS };
   };
@@ -379,11 +378,10 @@ function ChapterLinkRow({
   const unplayable = linkedTrack
     ? [linkedTrack, ...folderChildren(tracks, linkedTrack.guid)].some((track) => track.missingSourceCount + track.unsupportedCount > 0)
     : false;
-  const destination = destinationFor(folders ? 'folders' : 'flat');
   const untold = row.state === 'missing' ? unchecked : null;
   const badge = untold
     ? { ...STATE_BADGE[row.state], tone: untold.muted ? ('neutral' as const) : ('warning' as const), label: untold.label }
-    : { ...STATE_BADGE[row.state], label: linkStateLabel(row.state, folders) };
+    : { ...STATE_BADGE[row.state], label: layout === 'unknown' && row.state !== 'linked' ? UNREAD_LINK_LABEL[row.state] : linkStateLabel(row.state, folders) };
   // What the check will do with the pick, said before it is pressed: the track and what it is, what it replaces, and a chapter that loses it.
   const picked = tracks.find((track) => track.guid === pick);
   const heldBy = choices.find((choice) => choice.guid === pick)?.heldBy;
@@ -410,16 +408,18 @@ function ChapterLinkRow({
     <IconButton
       size="sm"
       action={folders ? 'createChapterFolder' : 'createChapterTrack'}
-      label={`Create a ${folders ? 'folder' : 'track'} for ${short}`}
+      label={`Create a ${destination.noun} for ${short}`}
       pending={creating}
       disabledReason={
-        provisional
-          ? provisionalWhy
-          : createLocked
-            ? `Wait for the ${folders ? 'folder' : 'track'} being added`
-            : busy && !creating
-              ? 'Wait for the change in progress'
-              : undefined
+        createOffWhy
+          ? createOffWhy
+          : provisional
+            ? provisionalWhy
+            : createLocked
+              ? `Wait for the ${destination.noun} being added`
+              : busy && !creating
+                ? 'Wait for the change in progress'
+                : undefined
       }
       onClick={() => {
         // A double click on Clear lands its second press here, where Create now is: ignore it, Create adds a track in REAPER.
@@ -503,10 +503,10 @@ function ChapterLinkRow({
               <IconButton
                 hint={preview || undefined}
                 action="confirmTrack"
-                label={pick && pick === checkedGuid ? `Check the link for ${short} again` : `Use this ${folders ? 'folder' : 'track'} for ${short}`}
+                label={pick && pick === checkedGuid ? `Check the link for ${short} again` : `Use this ${destination.noun} for ${short}`}
                 // Primary means a change will be saved: the linked track again only re-reads, so it stays plain.
                 variant={pick && pick !== checkedGuid ? 'primary' : 'default'}
-                disabledReason={!pick ? destination.chooseFirst : creating ? `Wait for the ${folders ? 'folder' : 'track'} being added` : undefined}
+                disabledReason={!pick ? destination.chooseFirst : creating ? `Wait for the ${destination.noun} being added` : undefined}
                 pending={(busy && !creating) || rechecking}
                 onClick={() => {
                   if (pick !== checkedGuid) return onConfirm(pick);
@@ -550,7 +550,7 @@ function ChapterLinkRow({
             <>
               <IconButton
                 action="changeTrack"
-                label={`Change the ${folders ? 'folder' : 'track'} for ${short}`}
+                label={`Change the ${destination.noun} for ${short}`}
                 disabledReason={busy ? 'Saving the link' : undefined}
                 onClick={() => {
                   // A double click on the check lands its second press here, where Change now is: ignore it, as Create does (QUIET_MS).

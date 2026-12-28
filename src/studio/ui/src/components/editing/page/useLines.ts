@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PassageMark } from '../../../api/contracts/passageMap';
 import type { PassageTake, WorkspaceAlignmentResult } from '../../../api/contracts/workspace';
 import { mapPassages } from '../../../api/passageMapSpans';
@@ -62,6 +62,12 @@ export interface Lines {
   byId: ReadonlyMap<string, LinePassage>;
   /** The host's passage id for each line, so a link that names a passage finds its line. */
   passageIds: ReadonlyMap<string, string>;
+  /** Whether a line's takes are known: still being read, not read (the read failed), or read (none is then none). */
+  takesOf: (id: string | null) => 'reading' | 'unread' | 'read';
+  /** Says again why the takes were not read, with its Retry. */
+  sayUnread: () => void;
+  /** Takes the failure's toast down until the read that is out answers. */
+  hushUnread: () => void;
   /** Asks for the evidence of a line's takes (when they are opened). */
   measure: (id: string) => void;
 }
@@ -75,14 +81,20 @@ export function useLines(chapterId: string, ws: WorkspaceAlignmentResult | null)
   const workspace = usePort('workspace');
   const takesPort = usePort('takes');
   const passageMap = usePort('passageMap');
-  const [read, setLines] = useState<{ chapterId: string; byId: Map<string, LinePassage>; passageIds: Map<string, string> }>({
-    chapterId,
-    byId: new Map(),
-    passageIds: new Map(),
-  });
+  const [read, setLines] = useState<{
+    chapterId: string;
+    byId: Map<string, LinePassage>;
+    passageIds: Map<string, string>;
+    /** The lines whose takes the last read did not get, and the read it was; undefined before the first answers. */
+    failed: ReadonlySet<string>;
+    version?: number;
+  }>({ chapterId, byId: new Map(), passageIds: new Map(), failed: new Set() });
   // A read of the same chapter again keeps the lines it has until the new ones are here, so open takes and a running comparison stay (#4110).
   const lines = useMemo(
-    () => (read.chapterId === chapterId ? read : { byId: new Map<string, LinePassage>(), passageIds: new Map<string, string>() }),
+    () =>
+      read.chapterId === chapterId
+        ? read
+        : { byId: new Map<string, LinePassage>(), passageIds: new Map<string, string>(), failed: new Set<string>(), version: undefined },
     [read, chapterId],
   );
   const [evidence, setEvidence] = useState<Record<string, Record<string, LineTake['evidence']>>>({});
@@ -90,6 +102,8 @@ export function useLines(chapterId: string, ws: WorkspaceAlignmentResult | null)
   const [takesError, setTakesError] = useState('');
   const [measureError, setMeasureError] = useState<{ id: string; why: string } | null>(null);
   const [version, setVersion] = useState(0);
+  const [hushed, setHushed] = useState(false);
+  const answered = useRef<() => void>(() => {});
   const ranges = useMemo(() => (ws ? paragraphTokens(ws) : []), [ws]);
 
   useEffect(() => {
@@ -105,7 +119,7 @@ export function useLines(chapterId: string, ws: WorkspaceAlignmentResult | null)
           linesToAsk(ranges, marks).map((r) =>
             workspace.workspaceTakes(chapterId, r.firstToken, r.lastToken).then(
               (answer) => ({ r, answer }),
-              (e: unknown) => ({ failed: apiErrorMessage(e) }),
+              (e: unknown) => ({ r, failed: apiErrorMessage(e) }),
             ),
           ),
         ),
@@ -127,15 +141,34 @@ export function useLines(chapterId: string, ws: WorkspaceAlignmentResult | null)
           });
           if (answer.passageId) passageIds.set(answer.passageId, r.id);
         }
-        setLines({ chapterId, byId, passageIds });
+        setLines({ chapterId, byId, passageIds, failed: new Set(all.flatMap((one) => ('failed' in one ? [one.r.id] : []))), version });
         setEvidence({});
         setTakesError(all.map((one) => ('failed' in one ? one.failed : '')).find(Boolean) ?? '');
+        answered.current();
       });
     return () => {
       live = false;
     };
   }, [workspace, passageMap, chapterId, ranges, ws, version]);
-  useErrorToast(takesError && `The takes could not be read: ${takesError}`, () => setVersion((v) => v + 1));
+  const sayUnread = useErrorToast(takesError && `The takes could not be read: ${takesError}`, () => setVersion((v) => v + 1), { held: hushed });
+  // A hushed failure that is still one comes back once, in the same words or new ones.
+  answered.current = () => {
+    if (!hushed) return;
+    setHushed(false);
+    sayUnread();
+  };
+  const hushUnread = useCallback(() => setHushed(true), []);
+  // A line with takes is read. One without is not known before the first answer, nor while a failed one is asked again.
+  const takesOf = useCallback(
+    (id: string | null) => {
+      if (id !== null && lines.byId.has(id)) return 'read';
+      // With no line under the cursor yet, any line not read leaves it unknown.
+      const failed = id === null ? lines.failed.size > 0 : lines.failed.has(id);
+      if (lines.version === undefined || (failed && lines.version !== version)) return 'reading';
+      return failed ? 'unread' : 'read';
+    },
+    [lines, version],
+  );
 
   const measure = useCallback(
     (id: string) => {
@@ -161,5 +194,5 @@ export function useLines(chapterId: string, ws: WorkspaceAlignmentResult | null)
     return out;
   }, [lines, evidence]);
 
-  return { byId, passageIds: lines.passageIds, measure };
+  return { byId, passageIds: lines.passageIds, takesOf, sayUnread, hushUnread, measure };
 }

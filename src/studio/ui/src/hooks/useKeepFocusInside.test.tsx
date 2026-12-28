@@ -40,6 +40,26 @@ const settled = () => act(async () => {});
 const focus = (name: string) => act(() => button(name).focus());
 
 describe('useKeepFocusInside', () => {
+  // The keyboard can be there before the hook listens (#5015): autoFocus lands as the panel is drawn, ahead of its effects.
+  it('keeps the keyboard of a control that had it before it began to listen', async () => {
+    function Early({ name }: { name: string }) {
+      const ref = useRef<HTMLDivElement>(null);
+      useKeepFocusInside(ref);
+      return (
+        <div ref={ref}>
+          <button key={name} type="button" autoFocus={name === 'Download'}>
+            {name}
+          </button>
+        </div>
+      );
+    }
+    const view = render(<Early name="Download" />);
+    expect(document.activeElement).toBe(button('Download'));
+    view.rerender(<Early name="Cancel" />);
+    await settled();
+    expect(document.activeElement).toBe(button('Cancel'));
+  });
+
   // Where Space plays, a click gives the keyboard back to a box, and the same click can take the box away (#4932).
   it('leaves the page the keyboard when a text box goes with what a click did, then and at the next change', async () => {
     function WithBox({ box, names }: { box: boolean; names: string[] }) {

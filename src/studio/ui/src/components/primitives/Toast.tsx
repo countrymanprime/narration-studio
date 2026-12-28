@@ -287,15 +287,30 @@ function watchFocusTaken(): { taken: () => boolean; stop: () => void } {
  * too), the first of them that takes focus. A dialog that is open keeps what lies behind it: only a target inside it or among the toasts counts, so with an origin that is gone, `<main>` is left alone. When none takes focus,
  * nothing is handed on and focus stays where it is, possibly <body>. Both ways a toast hands focus on, a press (`settle`) and a removal with focus inside it (the fallback), look here.
  */
-function handBackTargets(origin: HTMLElement | null): HTMLElement[] {
+function handBackTargets(origin: HTMLElement | null, retried = false): HTMLElement[] {
   const layer = openModalLayer();
   // A toast reached from another toast (F6 or Tab down the stack) hands back to where focus was before the stack, not to the toast that went before it (keyboard
   // walkthrough of #4253: after two dismissals focus fell to <main>).
   const back = revived(origin) ?? revived(cameFrom);
   // Back into a question, focus goes to its safe answer, never to the destructive one that may have had it (screen-reader walkthrough of #4253: "Delete 3 words and audio").
   const stay = back?.closest('[role="dialog"], [role="alertdialog"]')?.querySelector<HTMLElement>('[data-stay-button]:not([disabled])') ?? null;
-  const found = [stay ?? back, document.querySelector<HTMLElement>('[data-toast-region] [data-toast-dismiss]'), document.getElementById('main-content')];
+  const found = [
+    (retried && retryHome(back)) || (stay ?? back),
+    document.querySelector<HTMLElement>('[data-toast-region] [data-toast-dismiss]'),
+    document.getElementById('main-content'),
+  ];
   return found.filter((el): el is HTMLElement => el !== null && el.isConnected && (!layer || layer.contains(el) || el.closest('[data-toast-region]') !== null));
+}
+
+/**
+ * A Retry never hands the keyboard to a button that starts something (`data-starts`): a second Enter would start it (#4963). The dialog it is in names
+ * where it goes instead (`data-retry-home`, the first control in it or itself), else the dialog takes it.
+ */
+function retryHome(back: HTMLElement | null): HTMLElement | null {
+  if (!back?.matches('[data-starts]')) return null;
+  const layer = back.closest<HTMLElement>('[role="dialog"], [role="alertdialog"], main');
+  const home = layer?.querySelector<HTMLElement>('[data-retry-home]');
+  return home?.querySelector<HTMLElement>('[role="checkbox"], button, input') ?? home ?? layer ?? null;
 }
 
 /**
@@ -578,12 +593,13 @@ function ToastItem({
         : null;
       // An action that says its own message again (a Retry) leaves focus on this toast's button, where it would hold the toast: it goes back as from a toast that went.
       const onSame = active?.closest(`[data-toast-region] [data-toast-replaces="${id}"]`) != null;
+      const retried = !always && message.action?.label === 'Retry';
       const handed =
         (always || onSame || !active || active === document.body || !active.isConnected) &&
-        focusFirst([...(next ? [next] : []), ...handBackTargets(origin.current)]);
+        focusFirst([...(next ? [next] : []), ...handBackTargets(origin.current, retried)]);
       if (grace) owner.endGrace(handed);
       // The control focus came from may still be off while the action runs (the Booth's Record while a take is taken back): it gets focus once it takes it.
-      if (!next) focusOriginWhenReady(origin.current);
+      if (!next && !(retried && retryHome(origin.current))) focusOriginWhenReady(origin.current);
     };
     const start = () => {
       window.clearTimeout(timer);

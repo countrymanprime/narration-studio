@@ -1,10 +1,14 @@
 import { askFocus } from '../../hooks/focusIsLost';
 
 const CONTROLS = 'a[href], button, input, select, textarea, [tabindex]';
+/** A part of a card whose controls all act (a second Enter would): it takes the keyboard itself. */
+const RESTS = '[data-after-retry][tabindex]';
 const usable = (scope: ParentNode): HTMLElement[] =>
-  [...scope.querySelectorAll<HTMLElement>(CONTROLS)].filter(
-    (el) => el.tabIndex >= 0 && !el.matches(':disabled, [aria-disabled="true"]') && !el.closest('[inert]'),
-  );
+  scope instanceof HTMLElement && scope.matches(RESTS)
+    ? [scope]
+    : [...scope.querySelectorAll<HTMLElement>(CONTROLS)].filter(
+        (el) => el.tabIndex >= 0 && !el.matches(':disabled, [aria-disabled="true"]') && !el.closest('[inert]'),
+      );
 
 /**
  * A `ref` for a Retry that goes once its read answers. If it still has focus then, focus moves to the first control that came in beside its
@@ -38,7 +42,8 @@ export function focusWhatCameIn({
       queueMicrotask(() => {
         ask.give(() => {
           const part = within ? scope?.querySelector(within) : boxes.find((box) => box.isConnected);
-          const came = part?.isConnected ? usable(part).find((el) => !before.has(el)) : undefined;
+          // Never a button that starts something (`data-starts`): a second Enter would start it (#4963).
+          const came = part?.isConnected ? usable(part).find((el) => !before.has(el) && !el.closest('[data-starts]')) : undefined;
           return came ?? otherwise?.() ?? row?.querySelector<HTMLElement>('[data-help-button]') ?? row ?? page;
         });
         ask.cancel();

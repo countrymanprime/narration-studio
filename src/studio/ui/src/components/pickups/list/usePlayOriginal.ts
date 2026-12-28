@@ -1,6 +1,6 @@
 import { chapterTrackOf } from '../../../api/chapterTrackItems';
+import type { ShownLayout } from '../../engine/voiceLayout';
 import { PLAY_DEADLINE_MS, dawNameOf } from '../../engine/ShowInDaw';
-import type { VoiceTracksLayout } from '../../../api/contracts/voiceTracks';
 import { destinationFor } from '../../engine/destination';
 import { useVoiceLayout } from '../../engine/voiceLayout';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -32,7 +32,7 @@ const CLIP_FAILED = 'The recording for this line could not be played.';
 const NO_AUDIO = 'The recording of this chapter is not in the project, so the original cannot be played.';
 
 /** Why a pickup of a chapter in this link state has no recording to play. */
-function noSpotReason(state: ChapterLinkState, layout: VoiceTracksLayout): string {
+function noSpotReason(state: ChapterLinkState, layout: ShownLayout): string {
   if (state === 'unlinked') return destinationFor(layout).noOriginal.unlinked;
   if (state === 'missing') return destinationFor(layout).noOriginal.missing;
   return NO_AUDIO;

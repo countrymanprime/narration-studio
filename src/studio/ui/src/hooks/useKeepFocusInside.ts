@@ -41,14 +41,17 @@ export function useKeepFocusInside(panel: RefObject<HTMLElement | null>, { preve
     };
     // A dialog the panel raised (a consent, a question) is not elsewhere: focus comes back from it.
     const elsewhere = (el: Element) => !panel.current?.contains(el) && !el.closest('[role="dialog"], [role="alertdialog"]');
+    const hold = (el: HTMLElement) => {
+      held = { el, group: el.closest('[role="group"]')?.getAttribute('aria-label') ?? null, name: nameOf(el) };
+      lost = false;
+    };
     const onFocusIn = (event: FocusEvent) => {
       const target = event.target as HTMLElement;
       if (!panel.current?.contains(target)) {
         if (elsewhere(target)) held = null;
         return;
       }
-      held = { el: target, group: target.closest('[role="group"]')?.getAttribute('aria-label') ?? null, name: nameOf(target) };
-      lost = false;
+      hold(target);
     };
     const settle = () => {
       keepInView();
@@ -59,7 +62,8 @@ export function useKeepFocusInside(panel: RefObject<HTMLElement | null>, { preve
       if (active && active !== document.body) return;
       const gone = !held.el.isConnected;
       // A text box that went with what a click did had the keyboard only because the click gave it back (#4932): the page keeps it, so Space plays.
-      if (gone && held.el.matches('input, textarea') && clickGivesThePageTheKeyboard()) {
+      // So does a delete button that went with its row (#4961).
+      if (gone && held.el.matches('input, textarea, [data-row-remove]') && clickGivesThePageTheKeyboard()) {
         // Dropped, or the next change after a key would give the keyboard to a button of the panel after all.
         held = null;
         return;
@@ -106,6 +110,9 @@ export function useKeepFocusInside(panel: RefObject<HTMLElement | null>, { preve
     document.addEventListener('keydown', leaveBe, true);
     document.addEventListener('wheel', leaveBe, { capture: true, passive: true });
     document.addEventListener('focusin', onFocusIn);
+    // A control of the panel can have the keyboard before this listens: an `autoFocus` one, or one focused between the draw and this effect.
+    const has = document.activeElement;
+    if (has instanceof HTMLElement && panel.current?.contains(has)) hold(has);
     const watch = new MutationObserver(settle);
     watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'aria-disabled'] });
     return () => {

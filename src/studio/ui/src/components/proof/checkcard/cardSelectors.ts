@@ -1,10 +1,10 @@
 // The pure side of the Proof recording check card (research mock: src/selectors/checkcard.ts): which of the four states the chapter's
 // check is in, the recorded length against the script estimate, the counts by category, and the findings the card lists. Real data only:
 // the stored `CoverageResult`, the live `CoverageState`, the gap reviews and the audio analyzers' findings.
+import type { ShownLayout } from '../../engine/voiceLayout';
 import type { CoverageGap, CoverageGapReviews, CoverageReason, CoverageResult, CoverageState } from '../../../api/contracts/coverage';
 import type { Finding } from '../../../api/contracts/findings';
 import type { RecordedUnavailable } from '../../../api/contracts/manuscript';
-import type { VoiceTracksLayout } from '../../../api/contracts/voiceTracks';
 import { destinationFor } from '../../engine/destination';
 import { formatWhen } from '../../production/recordingCheckText';
 import { clock } from '../../../clock';
@@ -58,12 +58,11 @@ export function staleWhy(result: CoverageResult): StaleWhy {
 export const hasRecording = (seconds: number | undefined): boolean => hasAudio(seconds);
 
 /** Why a chapter has no measured recording, in the words Production and the engine panel use (a folder in a Voice folders project), and whether the audio engine panel is where to fix it. */
-export const noRecordingWhy = (reason: RecordedUnavailable, layout: VoiceTracksLayout): { text: string; engine: boolean } =>
+export const noRecordingWhy = (reason: RecordedUnavailable, layout: ShownLayout): { text: string; engine: boolean } =>
   reason === 'no_project' ? { text: 'No saved project could be read.', engine: false } : { text: destinationFor(layout).noRecordingWhy[reason], engine: true };
 
 /** A link to a track REAPER has and the saved project does not yet: saving is what fixes it, not another link. */
-export const notSavedWhy = (layout: VoiceTracksLayout): string =>
-  `Its ${destinationFor(layout).noun} is not in the saved project yet. Save the project in REAPER.`;
+export const notSavedWhy = (layout: ShownLayout): string => `Its ${destinationFor(layout).noun} is not in the saved project yet. Save the project in REAPER.`;
 
 /** The recorded length from the chapter's measured seconds, "—" when none. */
 export const recordedLabel = (seconds: number | undefined): string => (seconds !== undefined && hasAudio(seconds) ? clock(seconds) : '—');

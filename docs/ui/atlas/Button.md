@@ -136,7 +136,6 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/proof/proofOptions/ProofOptions.tsx`
 - `src/components/recordingcheck/CheckRecordingsButton.tsx`
 - `src/components/recordingcheck/CheckRecordingsDialog.tsx`
-- `src/components/recordingcheck/CheckResult.tsx`
 - `src/components/recordingcheck/RunningView.tsx`
 - `src/components/recordingcheck/background/BackgroundCheckStatus.tsx`
 - `src/components/recordingcheck/background/BackgroundChecksNotice.tsx`
@@ -178,6 +177,7 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/stages/StageEvidence.tsx`
 - `src/components/stages/StageSuggestion.tsx`
 - `src/components/storybible/CommonsAudioLookup.tsx`
+- `src/components/storybible/CueSpeakerPicker.tsx`
 - `src/components/storybible/FilterMenu.tsx`
 - `src/components/storybible/Guide.tsx`
 - `src/components/storybible/GuideDetail.tsx`

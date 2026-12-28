@@ -197,6 +197,8 @@ export function TableRow(props: PlainRowProps | TreeRowProps) {
     event.preventDefault();
     onActivate();
   };
+  // A row that is already filled keeps its colour under the pointer: the hover fill is drawn on the cells, which would cover it (#4910).
+  const hover = selected || emphasis === 'highlight' ? '' : 'hover:*:bg-[var(--surface-2)]';
   return (
     <tr
       {...data}
@@ -207,7 +209,7 @@ export function TableRow(props: PlainRowProps | TreeRowProps) {
       aria-current={!grid && selected ? true : undefined}
       onClick={onClick}
       onKeyDown={onKeyDown}
-      className={`cursor-pointer hover:*:bg-[var(--surface-2)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)] ${selected ? 'bg-[var(--row-selected)]' : ''} ${emphasisClass} ${className}`}
+      className={`cursor-pointer ${hover} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)] ${selected ? 'bg-[var(--row-selected)]' : ''} ${emphasisClass} ${className}`}
       style={style}
     >
       {children}

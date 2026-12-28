@@ -286,6 +286,8 @@ export function ChapterTrackStateProvider({
   // Whether the last links read failed: a run of failed reads is one toast, and a failed read marks everything shown as from `readAt`.
   const linksFailing = useRef(false);
   const retryPressed = useRef(false);
+  // A detail read failed and none has answered since: the message says so until one does, so its Retry reads the detail with no screen asking (#4963).
+  const detailOwed = useRef(false);
   // Why the last links read that answered could not be shown whole (its detail failed, or it is for another document); undefined when it could.
   const partFailure = useRef<unknown>(undefined);
   const [linksStale, setLinksStale] = useState(false);
@@ -343,7 +345,7 @@ export function ChapterTrackStateProvider({
       // that does not hold the result (the poll, a press) must not be handed a rejection nobody catches.
       const supersededAnswer = () => (mode === 'throw' ? newestLinks.current : newestLinks.current.catch(() => mappingsRef.current));
       // The detail is one more read of the same host state, asked for only while a screen wants it, answered with the links.
-      const wantsDetail = wantDetailRef.current;
+      const wantsDetail = wantDetailRef.current || (pressed && detailOwed.current);
       // A failed detail does not fail the links every other screen shows: the links apply, and the state is marked stale (null = failed).
       // The stamp is taken before the data it will describe and kept with the answer (`useTrackFreshness`).
       // A forced read (a press, an event, a write) asks the stamp and the data together and never waits for the stamp; an unforced one waits for it, at most STAMP_SETTLE_MS.
@@ -354,6 +356,7 @@ export function ChapterTrackStateProvider({
       let detailReason: unknown;
       const detailFailed = (reason: unknown) => {
         detailReason = reason;
+        detailOwed.current = true;
         return null;
       };
       // An unforced read lets the stamp settle first (bounded), so the first read of a launch keeps one; a forced one never waits for it.
@@ -413,7 +416,8 @@ export function ChapterTrackStateProvider({
         if (detail === null && mode === 'toast' && (pressed || !linksFailing.current)) sayFailed(detailReason);
         linksFailing.current = detail === null && (mode === 'toast' || linksFailing.current);
         setLinksStale(detail === null);
-        if (detail !== null) dismissLinksFailure();
+        if (detail) detailOwed.current = false;
+        if (!detailOwed.current) dismissLinksFailure();
         // The same links again are not new ones: what depends on the array (the outline, a screen's effects) is not run for them.
         if (!sameLinks) {
           mappingsRef.current = answer.mappings;
@@ -498,6 +502,7 @@ export function ChapterTrackStateProvider({
     appliedRun.current = linksRun.current;
     freshness.doubt('links');
     documentIdRef.current = '';
+    detailOwed.current = false;
     mappingsRef.current = [];
     linksAnswer.current = { stamp: null, details: undefined, detailEpoch: 0 };
     freshness.hold('links', { stamp: null });
@@ -679,7 +684,7 @@ export function ChapterTrackStateProvider({
 
   // The host learns which tracks carry which voice assignment from each read of the tracks (so a renamed track keeps its characters): the
   // voice setup the pickers and the Booth show is read again after each, so they never differ from what the host decides.
-  const { refresh: refreshVoiceSetup } = useVoiceSetup();
+  const { refresh: refreshVoiceSetup, held: layoutHeld } = useVoiceSetup();
   useEffect(() => {
     if (live.readAt !== null) refreshVoiceSetup();
   }, [live.readAt, refreshVoiceSetup]);
@@ -806,7 +811,27 @@ export function ChapterTrackStateProvider({
       readDocumentId,
     ],
   );
-  const value = useMemo(() => ({ state, watch, defaultWants: enabled, projectFolder }), [state, watch, enabled, projectFolder]);
+  // Until the voice setup is read, a chapter's link is not known to be a track's or a folder's: every screen stays in the state it has while the
+  // tracks are read, so no sentence says one noun and then the other (#3295).
+  const shownState = useMemo<ChapterTrackState>(
+    () =>
+      layoutHeld && state !== EMPTY
+        ? {
+            ...state,
+            project: undefined,
+            outline: undefined,
+            savedOutline: undefined,
+            mappings: EMPTY.mappings,
+            details: EMPTY.details,
+            linksReadAt: null,
+            readAt: null,
+            fromCopy: false,
+            linksPending: readingLinks,
+          }
+        : state,
+    [layoutHeld, state, readingLinks],
+  );
+  const value = useMemo(() => ({ state: shownState, watch, defaultWants: enabled, projectFolder }), [shownState, watch, enabled, projectFolder]);
   useEffect(() => {
     setMounted(value);
     return () => {
@@ -870,7 +895,8 @@ export function ProjectTrackProviders({
   children: ReactNode;
 }) {
   return (
-    <VoiceSetupProvider projectFolder={state.projectFolder}>
+    // Keyed as the chapter-track state is: a read of the last project's setup that is still out is neither shown nor said for this one.
+    <VoiceSetupProvider key={folderKey(state.projectFolder)} projectFolder={state.projectFolder}>
       {/* Keyed by the project: another project starts with none of the last one's tracks or links. Not by the document: an import changes it while the screens above this stay mounted (a dialog open through it). */}
       <ChapterTrackStateProvider key={folderKey(state.projectFolder)} {...state}>
         {children}

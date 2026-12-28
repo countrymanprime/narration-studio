@@ -601,7 +601,8 @@ describe('ConfirmDialog blocked', () => {
     const dialog = screen.getByRole('alertdialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
     expect(confirm).not.toHaveBeenCalled();
-    expect(within(dialog).getByRole('status').textContent).toBe('');
+    // The reason stands in the question, not only in the button's hint; nothing says anything may still finish.
+    expect(within(dialog).getByRole('status').textContent).toBe('Another removal is still running.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(cancel).toHaveBeenCalledTimes(1);
     vi.useRealTimers();

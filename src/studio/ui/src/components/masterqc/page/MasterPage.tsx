@@ -1,3 +1,4 @@
+import { useUserKeymap } from '../../../input/useUserKeymap';
 import { isNarrationChapter } from '../../../chapterKinds';
 import { CommandScope } from '../../../input/router';
 import { useCommand } from '../../../input/useCommand';
@@ -104,6 +105,7 @@ function sayOnce(prefix: string, reason: string): string {
 }
 
 function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, focusFile }: BodyProps & { projectFolder: string }) {
+  const keymap = useUserKeymap();
   const readChapters = useReadChapters(projectFolder);
   // The first frame already has the store's list when it holds one (the read below is async, so seeding from it avoids a frame of the loading box and a table that then appears).
   const held = useChapters(false).chapters;
@@ -354,7 +356,7 @@ function MasterBody({ projectFolder, onOpenDelivery, openSettings, fileActions, 
                     <ChapterStepper
                       chapters={bar}
                       value={chapterOfSelection.id}
-                      stepKeys={['Alt+↑', 'Alt+↓']}
+                      stepKeys={[keymap['editing.chapter.prev'] ?? [], keymap['editing.chapter.next'] ?? []]}
                       onChange={goToChapter}
                       onStep={stepChapter}
                       quiet={fromTable}

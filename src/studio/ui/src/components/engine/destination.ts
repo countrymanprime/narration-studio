@@ -1,12 +1,10 @@
-import { linkStateLabel, tracksUnreadable, uncheckedLead, type Unchecked } from '../chapterTracks/chapterLink';
-import { trackName as readable } from '../tracks/trackName';
-import { nameList } from '../../plural';
+import { linkStateLabel, tracksUnreadable, UNREAD_LINK_LABEL, uncheckedLead, type Unchecked } from '../chapterTracks/chapterLink';
 import { isolatedIfRtl } from '../../visibleText';
 import type { ChapterTrackCreateResult } from '../../api/contracts/chapterTrackMap';
-import type { VoiceTracksLayout } from '../../api/contracts/voiceTracks';
+import type { ShownLayout } from './voiceLayout';
 
 /** What the DAW made for a chapter, as `ChapterTrackCreate` answers: `voice` is the Narrator inside a new chapter folder, absent for a plain track. */
-export type CreatedDestination = Pick<Extract<ChapterTrackCreateResult, { outcome: 'created' }>, 'voice' | 'children' | 'message'> & {
+export type CreatedDestination = Pick<Extract<ChapterTrackCreateResult, { outcome: 'created' }>, 'voice' | 'message'> & {
   track: { name: string; index?: number };
 };
 
@@ -37,8 +35,17 @@ export type ChapterLinkKind = 'none' | 'track' | 'empty' | 'marked' | 'unknown' 
  * noun here, so a flat sentence cannot show on a folders project or the other way round (#3271). What the DAW made is named from its answer
  * (`created`), not from the layout, because an engine with no folder tracks adds a plain track in a folders project.
  */
-export function destinationFor(layout: VoiceTracksLayout) {
-  const folders = layout === 'folders';
+export function destinationFor(layout: ShownLayout) {
+  const known = knownDestination(layout === 'folders');
+  return layout === 'unknown' ? { ...known, ...UNKNOWN_DESTINATION } : known;
+}
+
+/** The first sentence of every message about a voice setup that could not be read (#3295). */
+export const LAYOUT_UNREAD = 'The voice setup could not be read';
+/** Why Create is off then: it could make the wrong kind. */
+export const CREATE_OFF_UNREAD = 'The voice setup could not be read, so the app cannot tell a track from a folder.';
+
+function knownDestination(folders: boolean) {
   const noun = folders ? 'folder' : 'track';
   const Noun = folders ? 'Folder' : 'Track';
   const a = folders ? 'a folder of voice tracks' : 'a track';
@@ -114,18 +121,55 @@ export function destinationFor(layout: VoiceTracksLayout) {
   };
 }
 
-/** The names of the tracks a new folder was made with, "Narrator, Alice and Extras", when it has more than the Narrator; null for a plain track or a folder with only its Narrator. */
-export function childNames(created: CreatedDestination): string | null {
-  const names = (created.children ?? []).map((child) => child.name);
-  return names.length < 2 ? null : nameList(names, 'track', Infinity);
-}
+/**
+ * The words while the voice setup could not be read (the designer's ruling on #3295): they name neither a track nor a folder, so nothing
+ * guesses flat. While the read is still out, no sentence about a link is drawn at all (`ChapterTrackState` stays in its reading state).
+ */
+const UNKNOWN_DESTINATION: Partial<ReturnType<typeof knownDestination>> = {
+  noun: 'track or folder',
+  Noun: 'Track or folder',
+  a: 'a track or folder',
+  notLinkedTitle: (chapter) => `${chapter} is not linked yet`,
+  severalTitle: (chapter) => `${chapter} is linked more than once`,
+  missingTitle: (chapter) => `${chapter}’s link is not in the project`,
+  notLinkedChip: UNREAD_LINK_LABEL.unlinked,
+  severalChip: UNREAD_LINK_LABEL.several,
+  missingChip: UNREAD_LINK_LABEL.missing,
+  linkButton: 'Link',
+  pickerLabel: (chapter) => `Track or folder for ${chapter}`,
+  chooseFirst: 'Choose a track or folder first',
+  noOriginal: {
+    unlinked: 'This chapter is not linked yet, so the original cannot be played.',
+    missing: 'This chapter’s link is not in the project, so the original cannot be played.',
+  },
+  linkedMissing: 'The link is not in this project',
+  noRecordingWhy: {
+    unlinked: 'It is not linked yet.',
+    multiple_tracks: 'It is linked more than once.',
+    track_missing: 'Its link is not in the saved project.',
+  },
+  recordWaits: (chapter) => `Record can't start until ${chapter} is linked.`,
+  recordWaitsMissing: (chapter) => `Record can't start until ${chapter} is linked to something that is in the project.`,
+  recordWaitsSeveral: (chapter) => `Record can't start: a take needs exactly one link for ${chapter}. Linking one replaces the others.`,
+  footerMissing: (chapter) => `${chapter}’s link is not in the project. Press Record to link one.`,
+  footerNoLink: (chapter) => `${chapter} is not linked yet. Press Record to link it.`,
+  linkedToast: (chapter) => `${isolatedIfRtl(chapter)} is linked. Press Record when you are ready.`,
+  chipNoTrack: { words: 'not linked', sentence: 'this chapter is not linked yet' },
+  chipMissing: { words: 'link missing', sentence: 'this chapter’s link is not in the project' },
+  chipSeveral: { words: 'linked twice', sentence: 'this chapter is linked more than once' },
+  noVoiceKeys: (link) => (link === 'unread' ? TRACKS_UNREAD : `${LAYOUT_UNREAD}.`),
+  editingUnlinked: (chapter, daw) => `${chapter} is not linked yet in ${daw}, so there is no audio to edit.`,
+};
 
 /**
- * What the DAW made, named as it was given (a folder or a track), that it is linked to the chapter, and that it is not saved yet; and, when the create was partly done, what is left (the host's sentence).
- * Shorter than it was (#4095): it named the track and the chapter twice, the DAW and the tracks inside a folder, and ran to 138 characters, past the toast's two lines (`TOAST_CHAR_BUDGET`) with the mock's own chapter name; the chapter and the folder's tracks are on screen in the dialog and the engine panel the narrator just used.
- * A toast fits two lines when the name is about 26 characters or fewer; a longer one scrolls inside it, which is the narrator's own name for the track. The tracks the folder holds are named in the engine panel.
+ * What the DAW made (a folder or a track) and that it is linked, then what is left to do: save the project, or, when the create was partly done, the
+ * host's sentence in its place. The one sentence for it in the Booth, the Engine panel and Editing (#4115). It names no track or chapter: both are on
+ * the row or the bar right there, and a chapter's own name pushed what is left to do past the toast's two lines.
  */
 export function createdSentence(created: CreatedDestination, dawName: string): string {
-  const what = `${created.voice ? 'Folder' : 'Track'} “${isolatedIfRtl(readable(created.track.name, created.track.index))}”`;
-  return `${what} is in ${dawName}, linked here. Save the ${dawName} project to keep it.${created.message ? ` ${created.message}` : ''}`;
+  const what = created.voice ? 'Folder' : 'Track';
+  // With the host's sentence, which names the DAW itself, the first one drops it: both together ran to three lines in the engine panel.
+  return created.message
+    ? `${what} created and linked. ${created.message}`
+    : `${what} created in ${dawName} and linked. Save the ${dawName} project to keep it.`;
 }

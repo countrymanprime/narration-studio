@@ -55,6 +55,7 @@ Storybook title: `Primitives/Icon`. Source: `src/components/primitives/Icon.tsx`
 - `src/components/script/page/tools/select/MarksDialog.tsx`
 - `src/components/settings/page/CategoryNav.tsx`
 - `src/components/settings/page/SettingsPage.tsx`
+- `src/components/storybible/CueSpeakerPicker.tsx`
 - `src/components/storybible/FilterMenu.tsx`
 - `src/components/storybible/Guide.tsx`
 - `src/components/storybible/GuideDetail.tsx`

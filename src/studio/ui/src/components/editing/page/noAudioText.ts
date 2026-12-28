@@ -1,5 +1,5 @@
 import { uncheckedLead } from '../../chapterTracks/chapterLink';
-import type { VoiceTracksLayout } from '../../../api/contracts/voiceTracks';
+import type { ShownLayout } from '../../engine/voiceLayout';
 import { destinationFor, READING_TRACKS } from '../../engine/destination';
 import type { ChapterAudio } from './chapterSource';
 
@@ -13,12 +13,7 @@ export interface NoAudioText {
  * Why a chapter shows no audio and the way forward, in one place so the notice and the link dialog say the same thing. `daw` is the DAW's own
  * name, or null for the built-in recorder, which has no track to link: nothing is recorded there until the narrator records it.
  */
-export function noAudioText(
-  audio: Exclude<ChapterAudio, { kind: 'ready' }>,
-  chapter: string,
-  daw: string | null,
-  layout: VoiceTracksLayout = 'flat',
-): NoAudioText {
+export function noAudioText(audio: Exclude<ChapterAudio, { kind: 'ready' }>, chapter: string, daw: string | null, layout: ShownLayout): NoAudioText {
   // Nothing is known yet, so nothing is claimed: the tracks are being read, not missing.
   if (audio.kind === 'reading') return { headline: READING_TRACKS, next: '' };
   if (daw === null) {

@@ -11,6 +11,9 @@ import { CapabilityGate } from '../primitives/CapabilityGate';
 import { ConfirmDialog } from '../primitives/ConfirmDialog';
 import { keepUnits } from './editingCheckText';
 import { plural } from '../../plural';
+import { useCloseWhenEnded, useRequestOut } from '../../hooks/useRequestOut';
+import { LEVELS_STILL_OUT, levelMatchKey } from './levelMatchKey';
+import { useChapterTrackProject } from '../chapterTracks/ChapterTrackState';
 
 /**
  * Item gain: the editing check's row for `bridge.LevelMatchClient` (src/studio/desktop/internal/bridge/levelnormalize.go). It previews the items
@@ -33,7 +36,13 @@ function LevelMatchAction({ chapterId, notify }: { chapterId: string; notify: No
   const api = useApi();
   const capability = useCapability('item_gain');
   const action = usePendingAction();
+  const requests = useRequestOut(api);
+  const applyKey = levelMatchKey(useChapterTrackProject(), chapterId);
   const [preview, setPreview] = useState<LevelMatchPreviewResult>();
+
+  const held = preview && !action.isPending('gain-apply') && requests.isOut(applyKey) ? [applyKey] : [];
+  // However the first run ended, this preview was read before it: asked afresh.
+  useCloseWhenEnded(requests, held, () => setPreview(undefined), true);
 
   const openPreview = (): Promise<void> =>
     action.run('gain-preview', async () => {
@@ -55,7 +64,9 @@ function LevelMatchAction({ chapterId, notify }: { chapterId: string; notify: No
   const apply = () =>
     action.run('gain-apply', async () => {
       try {
-        const result = await api.levelMatchApply(chapterId, LEVEL_MATCH_METRIC, LEVEL_MATCH_TARGET_DB, LEVEL_MATCH_TOLERANCE_DB);
+        const result = await requests.during(applyKey, () =>
+          api.levelMatchApply(chapterId, LEVEL_MATCH_METRIC, LEVEL_MATCH_TARGET_DB, LEVEL_MATCH_TOLERANCE_DB),
+        );
         if (result.changed.length > 0) notify(`Matched levels on ${plural(result.changed.length, 'item')}.`, 'info');
         else if (result.stale.length > 0) {
           // The host measures again on apply: an item that moved on since the preview is left as it is, and a run that changed nothing is not a success.
@@ -96,6 +107,7 @@ function LevelMatchAction({ chapterId, notify }: { chapterId: string; notify: No
           confirm={() => void apply()}
           cancel={() => setPreview(undefined)}
           pending={action.isPending('gain-apply')}
+          blocked={held.length > 0 ? LEVELS_STILL_OUT : ''}
           body={
             <div className="space-y-2">
               <p>

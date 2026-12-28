@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { KeymapContext } from '../../input/commandKey';
+import { keymapFromBindings } from '../../input/keymap';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
@@ -158,9 +160,26 @@ describe('IconButton', () => {
     const user = userEvent.setup();
     render(<IconButton action="undo" />);
     const button = screen.getByRole('button', { name: 'Undo' });
-    expect(button.getAttribute('aria-keyshortcuts')).toBe('Ctrl+Z');
+    expect(button.getAttribute('aria-keyshortcuts')).toBe('Control+Z');
     await user.tab();
     expect((await screen.findByRole('tooltip')).textContent).toBe('Undo (Ctrl+Z)');
+  });
+
+  it.each([
+    ['given another key', ['Alt+KeyU'], 'Undo (Alt+U)', 'Alt+U'],
+    ['with its key taken away', [], 'Undo', null],
+  ])('names the key its command has now, %s', async (_case, keys, hint, aria) => {
+    const user = userEvent.setup();
+    const keymap = keymapFromBindings({ 'undo.last': keys });
+    render(
+      <KeymapContext.Provider value={keymap}>
+        <IconButton action="undo" />
+      </KeymapContext.Provider>,
+    );
+    const button = screen.getByRole('button', { name: 'Undo' });
+    expect(button.getAttribute('aria-keyshortcuts')).toBe(aria);
+    await user.tab();
+    expect((await screen.findByRole('tooltip')).textContent).toBe(hint);
   });
 
   it('a label still works and wins when both are given; children win the icon', async () => {

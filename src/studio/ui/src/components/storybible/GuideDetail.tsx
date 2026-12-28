@@ -1,3 +1,4 @@
+import { cueIsConfirmed } from '../manuscript/dialogueCues.selectors';
 import { shortName } from '../../studio/drafts/draftSentence';
 import { confirmDiscard } from '../../studio/drafts/confirmDiscard';
 import { keptTopic, useGuardedNavigate, useSharedSave, type StayingSave, useUnsavedDraft, useUnsavedDrafts } from '../../studio/drafts/unsavedDrafts';
@@ -71,12 +72,12 @@ import {
   PANEL_SCROLL_BODY_CLASS,
   PANEL_SUBTITLE_CLASS,
 } from '../primitives/panelStyles';
-import { useLockInFlight } from './lockInFlight';
 import { Relationships, type RelationRow } from './Relationships';
 import type { Notify } from '../primitives/Toast';
 import { useErrorToast } from '../../hooks/useErrorToast';
 import { hasVisibleText, isolatedIfRtl, visibleKey } from '../../visibleText';
 import { useRowRemoval } from '../../hooks/useRowRemoval';
+import { useCloseWhenEnded, useRequestOut } from '../../hooks/useRequestOut';
 
 // What the form holds while an entry is being edited: the entry's own values, until the narrator changes them.
 // The says, does and knows properties of an entry whose type can speak are fields of their own (`talk`), so `properties` holds the rest.
@@ -204,6 +205,7 @@ function NotWritten({ labels }: { labels: string[] }) {
 }
 
 function EntryFrame({
+  place,
   title,
   nameInput,
   leading,
@@ -213,6 +215,8 @@ function EntryFrame({
   busy = false,
   children,
 }: {
+  /** The body's own scroll place, kept for Back (`PageScroll`). */
+  place: string;
   title: string;
   nameInput?: ReactNode;
   leading: ReactNode;
@@ -243,7 +247,14 @@ function EntryFrame({
           {actions}
         </div>
       </div>
-      <div className={`${PANEL_BODY_CLASS} ${PANEL_SCROLL_BODY_CLASS}`} tabIndex={0} role="group" aria-labelledby={titleId} aria-busy={busy || undefined}>
+      <div
+        className={`${PANEL_BODY_CLASS} ${PANEL_SCROLL_BODY_CLASS}`}
+        tabIndex={0}
+        role="group"
+        aria-labelledby={titleId}
+        aria-busy={busy || undefined}
+        data-keep-scroll={place}
+      >
         {children}
       </div>
     </section>
@@ -380,7 +391,14 @@ export function GuideDetail({
   // wait. Each is a Python process that rewrites the same file, so two at once could lose an update.
   const mutation = usePendingAction();
   // A lock sent from an earlier panel of this entry holds its Lock and Edit too (#4522).
-  const locking = useLockInFlight(api, entity?.id);
+  const requests = useRequestOut(api);
+  // A delete sent before this question was asked holds it: its own entry's, or a bulk delete's.
+  const deleteKeys = entity ? [`entry-delete:${entity.id}`, 'entry-delete-bulk'] : [];
+  const lockPending = entity !== undefined && entity !== null && requests.isOut(`entry-lock:${entity.id}`);
+  const heldDelete = confirmation === 'delete' && !mutation.isPending('delete') ? deleteKeys.filter(requests.isOut) : [];
+  // Only this entry's own delete does what the question asks. A bulk delete may not have included it, or may have failed on it: that one only
+  // lifts the hold.
+  useCloseWhenEnded(requests, heldDelete.includes(deleteKeys[0]!) ? [deleteKeys[0]!] : [], () => setConfirmation(undefined));
   const pronunciationSources = usePronunciationSources();
   // This panel is one entry's (keyed by it): a late answer finds it gone when the narrator has opened another. A reload after an action never
   // names an entry, so the answer refreshes the list and leaves open what is open (#4522); what is said then names the entry it was for.
@@ -622,7 +640,7 @@ export function GuideDetail({
 
   // Until the types are read the kept text cannot be put back, and an edit saved without it would drop it unseen: Edit waits.
   const keptWaits = Boolean(kept) && !isNewDraft && types.length === 0;
-  const editReason = keptWaits ? 'What you typed comes back once the entry types are read.' : mutation.isBusy || locking.pending ? BUSY_REASON : '';
+  const editReason = keptWaits ? 'What you typed comes back once the entry types are read.' : mutation.isBusy || lockPending ? BUSY_REASON : '';
   if (!entity) return <Panel>No matching entities. Build the guide to discover names and terms.</Panel>;
   const locked = entity.locked;
   // Entries open read-only: Edit reveals the form controls and Save.
@@ -938,7 +956,7 @@ export function GuideDetail({
     mutation.run('lock', async () => {
       try {
         // Held until the entry is read back locked, not only until the host answers: until then the page still shows it unlocked.
-        await locking.during(entity.id, async () => {
+        await requests.during(`entry-lock:${entity.id}`, async () => {
           await api.guideSetLocked(entity.id, !locked);
           const now = locked ? 'unlocked' : 'locked';
           notify(open.current ? `Entry ${now}.` : `“${isolatedIfRtl(entity.canonical_name)}” ${now}.`);
@@ -973,7 +991,9 @@ export function GuideDetail({
     setDraft((current) => {
       const others = { ...current.cues };
       delete others[cue.id];
-      return { ...current, cues: to === (cue.speaker_entity_id ?? UNKNOWN_SPEAKER) ? others : { ...others, [cue.id]: { from: cue, to } } };
+      // Choosing the speaker a line only suggests confirms it, so that is a change too.
+      const same = to === (cue.speaker_entity_id ?? UNKNOWN_SPEAKER) && (cueIsConfirmed(cue) || !cue.speaker_entity_id);
+      return { ...current, cues: same ? others : { ...others, [cue.id]: { from: cue, to } } };
     });
   // Mark reviewed clears the flags of the entry and every name, or of one name. Undo flags back exactly what the entry carried, so a
   // flag the narrator never had is not invented; the host is the one place that decides what a cleared entry looks like.
@@ -1081,11 +1101,11 @@ export function GuideDetail({
   const deleteEntry = () =>
     mutation.run('delete', async () => {
       try {
-        await api.guideDelete(entity.id);
+        await requests.during(`entry-delete:${entity.id}`, () => api.guideDelete(entity.id));
         notify(`Deleted “${isolatedIfRtl(entity.canonical_name)}”.`);
         await reload();
       } catch (error) {
-        sayFailed(`${called} was not deleted`, error);
+        sayFailed(`${called} was not deleted`, error, { reason: apiErrorMessage(error) });
       } finally {
         setConfirmation(undefined);
       }
@@ -1198,6 +1218,7 @@ export function GuideDetail({
 
   return (
     <EntryFrame
+      place={`entry:${entity.id}`}
       title={entity.canonical_name || 'New entity'}
       nameInput={
         (canEdit && editing) || isNewDraft ? (
@@ -1283,7 +1304,7 @@ export function GuideDetail({
               <IconButton
                 ref={lockButton}
                 label={locked ? 'Unlock entry' : 'Lock entry'}
-                pending={mutation.isPending('lock') || locking.pending}
+                pending={mutation.isPending('lock') || lockPending}
                 disabledReason={busyReason('lock')}
                 onClick={firstClickOnly(() => void setLocked())}
               >
@@ -1295,7 +1316,7 @@ export function GuideDetail({
             <TooltipTarget text={editReason || 'Edit this entry'}>
               <IconButton
                 ref={editButton}
-                onFocus={() => (onHeldEdit.current = locking.pending)}
+                onFocus={() => (onHeldEdit.current = lockPending)}
                 onBlur={(event) => {
                   if (event.relatedTarget) onHeldEdit.current = false;
                 }}
@@ -1594,6 +1615,8 @@ export function GuideDetail({
                     entity={entity}
                     entities={entities}
                     canSpeak={(category) => isCharacter(types, category)}
+                    types={types}
+                    chapters={chapters}
                     readOnly={editingDisabled}
                     picked={draft.cues}
                     busy={mutation.isBusy}
@@ -1677,6 +1700,9 @@ export function GuideDetail({
             confirmLabel="Delete entry"
             confirmVariant="danger"
             pending={mutation.isPending('delete')}
+            blocked={
+              heldDelete.length === 0 ? '' : requests.isOut(deleteKeys[0]!) ? 'This entry is still being deleted.' : 'Another deletion is still running.'
+            }
             confirm={() => void deleteEntry()}
             cancel={() => setConfirmation(undefined)}
             // Asked from the row's right-click menu, which closed with its menu: the row is where the narrator was (#3416). From this panel's own Delete button the dialog goes back to that button.

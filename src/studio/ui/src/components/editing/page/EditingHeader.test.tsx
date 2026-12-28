@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { KeymapContext } from '../../../input/commandKey';
+import { defaultKeymap, keymapFromBindings } from '../../../input/keymap';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
@@ -15,22 +17,24 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function show(checkRecording?: Parameters<typeof EditingHeader>[0]['checkRecording'], checkReason?: string) {
+function show(checkRecording?: Parameters<typeof EditingHeader>[0]['checkRecording'], checkReason?: string, keymap = defaultKeymap()) {
   const daw = createMockDawClient(DAW_SETUPS.reaper, { chapterIds: [], candidateIds: [], findingIds: [] });
   render(
     <ApiProvider api={createMockApi()}>
       <PortOverrides clients={{ daw }}>
         <TooltipProvider>
-          <EditingHeader
-            stepper={null}
-            legend={null}
-            strip={{ open: false, toggle: () => {} }}
-            stripFits={false}
-            drawerOpen={false}
-            onDrawer={() => {}}
-            checkRecording={checkRecording}
-            checkReason={checkReason}
-          />
+          <KeymapContext.Provider value={keymap}>
+            <EditingHeader
+              stepper={null}
+              legend={null}
+              strip={{ open: false, toggle: () => {} }}
+              stripFits={false}
+              drawerOpen={false}
+              onDrawer={() => {}}
+              checkRecording={checkRecording}
+              checkReason={checkReason}
+            />
+          </KeymapContext.Provider>
         </TooltipProvider>
       </PortOverrides>
     </ApiProvider>,
@@ -61,5 +65,15 @@ describe('the Editing header re-check', () => {
   it('offers none while the page has no chapter record to check', () => {
     show(undefined);
     expect(screen.queryByRole('button', { name: 'Check recordings' })).toBeNull();
+  });
+});
+
+describe('the Editing header names the keys its commands have now (#4855)', () => {
+  it.each([
+    ['another key', ['Alt+KeyU'], 'Alt+U'],
+    ['no key', [], null],
+  ])('for Clean up and effects, with %s', (_case, keys, aria) => {
+    show(undefined, undefined, keymapFromBindings({ 'editing.drawer': keys }));
+    expect(screen.getByRole('button', { name: 'Clean up and effects' }).getAttribute('aria-keyshortcuts')).toBe(aria);
   });
 });

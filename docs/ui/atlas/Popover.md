@@ -38,4 +38,5 @@ Storybook title: `Primitives/Popover`. Source: `src/components/primitives/Popove
 - `src/components/script/page/reader/Reader.tsx`
 - `src/components/script/page/registry/useScriptRegistry.ts`
 - `src/components/script/page/tools/text/TextSettings.tsx`
+- `src/components/storybible/CueSpeakerPicker.tsx`
 - `src/components/storybible/source/SourceMenu.tsx`

@@ -1,3 +1,4 @@
+import { useCommandKey } from '../../../input/commandKey';
 import { useEffect, useRef, useState } from 'react';
 import { usePendingAction } from '../../../hooks/usePendingAction';
 import { usePort } from '../../../ports/usePort';
@@ -74,6 +75,7 @@ export function HearIt({
   /** What happened, for the row to say; `undefined` clears it. */
   onResult: (result: { message: string; failed: boolean } | undefined) => void;
 }) {
+  const hearKey = useCommandKey('proof.note.hear').aria;
   const tracks = usePort('tracks');
   const daw = usePort('daw');
   const player = useRangePlayer(tracks.mediaUrl, ROLL);
@@ -234,7 +236,7 @@ export function HearIt({
     <IconButton
       action={on ? 'stop' : 'play'}
       label={on ? STOP_HEARING_LABEL : `${HEAR_LABEL}, ${HEAR_AROUND_SECONDS} s either side`}
-      aria-keyshortcuts="Space"
+      aria-keyshortcuts={hearKey}
       // What is playing can always be stopped, a changed evidence or not.
       disabled={inert && !on}
       disabledReason={finding.time_range ? undefined : NO_TIME}

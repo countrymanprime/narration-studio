@@ -52,7 +52,7 @@ const STAGE_CELL = 'px-1! last:pr-4!';
  * with collapsed ones a pinned cell, being its own layer, covers the half of the row rule inside its box at a fractional scroll offset, and the rule
  * vanished under the names for that one row. In the separate model each cell draws its own rule, once, with the cell.
  */
-const STICKY_NAME = 'sticky left-0 z-[1] bg-[var(--surface)]';
+const STICKY_NAME = 'sticky start-0 z-[1] bg-[var(--surface)]';
 
 /** A disc half filled, drawn with CSS so it reads the same in every font. */
 const underWayMark = (

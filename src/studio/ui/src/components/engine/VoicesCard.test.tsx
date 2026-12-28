@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiProvider } from '../../api/ApiContext';
+import { createMockApi } from '../../api/mockApi';
+import { overlay } from '../../overlay/overlayService';
 import type { GuideEntity } from '../../api/contracts/storyBible';
 import type { ManuscriptChapter } from '../../api/contracts/manuscript';
 import type { Track } from '../../api/contracts/tracks';
@@ -61,6 +64,98 @@ describe('the Voices card', () => {
     draw({ layout: 'folders', narratorCharacter: '', narratorGuids: [], notVoiceGuids: [], tracks: [] });
     const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
     expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining('Narrator'), expect.stringContaining('Queen of Heartsby alias')]);
+  });
+
+  // Issue #3850: characters that could not be read are not "No character", nor a saved id in place of a name.
+  it('says who a track records was not read, and offers no choice, while the characters are unread', () => {
+    const charactersAgain = { what: 'The characters', unread: true, failure: { why: 'no', at: 1 }, busy: false, run: () => undefined };
+    render(
+      <VoicesCard
+        tracks={[...tracks.slice(0, 3), track('king', 'King', 1)]}
+        chapters={chapters}
+        mappings={mappings}
+        setup={{
+          layout: 'folders',
+          narratorCharacter: '',
+          narratorGuids: [],
+          notVoiceGuids: [],
+          tracks: [{ track: 'Queen', characters: ['e-queen'], guids: [] }],
+        }}
+        characters={[]}
+        charactersAgain={charactersAgain}
+        layoutInCard
+        onLayout={vi.fn()}
+        onTrackCharacters={vi.fn()}
+        onNarratorCharacter={vi.fn()}
+        onNotAVoice={vi.fn()}
+      />,
+    );
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining('Narration'),
+      expect.stringContaining('Not read'),
+      expect.stringContaining('Not read'),
+    ]);
+    expect(screen.queryByText(/No character|e-queen/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Choose who the Queen track records' }).getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('says the unread characters once, whichever chapter is picked', async () => {
+    const api = createMockApi();
+    api.guideDialogueCues = vi.fn(async () => Promise.reject(new Error('busy')));
+    render(
+      <ApiProvider api={api}>
+        <VoicesCard
+          tracks={[...tracks.slice(0, 3), track('c9', 'Ch 9', 0, true), track('nar9', 'Narrator', 1)]}
+          chapters={[...chapters, { ...chapters[0]!, id: 'ch9', title: 'Chapter 9', index: 9 }]}
+          mappings={[...(mappings as object[]), { chapterId: 'ch9', trackGuid: 'c9' }] as never}
+          setup={{ layout: 'folders', narratorCharacter: '', narratorGuids: [], notVoiceGuids: [], tracks: [] }}
+          characters={[]}
+          charactersAgain={{ what: 'The characters', unread: true, failure: { why: 'busy', at: 0 }, busy: false, run: () => undefined }}
+          notify={() => {}}
+          layoutInCard
+          onLayout={vi.fn()}
+          onTrackCharacters={vi.fn()}
+          onNarratorCharacter={vi.fn()}
+          onNotAVoice={vi.fn()}
+        />
+      </ApiProvider>,
+    );
+    const said = () => overlay.getSnapshot().toasts.map((toast) => toast.text);
+    await waitFor(() => expect(said()).toEqual(['The characters could not be read: busy']));
+    await waitFor(() => expect(api.guideDialogueCues).toHaveBeenCalledTimes(1));
+    act(() => overlay.dismissToast(overlay.getSnapshot().toasts[0]!.id));
+    await userEvent.setup().selectOptions(screen.getByRole('combobox', { name: 'Chapter' }), 'ch9');
+    expect(screen.getByRole('table', { name: 'Voices of Chapter 9' })).toBeTruthy();
+    await waitFor(() => expect(api.guideDialogueCues).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(said()).toEqual([]);
+    expect(screen.getAllByText('Could not be read')).toHaveLength(1);
+  });
+
+  it('says nothing of the stand-in, and changes nothing, while the saved setup is unread', () => {
+    const onNotAVoice = vi.fn();
+    render(
+      <VoicesCard
+        tracks={tracks}
+        chapters={chapters}
+        mappings={mappings}
+        setup={{ layout: 'flat', narratorCharacter: '', narratorGuids: [], notVoiceGuids: [], tracks: [] }}
+        setupAgain={{ what: 'The voice setup', unread: true, failure: { why: 'no', at: 1 }, busy: false, run: () => undefined }}
+        characters={cast}
+        layoutInCard
+        onLayout={vi.fn()}
+        onTrackCharacters={vi.fn()}
+        onNarratorCharacter={vi.fn()}
+        onNotAVoice={onNotAVoice}
+      />,
+    );
+    const table = screen.getByRole('table');
+    expect(within(table).getAllByText('Not read')).toHaveLength(2);
+    expect(within(table).queryByText(/No character|Narration|by alias/)).toBeNull();
+    expect(within(table).getByRole('button', { name: 'Choose who the Queen track records' }).getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(within(table).getByRole('switch', { name: 'Queen counts as a voice' }));
+    expect(onNotAVoice).not.toHaveBeenCalled();
   });
 
   it("a track's characters are changed from its popover, the Narrator's character from its own", async () => {

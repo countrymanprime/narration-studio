@@ -250,6 +250,14 @@ describe('useGiveBackUnclickedPress, after a click where Space plays', () => {
     }
   });
 
+  it('leaves the page the keyboard after a button that removes its row, not the box it was in', () => {
+    noDialog();
+    at('tool').setAttribute('data-row-remove', 'true');
+    at('field').focus();
+    press('tool');
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('lets Tab go on from the clicked button', () => {
     noDialog();
     press('tool');

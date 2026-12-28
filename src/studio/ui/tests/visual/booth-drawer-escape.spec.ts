@@ -56,8 +56,62 @@ test('Escape closes “Stop recording?” first, then the drawer', async ({ page
   await expect(page.getByRole('button', { name: /^Stop/ })).toBeVisible();
 });
 
-test('Escape closes a hint on one of the panel’s buttons first, then the drawer', async ({ page }) => {
+const hint = (page: Page) => page.locator('[data-hint-popup]');
+const inBooth = (page: Page) => expect(page.getByRole('button', { name: /^Record$/ })).toBeVisible();
+
+test('a hint under a resting mouse goes with the drawer on the first Escape, and a quick second one stays in the Booth', async ({ page }) => {
   await openDrawer(page);
   await panel(page).locator('button').first().hover();
-  await escapeTwice(page, page.locator('[data-hint-popup]'));
+  await expect(hint(page)).toBeVisible();
+  // The first press takes both; the second, sent at once as a narrator used to two layers would, must not leave.
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toBeHidden({ timeout: 300 });
+  await page.keyboard.press('Escape');
+  await expect(hint(page)).toHaveCount(0);
+  await inBooth(page);
+  // A press of the narrator's own, later, leaves the Booth as ever.
+  await page.waitForTimeout(700);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { level: 1, name: 'Script', exact: true })).toBeVisible();
+});
+
+test('a held Escape that closed the drawer and a hint stays in the Booth', async ({ page }) => {
+  await openDrawer(page);
+  await panel(page).locator('button').first().hover();
+  await expect(hint(page)).toBeVisible();
+  await page.keyboard.down('Escape');
+  await page.waitForTimeout(700);
+  for (let i = 0; i < 3; i++) await page.keyboard.down('Escape');
+  await page.keyboard.up('Escape');
+  await expect(panel(page)).toBeHidden();
+  await inBooth(page);
+});
+
+for (const where of ['the drawer itself', 'nothing'] as const) {
+  for (const take of [false, true]) {
+    test(`with the keyboard on ${where}${take ? ' during a take' : ''}, one Escape closes the drawer and its hint and no more`, async ({ page }) => {
+      await openDrawer(page);
+      if (take) {
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('button', { name: /^Stop/ })).toBeVisible();
+      }
+      await panel(page).focus();
+      if (where === 'nothing') await panel(page).evaluate((el) => (el as HTMLElement).blur());
+      await panel(page).locator('button').first().hover();
+      await expect(hint(page)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(panel(page)).toBeHidden();
+      await expect(hint(page)).toHaveCount(0);
+      await page.waitForTimeout(700);
+      await expect(page.getByRole('button', { name: take ? /^Stop/ : /^Record$/ })).toBeVisible();
+      await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    });
+  }
+}
+
+test('Escape closes the hint of the button the keyboard is on first, then the drawer', async ({ page }) => {
+  await openDrawer(page);
+  await panel(page).focus();
+  await page.keyboard.press('Tab');
+  await escapeTwice(page, hint(page));
 });

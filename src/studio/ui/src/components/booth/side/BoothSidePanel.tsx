@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { keyLayerOpen } from '../../../input/targets';
-import { hintShowingIn } from '../../primitives/hintLayer';
+import { ECHO_WINDOW_MS } from '../../primitives/echoGuard';
+import { hintOwnsEscape, hintShowingIn } from '../../primitives/hintLayer';
 import { focusPageMain } from '../../primitives/focusReturn';
 import { focusIsLost } from '../../../hooks/focusIsLost';
 import { useLayoutClass } from '../../../hooks/useLayoutClass';
@@ -10,6 +11,20 @@ import { boothSections, type BoothSideData } from './sections';
 
 /** A click on anything inside one of these keeps the drawer open: the toggle, the words and notes whose click fills the panel, and a toast (the Undo of a dismissal made in the panel). */
 const KEEP_OPEN = '[data-booth-side-keep],[data-toast-region],[role="dialog"],[role="menu"],[role="tooltip"]';
+
+/**
+ * Spends the Escapes of the next moment: the press that closed the drawer took a hint with it, so a second press meant for what the narrator saw as the
+ * next layer (the drawer) must not leave the Booth (#4941). A layer opened meanwhile still takes its own.
+ */
+function spendQuickEscapes(): void {
+  const spend = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || keyLayerOpen()) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  window.addEventListener('keydown', spend, true);
+  window.setTimeout(() => window.removeEventListener('keydown', spend, true), ECHO_WINDOW_MS);
+}
 
 /**
  * Whether the side panel is open. Above 1280 CSS px it is inline and starts open; at 1280 and below it is a drawer over the text, which
@@ -70,10 +85,14 @@ export function BoothSidePanel({
       // Anything open over the drawer (a menu, a popover, the jump menu or another dialog, a question) takes the Escape first, and the drawer takes the next
       // (#4787): this listener runs in the capture phase, ahead of the popup's own.
       if (keyLayerOpen()) return;
-      // A hint on one of the panel's own controls takes it too, and the key is spent: the page must not read it as leaving the Booth.
-      if (hintShowingIn(ref.current)) return event.preventDefault();
+      // A hint asked for (the keyboard on its control, a note from an info icon) takes it too, and the key is spent: the page must not read it as leaving
+      // the Booth. One that shows only because the mouse rests there goes with the drawer, as with a dialog (#3502, #4941).
+      if (hintOwnsEscape(ref.current)) return event.preventDefault();
       event.preventDefault();
+      // Stopped here whatever has focus: from the panel or from nothing the page's own Escape would run too and leave the Booth. A hint that went with
+      // the drawer leaves as its control is hidden.
       event.stopPropagation();
+      if (hintShowingIn(ref.current)) spendQuickEscapes();
       onOpenChange(false);
     };
     const onDown = (event: MouseEvent) => {

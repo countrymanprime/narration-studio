@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { PageScroll, type HistoryEntry } from './PageScroll';
+import { noteBoxes, PageScroll, startAtTop, type HistoryEntry } from './PageScroll';
 
 afterEach(cleanup);
 
@@ -125,5 +125,61 @@ describe('PageScroll', () => {
     } finally {
       delete (HTMLDivElement.prototype as { scrollTop?: number }).scrollTop;
     }
+  });
+
+  it('puts a marked box inside the page back on Back, and only the box it was (#4980)', () => {
+    const places = new Map<string, number>();
+    const at = (page: string, entry: HistoryEntry, name: string) => (
+      <div data-testid="scroller">
+        <PageScroll page={page} entry={entry} places={places} />
+        {page === 'story-bible' ? <div data-testid="box" data-keep-scroll={name} /> : null}
+      </div>
+    );
+    const view = render(at('story-bible', { key: 'a', popped: false }, 'entry:1'));
+    act(() => {
+      view.getByTestId('box').scrollTop = 350;
+      view.getByTestId('box').dispatchEvent(new Event('scroll'));
+    });
+    view.rerender(at('schedule', { key: 'b', popped: false }, ''));
+    view.rerender(at('story-bible', { key: 'a', popped: true }, 'entry:1'));
+    expect(view.getByTestId('box').scrollTop).toBe(350);
+    // Another entry's box (the one asked for was deleted) starts at its top.
+    view.rerender(at('schedule', { key: 'b', popped: true }, ''));
+    view.rerender(at('story-bible', { key: 'a', popped: true }, 'entry:2'));
+    expect(view.getByTestId('box').scrollTop).toBe(0);
+  });
+
+  it('notes the marked boxes when a new history entry starts on the page, with no scroll of theirs (#4980)', () => {
+    const places = new Map<string, number>();
+    const at = (page: string, entry: HistoryEntry) => (
+      <div data-testid="scroller">
+        <PageScroll page={page} entry={entry} places={places} />
+        <div data-testid="box" data-keep-scroll="entries" />
+      </div>
+    );
+    const view = render(at('story-bible', { key: 'a', popped: false }));
+    view.getByTestId('box').scrollTop = 120;
+    view.rerender(at('story-bible', { key: 'b', popped: false }));
+    view.getByTestId('box').scrollTop = 0;
+    view.rerender(at('story-bible', { key: 'a', popped: true }));
+    view.rerender(at('story-bible', { key: 'b', popped: true }));
+    expect(view.getByTestId('box').scrollTop).toBe(120);
+    // What the places were places in is gone: the page and its boxes start at the top, and stay there.
+    startAtTop(view.getByTestId('box'));
+    expect(view.getByTestId('box').scrollTop).toBe(0);
+    expect([...places.keys()].filter((kept) => kept.startsWith('b'))).toEqual([]);
+  });
+
+  it('takes a box drawn anew at its place, not where one of its name was left (#4980)', () => {
+    const places = new Map<string, number>([['a\nentry:1', 350]]);
+    const view = render(
+      <div>
+        <PageScroll page="story-bible" entry={{ key: 'a', popped: false }} places={places} />
+        <div data-testid="box" data-keep-scroll="entry:1" />
+      </div>,
+    );
+    places.set('a\nentry:1', 350);
+    noteBoxes(view.getByTestId('box'));
+    expect(places.get('a\nentry:1')).toBe(0);
   });
 });

@@ -1,3 +1,5 @@
+import { menuKey } from '../../../input/commandKey';
+import type { Keymap } from '../../../input/keymap';
 import type { ContextMenuItem } from '../../primitives/ContextMenu';
 import { registerWordMenuSection, type WordMenuSelection } from '../menu/wordMenuRegistry';
 import type { LinePassage, LineTake, TakesGate } from './types';
@@ -10,16 +12,22 @@ export interface TakesMenuSource {
   show: (passage: LinePassage) => void;
   keep: (passage: LinePassage, take: LineTake) => void;
   gate: () => TakesGate;
+  keymap: () => Keymap;
 }
 
-/** "Show takes of this line" (its key, T, drawn at the row's end like every other menu shortcut) and one "Keep <take>" per take, the active one marked; off with the DAW's sentence when it cannot choose. */
+/** "Show takes of this line" (its key drawn at the row's end like every other menu shortcut) and one "Keep <take>" per take, the active one marked; off with the DAW's sentence when it cannot choose. */
 export function registerTakesMenuSection(source: TakesMenuSource): () => void {
   return registerWordMenuSection({
     order: 300,
     items: (selection): ContextMenuItem[] => {
       const passage = source.passageOf(selection);
       if (!passage || passage.takes.length < 1) return [];
-      const show: ContextMenuItem = { key: 'show-takes', label: 'Show takes of this line', shortcut: ['T'], onSelect: () => source.show(passage) };
+      const show: ContextMenuItem = {
+        key: 'show-takes',
+        label: 'Show takes of this line',
+        ...menuKey(source.keymap(), 'editing.takes.next'),
+        onSelect: () => source.show(passage),
+      };
       // A line with one take has nothing to choose between: the menu opens its takes and offers no Keep.
       if (passage.takes.length < 2) return [show];
       const gate = source.gate();

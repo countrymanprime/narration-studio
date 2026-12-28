@@ -8,6 +8,7 @@
  * `text` row (audit rule 6). A page icon may be worn by a `pageLink` row ("Open in Script") and by nothing else (rule 1).
  */
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
+import type { CommandId } from './input/commands.catalog';
 import {
   faArrowLeft,
   faArrowUp,
@@ -148,7 +149,7 @@ type CatalogFields = {
   /** Sentence case, verb first, no full stop. The shortcut is not written here. */
   tooltip: string;
   /** Shown in parentheses after the tooltip. */
-  shortcut?: string;
+  command?: CommandId;
   /** `rec` draws the icon in `--rec-text` inside an outlined `IconButton`, the research mock's `.ibtn.rec`: a record disc in the text colour read as a status light. */
   tint?: 'rec';
 };
@@ -157,7 +158,7 @@ type IconRow = CatalogFields & { kind: CatalogKind; icon: IconDefinition };
 type TextRow = CatalogFields & { kind: 'text'; icon: null };
 export type CatalogRow = IconRow | TextRow;
 
-const action = (icon: IconDefinition, meaning: string, tooltip: string, shortcut?: string): IconRow => ({ kind: 'action', icon, meaning, tooltip, shortcut });
+const action = (icon: IconDefinition, meaning: string, tooltip: string, command?: CommandId): IconRow => ({ kind: 'action', icon, meaning, tooltip, command });
 const figure = (icon: IconDefinition, meaning: string): IconRow => ({ kind: 'figure', icon, meaning, tooltip: '' });
 const page = (icon: IconDefinition, name: string, tooltip: string): IconRow => ({ kind: 'page', icon, meaning: `page:${name}`, tooltip });
 const pageLink = (icon: IconDefinition, name: string, tooltip: string): IconRow => ({ kind: 'pageLink', icon, meaning: `page:${name}`, tooltip });
@@ -245,8 +246,8 @@ export const CATALOG = {
   openInMaster: pageLink(faGauge, 'master', 'Open in Master & QC'),
 
   // Finding and moving.
-  find: action(faMagnifyingGlass, 'find', 'Find in the manuscript', 'Ctrl+F'),
-  jumpTo: action(faMagnifyingGlass, 'find', 'Jump to a page or run a command', 'Ctrl+K'),
+  find: action(faMagnifyingGlass, 'find', 'Find in the manuscript', 'jump.page'),
+  jumpTo: action(faMagnifyingGlass, 'find', 'Jump to a page or run a command', 'jump.open'),
   locate: action(faLocationCrosshairs, 'locate in text', 'Show in text'),
   showAbove: action(faArrowUp, 'show what is above', 'Show what is above'),
   showBelow: action(faArrowDown, 'show what is below', 'Show what is below'),
@@ -254,8 +255,8 @@ export const CATALOG = {
   back: action(faArrowLeft, 'go back', 'Go back to the page you came from'),
   previous: action(faChevronUp, 'previous item', 'Go to the previous item'),
   next: action(faChevronDown, 'next item', 'Go to the next item'),
-  previousChapter: action(faBackwardStep, 'previous chapter', 'Go to the previous chapter', 'Alt+Up'),
-  nextChapter: action(faForwardStep, 'next chapter', 'Go to the next chapter', 'Alt+Down'),
+  previousChapter: action(faBackwardStep, 'previous chapter', 'Go to the previous chapter', 'editing.chapter.prev'),
+  nextChapter: action(faForwardStep, 'next chapter', 'Go to the next chapter', 'editing.chapter.next'),
   goTo: action(faArrowRight, 'go on', 'Go to the next step'),
   // Proof's way back to the selected note, by which side of the waveform window it lies (#4763).
   noteEarlier: action(faArrowLeft, 'go back', 'Show the selected note, earlier'),
@@ -279,10 +280,10 @@ export const CATALOG = {
   markText: action(faHighlighter, 'mark text', 'Mark the selected text'),
 
   // Audio.
-  play: action(faPlay, 'play', 'Play', 'Space'),
-  pause: action(faPause, 'pause', 'Pause', 'Space'),
-  previousWord: action(faAngleLeft, 'previous word', 'Go to the previous word', 'Left'),
-  nextWord: action(faAngleRight, 'next word', 'Go to the next word', 'Right'),
+  play: action(faPlay, 'play', 'Play', 'workspace.play'),
+  pause: action(faPause, 'pause', 'Pause', 'workspace.play'),
+  previousWord: action(faAngleLeft, 'previous word', 'Go to the previous word', 'workspace.word.prev'),
+  nextWord: action(faAngleRight, 'next word', 'Go to the next word', 'workspace.word.next'),
   stop: action(faStop, 'stop', 'Stop'),
   silenceOutput: action(faVolumeXmark, 'silence output', 'Toggle silence for the output'),
   outputAudio: action(faHeadphones, 'output audio', 'Show volume and output device'),
@@ -334,8 +335,8 @@ export const CATALOG = {
   createChapterTrack: action(faPlus, 'add', 'Create a track for this chapter'),
   createChapterFolder: action(faFolderPlus, 'add a folder of tracks', 'Create a folder for this chapter'),
   folderCaret: action(faChevronRight, 'expand or collapse a folder', 'Toggle the folder'),
-  undo: action(faRotateLeft, 'undo', 'Undo', 'Ctrl+Z'),
-  history: action(faClockRotateLeft, 'undo history', 'Open the undo history', 'Ctrl+Shift+H'),
+  undo: action(faRotateLeft, 'undo', 'Undo', 'undo.last'),
+  history: action(faClockRotateLeft, 'undo history', 'Open the undo history', 'history.open'),
   retry: action(faRotate, 'try again', 'Retry'),
   capabilities: action(faClipboardList, 'what a recording tool can do', 'Show what each recording tool can do'),
   openInReaper: action(faArrowUpRightFromSquare, 'go to REAPER', 'Open in REAPER'),
@@ -347,7 +348,7 @@ export const CATALOG = {
 
   // Script, Story Bible and the extraction tools (SN-B60): the actions those pages draw in the research mock. A catalogue key
   // is the action, so a row that wears an icon another action already wears shares that action's meaning (an alias).
-  bookmark: action(faBookmark, 'bookmark', 'Add a bookmark here', 'B'),
+  bookmark: action(faBookmark, 'bookmark', 'Add a bookmark here', 'bookmark.here'),
   bookmarks: action(faBookmark, 'bookmark', 'Show the bookmarks'),
   // The narrator's stopping place in a chapter ("Read to here"), a bookmark of kind stop: it only marks the place.
   stoppingPlace: action(faFlagCheckered, 'stopping place', 'Mark where you will read to'),
@@ -396,8 +397,8 @@ export const CATALOG = {
   sourceGliner: action(faLocationCrosshairs, 'locate in text', 'Use GLiNER'),
 
   // Editing: the mock's sliders for effects, on Add FX and on the clean-up and effects drawer.
-  addFx: action(faSliders, 'effects', 'Add FX', 'F'),
-  cleanUpAndEffects: action(faSliders, 'effects', 'Show clean up and effects', 'Ctrl+Shift+C'),
+  addFx: action(faSliders, 'effects', 'Add FX', 'editing.fx'),
+  cleanUpAndEffects: action(faSliders, 'effects', 'Show clean up and effects', 'editing.drawer'),
   // The mock draws a wave for it, which is the Proof page's icon (audit rule 1), so a voice sample wears the speech bubble.
   primarySample: action(faStar, 'primary sample', 'Mark the primary sample'),
   moreActions: action(faEllipsis, 'more actions', 'Show more actions'),
@@ -407,13 +408,13 @@ export const CATALOG = {
   repairInReaper: action(faBandage, 'repair in REAPER', 'Open the repair tools in REAPER'),
   // Script: finds who speaks the quoted lines; a line the narrator confirmed is never changed.
   attributeSpeakers: action(faUserTag, 'attribute speakers', 'Find who speaks each line'),
-  voiceSample: action(faCommentDots, 'voice sample', 'Mark a voice sample', 'V'),
+  voiceSample: action(faCommentDots, 'voice sample', 'Mark a voice sample', 'editing.voice-sample'),
   // The mock's wave is the Proof page's icon (audit rule 1), so the takes of a line wear the layers.
-  showTakes: action(faLayerGroup, 'takes', 'Show the takes of this line', 'T'),
+  showTakes: action(faLayerGroup, 'takes', 'Show the takes of this line', 'editing.takes.next'),
   // Replace audio (#2251): the mock's two arrows, one stretch of audio out and another in.
   replaceAudio: action(faRightLeft, 'replace audio', "Use another narrator's audio for these words"),
   // The mock's wave is the Proof page's icon (audit rule 1), so the strip wears the timeline.
-  timelineStrip: action(faTimeline, 'timeline', 'Show the timeline strip', 'S'),
+  timelineStrip: action(faTimeline, 'timeline', 'Show the timeline strip', 'editing.strip'),
 
   // The Engine panel and the other pages that read the DAW (icon-button audit, #2836): a secondary action in a card header, a row or a tool grid
   // is an icon with this hint, never a text button. `checkAgain` is the forced fresh read; `retry` stays the try-again of a failed call.
@@ -482,10 +483,8 @@ export const hearNameAction = (playing = false): IconName => (playing ? 'stop' :
 /** The Font Awesome definition a key draws. */
 export const iconFor = (name: IconName): IconDefinition => CATALOG[name].icon;
 
-export const tooltipWithShortcut = (row: CatalogRow): string => (row.shortcut ? `${row.tooltip} (${row.shortcut})` : row.tooltip);
-
-/** The hint a button shows: the tooltip, then its shortcut in parentheses. */
-export const tooltipFor = (name: ActionName): string => tooltipWithShortcut(CATALOG[name]);
+/** The hint a button shows: the tooltip, then `key` in parentheses, the key its command has now (none, and the tooltip alone). */
+export const tooltipWithKey = (tooltip: string, key: string): string => (key ? `${tooltip} (${key})` : tooltip);
 
 /** The accessible name of a button: the tooltip without the shortcut, which a screen reader gets as `aria-keyshortcuts`. */
 export const nameFor = (name: ActionName): string => CATALOG[name].tooltip;

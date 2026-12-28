@@ -7,6 +7,7 @@ import { expectHolderCleanAfterSave } from '../../studio/drafts/holderContract';
 import { UnsavedDraftsProvider, useUnsavedDrafts } from '../../studio/drafts/unsavedDrafts';
 import { withoutCredits } from '../../chapterKinds';
 import { CreditsPanel } from './CreditsPanel';
+import { OVERDUE_MS } from '../primitives/overdue';
 
 afterEach(cleanup);
 
@@ -943,6 +944,35 @@ describe('Clear credits', () => {
     expect(Object.values((await api.creditsProjectValues()).values).filter(Boolean)).toEqual([]);
     expect(notify).toHaveBeenCalledWith('Credits cleared for this project.');
     expect(screen.getByRole('button', { name: 'Clear credits' })).toHaveProperty('disabled', true);
+  });
+});
+
+// #4986: the clear empties whatever is in the values when it ends, so nothing goes in while it is out.
+describe('while a credits clear is out', () => {
+  it('holds the value fields and the suggestions, and says why once the question is closed', async () => {
+    let answer: () => void = () => {};
+    const { api } = renderPanel({ saveCreditsProjectValues: () => new Promise((resolve) => (answer = () => resolve({}))) });
+    await screen.findByText(/unresolved token/);
+    fireEvent.change(screen.getByLabelText('Author'), { target: { value: 'Lewis Carroll' } });
+    answer();
+    const suggestion = (await screen.findAllByRole('button', { name: 'Use this suggestion' }))[0]!;
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Clear credits' })).toHaveProperty('disabled', false));
+    const save = vi.spyOn(api, 'saveCreditsProjectValues');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear credits' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Clear credits' }));
+    await act(async () => void vi.advanceTimersByTime(OVERDUE_MS));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getAllByRole('button', { name: 'Close' })[0]!);
+    vi.useRealTimers();
+    expect(screen.getByLabelText('Title')).toHaveProperty('readOnly', true);
+    expect(suggestion.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(suggestion);
+    expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('');
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('The credits are still being cleared. The values can be changed when it ends.')).toBeTruthy();
+    await act(async () => answer());
+    expect(screen.getByLabelText('Title')).toHaveProperty('readOnly', false);
+    expect(screen.queryByText(/still being cleared/)).toBeNull();
   });
 });
 

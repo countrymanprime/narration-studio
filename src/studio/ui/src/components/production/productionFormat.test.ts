@@ -21,7 +21,7 @@ describe('production figures', () => {
   });
 
   it('names the logged hours by stage in pipeline order, leaving out a stage with none', () => {
-    expect(stageHoursHint({ proofing: 1.75, recording: 5 + 40 / 60 })).toBe('record 5h 40m · proof 1h 45m');
+    expect(stageHoursHint({ proofing: 1.75, recording: 5 + 40 / 60 })).toBe('record\u00a05h\u00a040m · proof\u00a01h\u00a045m');
     expect(stageHoursHint({})).toBe('');
   });
 });

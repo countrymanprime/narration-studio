@@ -15,7 +15,7 @@ import type { ChapterTrackSummary } from '../../../api/contracts/chapterTrackMap
 import { describeApiError } from '../../../api/errorMessage';
 import { usePort } from '../../../ports/usePort';
 import { destinationFor, type ChapterLinkKind } from '../../engine/destination';
-import { useVoiceSetup } from '../../engine/voiceLayout';
+import { useVoiceLayout, useVoiceSetup } from '../../engine/voiceLayout';
 import { assignmentOf, folderChildren, folderVoices, type Voice } from '../../engine/voices';
 import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
 import { voiceName, withAddedVoices, type WhoCharacter } from './whoIsIn';
@@ -149,6 +149,7 @@ export function useBoothVoices({
   const teleprompter = usePort('teleprompter');
   const voiceTracks = usePort('voiceTracks');
   const { setup, replace } = useVoiceSetup();
+  const shownLayout = useVoiceLayout();
   // The tracks and the links every screen shares (#3269): REAPER's live list over the saved file, read on window focus and every few seconds
   // while a screen watches, so a voice renamed, added or deleted in REAPER is seen before a save and the Booth never disagrees with the Engine.
   // The voices are the tracks' names and nesting, so the outline is enough: the Booth paints from the copy of an earlier run while REAPER's items are not read.
@@ -507,7 +508,7 @@ export function useBoothVoices({
       if (coldNow.current) return notify(coldReadNoVoice(haveVoices.current), 'info');
       if (heldNow.current) return notify(heldNow.current, 'info', undefined, HELD_TOPIC);
       if (voices.length === 0) {
-        notify(destinationFor(setup.layout).noVoiceKeys(linkKind, unchecked), 'info');
+        notify(destinationFor(shownLayout).noVoiceKeys(linkKind, unchecked), 'info');
         return;
       }
       // The Narrator track is there but turned off: the key says why, as its struck hint does, and asks nothing (#3581).
@@ -546,7 +547,7 @@ export function useBoothVoices({
           setStopping(false);
         });
     },
-    [voices, choose, notify, recording, stopTake, onNoTrack, asking, linkKind, unchecked, setup.layout, refusedForStart, narratorOff],
+    [voices, choose, notify, recording, stopTake, onNoTrack, asking, linkKind, unchecked, shownLayout, refusedForStart, narratorOff],
   );
 
   const addOne = useCallback(
@@ -680,7 +681,7 @@ export function useBoothVoices({
       // A key's stop is being answered: stepping now would switch a take that is ending.
       if (stopFor.current !== undefined) return;
       if (voices.length === 0) {
-        notify(destinationFor(setup.layout).noVoiceKeys(linkKind, unchecked), 'info');
+        notify(destinationFor(shownLayout).noVoiceKeys(linkKind, unchecked), 'info');
         return;
       }
       // A take the DAW runs refuses the choice with a notice (`choose`): a key the Booth refuses is not one that acts, so it takes no focus (`byKey` asks the same first).
@@ -695,7 +696,7 @@ export function useBoothVoices({
       );
       choose(voices[(at + by + voices.length) % voices.length], true);
     },
-    [voices, current, choose, notify, linkKind, unchecked, setup.layout, refusedForStart],
+    [voices, current, choose, notify, linkKind, unchecked, shownLayout, refusedForStart],
   );
 
   const whenChosen = useCallback(() => {
