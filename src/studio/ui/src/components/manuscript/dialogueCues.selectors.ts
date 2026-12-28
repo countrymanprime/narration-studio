@@ -15,10 +15,10 @@ export const cueIsConfirmed = (cue: Pick<GuideDialogueCue, 'corrected' | 'speake
 export const cueSpeakerState = (cue: Pick<GuideDialogueCue, 'corrected' | 'speaker_source'>, speaker: unknown): CueSpeakerState =>
   cue.speaker_source === 'narration' ? 'narration' : !speaker ? 'unknown' : cueIsConfirmed(cue) ? 'confirmed' : 'suggested';
 
-/** A line set to narration that stands in no quotation marks: it is plain text again, with no chip. The host's offsets take in
- * the marks and its `quote_text` does not. */
+/** A line set to narration that stands in no quotation marks: it is plain text again, with no chip. A quotation's offsets take in its
+ * two marks and its `quote_text` does not, so anything else is not one. */
 export const isPlainNarration = (cue: Pick<GuideDialogueCue, 'speaker_source' | 'quote_start' | 'quote_end' | 'quote_text'>): boolean =>
-  cue.speaker_source === 'narration' && cue.quote_end - cue.quote_start <= [...cue.quote_text].length;
+  cue.speaker_source === 'narration' && cue.quote_end - cue.quote_start !== [...cue.quote_text].length + 2;
 
 /** The entries a line's chip can name: every character (`isCharacter`: a speaking type, or a Needs Review or Draft entry not yet
  * filed), the same list the speaker picker offers. A line given to any other entry (a place, an item) has no speaker. */
