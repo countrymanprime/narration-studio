@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { typeHueColour } from '../../../kinds/entityColour';
-import { boothDecorations, markAtWord, markNote } from './decorations';
+import { boothDecorations, markNote, marksAtWord } from './decorations';
 import { entities, guideTypes, marks, paragraphs } from './fixture';
 
 describe('decorations come from the real data', () => {
@@ -31,9 +31,15 @@ describe('decorations come from the real data', () => {
   });
 
   it('finds the mark on a clicked word, and none on a plain word or a stale mark', () => {
-    expect(markAtWord(paragraphs, marks, 'p1', 1)?.id).toBe('m1');
-    expect(markAtWord(paragraphs, marks, 'p1', 3)).toBeUndefined();
-    expect(markAtWord(paragraphs, marks, 'p2', 0)).toBeUndefined();
+    expect(marksAtWord(paragraphs, marks, 'p1', 1).map((mark) => mark.id)).toEqual(['m1']);
+    expect(marksAtWord(paragraphs, marks, 'p1', 3)).toEqual([]);
+    expect(marksAtWord(paragraphs, marks, 'p2', 0)).toEqual([]);
+  });
+
+  it('finds every mark on a word that has several, in the order they are drawn (#4907)', () => {
+    const first = marks.marks[0]!;
+    const several = { ...marks, marks: ['a', 'b', 'c', 'd'].map((id) => ({ ...first, id })) };
+    expect(marksAtWord(paragraphs, several, 'p1', 1).map((mark) => mark.id)).toEqual(['a', 'b', 'c', 'd']);
   });
 
   it('a mark reads as its type, its words and its thread after its own text', () => {

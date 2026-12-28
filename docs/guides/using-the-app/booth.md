@@ -60,7 +60,7 @@ available in Audacity yet.
 
 ## The page
 
-The top bar shows the book's name before its tools at the right (cut short when there is no room), so you can see which book is open. It holds the chapter stepper (previous chapter, next chapter, then the chapter menu with the opening and closing credits; a double click on either arrow moves one chapter, and each further quick click moves one more; a screen reader hears the new chapter's name once, never during a take),
+The top bar shows the book's name before its tools at the right (cut short when there is no room), so you can see which book is open. In every supported window the bar keeps one row whatever it has to say, so the text does not move: the book's name gives way first, then the chapter's name is cut short. It holds the chapter stepper (previous chapter, next chapter, then the chapter menu with the opening and closing credits; a double click on either arrow moves one chapter, and each further quick click moves one more; a screen reader hears the new chapter's name once, never during a take),
 where you are (`¶ 14 of 24 · 57% · ~5:53 of audio left`; `At ¶ 14 of 24` once the chapter is recorded to the end), and a chip naming the recording setup (the DAW, or the
 built-in recorder). In a window shorter than about 26 rem (416 px), or shorter than 30 rem (480 px) and no wider than 30 rem, the progress line and the key hints under Record are not drawn (a screen reader still has them), so the side panel has room to read. The chip opens the [audio engine panel](navigation.md#the-audio-engine-panel) over the Booth, as the engine chip does on every other page; the take keeps running. The built-in recorder's chip, like the header's **Built-in** chip, opens Settings > Recording & DAW instead, since it has no DAW to link. The chapter is named by its number and title
 (`Chapter 1: Down the Rabbit-Hole`). **Text settings** chooses the font, the same choice as the reader font on
@@ -106,7 +106,8 @@ the view without moving your place.
 ![Booth after a search for "the": every match in the text is tinted and the chosen one is ringed and being read](../../images/ui/booth-search.webp)
 
 Clicking a Story Bible name, a marked word or a note shows it in the side panel's **Reference**, read-only: the entry, or the
-mark with its note and its replies. A click on another word or on empty space clears it. The side panel also has the suspected
+mark with its note and its replies. A word that carries several marks lists every one of them; a note under a paragraph shows that
+one alone. A click on another word or on empty space clears it. The side panel also has the suspected
 lines of this take, **Last punch**, **In this chapter** (the characters the chapter names or gives lines to, the one with the most lines first, with their voice notes and their
 [voice samples](#voice-samples)), **Coming up** (the next names with a pronunciation) and **This session** (how long you have recorded and
 how many punches). The tinted names in the text, **In this chapter** and **Coming up** find a name by one rule: a whole word that is a Story Bible
@@ -228,7 +229,7 @@ caret back brightens those words again.
 ![Booth - six seconds into a take: the words before the caret are dimmed one by one and the text follows the voice](../../images/ui/booth-following.webp)
 
 A chip on the top bar names a chapter with no track, or another project open, and opens its dialog again. Narrower than 1280 px the chip is a dot, and hovering or focusing it says its words. While it is up the
-footer does not repeat the reason, and the setup chip on the top bar warns too (**REAPER · no track**, **REAPER · several tracks**, **REAPER · track missing**, **REAPER · other project**, **REAPER · not connected**, **REAPER · not armed** when no track is armed to record on, **REAPER · recording elsewhere** while REAPER records a take the Booth does not follow (another track is armed, several are, none is, or the Booth could not read which; the tooltip says which), or **not running** for a DAW that is not running):
+footer does not repeat the reason, and the setup chip on the top bar warns too (**REAPER · no track**, **REAPER · several tracks**, **REAPER · track missing**, **REAPER · other project**, **REAPER · not connected**, **REAPER · not armed** when no track is armed to record on, **REAPER · recording elsewhere** while REAPER records a take the Booth does not follow (another track is armed, several are, none is, or the Booth could not read which; the tooltip says which; in a window narrower than 1180 pixels the chip says only **REAPER**, beside the **REC** pill), or **not running** for a DAW that is not running):
 
 - **Not linked to a track.** The chapter has no track in the DAW project, or several (the chip then reads **Linked to several tracks**), or the track it was linked to is no longer in the project (**Track missing**, as in the audio engine panel; **Folder missing** and **Linked to several folders** in a Voice folders project, where every word says folder). The dialog opens by itself the first
   time you open the chapter, and again each time you click Record or press Space. Enter (and the numpad's Enter) opens nothing: it says why no take started, in a message with **Show details**, which opens the dialog. The Booth reads the project's tracks in the background as soon as it knows the chapter, and the

@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 
-export type ReferenceTarget = { entryId?: string; noteId?: string };
+export type ReferenceTarget = { entryId?: string; noteIds?: readonly string[] };
 
 /**
  * What the side panel's Reference shows. A click on a Story Bible name or a marked word shows it, a click on a plain word or on empty
