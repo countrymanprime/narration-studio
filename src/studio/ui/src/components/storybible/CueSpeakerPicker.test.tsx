@@ -2,8 +2,6 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiProvider } from '../../api/ApiContext';
-import { createMockApi } from '../../api/mockApi';
 import { WIRE_ENTITIES } from '../../api/mockFixtures';
 import { UNKNOWN_SPEAKER } from '../../studio/commands/attributeCue';
 import { GUIDE_TYPES } from '../script/page/reader/readerFixtures';
@@ -33,24 +31,46 @@ describe('CueSpeakerPicker, two entries of one name', () => {
     const onPick = vi.fn();
     const user = userEvent.setup();
     render(
-      <ApiProvider api={createMockApi()}>
-        <CueSpeakerPicker
-          cue={cue}
-          value={UNKNOWN_SPEAKER}
-          held={false}
-          entities={[alice, namesake]}
-          types={GUIDE_TYPES}
-          cues={[cue]}
-          own={own}
-          busy={false}
-          onPick={onPick}
-        />
-      </ApiProvider>,
+      <CueSpeakerPicker
+        cue={cue}
+        value={UNKNOWN_SPEAKER}
+        held={false}
+        entities={[alice, namesake]}
+        types={GUIDE_TYPES}
+        cues={[cue]}
+        own={own}
+        busy={false}
+        onPick={onPick}
+      />,
     );
     await user.click(screen.getByRole('button', { name: /^Speaker for/ }));
     const rows = within(await screen.findByRole('listbox', { name: 'Speakers' })).getAllByRole('option', { name: /^Alice/ });
     expect(rows).toHaveLength(1);
     await user.click(rows[0]!);
     expect(onPick).toHaveBeenCalledWith(own);
+  });
+});
+
+describe('CueSpeakerPicker, typing a nickname', () => {
+  it('finds the character by another of its names', async () => {
+    const hatter = WIRE_ENTITIES.find((row) => row.id === 'mad-hatter')!;
+    const onPick = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <CueSpeakerPicker
+        cue={cue}
+        value={UNKNOWN_SPEAKER}
+        held={false}
+        entities={[alice, { ...hatter, canonical_name: 'Hatter', aliases: [{ ...hatter.aliases[0]!, text: 'Milliner' }] }]}
+        types={GUIDE_TYPES}
+        cues={[cue]}
+        own="alice"
+        busy={false}
+        onPick={onPick}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: /^Speaker for/ }));
+    await user.type(screen.getByRole('combobox', { name: 'Search speakers' }), 'milli{Enter}');
+    expect(onPick).toHaveBeenCalledWith('mad-hatter');
   });
 });

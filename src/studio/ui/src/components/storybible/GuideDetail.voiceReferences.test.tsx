@@ -163,6 +163,41 @@ describe('Story Bible cue speaker list', () => {
   });
 });
 
+// Confirming a suggested speaker is a change the entry's Save writes, and until then the line says so (#4258).
+describe('Story Bible cue speaker, confirming a suggestion', () => {
+  const confirm = async () => {
+    const hatter = WIRE_ENTITIES.find((row) => row.id === 'mad-hatter')!;
+    const user = userEvent.setup();
+    const api = renderDetail(hatter);
+    await screen.findByText('“Oh dear!”');
+    await user.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    const trigger = () => screen.getByRole('button', { name: /^Speaker for “Oh dear!”/ });
+    await user.click(trigger());
+    await user.click(await screen.findByRole('option', { name: /^Confirm/ }));
+    expect(screen.getByText('Not saved yet')).toBeTruthy();
+    const corrected = async () => (await api.guideDialogueCues()).find((cue) => cue.id === 'cue-1')?.corrected;
+    return { user, trigger, corrected };
+  };
+
+  it('writes it on Save, and offers no second Confirm while it is held', async () => {
+    const { user, trigger, corrected } = await confirm();
+    await user.click(trigger());
+    await screen.findByRole('listbox', { name: 'Speakers' });
+    expect(screen.queryByRole('option', { name: /^Confirm/ })).toBeNull();
+    await user.keyboard('{Escape}');
+    expect(await corrected()).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Save changes to this entry' }));
+    await waitFor(async () => expect(await corrected()).toBe(true));
+  });
+
+  it('drops it on Cancel', async () => {
+    const { user, corrected } = await confirm();
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(screen.queryByText('Not saved yet')).toBeNull();
+    expect(await corrected()).toBe(false);
+  });
+});
+
 describe('Story Bible entry: cue speakers saved with the entry (#3447)', () => {
   const alice = WIRE_ENTITIES.find((row) => row.id === 'alice')!;
   const pickAlice = async (user: ReturnType<typeof userEvent.setup>) => {

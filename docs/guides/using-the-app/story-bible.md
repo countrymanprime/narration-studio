@@ -241,7 +241,7 @@ hear how you voiced a character in the app, mark a [voice sample](#voice-samples
 any line left unattributed (three or more speakers active in a scene, or no speaker tag at all, are
 left `unknown` rather than guessed). A line whose speaker a [local model suggested](script.md#a-local-model-for-unknown-speakers) shows **Suggested by the local model:** and the model's reason under it until you confirm or change it. In edit mode, press the speaker's name beside a cue for the same speaker list as
 Script and the Booth: type to find a character or a nickname, with this chapter's characters first; confirm a suggestion; or choose **Narration**
-or **Unknown**. Then press **Save**. A correction survives the next scan - it is never
+or **Unknown**. The line says **Not saved yet** until you press **Save**. A correction survives the next scan - it is never
 silently overwritten by a fresh, possibly-wrong, extraction.
 A line set to **Narration** (the quoted words are not speech) leaves every entry's list.
 
