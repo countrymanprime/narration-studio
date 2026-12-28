@@ -148,7 +148,8 @@ function lineItems(target: Element, deps: ScriptMenuDeps): ContextMenuItem[] {
   const { pickSpeaker } = handlers;
   if (phrase && pickSpeaker) {
     const speaker = lists.entries.find((row) => row.id === phrase.dataset.spk);
-    const name = speaker ? `${speaker.canonical_name}${phrase.dataset.state === 'suggested' ? ' (suggested)' : ''}` : 'not set';
+    const named = speaker ? `${speaker.canonical_name}${phrase.dataset.state === 'suggested' ? ' (suggested)' : ''}` : 'not set';
+    const name = phrase.dataset.state === 'narration' ? 'Narration' : named;
     out.push(item('speaker', `Speaker: ${name}…`, () => pickSpeaker(phrase.dataset.ph as string, phrase.getBoundingClientRect())));
   }
   const mark = lists.marks.find((row) => row.id === attr(target, TARGETS.mark, 'data-a'));

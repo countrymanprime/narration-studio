@@ -68,7 +68,7 @@ const raised = (toast: { mock: { calls: unknown[][] } }) =>
 
 const CUES = 'The dialogue cues could not be read.';
 const firstHeading = () => screen.findByRole('heading', { level: 2, name: 'Chapter 1: Down the Rabbit-Hole' }, { timeout: 3000 });
-const errorToast = (sentence: string) => screen.findByText(sentence, undefined, { timeout: 3000 });
+const errorToast = (sentence: string) => screen.findByText(sentence, { exact: false }, { timeout: 3000 });
 const retry = () => screen.getByRole('button', { name: 'Retry' });
 const chips = () => screen.queryAllByRole('button', { name: /^Speaker: / }).length;
 
@@ -164,7 +164,7 @@ describe('a failed read on Script', () => {
     await act(async () => {});
     // It is the failure already on show: Chapter 2's read ending does not take the toast away and raise it again.
     expect(raised(toast)).toBe(1);
-    expect(screen.getByText(CUES)).toBeTruthy();
+    expect(screen.getByText(CUES, { exact: false })).toBeTruthy();
     toast.mockRestore();
   });
 

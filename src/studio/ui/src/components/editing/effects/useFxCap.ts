@@ -24,6 +24,8 @@ export interface FxCapState {
   ready: boolean;
   /** Why the cap could not be read or saved, or ''. */
   error: string;
+  /** Reads the cap again, after a read that failed, and settles once it has answered; absent while the last read answered. */
+  retry?: () => Promise<void>;
   setCap: (pct: number) => void;
 }
 
@@ -37,8 +39,12 @@ export function useFxCap(): FxCapState {
   const system = usePort('system');
   const [cap, setLocal] = useState(FX_CAP_PCT);
   const [ready, setReady] = useState(false);
-  const [error, setError] = useState('');
+  // Apart, so the read that follows a refused save does not take away what the save said.
+  const [readError, setReadError] = useState('');
+  const [saveError, setSaveError] = useState('');
   const [version, setVersion] = useState(0);
+  // Only the newest read's answer counts.
+  const reads = useRef(0);
   const saves = useRef(0);
 
   // The setting lives in the host and can change elsewhere (Settings has the same row), and a read that failed has no other way back, so the
@@ -49,21 +55,23 @@ export function useFxCap(): FxCapState {
     return () => window.removeEventListener('focus', again);
   }, []);
 
-  useEffect(() => {
-    let live = true;
-    system.settingsForScope('project').then(
+  const read = useCallback(() => {
+    const mine = ++reads.current;
+    return system.settingsForScope('project').then(
       (fields) => {
-        if (!live) return;
+        if (mine !== reads.current) return;
         setLocal(fxCapOf(fields));
         setReady(true);
-        setError('');
+        setReadError('');
       },
-      (e) => live && setError(why(e)),
+      (e) => {
+        if (mine === reads.current) setReadError(why(e));
+      },
     );
-    return () => {
-      live = false;
-    };
-  }, [system, version]);
+  }, [system]);
+  useEffect(() => {
+    void read();
+  }, [read, version]);
 
   const setCap = useCallback(
     (pct: number) => {
@@ -71,11 +79,12 @@ export function useFxCap(): FxCapState {
       setLocal(next);
       // Only the newest save speaks: an older one that fails after a newer one succeeded must not put its error up or its old value back.
       const mine = ++saves.current;
+      setSaveError('');
       system.saveSettings(TOOL, 'project', { [KEY]: String(next) }).then(
-        () => mine === saves.current && setError(''),
+        () => mine === saves.current && setSaveError(''),
         (e) => {
           if (mine !== saves.current) return;
-          setError(why(e));
+          setSaveError(why(e));
           setVersion((v) => v + 1);
         },
       );
@@ -83,5 +92,6 @@ export function useFxCap(): FxCapState {
     [system],
   );
 
-  return { cap, ready, error, setCap };
+  const error = saveError ? `The effect cap was not saved: ${saveError}` : readError ? `The effect cap could not be read: ${readError}` : '';
+  return { cap, ready, error, retry: readError ? read : undefined, setCap };
 }

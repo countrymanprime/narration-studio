@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { OverlayProvider } from '../../overlay/OverlayProvider';
-import { createOverlayService, type OverlayService } from '../../overlay/overlayService';
+import { createOverlayService, overlay, type OverlayService } from '../../overlay/overlayService';
 import type { Notify } from '../primitives/Toast';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -43,6 +43,8 @@ function renderPanel(initial: Initial = {}, openEngine?: () => void, overrides: 
 }
 
 const panel = () => screen.findByRole('dialog', { name: new RegExp(`^Editing check: ${chapter.title}\\b`) });
+/** The dialog that asks for the track link a check was refused for want of. */
+const linkAsk = () => screen.findByRole('dialog', { name: /This chapter can.t be checked yet/ });
 
 describe('a refused start offers Retry', () => {
   it('puts a Retry on the failure toast that starts the check again', async () => {
@@ -68,6 +70,8 @@ describe('a refused start offers Retry', () => {
     const dialog = await panel();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Check editing' }));
     await waitFor(() => expect(notify).toHaveBeenCalled());
+    // It says what failed, never "Error: …" (#4045).
+    expect(notify.mock.calls[0]![0]).toBe('The check could not be started: The host did not answer.');
     const [, tone, action] = notify.mock.calls[0];
     expect(tone).toBe('error');
     expect(action?.label).toBe('Retry');
@@ -127,22 +131,30 @@ describe('EditingCheckPanel', () => {
     await waitFor(() => expect(within(dialog).getByText(/Check editing again: since the last check an item/)).toBeTruthy());
   });
 
-  it('an unmapped refusal offers the inline track link, and confirming it clears the refusal', async () => {
+  it('an unmapped refusal asks for the track link in its own dialog, and confirming it clears the refusal', async () => {
     const user = userEvent.setup();
     renderPanel({ editing: { refusal: 'unmapped' } });
     const dialog = await panel();
     await user.click(within(dialog).getByRole('button', { name: 'Check editing' }));
-    await waitFor(() => expect(within(dialog).getByText(/This chapter can.t be checked yet/)).toBeTruthy());
-    // R3EN1-6: the host's sentence starts with a capital, and only the link step shows: no Check editing, results or Match levels.
-    expect(within(dialog).getByText(/^Link this chapter to the REAPER track/)).toBeTruthy();
-    expect(within(dialog).queryByRole('button', { name: /Check (editing|again)/ })).toBeNull();
-    expect(within(dialog).queryByRole('button', { name: 'Match levels…' })).toBeNull();
-    expect(within(dialog).queryByRole('heading', { name: 'Results' })).toBeNull();
-    const select = await waitFor(() => screen.getByRole('combobox', { name: `Track for ${chapter.title}` }));
+    const ask = await linkAsk();
+    // R3EN1-6: the host's sentence starts with a capital.
+    expect(within(ask).getByText(/^Link this chapter to the REAPER track/)).toBeTruthy();
+    const select = await waitFor(() => within(ask).getByRole('combobox', { name: `Track for ${chapter.title}` }));
     // The picker opens on "Choose a track" (MappingConfirm presets nothing), so a track is picked first.
     await user.selectOptions(select, within(select).getAllByRole('option')[1]!);
-    await user.click(within(dialog).getByRole('button', { name: 'Confirm' }));
-    await waitFor(() => expect(within(dialog).queryByText(/This chapter can.t be checked yet/)).toBeNull());
+    await user.click(within(ask).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /This chapter can.t be checked yet/ })).toBeNull());
+  });
+
+  it('offers no Match levels while the chapter has no usable track link: it would act on no track', async () => {
+    const user = userEvent.setup();
+    renderPanel({ editing: { refusal: 'unmapped' } });
+    const dialog = await panel();
+    expect(within(dialog).getByText('Match levels…')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: 'Check editing' }));
+    await linkAsk();
+    // By text: the dialog over this panel hides its roles, which would pass with the button still there.
+    expect(within(dialog).queryByText('Match levels…')).toBeNull();
   });
 
   it('a double click on Check editing does not cancel the check it started (class of #3034)', async () => {
@@ -170,7 +182,7 @@ describe('EditingCheckPanel', () => {
       mappings: [],
     });
     await user.selectOptions(select, option);
-    await user.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+    await user.click(within(await linkAsk()).getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(notify).toHaveBeenCalledWith('Track linked. Chapter 9 was linked to that track and is now not linked.'));
     expect(set).toHaveBeenCalledWith(chapter.id, option.value);
   });
@@ -205,9 +217,9 @@ describe('EditingCheckPanel', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Check editing' }));
     const select = await waitFor(() => screen.getByRole('combobox', { name: `Track for ${chapter.title}` }));
     await user.selectOptions(select, within(select).getAllByRole('option')[1] as HTMLOptionElement);
-    await user.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+    await user.click(within(await linkAsk()).getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringContaining('REAPER did not answer'), 'error'));
-    expect(within(dialog).getByRole('combobox', { name: `Track for ${chapter.title}` })).toBeTruthy();
+    expect(within(await linkAsk()).getByRole('combobox', { name: `Track for ${chapter.title}` })).toBeTruthy();
   });
 
   it('running shows real progress and Cancel, and cancelling leaves a partial result the narrator can check again from', async () => {
@@ -343,6 +355,7 @@ describe('EditingCheckPanel', () => {
     it('a source save that does not answer is given up with a message, and the chips come back', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       try {
+        const toast = vi.spyOn(overlay, 'toast');
         const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
         const { api } = renderPanel();
         vi.spyOn(api, 'editingSetSourceChoice').mockReturnValue(new Promise(() => undefined));
@@ -356,7 +369,7 @@ describe('EditingCheckPanel', () => {
             .some((found) => !found.classList.contains('sr-only')),
         ).toBe(true);
         await act(() => vi.advanceTimersByTimeAsync(SAVE_LIMIT_MS));
-        expect(within(dialog).getByRole('alert').textContent).toContain('the app did not answer.');
+        expect(toast).toHaveBeenCalledWith('The source choice could not be saved: the app did not answer.', expect.objectContaining({ tone: 'error' }));
         expect(chip.getAttribute('aria-disabled')).toBeNull();
       } finally {
         vi.useRealTimers();
@@ -465,7 +478,7 @@ describe("the check starts against the shared state's document (#3413)", () => {
     const { close } = renderPanel({ editing: { refusal: 'multiple_tracks' } }, openEngine);
     const dialog = await panel();
     await user.click(within(dialog).getByRole('button', { name: 'Check editing' }));
-    await user.click(await within(dialog).findByRole('button', { name: 'Open the audio engine panel' }));
+    await user.click(await within(await linkAsk()).findByRole('button', { name: 'Open the audio engine panel' }));
     expect(close).toHaveBeenCalledTimes(1);
     expect(openEngine).toHaveBeenCalledTimes(1);
   });

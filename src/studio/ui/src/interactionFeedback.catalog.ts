@@ -95,9 +95,7 @@ export const SILENT_CATCHES: Record<string, string> = {
   'src/studio/useParagraphIds.ts#1':
     "Retry of the paragraph ids from the Script page's toast: a failure is recorded on the key again, which raises the toast again.",
   'src/components/production/usePipelineSources.ts#1':
-    'The chapter list read for the pairing: unreadable, the Master cell and Next up\'s failing chapter stay absent and read "Not measured yet"; the store records the failure for the pages that show it.',
-  'src/components/production/usePipelineSources.ts#2':
-    "The delivery measurement read beside the list: unreadable, the Master cell and Next up's failing chapter stay absent, as before.",
+    'The chapter list read for the pairing: unreadable with none held, the page is its error card with Retry; the store records the failure for the pages that show it.',
   'src/studio/useChapters.ts#1':
     "A reader that mounts on a list whose read failed asks once more: the failure is recorded in the store's `errors` for the page that shows it.",
   'src/studio/useChapters.ts#2':
@@ -238,8 +236,6 @@ export const SILENT_CATCHES: Record<string, string> = {
     'Hydrates whatever run was already in flight, then refreshes the count; a failure here leaves the count at its last known value, and every narrator-triggered action still shows its own failure inline.',
   'src/components/proof/inspector/useShownEvidence.ts#1':
     'Re-reads a finding after the host refused a decision, only to tell changed evidence apart; when the re-read fails too, the inline alert still shows the host reason for the refusal, so nothing is hidden (the same reading the Proof Inspector makes).',
-  'src/components/editing/EditingCheckPanel.tsx#1':
-    "Reads the chapter's stored analysis-source choice on open; a failed read just leaves the default (items) selected, which is already correct for a chapter with no choice made yet, so there is nothing to guard or retry.",
   'src/components/engine/CleanupToolsDialog.tsx#1':
     'Hydrates whatever launch was already in flight when the dialog reopened; the narrator can press Open either way, and a launch shows its own failure inline.',
   'src/components/engine/RenderConfigDialog.tsx#1':

@@ -75,7 +75,7 @@ describe('the layout before the host answers (#3295)', () => {
     };
     const run = mount(api);
     await waitFor(() => expect(run.last()).toEqual({ layout: 'unknown', held: false }));
-    expect(run.toast.mock.calls.map(([message]) => message)).toEqual(['The voice setup could not be read: the file is unreadable.']);
+    expect(run.toast.mock.calls.map(([message]) => message)).toEqual(['The voice setup could not be read: the file is unreadable']);
     const [, options] = run.toast.mock.calls[0]!;
     expect(options).toMatchObject({ tone: 'error', action: { label: 'Retry' } });
     // Any read that works takes the message down, whichever Retry ran it.

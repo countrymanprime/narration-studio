@@ -53,27 +53,30 @@ function Entry({
   );
 }
 
-/** What was clicked in the text: the Story Bible entry and/or the note on a marked word. Read-only; the entry opens in the Story Bible. */
+/** What was clicked in the text: the Story Bible entry and/or the notes on a marked word. Read-only; the entry opens in the Story Bible. */
 export function Reference({ reference, onOpenEntry }: { reference: BoothReference | null; onOpenEntry: (id: string) => void }) {
-  if (!reference || (!reference.entry && !reference.note)) return null;
-  const { entry, note } = reference;
+  if (!reference || (!reference.entry && !reference.notes?.length)) return null;
+  const { entry, notes = [] } = reference;
   return (
     <SideSection title="Reference" id="booth-reference">
-      {entry ? <Entry entry={entry} character={reference.character ?? false} colour={reference.colour} onOpenEntry={onOpenEntry} /> : null}
-      {note ? (
-        <div className="flex flex-col gap-1.5" data-ref="note">
-          <div className="flex items-baseline gap-2">
-            <b>{note.name}</b>
-            <span className={DIM_CLASS}>“{note.quote}”</span>
-          </div>
-          {note.messages.map((message, index) => (
-            <div key={index}>
-              {message.who ? <span className={DIM_CLASS}>{message.who}: </span> : null}
-              {message.text}
+      {/* The entry and each mark stand 12 px apart, and 6 px inside one, so they do not run together (#4907). */}
+      <div className="flex flex-col gap-3">
+        {entry ? <Entry entry={entry} character={reference.character ?? false} colour={reference.colour} onOpenEntry={onOpenEntry} /> : null}
+        {notes.map((note, i) => (
+          <div key={i} className="flex flex-col gap-1.5" data-ref="note">
+            <div className="flex items-baseline gap-2">
+              <b>{note.name}</b>
+              <span className={DIM_CLASS}>“{note.quote}”</span>
             </div>
-          ))}
-        </div>
-      ) : null}
+            {note.messages.map((message, index) => (
+              <div key={index}>
+                {message.who ? <span className={DIM_CLASS}>{message.who}: </span> : null}
+                {message.text}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
     </SideSection>
   );
 }

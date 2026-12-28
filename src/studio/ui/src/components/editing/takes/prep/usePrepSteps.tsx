@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { leftOutSentence, nothingChangedSentence } from '../../levelMatchWords';
+import type { LevelMatchPreviewResult } from '../../../../api/contracts/cleanup';
+import { retryAction } from '../../../primitives/Toast';
+import { useCallback, useEffect, useRef, useState, type ReactNode, useMemo } from 'react';
 import type { DawCapabilities } from '../../../../api/contracts/daw';
 import type { TakeEvidenceResult } from '../../../../api/contracts/takeEvidence';
-import { describeApiError } from '../../../../api/errorMessage';
+import { describeApiError, apiErrorMessage } from '../../../../api/errorMessage';
 import { useApi } from '../../../../api/ApiContext';
 import { overlay } from '../../../../overlay/overlayService';
 import { usePort } from '../../../../ports/usePort';
@@ -11,8 +14,22 @@ import { registerTakeControl } from '../takeControls';
 import type { LinePassage, LineTake } from '../types';
 import { PrepConfirmBody } from './PrepConfirm';
 import { PrepStatus, PrepStepButton, PrepStepDone } from './PrepControls';
-import { LEVEL_METRIC, LEVEL_TARGET_DB, LEVEL_TOLERANCE, STEP_TEXT, isTrim, normaliseCommand, trimCommand, type PrepStepId, type RangesOf } from './prepSteps';
+import {
+  LEVEL_METRIC,
+  LEVEL_TARGET_DB,
+  LEVEL_TOLERANCE,
+  STEP_TEXT,
+  isTrim,
+  normaliseCommand,
+  trimCommand,
+  type LevelMatcher,
+  type PrepStepId,
+  type RangesOf,
+} from './prepSteps';
 import { useDawCapabilities } from '../../../../hooks/useDawCapabilities';
+import { useRequestOut } from '../../../../hooks/useRequestOut';
+import { LEVELS_STILL_OUT, levelMatchKey } from '../../levelMatchKey';
+import { useChapterTrackProject } from '../../../chapterTracks/ChapterTrackState';
 
 export interface PrepOptions {
   journal: Pick<Journal, 'act' | 'undo'>;
@@ -46,7 +63,21 @@ const NO_RANGES = 'The pauses and breaths of this take have not been located yet
 export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSteps {
   const daw = usePort('daw');
   const takes = usePort('takes');
-  const matcher = useApi();
+  const api = useApi();
+  const project = useChapterTrackProject();
+  const { isOut, during } = useRequestOut(api);
+  // A level match of this chapter still out, from here or from Match levels, is not sent again (#4972).
+  const matcher = useMemo<LevelMatcher>(
+    () => ({
+      levelMatchPreview: (...args) => api.levelMatchPreview(...args),
+      levelMatchApply: async (chapterId, ...args) => {
+        const key = levelMatchKey(project, chapterId);
+        if (isOut(key)) throw new Error(LEVELS_STILL_OUT);
+        return during(key, () => api.levelMatchApply(chapterId, ...args));
+      },
+    }),
+    [api, project, isOut, during],
+  );
   const { caps: heard, failed } = useDawCapabilities();
   const caps: DawCapabilities | 'error' | null = failed ? 'error' : heard;
   const [fresh, setFresh] = useState<Record<string, TakeEvidenceResult>>({});
@@ -135,14 +166,26 @@ export function usePrepSteps({ journal, hidden, rangesOf }: PrepOptions): PrepSt
       });
       return yes ? { command: trimCommand(daw, passage, step, ranges, dawName), undoHint: `Undo it in ${dawName}.` } : null;
     }
-    let items: number;
+    let found: LevelMatchPreviewResult;
     try {
-      items = (await matcher.levelMatchPreview(passage.chapterId, LEVEL_METRIC, LEVEL_TARGET_DB, LEVEL_TOLERANCE)).candidates.length;
+      found = await matcher.levelMatchPreview(passage.chapterId, LEVEL_METRIC, LEVEL_TARGET_DB, LEVEL_TOLERANCE);
     } catch (error) {
-      overlay.toast(describeApiError(error), { tone: 'error' });
+      overlay.toast(`The levels could not be read: ${apiErrorMessage(error)}`, {
+        tone: 'error',
+        action: retryAction(() => void latest.current.run(passage, step)),
+      });
       return null;
     }
-    const yes = await overlay.confirm({ title: `${label}?`, body: <PrepConfirmBody step={step} dawName={dawName} items={items} />, confirmLabel: label });
+    const items = found.candidates.length;
+    if (items === 0) {
+      overlay.toast(nothingChangedSentence(found) ?? 'Nothing to change: every take is already within the level.');
+      return null;
+    }
+    const yes = await overlay.confirm({
+      title: `${label}?`,
+      body: <PrepConfirmBody step={step} dawName={dawName} items={items} leftOut={leftOutSentence(found)} />,
+      confirmLabel: label,
+    });
     return yes ? { command: normaliseCommand(matcher, passage, dawName), undoHint: `Undo it in ${dawName}.` } : null;
   }
 

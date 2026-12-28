@@ -26,7 +26,7 @@ import { isListableChapter } from '../../../state';
 import { CreditsSetupDialog } from '../../credits/CreditsSetupDialog';
 import { LoadError } from '../../layout/LoadError';
 import { retailSampleRange } from '../../manuscript/retailSampleRange';
-import { keepFocusOnRemoval } from '../../layout/keepFocusOnRemoval';
+import { focusWhatCameIn } from '../../layout/focusWhatCameIn';
 import { useBusyUntilAnswered } from '../../layout/useBusyUntilAnswered';
 import { IconButton } from '../../primitives/IconButton';
 import { KeyHints } from '../../primitives/KeyHints';
@@ -90,14 +90,14 @@ import { lookupTarget } from './tools/select/lookupTarget';
 import { MarkComposer } from './tools/select/MarkComposer';
 import { MarksDialog } from './tools/select/MarksDialog';
 import { SelectionTool } from './tools/select/SelectionTool';
-import { SpeakerPickList } from '../../booth/reading/SpeakerPickList';
+import { cueValueOf, SpeakerPickList } from '../../booth/reading/SpeakerPickList';
 import { suggestionReasonLine } from '../../manuscript/dialogueCues.selectors';
 import { scriptSpeakers } from './tools/speaker/scriptSpeakers';
 import { TextSettingsPopover } from './tools/text/TextSettings';
 import { readerVars } from './tools/text/readerText';
 import { useTextPrefs } from './tools/text/useTextPrefs';
 import { useParagraphIds, withLines } from '../../../studio/useParagraphIds';
-import { describeApiError } from '../../../api/errorMessage';
+import { apiErrorMessage } from '../../../api/errorMessage';
 
 export type ScriptPageProps = {
   notify: Notify;
@@ -230,7 +230,11 @@ function ScriptWorkspace({
   const retryFailed = useCallback(() => Promise.all([failedReads.retry(), lines.retry()]), [failedReads, lines]);
   const unreadAgain = useBusyUntilAnswered(retryFailed);
   const unread = failedReads.message !== '' || Boolean(lines.error);
-  const sayUnread = useErrorToast(failedReads.message || (lines.error ? describeApiError(lines.error) : ''), () => void retryFailed());
+  const sayUnread = useErrorToast(
+    failedReads.message || (lines.error ? `The line numbers could not be read: ${apiErrorMessage(lines.error)}` : ''),
+    () => void retryFailed(),
+  );
+  const [retryFocus] = useState(() => focusWhatCameIn({ fromStart: true }));
   const commands = useScriptCommands();
   const bookmarks = useBookmarks();
   const credits = useScriptCredits();
@@ -779,16 +783,19 @@ function ScriptWorkspace({
     <>
       {/* The message goes after a while; the way to read again stays, first in the group so no other button moves (#3850). */}
       {(unread || unreadAgain.busy) && (
-        <IconButton
-          ref={keepFocusOnRemoval}
-          action="retry"
-          label="Read again what could not be read"
-          pending={unreadAgain.busy}
-          onClick={() => {
-            unreadAgain.run();
-            sayUnread();
-          }}
-        />
+        // Once everything is read the button goes: the keyboard goes to the group's next control.
+        <span data-unread-line className="contents">
+          <IconButton
+            ref={retryFocus}
+            action="retry"
+            label="Read again what could not be read"
+            pending={unreadAgain.busy}
+            onClick={() => {
+              unreadAgain.run();
+              sayUnread();
+            }}
+          />
+        </span>
       )}
       {/* Hidden by a box of its own: a hidden button in its tooltip's box still takes a gap of the row. */}
       <span className="inline-flex min-[1180px]:hidden">
@@ -944,12 +951,18 @@ function ScriptWorkspace({
             speakers={picker.names}
             speaker={picker.phrase.speaker?.canonical_name ?? ''}
             confirmed={picker.phrase.state === 'confirmed'}
-            unknown={!picker.phrase.speaker}
+            unknown={picker.phrase.state === 'unknown'}
+            narration={picker.phrase.state === 'narration'}
             inChapter={picker.inChapter}
             aliases={picker.aliases}
             reason={picker.phrase.reason?.trim() ? suggestionReasonLine(picker.phrase.reason.trim()) : undefined}
-            onPick={(name) => {
-              const entryId = name === picker.phrase.speaker?.canonical_name ? picker.phrase.speaker.id : picker.entryOf.get(name);
+            onPick={(choice) => {
+              const entryId =
+                typeof choice !== 'string'
+                  ? cueValueOf(choice)
+                  : choice === picker.phrase.speaker?.canonical_name
+                    ? picker.phrase.speaker.id
+                    : picker.entryOf.get(choice);
               if (entryId) void commands.confirmSpeaker(picking.cueId, entryId);
               setPicking(null);
             }}

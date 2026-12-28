@@ -8,6 +8,8 @@ const gainCandidateSchema = z.object({
 
 export const levelMatchPreviewResultSchema = z.object({
   candidates: z.array(gainCandidateSchema),
+  unchecked: z.number().optional(),
+  silent: z.number().optional(),
 }) satisfies z.ZodType<LevelMatchPreviewResult>;
 
 const gainChangeSchema = z.object({
@@ -25,4 +27,6 @@ const staleGainCandidateSchema = z.object({
 export const levelMatchApplyResultSchema = z.object({
   changed: z.array(gainChangeSchema),
   stale: z.array(staleGainCandidateSchema),
+  unchecked: z.number().optional(),
+  silent: z.number().optional(),
 }) satisfies z.ZodType<LevelMatchApplyResult>;

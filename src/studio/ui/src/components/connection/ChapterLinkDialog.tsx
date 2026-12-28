@@ -398,7 +398,9 @@ export function ChapterLinkDialog({
       }
       secondary={{ label: 'Check again', onPress: checkAgain, pending: read.status === 'loading' }}
     >
-      {voiceSetup.unknown && <UnreadLine failed reading={READING_TRACKS} unread={`${LAYOUT_UNREAD}.`} retry={voiceSetup.refresh} fromStart />}
+      {voiceSetup.unknown && (
+        <UnreadLine failed reading={READING_TRACKS} unread={`${LAYOUT_UNREAD}.`} retry={() => voiceSetup.retryRead() ?? Promise.resolve()} fromStart />
+      )}
       {read.status === 'loading' && <p role="status">{READING_TRACKS}</p>}
       {read.status === 'failed' && (
         <p role="alert" className="text-[var(--danger-text)]">

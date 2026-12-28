@@ -47,7 +47,7 @@ export function BoothSidePanel({
   onOpenChange: (open: boolean) => void;
 }) {
   const ref = useRef<HTMLElement>(null);
-  const shown = data.reference?.entry ?? data.reference?.note;
+  const shown = data.reference?.entry ?? data.reference?.notes?.[0];
   const [lastShown, setLastShown] = useState(shown);
   if (lastShown !== shown) {
     setLastShown(shown);

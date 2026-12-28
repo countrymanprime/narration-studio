@@ -4,5 +4,7 @@
       "itemGuid": "{ITEM-1}",
       "deltaDb": 3.5
     }
-  ]
+  ],
+  "unchecked": 1,
+  "silent": 1
 }

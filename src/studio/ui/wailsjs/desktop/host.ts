@@ -1961,7 +1961,7 @@ export function GuideUnrelate(id: string, otherID: string, label: string): $Canc
 
 /**
  * LevelMatchApply re-measures the same items LevelMatchPreview would (never the narrator's last-seen answer) and
- * sends every item that still needs a change to REAPER's apply_item_gain, in one undo block.
+ * sends every item that still needs a change to REAPER's set_item_gain, in one undo block.
  */
 export function LevelMatchApply(chapterID: string, metric: string, targetValueDB: number, toleranceDB: number): $CancellablePromise<string> {
     return $Call.ByID(3552837571, chapterID, metric, targetValueDB, toleranceDB);
@@ -1970,8 +1970,7 @@ export function LevelMatchApply(chapterID: string, metric: string, targetValueDB
 /**
  * LevelMatchPreview measures every analyzable item on chapterID's linked track and proposes the gain change that
  * would bring each one within toleranceDB of targetValueDB on metric ("integrated_lufs" or "rms_dbfs",
- * levelnormalize.Metric's own values). It changes nothing: REAPER's item volumes are read only when LevelMatchApply
- * is called.
+ * levelnormalize.Metric's own values), counting the volumes REAPER has on each item now. It changes nothing.
  */
 export function LevelMatchPreview(chapterID: string, metric: string, targetValueDB: number, toleranceDB: number): $CancellablePromise<string> {
     return $Call.ByID(1028701999, chapterID, metric, targetValueDB, toleranceDB);

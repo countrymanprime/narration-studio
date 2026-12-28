@@ -13,6 +13,7 @@ export function UnreadLine({
   unread,
   retry,
   fromStart = false,
+  otherwise,
 }: {
   failed: boolean;
   /** What the line says while the read is out. */
@@ -23,9 +24,11 @@ export function UnreadLine({
   retry: () => Promise<unknown>;
   /** After the read, focus the first control beside the line even if it was there already. */
   fromStart?: boolean;
+  /** Where the keyboard goes when the read brought in no control. */
+  otherwise?: () => HTMLElement | null;
 }) {
   const { busy, run } = useBusyUntilAnswered(retry);
-  const [ref] = useState(() => focusWhatCameIn({ fromStart }));
+  const [ref] = useState(() => focusWhatCameIn({ fromStart, otherwise }));
   // A caller may clear its failure while it reads again: the line keeps its Retry, busy, so the keyboard stays on it.
   const shown = failed || busy;
   return (

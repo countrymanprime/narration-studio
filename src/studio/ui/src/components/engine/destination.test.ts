@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { childNames, createdSentence, destinationFor } from './destination';
+import { createdSentence, destinationFor } from './destination';
 
 // #3271: the project's layout (flat, or Voice folders) is one setting, so every sentence that names where a chapter records follows it. Each layout is
 // pinned over every message the function builds, so a flat sentence cannot show on a folders project or the other way round.
@@ -96,28 +96,15 @@ describe('destinationFor names where a chapter records from the project layout',
     expect(all.filter((sentence) => /records on one track/.test(sentence))).toEqual([]);
   });
 
-  it('says what the DAW made, that it is linked here and not saved yet, and what is left of a partly done create (#3748, #4095)', () => {
-    const made = (name: string, index: number) => ({ guid: `{${index}}`, name, index, notVoice: name === 'Extras' });
+  it('says what the DAW made, that it is linked, and what is left of a partly done create (#3748, #4095)', () => {
     const folder = {
       track: { name: 'Opening' },
       voice: { guid: '{4}', name: 'Narrator', index: 4 },
-      children: [made('Narrator', 4), made('Alice', 5), made('Extras', 6)],
     };
-    expect(createdSentence(folder, 'REAPER')).toBe('Folder “Opening” is in REAPER, linked here. Save the REAPER project to keep it.');
-    const partial = { ...folder, children: [made('Narrator', 4)], message: 'REAPER added 1 of the 3 tracks asked for. Add the rest in REAPER.' };
-    expect(createdSentence(partial, 'REAPER')).toBe(
-      'Folder “Opening” is in REAPER, linked here. Save the REAPER project to keep it. REAPER added 1 of the 3 tracks asked for. Add the rest in REAPER.',
-    );
-    // Each voice name is isolated before the list is joined, so two right-to-left names keep their order (#4113).
-    const arabic = (name: string, index: number) => ({ guid: `{${index}}`, name, index, notVoice: false });
-    expect(
-      childNames({
-        track: { name: 'Opening' },
-        voice: { guid: '{4}', name: 'Narrator', index: 4 },
-        children: [arabic('\u0627\u0644\u0641', 4), arabic('\u0628\u0627\u0628', 5), arabic('Extras', 6)],
-      }),
-    ).toBe('\u2068' + '\u0627\u0644\u0641' + '\u2069, \u2068' + '\u0628\u0627\u0628' + '\u2069 and Extras');
-    expect(createdSentence({ track: { name: 'Opening' } }, 'REAPER')).toBe('Track “Opening” is in REAPER, linked here. Save the REAPER project to keep it.');
+    expect(createdSentence(folder, 'REAPER')).toBe('Folder created in REAPER and linked. Save the REAPER project to keep it.');
+    const partial = { ...folder, message: 'REAPER added 1 of the 3 tracks asked for. Add the rest in REAPER.' };
+    expect(createdSentence(partial, 'REAPER')).toBe('Folder created and linked. REAPER added 1 of the 3 tracks asked for. Add the rest in REAPER.');
+    expect(createdSentence({ track: { name: 'Opening' } }, 'REAPER')).toBe('Track created in REAPER and linked. Save the REAPER project to keep it.');
   });
 
   it('a folder whose every track is marked as not a voice names the switch in either layout, and in Flat the other fix (#3828)', () => {
@@ -150,17 +137,9 @@ describe('the toast sentences that carry a name isolate a right-to-left one (#41
     expect(isolates(destinationFor('flat').linkedToast('Chapter 1'))).toBe('');
   });
 
-  it('the created message isolates an Arabic track or folder name once', () => {
-    expect(createdSentence({ track: { name: arabic } }, 'REAPER')).toBe(
-      `Track “${FSI}${arabic}${PDI}” is in REAPER, linked here. Save the REAPER project to keep it.`,
-    );
-    expect(isolates(createdSentence({ track: { name: arabic }, voice: { guid: '{1}', name: 'Narrator', index: 1 } }, 'REAPER'))).toBe(`${FSI}${PDI}`);
-  });
-
   it('a name with controls of its own is isolated by exactly one balanced pair', () => {
     const hostile = `\u202E${arabic}\u2069\u2066`;
     expect(isolates(destinationFor('flat').linkedToast(hostile))).toBe(`${FSI}${PDI}`);
-    expect(isolates(createdSentence({ track: { name: hostile } }, 'REAPER'))).toBe(`${FSI}${PDI}`);
   });
 });
 

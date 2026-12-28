@@ -81,14 +81,29 @@ describe('pickups-page-commands', () => {
     expect(lines.find((row) => row.label.includes('A click before'))!.hint).toBe('Chapter 2 · Low Tide');
   });
 
-  it('choosing-a-line-shows-its-chapter-and-selects-the-line', async () => {
+  // #4395: from All chapters the line is already listed, so the list is left as it is; only another chapter's view goes to the line's.
+  it('choosing-a-line-selects-it-and-leaves-every-chapter-listed', async () => {
     renderPage();
     await listed();
     const target = items('Pickups').find((row) => row.label.includes('Say Aoife'))!;
     act(() => target.run());
     await waitFor(() => expect(document.querySelector('tr[aria-current="true"]')?.textContent).toContain('Say Aoife as EE-fa.'));
-    expect(screen.queryByText('Recorded again already.')).toBeNull();
-    expect(screen.queryByText('She walked past the', { exact: false })).toBeNull();
+    expect(byId('scope.all').disabledReason).toBe('Every chapter is already showing.');
+    expect(screen.queryByText('She walked past the', { exact: false })).toBeTruthy();
+  });
+
+  it('choosing-a-line-of-another-chapter-shows-that-chapter', async () => {
+    renderPage();
+    await listed();
+    act(() => byId('scope.c2').run());
+    await waitFor(() => expect(byId('scope.c2').disabledReason).toBe('Already showing this chapter.'));
+    act(() =>
+      items('Pickups')
+        .find((row) => row.label.includes('Say Aoife'))!
+        .run(),
+    );
+    await waitFor(() => expect(document.querySelector('tr[aria-current="true"]')?.textContent).toContain('Say Aoife as EE-fa.'));
+    expect(byId('scope.c2').disabledReason).toBeUndefined();
   });
 
   it('the-chapter-filter-follows-the-chapter-showing', async () => {

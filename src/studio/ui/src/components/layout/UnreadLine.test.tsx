@@ -84,3 +84,45 @@ describe('UnreadLine', () => {
     expect(document.activeElement).toBe(retry);
   });
 });
+
+// Issue #4045: a caller may wrap the line in a box of its own that goes with it, and what came in is then beside that box.
+describe('a Retry whose wrapper goes with the line', () => {
+  function Wrapped({ otherwise }: { otherwise?: () => HTMLElement | null }) {
+    const [read, setRead] = useState(false);
+    return (
+      <TooltipProvider>
+        <main tabIndex={-1}>
+          <button type="button">Already there</button>
+          <section>
+            {read ? (
+              <ul>
+                <li>{!otherwise && <button type="button">Came in</button>}</li>
+              </ul>
+            ) : (
+              <div className="pt-3">
+                <UnreadLine failed reading="Reading…" unread="Nothing to show." retry={async () => setRead(true)} otherwise={otherwise} />
+              </div>
+            )}
+          </section>
+        </main>
+      </TooltipProvider>
+    );
+  }
+  const press = () => {
+    const retry = screen.getByRole('button', { name: 'Retry' });
+    retry.focus();
+    fireEvent.click(retry);
+  };
+
+  it('gives the keyboard to what came in, not to what was there, nor to the page', async () => {
+    render(<Wrapped />);
+    press();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Came in' })));
+  });
+
+  it('asks the caller where to go when nothing came in', async () => {
+    render(<Wrapped otherwise={() => screen.getByRole('button', { name: 'Already there' })} />);
+    press();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Already there' })));
+  });
+});

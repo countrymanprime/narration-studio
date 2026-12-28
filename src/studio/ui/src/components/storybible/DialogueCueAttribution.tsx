@@ -1,3 +1,4 @@
+import { NARRATION_PICK } from '../../api/contracts/storyBible';
 import { useCallback, useEffect, useState } from 'react';
 import { describeApiError } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
@@ -74,10 +75,12 @@ export function DialogueCueAttribution({
       </p>
     );
 
-  const relevant = (cues ?? []).filter((cue) => cue.speaker_entity_id === entity.id || cue.speaker_entity_id === null);
+  // A line that is narration is nobody's.
+  const relevant = (cues ?? []).filter((cue) => cue.speaker_source !== 'narration' && (cue.speaker_entity_id === entity.id || cue.speaker_entity_id === null));
   const speakerOptions = [
-    { value: UNKNOWN_SPEAKER, label: 'Unknown' },
     ...entities.filter((row) => canSpeak(row.category)).map((row) => ({ value: row.id, label: row.canonical_name })),
+    { value: NARRATION_PICK, label: 'Narration' },
+    { value: UNKNOWN_SPEAKER, label: 'Unknown' },
   ];
 
   if (relevant.length === 0) return null;

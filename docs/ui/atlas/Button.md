@@ -58,7 +58,7 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/editing/flags/FlagCard.tsx`
 - `src/components/editing/menu/marks/NoteDialog.tsx`
 - `src/components/editing/output/OutputControls.tsx`
-- `src/components/editing/page/NoAudioBanner.tsx`
+- `src/components/editing/page/NoAudioMark.tsx`
 - `src/components/editing/range/cut/CutDialog.tsx`
 - `src/components/editing/range/fx/FxDialog.tsx`
 - `src/components/editing/range/replace/ReplaceDialog.tsx`
@@ -143,10 +143,8 @@ Storybook title: `Primitives/Button`. Source: `src/components/primitives/Button.
 - `src/components/schedule/MilestoneDialog.tsx`
 - `src/components/schedule/SchedulePage.tsx`
 - `src/components/script/dictionaryInstall.tsx`
-- `src/components/script/page/chapters/CreditsSection.tsx`
 - `src/components/script/page/layout/SkipToRail.tsx`
 - `src/components/script/page/rail/threads/NoteCard.tsx`
-- `src/components/script/page/rail/threads/ThreadsTab.tsx`
 - `src/components/script/page/rail/words/DefinitionBlock.tsx`
 - `src/components/script/page/rail/words/DefinitionSourceMenu.tsx`
 - `src/components/script/page/rail/words/ExternalLinks.tsx`
