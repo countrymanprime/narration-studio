@@ -10,7 +10,8 @@ vi.mock('../takeTone', async (original) => ({ ...(await original<typeof import('
 import { createOverlayService } from '../../../overlay/overlayService';
 import type { NarrationApi } from '../../../types';
 import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
-import { CHAPTER_OPENING_SENTENCE, LISTENING_NOT_READ_SENTENCE } from '../toastSentences';
+import { START_GUARD_MS } from '../record/pressLimits';
+import { CHAPTER_OPENING_SENTENCE, WAITING_FOR_MICROPHONE } from '../toastSentences';
 import { BoothNextPage } from './BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
 
@@ -174,29 +175,27 @@ describe('a Booth that was left starts nothing', () => {
   });
 });
 
-describe('a microphone that is still being read refuses a start, and the refusal ends by itself', () => {
-  it('says so while the speech listener devices read has not answered, and starts once it has had its 3 s', async () => {
-    const page = renderPage({ api: { teleprompterDevices: () => never() } as unknown as Partial<NarrationApi> });
+describe('a press made while the microphone is still being read is kept (#5019)', () => {
+  const silent = { api: { teleprompterDevices: () => never() } as unknown as Partial<NarrationApi> };
+
+  it('a take key starts the take once the read has had its 3 s, from that one press', async () => {
+    const page = renderPage(silent);
     await ready();
     await takeKey();
     expect(page.recordStart).not.toHaveBeenCalled();
-    expect(page.said(LISTENING_NOT_READ_SENTENCE)).toBe(true);
-    await waitFor(
-      async () => {
-        await takeKey();
-        expect(page.recordStart).toHaveBeenCalledTimes(1);
-      },
-      { timeout: 6000, interval: 500 },
-    );
-    // The refusal that was up is gone with the take that started.
-    expect(page.said(LISTENING_NOT_READ_SENTENCE)).toBe(false);
+    await waitFor(() => expect(page.said(WAITING_FOR_MICROPHONE)).toBe(true), { timeout: 3000 });
+    await waitFor(() => expect(page.recordStart).toHaveBeenCalledTimes(1), { timeout: 6000 });
+    expect(page.said(WAITING_FOR_MICROPHONE)).toBe(false);
   }, 15_000);
 
-  it('the Record button is refused the same way', async () => {
-    const page = renderPage({ api: { teleprompterDevices: () => never() } as unknown as Partial<NarrationApi> });
+  it('the Record button is kept the same way, and a second press calls it off for good', async () => {
+    const page = renderPage(silent);
     await ready();
     await clickMain();
+    await new Promise((done) => setTimeout(done, START_GUARD_MS + 100));
+    await clickMain();
+    await new Promise((done) => setTimeout(done, 2500));
     expect(page.recordStart).not.toHaveBeenCalled();
-    expect(page.said(LISTENING_NOT_READ_SENTENCE)).toBe(true);
-  });
+    expect(page.said(WAITING_FOR_MICROPHONE)).toBe(false);
+  }, 15_000);
 });

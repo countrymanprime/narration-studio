@@ -23,6 +23,8 @@ const (
 type Config struct {
 	// Project is the project folder; the takes live in its Recordings folder. "" is no project: nothing records.
 	Project string
+	// SaveWait is how long a start waits for the last take to be saved, or a meter to open, before it gives up (default Grace and 2 s more).
+	SaveWait time.Duration
 	// Grace is how long a stopped run may take to end before it is killed (default 10 s: a take flushes its file).
 	Grace time.Duration
 	// Now is the clock (default time.Now).
@@ -86,12 +88,17 @@ type Service struct {
 	emitLevel func(Level)
 	// +checklocks:mu
 	current *active
-	// starting is set while a Start or Meter call is between its initial check and adopt(): it holds the reservation
+	// claim is open while a Start or Meter call is between its initial check and adopt(): it holds the reservation
 	// on the active slot across that window (folder listing, engine spawn) so two concurrent calls can never both
 	// reach the engine and race over which one adopt() then keeps (a real bug a security review found: the loser's
 	// run could be the one actually writing the take).
 	// +checklocks:mu
-	starting bool
+	claim chan struct{}
+	// claimIsTake says the call holding claim is a Start.
+	// +checklocks:mu
+	claimIsTake bool
+	// +checklocks:mu
+	closed bool
 	// +checklocks:mu
 	message string
 	// +checklocks:mu
@@ -105,6 +112,9 @@ type Service struct {
 func New(config Config, engine Engine, emitState func(State), emitLevel func(Level)) *Service {
 	if config.Grace <= 0 {
 		config.Grace = 10 * time.Second
+	}
+	if config.SaveWait <= 0 {
+		config.SaveWait = config.Grace + 2*time.Second
 	}
 	if config.Now == nil {
 		config.Now = time.Now
@@ -199,7 +209,7 @@ func (s *Service) Meter(device string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.reserve("a take is recording; its level shows in the Booth"); err != nil {
+	if _, err := s.reserve("a take is recording; its level shows in the Booth", false); err != nil {
 		return err
 	}
 	defer s.release()
@@ -212,28 +222,51 @@ func (s *Service) Meter(device string) error {
 }
 
 // reserve claims the active slot for a Start or Meter call for the rest of that call (paired with a deferred
-// release()): refused outright, with refuseMessage, while a take is recording, and refused while another Start or
-// Meter call is already between its own reserve and adopt(), rather than let two calls both reach the engine and
-// race over which one adopt() then keeps.
-func (s *Service) reserve(refuseMessage string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if a := s.current; a != nil && a.kind == takeRun {
-		if a.stopping {
-			return errors.New("the last take is still being saved; try again in a moment")
+// release()): refused outright, with refuseMessage, while a take is recording, and refused while another call is already
+// between its own reserve and adopt(), rather than let two calls both reach the engine and race over which one adopt()
+// then keeps. A Start is never refused for what only has to finish (#5019): a take that is being saved is waited for by
+// Start itself, and a meter that is opening is waited for here, both until the returned deadline.
+func (s *Service) reserve(refuseMessage string, take bool) (deadline <-chan time.Time, err error) {
+	deadline = time.After(s.config.SaveWait)
+	for {
+		s.mu.Lock()
+		if s.closed {
+			s.mu.Unlock()
+			return nil, errors.New("the recorder is closing, so no take was started")
 		}
-		return errors.New(refuseMessage)
+		if a := s.current; a != nil && a.kind == takeRun {
+			if !a.stopping {
+				s.mu.Unlock()
+				return nil, errors.New(refuseMessage)
+			}
+			if !take {
+				s.mu.Unlock()
+				return nil, errors.New("the last take is still being saved")
+			}
+		}
+		held := s.claim
+		if held == nil {
+			s.claim, s.claimIsTake = make(chan struct{}), take
+			s.mu.Unlock()
+			return deadline, nil
+		}
+		refused := !take || s.claimIsTake
+		s.mu.Unlock()
+		if refused {
+			return nil, errors.New("the recorder is already starting")
+		}
+		select {
+		case <-held:
+		case <-deadline:
+			return nil, errors.New("the microphone did not finish opening in time, so no take was started")
+		}
 	}
-	if s.starting {
-		return errors.New("the recorder is already starting")
-	}
-	s.starting = true
-	return nil
 }
 
 func (s *Service) release() {
 	s.mu.Lock()
-	s.starting = false
+	close(s.claim)
+	s.claim = nil
 	s.mu.Unlock()
 }
 
@@ -254,11 +287,19 @@ func (s *Service) Start(device string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.reserve("a take is already recording"); err != nil {
+	deadline, err := s.reserve("a take is already recording", true)
+	if err != nil {
 		return err
 	}
 	defer s.release()
-	s.stopAndWait()
+	// A meter is stopped; a take that is being saved is waited for, so one press of Record is enough (#5019).
+	if !s.stopAndWaitUntil(deadline) {
+		return errors.New("the last take was not saved in time, so no take was started")
+	}
+	// The app may have begun closing while this waited: nothing starts behind Close.
+	if s.isClosed() {
+		return errors.New("the recorder is closing, so no take was started")
+	}
 
 	folder := s.Folder()
 	if err := os.MkdirAll(folder, 0o755); err != nil {
@@ -346,9 +387,33 @@ func (s *Service) stopAndWait() {
 	<-a.watched
 }
 
+// stopAndWaitUntil is stopAndWait that gives up, answering false, when deadline fires first.
+func (s *Service) stopAndWaitUntil(deadline <-chan time.Time) bool {
+	s.mu.Lock()
+	a := s.current
+	s.mu.Unlock()
+	if a == nil {
+		return true
+	}
+	s.stop(a)
+	select {
+	case <-a.watched:
+		return true
+	case <-deadline:
+		return false
+	}
+}
+
+func (s *Service) isClosed() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.closed
+}
+
 // Close stops the active run, a take included, and waits for it (the app is quitting or the project changing).
 func (s *Service) Close(ctx context.Context) error {
 	s.mu.Lock()
+	s.closed = true
 	a := s.current
 	s.mu.Unlock()
 	if a == nil {

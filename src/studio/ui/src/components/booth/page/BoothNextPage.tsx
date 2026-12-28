@@ -68,7 +68,7 @@ import { ChapterLinkDialog } from '../../connection/ChapterLinkDialog';
 import { usePrefetchMatch } from '../../connection/usePrefetchMatch';
 import { recordSetupFor } from '../record/recordSetupModel';
 import { HELD_TOPIC, notWhileRecording, type RecordBlock } from '../record/useRecordControl';
-import { COLD_READ_CHAPTER_CHANGED, heldInDawSentence, startWaitingSentence, TEXT_NOT_READ, WAITING_FOR_TEXT } from '../toastSentences';
+import { COLD_READ_CHAPTER_CHANGED, heldInDawSentence, startWaitingSentence, TEXT_NOT_READ, WAITING_FOR_MICROPHONE, WAITING_FOR_TEXT } from '../toastSentences';
 import { PRESS_NOTE_TOPIC, PRESS_TOPIC } from '../record/pressLimits';
 import { useStaleToasts } from './useStaleToasts';
 import { SetupChip, type SetupProblem } from '../record/SetupChip';
@@ -536,13 +536,17 @@ function BoothSession({
   textState.current = { ready: textReady, failed: textFailed, retry: session.retryText };
   const textWaiters = useRef<((read: boolean) => void)[]>([]);
   const sayTextNotRead = () => overlay.toast(TEXT_NOT_READ, { tone: 'error', topic: TEXT_WAIT_TOPIC, action: retryAction(() => textState.current.retry()) });
+  // A take waits for two reads of a chapter just opened, the text and the microphone: the press is kept until both are in (#4543, #5019).
   const textRead = () => {
-    if (textState.current.ready) return null;
+    if (textState.current.ready && listeningReady.current) return null;
     if (textState.current.failed) {
       sayTextNotRead();
       return Promise.resolve(false);
     }
-    const waiting = setTimeout(() => overlay.toast(WAITING_FOR_TEXT, { topic: TEXT_WAIT_TOPIC }), TEXT_WAIT_SAYS_MS);
+    const waiting = setTimeout(
+      () => overlay.toast(textState.current.ready ? WAITING_FOR_MICROPHONE : WAITING_FOR_TEXT, { topic: TEXT_WAIT_TOPIC }),
+      TEXT_WAIT_SAYS_MS,
+    );
     return new Promise<boolean>((resolve) => textWaiters.current.push(resolve)).finally(() => clearTimeout(waiting));
   };
   const dropTextWait = () => {
@@ -551,16 +555,6 @@ function BoothSession({
   };
   // Leaving the chapter drops a press that still waits for its text.
   useEffect(() => dropTextWait, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!textReady && !textFailed) return;
-    overlay.dismissTopic(TEXT_WAIT_TOPIC);
-    const waiting = textWaiters.current.splice(0);
-    if (waiting.length === 0) return;
-    if (textFailed) sayTextNotRead();
-    // A turn later, so the chapter has opened at its place before the take reads where it is.
-    // Not cancelled by a cleanup: the waiters are already taken, and a dropped press is refused by its own number.
-    setTimeout(() => waiting.forEach((resolve) => resolve(textReady)), 0);
-  }, [textReady, textFailed]); // eslint-disable-line react-hooks/exhaustive-deps
   // The pickup session and the bookmarks need the page's reading position, and the page tells them of takes and right-clicks.
   const parts = useRef<{
     takeStopped?: (take: StoppedTake) => Promise<number>;
@@ -586,7 +580,7 @@ function BoothSession({
     return () => window.removeEventListener(HISTORY_RESTORED, again);
   }, []);
   const micProblem = useRef<string | null>(null);
-  // Set below with the listening microphone: whether a press can be answered now (see `useBoothPage`'s `listeningReady`).
+  // Set below with the listening microphone: whether the reads it is resolved from are in.
   const listeningReady = useRef(false);
   const undoGesture = keymap['undo.last']?.find((gesture) => gesture.source === 'keyboard');
   // The voices are made below, from the page; the page asks them at a press whether a voice key's take is owed or a choice is still out.
@@ -605,7 +599,6 @@ function BoothSession({
     undoKeys: undoGesture ? gestureKeys(undoGesture) : undefined,
     undoShortcut: undoGesture ? gestureAriaShortcut(undoGesture) : undefined,
     micProblem: () => micProblem.current,
-    listeningReady: () => listeningReady.current,
     projectFolder,
     recordId,
     // Audio on the track counts too: the host names no end for a take that reached no further than the title.
@@ -1237,6 +1230,16 @@ function BoothSession({
     listenOn: session.listenOn,
   });
   listeningReady.current = listening.ready;
+  useEffect(() => {
+    if (!textFailed && !(textReady && listening.ready)) return;
+    overlay.dismissTopic(TEXT_WAIT_TOPIC);
+    const waiting = textWaiters.current.splice(0);
+    if (waiting.length === 0) return;
+    if (textFailed) sayTextNotRead();
+    // A turn later, so the chapter has opened at its place before the take reads where it is.
+    // Not cancelled by a cleanup: the waiters are already taken, and a dropped press is refused by its own number.
+    setTimeout(() => waiting.forEach((resolve) => resolve(textReady)), 0);
+  }, [textReady, textFailed, listening.ready]); // eslint-disable-line react-hooks/exhaustive-deps
   micProblem.current =
     !capabilities || !standalone
       ? null

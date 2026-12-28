@@ -99,6 +99,11 @@ function mountBooth(refusals: number, shared?: ReturnType<typeof createOverlaySe
     return () => transport.delete(listener);
   }) as unknown as typeof daw.subscribeTransport;
   const host: Partial<NarrationApi> = {
+    // As the host answers: a DAW that records says so to the lane read too.
+    readAloudReaperState: async (id) => {
+      const lane = await pageApi().readAloudReaperState(id);
+      return held ? { ...lane, status: 'recording_elsewhere', playing: true, recording: true } : lane;
+    },
     teleprompterStart,
     teleprompterStop,
     teleprompterSaveFlags: async () => [],

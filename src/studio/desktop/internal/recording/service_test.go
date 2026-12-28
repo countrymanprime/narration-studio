@@ -422,3 +422,105 @@ func TestASecondConcurrentStartIsRefusedNotRacedAgainstTheFirst(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 }
+
+// held is a recorder whose last take was told to stop and is still being saved.
+func held(t *testing.T, saveWait time.Duration) (*recorder, *recordingtest.FakeRun) {
+	t.Helper()
+	fake := &recordingtest.Fake{HoldStop: true}
+	r := newRecorder(t, fake)
+	r.service = recording.New(recording.Config{Project: r.project, Grace: time.Minute, SaveWait: saveWait}, fake, nil, nil)
+	if err := r.service.Start("Mic"); err != nil {
+		t.Fatal(err)
+	}
+	r.service.Stop()
+	return r, fake.Last()
+}
+
+func start(service *recording.Service) <-chan error {
+	answer := make(chan error, 1)
+	go func() { answer <- service.Start("Mic") }()
+	return answer
+}
+
+// #5019: a press of Record while the last take is being saved was answered "try again in a moment".
+func TestStartWaitsForTheTakeThatIsBeingSavedAndThenRecords(t *testing.T) {
+	r, last := held(t, 10*time.Second)
+	answer := start(r.service)
+	select {
+	case err := <-answer:
+		t.Fatalf("answered while the last take was being saved: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	// A second press meanwhile starts nothing of its own.
+	if err := r.service.Start("Mic"); err == nil {
+		t.Fatal("a second start was taken")
+	}
+	last.Finish()
+	if err := <-answer; err != nil {
+		t.Fatal(err)
+	}
+	state := r.service.Snapshot()
+	if state.Phase != recording.PhaseRecording || state.Take == nil || *state.Take != "Take 002" {
+		t.Fatalf("state = %+v", state)
+	}
+	if got := files(t, r.folder()); len(got) != 2 {
+		t.Fatalf("folder = %v, want the first take saved and the second recording", got)
+	}
+}
+
+func TestStartGivesUpAndRecordsNothingLaterWhenTheTakeIsNotSavedInTime(t *testing.T) {
+	r, last := held(t, 50*time.Millisecond)
+	if err := r.service.Start("Mic"); err == nil || !strings.Contains(err.Error(), "not saved in time") {
+		t.Fatalf("err = %v", err)
+	}
+	last.Finish()
+	r.waitIdle()
+	if got := files(t, r.folder()); len(got) != 1 {
+		t.Fatalf("folder = %v, want only the first take", got)
+	}
+}
+
+func TestNoTakeStartsBehindCloseWhileAStartWaits(t *testing.T) {
+	r, last := held(t, 10*time.Second)
+	answer := start(r.service)
+	time.Sleep(50 * time.Millisecond)
+	closed := make(chan error, 1)
+	go func() { closed <- r.service.Close(context.Background()) }()
+	time.Sleep(50 * time.Millisecond)
+	last.Finish()
+	if err := <-closed; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-answer; err == nil {
+		t.Fatal("a take started behind Close")
+	}
+	if got := files(t, r.folder()); len(got) != 1 {
+		t.Fatalf("folder = %v", got)
+	}
+}
+
+func TestStartWaitsForAMeterThatIsStillOpening(t *testing.T) {
+	gate := make(chan struct{})
+	r := newRecorder(t, &recordingtest.Fake{MeterGate: gate})
+	metered := make(chan error, 1)
+	go func() { metered <- r.service.Meter("Mic") }()
+	time.Sleep(50 * time.Millisecond)
+	answer := start(r.service)
+	select {
+	case err := <-answer:
+		t.Fatalf("answered while the meter was opening: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(gate)
+	if err := <-metered; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-answer; err != nil {
+		t.Fatal(err)
+	}
+	if state := r.service.Snapshot(); state.Phase != recording.PhaseRecording {
+		t.Fatalf("state = %+v", state)
+	}
+	r.service.Stop()
+	r.waitIdle()
+}

@@ -55,6 +55,8 @@ type World = {
   projectFails?: boolean;
   /** Reads of the DAW's capabilities wait for this. */
   capsGate?: Promise<void> | null;
+  /** The heartbeat is a beat behind: the project read still says recording though the DAW does not. */
+  stale?: boolean;
 };
 
 const QUIET: DawCapabilities = {
@@ -87,7 +89,7 @@ async function open(init: Partial<World> = {}, chapterId = 'c1') {
       return {
         savedAt: null,
         unsavedChanges: false,
-        playState: world.recording ? 'recording' : 'stopped',
+        playState: world.recording || world.stale ? 'recording' : 'stopped',
         playPosition: world.recording ? (world.head ?? 42) : 0,
       };
     },
@@ -690,12 +692,15 @@ describe('a take is followed only on a read made after it was seen (QA B6, B7, B
     expect(view.hook.result.current.startedByApp).toBe(false);
   });
 
-  it('while REAPER records and the lane is unread, Record does not send a start (R3)', async () => {
+  it('while REAPER records and the lane is unread, Record keeps the press and sends no start (R3, #5019)', async () => {
     const view = await open({ lane: 'hang' });
     await view.dawTake(true);
-    await act(async () => void (await view.hook.result.current.toggle()));
+    let answer: boolean | undefined;
+    act(() => void view.hook.result.current.toggle().then((took) => (answer = took)));
+    await settle();
+    expect(answer).toBeUndefined();
     expect(view.recordStart).not.toHaveBeenCalled();
-    expect(view.notify).toHaveBeenCalledWith(expect.stringMatching(/has not yet checked whether it is this chapter's/), 'daw-undecided');
+    expect(view.notify).not.toHaveBeenCalled();
   });
 
   it('a stopped transport heard before the DAW has answered once does not drop the claim (R4)', async () => {
@@ -978,18 +983,17 @@ describe('the claim is ended outside any Booth, and what is only a stop of liste
     expect(view.hook.result.current.startedByApp).toBe(false);
   });
 
-  it('the notice that the lane is not read yet goes when it is: the take is followed (B5)', async () => {
+  it("a press kept while the lane was unread is told the take is followed, once it is this chapter's (B5, #5019)", async () => {
     const view = await open({ lane: 'hang' });
     await view.dawTake(true);
-    await act(async () => void (await view.hook.result.current.toggle()));
-    expect(view.notify).toHaveBeenCalledWith(expect.stringMatching(/has not yet checked/), 'daw-undecided');
-    const dismiss = vi.spyOn(view.overlay, 'dismissTopic');
-    dismiss.mockClear();
+    let answer: boolean | undefined;
     view.world.lane = 'live';
-    act(() => view.hook.result.current.checkAgain());
+    act(() => void view.hook.result.current.toggle().then((took) => (answer = took)));
     await settle();
+    expect(answer).toBe(true);
     expect(view.hook.result.current.recording).toBe(true);
-    expect(dismiss).toHaveBeenCalledWith('daw-undecided');
+    expect(view.recordStart).not.toHaveBeenCalled();
+    expect(view.notify).toHaveBeenCalledWith(expect.stringMatching(/already recording this chapter's take/), HELD_TOPIC);
   });
 
   it('a lane read that never answers is asked again at the short poll, not the long one (B6)', async () => {
@@ -998,5 +1002,117 @@ describe('the claim is ended outside any Booth, and what is only a stop of liste
     view.world.lane = 'live';
     await tick();
     expect(view.hook.result.current.recording).toBe(true);
+  });
+});
+
+// #5019: "I keep getting issues with starting a recording because it says it isn't done checking the previous take. ... I should always be
+// able to start a recording." Right after a Stop the project read, made from the DAW's heartbeat, can still say `recording`.
+describe('one press of Record starts a take (#5019)', () => {
+  const stopped = async (lane: World['lane'] = 'live') => {
+    const view = await open();
+    await act(async () => void (await view.hook.result.current.toggle()));
+    view.world.recording = true;
+    act(() => skipStartGuard());
+    await tick();
+    view.world.recording = false;
+    view.world.stale = true;
+    view.world.lane = lane;
+    await act(async () => void (await view.hook.result.current.toggle()));
+    act(() => skipStartGuard());
+    await settle();
+    view.recordStart.mockClear();
+    view.notify.mockClear();
+    return view;
+  };
+  const press = (view: Awaited<ReturnType<typeof open>>, how?: { current?: () => boolean; calledOff?: () => boolean }) => {
+    const out: { took?: boolean } = {};
+    act(() => void view.hook.result.current.toggle(undefined, how).then((took) => (out.took = took)));
+    return out;
+  };
+  const answerLane = async (view: Awaited<ReturnType<typeof open>>) => {
+    view.world.lane = 'live';
+    act(() => view.hook.result.current.checkAgain());
+    await settle();
+  };
+
+  it('after a Stop, with the project read a beat behind, the first press starts: nothing says the DAW is recording', async () => {
+    const view = await stopped();
+    expect(view.hook.result.current.gate).toBeNull();
+    expect(view.hook.result.current.dawRecords).toBe(false);
+    const out = press(view);
+    await settle();
+    expect(out.took).toBe(true);
+    expect(view.recordStart).toHaveBeenCalledTimes(1);
+  });
+
+  it('with slow lane reads, the press is kept and starts the take when the DAW answers that it is not recording', async () => {
+    const view = await stopped('hang');
+    const out = press(view);
+    await settle();
+    expect(out.took).toBeUndefined();
+    expect(view.recordStart).not.toHaveBeenCalled();
+    await answerLane(view);
+    expect(out.took).toBe(true);
+    expect(view.recordStart).toHaveBeenCalledTimes(1);
+    expect(view.notify).not.toHaveBeenCalled();
+  });
+
+  it('presses while one is waiting send one start in all', async () => {
+    const view = await stopped('hang');
+    const first = press(view);
+    const second = press(view);
+    await settle();
+    expect(second.took).toBe(false);
+    await answerLane(view);
+    expect(first.took).toBe(true);
+    expect(view.recordStart).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['called off', { calledOff: () => true }],
+    ['superseded (the page let its place go)', { current: () => false }],
+  ])('a press %s while waiting starts nothing when the answer comes', async (_name, after) => {
+    const view = await stopped('hang');
+    let gone = false;
+    const out = press(view, { current: () => !(gone && 'current' in after), calledOff: () => gone && 'calledOff' in after });
+    await settle();
+    gone = true;
+    await answerLane(view);
+    expect(out.took).toBe(false);
+    expect(view.recordStart).not.toHaveBeenCalled();
+  });
+
+  it('no answer inside the limit is said, starts nothing, then or later, and Record is free again', async () => {
+    const view = await stopped('hang');
+    const out = press(view);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(PRESS_LIMITS_MS.dawAnswer + 10)));
+    expect(out.took).toBe(false);
+    expect(view.notify).toHaveBeenCalledWith(expect.stringMatching(/did not say in time whether it is recording/), expect.anything());
+    await answerLane(view);
+    expect(view.recordStart).not.toHaveBeenCalled();
+    press(view);
+    await settle();
+    expect(view.recordStart).toHaveBeenCalledTimes(1);
+  });
+
+  it('a press kept while the DAW really records another lane says so and starts nothing', async () => {
+    const view = await open({ lane: 'hang', status: 'recording_elsewhere' });
+    await view.dawTake(true);
+    const out = press(view);
+    await settle();
+    await answerLane(view);
+    expect(out.took).toBe(false);
+    expect(view.recordStart).not.toHaveBeenCalled();
+    expect(view.hook.result.current.gate).not.toBeNull();
+  });
+
+  it('leaving the Booth while a press waits starts nothing', async () => {
+    const view = await stopped('hang');
+    const out = press(view);
+    await settle();
+    view.hook.unmount();
+    await settle();
+    expect(out.took).toBe(false);
+    expect(view.recordStart).not.toHaveBeenCalled();
   });
 });

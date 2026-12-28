@@ -50,7 +50,6 @@ const RECORD_BLOCKED_TOPIC = 'record-blocked';
 /** The topic of "the Booth stopped listening" (another lane or project mid-take): up while it has stopped, gone when it follows the take again. */
 const STOPPED_LISTENING_TOPIC = 'daw-stopped-listening';
 /** The topic of the notice that the lane has not been read yet: gone once it is. */
-const UNDECIDED_TOPIC = 'daw-undecided';
 
 /** The statuses that say the DAW records: true of the moment of the read only, so they are not kept once the transport says it stopped. */
 const isRecordingStatus = (status: ReadAloudReaperStatus) => status === 'recording_here' || status === 'recording_elsewhere';
@@ -509,6 +508,8 @@ export function useRecordControl({
     message: string;
     status: ReadAloudReaperStatus;
     armedCount?: number;
+    /** The DAW itself answered that it is not recording: newer than a play state that still says it is. */
+    idle: boolean;
   } | null>(null);
   const [recording, setRecording] = useState(false);
   // False from the moment the DAW goes quiet until a read of its transport answers: the project's play state kept from before says nothing of what it does now.
@@ -782,7 +783,10 @@ export function useRecordControl({
   useEffect(() => {
     if (!recording && !endOpen.current) setStartedInDaw(false);
   }, [recording]);
-  const takeElsewhere = heldInDaw && !undecided && !heldHere;
+  // The play state comes with the heartbeat, which can be a beat behind: right after a Stop it still says `recording`. The lane read asks
+  // the DAW itself, after the take was seen, so its "not recording" wins and there is no take to follow or to name (#5019).
+  const dawIdle = heldInDaw && read && match?.chapterId === chapterId && match.idle;
+  const takeElsewhere = heldInDaw && !undecided && !heldHere && !dawIdle;
   // The claim is over only on a positive answer for its own chapter: the DAW, asked after the take was seen, says the take is on another lane or in another project. A read that
   // failed or said nothing, a quiet DAW, or another chapter's page looking at the take, is no answer, and the claim stays.
   const saysElsewhere =
@@ -818,6 +822,17 @@ export function useRecordControl({
     recordingRef.current = true;
     setRecording(true);
   }, [heldHere, chapterId]);
+  // Presses kept until it is known what the DAW is recording (`toggle`). Declared after the adoption above, so a press woken here sees the
+  // take as followed.
+  const awaitingDaw = useRef(new Set<() => void>());
+  const wakePresses = useCallback(() => {
+    awaitingDaw.current.forEach((wake) => wake());
+    awaitingDaw.current.clear();
+  }, []);
+  useEffect(() => {
+    if (!undecided) wakePresses();
+  });
+  useEffect(() => wakePresses, [wakePresses]);
   // The take the Booth follows is read again with every read (the timer while it runs): once the DAW records another track or has another project open the
   // take is not the chapter's any more, and the Booth stops following it, with one sentence. The DAW goes on recording; nothing is sent to it.
   useEffect(() => {
@@ -843,16 +858,11 @@ export function useRecordControl({
   useEffect(() => {
     if (!stoppedListening) overlay.dismissTopic(STOPPED_LISTENING_TOPIC);
   }, [stoppedListening, overlay]);
-  // The notice that the lane was not read yet is about that moment: once it is read (the take is followed, or known not to be this chapter's) it goes.
-  useEffect(() => {
-    if (!undecided) overlay.dismissTopic(UNDECIDED_TOPIC);
-  }, [undecided, overlay]);
   // Leaving the Booth takes its messages about a take and a refused Record with it: they would follow the narrator to the next page.
   useEffect(
     () => () => {
       overlay.dismissTopic(HELD_TOPIC);
       overlay.dismissTopic(STOPPED_LISTENING_TOPIC);
-      overlay.dismissTopic(UNDECIDED_TOPIC);
       overlay.dismissTopic(RECORD_BLOCKED_TOPIC);
     },
     [overlay],
@@ -879,7 +889,7 @@ export function useRecordControl({
     // One tick a second counts toward the timer, so `following` changing its length (a first read that carries a revision, a failed one) never restarts the count.
     const timer = window.setInterval(() => {
       since += 1000;
-      const quick = unready || recording || projectFailed || undecided;
+      const quick = unready || recording || projectFailed || undecided || dawIdle;
       const limit = quick ? POLL_MS : followingRef.current ? READY_FOLLOWING_POLL_MS : READY_POLL_MS;
       const idle = !recordingRef.current && !busy.current;
       if (since >= limit || (idle && listChanged.current)) again();
@@ -889,7 +899,7 @@ export function useRecordControl({
       document.removeEventListener('visibilitychange', onVisible);
       window.clearInterval(timer);
     };
-  }, [unready, recording, projectFailed, undecided]);
+  }, [unready, recording, projectFailed, undecided, dawIdle]);
   useEffect(
     () =>
       tracks.subscribeTracksChanged(() => {
@@ -1095,7 +1105,9 @@ export function useRecordControl({
         // A failed read leaves the tracks unknown, as before the first read: Record then says what the host says at the press.
         if (!state) return setMatch(null);
         const { status, reason, message, armedCount } = state;
-        setMatch({ chapterId, message, tracks: tracksOf(status, reason), status, ...(armedCount === undefined ? {} : { armedCount }) });
+        // `unavailable` and `no_link` are answered without asking the DAW, so their `recording: false` says nothing.
+        const idle = !state.recording && status !== 'unavailable' && status !== 'no_link';
+        setMatch({ chapterId, message, tracks: tracksOf(status, reason), status, idle, ...(armedCount === undefined ? {} : { armedCount }) });
       },
     );
   }, [teleprompter, chapterId, readsTracks, reads, recording, askLane]);
@@ -1284,16 +1296,8 @@ export function useRecordControl({
       if (busy.current && (sent.current || !pressCurrent.current || pressCurrent.current())) return false;
       // A start called off on a page that was left is still with the DAW: a second one would fight it.
       if (!recordingRef.current && calledOffOut()) return false;
-      // The DAW records and the lane has not been read yet: whether that take is this chapter's is not known, and a start would fight it.
-      if (!recordingRef.current && undecidedRef.current) {
-        const name = recorderNameCapital(capabilitiesRef.current?.daw);
-        notifyRef.current(
-          `${name} is recording a take, and the Booth has not yet checked whether it is this chapter's. Press Record again in a moment.`,
-          UNDECIDED_TOPIC,
-        );
-        return false;
-      }
-      if (!recordingRef.current && gateRef.current) {
+      // A gate built on a take not yet read is not said yet: the press waits for the answer first.
+      if (!recordingRef.current && !undecidedRef.current && gateRef.current) {
         block(gateRef.current);
         return false;
       }
@@ -1327,13 +1331,41 @@ export function useRecordControl({
       const sayLeft = (text: string) => {
         if (!alive.current && calledOffOut()) overlay.toast(text, { topic: PRESS_NOTE_TOPIC });
       };
-      // A take the DAW began since the press was made (followed, not yet read, or on another lane): a start would fight it. Asked after each wait.
-      const overtaken = () => recordingRef.current || undecidedRef.current || !!gateRef.current;
       // Whether a take runs once this press is answered.
       let running = !starting;
       let done: (took: boolean) => void = () => {};
       inflight.current = new Promise<boolean>((resolve) => (done = resolve));
+      // The DAW reads as recording and whose take that is is not known yet: the press is kept, asks the DAW now, and goes on from the
+      // answer, so it is never answered with "press again" (#5019). Asked again after each wait: a take the DAW began meanwhile would
+      // be fought by a start. `start` is free to go on; `followed` is the chapter's own take, now the Booth's; `ended` has said why.
+      const clearToStart = async (): Promise<'start' | 'followed' | 'ended'> => {
+        const wanted = () => alive.current && !how?.calledOff?.() && (!how?.current || how.current());
+        if (undecidedRef.current) {
+          refresh();
+          const answer = await limited('dawAnswer', new Promise<void>((resolve) => awaitingDaw.current.add(resolve)));
+          if (!wanted()) return 'ended';
+          if (answer.timedOut) {
+            const name = recorderNameCapital(capabilitiesRef.current?.daw);
+            notifyRef.current(`${name} did not say in time whether it is recording, so no take was started.`, PRESS_TOPIC);
+            return 'ended';
+          }
+        }
+        if (recordingRef.current) {
+          const name = recorderNameCapital(capabilitiesRef.current?.daw);
+          notifyRef.current(`${name} is already recording this chapter's take, so the Booth is following it.`, HELD_TOPIC);
+          return 'followed';
+        }
+        if (gateRef.current) {
+          block(gateRef.current);
+          return 'ended';
+        }
+        return 'start';
+      };
       try {
+        if (starting) {
+          const clear = await clearToStart();
+          if (clear !== 'start') return clear === 'followed';
+        }
         // Another project can be opened in the DAW with no event to say so, and the last read may be seconds old: a start asks once more first, so a
         // take never begins in a project that is not the linked one. A read that fails claims nothing and the start goes on.
         if (starting && capabilitiesRef.current) {
@@ -1343,7 +1375,8 @@ export function useRecordControl({
           );
           if (how?.current && !how.current()) return false;
           // A take the DAW started while this press was asking is followed (`heldHere`), or not yet known to be: this press must not start another.
-          if (overtaken()) return false;
+          const clear = await clearToStart();
+          if (clear !== 'start') return clear === 'followed';
           if (checked.timedOut) {
             // Not knowing which project is open is not a reason to record: the press ends, and the next one asks again.
             const sentence = `${recorderNameCapital(capabilitiesRef.current.daw)} could not confirm the open project in time, so no take was started.`;
@@ -1363,7 +1396,10 @@ export function useRecordControl({
         if (starting && how?.current && !how.current()) return false;
         if (starting) await playTakeTone();
         if (starting && how?.current && !how.current()) return false;
-        if (starting && overtaken()) return false;
+        if (starting) {
+          const clear = await clearToStart();
+          if (clear !== 'start') return clear === 'followed';
+        }
         // Called off before the DAW had the start: nothing is sent.
         if (starting && how?.calledOff?.()) return false;
         if (starting) {
@@ -1541,7 +1577,7 @@ export function useRecordControl({
       }
       return false;
     },
-    [daw, system, chapterId, notify, stopLateStart, stopUnseenTake, echoesStop, markStopped, forgetRecording, overlay, sayUnconfirmed, held],
+    [daw, system, chapterId, notify, stopLateStart, stopUnseenTake, echoesStop, markStopped, forgetRecording, overlay, sayUnconfirmed, held, refresh],
   );
   const startSent = useCallback(() => sent.current, []);
 
@@ -1618,7 +1654,7 @@ export function useRecordControl({
     projectFailed,
     stoppedListening,
     recording,
-    dawRecords: capabilities?.reachable !== false && project?.playState === 'recording',
+    dawRecords: capabilities?.reachable !== false && project?.playState === 'recording' && !dawIdle,
     starting,
     stopPending,
     calledOffElsewhere,
@@ -1647,7 +1683,7 @@ export function useRecordControl({
     notFollowed,
     dawStatus: match?.chapterId === chapterId && !(isRecordingStatus(match.status) && project?.playState !== 'recording') ? match.status : null,
     readFailed,
-    facts: { ...link.facts, openProject: link.open, ...(heldInDaw ? { dawRecording: true } : {}) },
+    facts: { ...link.facts, openProject: link.open, ...(heldInDaw && !dawIdle ? { dawRecording: true } : {}) },
     factsFailed: link.failed,
     factsLoaded: link.loaded,
   };

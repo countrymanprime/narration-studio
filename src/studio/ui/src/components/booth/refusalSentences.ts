@@ -24,7 +24,6 @@ import {
   rollTimeoutSentence,
   soloLeftSentence,
   CHAPTER_OPENING_SENTENCE,
-  LISTENING_NOT_READ_SENTENCE,
   KEEP_HOLD_SENTENCE,
   PICK_HOLD_SENTENCE,
   PICK_HOLD_IDLE_SENTENCE,
@@ -101,7 +100,6 @@ export const BOOTH_TOAST_SENTENCES: readonly BoothToastSentence[] = [
   { button: 'plain', name: 'an Enter right after a choice is ignored during a take', text: PICK_HOLD_SENTENCE },
   { button: 'plain', name: 'an Enter right after a choice is ignored with no take', text: PICK_HOLD_IDLE_SENTENCE },
   { button: 'plain', name: 'a take key while a chapter is opening is refused', text: CHAPTER_OPENING_SENTENCE },
-  { button: 'plain', name: "a start while the new chapter's microphone is not read yet is refused", text: LISTENING_NOT_READ_SENTENCE },
   { button: 'plain', name: 'the DAW refused a roll and gave no words', text: ROLL_REFUSED },
   // Its own button is Check recordings, a longer label than Check again; the question is 40 characters, so the Check again budget stands for it.
   { button: 'checkAgain', name: 'the offer to check a take against the script', text: CHECK_OFFER },

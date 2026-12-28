@@ -19,6 +19,7 @@ const PRESS: ReadonlyArray<{ file: string; call: string; stage: PressStage }> = 
   { file: 'page/useBoothPage.ts', call: 'daw.roll(', stage: 'roll' },
   { file: 'page/useBoothPage.ts', call: 'appStop(() => daw.recordStop())', stage: 'recordStop' },
   { file: 'record/useRecordControl.ts', call: 'system.bootstrap()', stage: 'projectCheck' },
+  { file: 'record/useRecordControl.ts', call: 'awaitingDaw.current.add(', stage: 'dawAnswer' },
   { file: 'record/useRecordControl.ts', call: 'daw.recordStart(', stage: 'recordStart' },
   { file: 'record/useRecordControl.ts', call: 'daw.recordStop()', stage: 'recordStop' },
 ];
@@ -35,6 +36,7 @@ const SCANNED: ReadonlyArray<readonly [file: string, from: string, to: string]> 
 const OTHER_AWAITS: ReadonlyArray<{ head: string; why: string }> = [
   { head: 'limited(', why: 'a limited wait: PRESS lists the call and its stage' },
   { head: '(', why: 'the listening and the Record control together (Promise.all / hearing.then): the listening is limited, control.toggle is below' },
+  { head: 'clearToStart(', why: "waits only for what the DAW is recording, limited there ('dawAnswer')" },
   { head: 'control.toggle(', why: "the Record control's own waits are the limited ones in useRecordControl.ts" },
   { head: 'actionsRef.current.beginTake(', why: "the Booth's beginOnce, whose waits are limited" },
   { head: 'actionsRef.current.chooseVoice(', why: "the Booth's chooseVoice, whose host call is limited ('voiceChoice')" },
