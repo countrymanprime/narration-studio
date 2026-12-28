@@ -9,7 +9,7 @@ import type { ContextMenuItem } from '../../../primitives/ContextMenu';
 import { registerWordMenuSection } from '../../menu/wordMenuRegistry';
 import { summarize, type SelSummary } from '../../model';
 import { useEditingPage } from '../../script/EditingPageState';
-import { cutScope, docCutsOf, snapEnd, type RangeLocator } from '../common/locate';
+import { cutScope, docCutsOf, snapEnd, type RangeLocator, inTitle, inTitleReason } from '../common/locate';
 import { spanForKeys } from '../common/spanRequest';
 import type { Span } from '../../ribbon/rangeMath';
 import { BUILT_IN, planRange, type RangePlan } from '../common/rangePlan';
@@ -130,7 +130,9 @@ export function useCutWords({ journal, chapterId, chapterName, cuts, locator, on
       const { keys, stays } = cutScope(doc, asked, locator);
       const span = spanForKeys(state.span, asked, selected);
       const sum = summarize(doc, [...keys], docCuts, (t) => t);
-      const why = refusalOf(sum);
+      // Asked of every word asked for: the title's words may have no token, and would be dropped above before anyone looked (#4561).
+      const title = plan && plan.kind !== 'refused' && inTitle(summarize(doc, [...asked], docCuts, (t) => t));
+      const why = title ? inTitleReason(plan.kind === 'recorder' ? null : plan.dawName) : refusalOf(sum);
       if (why) return overlay.toast(why, { tone: 'error' });
       if (!plan || plan.kind === 'refused') return;
       const snap = (at: number) => snapEnd(alignment, chapterId, locator, at);

@@ -319,6 +319,29 @@ describe("Replace with another narrator's audio", () => {
     expect(menuItems('p-1:0').map((i) => i.label)).toContain("Replace with another narrator's audio…");
   });
 
+  // #4561: the title word has no token, so it is dropped before the question's words are read; the refusal looks at what was asked for.
+  it('refuses a selection over the chapter title and body even where only the body words are placed', async () => {
+    const toast = vi.spyOn(overlay, 'toast');
+    mount();
+    await flush();
+    const token = locator.token.bind(locator);
+    vi.spyOn(locator, 'token').mockImplementation((key) => (key === 'p-1:0' ? undefined : token(key)));
+    const title = page.doc.items[page.doc.index.get('p-1:0')!]!;
+    const pid = title.pid;
+    title.pid = 'heading';
+    try {
+      const keys = ['p-1:0', 'p-1:1'];
+      const item = buildWordMenu({ doc: page.doc, keys, summary: summarize(page.doc, keys, [], (t) => t), play: vi.fn(), notify: vi.fn() })
+        .groups.flat()
+        .find((i) => i.key === 'replace-audio')!;
+      act(() => item.onSelect());
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(toast).toHaveBeenLastCalledWith(expect.stringContaining('chapter title'), { tone: 'error' });
+    } finally {
+      title.pid = pid;
+    }
+  });
+
   it('is off, with the reason, when REAPER is not answering', async () => {
     mount('reaper-off');
     await flush();

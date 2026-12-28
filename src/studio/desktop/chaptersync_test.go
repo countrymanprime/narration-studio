@@ -320,6 +320,10 @@ func TestAnImportInAnAttachedProjectEndsAsAJobAndAsksToSync(t *testing.T) {
 	case <-time.After(20 * time.Second):
 		t.Fatal("the import did not reach chapter sync")
 	}
+	// The import also starts the Story Bible build, which writes under APPDATA: it ends before the folder is removed.
+	if ended := nextJobEnd(t, ends); ended.Kind != "story_bible" {
+		t.Fatalf("job:ended = %+v", ended)
+	}
 }
 
 // The log of what each sync did is kept in the host log (#3671), counts only, and a sync that does nothing writes no line.
