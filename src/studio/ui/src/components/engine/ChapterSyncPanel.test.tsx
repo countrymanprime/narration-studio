@@ -388,6 +388,29 @@ describe('a failed read of the sync preview', () => {
     expect(set).not.toHaveBeenCalled();
   });
 
+  it('keeps the keyboard on the card when its layout row comes in later', async () => {
+    const chapterSyncPreview = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('no'))
+      .mockResolvedValue({ ...needsYouPreview(), needsYou: [] });
+    const api = createMockApi({ chapterSyncPreview }, {});
+    const at = (layout?: string) => (
+      <ApiProvider api={api}>
+        <ChapterSyncPanel daw={{ daw: 'REAPER' }} notify={() => {}} onChanged={() => {}} layout={layout && <button type="button">{layout}</button>} />
+      </ApiProvider>
+    );
+    const view = render(at());
+    const retry = await screen.findByRole('button', { name: RETRY });
+    retry.focus();
+    fireEvent.click(retry);
+    const card = screen.getByRole('group', { name: 'What chapter sync found' });
+    await waitFor(() => expect(document.activeElement).toBe(card));
+    view.rerender(at('Flat'));
+    expect(screen.getByRole('button', { name: 'Flat' })).toBeTruthy();
+    expect(card.getAttribute('tabindex')).toBe('-1');
+    expect(document.activeElement).toBe(card);
+  });
+
   it('a failure from before chapter sync was turned off is not told again when it is turned on, while the new read is out', async () => {
     const chapterSyncPreview = vi
       .fn()

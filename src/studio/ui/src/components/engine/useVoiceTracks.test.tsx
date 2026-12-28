@@ -312,4 +312,25 @@ describe('saving the voice setup', () => {
     expect(first.current.setupAgain.unread).toBe(false);
     expect(overlay.getSnapshot().toasts).toEqual([]);
   });
+
+  // A tick on the stand-in would replace the saved assignment.
+  it('a read of the setup whose answer a save outdated is read again, so the setup is never taken for read while it is not', async () => {
+    const api = createMockApi();
+    api.guideEntities = async () => [];
+    const answers: Array<{ answer: (state: VoiceTracksState) => void; refuse: (reason: Error) => void }> = [];
+    api.voiceTracksGet = () => new Promise<VoiceTracksState>((answer, refuse) => answers.push({ answer, refuse }));
+    api.voiceTracksSetLayout = () => new Promise(() => {});
+    const hook = mount(api);
+    await act(async () => answers[0].refuse(new Error('locked')));
+    expect(hook.current.setupAgain.unread).toBe(true);
+    act(() => void hook.current.setupAgain.run());
+    act(() => hook.current.setLayout('folders'));
+    await act(async () => answers[1].answer(state({})));
+    expect(hook.current.setupAgain.unread).toBe(true);
+    expect(answers).toHaveLength(3);
+    const saved = [{ track: 'Queen', characters: ['e-queen'], guids: [] }];
+    await act(async () => answers[2].answer(state({ tracks: saved })));
+    expect(hook.current.setupAgain.unread).toBe(false);
+    expect(hook.current.setup.tracks).toEqual(saved);
+  });
 });

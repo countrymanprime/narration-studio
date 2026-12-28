@@ -171,7 +171,8 @@ export function ChapterSyncPanel({
   // wait, and the tracks it found that are not chapters, which used to be a second column under a rule.
   return (
     <Panel title="Chapter sync" actions={headerActions}>
-      <div {...(rests ? { 'data-after-retry': '', tabIndex: -1, role: 'group', 'aria-label': 'What chapter sync found' } : {})}>
+      {/* Focusable whether it rests here or not: a layout row that comes in meanwhile does not take the keyboard away. */}
+      <div tabIndex={-1} role="group" aria-label="What chapter sync found" data-after-retry={rests ? '' : undefined}>
         <SyncFacts
           rows={[
             { label: 'Status', value: <StatusBadge tone="success" label="On" /> },

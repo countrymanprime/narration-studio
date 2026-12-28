@@ -72,8 +72,12 @@ export function VoiceSetupProvider({ projectFolder, children }: { projectFolder:
   } = useToldRead({
     what: 'The voice setup',
     ask: async () => {
-      const mine = saves.current;
-      return { mine, next: await port.voiceTracksGet() };
+      for (;;) {
+        const mine = saves.current;
+        const next = await port.voiceTracksGet();
+        // `show` drops an answer older than a save. With nothing known yet that would count as read and leave the stand-in, so it is read again.
+        if (mine === saves.current || known.current.state !== FLAT) return { mine, next };
+      }
     },
     show: ({ mine, next }) => {
       // A save, or a switch of project, that began since this read started has the newer answer; an unchanged answer keeps the object, so nothing redraws.
