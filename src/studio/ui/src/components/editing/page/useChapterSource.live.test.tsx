@@ -83,6 +83,38 @@ describe('the Editing page follows the shared track state while it is open', () 
     expect(cutReads).toBe(1);
   });
 
+  it('a track the list lacks is not called gone while that list could not hold them all (#3416)', async () => {
+    const api = createMockApi({
+      chapterTrackMapList: async () => ({ documentId: 'doc', mappings: [{ trackGuid: 'T', chapterId: 'c1', chapterTitle: 'One', confirmedAt: '' }] }),
+      tracksLive: async () => ({
+        source: 'saved' as const,
+        reason: 'too_many' as const,
+        message: '',
+        readAt: '2026-11-11T00:00:00Z',
+        revision: '',
+        project: { path: 'Book.rpp', tracks: [] },
+      }),
+      workspaceAlignment: async () => heard(),
+      editingCutsList: async () => ({ chapterId: 'c1', cuts: [] }),
+      dawProjectState: async () => ({ savedAt: '', unsavedChanges: false, playState: 'stopped' as const, playPosition: 0 }),
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <ApiProvider api={api}>
+        <ProjectTrackProviders projectFolder="project" enabled notify={() => {}}>
+          {children}
+        </ProjectTrackProviders>
+      </ApiProvider>
+    );
+    const { result } = renderHook(() => useChapterSource('c1', 'One'), { wrapper });
+    await waitFor(() => {
+      const source = result.current.source;
+      expect(source.status === 'ready' ? source.read.audio : undefined).toMatchObject({
+        kind: 'missing',
+        unchecked: { label: 'Can’t tell', why: 'REAPER has more tracks than the app can list' },
+      });
+    });
+  });
+
   it('a first tracks read that fails leaves the text showing with nothing to play, not loading for good', async () => {
     const api = createMockApi({
       chapterTrackMapList: async () => ({ documentId: 'doc', mappings: [] }),

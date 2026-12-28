@@ -31,13 +31,13 @@ export const COALESCED_READS: ReadonlySet<string> = new Set([
  * for again on every mount (the settings: 3 to 8 identical calls on each page's cold load, 57 to 152 KB). A kept answer serves later reads at once
  * until something that may change it happens, then the next read goes to the host. Each is also in `COALESCED_READS`.
  *
- * Dropped by: `KEPT_WRITERS` (`saveSettings`, the only call that writes them, and the two that change the project; each when it starts and when it answers), an event of `KEPT_DROPPING_EVENTS` (project attach, project state, job end), the window being focused or shown
+ * Dropped by: `KEPT_WRITERS` (`saveSettings` and `creditsSetupSave`, which writes the narrator name, and the two that change the project; each when it starts and when it answers), an event of `KEPT_DROPPING_EVENTS` (project attach, project state, job end), the window being focused or shown
  * again, and `KEPT_MAX_AGE_MS` passing (a change this app did not see still shows up on the next read after that). A kept answer older than
  * `KEPT_REVALIDATE_MS` is served and then re-read in the background, so the next reader has the host's current answer (stale while revalidate).
  */
 export const KEPT_READS: ReadonlySet<string> = new Set(['settingsForScope']);
 /** The calls that change what a kept read answers. */
-export const KEPT_WRITERS: ReadonlySet<string> = new Set(['saveSettings', 'switchProject', 'createProject']);
+export const KEPT_WRITERS: ReadonlySet<string> = new Set(['saveSettings', 'creditsSetupSave', 'switchProject', 'createProject']);
 /** The events that may mean the settings or the project changed under a page: the project attached or its state moved, or a job ended (conservative: no job writes a schema setting today). The DAW, recorder and teleprompter events say nothing about them. */
 export const KEPT_DROPPING_EVENTS: ReadonlySet<string> = new Set(['subscribeProjectAttach', 'subscribeProjectState', 'subscribeJobEnded']);
 export const KEPT_REVALIDATE_MS = 5_000;
@@ -87,8 +87,8 @@ function copyOf(answer: unknown): unknown {
  * and the window being focused or shown again. A read joins only a read that began in the same epoch (a kept read: the same kept epoch, and one
  * out less than `KEPT_REVALIDATE_MS`), so a read asked after a write, an event or a return to the window goes to the host. Nothing is kept once the call answers, except what
  * `KEPT_READS` names: the next call is a fresh one. A kept read is the one exception to "a read asked after a write goes to the host": it is dropped by
- * the writers in `KEPT_WRITERS` only, so a call that changes settings and is not listed there would leave a kept answer in place (the host's settings
- * written outside `saveSettings` belong to tools `settingsForScope` does not answer). Each extra caller gets its own copy of the answer, so one that sorts or edits its list does not change another's.
+ * the writers in `KEPT_WRITERS` only, so a call that changes settings and is not listed there would leave a kept answer in place (the host's other
+ * writes of settings belong to tools `settingsForScope` does not answer, or happen as a project opens). Each extra caller gets its own copy of the answer, so one that sorts or edits its list does not change another's.
  * A failed call rejects every caller that joined it. Calls whose arguments are not plain JSON are never shared.
  */
 /** Everything that wants to hear the window coming back (focus, visibility): one pair of listeners for the page, not one per wrapper. */

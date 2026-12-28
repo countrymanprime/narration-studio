@@ -56,9 +56,7 @@ export const StayingWord: Story = {
   render: () => <Question plan={{ kind: 'daw', dawName: 'REAPER' }} stays={doc.items.filter((i) => i.kind === 'x')} />,
   play: async () => {
     const dialog = await screen.findByRole('dialog', { name: 'Delete 2 words and their audio?' });
-    await expect(
-      within(dialog).getByText('“um” cannot be cut (no known place in the audio, or part of the chapter title), so its audio is kept.'),
-    ).toBeTruthy();
+    await expect(within(dialog).getByText('“um” cannot be cut (no known place in the audio), so its audio is kept.')).toBeTruthy();
   },
 };
 
@@ -114,6 +112,6 @@ export const Refused: Story = {
   ),
   play: async ({ canvasElement }) => {
     const del = within(canvasElement).getByRole('button', { name: 'Delete words and audio' });
-    await expect(del.getAttribute('aria-description')).toBe(`Delete words and audio (Del) — ${OFF}`);
+    await expect(del.getAttribute('aria-description')).toBe(`Delete words and audio (Delete) — ${OFF}`);
   },
 };

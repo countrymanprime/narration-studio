@@ -16,6 +16,7 @@ export function EntryVoiceSamples({
   canManage,
   player,
   notify,
+  firstChapterId,
 }: {
   entity: Pick<GuideEntity, 'id' | 'canonical_name'>;
   entities: readonly GuideEntity[];
@@ -23,6 +24,8 @@ export function EntryVoiceSamples({
   canManage: boolean;
   player?: SamplePlayer;
   notify: Notify;
+  /** The first chapter the character appears in: where **Open Editing** goes while there is no sample yet. */
+  firstChapterId?: string;
 }) {
   const own = useSamplePlayer({ notify });
   const source = useVoiceSamples();
@@ -33,6 +36,7 @@ export function EntryVoiceSamples({
     canManage,
     player: player ?? own,
     notify,
+    firstChapterId,
     choices: moveChoices(entities, types),
   };
   return <VoiceSamplesSection {...props} />;

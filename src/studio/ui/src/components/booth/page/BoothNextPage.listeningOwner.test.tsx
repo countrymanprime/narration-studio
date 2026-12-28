@@ -555,7 +555,7 @@ describe('a model check that is slow never ends a press with no take (#3432)', (
       await act(() => vi.advanceTimersByTimeAsync(PRESS_LIMITS_MS.modelCheck + 5));
       await waitFor(() => expect(page.recordStart).toHaveBeenCalled());
       await act(async () => answer({ ...INSTALLED, assets: [{ kind: 'whisper', id: 'tiny', installState: 'not_installed', displayName: 'Tiny' }] }));
-      expect(screen.queryByRole('dialog', { name: /Download local/ })).toBeNull();
+      expect(screen.queryByRole('dialog', { name: /^Download the live model/ })).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -761,6 +761,9 @@ describe('the roll of a take has a limit', () => {
       await r();
       await waitFor(() => expect(roll).toHaveBeenCalledTimes(2));
       await screen.findByText(/Rolling again from ¶ 1/);
+      // #4455: a note about the running take goes when the take stops, so it never covers what the stop says.
+      await space();
+      await waitFor(() => expect(screen.queryByText(/Rolling again from/)).toBeNull());
     } finally {
       vi.useRealTimers();
     }

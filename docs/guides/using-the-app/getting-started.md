@@ -100,7 +100,7 @@ recorded.
    no tracks, so press **Create a new track**: REAPER adds a track named after the chapter and links it. Save the
    REAPER project afterwards so the track is kept. The built-in recorder needs no track. The Booth cannot start a take
    in Audacity yet.
-2. Press **Record** (or Space) and read. The text follows your voice with a speech model that runs on this computer.
+2. Press **Record** (or Space) and read. The text follows your voice with a live model that runs on this computer.
    If the model is not downloaded yet, the first take asks to download it, says how large it is, and downloads nothing
    until you press **Download model**.
 3. Press **Record** again to stop. The highlight stays on the last word the Booth heard, so the next take starts there.
@@ -139,7 +139,7 @@ with an **Open** button. When it covers a project you have open, **Back** return
 ### When REAPER already has a project open
 
 When REAPER is running with a project that is linked to one of your recent projects, a bar above the list says so and
-that project's row is marked "Open in REAPER now"; its **Open** opens it. If that project is not in the list, the bar
+that project's row is marked "Open in REAPER now"; its **Open** opens it. With a project open, its own row is marked "Open here now" ("Open here and in REAPER now" when both are true), and its **Open** takes you back to it. If that project is not in the list, the bar
 offers **Open** itself. The app can tell only while it has a connection to REAPER, so the bar appears when you open the
 picker from **Switch project** with REAPER open on a different project, not when you start the app on its own.
 

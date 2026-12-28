@@ -8,6 +8,9 @@ import { useCommand } from '../../../input/useCommand';
 import { flagged, stepFlag, stepKey, stepPhrase, type ChapterDoc, type DocItem } from '../model';
 import { useEditingPage } from '../script/EditingPageState';
 import type { PageAction, PageState } from '../script/scriptState';
+import { overlay } from '../../../overlay/overlayService';
+import { openContextMenu } from '../../primitives/openContextMenu';
+import { focusRangeStart, MAKE_RANGE, rangeFromAnywhere } from '../ribbon/makeRange';
 
 /**
  * What the Editing page supplies for the keys whose work a later slice does (SN-E33 and after): delete, mute, FX, takes, the timeline, the drawer
@@ -62,13 +65,20 @@ function focusFlag(doc: ChapterDoc, dispatch: (a: PageAction) => void, it: DocIt
   if (it.st === 'extra') {
     const run = doc.items.filter((x) => x.pid === it.pid && x.st === 'extra' && x.run === it.run && !x.cut);
     if (run.length) {
-      dispatch({ type: 'select', anchor: run[0].key, head: run[run.length - 1].key });
+      dispatch({ type: 'select', anchor: run[0].key, head: run[run.length - 1].key, byKey: true, card: true });
       dispatch({ type: 'openFlag', key: run.some((x) => x.dup) ? `dup:${it.pid}` : run[0].key });
       return;
     }
   }
-  dispatch({ type: 'place', key: it.key });
+  dispatch({ type: 'place', key: it.key, byKey: true, card: true });
   dispatch({ type: 'openFlag', key: it.key });
+}
+
+const onWaveform = (target: Target): boolean => target instanceof Element && target.closest('[data-ribbon-surface]') !== null;
+
+/** Asks for the menu of the waveform as the keyboard's own menu key does (button 0), so it is about the view and not a point. */
+function openWaveMenu(at: Element): void {
+  at.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 0 }));
 }
 
 /** Asks the context host for the menu of the cursor word, as a right-click on it would (the menu itself is SN-E33's). */
@@ -76,7 +86,7 @@ function openWordMenu(key: string): void {
   const el = document.querySelector<HTMLElement>(`[data-k="${CSS.escape(key)}"]`);
   if (!el) return;
   const box = el.getBoundingClientRect();
-  el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: box.left, clientY: box.bottom }));
+  openContextMenu(el, box);
 }
 
 /**
@@ -93,7 +103,7 @@ export function useEditingKeys({ handlers = {}, keymap }: EditingKeysOptions): v
   const move = useCallback(
     (d: number) => {
       const to = stepKey(doc, headOf(state), d);
-      if (to) dispatch({ type: 'place', key: to });
+      if (to) dispatch({ type: 'place', key: to, byKey: true });
     },
     [doc, state, dispatch],
   );
@@ -101,14 +111,14 @@ export function useEditingKeys({ handlers = {}, keymap }: EditingKeysOptions): v
     (d: number) => {
       const anchor = state.sel?.anchor ?? state.cursor ?? stepKey(doc, null, 1);
       const to = stepKey(doc, headOf(state), d);
-      if (anchor && to) dispatch({ type: 'select', anchor, head: to });
+      if (anchor && to) dispatch({ type: 'select', anchor, head: to, byKey: true });
     },
     [doc, state, dispatch],
   );
   const phrase = useCallback(
     (d: 1 | -1) => {
       const to = stepPhrase(doc, headOf(state), d);
-      if (to) dispatch({ type: 'place', key: to });
+      if (to) dispatch({ type: 'place', key: to, byKey: true });
     },
     [doc, state, dispatch],
   );
@@ -146,9 +156,13 @@ export function useEditingKeys({ handlers = {}, keymap }: EditingKeysOptions): v
   );
   useCommand(
     'editing.escape',
-    () => {
-      // Focus stays where it is: blurring the script text would drop the narrator on <body>, and Tab already leaves it.
-      if (state.flag || state.sel) dispatch({ type: 'clear' });
+    (e) => {
+      // Focus stays where it is: blurring the script text would drop the narrator on <body>, and Tab already leaves it. A handle of the
+      // range goes with the range, so the waveform under it takes the keyboard.
+      if (!state.flag && e.target instanceof Element && e.target.closest('[data-handle]')) {
+        e.target.closest<HTMLElement>('[data-ribbon-surface]')?.focus({ preventScroll: true });
+      }
+      if (state.flag || state.sel || state.span) dispatch({ type: 'clear' });
       else closeDrawer?.();
     },
     on,
@@ -185,9 +199,23 @@ export function useEditingKeys({ handlers = {}, keymap }: EditingKeysOptions): v
     on && takes !== undefined,
   );
   useCommand('editing.drawer', () => drawer?.(), on && drawer !== undefined);
-  useCommand('editing.chapter.next', () => chapterStep?.(1), on && chapterStep !== undefined);
-  useCommand('editing.chapter.prev', () => chapterStep?.(-1), on && chapterStep !== undefined);
-  useCommand('editing.menu', () => state.cursor && openWordMenu(state.cursor), on);
+  // On the waveform or a handle of its range the key asks for the waveform's menu, as the menu key does; anywhere else for the cursor word's.
+  useCommand(
+    'editing.menu',
+    (e) => {
+      if (onWaveform(e.target)) openWaveMenu(e.target as Element);
+      else if (state.cursor) openWordMenu(state.cursor);
+    },
+    on,
+  );
+  const makeRange = useCallback(() => {
+    const made = rangeFromAnywhere(doc, state);
+    // A key of the narrator's own reaches here while the command is off: it says why. Nothing failed, so no error tone.
+    if (made.unavailable !== undefined) return void overlay.toast(made.unavailable);
+    dispatch(made.action);
+    focusRangeStart();
+  }, [doc, state, dispatch]);
+  useCommand('editing.range.make', makeRange, on);
 
   // The jump menu lists the page commands with their first key while the page is mounted; a provided command carries no key of its own.
   const provider = useMemo(
@@ -206,6 +234,8 @@ export function useEditingKeys({ handlers = {}, keymap }: EditingKeysOptions): v
         );
       }
       if (play) out.push(entry('workspace.play', 'Play from the cursor or the selection', play));
+      const made = rangeFromAnywhere(doc, state);
+      out.push({ ...entry('editing.range.make', MAKE_RANGE, makeRange), ...(made.unavailable === undefined ? {} : { disabledReason: made.unavailable }) });
       if (voiceSample) out.push(entry('editing.voice-sample', 'Mark the selected words as a voice sample', voiceSample));
       out.push(
         entry('workspace.flag.next', 'Next flagged word', () => flag(1)),
@@ -216,7 +246,7 @@ export function useEditingKeys({ handlers = {}, keymap }: EditingKeysOptions): v
       if (hideOthers) out.push(entry('editing.hide-others', 'Hide or show the other takes', hideOthers));
       return out;
     },
-    [on, keymap, chapterStep, play, voiceSample, strip, keep, hideOthers, flag],
+    [on, keymap, chapterStep, play, voiceSample, strip, keep, hideOthers, flag, doc, state, makeRange],
   );
   useCommandProvider(provider);
 }

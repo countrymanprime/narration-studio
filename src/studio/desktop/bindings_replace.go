@@ -124,6 +124,8 @@ type replaceDeps struct {
 	tracksChanged func()
 	// items is the live read the words' range follows before it is sent; nil sends it as the saved project places it.
 	items splitLive
+	// section is where a live take's source section starts in its file.
+	section sectionStarts
 }
 
 // chapterFolder is the chapter's folder GUID, or "" with no folder or no way to read one.
@@ -162,6 +164,7 @@ func (h *Host) replaceDeps(svc hostServices) replaceDeps {
 		tracksChanged: svc.tracksCache.Invalidate,
 		newID:         newReplacementID,
 		items:         h.rangeItems(svc, resolver),
+		section:       sectionStartsOf(svc),
 	}
 	return deps
 }
@@ -482,7 +485,7 @@ func dawReplaceRangeIn(ctx context.Context, deps replaceDeps, chapterID string, 
 	if deps.replacer == nil {
 		return answer(dawport.Refused(replaceNotConnected(deps.daw)), "")
 	}
-	from, to, refused, err := theirProjectSeconds(ctx, deps, planned.file, sourceStart, sourceEnd)
+	from, to, section, refused, err := theirProjectSeconds(ctx, deps, planned.file, sourceStart, sourceEnd)
 	if err != nil {
 		return answer(replaceRefusal(deps.daw, err), "")
 	}
@@ -495,7 +498,7 @@ func dawReplaceRangeIn(ctx context.Context, deps replaceDeps, chapterID string, 
 	}
 	id := deps.newID()
 	request := dawport.ReplaceRangeRequest{RangeRequest: words, SourceItemGUID: planned.file.Item, SourceStart: from,
-		SourceEnd: to, FadeMs: fadeMs, GainDB: gainDB, ID: id, Narrator: planned.narrator.Name, ChapterTrack: deps.chapterFolder(chapterID)}
+		SourceEnd: to, FadeMs: fadeMs, GainDB: gainDB, ID: id, Narrator: planned.narrator.Name, ChapterTrack: deps.chapterFolder(chapterID), SourceSection: section}
 	got, err := deps.replacer.ReplaceRange(ctx, request)
 	if err != nil {
 		return answer(replaceRefusal(deps.daw, err), "")
@@ -519,17 +522,17 @@ func dawReplaceRangeIn(ctx context.Context, deps replaceDeps, chapterID string, 
 
 // theirProjectSeconds maps sourceStart..sourceEnd seconds of their file to project seconds on their item as the DAW reads it now: the
 // item must still be on their track, play their file, and cover the stretch.
-func theirProjectSeconds(ctx context.Context, deps replaceDeps, file editlog.NarratorFile, sourceStart, sourceEnd float64) (float64, float64, *dawport.Result, error) {
-	stale := func() (float64, float64, *dawport.Result, error) {
+func theirProjectSeconds(ctx context.Context, deps replaceDeps, file editlog.NarratorFile, sourceStart, sourceEnd float64) (float64, float64, float64, *dawport.Result, error) {
+	stale := func() (float64, float64, float64, *dawport.Result, error) {
 		result := dawport.RefusedStale(fmt.Sprintf(replaceTheirItemSentence, deps.daw))
-		return 0, 0, &result, nil
+		return 0, 0, 0, &result, nil
 	}
 	state, err := deps.theirs(ctx, file.Track)
 	if err != nil {
 		if errors.Is(err, bridge.ErrStale) {
 			return stale()
 		}
-		return 0, 0, nil, err
+		return 0, 0, 0, nil, err
 	}
 	for _, item := range state.Items {
 		if !strings.EqualFold(item.ItemGUID, file.Item) {
@@ -542,13 +545,15 @@ func theirProjectSeconds(ctx context.Context, deps replaceDeps, file editlog.Nar
 		if rate <= 0 {
 			rate = 1
 		}
-		from := item.Position + (sourceStart-item.SourceOffset)/rate
-		to := item.Position + (sourceEnd-item.SourceOffset)/rate
+		// Their seconds count from the start of their file, the item's offset from the start of its source section (#4553).
+		section := deps.section.of(item.TakeGUID, item.SourceFile)
+		from := item.Position + (sourceStart-section-item.SourceOffset)/rate
+		to := item.Position + (sourceEnd-section-item.SourceOffset)/rate
 		if from < item.Position-1e-6 || to > item.Position+item.Length+1e-6 {
 			result := dawport.RefusedStale(fmt.Sprintf("Their item in %s no longer plays that stretch of their file (it was trimmed or moved), so nothing changed.", deps.daw))
-			return 0, 0, &result, nil
+			return 0, 0, 0, &result, nil
 		}
-		return from, to, nil, nil
+		return from, to, section, nil, nil
 	}
 	return stale()
 }

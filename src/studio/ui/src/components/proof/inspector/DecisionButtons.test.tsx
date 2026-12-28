@@ -1,10 +1,17 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, fireEvent } from '@testing-library/react';
+import { cleanup, render as renderBare, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiProvider } from '../../../api/ApiContext';
+import { createMockApi } from '../../../api/mockApi';
 import { DecisionButtons } from './DecisionButtons';
 
 afterEach(cleanup);
+
+// The caps are the narrator's own keys, so the buttons read the settings.
+const render = (ui: ReactElement, api = createMockApi()) =>
+  renderBare(ui, { wrapper: ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider> });
 
 const pressed = () =>
   screen
@@ -65,5 +72,27 @@ describe('DecisionButtons and a held key', () => {
         expect(fireEvent.keyDown(button, { key })).toBe(true);
         expect(fireEvent.keyDown(button, { key, repeat: true })).toBe(false);
       }
+  });
+});
+
+describe('the caps follow the narrator’s keys (#4845)', () => {
+  const COMMANDS = ['proof.decide.pickup', 'proof.decide.edit', 'proof.decide.waive', 'proof.decide.defer'];
+  const read = () => screen.getAllByRole('button').map((b) => b.textContent);
+  const withBindings = async (bindings: Record<string, string[]>) => {
+    const api = createMockApi();
+    await api.saveSettings('Keymap', 'global', { overrides: JSON.stringify({ version: 1, bindings }) });
+    render(<DecisionButtons status="unreviewed" fix="pickup" onDecide={() => {}} />, api);
+  };
+
+  it('shows each rebound key on its own button', async () => {
+    await withBindings(Object.fromEntries(COMMANDS.map((command, i) => [command, [['KeyZ', 'KeyX', 'KeyC', 'KeyV'][i]!]])));
+    await waitFor(() => expect(read()).toEqual(['Needs pickupZ', 'Fix in editX', 'Fine as readC', 'DeferV']));
+  });
+
+  it.each(COMMANDS)('shows no cap on the button of %s when it has no key', async (command) => {
+    await withBindings({ [command]: [] });
+    const labels = ['Needs pickup', 'Fix in edit', 'Fine as read', 'Defer'];
+    const caps = ['P', 'E', 'W', 'D'];
+    await waitFor(() => expect(read()).toEqual(labels.map((label, i) => (COMMANDS[i] === command ? label : label + caps[i]))));
   });
 });

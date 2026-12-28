@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { clearToasts, findToast, pressToastAction, toastTexts } from '../../fixtures/toasts';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -12,7 +13,10 @@ import type { NarrationApi, Scope, ScopedSettingField } from '../../types';
 import { UnsavedDraftsProvider, useUnsavedDrafts } from '../../studio/drafts/unsavedDrafts';
 import { BackupsSection } from './BackupsSection';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  clearToasts();
+});
 
 // The two DAW rows as the host sends them (tests/fixtures/contracts/settings-*.json): the ranges are settings_number.go's.
 function field(key: 'backups.window_seconds' | 'backups.retention_days', own = ''): ScopedSettingField {
@@ -136,8 +140,11 @@ describe('BackupsSection', () => {
     const box = await windowBox();
     fireEvent.change(box, { target: { value: '60' } });
     fireEvent.blur(box);
-    expect(await screen.findByRole('alert')).toBeTruthy();
-    expect(screen.getByRole('alert').textContent).toContain('the settings file is read-only');
+    const toast = await findToast('The change was not saved: the settings file is read-only.');
+    expect(toast.action?.label).toBe('Retry');
+    expect(screen.queryByRole('alert')).toBeNull();
+    // The typed value stays in its box for the Retry.
+    expect((box as HTMLInputElement).value).toBe('60');
   });
 
   it("the-reason-comes-from-the-capability: present but unavailable shows the capability's own sentence instead of the rows", async () => {
@@ -167,9 +174,10 @@ describe('BackupsSection', () => {
     let fail = true;
     const capabilities = vi.fn(() => (fail ? Promise.reject(new Error('the DAW did not answer')) : Promise.resolve(DAW_SETUPS.audacity)));
     renderSection({ daw: { capabilities } });
-    expect((await screen.findByRole('alert')).textContent).toContain('the DAW did not answer');
+    const toast = await findToast('the DAW did not answer');
+    expect(screen.queryByRole('alert')).toBeNull();
     fail = false;
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    act(() => pressToastAction(toast));
     expect(await windowBox()).toBeTruthy();
   });
 
@@ -177,7 +185,7 @@ describe('BackupsSection', () => {
     let fail = true;
     const capabilities = vi.fn(() => (fail ? Promise.reject(new Error('the DAW did not answer')) : Promise.resolve(DAW_SETUPS.audacity)));
     renderSection({ daw: { capabilities } });
-    await screen.findByRole('alert');
+    await findToast('the DAW did not answer');
     const retry = screen.getByRole('button', { name: 'Retry' });
     await userEvent.click(retry);
     await waitFor(() => expect(capabilities).toHaveBeenCalledTimes(2));
@@ -212,7 +220,7 @@ describe('BackupsSection', () => {
       daw: { subscribeCapabilities },
       overrides: { settingsForScope: vi.fn(async () => Promise.reject(new Error('the settings file is unreadable'))) },
     });
-    await screen.findByRole('alert');
+    await findToast('the settings file is unreadable');
     act(() =>
       report({
         ...DAW_SETUPS.audacity,
@@ -221,7 +229,8 @@ describe('BackupsSection', () => {
       }),
     );
     expect(await screen.findByText(quiet)).toBeTruthy();
-    expect(screen.queryByRole('alert')).toBeNull();
+    await waitFor(() => expect(toastTexts()).toEqual([]));
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
   it('standalone-and-self-contained: it takes no props, so a page can draw it anywhere', async () => {
@@ -277,5 +286,56 @@ describe('BackupsSection', () => {
     expect((window as HTMLInputElement).value).toBe('5');
     fireEvent.blur(window);
     await waitFor(() => expect(saveSettings).toHaveBeenLastCalledWith('DAW', 'global', { 'backups.window_seconds': '10' }));
+  });
+});
+
+describe('BackupsSection toasts', () => {
+  const refuseThen = () => vi.fn(async () => createMockApi().bootstrap()).mockRejectedValueOnce(new Error('the settings file is read-only'));
+  const type = (box: HTMLElement, value: string) => {
+    fireEvent.change(box, { target: { value } });
+    fireEvent.blur(box);
+  };
+
+  it('a failed read is said again when the in-page Retry fails the same way', async () => {
+    const capabilities = vi.fn(() => Promise.reject(new Error('the DAW did not answer')));
+    renderSection({ daw: { capabilities } });
+    await findToast('the DAW did not answer');
+    clearToasts();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await findToast('the DAW did not answer');
+  });
+
+  it('the Retry of a refused save writes what the box holds now', async () => {
+    const saveSettings = refuseThen();
+    renderSection({ overrides: { saveSettings } });
+    const box = await windowBox();
+    type(box, '60');
+    const toast = await findToast('The change was not saved');
+    fireEvent.change(box, { target: { value: '90' } });
+    await act(async () => pressToastAction(toast));
+    expect(saveSettings).toHaveBeenLastCalledWith('DAW', 'global', { 'backups.window_seconds': '90' });
+  });
+
+  it('a Retry held after a newer save went out writes nothing', async () => {
+    const saveSettings = refuseThen();
+    renderSection({ overrides: { saveSettings } });
+    const box = await windowBox();
+    type(box, '60');
+    const toast = await findToast('The change was not saved');
+    await act(async () => type(box, '90'));
+    await act(async () => pressToastAction(toast));
+    expect(saveSettings).toHaveBeenCalledTimes(2);
+    expect(saveSettings).toHaveBeenLastCalledWith('DAW', 'global', { 'backups.window_seconds': '90' });
+  });
+
+  it('takes the refused save’s toast away with the section, and its Retry then writes nothing', async () => {
+    const saveSettings = refuseThen();
+    const { unmount } = renderSection({ overrides: { saveSettings } });
+    type(await windowBox(), '60');
+    const toast = await findToast('The change was not saved');
+    unmount();
+    expect(toastTexts()).toEqual([]);
+    toast.action!.onAction();
+    expect(saveSettings).toHaveBeenCalledTimes(1);
   });
 });

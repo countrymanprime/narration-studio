@@ -51,3 +51,6 @@ export const Thin: Story = { args: { label: 'Finished audio', value: 69, size: '
 
 // The benchmark's "this week" rows (mock B01): the same thin bar, warn-toned when a target is at risk.
 export const ThinWarn: Story = { args: { label: 'Voice rest (last 24h)', value: 38, size: 'thin', tone: 'warn' } };
+
+// A bar whose length is the information (a take's, as it plays): the unplayed part keeps a line round it, so its end is seen against the page.
+export const Outlined: Story = { args: { label: 'Take 1 playing', value: 20, size: 'thin', outlined: true, valueText: '0:12 of 1:00' } };

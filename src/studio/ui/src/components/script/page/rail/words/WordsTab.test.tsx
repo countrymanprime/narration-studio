@@ -92,13 +92,13 @@ describe('list-shows-the-chapters-words-with-a-play-button', () => {
     expect(hear(row(words[1]!))).toBeNull();
     expect(within(row(words[1]!)).queryByLabelText(/^Source:/)).toBeNull();
     expect(screen.queryByRole('columnheader', { name: 'Status' })).toBeNull();
-    expect(first.getAttribute('aria-selected')).toBe('false');
+    expect(first.getAttribute('aria-current')).toBe(null);
     await userEvent.click(first);
-    expect(row(words[0]!).getAttribute('aria-selected')).toBe('true');
+    expect(row(words[0]!).getAttribute('aria-current')).toBe('true');
     row(words[1]!).focus();
     await userEvent.keyboard('{Enter}');
-    expect(row(words[1]!).getAttribute('aria-selected')).toBe('true');
-    expect(row(words[0]!).getAttribute('aria-selected')).toBe('false');
+    expect(row(words[1]!).getAttribute('aria-current')).toBe('true');
+    expect(row(words[0]!).getAttribute('aria-current')).toBe(null);
   });
 
   it("a character or place in the text is a row like any word, its value the entry's, and opens the same card (#2595)", async () => {
@@ -107,7 +107,7 @@ describe('list-shows-the-chapters-words-with-a-play-button', () => {
     expect(hear(rabbit)).not.toBeNull();
     expect(within(rabbit).queryByText(/ˈræbɪt/)).toBeNull();
     await userEvent.click(rabbit);
-    expect(rabbit.getAttribute('aria-selected')).toBe('true');
+    expect(rabbit.getAttribute('aria-current')).toBe('true');
     expect(await screen.findByRole('group', { name: 'Word: White Rabbit' })).toBeTruthy();
   });
 
@@ -220,6 +220,31 @@ describe('definitions-follow-the-source-preference', () => {
     await openCard(fakeHost({ definitionSource: 'api', onlineDefinition: vi.fn(async () => Promise.reject(new Error('you are offline'))) }));
     expect(await screen.findByText(/cannot be reached/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Forvo' })).toBeTruthy();
+  });
+
+  it('a failed look-up is one line with Retry and a toast; Retry asks again, stays where the keyboard is, and answers', async () => {
+    const toast = vi.spyOn(overlay, 'toast');
+    let fail = true;
+    let release: () => void = () => {};
+    const onlineDefinition = vi.fn(async () => {
+      if (fail) throw new Error('you are offline');
+      await new Promise<void>((resolve) => (release = resolve));
+      return ONLINE;
+    });
+    await openCard(fakeHost({ definitionSource: 'api', onlineDefinition }));
+    expect(await screen.findByText(`${DEFINITION_SOURCES.api} cannot be reached.`)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining('you are offline'), expect.objectContaining({ tone: 'error' }));
+    fail = false;
+    const retry = screen.getByRole('button', { name: 'Retry' });
+    await userEvent.click(retry);
+    await userEvent.click(retry);
+    expect(onlineDefinition).toHaveBeenCalledTimes(2);
+    expect(retry.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(retry);
+    release();
+    expect(await screen.findByText(/ˈa-ləs/)).toBeTruthy();
+    toast.mockRestore();
   });
 
   it('the definition-source menu lists the three sources and reports the pick', async () => {
@@ -411,6 +436,8 @@ describe('a-word-that-is-no-story-element (#2595)', () => {
     await userEvent.type(await screen.findByLabelText('Pronunciation of Dinah for my dictionary'), 'DY-nuh{Enter}');
     await userEvent.click(await screen.findByRole('button', { name: 'Remove DY-nuh from my dictionary' }));
     const field = await screen.findByLabelText('Pronunciation of Dinah for my dictionary');
+    // The record's button went with it: focus is in the box to type it again, not on the page (#4468).
+    await waitFor(() => expect(document.activeElement).toBe(field));
     expect((await api.pronunciationCandidates('Dinah')).candidates).toEqual([]);
     expect((field as HTMLInputElement).maxLength).toBe(200);
   });

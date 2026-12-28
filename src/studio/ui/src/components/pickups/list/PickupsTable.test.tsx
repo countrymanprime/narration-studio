@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
 import { DAW_SETUPS } from '../../../fixtures/daw';
@@ -11,6 +11,7 @@ import * as checkRecordings from '../../recordingcheck/openCheckRecordings';
 import { contextItemsFor } from '../../../registries/context';
 import { OverlayProvider } from '../../../overlay/OverlayProvider';
 import { createOverlayService, overlay } from '../../../overlay/overlayService';
+import * as echoGuard from '../../primitives/echoGuard';
 import { TooltipProvider } from '../../primitives/Tooltip';
 import { AUDIO, BY_HAND, CHAPTERS, DONE, EXTRA, MIXED, NO_SCORE, PROOF, SPEECH } from './pickupFixtures';
 import { PickupsTable } from './PickupsTable';
@@ -36,7 +37,7 @@ function setup(over: Partial<Props> = {}, dawSetup: 'reaper' | 'reaper-off' = 'r
     onGoToProof: vi.fn(),
     onReload: vi.fn(),
   };
-  render(
+  const tree = (scope?: string, read?: Props['read']) => (
     <ApiProvider api={host}>
       <PortOverrides clients={{ daw }}>
         <TooltipProvider>
@@ -50,14 +51,18 @@ function setup(over: Partial<Props> = {}, dawSetup: 'reaper' | 'reaper-off' = 'r
               chaptersToCheck={['c2', 'c3']}
               {...fns}
               {...over}
+              {...(scope ? { scope } : {})}
+              {...(read ? { read } : {})}
             />
           </OverlayProvider>
         </TooltipProvider>
       </PortOverrides>
-    </ApiProvider>,
+    </ApiProvider>
   );
+  const { rerender } = render(tree());
+  const showScope = (scope: string, read?: Props['read']) => rerender(tree(scope, read));
   const toasts = () => service.getSnapshot().toasts;
-  return { ...fns, goTo, service, toasts, user: userEvent.setup() };
+  return { ...fns, goTo, service, toasts, showScope, user: userEvent.setup() };
 }
 
 /** The source under a row's type chip: its name and, on the line under it, a speech check's score, read as one ("Speech · 0.91"). */
@@ -96,9 +101,75 @@ describe('show-where-and-fine-as-read-on-a-selected-line', () => {
     await select(user, '00:00:44');
     const detail = screen.getByRole('region', { name: 'Where 00:00:44 is' });
     for (const name of ['Fine, not a pickup', 'Go to the note in Proof']) {
-      expect(within(detail).getByRole('button', { name }).getAttribute('aria-disabled')).toBe('true');
+      const button = within(detail).getByRole('button', { name });
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      // Each says why itself (#4386): no sentence beside them.
+      await user.hover(button);
+      expect((await screen.findByRole('tooltip')).textContent).toContain('This line did not come from a note in Proof.');
+      await user.unhover(button);
     }
-    expect(within(detail).getByText(/This line did not come from a note in Proof/)).toBeTruthy();
+  });
+
+  it('keeps the selected line over a chapter change that lists it, and selects nothing when it is not listed (#4386)', async () => {
+    const { user, showScope } = setup({ where: () => null });
+    await select(user, '00:00:44');
+    showScope('c2');
+    showScope('all');
+    expect(screen.queryByRole('region', { name: 'Where 00:00:44 is' })).toBeNull();
+    await select(user, '00:00:44');
+    showScope('c3');
+    showScope('all');
+    expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
+  });
+
+  it('scrolls up to a list above the view when a chapter change drops the selection, and not as the list first arrives (#4386)', async () => {
+    // jsdom lays nothing out: the list's top is put above the view here.
+    const scrolled = vi.fn();
+    const before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrolled;
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return new DOMRect(0, this.getAttribute('aria-label') === 'Pickups' ? -500 : 0, 0, 0);
+    });
+    onTestFinished(() => {
+      Element.prototype.scrollIntoView = before;
+      box.mockRestore();
+    });
+    const { showScope } = setup({ read: { kind: 'loading' }, pickups: MIXED, where: () => null });
+    showScope('c2', { kind: 'ready', readAt: 0 });
+    expect(scrolled).not.toHaveBeenCalled();
+    showScope('c1', { kind: 'ready', readAt: 0 });
+    expect(scrolled).toHaveBeenCalledWith({ block: 'start' });
+  });
+
+  it('opens the line Space selects after a closed one was dropped by a chapter change (#4386)', async () => {
+    const { user, showScope } = setup({ where: () => null });
+    await select(user, '00:00:44');
+    await user.click(screen.getByText('00:00:44', { selector: 'td' }));
+    showScope('c2');
+    showScope('all');
+    const row = rowOf('00:00:44');
+    row.focus();
+    await user.keyboard(' ');
+    expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
+  });
+
+  it('leaves a line open after a double click on it (#4386)', () => {
+    setup({ where: () => null });
+    // The two clicks of a double click, without the word it selects (which alone would keep the line open).
+    for (const detail of [1, 2]) fireEvent.click(screen.getByText('00:00:44', { selector: 'td' }), { detail });
+    expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
+    expect(rowOf('00:00:44').getAttribute('aria-current')).toBe('true');
+  });
+
+  it('closes the open line on a second press, and opens it on a third (#4386)', async () => {
+    const { user } = setup({ where: () => null });
+    await select(user, '00:00:44');
+    expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
+    await user.click(screen.getByText('00:00:44', { selector: 'td' }));
+    expect(screen.queryByRole('region', { name: 'Where 00:00:44 is' })).toBeNull();
+    expect(rowOf('00:00:44').getAttribute('aria-current')).toBe(null);
+    await user.click(screen.getByText('00:00:44', { selector: 'td' }));
+    expect(screen.getByRole('region', { name: 'Where 00:00:44 is' })).toBeTruthy();
   });
 
   it('a refused Fine, not a pickup is a toast in the host’s words', async () => {
@@ -179,8 +250,8 @@ describe('PickupsTable', () => {
     rows[0].focus();
     await user.keyboard('{ArrowDown}');
     expect(document.activeElement).toBe(rows[1]);
-    expect(rows[1].getAttribute('aria-selected')).toBe('true');
-    expect(rows[0].getAttribute('aria-selected')).toBe('false');
+    expect(rows[1].getAttribute('aria-current')).toBe('true');
+    expect(rows[0].getAttribute('aria-current')).toBe(null);
     expect(rows.filter((r) => r.tabIndex === 0)).toEqual([rows[1]]);
     await user.keyboard(' ');
     expect(onSetIncluded).toHaveBeenCalledWith(NO_SCORE.id, false);
@@ -188,6 +259,94 @@ describe('PickupsTable', () => {
     expect(onOpenInBooth).toHaveBeenCalledWith([NO_SCORE]);
     await user.keyboard('{ArrowUp}{ArrowUp}');
     expect(document.activeElement).toBe(rows[0]);
+  });
+
+  it('the line keys move between lines from a row’s buttons and box too, and Enter and Space stay the control’s (#4395)', async () => {
+    const user = userEvent.setup();
+    const { onOpenInBooth } = setup();
+    const first = document.querySelector<HTMLTableRowElement>('tr[data-window-key^="pickup:"]')!;
+    within(first)
+      .getByRole('button', { name: /^Mark recorded/ })
+      .focus();
+    await user.keyboard('{ArrowDown}');
+    const rows = () => [...document.querySelectorAll<HTMLTableRowElement>('tr[data-window-key^="pickup:"]')];
+    expect(document.activeElement).toBe(rows()[1]);
+    within(rows()[1]!).getByRole('checkbox').focus();
+    await user.keyboard('{ArrowUp}');
+    expect(document.activeElement).toBe(rows()[0]);
+    within(rows()[0]!)
+      .getByRole('button', { name: /^Open in Booth/ })
+      .focus();
+    await user.keyboard('{Enter}');
+    expect(onOpenInBooth).toHaveBeenCalledTimes(1);
+  });
+
+  it('a key press on a Remove that is out of sight shows it first, and the next removes (#4395)', async () => {
+    const user = userEvent.setup();
+    const { onRemove, service } = setup();
+    const announce = vi.spyOn(service, 'announce');
+    const button = screen.getAllByRole('button', { name: /^Remove from pickups/ })[0]!;
+    const shown = vi.fn();
+    button.scrollIntoView = shown;
+    const away = vi.spyOn(button, 'getBoundingClientRect').mockReturnValue({ top: 2000, bottom: 2036 } as DOMRect);
+    button.focus();
+    await user.keyboard('{Enter}');
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(shown).toHaveBeenCalled();
+    expect(announce).toHaveBeenCalledWith(expect.stringMatching(/ is in view now\. Press Remove again to take it off the list\.$/));
+    away.mockRestore();
+    // The second of a double press comes before the narrator can have seen the line.
+    const at = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(at + 90);
+    await user.keyboard('{Enter}');
+    expect(onRemove).not.toHaveBeenCalled();
+    clock.mockReturnValue(at + 600);
+    await user.keyboard('{Enter}');
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    clock.mockRestore();
+  });
+
+  it('a pointer press on a Remove removes at once, whatever the box measures (#4395)', async () => {
+    const user = userEvent.setup();
+    const { onRemove } = setup();
+    const button = screen.getAllByRole('button', { name: /^Remove from pickups/ })[0]!;
+    vi.spyOn(button, 'getBoundingClientRect').mockReturnValue({ top: 2000, bottom: 2036 } as DOMRect);
+    await user.click(button);
+    expect(onRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('a second press made before a late page showed the line removes nothing (#4395)', async () => {
+    const user = userEvent.setup();
+    const { onRemove } = setup();
+    const button = screen.getAllByRole('button', { name: /^Remove from pickups/ })[0]!;
+    button.scrollIntoView = vi.fn();
+    const away = vi.spyOn(button, 'getBoundingClientRect').mockReturnValue({ top: 2000, bottom: 2036 } as DOMRect);
+    button.focus();
+    const at = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(at + 1500);
+    const age = vi.spyOn(echoGuard, 'pressAgeMs').mockReturnValue(1500);
+    // The first press, made at `at`, is handled 1.5 s late.
+    await user.keyboard('{Enter}');
+    away.mockRestore();
+    // The second was made 700 ms after the first, while the line was still out of sight.
+    age.mockReturnValue(800);
+    await user.keyboard('{Enter}');
+    expect(onRemove).not.toHaveBeenCalled();
+    clock.mockReturnValue(at + 2100);
+    age.mockReturnValue(0);
+    await user.keyboard('{Enter}');
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    clock.mockRestore();
+    age.mockRestore();
+  });
+
+  it('a repeat of a held Enter on a line opens nothing', () => {
+    const { onOpenInBooth } = setup();
+    const row = document.querySelector<HTMLTableRowElement>('tr[data-window-key^="pickup:"]')!;
+    fireEvent.keyDown(row, { key: 'Enter', repeat: true });
+    expect(onOpenInBooth).not.toHaveBeenCalled();
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(onOpenInBooth).toHaveBeenCalledTimes(1);
   });
 
   it('Space on a recorded row does nothing', async () => {
@@ -205,8 +364,12 @@ describe('PickupsTable', () => {
     const buttons = within(row)
       .getAllByRole('button')
       .map((button) => button.getAttribute('aria-label'));
-    expect(buttons.slice(0, 2)).toEqual(['Hear the original in context', 'Open in Booth at this line']);
-    expect(buttons[2]).toMatch(/^Show in /);
+    // Each says which line it acts on: the time and the first words (#4395).
+    expect(buttons.slice(0, 2)).toEqual([
+      'Hear the original in context: 00:05:12 The first question of course…',
+      'Open in Booth at this line: 00:05:12 The first question of course…',
+    ]);
+    expect(buttons[2]).toMatch(/^Show in .+: 00:05:12 The first question of course…$/);
     // A chip is the badge primitive: the type a tag (capitals), the status a pill (fully rounded).
     expect(within(row).getByText('Misread').className).toContain('uppercase');
     expect(within(row).getByText('Open').className).toContain('rounded-full');
@@ -215,7 +378,7 @@ describe('PickupsTable', () => {
 
   it('Play says why it is off rather than doing nothing', () => {
     setup();
-    const play = within(rowOf('00:05:12')).getByRole('button', { name: 'Hear the original in context' });
+    const play = within(rowOf('00:05:12')).getByRole('button', { name: /^Hear the original in context:/ });
     expect(play.getAttribute('aria-disabled') === 'true' || (play as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -224,34 +387,34 @@ describe('PickupsTable', () => {
     const original = { playingId: 'speech:c1:g1', play, unavailable: () => undefined };
     const { user } = setup({ original });
     const row = within(rowOf('00:05:12'));
-    await user.click(row.getByRole('button', { name: 'Stop the original' }));
+    await user.click(row.getByRole('button', { name: /^Stop the original:/ }));
     expect(play).toHaveBeenCalledTimes(1);
-    expect(within(rowOf('00:05:41')).getByRole('button', { name: 'Hear the original in context' })).toBeTruthy();
+    expect(within(rowOf('00:05:41')).getByRole('button', { name: /^Hear the original in context:/ })).toBeTruthy();
   });
 
   it('a line with no place in the recording gives Play its reason', () => {
     setup({ original: { playingId: null, play: vi.fn(), unavailable: () => 'This line has no place in the recording yet.' } });
-    const play = within(rowOf('00:05:12')).getByRole('button', { name: 'Hear the original in context' });
+    const play = within(rowOf('00:05:12')).getByRole('button', { name: /^Hear the original in context:/ });
     expect(play.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('a double click on Remove removes one line, not the line that moves up under the pointer', async () => {
     const { onRemove, user } = setup();
-    const first = within(rowOf('00:05:12')).getByRole('button', { name: 'Remove from pickups' });
+    const first = within(rowOf('00:05:12')).getByRole('button', { name: /^Remove from pickups:/ });
     await user.dblClick(first);
     expect(onRemove).toHaveBeenCalledTimes(1);
   });
 
   it('describes an off Play with its reason for a screen reader', () => {
     setup();
-    const play = within(rowOf('00:05:12')).getByRole('button', { name: 'Hear the original in context' });
+    const play = within(rowOf('00:05:12')).getByRole('button', { name: /^Hear the original in context:/ });
     const ids = (play.getAttribute('aria-describedby') ?? '').split(' ');
     expect(document.getElementById(ids[0])?.textContent).toMatch(/not available here/);
   });
 
   it('announces Mark recorded and Mark open again, since only the row changes', async () => {
     const { user, service } = setup();
-    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: 'Mark recorded' }));
+    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: /^Mark recorded:/ }));
     await waitFor(() => expect(service.getSnapshot().announcement).toBe('00:05:12 marked recorded. It leaves the session.'));
   });
 
@@ -259,16 +422,16 @@ describe('PickupsTable', () => {
     const { onSetDone, user } = setup();
     expect(within(rowOf('00:05:12')).getByText('Open')).toBeTruthy();
     expect(within(rowOf('00:08:20')).getByText('Recorded')).toBeTruthy();
-    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: 'Mark recorded' }));
+    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: /^Mark recorded:/ }));
     expect(onSetDone).toHaveBeenCalledWith(SPEECH.id, true);
-    await user.click(within(rowOf('00:08:20')).getByRole('button', { name: 'Mark open again' }));
+    await user.click(within(rowOf('00:08:20')).getByRole('button', { name: /^Mark open again:/ }));
     expect(onSetDone).toHaveBeenCalledWith(DONE.id, false);
   });
 
   it('a refusal from the host is a toast in the host’s words', async () => {
     const { onSetDone, user, toasts } = setup();
     onSetDone.mockRejectedValueOnce(new Error('Stale: that marker has moved.'));
-    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: 'Mark recorded' }));
+    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: /^Mark recorded:/ }));
     await waitFor(() => expect(toasts().map((t) => t.text)).toEqual(['Stale: that marker has moved.']));
     expect(toasts()[0].tone).toBe('error');
   });
@@ -277,7 +440,7 @@ describe('PickupsTable', () => {
     const undo = vi.fn().mockResolvedValue({ ok: true });
     const { onRemove, user, toasts } = setup();
     onRemove.mockResolvedValueOnce({ undo, entry: 4 });
-    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: 'Remove from pickups' }));
+    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: /^Remove from pickups:/ }));
     expect(onRemove).toHaveBeenCalledWith(SPEECH.id);
     await waitFor(() => expect(toasts()).toHaveLength(1));
     expect(toasts()[0].text).toBe('Removed 00:05:12 from pickups.');
@@ -290,7 +453,7 @@ describe('PickupsTable', () => {
   it('removing a line that cannot be put back still says it was removed, and focus moves to the next line', async () => {
     const { onRemove, user, toasts } = setup();
     onRemove.mockResolvedValueOnce(undefined);
-    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: 'Remove from pickups' }));
+    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: /^Remove from pickups:/ }));
     await waitFor(() => expect(toasts()).toHaveLength(1));
     expect(toasts()[0].text).toMatch(/^Removed 00:05:12 from pickups\. .*no Undo\.$/);
     expect(toasts()[0].action).toBeUndefined();
@@ -299,7 +462,7 @@ describe('PickupsTable', () => {
 
   const displayed = () => [...document.querySelectorAll<HTMLElement>('tr[data-pk]')];
   const removeRow = async (user: ReturnType<typeof userEvent.setup>, row: HTMLElement) =>
-    user.click(within(row).getByRole('button', { name: 'Remove from pickups' }));
+    user.click(within(row).getByRole('button', { name: /^Remove from pickups:/ }));
 
   it('after a removal, focus goes to the next line as drawn, or the previous one when the last is removed', async () => {
     const { onRemove, user } = setup();
@@ -324,7 +487,7 @@ describe('PickupsTable', () => {
   it('a refused removal says why and nothing else', async () => {
     const { onRemove, user, toasts } = setup();
     onRemove.mockRejectedValueOnce(new Error('That line is not in the list.'));
-    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: 'Remove from pickups' }));
+    await user.click(within(rowOf('00:05:12')).getByRole('button', { name: /^Remove from pickups:/ }));
     await waitFor(() => expect(toasts().map((t) => t.text)).toEqual(['That line is not in the list.']));
   });
 
@@ -332,7 +495,7 @@ describe('PickupsTable', () => {
   it('Show in REAPER goes to the pickup’s note in the DAW', async () => {
     const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => '' as never);
     const { user, goTo } = setup();
-    await user.click(await within(rowOf('00:00:12')).findByRole('button', { name: 'Show in REAPER' }));
+    await user.click(await within(rowOf('00:00:12')).findByRole('button', { name: /^Show in REAPER:/ }));
     expect(goTo).toHaveBeenCalledWith('f9');
     await waitFor(() => expect(toast).toHaveBeenCalledWith('Moved to 00:03:41 in REAPER.'));
     toast.mockRestore();
@@ -341,7 +504,7 @@ describe('PickupsTable', () => {
   it('Show in REAPER is off for a line with no note, and asks the DAW nothing', async () => {
     const { user, goTo } = setup();
     const row = within(rowOf('00:00:44'));
-    const button = await row.findByRole('button', { name: 'Show in REAPER' });
+    const button = await row.findByRole('button', { name: /^Show in REAPER:/ });
     expect(button.getAttribute('aria-disabled')).toBe('true');
     await user.click(button);
     expect(goTo).not.toHaveBeenCalled();
@@ -349,7 +512,7 @@ describe('PickupsTable', () => {
 
   it('Open in Booth at this line passes that pickup', async () => {
     const { onOpenInBooth, user } = setup();
-    await user.click(within(rowOf('00:01:35')).getByRole('button', { name: 'Open in Booth at this line' }));
+    await user.click(within(rowOf('00:01:35')).getByRole('button', { name: /^Open in Booth at this line:/ }));
     expect(onOpenInBooth).toHaveBeenCalledWith([AUDIO]);
   });
 
@@ -434,8 +597,8 @@ describe('PickupsTable', () => {
     const onSetDone = vi.fn().mockReturnValue(held);
     const { user } = setup({ onRemove, onSetDone });
     const row = within(rowOf('00:00:12'));
-    await user.dblClick(row.getByRole('button', { name: 'Remove from pickups' }));
-    await user.dblClick(row.getByRole('button', { name: 'Mark recorded' }));
+    await user.dblClick(row.getByRole('button', { name: /^Remove from pickups:/ }));
+    await user.dblClick(row.getByRole('button', { name: /^Mark recorded:/ }));
     expect(onRemove).toHaveBeenCalledTimes(1);
     expect(onSetDone).not.toHaveBeenCalled();
     answer();
@@ -464,6 +627,72 @@ describe('PickupsTable', () => {
   });
 });
 
+describe('pickups after a line is added, and from Show where (#4395)', () => {
+  it('says which chapter the line went to and puts the keyboard on the new line', async () => {
+    const { onAdd, user, toasts } = setup();
+    onAdd.mockResolvedValue(AUDIO.id);
+    await user.click(screen.getByRole('button', { name: 'Add a pickup by hand' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Time in the recording' }), '1:35');
+    await user.type(screen.getByRole('textbox', { name: 'Line to re-record' }), 'A line{Enter}');
+    await waitFor(() => expect(toasts().map((t) => t.text)).toEqual(['Added to Chapter 1 · The Orchard.']));
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-pk')).toBe(AUDIO.id));
+    expect(document.activeElement?.getAttribute('aria-current')).toBe('true');
+  });
+
+  const fill = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: 'Add a pickup by hand' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Time in the recording' }), '1:35');
+    await user.type(screen.getByRole('textbox', { name: 'Line to re-record' }), 'A line{Enter}');
+  };
+  const frames = () =>
+    act(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))));
+  const current = () => document.querySelector('tr[aria-current="true"]')?.getAttribute('data-pk');
+
+  it('an answer that comes after the form was closed moves nothing', async () => {
+    const { onAdd, user, toasts } = setup();
+    let answer: (id: string) => void = () => {};
+    onAdd.mockImplementation(() => new Promise<string>((resolve) => (answer = resolve)));
+    await fill(user);
+    await user.keyboard('{Escape}');
+    const line = document.querySelector<HTMLTableRowElement>('tr[data-pk]')!;
+    await user.click(line);
+    await act(async () => answer(AUDIO.id));
+    await frames();
+    expect(toasts()).toHaveLength(1);
+    expect(current()).toBe(line.getAttribute('data-pk'));
+    expect(document.activeElement).toBe(line);
+  });
+
+  it('a line this view does not list leaves the selected line as it was', async () => {
+    const { onAdd, user } = setup();
+    onAdd.mockResolvedValue('you:not-in-view');
+    const line = document.querySelector<HTMLTableRowElement>('tr[data-pk]')!;
+    await user.click(line);
+    await fill(user);
+    await frames();
+    expect(current()).toBe(line.getAttribute('data-pk'));
+  });
+
+  it('a refused add says nothing was added and moves nothing', async () => {
+    const { onAdd, user, toasts } = setup();
+    onAdd.mockRejectedValue(new Error('That line is already in this chapter’s list.'));
+    await fill(user);
+    await frames();
+    expect(toasts().map((t) => t.text)).toEqual(['That line is already in this chapter’s list.']);
+    expect(current()).toBeUndefined();
+  });
+
+  it('a line key on a Show where button moves between lines', async () => {
+    const { user } = setup();
+    const rows = () => [...document.querySelectorAll<HTMLTableRowElement>('tr[data-pk]')];
+    await user.click(rows()[0]!);
+    const show = document.querySelector<HTMLElement>('[data-show-where]')!;
+    within(show).getAllByRole('button')[0]!.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(rows()[1]);
+  });
+});
+
 // Alignment audit (#2251), Pickups: what the DOM can show of the table's fixes; the geometry is measured in the real app
 // (tests/visual/pickups-alignment.spec.ts).
 describe('pickups-table-alignment', () => {
@@ -471,7 +700,7 @@ describe('pickups-table-alignment', () => {
     const { onRemove, user, toasts } = setup();
     onRemove.mockResolvedValue(undefined);
     for (const time of ['00:05:12', '00:05:41', '00:01:01']) {
-      await user.click(within(rowOf(time)).getByRole('button', { name: 'Remove from pickups' }));
+      await user.click(within(rowOf(time)).getByRole('button', { name: /^Remove from pickups:/ }));
       await waitFor(() => expect(toasts().at(-1)?.text).toMatch(/^Removed/));
     }
     expect(toasts()).toHaveLength(1);
@@ -519,8 +748,33 @@ describe('pickups-table-alignment', () => {
 
   it('Remove is set apart from the three actions before it (XPK-16)', () => {
     setup();
-    const remove = within(rowOf('00:05:12')).getByRole('button', { name: 'Remove from pickups' });
+    const remove = within(rowOf('00:05:12')).getByRole('button', { name: /^Remove from pickups:/ });
     const rule = remove.parentElement?.previousElementSibling ?? remove.previousElementSibling;
     expect(rule?.getAttribute('aria-hidden')).toBe('true');
+  });
+});
+
+describe('PickupsTable names its lines (#4395)', () => {
+  it('a recorded line’s box is off and says why', () => {
+    setup({ pickups: [DONE] });
+    const box = screen.getByRole('checkbox', { name: /^Include .* in the session$/ });
+    expect(box.getAttribute('aria-disabled') ?? box.getAttribute('data-disabled')).not.toBeNull();
+    const why = document.getElementById(box.getAttribute('aria-describedby')!);
+    expect(why?.textContent).toMatch(/^\d\d:\d\d:\d\d is recorded, so it is not in a session\. Mark it open again to include it\.$/);
+  });
+
+  it('a row button says which line it acts on, and its hint the action alone', async () => {
+    const { user } = setup({ pickups: [{ ...SPEECH, script: 'Alice was beginning to get very tired of sitting.' }] });
+    const remove = screen.getByRole('button', { name: /^Remove from pickups: \d\d:\d\d:\d\d Alice was beginning to get…$/ });
+    await user.hover(remove);
+    expect(await screen.findByRole('tooltip', { name: 'Remove from pickups' })).toBeTruthy();
+  });
+
+  it('a name is the line as read: no script markup, and text with no spaces is cut', () => {
+    setup({ pickups: [{ ...SPEECH, script: 'She walked past the <b>orchard</b> wall' }] });
+    expect(screen.getByRole('button', { name: /^Remove from pickups: \S+ She walked past the orchard…$/ })).toBeTruthy();
+    cleanup();
+    setup({ pickups: [{ ...SPEECH, script: '語'.repeat(300) }] });
+    expect(screen.getByRole('button', { name: /^Remove from pickups: \S+ 語{40}…$/ })).toBeTruthy();
   });
 });

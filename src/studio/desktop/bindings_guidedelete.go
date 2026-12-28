@@ -16,6 +16,7 @@ type storyBibleDeleted struct {
 // it the same id. There is no undo. Refused unless confirmed, and while a build or a scan is running, since either writes the files
 // this removes.
 func (h *Host) GuideDeleteAll(confirmed bool) (string, error) {
+	defer h.holdProject()()
 	if !confirmed {
 		return "", fmt.Errorf("deleting the Story Bible data requires confirmation")
 	}

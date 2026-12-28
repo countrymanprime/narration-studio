@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { overlay } from '../../../overlay/overlayService';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FX_CHOSEN } from '../../../fixtures/daw';
 import type { ChooseState } from '../range/fx/useChooseInDaw';
@@ -30,7 +31,7 @@ const chooseWith = (over: Partial<AddEffectChoose> = {}): AddEffectChoose => ({
 });
 
 const addEffect = (choose: AddEffectChoose | undefined, hasSelection = true) => (
-  <AddEffect hasSelection={hasSelection} reason="" impact={null} cap={0.3} list={null} onAdd={() => {}} choose={choose} />
+  <AddEffect hasSelection={hasSelection} reason="" impact={null} list={null} onAdd={() => {}} choose={choose} />
 );
 
 afterEach(() => {
@@ -43,10 +44,10 @@ describe('Choose in REAPER…', () => {
     const choose = chooseWith();
     const view = render(addEffect(choose, false));
     const button = () => screen.getByRole('button', { name: 'Choose in REAPER…' }) as HTMLButtonElement;
-    expect(button().disabled).toBe(true);
-    expect(screen.getByText(SELECT_FIRST)).toBeTruthy();
+    expect(button().getAttribute('aria-disabled')).toBe('true');
+    expect(button().getAttribute('aria-description')).toBe(SELECT_FIRST);
     view.rerender(addEffect(choose));
-    expect(button().disabled).toBe(false);
+    expect(button().getAttribute('aria-disabled')).toBeNull();
     fireEvent.click(button());
     expect(choose.onChoose).toHaveBeenCalledTimes(1);
   });
@@ -55,10 +56,12 @@ describe('Choose in REAPER…', () => {
     const view = render(addEffect(undefined));
     expect(screen.queryByRole('button', { name: /Choose in/ })).toBeNull();
     view.rerender(addEffect(chooseWith({ reason: 'This selection spans two takes. An effect needs words from one take.' })));
-    expect((screen.getByRole('button', { name: 'Choose in REAPER…' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('This selection spans two takes. An effect needs words from one take.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Choose in REAPER…' }).getAttribute('aria-description')).toBe(
+      'This selection spans two takes. An effect needs words from one take.',
+    );
     view.rerender(addEffect(chooseWith({ state: { phase: 'opening' } })));
-    expect((screen.getByRole('button', { name: 'Opening REAPER…' }) as HTMLButtonElement).disabled).toBe(true);
+    // Off while it opens, and still focusable (#4513).
+    expect(screen.getByRole('button', { name: 'Opening REAPER…' }).getAttribute('aria-disabled')).toBe('true');
   });
 
   it('while choosing, the panel shows and its buttons reach the page', () => {
@@ -110,9 +113,12 @@ describe('the choosing panel', () => {
     expect(status()).toMatch(/^Can't tell what is chosen: REAPER last answered \d+ s ago\.$/);
   });
 
-  it('shows a problem as an alert, keeps long and right-to-left words inside, and turns its buttons off while busy', () => {
+  it('says a problem in a toast, keeps long and right-to-left words inside, and turns its buttons off while busy', () => {
+    const toast = vi.spyOn(overlay, 'toast');
     render(panel(choosing({ problem: 'REAPER did not answer.', busy: true, text: 'שלום 👋 '.repeat(40) })));
-    expect(screen.getByRole('alert').textContent).toBe('REAPER did not answer.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(toast).toHaveBeenCalledWith('REAPER did not answer.', expect.objectContaining({ tone: 'error' }));
+    toast.mockRestore();
     for (const name of ['Keep it', 'Cancel', 'Check again']) expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

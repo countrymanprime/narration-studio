@@ -1,23 +1,22 @@
 import { AssetFacts } from '../../assets/AssetFacts';
 import { AssetInstallPrompt } from '../../assets/AssetInstallPrompt';
-import { ENGINE_LABELS, type TeleprompterSession } from '../useTeleprompterSession';
+import type { TeleprompterSession } from '../useTeleprompterSession';
 
 /**
- * The live engine's model question, asked when a session found its model missing (`session.prompt`): nothing downloads until the
+ * The live model question, asked when a session found its model missing (`session.prompt`): nothing downloads until the
  * narrator confirms, and a finished download starts the session. The Companion's frozen `ReadAlongView` keeps its own copy (DQ-13).
  */
 export function ListeningModelPrompt({ session }: { session: Pick<TeleprompterSession, 'prompt' | 'modelInstall' | 'closeModelPrompt'> }) {
   const { prompt } = session;
   if (!prompt) return null;
-  const engine = ENGINE_LABELS[prompt.engine];
   return (
     <AssetInstallPrompt
       ask={{
-        title: `Download local ${engine} model?`,
-        body: `The ${prompt.model.displayName} ${engine} model listens for your voice. It is not bundled with the app and will be stored in your per-user asset cache.`,
+        title: 'Download the live model?',
+        body: `The ${prompt.model.displayName} model follows your voice as you read. It is downloaded once and kept on this computer.`,
         confirmLabel: 'Download model',
       }}
-      workTitle={`Downloading ${engine} model`}
+      workTitle="Downloading the live model"
       install={session.modelInstall}
       dismiss={session.closeModelPrompt}
     >

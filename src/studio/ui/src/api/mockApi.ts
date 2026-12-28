@@ -47,7 +47,7 @@ import { createEditCutsMock } from './editCutsMock';
 import { createReplaceAudioMock } from './replaceAudioMock';
 import { createWordFxMock } from './wordFxMock';
 import { createEditStacksMock } from './editStacksMock';
-import { createMockState, type MockApiSeed } from './mockHost/state';
+import { createMockState, type MockApiSeed, type MockBibleRead } from './mockHost/state';
 import { createUpdateMock } from './mockHost/update';
 import { createProjectMock } from './mockHost/project';
 import { createSettingsMock } from './mockHost/settings';
@@ -76,6 +76,7 @@ import type {
   DawResult,
   DawRollApi,
   DawFilesApi,
+  DawPreviewPosition,
   DawStackTakesApi,
   MasterFilesApi,
   DawSplitTakeApi,
@@ -196,11 +197,12 @@ export function createMockApi(
     s.dialogueCues = placedInText(s.dialogueCues, s.paragraphs);
     if (initial.voiceFolders) s.dialogueCues = [...s.dialogueCues, ...aliceSpeaks(s.paragraphs)];
   });
-  const credits = createCreditsMock(s, initial, { settings: settings.settings, manuscriptReady });
+  const credits = createCreditsMock(s, initial, { settings: settings.settings, saveSettings: settings.bindings.saveSettings, manuscriptReady });
   // Every read of the chapter list holds the credits (a credits file is a chapter): the Production overview, the pages and the host agree.
   const listWithCredits = async () => {
     const list = await manuscript.bindings.manuscriptChapters();
-    return { project: list.project, chapters: credits.withCreditsChapters(list.chapters) };
+    // The host lists the credits from the template library and none when that cannot be read (creditschapters.go), so a refused read of it drops them here too.
+    return { project: list.project, chapters: initial.creditsRead === 'fails' ? list.chapters : credits.withCreditsChapters(list.chapters) };
   };
   const chaptersWithCredits = async () => (await listWithCredits()).chapters;
   const assets = createAssetsMock(initial);
@@ -426,6 +428,32 @@ export function createMockApi(
     storyBible.bindings.guideDialogueCuesIn = async () => {
       throw new Error('The dialogue cues could not be read from this project.');
     };
+  const refuse = <A extends unknown[], T>(read: MockBibleRead, reason: string, call: (...args: A) => Promise<T>, first = 0) => {
+    let asked = 0;
+    return async (...args: A): Promise<T> => {
+      if (++asked > first && initial.bibleReads?.includes(read)) throw new Error(reason);
+      return call(...args);
+    };
+  };
+  storyBible.bindings.guideEntities = refuse('entries', 'the Story Bible is unavailable', storyBible.bindings.guideEntities, 1);
+  const NO_FILE = 'The suggestions file could not be opened.';
+  extraction.extractionList = refuse('suggestions', NO_FILE, extraction.extractionList);
+  extraction.extractionAccept = refuse('suggestions', NO_FILE, extraction.extractionAccept);
+  extraction.extractionReject = refuse('suggestions', NO_FILE, extraction.extractionReject);
+  extraction.extractionReview = refuse('suggestions', NO_FILE, extraction.extractionReview);
+  extraction.extractionReopen = refuse('suggestions', NO_FILE, extraction.extractionReopen);
+  extraction.extractionImportPreview = refuse('suggestions', NO_FILE, extraction.extractionImportPreview);
+  extraction.extractionImportCommit = refuse('suggestions', NO_FILE, extraction.extractionImportCommit);
+  extraction.extractionImportUndo = refuse('suggestions', NO_FILE, extraction.extractionImportUndo);
+  // These three read no file in the host, so only a lost answer fails them.
+  extraction.extractionSources = refuse('sources', 'The app did not answer.', extraction.extractionSources);
+  extraction.extractionScanState = refuse('scan', 'The app did not answer.', extraction.extractionScanState);
+  extraction.extractionImportPrompt = refuse('prompts', 'The app did not answer.', extraction.extractionImportPrompt);
+  if (initial.guideSave === 'fails')
+    storyBible.bindings.guideEdit = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      throw new Error('The file is in use by another program.');
+    };
   if (initial.planRead === 'loading') production.productionPlan = () => new Promise<never>(() => {});
   if (initial.planRead === 'fails') production.productionPlan = async () => Promise.reject(new Error('The schedule could not be read from this project.'));
   const { saveFinding, saveFileFindings, acceptedFindings, ...findings } = createFindingsMock(initial.findings ?? WIRE_FINDINGS, {
@@ -443,7 +471,7 @@ export function createMockApi(
     reaper: initial.reaper,
   });
   const measurePicked = new Set<string>();
-  const filePreview: FilePreviewState = { playing: false };
+  const filePreview: FilePreviewState = { playing: false, listeners: new Set() };
   const { recordMeasurement: recordRenderMeasurement, ...proofingRender } = createProofingRenderMock({
     ready: manuscriptReady,
     chapters: () => s.chapters,
@@ -464,6 +492,18 @@ export function createMockApi(
     saveFileFindings(DELIVERY_REVIEW_ANALYZER, review.files, review.findings);
     recordRenderMeasurement(job.files);
   });
+  // `?mockProfileRead=unreadable`: the narrator's own profiles cannot be read, so the host judges by the default and says why with both answers.
+  if (initial.profileRead === 'unreadable') {
+    const why = 'Your custom delivery profiles could not be read (the file is damaged).';
+    const { deliveryProfiles: profiles } = deliveryProfiles;
+    deliveryProfiles.deliveryProfiles = async () => ({ ...(await profiles()), projectChoice: { id: 'custom-1' }, notice: why });
+  }
+  // The host says with the measurement, too, why the project's own profile is not the one used (judgeMeasureJob).
+  const { measureState } = measurement;
+  measurement.measureState = async () => {
+    const [job, { notice }] = [await measureState(), await deliveryProfiles.deliveryProfiles().catch(() => ({ notice: undefined }))];
+    return notice ? { ...job, profileNotice: notice } : job;
+  };
   const renderEncodeMaster = createRenderEncodeMasterMock(
     endJob,
     initial.renderExport,
@@ -704,7 +744,28 @@ export function createMockApi(
         : boot;
     },
   };
-  const undone: NarrationApi = { ...withAudacityFacts, ...recordingUndo(withAudacityFacts, undoHistory) };
+  // The take the mock's host holds, as its Bootstrap says it (#4769).
+  let takeChapterId: string | undefined;
+  const withTake: NarrationApi = {
+    ...withAudacityFacts,
+    // As the host, which lets the chapter go when the take ends in the DAW: only while the DAW's take is still this app's.
+    bootstrap: async () => ({ ...(await withAudacityFacts.bootstrap()), ...(takeChapterId && dawControl.ownTake() ? { takeChapterId } : {}) }),
+    readAloudRecordStart: async (chapterId) => {
+      const answer = await withAudacityFacts.readAloudRecordStart(chapterId);
+      if (answer.outcome === 'started') takeChapterId = chapterId;
+      return answer;
+    },
+    readAloudRecordStartAtEnd: async (chapterId) => {
+      const answer = await withAudacityFacts.readAloudRecordStartAtEnd(chapterId);
+      if (answer.outcome === 'started') takeChapterId = chapterId;
+      return answer;
+    },
+    readAloudRecordStop: async () => {
+      takeChapterId = undefined;
+      return withAudacityFacts.readAloudRecordStop();
+    },
+  };
+  const undone: NarrationApi = { ...withTake, ...recordingUndo(withTake, undoHistory) };
   // The Booth's voice choice over the mock's own voice setup, links and tracks; a record start in a voice folder answers its voice.
   late.boothVoices = createBoothVoiceMock(undone);
   const recorded: NarrationApi = withNoProjectAnswers({ ...undone, ...late.boothVoices }, project.projectFolder);
@@ -821,7 +882,35 @@ function createRollMock(daw: DawCapabilitiesApi, hasChapter: (chapterId: string)
 const MAX_PREVIEW_SECONDS = 60;
 
 /** Whether a file preview the mock started (Play the quietest 5 s, a take's audition) is still playing, for DawStopFilePreview's answer. */
-type FilePreviewState = { playing: boolean };
+type FilePreviewState = {
+  playing: boolean;
+  /** Who hears where a take's preview is (subscribeDawPreview). */
+  listeners: Set<(position: DawPreviewPosition) => void>;
+  timer?: ReturnType<typeof setInterval>;
+};
+
+/** How often the mock's take preview says where it is, as the script does (narration_media_file.lua, at most five times a second). */
+const PREVIEW_HEAD_MS = 250;
+
+function endPreview(preview: FilePreviewState): void {
+  if (preview.timer !== undefined) clearInterval(preview.timer);
+  preview.timer = undefined;
+}
+
+/** A take's preview as the script streams it: where it is while it plays, then once that it is over. */
+function streamPreview(preview: FilePreviewState, takeId: string, length: number): void {
+  endPreview(preview);
+  const started = Date.now();
+  preview.timer = setInterval(() => {
+    const elapsed = Math.min((Date.now() - started) / 1000, length);
+    const over = elapsed >= length;
+    if (over) {
+      endPreview(preview);
+      preview.playing = false;
+    }
+    for (const listener of preview.listeners) listener({ takeId, elapsed, length, over });
+  }, PREVIEW_HEAD_MS);
+}
 
 /** DawStopFilePreview as bindings_daw_files.go answers it: the capability's sentence first, then whether a preview was playing. */
 function createFilesMock(daw: DawCapabilitiesApi, preview: FilePreviewState): DawFilesApi {
@@ -832,7 +921,12 @@ function createFilesMock(daw: DawCapabilitiesApi, preview: FilePreviewState): Da
       if (!support?.available) return refusedResult(support?.message ?? '');
       const was = preview.playing;
       preview.playing = false;
+      endPreview(preview);
       return ok(was ? DAW_ANSWERS.fileStopped : DAW_ANSWERS.fileNothingPlaying);
+    },
+    subscribeDawPreview: (onUpdate) => {
+      preview.listeners.add(onUpdate);
+      return () => void preview.listeners.delete(onUpdate);
     },
   };
 }
@@ -857,6 +951,7 @@ function previewTakeMock(
     if (recording()) return { ...refusedResult(`${setup.daw} is recording. Stop recording first.`), code: 'recording' };
     const message = filePreviewAnswer(take.sourceFile, take.sourceStart, Math.min(take.sourceLength, MAX_PREVIEW_SECONDS));
     playing.playing = true;
+    streamPreview(playing, candidateId, Math.min(take.sourceLength, MAX_PREVIEW_SECONDS));
     return { ok: true, changed: false, message, undoSteps: 0 };
   };
 }
@@ -1245,18 +1340,18 @@ function aliceSpeaks(paragraphs: readonly ManuscriptParagraph[]): GuideDialogueC
   if (!paragraph) return [];
   // The quotation marks around the words, whichever the text uses.
   const start = paragraph.text.indexOf(words) - 1;
-  const quote = paragraph.text.slice(start, start + words.length + 2);
   return [
     {
       id: 'cue-voices-alice',
       chapterId: 'chapter-1',
       paragraphId: paragraph.id,
       quote_start: start,
-      quote_end: start + quote.length,
-      quote_text: quote,
+      quote_end: start + words.length + 2,
+      // As the host: the offsets take in the marks, the words do not.
+      quote_text: words,
       speaker_entity_id: 'alice',
       speaker_source: 'tag',
-      evidence: { chapterId: 'chapter-1', paragraphId: paragraph.id, excerpt: quote, tag: 'thought poor Alice' },
+      evidence: { chapterId: 'chapter-1', paragraphId: paragraph.id, excerpt: words, tag: 'thought poor Alice' },
       corrected: false,
     },
   ];

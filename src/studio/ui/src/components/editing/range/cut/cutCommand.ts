@@ -5,7 +5,7 @@ import type { DawClient } from '../../../../ports/daw';
 import type { Command, Result, StillOpen } from '../../../../studio/journal/createJournal';
 import { clock } from '../../../../clock';
 import { noAudioFor, type Range, type SelSummary } from '../../model';
-import { cutWordsOf, type RangeLocator } from '../common/locate';
+import { cutWordsOf, type RangeLocator, inTitle, inTitleReason } from '../common/locate';
 import type { RangePlan } from '../common/rangePlan';
 import { appliedSpan, subWordNote } from '../common/spanRequest';
 import type { Span } from '../../ribbon/rangeMath';
@@ -30,10 +30,9 @@ const someCut = (mute: boolean): string =>
 /** A mute keeps the audio, which the DAW's answer to a gap cut does not say (#4509). */
 const mutedSentence = (n: number, dawName: string): string => `Muted ${plural(n, 'word', 'words')} in ${dawName}. ${n === 1 ? 'Its' : 'Their'} audio is kept.`;
 export const NO_AUDIO = 'There is no audio for these words.';
-export const NO_PLACE = 'These words cannot be cut: their place in the audio is not known, or they are in the chapter title.';
+export const NO_PLACE = 'These words cannot be cut: their place in the audio is not known.';
 /** Said when a selection spans paragraphs and one of them holds only words with no place: those before were cut (keyboard walkthrough of #4253). */
-const NO_PLACE_LEFT =
-  'The words before these were cut. These have no known place in the audio or are in the chapter title, so they and the words after them were left.';
+const NO_PLACE_LEFT = 'The words before these were cut. These have no known place in the audio, so they and the words after them were left.';
 export const NO_BACKUP = 'The audio could not be backed up, so nothing was changed.';
 const CHECKING = 'Checking what the DAW can do.';
 
@@ -57,6 +56,7 @@ function cutLabel(n: number, start: number, mute: boolean): string {
 export function cutRefusal(plan: RangePlan | null, sum: SelSummary, locator: RangeLocator): string {
   if (!plan) return CHECKING;
   if (plan.kind === 'refused') return plan.reason;
+  if (inTitle(sum)) return inTitleReason(plan.kind === 'recorder' ? null : plan.dawName);
   if (!sum.audible.length) return sum.hasCut ? CUT_ALREADY : noAudioFor(sum);
   if (sum.ranges.some((r) => !cutWordsOf(locator, r))) return NO_PLACE;
   return '';

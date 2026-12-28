@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ManuscriptChapter } from '../types';
 import { usePort } from '../ports/usePort';
-import { useOptionalStoreHandle } from './StudioProvider';
+import { useOptionalStoreHandle, useStoreGeneration } from './StudioProvider';
 
 const noSubscribe = () => () => undefined;
 const NOT_READ = 'The chapter list could not be read just now. Try again.';
@@ -39,11 +39,7 @@ export function useChapters(enabled = true, refreshKey = 0): { chapters: readonl
       void store.load('chapters').catch(() => undefined);
   }, [store, enabled]);
   // A reset while a read is out changes neither `held` nor `error`: the generation is what asks again for the new project after `ensure` gave up its three reads.
-  const generation = useSyncExternalStore(
-    store ? store.subscribe : noSubscribe,
-    () => store?.generation() ?? 0,
-    () => 0,
-  );
+  const generation = useStoreGeneration(store);
   // The store records a failed read, not a reader it gave up on. That refusal is this hook's, until a reset (a project switch) asks again.
   const [refused, setRefused] = useState<{ generation: number; error: Error }>();
   useEffect(() => {
@@ -102,4 +98,25 @@ export function useReadChapters(project?: string, settled = true): (fresh?: bool
     },
     [store, manuscript, project, settled],
   );
+}
+
+/**
+ * Runs `onChange` each time the shared chapter list is replaced (a save in the DAW seen when the window gains the focus, a link made elsewhere, a
+ * finished take), for a page that works on its own read of it (#4720, #3848). The store is watched, not drawn from: nothing renders until the
+ * page's own state changes. Read what changed with `useReadChapters`' plain `read()`: a fresh read here would replace the list again, without end.
+ */
+export function useOnChapterListChange(onChange: () => void): void {
+  const store = useOptionalStoreHandle();
+  const latest = useRef(onChange);
+  latest.current = onChange;
+  useEffect(() => {
+    if (!store) return;
+    let last = store.getState().slots.chapters;
+    return store.subscribe(() => {
+      const now = store.getState().slots.chapters;
+      if (!now || now === last) return;
+      last = now;
+      latest.current();
+    });
+  }, [store]);
 }

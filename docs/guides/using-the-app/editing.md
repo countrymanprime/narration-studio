@@ -31,10 +31,10 @@ This page is a reference to everything Editing shows. To do one thing, start her
 ## The page
 
 The header sits inside the one bordered card that holds the script, so the title, the chapter step (the previous and
-next chapter buttons, Alt+↑ and Alt+↓, and the chapter list), a legend of the marks in the text with how many of each,
-the recogniser that heard the words (**Flagged by**, written out when the card is wide enough and always in the legend's name and hint), the **Check recordings** icon (off, with its reason, while the chapter has no audio or the DAW cannot check), the timeline strip button (a timeline icon, on a window 1360 px
+next chapter buttons (a double click moves one chapter), Alt+↑ and Alt+↓, and the chapter list), a legend of the marks in the text with how many of each,
+the model that heard the words (**Flagged by the small model**, or whichever size it was, written out when the card is wide enough and always in the legend's name and hint), the **Check recordings** icon (off, with its reason, while the chapter has no audio or the DAW cannot check), the timeline strip button (a timeline icon, on a window 1360 px
 wide or more) and the button that opens the drawer are all in it. Where the header is too narrow for the whole legend, the kinds with nothing marked are the ones left out.
-While the chapters and the chapter's lines are being read, the header stays and the script is drawn as grey blocks; if the chapters cannot be read, the page says "This page could not be loaded" with the reason and **Retry**, and if one chapter cannot be read, the same appears under the header and the chapter stepper. Retry shows the grey blocks again while it reads, then the page or the reason again. When the host's answer is in a shape the app cannot read, the reason is the plain sentence "The app received data it could not read."; the technical text is behind **Details** on the card, with a copy button, and in the host log. A link to a chapter the list does not have shows the title and the same blocks with **Checking this link…** while the chapter list is read once more. Once the lines are read the script is on the page, even if the project's tracks are not: until they have been read the legend reads **Reading tracks…**, no note says the chapter has no audio, and Play stays off with the same words. A page opened by a link to a place in the chapter (a pickup, a finding, a time) waits for the tracks before it opens there. While the chapter's tracks are still being read (the page paints from the last run's copy first), **Play from here**, **Add FX**, **Mute, keep the audio**, **Replace with another narrator's audio** and **Delete words and audio** are off with **Reading tracks…** as their reason, and the waveform strip says the same, never that there is no audio; when the tracks could not be read they say that instead.
+While the chapters and the chapter's lines are being read, the header stays and the script is drawn as grey blocks; if the chapters cannot be read, the page says "This page could not be loaded" with the reason and **Retry**, and if one chapter cannot be read, the same appears under the header and the chapter stepper. Retry shows the grey blocks again while it reads, then the page or the reason again; after a failure the keyboard is back on **Retry**. When the host's answer is in a shape the app cannot read, the reason is the plain sentence "The app received data it could not read."; the technical text is behind **Details** on the card, with a copy button, and in the host log. A link to a chapter the list does not have shows the title and the same blocks with **Checking this link…** while the chapter list is read once more. Once the lines are read the script is on the page, even if the project's tracks are not: until they have been read the legend reads **Reading tracks…**, no mark says the chapter has no audio, and Play stays off with the same words. A page opened by a link to a place in the chapter (a pickup, a finding, a time) waits for the tracks before it opens there. While the chapter's tracks are still being read (the page paints from the last run's copy first), **Play from here**, **Add FX**, **Mute, keep the audio**, **Replace with another narrator's audio** and **Delete words and audio** are off with **Reading tracks…** as their reason, and the waveform strip says the same, never that there is no audio; when the tracks could not be read they say that instead.
 
 The chapter list starts with **Opening credits** and ends with **Closing credits** (when your credit templates have them): they are chapters like
 any other, so you can open them here, from [Production](production.md#the-credits), [Proof](proof.md) or Engine's chapter links. The page opens on the project's last chapter (the one you last chose on Editing, Proof, Master & QC, Pickups or the Booth), or the first
@@ -42,6 +42,12 @@ chapter with text when none is remembered (with or without a DAW connected, and 
 
 The chapter stepper's list shows how far each chapter is recorded after its name (**45%**, **~30%** for an estimate from the
 track's length, **Complete**), the same figure as the [Booth](booth.md#where-you-stopped) (a chapter with a recorded second on its track never reads 0%).
+After a step or a choice from the list, the keyboard stays on the arrow or the list button you used, and a screen reader hears the new
+chapter's name once (only the last one when you step quickly). While you go through chapters this way, the dialog for a chapter that is
+not linked to a track does not open by itself: use the **Not linked to a track** mark in the header.
+A chapter list you open while a chapter is being read stays open on the same line when the page arrives. The dialog for
+a chapter that is not linked never opens over the list. After you close the list, the mark in the header opens it; if you
+closed the list with a press on empty space, the dialog can also open by itself.
 
 The script is one centred column, 64 characters of text a line (the Script and Booth's default measure) with the times at its left, so on a wide
 window the text stays one comfortable line length and does not run across the whole card; in a narrow window it takes the card's width.
@@ -73,7 +79,7 @@ written, then Play and Keep.
 
 The script also shows what the Story Bible and your marks say about it, read from the [Script page](script.md)'s data. A
 quoted stretch starts with a chip naming the speaker, in the character's colour (dashed when the Story Bible only suggests
-the speaker, and grey with a question mark when it does not know); the speaker is changed on the Script page. A word that is
+the speaker, grey with a question mark when it does not know, and grey reading **Narration** where you said the quoted words are not speech); the speaker is changed on the Script page. A word that is
 part of a Story Bible name is tinted and underlined in its entry type's colour, a word you marked wears the colour and line
 of its mark type, and the notes you left on a line show under it as the mark type's name and the note.
 
@@ -103,13 +109,14 @@ Editing reads where each word sits in the DAW again after each edit there, and w
 A chapter has to be linked to a track (see [Linking chapters to tracks](navigation.md#linking-chapters-to-tracks)) for
 its words to carry the times they were heard at. A chapter with no audio to edit shows the script plain, with no word marked
 "not read". When the cause is a link (no track linked, or the linked track is not in the saved project), a dialog opens by
-itself, once for the chapter: it names the chapter, offers the REAPER tracks the app found in a dropdown, with the best match chosen, and
+itself, once for the chapter. It never opens over another dialog, menu or popover: it waits for that to close, and if the
+keyboard is then on a button, the mark in the header is left to open it. The dialog names the chapter, offers the REAPER tracks the app found in a dropdown, with the best match chosen, and
 **Link track** links the one you pick, after which the page reads the chapter at once. **Create a new track** has REAPER add a
 track named after the chapter and links it instead (the main button when the project has no tracks); REAPER arms the new track at once and disarms every other track, so it is the one armed track and Record has exactly one to record on. In a Voice folders project the dialog lists, above **Create a new folder**, the voices and Extras the folder is made with after its Narrator (the [Booth](booth.md) guide has the list). Save the REAPER project
-so the page can read the new track. When the Booth has already read this chapter's tracks, or the app has the tracks it read on its last run, the dialog lists them at once (nothing chosen until its own check answers), reads them again behind the list and says when it last checked; a read the host is slow to answer does not hold the list back. Otherwise **Link track** says on its tooltip that it is still reading them. If you close it with the X, the
-**Not linked to a track** mark in the header opens it again (**Not linked to a folder** and **Link folder** in a Voice folders project, where the note over the script says the chapter is not linked to a folder); for a chapter whose track is no longer in the project the mark reads **Track missing** (**Folder missing** in a Voice folders project), as in the audio engine panel, and the dialog's footer says it is waiting for the chapter to be linked to a track that is in the project). When the tracks could not be read at all, the note over the script says **The tracks could not be read** and why, with **Read again**, and the script shows without what was heard (a chapter whose alignment already names audio in the project keeps playing it). A **Saved project** mark beside it says the tracks are the project file's as last saved, not REAPER's now (hold the pointer on it for why). The page also reads the chapter again whenever you come back
+so the page can read the new track. When the Booth has already read this chapter's tracks, or the app has the tracks it read on its last run, the dialog lists them at once (nothing chosen until its own check answers), reads them again behind the list and says when it last checked; (if that read, or **Check again**, fails, a message says why and the last tracks stay) a read the host is slow to answer does not hold the list back. Otherwise **Link track** says on its tooltip that it is still reading them. If you close it with the X, the
+**Not linked to a track** mark in the header opens it again (**Not linked to a folder** and **Link folder** in a Voice folders project); for a chapter whose track is no longer in the project the mark reads **Track missing** (**Folder missing** in a Voice folders project), as in the audio engine panel (**Can't tell** or **Checking the tracks…** while REAPER's list cannot be checked), and the dialog's footer says it is waiting for the chapter to be linked to a track that is in the project). When the tracks could not be read at all, a message says why, with **Retry**, and an **Audio not read** mark in the header opens a dialog with the reason and **Read again**; the script shows without what was heard (a chapter whose alignment already names audio in the project keeps playing it). A **Saved project** mark beside it says the tracks are the project file's as last saved, not REAPER's now (hold the pointer on it for why). The page also reads the chapter again whenever you come back
 to its window, so a link made in REAPER or the audio engine panel shows without a reload. The editing check's own panel, opened from the audio engine panel for a chapter with no link, offers the same kind of track picker and refuses a track another chapter holds, naming that chapter. When the track is empty, or with the
-built-in recorder (which has no track to link), a note over the script says to record the chapter, with **Read again**.
+built-in recorder (which has no track to link), a **Not recorded** mark in the header opens a dialog that says to record the chapter, with **Read again**.
 A chapter
 that was never checked has no heard words: the page shows its script plain, with a **Not transcribed yet** note. The
 **Check recordings** icon in the page's header, once the chapter has loaded, whether or not it was checked (off, with its reason, while the chapter has no audio), opens [Check recordings](production.md#checking-a-chapters-recording), the one recording
@@ -117,11 +124,12 @@ check every page opens, with this chapter ticked: run it again after a new take 
 what the check found shows without a reload. Opening Editing never starts a check.
 
 A chapter you recorded since its last check may be checked in the background, whatever page is open
-([Checking what you recorded](booth.md#checking-what-you-recorded)). While one runs, the bottom left of the page names the
-chapter, how far it has got, the models and how many chapters wait, with **Pause** and **Cancel**. When it finishes, the
+([Checking what you recorded](booth.md#checking-what-you-recorded)). While one runs, a **Checking** chip in the
+header shows how far it has got; press it for the chapter, the models and how many chapters wait, with **Pause** and
+**Cancel**. When it finishes, the
 words it heard show the next time you open the chapter.
 
-![Editing - a background check in progress at the bottom left, with Pause and Cancel](../../images/ui/background-check-running.webp)
+![Editing - a background check in progress: its header chip opened, with Pause and Cancel](../../images/ui/background-check-running.webp)
 
 ## The DAW follows the chapter
 
@@ -131,7 +139,7 @@ Opening a chapter on Editing selects that chapter's track, and the tracks inside
 
 When REAPER is not answering, a **REAPER is not connected.** toast says so (nothing is drawn in the header); its dialog has **Link project file…** while no REAPER project file is linked, then **Start REAPER** and **Check again** ([Production](production.md) describes it).
 
-The wrench icon button at the right end of the header (its tooltip is **DAW tools**) opens a menu headed **Structure** with **Prepare chapter render…** and **Create chapter regions…**. They are the same two dialogs as in the audio engine panel's REAPER tools: create the chapter regions REAPER renders one file per chapter from, then set up the render. When a tool cannot be used it stays in the menu, greyed, with the reason under its name: the DAW is not answering, the DAW has a different project open than the one linked here, the REAPER project has no tracks yet, no chapter is linked to a REAPER track yet (link one on [Production](production.md)), or the project records in Audacity, which has neither regions nor render setup to write. The menu reads the project the first time you open it, so for a moment both entries say **Reading tracks…**; on a later launch of the project it has the tracks of the last read at once, and the entries are live without waiting for REAPER.
+The wrench icon button at the right end of the header (its tooltip is **DAW tools**) opens a menu headed **Structure** with **Prepare chapter render…** and **Create chapter regions…**. They are the same two dialogs as in the audio engine panel's REAPER tools: create the chapter regions REAPER renders one file per chapter from, then set up the render. Closing **Prepare chapter render** with an output folder of your own not yet configured asks first (**Keep editing** or **Discard**). When a tool cannot be used it stays in the menu, greyed, with the reason under its name: the DAW is not answering, the DAW has a different project open than the one linked here, the REAPER project has no tracks yet, no chapter is linked to a REAPER track yet (link one on [Production](production.md)), or the project records in Audacity, which has neither regions nor render setup to write. The menu reads the project the first time you open it, so for a moment both entries say **Reading tracks…**; on a later launch of the project it has the tracks of the last read at once, and the entries are live without waiting for REAPER.
 
 ![Editing - the DAW tools menu open on a linked chapter: the Structure heading over Prepare chapter render and Create chapter regions](../../images/ui/editing-daw-tools.webp)
 
@@ -145,19 +153,27 @@ the same way, a phrase at a time. Every other key does its job once, however lon
 line** (on a line with more than one take) and **Delete**; the bar offers the same actions, with **Delete words and
 audio** in full on a wide window. In a narrow window the bar keeps them at the right of the transport and moves what is
 selected to a line of its own under it. **Delete**, **Mute** and **Add FX** stay on the bar but are off while the DAW cannot make
-the change (it is not answering, or it cannot do that edit); a line above the bar then says so
+the change (it is not answering, or it cannot do that edit); the buttons' hints then say why
 and why, the same sentence is in each button's hint, and the key hints keep Delete and Add FX but strike them through, so the footer does not change length. An edit a slow DAW has taken is waited for, up to about 25 seconds; if the DAW still has not confirmed it, the app says "REAPER took the command but did not confirm it in time, so what it did may not match. Check REAPER." and the edit may still land, so look in the DAW before trying again. The chapter's audio is the waveform docked above the bar, always in view (see [The waveform](#the-waveform)). Right-click a word for its
 menu, in groups under headings: the word count over play the selection; **Edit** (**Add FX**, which opens a list beside it,
 mute, delete or replace the words, remove an effect); **Mark** (**Mark as**, add a note, mark them for a pickup, **Mark as
 voice sample…**); **Takes** (show or keep the line's takes, hide the others, and **Split into takes** on a line whose one
 take reads it twice); then copy. A row's key, such as **T** or **H**, is drawn at its right end.
 
+When a key takes the cursor, or the end of a selection, out of sight, the script scrolls just far enough to show it with about a line of room; this goes for the arrows and the keys that step between flagged words. For those two keys the flag's card is shown whole too, and the word with it where both fit; if they do not, the card. Nothing scrolls while the word is in sight, and a click never scrolls. After scrolling away by hand, your next cursor key brings you back. While something plays and the script is following it, the cursor and flag keys leave the script with the voice.
+
+Each chapter keeps the word your cursor was on: coming back from another page, or from the next chapter, opens it there. A link that asks for a place of its own goes to that place, and moving the cursor in a linked DAW still takes the page with it. The DAW is not moved to the kept word until you click it or move the cursor.
+
 With a screen reader, the script is one read-only text box. Each time the cursor stops, the screen reader says the word it is on
 (with ", not in the script" for a word that was only said), or "3 words selected, 00:00:23.100 to 00:00:24.050" for a selection, and "Selection cleared"
 when Esc lets the selection go. It waits for a quarter of a second without a key before it speaks, so holding ← or → says where the
 cursor stopped, not every word it passed. A flagged word says what its card says instead. When a dialog opened from the text closes
-(**Add note…**, **Mark as voice sample…**, and the delete, mute and effects dialogs), by Esc, **Cancel** or **Save**, focus is back on the text
+(**Add note…**, **Mark as voice sample…**, and the delete, mute and effects dialogs), by Esc, **Cancel** or **Save** (**Cancel** and Esc ask first when a note or label is typed: **Keep editing** or **Discard**), focus is back on the text
 and the selection is as you left it. Playback says "Playing" when it starts and "Stopped" when it ends.
+
+The screen reader also says **Not linked to a track** (or what else is wrong with the link) when that mark appears without its
+dialog, and **Finished reading the tracks** when the page has read them. After a step to another chapter it is said with the chapter, the
+name first: "Chapter 4: …. Not linked to a track."
 
 The key hints at the foot of the page name what **Enter** does where the cursor is: **Open flag card** on a flagged word, **Keep take (T picks which)** on any other word, and **Keep take** once T has opened the line's takes. Enter on a word that is not flagged keeps the take the keys are on, or the line's active take if T has not been pressed.
 
@@ -208,7 +224,7 @@ is a hairline. A chapter recorded quietly draws as tall as one that was normalis
 click or plosive does not make the rest small. Each bar is two layers, as in REAPER: a faint bar for the peak (the highest and lowest sample in each 20 ms) and a solid core inside it for the RMS (the average loudness of that 20 ms), on the same scale. The core is always shorter than the peak, and it shows how loud a word is as against how sharp its loudest sample is.
 While the chapter plays, the bars already played are in the accent colour and the rest grey, and a swell travels with the playhead, like a
 stadium wave: the bars just ahead of it rise, the ones under it stand up to half again their own height and the ones behind settle back, so
-the shape of the audio stays the same under it. A long recording the host is still reading shows the grey reading row in place of its waveform, and the page asks again every 15 seconds until it is there. While the waveform is still being read, a low row of grey bars stands in its place with a
+the shape of the audio stays the same under it. A long recording the host is still reading shows the grey reading row in place of its waveform, and the page asks again every 15 seconds until it is there. The chapter you asked for last is read before the ones still being read for an earlier ask, and opening another project stops the reads of the one you left. While the waveform is still being read, a low row of grey bars stands in its place with a
 swell crossing it from left to right about every second and a half. With **Motion** set to reduce in Settings (or Windows asking for
 it), nothing moves.
 
@@ -219,12 +235,12 @@ and never a whole window. Hold an arrow and the waveform scrolls on smoothly at 
 Reduce, a press jumps and a hold repeats whole steps. The arrow turns off at the start or end of the chapter, and a selected range stays on
 its audio while the view moves; there is no scrollbar. With the waveform focused (Tab to it), **←** and **→**
 scroll a tenth of what shows, **Shift** or **Page Up** and **Page Down** a whole window, **Home** and **End** go to either end of the
-chapter, and **+** and **-** zoom. While you scroll, the script marks the lines now on screen in the waveform (a blue bar at their left) and
+chapter, and **+** and **-** zoom. The key strip reads **Scroll** for the arrows while the waveform has the keyboard. While you scroll, the script marks the lines now on screen in the waveform (a blue bar at their left) and
 brings them into view; the cursor stays where it was, and moving it lets the waveform return to its line. Drawing or moving a range keeps
 the waveform where you scrolled it. Positions on the waveform and the timeline strip (the window's span, a range's edges, **Play from**) are written to the millisecond, `hh:mm:ss.fff` ("00:00:05.540"), with a dot before the milliseconds so they are not read as frames.
 
 **The waveform's menu.** A right click without a drag (a long press on a touch screen, or the menu key or **Shift+F10** with the waveform
-focused) opens its own menu: **Play from** that moment, **Play the range** and **Clear the range** when there is one, **Put the cursor on**
+focused, or one of a range's handles) opens its own menu: **Play from** that moment, **Make a range of the selected words**, **Play the range** and **Clear the range** when there is one, **Put the cursor on**
 the word there, **Select this line**, **Zoom in** there, **Zoom out**, **Show the whole line** and **Show the whole recording**.
 
 ![Editing - the waveform dragged with the right button to the next line: the script marks the line now on screen and brings it into view](../../images/ui/editing-wave-scrolled.webp)
@@ -234,14 +250,17 @@ the word there, **Select this line**, **Zoom in** there, **Zoom out**, **Show th
 ## Choosing a range on the waveform
 
 The waveform is also a place to choose by time. **Drag** on it with the left button (or one finger) to draw a range with a handle on each edge; the
-words it covers are selected in the script (a word is selected when the range lies over at least half of it), and selecting words in the
-script sets the range to their span. **Drag a handle** to move one edge, or **drag inside the range** to move all of it; a drag stops at the
+words it covers are selected in the script (a word is selected when the range lies over at least half of it). Selecting words alone draws no
+range: **Make a range of the selected words**, in the waveform's menu and in the jump menu, draws one from the start of the first selected word
+that has audio to the end of the last, in place of any range already there, and puts the keyboard on its start handle. It is off, and says why,
+with no words selected or none that has audio; in the jump menu also while the waveform is still being read or has no audio to draw. It has no key of its own; you can give it one in **Settings** (pressed while the command is off, it shows the reason as a message). **Escape** clears the range and
+the selection; from a handle, the keyboard goes to the waveform. **Drag a handle** to move one edge, or **drag inside the range** to move all of it; a drag stops at the
 edge of what is on screen, a range can cross from one line to the next, and it never gets narrower than 50 ms. Hold **Alt** while dragging to snap to the nearest word boundary (the start or
 end of any heard word). A tap without a drag puts the cursor on the word under it.
 
 With a handle focused, **←** and **→** move that edge by a hundredth of what is showing (at least 10 ms), **Shift** by ten times
-that, and **Alt** to the next word boundary. The handles are sliders named "Start of range" and "End of range"; each announces its time, the range, its length
-and its words, and the range is announced when it is set.
+that, and **Alt** to the next word boundary. **↑** and **↓** do as **→** and **←**, **Page Up** and **Page Down** take the large step, and **Home** and **End** take the edge as far as it goes; every other key, **Space** too, works as anywhere else on the page. While a handle has the keyboard, the keys at the foot of the page read **← → Edge** and **Shift ← → Edge, large step** where they read **Word** and **Select words**. The handles are sliders named "Start of range" and "End of range"; each announces its time, the range, its length
+and its words. Letting go of a drag announces the range with its length, then how many words are selected, with their own times where those differ; keys on a handle leave it to the slider to say its value.
 
 **Zoom in** and **Zoom out** step the view from the whole chapter down to one second; **Ctrl+wheel** (or a trackpad pinch) zooms about the
 pointer. The view follows the playhead; scrolling it by hand while the chapter plays stops that until playback stops. One second is the
@@ -253,6 +272,9 @@ both ranges; the cut or effect goes on the whole words. Making it exact needs a 
 ![Editing - a range drawn on the waveform with an edge inside a word, zoomed in: the two handles, the arrows at its ends, the partly covered word and the sub-word preview](../../images/ui/editing-range.webp)
 
 ## Deleting words and their audio
+
+The words of the chapter’s spoken title cannot be deleted, muted, given an effect or replaced here: those buttons are off
+for a selection that includes one. Leave them out of the selection, or change them in the DAW.
 
 **Delete words and audio** (Delete) asks first. The question names the words, where the cut starts and ends (moved to
 the nearest zero crossings), the track, and what happens to the gap: close it, so later audio on the track moves up, or
@@ -282,13 +304,17 @@ Effects tab lists them.
 ![Editing - the word menu's Add FX list on four selected words](../../images/ui/editing-word-menu-fx.webp)
 
 The Effects tab shows how much of the chapter effects cover against a cap, 10% unless you change it in the tab's **Cap**
-field (a whole percent from 1 to 100, kept for the project). Over the cap the tab warns, and Add effect asks again
-before it goes ahead.
+field (a whole percent from 1 to 100, kept for the project). Over the cap the figure is marked **Over the cap**; the question **Add effect** opens then says first what
+coverage goes from and to, and its button reads **Add anyway**. Turning a bypassed effect back on over the cap asks first too.
+With no words selected, or when the DAW cannot add one to them, **Add effect** and **Choose in REAPER…** are off and their
+hints say why. A failure here (a cap, a favourite or the DAW's list not read or not saved) is a message that says which,
+with **Retry** for a read. While the cap has not been read its field is empty and off, nothing is judged against it, and a
+**Retry** button stands beside the coverage; favourites that have not been read have their own under the list.
 
 **FX in REAPER** lists the plug-ins on the project's tracks and its master track as REAPER holds them now: where each one
 sits, its name, and whether it is switched on there. It reads REAPER and changes nothing, so a plug-in you add or bypass in
 REAPER shows here when you come back to the app or press **Check again**; the list says when REAPER last answered. If REAPER
-cannot be read the section says why instead of showing an old list. The **?** beside the heading says how a plug-in gets onto words:
+cannot be read a message says why: a list already read stays, under the time it was read. The **?** beside the heading says how a plug-in gets onto words:
 use **Choose in REAPER…** (below), or save it in REAPER as an FX chain, which **Add an effect** then lists.
 
 ### Choose any plug-in in REAPER
@@ -324,7 +350,7 @@ words and choose **Replace with another narrator's audio** on the toolbar, or **
 word menu. It needs REAPER linked and answering; with another DAW the action is off and says why.
 
 The first time in a project, the dialog asks for the other narrator's name. You name each one once for the project; their name
-is what the script shows on the words their audio replaces. **Add a file of theirs…** opens a file dialog for their recording
+is what the script shows on the words their audio replaces. To add a name, type it in **Name another narrator** and press **Add** or Enter. **Add a file of theirs…** opens a file dialog for their recording
 (WAV, FLAC, MP3, OGG or AIFF). REAPER puts it on a muted track of its own, named for them, and plays it from where it is: the
 file is not copied into the project folder, so keep it where it was. A file that was moved or changed since is marked in the
 list, and Replace stays off until you put it back or add it again.
@@ -344,7 +370,8 @@ their stretch: when they differ, the later audio on the track moves earlier or l
 
 **Replace** moves your audio for those words to the muted Cuts track and plays theirs in its place, in one undo step in REAPER.
 Your recording and their file are not changed. Words that are cut, already replaced, or were only said and are not in the script
-cannot be replaced, and the toolbar says which.
+cannot be replaced, and the toolbar says which. With a name typed or anything changed in the dialog, **Cancel**, Escape and the close
+button ask before they drop it (**Keep editing** or **Discard**).
 
 ![Editing - Replace with another narrator's audio on four selected words: the other narrator, their file, their stretch, and the loudness and length](../../images/ui/editing-replace-dialog.webp)
 
@@ -368,7 +395,7 @@ saves from the note, and **Esc** closes. So with the right character already cho
 
 ![Editing - Voice sample on four selected words: the character, the words with Play range, the label and note, and Save sample](../../images/ui/editing-voice-sample-dialog.webp)
 
-Under **Make primary** a short line says where the sample will be kept ("Kept in the project folder", "Kept in the DAW" or "Kept in the project folder and the DAW"), from **Voice sample storage** in the Recording & DAW section of [Settings](settings.md); the **?** beside it says what that means. If Settings cannot be read, the dialog says so and shows the project folder. With a region, saving adds a region named for the character and label to REAPER's project (one undo step in REAPER) and the sample plays whatever lies under it, so save the project in REAPER before expecting it to play; if REAPER cannot add it (it is recording, or not linked) nothing is saved and the dialog says so. If the sample cannot be saved after REAPER added the region, the region is deleted again; if REAPER will not delete it, a notice says the region stays.
+With a label or note typed, **Cancel**, Escape and the close button ask before they drop it (**Keep editing** or **Discard**). Under **Make primary** a short line says where the sample will be kept ("Kept in the project folder", "Kept in the DAW" or "Kept in the project folder and the DAW"), from **Voice sample storage** in the Recording & DAW section of [Settings](settings.md); the **?** beside it says what that means. If Settings cannot be read, the dialog says so and shows the project folder. With a region, saving adds a region named for the character and label to REAPER's project (one undo step in REAPER) and the sample plays whatever lies under it, so save the project in REAPER before expecting it to play; if REAPER cannot add it (it is recording, or not linked) nothing is saved and the dialog says so. If the sample cannot be saved after REAPER added the region, the region is deleted again; if REAPER will not delete it, a notice says the region stays.
 
 Saving copies the raw recording of those words, as it was before editing, with a short margin either side cut at a quiet point,
 into <!-- brand:identity.projectFolder -->narration-studio<!-- /brand -->/voice-samples in the project folder. Nothing leaves your computer, and the clip does not change if you
@@ -397,15 +424,17 @@ stay in the Story Bible.
 A dot with a hollow ring says the words changed since the sample was marked; the sample still plays. A dashed ring says the audio
 file is missing or changed; it cannot play, and the Story Bible has **Check again** and **Delete**. A sample whose last word is no
 longer in the chapter is drawn once above the script as "A voice sample whose words moved". If a recording starts while a
-sample plays, it stops and the app says so; nothing plays while the recording lasts.
+sample plays, it stops and the app says so; nothing plays while the recording lasts. Pressing any play button then, the
+bar's **Play** included, says "REAPER is recording, so nothing plays. Stop recording first." at once, and the message goes when the
+recording ends.
 
 ## Takes
 
-Click a line's takes chip or its badge (T steps to the next take) to open its takes under it. Escape folds them again and leaves focus on the chip. A take that reads its line twice says so at the top of the takes, with where the second read starts. The suggested take comes first, with
+When the takes, or their measurements, cannot be read, a message says so, with **Retry**. **T** on a line whose takes are not known says so too: **The takes are still being read.** while they are read, and the message about the failed read again after one. It says **This line has no takes.** only once they are read and there are none. Click a line's takes chip or its badge (T steps to the next take) to open its takes under it. Escape folds them again and leaves focus on the chip. A take that reads its line twice says so at the top of the takes, with where the second read starts. The suggested take comes first, with
 why it is suggested and the steps that would make the comparison surer: **Trim white space**, **Trim breaths** and
 **Normalise**, each asking before it changes anything in the DAW. Then each take, with its waveform, what share of the
 script it read as written, and its pause, level, noise, clarity and breaths. A take's second line says where it begins, how long it lasts and what the DAW calls it
-(a REAPER take, an Audacity clip or a recorder take). A take reads **Kept**, **Active**, **Muted** or, once you hide the others and look at them again, **Hidden**; the first read of a stacked line wears **First read**. Play a take to hear it: with REAPER linked it plays through REAPER, outside the project and without changing it, so you hear its output and level; if REAPER cannot preview it now, the app plays it and a message says why. With the built-in recorder or Audacity the app plays it. Nothing plays while REAPER is recording. A take longer than a minute plays its first minute. **Keep take**
+(a REAPER take, an Audacity clip or a recorder take). A take reads **Kept**, **Active**, **Muted** or, once you hide the others and look at them again, **Hidden**; the first read of a stacked line wears **First read**. Play a take to hear it: with REAPER linked it plays through REAPER, outside the project and without changing it, so you hear its output and level; if REAPER cannot preview it now, the app plays it and a message says why. With the built-in recorder or Audacity the app plays it. Nothing plays while REAPER is recording. A take longer than a minute plays its first minute. While a take plays, its bar fills and its line says where it is, such as **at 0:06 of 0:24**, or **at 0:16 of the first 1:00** when only the first part of a long take plays. A line with more than one take has **Play every take** above them, which plays them in order, and two pickers with **A then B**, which plays the two you pick. **A then B**'s hint says why it is off, or how far apart in level the two takes are (too far to compare by loudness or noise); takes **Play every take** had to leave out are named in a message. While takes play this way, the button you pressed reads **Stop comparing** and ends it, and so do a take's own Stop, playing another take, playing the script or a voice sample, and Escape on these controls. One thing plays at a time on this page: starting the script, a take, a voice sample or an effect's **Compare** stops whichever of the others is playing. A **Compare** also stops when you close its effect: another effect, another tab or a closed drawer. If a take cannot play, a message says why and offers **Retry**. **Keep take**
 (Enter) makes it the one that plays, and **Hide others** (H) hides the other takes from the lanes. **Show in REAPER** (it names your DAW)
 moves the DAW to the line, on a DAW that can move to a place in the project.
 
@@ -418,7 +447,8 @@ or the retake changed since the project was last saved, a message says so and no
 
 **How retries are kept** decides, for the line or the whole chapter, whether a line read again later in the chapter is
 stacked as a take of the first read or left where it was. With Stack, **Stack retries as takes** shows the plan before
-the DAW moves anything.
+the DAW moves anything. If the choice cannot be read or saved, a message says why, with **Retry** for a read, and the
+choices stay off until it is read.
 
 ![Editing - a line's takes opened under it: the suggested take with the steps that would make it surer and each take's evidence](../../images/ui/editing-takes.webp)
 
@@ -426,22 +456,28 @@ the DAW moves anything.
 
 The drawer button (Ctrl+Shift+C) opens the drawer beside the text, or over it on a narrower window. **Esc** closes it,
 from the text once nothing is selected or from the drawer itself, and leaves focus on the button when it was pressed inside the drawer.
+The drawer's close button and a press on the dimmed text put focus on that button too. Where the drawer is over the text, it takes
+the keyboard as it opens and `Tab` goes round inside it until you close it. Closing it then (**Esc**, its close button, a press on
+the dimmed text, or **S** for the timeline) puts you back where you were when it opened: in the script if a key opened it, on the
+button if you pressed the button.
 
 ### Cleaning up
 
 **Clean up** lists what was found in the chapter (words not in the script, not read, misread and of low confidence, each
 with the kind's sample mark and **Review** to step through them) and, under **In the audio**, the clean-up findings by kind: gaps,
 breaths, clicks, plosives and noise. The tab's count adds the words found to the findings that pass the thresholds, and the
-Backups tab counts this chapter's backups.
+Backups tab counts this chapter's backups. When the backups cannot be read, the tab has no count and says so, with
+**Retry**, never that there are none.
 The kinds sit in three equal columns; under them, the chosen kind's heading says how many are left to fix, then its
 findings. Two items that share an item ID (a track copied in from another project) still get findings of their own, each on its own recording. The app tells the two apart by their order in the project, so if you delete or reorder one, check the decisions on the other. Pick a strength, **Preview** to hear the first three findings with two seconds either side, and apply the change to
 the findings you selected. **Preview** and **Apply** stay at the foot of the drawer while the settings above them scroll. A gap reads **Fixed** once the chapter's cuts hold its trim (from here or from **Trim the gap**
 on Proof), so a gap is never trimmed twice. A finding decided **Needs pickup** or **Fix in edit** on Proof is still to be fixed, so it stays in the list. A clean-up action
-the DAW cannot do is off, with the DAW's reason.
+the DAW cannot do is off, with the DAW's reason in **Apply**'s hint. If the findings cannot be read, a message says why
+and the tab says so with **Retry**, never an empty list.
 
 ![Editing - the drawer on Clean up: what was found in the chapter and the findings by kind](../../images/ui/editing-drawer-cleanup.webp)
 
-Under the findings, **Match levels…** brings the items on this chapter's linked track onto one level. It is the same action as in the editing check on [Production](production.md): it first lists how many items differ from -20 dBFS RMS by more than 2 dB, and **Match** then changes each item's volume in REAPER, in one undo step. A toast says how many items it matched; when every item is already within 2 dB of the target it says so and changes nothing, and when the items moved on in REAPER since the preview it says that nothing was changed and to match again. It is off, with the DAW's reason under the button, while REAPER is not answering or the DAW cannot change an item's gain.
+Under the findings, **Match levels…** brings the items on this chapter's linked track onto one level. It is the same action as in the editing check on [Production](production.md): it first lists how many items differ from -20 dBFS RMS by more than 2 dB, and **Match** then sets each item's volume in REAPER so it comes to the level, in one undo step. It replaces a volume you set on those items by hand, counts the take's own volume, and matching again changes nothing. REAPER must be answering even to list them, since the volumes are read from it. Take envelopes and FX are not counted. An item changed in REAPER since the project was saved (or with another take active) is left alone, and the app says to save the project; an item turned all the way down is left as it is, and the app says that too. A toast says how many items it matched; when every item is already within 2 dB of the target it says so and changes nothing, and when the items moved on in REAPER since the preview it says that nothing was changed and to match again. It is off, with the DAW's reason under the button, while REAPER is not answering or the DAW cannot change an item's gain.
 
 ![Editing - the drawer on Clean up scrolled to Match levels, under the findings](../../images/ui/editing-drawer-cleanup-levels.webp)
 
@@ -487,8 +523,8 @@ The project file is linked by one action wherever it is offered (the connection 
 A dialog says the DAW is not connected, in the app's own words: the DAW's reason ("REAPER is not running."), what the host
 knows (the project is linked but REAPER has not connected; it connected before and stopped answering; no project file is
 linked, so it cannot be started from here), what still works, and when the app last checked. **Start REAPER** runs the
-launcher, and **Check again** asks the DAW now. It opens by itself once per lost connection, only after the app has had its time to start REAPER (a second after it stops answering the toast reads "Connecting to REAPER…" for the first ten seconds and "Starting REAPER…" while the app opens it, for up to 90 seconds), so a DAW that connects on its own never shows it; the X closes it, and the toast's **Show details**
-opens it again for as long as the toast stays (it is said again when you close the dialog); after that the engine chip in the header is what stays, and it opens the audio engine panel, not this dialog. Every control that waits on the DAW (Delete, Mute, Add FX, Keep take, Clean up, Backups and the rest) follows the DAW's report as it changes: start the DAW with the page open and they turn on with the header, with no reload. A setting that keeps Delete, Mute and Add FX off is the line above the bar, never this dialog. You can still
+launcher, and **Check again** asks the DAW now. It opens by itself once per lost connection, only after the app has had its time to start REAPER (a second after it stops answering the toast reads "Connecting to REAPER…" for the first ten seconds and "Starting REAPER…" while the app opens it, for up to 90 seconds), so a DAW that connects on its own never shows it; nor does it open while the app is playing, then or when you pause, so **Space** stays the play key; the X closes it, and the toast's **Show details**
+opens it again for as long as the toast stays (it is said again when you close the dialog); after that the engine chip in the header is what stays, and it opens the audio engine panel, not this dialog. Every control that waits on the DAW (Delete, Mute, Add FX, Keep take, Clean up, Backups and the rest) follows the DAW's report as it changes: start the DAW with the page open and they turn on with the header, with no reload. A setting that keeps Delete, Mute and Add FX off is said in their hints, never by this dialog. You can still
 read, select and play; the actions that change the DAW (delete, mute, effects, keeping a take) wait until it is back.
 
 ![Editing - the dialog when the DAW (here Audacity) is not connected, with Start Audacity and Check again](../../images/ui/editing-daw-off.webp)
@@ -502,13 +538,17 @@ word as not read, and the dialog described above lists the tracks to link.
 
 A chapter linked to a folder of voice tracks (the Voice folders layout) has its audio on the folder's tracks, nested folders included, so the page reads and plays what is on any of them. Only when none of them holds audio does it say the folder has no audio on any of its voice tracks, and to record the chapter onto a voice track inside the folder and save the project.
 
-The page reads the saved project, so a take recorded since the last save is not in it yet. When the chapter has no audio there and the DAW has changes it has not saved, the note says so ("has no saved audio, and REAPER has unsaved changes. A recording may be waiting there. Save the project in REAPER, then read again."). The note offers **Save in REAPER and read** beside **Read again**. If the linked track is not in the saved project the note says that instead ("…’s track is not in the saved project, and REAPER has unsaved changes"), and if REAPER does not say whether it has unsaved changes the note says so and asks for a save; it never tells you to record again on a guess.
+A chapter whose audio is missing for want of a recording has a mark in the header (**No audio**, **Unsaved audio**, or
+**Not recorded** with the built-in recorder); press it for the reason and what to do, in a dialog with **Read again**.
+Nothing is drawn over the script.
 
-![Editing, the no-audio note for a recording still unsaved in REAPER, with Save in REAPER and read beside Read again](../../images/ui/editing-unsaved-take.webp)
+The page reads the saved project, so a take recorded since the last save is not in it yet. When the chapter has no audio there and the DAW has changes it has not saved, the dialog says so ("has no saved audio, and REAPER has unsaved changes. A recording may be waiting there. Save the project in REAPER, then read again."). It offers **Save in REAPER and read** beside **Read again**. If the linked track is not in the saved project the dialog says that instead ("…’s track is not in the saved project, and REAPER has unsaved changes"), and if REAPER does not say whether it has unsaved changes the dialog says so and asks for a save; it never tells you to record again on a guess.
+
+![Editing, the no-audio dialog for a recording still unsaved in REAPER, with Save in REAPER and read beside Read again](../../images/ui/editing-unsaved-take.webp)
 
 **Save in REAPER and read** saves the project REAPER has open, the one this app is linked to, then reads the chapter again, so the take is there to edit. It only saves when you ask: press the button, or press `Ctrl+S` (`Cmd+S` on macOS) on any page, which runs the same save with the same toast and, on Editing, the same read. The button shows a spinner and ignores presses while REAPER answers. A toast says what was saved, such as "Saved the project in REAPER: 4 tracks and 1 item."
 
-When REAPER cannot save, nothing is written, a toast says why and the button is ready again: REAPER is not answering; REAPER is recording (stop first); the project in REAPER was never saved (a save would open REAPER's file dialog, so save it once in REAPER, then read again); a different project is open in REAPER than the one this app is linked to; REAPER is waiting to record or playing one track while a chapter is soloed (let it start or stop, then save again); or the project file is read-only or missing. The page offers **Save in REAPER and read** only for a DAW that can save from the app, and when the chapter's track has no audio; for a recording REAPER has not saved, it replaces the note's sentence about saving, and for any other empty track the note still says to record the chapter first. **Read again** reads without saving, as before.
+When REAPER cannot save, nothing is written, a toast says why and the button is ready again: REAPER is not answering; REAPER is recording (stop first); the project in REAPER was never saved (a save would open REAPER's file dialog, so save it once in REAPER, then read again); a different project is open in REAPER than the one this app is linked to; REAPER is waiting to record or playing one track while a chapter is soloed (let it start or stop, then save again); or the project file is read-only or missing. The page offers **Save in REAPER and read** only for a DAW that can save from the app, and when the chapter's track has no audio; for a recording REAPER has not saved, it replaces the dialog's sentence about saving, and for any other empty track the dialog still says to record the chapter first. **Read again** reads without saving, as before.
 
 After the save the chapter has its audio, and the page may then say **Not transcribed yet**: that is the recording check, which you run on the chapter as usual.
 

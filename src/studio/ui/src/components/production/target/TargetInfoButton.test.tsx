@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { TargetPopover } from './TargetPopover';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
@@ -138,10 +138,10 @@ describe('icon-takes-no-layout-space-and-opens-three-ways', () => {
       return user;
     };
 
-    it('does not open the popover again when focus comes back to the icon', async () => {
+    it('leaves the keyboard where it was, and the popover stays closed (#3946)', async () => {
       await hoverClosed();
-      await waitFor(() => expect(document.activeElement).toBe(icon()));
       await act(async () => void vi.advanceTimersByTime(100));
+      expect(document.activeElement).toBe(document.body);
       expect(screen.queryByRole('dialog', { name: 'Finished-hour target' })).toBeNull();
     });
 
@@ -161,13 +161,17 @@ describe('icon-takes-no-layout-space-and-opens-three-ways', () => {
       expect(await popup()).toBeTruthy();
     });
 
-    it("is taken once: the narrator's own Tab onto the icon after it opens the popover", async () => {
+    it("lets the narrator's own Tab onto the icon after it open the popover", async () => {
       const user = await hoverClosed();
-      await waitFor(() => expect(document.activeElement).toBe(icon()));
-      act(() => icon().blur());
       await user.tab();
       expect(await popup()).toBeTruthy();
     });
+  });
+
+  it('does not open under a pointer dragged past with a button down (#3946)', () => {
+    mount();
+    fireEvent.mouseEnter(icon(), { buttons: 1 });
+    expect(screen.queryByRole('dialog', { name: 'Finished-hour target' })).toBeNull();
   });
 
   it('opens on keyboard focus and Escape closes it and returns focus to the icon', async () => {

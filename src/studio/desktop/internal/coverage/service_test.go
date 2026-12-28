@@ -52,7 +52,7 @@ func TestAFreshRunTranscribesEveryItemAndWritesACompleteRecordAndResult(t *testi
 
 	state := run(t, service, testRequest())
 
-	if state.Phase != PhaseComplete || state.Percent != 100 || state.Message != "Text present: 8 of 10 words." {
+	if state.Phase != PhaseComplete || state.Percent != 100 || state.Message != "Checked Chapter One · text present 8 of 10 words." {
 		t.Fatalf("state = %+v", state)
 	}
 	if got := sidecar.transcriptions(); !slices.Equal(got, []string{"{ITEM-A}", "{ITEM-B}"}) {
@@ -881,4 +881,19 @@ func TestAFolderLinkedChapterReadsCurrentAfterItsRunAndOnlyAMarkedBedIsLeftOut(t
 			t.Fatalf("State = %q, want current once the bed counts again", got.State)
 		}
 	})
+}
+
+func TestTheFinishedMessageNamesTheChapterWhenItHasAHeading(t *testing.T) {
+	summary := Summary{PresentTokens: 2140, BodyTokens: 2140}
+	for title, want := range map[string]string{
+		"Down the\n  Rabbit-Hole": "Checked Down the Rabbit-Hole · text present 2,140 of 2,140 words.",
+		"  ":                      "Text present: 2,140 of 2,140 words.",
+		"CHAPTER VIII.":           "Checked CHAPTER VIII. · text present 2,140 of 2,140 words.",
+		strings.Repeat("é", 80):   "Checked " + strings.Repeat("é", 39) + "… · text present 2,140 of 2,140 words.",
+		"Chapter 8:":              "Checked Chapter 8 · text present 2,140 of 2,140 words.",
+	} {
+		if got := finishedMessage(title, summary); got != want {
+			t.Errorf("finishedMessage(%q) = %q, want %q", title, got, want)
+		}
+	}
 }

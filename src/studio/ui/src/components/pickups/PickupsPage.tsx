@@ -21,6 +21,7 @@ import { ALL_SCOPE, pickupTime, inScope, type ChapterRef } from './list/pickupRo
 import { reasonSentence } from '../../api/errorMessage';
 import { PickupWhere } from './list/PickupWhere';
 import { announcePickupListChanged } from './pickupListChanged';
+import { answerOrder } from '../../studio/answerOrder';
 import { pickupToReturnTo, rememberPickupLeft, rememberSessionLeft } from './pickupReturn';
 import { ORIGINAL_TOPIC, usePlayOriginal } from './list/usePlayOriginal';
 import { retryAction } from '../primitives/Toast';
@@ -32,6 +33,7 @@ import { usePickupsPageCommands } from './usePickupsPageCommands';
 import { useDawGoesToChapter } from '../../hooks/useDawGoesToChapter';
 import { useDawPullBack } from '../../hooks/useDawPullBack';
 import { useReadChapters } from '../../studio/useChapters';
+import { clamp } from '../../clamp';
 import { loadSharedChapter, saveSharedChapter } from '../../sharedChapter';
 
 const LOADING: Measured<number> = { ok: false, reason: 'Reading the recording times…' };
@@ -98,8 +100,7 @@ export function PickupsPage({
   const returnTo = back?.kind === 'line' ? back.id : null;
   const [seconds, setSeconds] = useState<Measured<number>>(LOADING);
   /* Answers come back in any order and can be late: each request takes a number as it starts, and an answer older than one already shown is dropped. */
-  const started = useRef(0);
-  const shown = useRef(0);
+  const [order] = useState(answerOrder);
   const showing = useRef(false);
   const [checking, setChecking] = useState(false);
   const alive = useRef(true);
@@ -112,11 +113,10 @@ export function PickupsPage({
 
   /** Reads the chapters and the list. With a list already on screen a failure keeps it and says when it was read; with none, it is the page's state. */
   const load = useCallback(async () => {
-    const mine = ++started.current;
+    const mine = order();
     try {
       const [all, answer] = await Promise.all([readChapters(), pickupsApi.pickupsList()]);
-      if (!alive.current || mine < shown.current) return;
-      shown.current = mine;
+      if (!alive.current || !mine.show()) return;
       showing.current = true;
       setChapters(
         all
@@ -127,11 +127,11 @@ export function PickupsPage({
       setRead({ kind: 'ready', readAt: Date.now() });
       announcePickupListChanged();
     } catch (error) {
-      if (!alive.current || mine < shown.current) return;
+      if (!alive.current || mine.late()) return;
       const message = reasonSentence(error);
       setRead((before) => (showing.current && before.kind === 'ready' ? { ...before, trouble: message } : { kind: 'failed', message }));
     }
-  }, [readChapters, pickupsApi]);
+  }, [readChapters, pickupsApi, order]);
 
   useEffect(() => {
     if (!hasManuscript) return;
@@ -179,16 +179,18 @@ export function PickupsPage({
     };
   }, [measurements, sessionKey]);
 
-  const changing = useCallback(async (run: Promise<PickupList>) => {
-    const mine = ++started.current;
-    const answer = await run;
-    if (!alive.current || mine < shown.current) return;
-    shown.current = mine;
-    showing.current = true;
-    setList(answer);
-    setRead((before) => (before.kind === 'ready' ? { kind: 'ready', readAt: Date.now() } : before));
-    announcePickupListChanged();
-  }, []);
+  const changing = useCallback(
+    async (run: Promise<PickupList>) => {
+      const mine = order();
+      const answer = await run;
+      if (!alive.current || !mine.show()) return;
+      showing.current = true;
+      setList(answer);
+      setRead((before) => (before.kind === 'ready' ? { kind: 'ready', readAt: Date.now() } : before));
+      announcePickupListChanged();
+    },
+    [order],
+  );
   // The chapter the page starts on: the first with text to re-read, not the opening credits.
   const firstWithText = chapters.find((c) => !c.credits);
   const choose = (next: string) => {
@@ -200,9 +202,13 @@ export function PickupsPage({
       saveSharedChapter(projectFolder, next);
     }
   };
+  const chapterInSight = useRef<(() => string | undefined) | null>(null);
   const step = (direction: -1 | 1) => {
     if (scope === ALL_SCOPE) {
-      // From All chapters a step goes to the chapter this page last had, else the project's last chapter (as Proof's does), else the first with text.
+      // From All chapters a step goes from the chapter of the line the narrator is on to the one beside it (#4395), staying on it at either end.
+      const seen = chapters.findIndex((c) => c.id === chapterInSight.current?.());
+      if (seen >= 0) return choose(chapters[clamp(seen + direction, 0, chapters.length - 1)]!.id);
+      // With no line listed, to the chapter this page last had, else the project's last chapter (as Proof's does), else the first with text.
       const kept = loadSharedChapter(projectFolder);
       const back = chapters.find((c) => c.id === current) ?? chapters.find((c) => c.id === kept) ?? firstWithText ?? chapters[0];
       if (back) choose(back.id);
@@ -293,12 +299,13 @@ export function PickupsPage({
 
   /* The host keeps one pickup per chapter and line: a repeat comes back as the same list, which the narrator would see as nothing happening. */
   const add = async (chapterId: string, time: number, line: string) => {
-    const before = list.pickups.length;
+    const before = new Set(list.pickups.map((pickup) => pickup.id));
     const answer = await pickupsApi.pickupsAdd(chapterId, time, line);
-    if (answer.pickups.length <= before) {
+    if (answer.pickups.length <= before.size) {
       throw new Error('That line is already in this chapter’s list.');
     }
     await changing(Promise.resolve(answer));
+    return answer.pickups.find((pickup) => !before.has(pickup.id))?.id;
   };
 
   const dawName = !dawKind ? 'the DAW' : dawKind === 'none' ? 'the built-in recorder' : dawKind;
@@ -362,6 +369,7 @@ export function PickupsPage({
             <SessionPanel
               pickups={inView}
               chapters={chapters}
+              emptyChapter={inView.length === 0 && list.pickups.length > 0 ? chapters.find((chapter) => chapter.id === scope)?.name : undefined}
               unreadable={read.kind === 'failed'}
               loading={read.kind === 'loading'}
               seconds={seconds}
@@ -388,6 +396,7 @@ export function PickupsPage({
               chaptersToCheck={list.leftOut.map((chapter) => chapter.chapterId)}
               onScope={choose}
               onStep={step}
+              chapterInSight={chapterInSight}
               onAdd={add}
               onSetIncluded={(id, included) => changing(pickupsApi.pickupsSetIncluded(id, included))}
               onSetDone={(id, done) => changing(pickupsApi.pickupsSetDone(id, done))}

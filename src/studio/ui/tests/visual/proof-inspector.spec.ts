@@ -111,7 +111,7 @@ for (const size of [
         expect(box.y, 'the quote is below the row').toBeGreaterThan(first);
         expect(box.y + box.height, 'the quote is above the decision').toBeLessThanOrEqual(bandTop);
       }
-      await expect(page.getByRole('region', { name: 'Notes', exact: true }).locator('tr[aria-selected="true"]')).toBeInViewport();
+      await expect(page.getByRole('region', { name: 'Notes', exact: true }).locator('tr[aria-current="true"]')).toBeInViewport();
       const takes = panel.getByRole('region', { name: 'Takes at this spot' });
       if ((await takes.count()) > 0) {
         withTakes += 1;

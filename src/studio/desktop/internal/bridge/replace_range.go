@@ -49,6 +49,9 @@ type ReplaceRangeRequest struct {
 	ID                     string
 	// Folder is the GUID of the chapter's folder of voices, or empty: with it the later items of every track inside the folder move too.
 	Folder string
+	// SourceSection is where the source section of their take starts in its file, as the saved project has it: 0 for a whole
+	// file. Start and End are worked out with it, so the script refuses when REAPER's take says otherwise.
+	SourceSection float64
 }
 
 // RangeReplaced is what replace_range did: the new item playing their stretch, the narrator's piece moved to the Cuts track (the
@@ -80,6 +83,8 @@ func (r ReplaceRangeRequest) check() error {
 		return fmt.Errorf("%w: words %v to %v", ErrBadReplacement, r.Start, r.End)
 	case !finite(r.SourceStart) || !finite(r.SourceEnd) || r.SourceEnd <= r.SourceStart:
 		return fmt.Errorf("%w: their stretch %v to %v", ErrBadReplacement, r.SourceStart, r.SourceEnd)
+	case !finite(r.SourceSection) || r.SourceSection < 0:
+		return fmt.Errorf("%w: their section start %v", ErrBadReplacement, r.SourceSection)
 	case r.FadeMs < 0 || r.FadeMs > MaxCutFadeMs:
 		return fmt.Errorf("%w: fade %d ms", ErrBadReplacement, r.FadeMs)
 	case math.IsNaN(r.GainDB) || math.Abs(r.GainDB) > MaxReplaceGainDB:
@@ -101,12 +106,17 @@ func (a *Actions) ReplaceRange(ctx context.Context, request ReplaceRangeRequest)
 	}
 	tail := fmt.Sprintf("%s|%s|%d|%s|%s", formatSeconds(request.SourceStart), formatSeconds(request.SourceEnd), request.FadeMs,
 		strconv.FormatFloat(request.GainDB, 'f', 2, 64), request.ID)
-	if request.Folder != "" {
+	// Their take's section start goes seventh, after the folder or an empty part for none, so a script that does not know it
+	// refuses (ErrScriptOutdated) instead of laying their audio from the start of the file (#4558).
+	switch {
+	case request.SourceSection != 0:
+		tail += "|" + request.Folder + "|" + formatSeconds(request.SourceSection)
+	case request.Folder != "":
 		tail += "|" + request.Folder
 	}
 	events, err := a.request(ctx, "replace_range", []string{"RANGE_REPLACED", "ITEM_STALE", "TRACK_STALE"}, request.ItemGUID, formatSeconds(request.Start),
 		formatSeconds(request.End), request.SourceGUID, tail)
-	if err := replacementRefusal(err, request.Folder != ""); err != nil {
+	if err := replacementRefusal(err, request.Folder != "" || request.SourceSection != 0); err != nil {
 		return RangeReplaced{}, err
 	}
 	event := events[len(events)-1]

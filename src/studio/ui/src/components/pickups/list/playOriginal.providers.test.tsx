@@ -382,6 +382,16 @@ describe('a-daw-that-can-play-plays-the-original', () => {
     await flush();
     expect(transport).not.toHaveBeenCalledWith('stop', 0);
   });
+  // #4147: the pages that follow the DAW must not take a play being stopped for one pressed in the DAW.
+  it('marks its Stop for the pages that follow the DAW until the DAW answers it', async () => {
+    dawPlayOwner.forget();
+    transport = vi.fn((action: string) => (action === 'stop' ? new Promise<DawResult>(() => {}) : Promise.resolve(ok)));
+    const { result } = await mountRead(DAW_SETUPS.reaper);
+    await act(() => result.current.play(pickup(15)));
+    expect(dawPlayOwner.stale(10_000)).toBe(false);
+    await act(() => result.current.play(pickup(15)));
+    expect(dawPlayOwner.stale(10_000)).toBe(true);
+  });
   it('a second press stops the DAW', async () => {
     const { result } = await mountRead(DAW_SETUPS.reaper);
     await act(() => result.current.play(pickup(15)));

@@ -1,4 +1,4 @@
-import { chapterName } from '../../../chapterName';
+import { headingName } from '../../../chapterHeading';
 import type { DeliveryProfile, ManuscriptChapter, MeasureFileResult } from '../../../types';
 import { fileOf } from '../../master/chapterFile';
 import { fileVerdict, missesWithLimit } from '../../master/fileVerdict';
@@ -17,7 +17,7 @@ export function failingChapter(chapters: readonly Chapter[], files: readonly Mea
     const file = fileOf(chapter, files, chapters);
     if (!file || fileVerdict(file) !== 'fail') continue;
     const fails = missesWithLimit(file, profile);
-    if (fails.length) return { chapterId: chapter.id, tag: chapterName(chapter), fails };
+    if (fails.length) return { chapterId: chapter.id, tag: headingName(chapter), fails };
   }
   return null;
 }

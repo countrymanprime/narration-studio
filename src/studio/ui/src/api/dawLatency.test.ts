@@ -196,15 +196,16 @@ describe('withDawLatency', () => {
     expect(reached).toEqual(['readAloudRecordStart', 'readAloudRecordStop']);
   });
 
-  it('waits for a play and a stop of the transport, and keeps the 3 s for the watch it renews', async () => {
+  it('waits for every call of the transport, the watch it renews too (#3752)', async () => {
     const { api } = host();
     const slow = slowed(api, '10s');
     const watching = watch(slow.dawTransportSync('watch', 0));
     const playing = watch(slow.dawTransportSync('play', 12));
     await vi.advanceTimersByTimeAsync(3_000);
-    expect(watching.answer).toMatchObject({ ok: false, refused: 'REAPER did not answer within 3 seconds.' });
+    expect(watching.answer).toBeUndefined();
     expect(playing.answer).toBeUndefined();
     await vi.advanceTimersByTimeAsync(7_000);
+    expect(watching.answer).toEqual({ ok: true });
     expect(playing.answer).toEqual({ ok: true });
   });
 

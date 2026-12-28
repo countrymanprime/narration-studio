@@ -67,8 +67,23 @@ function fakeHost() {
     if (event.type === 'position') state = { ...state, position: event };
     events.forEach((listener) => listener(event));
   };
+  // `holdStarts` keeps a start unanswered, before the host says anything of it or once it says it is starting, as the real host does while a model loads.
+  let hold: { at: 'before' | 'starting'; released: Promise<void>; unspawned: boolean } | null = null;
+  // `unspawned`: until released the sidecar is not up, and the host answers a stop and does nothing, as its Stop does with no child.
+  let unspawned = false;
+  const holdStarts = (at: 'before' | 'starting', ignoresStop = false) => {
+    let release = () => {};
+    hold = { at, released: new Promise<void>((resolve) => (release = resolve)), unspawned: ignoresStop };
+    return () => act(async () => void release());
+  };
   const teleprompterStart = vi.fn(async (options: TeleprompterStartOptions) => {
+    const held = hold;
+    if (held?.at === 'before') await held.released;
     publish({ phase: 'starting', chapter: 'c1', engine: 'whisper', coldRead: Boolean(options.coldRead), position: null });
+    unspawned = Boolean(held?.unspawned);
+    if (held?.at === 'starting' || unspawned) await held!.released;
+    unspawned = false;
+    if (state.phase !== 'starting') throw new Error('the teleprompter stopped before it was listening');
     publish({ phase: 'running' });
     hear(SCRIPT);
     if (options.startWord) hear(heardAt(options.startWord));
@@ -77,7 +92,7 @@ function fakeHost() {
   // While `holdStop` is on, a stop says `stopping` and ends only at `finishStop`, as a sidecar still decoding what it heard does.
   let holdStop = false;
   const teleprompterStop = vi.fn(async () => {
-    if (state.phase !== 'running' && state.phase !== 'starting') return;
+    if (unspawned || (state.phase !== 'running' && state.phase !== 'starting')) return;
     publish({ phase: holdStop ? 'stopping' : 'stopped' });
   });
   const finishStop = () => act(() => publish({ phase: 'stopped' }));
@@ -98,6 +113,8 @@ function fakeHost() {
   };
   return {
     api,
+    holdStarts,
+    phase: () => state.phase,
     teleprompterStart,
     teleprompterStop,
     teleprompterSaveFlags,
@@ -772,5 +789,89 @@ describe('record-pressed-while-a-voice-choice-is-out', () => {
       const described = (choice.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent);
       expect(described).toContain(COLD_SETTLED);
     }
+  });
+});
+
+// #4614: while a cold read starts, the button is busy and a press calls it off, whatever the host already says of the session.
+describe('a-cold-read-that-is-slow-to-start', () => {
+  const pastGuard = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 1100))));
+  const press = async () => {
+    await act(async () => void fireEvent.click(main()));
+    await settle();
+  };
+  async function started(at: 'before' | 'starting', ignoresStop = false) {
+    const page = renderPage();
+    await ready();
+    const release = page.holdStarts(at, ignoresStop);
+    await pressToggle();
+    return { page, release };
+  }
+  const offAndQuiet = async (page: ReturnType<typeof renderPage>) => {
+    await waitFor(() => expect(mainName()).toBe('Cold read'));
+    expect(main().getAttribute('aria-busy')).not.toBe('true');
+    expect(page.phase()).not.toMatch(/^(starting|running)$/);
+    expect(page.teleprompterStart).toHaveBeenCalledTimes(1);
+    expect(page.overlay.getSnapshot().toasts.filter((toast) => /did not start/.test(toast.text))).toEqual([]);
+  };
+
+  it('stays busy once the host says it is starting, and a press ends that session', async () => {
+    const { page, release } = await started('starting');
+    expect(main().getAttribute('aria-label')).toBe('Cold read, starting. Press to call it off');
+    expect(mainName()).toBe('Cold read');
+    await pastGuard();
+    await press();
+    expect(page.teleprompterStop).toHaveBeenCalled();
+    await release();
+    await settle();
+    await offAndQuiet(page);
+  });
+
+  it('called off before the host says anything, is stopped as soon as the host says it', async () => {
+    const { page, release } = await started('before');
+    await pastGuard();
+    await press();
+    await release();
+    await settle();
+    await offAndQuiet(page);
+  });
+
+  it.each(['before', 'starting'] as const)('called off %s, is still stopped when the host ignored the stop because its sidecar was not up yet', async (at) => {
+    const { page, release } = await started(at, true);
+    await pastGuard();
+    await press();
+    await release();
+    await settle();
+    await offAndQuiet(page);
+  });
+
+  it('at its limit ends the session the host still says is starting, as a second press would', async () => {
+    const page = renderPage();
+    await ready();
+    const release = page.holdStarts('starting');
+    await chooseCold();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await act(async () => void fireEvent.click(main()));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(46_000)));
+      expect(mainName()).toBe('Cold read');
+      expect(main().getAttribute('aria-busy')).not.toBe('true');
+      expect(page.phase()).toBe('stopped');
+      await release();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('pressed again while the called-off one is still out, then called off too, never asks for a second start', async () => {
+    const { page, release } = await started('before');
+    await pastGuard();
+    await press();
+    await pastGuard();
+    await press();
+    await pastGuard();
+    await press();
+    await release();
+    await settle();
+    await offAndQuiet(page);
   });
 });

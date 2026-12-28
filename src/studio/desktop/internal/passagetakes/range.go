@@ -14,6 +14,7 @@ const (
 	rangeCrossesItemsSentence   = "These words cross two REAPER items. Select words from one item at a time."
 	rangeNotHeardSentence       = "These words weren't heard in the recording, so there's no audio to cut. Run the check again if the chapter has changed."
 	rangeNoTimeSentence         = "These words have no time in their audio to cut."
+	rangeInTitleSentence        = "The chapter title’s words cannot be changed here. Leave them out of the selection, or change them in your DAW."
 	rangeItemGoneSentence       = "These words' item is no longer in the REAPER project as it was checked, so nothing was changed. Run the check again to find it where it is now."
 	rangeSaidApartSentence      = "Those words are not next to each other in the recording, so nothing was changed. Select them again."
 	rangeItemSharedSentence     = "Two items in the project share an id, so which audio these words are in is not known, and nothing was changed. Change it in the DAW."
@@ -41,11 +42,27 @@ type CutRange struct {
 // their places in the view's added words, counted across its extra runs), to one item and the project seconds they were
 // heard at, from the alignment and the item as the saved project has it: the page sends indices only, never a GUID or a
 // time (threat model row 5f). first and last are both -1 for a range of said words alone. It refuses, as a Result and
-// never an error, because these are the narrator's selection: an index outside the alignment or a range read backwards
-// (stale: the page's copy is out of date), words heard on two items (one item per request), a word nothing was heard for
-// or with no time of its own, said words that are not beside the rest (the cut would take what lies between), and an item
-// the saved project no longer has or that no longer covers the words (both stale).
+// never an error, because these are the narrator's selection: the chapter title's words, an index outside the alignment or
+// a range read backwards (stale: the page's copy is out of date), words heard on two items (one item per request), a word
+// nothing was heard for or with no time of its own, said words that are not beside the rest (the cut would take what lies
+// between), and an item the saved project no longer has or that no longer covers the words (both stale).
 func ResolveRange(view coverage.AlignmentView, chapterID string, first, last int, said ...int) (CutRange, *dawport.Result) {
+	// A title or subtitle token has no paragraph, so no record of an edit to it could be kept: every edit is refused here,
+	// before the DAW is asked (#4561).
+	if first >= 0 && last >= first && last < len(view.Tokens) {
+		for _, token := range view.Tokens[first : last+1] {
+			if token.ParagraphID == nil {
+				result := dawport.Refused(rangeInTitleSentence)
+				return CutRange{}, &result
+			}
+		}
+	}
+	return ResolveWindow(view, chapterID, first, last, said...)
+}
+
+// ResolveWindow is ResolveRange for a backup, which keeps no word record and changes no audio, so the title may be inside it
+// (an Audacity stack whose region has the title read again).
+func ResolveWindow(view coverage.AlignmentView, chapterID string, first, last int, said ...int) (CutRange, *dawport.Result) {
 	refuse := func(result dawport.Result) (CutRange, *dawport.Result) { return CutRange{}, &result }
 	var tokens []coverage.TokenLine
 	if first != -1 || last != -1 || len(said) == 0 {

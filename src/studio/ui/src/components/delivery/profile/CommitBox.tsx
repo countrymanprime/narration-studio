@@ -32,8 +32,8 @@ export function CommitBox({
       value={draft ?? value}
       onChange={setDraft}
       onBlur={settle}
+      onEnter={settle}
       onKeyDown={(event) => {
-        if (event.key === 'Enter') settle();
         if (event.key === 'Escape') setDraft(null);
       }}
       mono={mono}

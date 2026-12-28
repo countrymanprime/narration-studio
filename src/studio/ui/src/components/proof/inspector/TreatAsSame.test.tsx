@@ -199,6 +199,17 @@ describe('TreatAsSame: the state matrix', () => {
   });
 
   // Issue #2919: reading the note again changes nothing, so the failed re-read's toast carries Retry, which reads it again.
+  it("a failed re-read is said on the page's own topic when the page gives one, after the button for that note has gone", async () => {
+    const { api, answers } = heldApi();
+    api.findingsGet = vi.fn(async () => Promise.reject(new Error('This note is no longer in the project.')));
+    const toast = vi.spyOn(overlay, 'toast');
+    const view = render(<TreatAsSame finding={misread()} api={api} onNoteRead={vi.fn()} pageToasts={{ topic: 'page', alive: { current: true } }} />);
+    await userEvent.click(screen.getByRole('button'));
+    view.unmount();
+    await act(async () => answers[0]!.reject(new Error('Refused.')));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('This note is no longer in the project.', expect.objectContaining({ topic: 'page' })));
+  });
+
   it('Retry on the failed re-read reads the note again', async () => {
     const toast = vi.spyOn(overlay, 'toast').mockImplementation(() => undefined);
     const { api, answers } = heldApi();

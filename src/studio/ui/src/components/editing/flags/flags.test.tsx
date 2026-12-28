@@ -293,10 +293,16 @@ describe('actions another slice supplies', () => {
 });
 
 describe('the legend', () => {
+  it('names the model from its id, so a report stored under the old engine name reads the same', () => {
+    render(<Legend doc={{ ...doc, engine: { id: 'whisper:small', name: 'Whisper small' } }} />);
+    expect(screen.getByRole('group').getAttribute('aria-label')).toBe('What is marked. Flagged by the small model');
+    expect(screen.getByTitle('Flagged by the small model').textContent).toBe('Flagged by the small model');
+  });
+
   it('names and counts each kind at 1440 and wider, and names the engine', () => {
     render(<Legend doc={doc} />);
     const group = screen.getByRole('group');
-    expect(group.getAttribute('aria-label')).toMatch(/Flagged by Whisper small/);
+    expect(group.getAttribute('aria-label')).toMatch(/Flagged by the small model/);
     expect(screen.getByText(/Not in the script · 1/)).toBeTruthy();
     expect(screen.getByText(/In the script, not read · 1/)).toBeTruthy();
     expect(screen.getByText(/Misread · 1/)).toBeTruthy();

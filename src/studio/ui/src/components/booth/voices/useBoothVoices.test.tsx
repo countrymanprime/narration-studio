@@ -10,6 +10,9 @@ import { LIVE_TRACKS_ABANDON_MS } from '../../engine/useLiveTracks';
 import { ChapterTrackStateProvider } from '../../chapterTracks/ChapterTrackState';
 import { SEEDED_DOCUMENT_ID, seedTrackCopy } from '../../chapterTracks/seedTrackCopy';
 import { pageTookFocusFrom } from '../../primitives/focusReturn';
+import { useMemo } from 'react';
+import { isCharacter } from '../../../storyBibleTypes.selectors';
+import { useBoothStoryBible } from '../page/useBoothStoryBible';
 import { useBoothVoices, type BoothVoices } from './useBoothVoices';
 import { NO_TAKE_UNCONFIRMED_VOICE, START_CALLED_OFF_SENT, VOICE_KEY_START_OUT } from '../toastSentences';
 import { createOverlayService } from '../../../overlay/overlayService';
@@ -22,6 +25,13 @@ afterEach(cleanup);
 
 const chapterId = WIRE_CHAPTERS[0].id;
 
+/** The voices with the page's one copy of the Story Bible, as the Booth page wires them. */
+function useVoicesOfPage(options: Omit<Parameters<typeof useBoothVoices>[0], 'characters' | 'readCharacters'>) {
+  const { entities, types, readNames } = useBoothStoryBible();
+  const characters = useMemo(() => (entities ?? []).filter((entity) => isCharacter(types ?? [], entity.category)), [entities, types]);
+  return useBoothVoices({ ...options, characters, readCharacters: readNames });
+}
+
 type Extra = {
   coldRead?: boolean;
   stopTake?: () => Promise<boolean>;
@@ -31,6 +41,7 @@ type Extra = {
   heldInDaw?: string;
   startOut?: () => boolean;
   punchStarting?: () => boolean;
+  echoesStop?: () => boolean;
 };
 
 async function mount(seed: Parameters<typeof createMockApi>[1], recording = false, given?: ReturnType<typeof createMockApi>, extra: Extra = {}) {
@@ -39,7 +50,7 @@ async function mount(seed: Parameters<typeof createMockApi>[1], recording = fals
   const hook: { current?: BoothVoices } = {};
   const props: Extra & { recording: boolean } = { recording, ...extra };
   function Probe() {
-    hook.current = useBoothVoices({ chapterId, notify, ...props });
+    hook.current = useVoicesOfPage({ chapterId, notify, ...props });
     return null;
   }
   const tree = () => (
@@ -66,7 +77,7 @@ describe("the Booth's voices", () => {
     const notify = vi.fn();
     const hook: { current?: BoothVoices } = {};
     function Probe() {
-      hook.current = useBoothVoices({ chapterId, notify, recording: false });
+      hook.current = useVoicesOfPage({ chapterId, notify, recording: false });
       return null;
     }
     render(
@@ -220,7 +231,12 @@ describe("the Booth's voices", () => {
     };
     const { notify, hook } = await mount({}, false, api);
     expect(hook.current.voices.map((voice) => voice.name)).toEqual(['Narrator', 'White Rabbit', 'Extras']);
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining('The host did not answer.'), 'error', expect.objectContaining({ label: 'Retry' }));
+    expect(notify).toHaveBeenCalledWith(
+      expect.stringContaining('The host did not answer.'),
+      'error',
+      expect.objectContaining({ label: 'Retry' }),
+      expect.any(String),
+    );
   });
 
   it('a number past nine (Shift+1 is 11) asks who is in it when the folder has no such voice, and chooses nothing', async () => {
@@ -340,6 +356,26 @@ describe("the Booth's voices", () => {
     await act(async () => hook.current.choose(hook.current.voices[2]));
     await act(async () => new Promise((r) => setTimeout(r, 20)));
     expect(startTake).toHaveBeenCalledTimes(1);
+  });
+
+  // #4255: the take starts only once the host answers, when the press's time is gone, so the stop guard is asked at the key.
+  it('a voice key pressed inside the stop guard chooses the voice and starts no take, however late the host answers', async () => {
+    const startTake = vi.fn(() => Promise.resolve());
+    let echo = true;
+    const api = createMockApi({}, { voiceFolders: true });
+    const answer = api.boothVoiceSet.bind(api);
+    let release: () => void = () => undefined;
+    api.boothVoiceSet = async (...args: Parameters<typeof api.boothVoiceSet>) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return answer(...args);
+    };
+    const { hook } = await mount({ voiceFolders: true }, false, api, { startTake, echoesStop: () => echo });
+    act(() => hook.current.byKey(2));
+    expect(hook.current.takeQueued).toBe(false);
+    echo = false; // The guard's window has passed by the time the host answers.
+    await act(async () => release());
+    await waitFor(() => expect(hook.current.current?.name).toBe('Extras'));
+    expect(startTake).not.toHaveBeenCalled();
   });
 
   it('a voice key starts nothing when the host refuses the voice, or while a take runs', async () => {
@@ -1416,6 +1452,10 @@ describe("the Booth's voices", () => {
       });
       const failed = notify.mock.calls.find((call) => String(call[0]).includes('could not be read back'));
       expect(failed?.[2]).toMatchObject({ label: 'Retry' });
+      // Its own topic: another read's failure, said right after, takes this Retry away if they share one.
+      const others = notify.mock.calls.filter((call) => call !== failed && call[3] !== undefined).map((call) => call[3]);
+      expect(failed?.[3]).toBeTruthy();
+      expect(others).not.toContain(failed?.[3]);
       locked = false;
       const before = reads;
       await act(async () => failed![2].onAction());
@@ -1731,7 +1771,7 @@ describe('a lane armed in the DAW', () => {
     const hook: { current?: BoothVoices } = {};
     const notify = vi.fn();
     function Probe({ asking }: { asking: boolean }) {
-      hook.current = useBoothVoices({ chapterId, notify, recording: false, asking });
+      hook.current = useVoicesOfPage({ chapterId, notify, recording: false, asking });
       return null;
     }
     const tree = (asking: boolean) => (
@@ -1790,7 +1830,7 @@ describe('a lane armed in the DAW', () => {
     const set = vi.spyOn(api, 'boothVoiceSet');
     const notify = vi.fn();
     function Probe({ asking }: { asking: boolean }) {
-      useBoothVoices({ chapterId, notify, recording: false, asking });
+      useVoicesOfPage({ chapterId, notify, recording: false, asking });
       return null;
     }
     const tree = (asking: boolean) => (
@@ -1843,7 +1883,7 @@ describe('a lane armed in the DAW', () => {
     const hook: { current?: BoothVoices } = {};
     const notify = vi.fn();
     function Probe({ recording }: { recording: boolean }) {
-      hook.current = useBoothVoices({ chapterId, notify, recording });
+      hook.current = useVoicesOfPage({ chapterId, notify, recording });
       return null;
     }
     const tree = (recording: boolean) => (
@@ -1929,6 +1969,8 @@ describe('a late read of the host after a change made here (#3645)', () => {
   it('keeps a lane that was just added when a read that began before the add lands after it', async () => {
     const api = createMockApi({}, { voiceFolders: true });
     const held = holdNextVoiceRead(api);
+    const { hook } = await mount({ voiceFolders: true }, false, api);
+    // Only the reads after the first: a held first read would leave the voice setup unread, a state this test is not about.
     const readBack = api.voiceTracksGet.bind(api);
     let releaseReadBack: () => void = () => {};
     api.voiceTracksGet = async () => {
@@ -1937,7 +1979,6 @@ describe('a late read of the host after a change made here (#3645)', () => {
       });
       return readBack();
     };
-    const { hook } = await mount({ voiceFolders: true }, false, api);
     held.hold();
     act(() => {
       window.dispatchEvent(new Event('focus'));
@@ -2004,5 +2045,141 @@ describe('a new lane that the DAW would not arm (#3670)', () => {
     });
     expect(notify).toHaveBeenCalledWith('REAPER is recording, so the armed track did not change.', 'error');
     await waitFor(() => expect(hook.current.current?.name).toBe('Queen of Hearts'));
+  });
+});
+
+// #4365: a read on a slow link answers after the voices have been read again, which asks the DAW again.
+describe('the arm read on a slow DAW link', () => {
+  type Answer = Awaited<ReturnType<ReturnType<typeof createMockApi>['readAloudReaperState']>>;
+  const ARMED: Answer = { status: 'ready', message: 'Ready.', playing: false, recording: false };
+
+  async function slow() {
+    const api = createMockApi({}, { voiceFolders: true });
+    const held: Array<(answer: Answer) => void> = [];
+    api.readAloudReaperState = () => new Promise<Answer>((resolve) => held.push(resolve));
+    const booth = await mount({ voiceFolders: true }, false, api);
+    await waitFor(() => expect(held.length).toBeGreaterThan(0));
+    const asked = () => held.length;
+    // Answered as of the voice the Booth has, so that a ready lane reads as armed.
+    const answer = (index: number, value: Answer) => act(async () => held[index]?.({ ...value, trackGuid: booth.hook.current.current?.guid }));
+    return { ...booth, asked, answer };
+  }
+
+  it('shows an answer although a newer read is already out', async () => {
+    const { hook, rerender, asked, answer } = await slow();
+    const first = asked() - 1;
+    const before = hook.current.arm.state;
+    // A read of the tracks again asks the DAW again.
+    await act(async () => hook.current.reload());
+    await waitFor(() => expect(asked()).toBeGreaterThan(first + 1));
+    await rerender({});
+    expect(before).toBe('unknown');
+    await answer(first, ARMED);
+    expect(hook.current.arm.state).toBe('armed');
+  });
+
+  it('never lets an older answer replace a newer one', async () => {
+    const { hook, asked, answer } = await slow();
+    const first = asked() - 1;
+    await act(async () => hook.current.reload());
+    await waitFor(() => expect(asked()).toBeGreaterThan(first + 1));
+    await answer(asked() - 1, ARMED);
+    await answer(first, { ...ARMED, status: 'several_armed', armedCount: 2 });
+    expect(hook.current.arm.state).toBe('armed');
+  });
+});
+
+describe('the arm read on a slow DAW link: what a late read must not do (#4365)', () => {
+  type Answer = Awaited<ReturnType<ReturnType<typeof createMockApi>['readAloudReaperState']>>;
+  const RABBIT = '{V01CE-RABB1T}';
+  const answerOf = (over: Partial<Answer>): Answer => ({ status: 'ready', message: '', playing: false, recording: false, ...over });
+  const settle = () => act(async () => new Promise((r) => setTimeout(r, 15)));
+
+  async function slow() {
+    const api = createMockApi({}, { voiceFolders: true });
+    const held: Array<(answer: Answer) => void> = [];
+    api.readAloudReaperState = () => new Promise<Answer>((resolve) => held.push(resolve));
+    const booth = await mount({ voiceFolders: true }, false, api);
+    await waitFor(() => expect(held.length).toBeGreaterThan(0));
+    await settle();
+    const answer = async (index: number, value: Answer) => {
+      await act(async () => held[index]?.(value));
+      await settle();
+    };
+    return { ...booth, api, held, answer, voice: () => booth.hook.current.current?.name };
+  }
+
+  it('an older give-up does not undo a choice the DAW has not confirmed', async () => {
+    const { api, hook, held, answer, voice } = await slow();
+    const narrator = hook.current.current?.guid ?? '';
+    // The host takes the choice and cannot say the lane is armed.
+    const taken = api.boothVoiceSet.bind(api);
+    const set = vi.fn(async (...args: Parameters<typeof taken>) => ({ ...(await taken(...args)), armed: false, reason: 'timeout' as const }));
+    api.boothVoiceSet = set;
+    await act(async () => hook.current.byKey(1));
+    await settle();
+    const older = held.length - 1;
+    await act(async () => hook.current.reload());
+    await settle();
+    await answer(older, answerOf({ status: 'unavailable' }));
+    await answer(held.length - 1, answerOf({ status: 'other_armed', trackGuid: RABBIT, armedCount: 1, armedTrackGuids: [narrator] }));
+    expect(set).toHaveBeenCalledTimes(1);
+    expect(voice()).toBe('White Rabbit');
+  });
+
+  it('tries a hand arm again after the DAW went quiet, as after a failed read', async () => {
+    const { api, hook, held, answer } = await slow();
+    const narrator = hook.current.current?.guid ?? '';
+    const set = vi.fn(async () => ({ outcome: 'refused' as const, reason: 'not_a_voice' as const, message: 'No.' }));
+    api.boothVoiceSet = set;
+    const handArm = answerOf({ status: 'other_armed', trackGuid: narrator, armedCount: 1, armedTrackGuids: [RABBIT] });
+    const readAgain = async (value: Answer) => {
+      await act(async () => hook.current.reload());
+      await settle();
+      await answer(held.length - 1, value);
+    };
+    await answer(held.length - 1, handArm);
+    expect(set).toHaveBeenCalledTimes(1);
+    await readAgain(answerOf({ status: 'unavailable' }));
+    await readAgain(handArm);
+    expect(set).toHaveBeenCalledTimes(2);
+  });
+
+  const several = answerOf({ status: 'several_armed', armedCount: 3 });
+  it.each([
+    [
+      'a take that started and ended',
+      async (booth: Awaited<ReturnType<typeof slow>>) => {
+        await booth.rerender({ recording: true } as never);
+        await booth.rerender({ recording: false } as never);
+      },
+    ],
+    [
+      'the question opened and closed',
+      async (booth: Awaited<ReturnType<typeof slow>>) => {
+        await booth.rerender({ asking: true });
+        await booth.rerender({ asking: false });
+      },
+    ],
+    [
+      'a cold read and back',
+      async (booth: Awaited<ReturnType<typeof slow>>) => {
+        await booth.rerender({ coldRead: true });
+        await booth.rerender({ coldRead: false });
+      },
+    ],
+    [
+      'a choice',
+      async (booth: Awaited<ReturnType<typeof slow>>) => {
+        await act(async () => booth.hook.current.byKey(0));
+      },
+    ],
+  ])('a read asked before %s is not shown after it', async (_, change) => {
+    const booth = await slow();
+    const before = booth.held.length - 1;
+    await change(booth);
+    await settle();
+    await booth.answer(before, several);
+    expect(booth.hook.current.arm.state).not.toBe('several');
   });
 });

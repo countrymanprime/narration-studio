@@ -89,7 +89,7 @@ describe('shifts', () => {
     ]);
     const got = pickEntries(state, clocks, 18.79, 23.14);
     expect('peaks' in got && got.peaks.map((d) => d.piece.shift)).toEqual([-3.41, -18.5]);
-    expect(pickEntries(state, clocks, 18.79, 23.14, [2])).toEqual({ reason: 'This line lies outside the audio the host read.' });
+    expect(pickEntries(state, clocks, 18.79, 23.14, [2])).toEqual({ reason: 'This line has no audio in the chapter’s recording.' });
   });
 
   it('a piece clips the entry to its stretch of the document clock', () => {
@@ -106,7 +106,7 @@ const PARAS: TextParagraph[] = [
   { id: 'p-1', text: 'Alice was tired of sitting' },
   { id: 'p-2', text: 'by her sister on the bank' },
 ];
-const ENGINE = { id: 'whisper:small', name: 'Whisper small' };
+const ENGINE = { id: 'whisper:small', name: 'small' };
 /** Contiguous 0.3 s words from `start`, source seconds. */
 const said = (pid: string, text: string, start: number, item = 0, from = 0): HeardWord[] =>
   text.split(' ').map((w, i) => ({ text: w, paragraphId: pid, ordinal: from + i, item, off0: start + i * 0.3, off1: start + (i + 1) * 0.3, conf: 0.95 }));

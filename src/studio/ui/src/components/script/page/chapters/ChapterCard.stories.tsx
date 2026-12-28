@@ -10,7 +10,7 @@ import { ChapterCard } from './ChapterCard';
 const meta = {
   title: 'Script/ChapterCard',
   component: ChapterCard,
-  args: { chapter: TWO, previous: ONE, onRecord: fn() },
+  args: { chapter: TWO, previous: ONE, onRecord: fn(), wph: 9300 },
   decorators: [
     (Story, { parameters }) => (
       <ApiProvider api={parameters.api ?? chapterHost()}>

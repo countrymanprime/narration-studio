@@ -107,6 +107,7 @@ func (h *Host) ExtractionImportPreview(text string, hint string) (string, error)
 // and flagged for Review; if that fails, the error is returned and the stored suggestions wait for the next settle (a scan or a
 // decision), as a scan's do. A file refused before parsing is refused with the importer's sentence.
 func (h *Host) ExtractionImportCommit(text string, hint string) (string, error) {
+	defer h.holdProject()()
 	format, err := importFormat(hint, true)
 	if err != nil {
 		return "", err
@@ -170,6 +171,7 @@ func (h *Host) ExtractionImportCommit(text string, hint string) (string, error) 
 // An id that is gone is passed over. An id of a suggestion that was not imported, or one about a locked entry, is refused with nothing
 // changed.
 func (h *Host) ExtractionImportUndo(ids []string) (string, error) {
+	defer h.holdProject()()
 	if len(ids) > store.MaxSuggestions || slices.ContainsFunc(ids, func(id string) bool { return len(id) > maxSuggestionIDBytes }) {
 		return "", extractionRefusal(sentenceSuggestionGone)
 	}

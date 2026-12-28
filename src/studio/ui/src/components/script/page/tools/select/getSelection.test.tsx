@@ -34,6 +34,19 @@ describe('getSelection helpers', () => {
     expect(getSelection()).toEqual({ multi: true, rect: RECT });
   });
 
+  it("takes a triple click's selection, which ends at the start of the next row, as the one line it covers", () => {
+    render(<Paragraphs rows={rows} />);
+    selectIn('p1', 0, 0, 'p2');
+    expect(getSelection()).toEqual({
+      chapterId: 'chapter-1',
+      paragraphId: 'p1',
+      start: 0,
+      end: rows[0].text.length,
+      quote: rows[0].text,
+      rect: expect.anything(),
+    });
+  });
+
   it('ignores text outside the reader and blanks only', () => {
     render(
       <>

@@ -57,7 +57,7 @@ func TestACreditsChapterTitleResolvesForTheTakesWorkspace(t *testing.T) {
 // the host switched to B still carries A's credit statuses and A's credit values, not B's.
 func TestAServiceReadAfterAProjectSwitchKeepsItsOwnProjectsCredits(t *testing.T) {
 	host := stagesHost(t, 5)
-	if _, err := host.CreditsSaveProjectValues("Alice", "", "Lewis Carroll", "", "", "", "", "", "", "Ada Finch"); err != nil {
+	if _, err := saveWithNarrator(host, "Ada Finch", "Alice", "", "Lewis Carroll", "", "", "", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := host.CreditsSetStatus("closing", "finalized"); err != nil {
@@ -92,7 +92,7 @@ func TestAServiceReadAfterAProjectSwitchKeepsItsOwnProjectsCredits(t *testing.T)
 		t.Fatalf("attach B failed: %s", reason)
 	}
 	t.Cleanup(func() { host.waitForBackground(); host.closeRetention() })
-	if _, err := host.CreditsSaveProjectValues("The Hitchhiker's Guide to the Galaxy and Beyond", "", "Douglas Noel Adams", "", "", "", "", "", "", "Someone Else Entirely"); err != nil {
+	if _, err := saveWithNarrator(host, "Someone Else Entirely", "The Hitchhiker's Guide to the Galaxy and Beyond", "", "Douglas Noel Adams", "", "", "", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := host.CreditsSetStatus("closing", "editing"); err != nil {
@@ -121,7 +121,7 @@ func TestAServiceReadAfterAProjectSwitchKeepsItsOwnProjectsCredits(t *testing.T)
 // the credits text of the project it belongs to (the folder and settings store captured when its service was set up), not the new project's.
 func TestACreditsScriptOfAProjectKeepsItsOwnTextAfterASwitch(t *testing.T) {
 	host := stagesHost(t, 5)
-	if _, err := host.CreditsSaveProjectValues("Alice", "", "Lewis Carroll", "", "", "", "", "", "", "Ada Finch"); err != nil {
+	if _, err := saveWithNarrator(host, "Ada Finch", "Alice", "", "Lewis Carroll", "", "", "", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	svc := host.services()
@@ -140,7 +140,7 @@ func TestACreditsScriptOfAProjectKeepsItsOwnTextAfterASwitch(t *testing.T) {
 		t.Fatalf("attach B failed: %s", reason)
 	}
 	t.Cleanup(func() { host.waitForBackground(); host.closeRetention() })
-	if _, err := host.CreditsSaveProjectValues("The Hitchhiker's Guide to the Galaxy and Beyond", "", "Douglas Noel Adams", "", "", "", "", "", "", "Someone Else Entirely"); err != nil {
+	if _, err := saveWithNarrator(host, "Someone Else Entirely", "The Hitchhiker's Guide to the Galaxy and Beyond", "", "Douglas Noel Adams", "", "", "", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 

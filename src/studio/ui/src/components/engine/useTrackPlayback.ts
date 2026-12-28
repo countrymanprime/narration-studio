@@ -119,11 +119,14 @@ export function useTrackPlayback(tracks: Track[], trackIndex: number, onTrackInd
   }, []);
   useEffect(
     () =>
-      registerAppAudio(() => {
-        if (!isPlayingRef.current) return false;
-        pause();
-        return true;
-      }),
+      registerAppAudio(
+        () => {
+          if (!isPlayingRef.current) return false;
+          pause();
+          return true;
+        },
+        () => isPlayingRef.current,
+      ),
     [pause],
   );
   const togglePlay = useCallback(() => (isPlaying ? pause() : play()), [isPlaying, play, pause]);

@@ -92,16 +92,15 @@ export function usePreviewAudio({ resetKey, requestPreview, onAssetRequired, not
 
   useEffect(() => stop, [resetKey, stop]);
   // A preview being asked for is dropped as well as one sounding: it must not start over the take.
-  useEffect(
-    () =>
-      registerAppAudio(() => {
-        // One still being prepared counts: it was asked for, so dropping it is said.
-        const sounding = loadingRef.current !== undefined || (!!audioRef.current && !audioRef.current.paused);
-        stop();
-        return sounding;
-      }),
-    [stop],
-  );
+  useEffect(() => {
+    // One still being prepared counts: it was asked for, so dropping it is said.
+    const playing = () => loadingRef.current !== undefined || (!!audioRef.current && !audioRef.current.paused);
+    return registerAppAudio(() => {
+      const sounding = playing();
+      stop();
+      return sounding;
+    }, playing);
+  }, [stop]);
 
   const playPreview = useCallback(
     async (aliasIndex?: number) => {

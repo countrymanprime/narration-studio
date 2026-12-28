@@ -1,24 +1,30 @@
 // The pure side of the Proof recording check card (research mock: src/selectors/checkcard.ts): which of the four states the chapter's
 // check is in, the recorded length against the script estimate, the counts by category, and the findings the card lists. Real data only:
 // the stored `CoverageResult`, the live `CoverageState`, the gap reviews and the audio analyzers' findings.
+import type { ShownLayout } from '../../engine/voiceLayout';
 import type { CoverageGap, CoverageGapReviews, CoverageReason, CoverageResult, CoverageState } from '../../../api/contracts/coverage';
 import type { Finding } from '../../../api/contracts/findings';
 import type { RecordedUnavailable } from '../../../api/contracts/manuscript';
-import type { VoiceTracksLayout } from '../../../api/contracts/voiceTracks';
 import { destinationFor } from '../../engine/destination';
 import { formatWhen } from '../../production/recordingCheckText';
-import { WPH } from '../../schedule/estimates';
 import { clock } from '../../../clock';
 import { hasAudio } from '../../../recordedThrough';
 import { plural } from '../../../plural';
 
-export type CardState = 'none' | 'checking' | 'current' | 'stale';
+/** `reading` is the card before the chapter's check has been read: it is not "Not checked". */
+export type CardState = 'reading' | 'none' | 'checking' | 'current' | 'stale';
 export type StaleWhy = 'text' | 'recording' | 'save';
 export type ReviewStatus = 'todo' | 'accepted' | 'ignored';
 
 /** The state as a word and a shape (never colour alone): the mock's labels, with a glyph that differs per state. */
-export const CARD_LABEL: Record<CardState, string> = { none: 'Not checked', checking: 'Checking', current: 'Up to date', stale: 'Out of date' };
-export const CARD_GLYPH: Record<CardState, string> = { none: '○', checking: '◐', current: '✓', stale: '▲' };
+export const CARD_LABEL: Record<CardState, string> = {
+  reading: 'Reading…',
+  none: 'Not checked',
+  checking: 'Checking',
+  current: 'Up to date',
+  stale: 'Out of date',
+};
+export const CARD_GLYPH: Record<CardState, string> = { reading: '', none: '○', checking: '◐', current: '✓', stale: '▲' };
 
 export const STALE_TEXT: Record<StaleWhy, string> = {
   text: 'The text changed since this check: check again',
@@ -31,8 +37,9 @@ export function runningFor(run: CoverageState | undefined, chapterId: string): C
   return run && run.phase === 'running' && run.chapterId === chapterId ? run : undefined;
 }
 
-export function cardState(result: CoverageResult | undefined, running: boolean): CardState {
+export function cardState(result: CoverageResult | undefined, running: boolean, reading = false): CardState {
   if (running) return 'checking';
+  if (reading) return 'reading';
   if (!result || result.state === 'never') return 'none';
   return result.state;
 }
@@ -51,14 +58,18 @@ export function staleWhy(result: CoverageResult): StaleWhy {
 export const hasRecording = (seconds: number | undefined): boolean => hasAudio(seconds);
 
 /** Why a chapter has no measured recording, in the words Production and the engine panel use (a folder in a Voice folders project), and whether the audio engine panel is where to fix it. */
-export const noRecordingWhy = (reason: RecordedUnavailable, layout: VoiceTracksLayout): { text: string; engine: boolean } =>
+export const noRecordingWhy = (reason: RecordedUnavailable, layout: ShownLayout): { text: string; engine: boolean } =>
   reason === 'no_project' ? { text: 'No saved project could be read.', engine: false } : { text: destinationFor(layout).noRecordingWhy[reason], engine: true };
+
+/** A link to a track REAPER has and the saved project does not yet: saving is what fixes it, not another link. */
+export const notSavedWhy = (layout: ShownLayout): string => `Its ${destinationFor(layout).noun} is not in the saved project yet. Save the project in REAPER.`;
 
 /** The recorded length from the chapter's measured seconds, "—" when none. */
 export const recordedLabel = (seconds: number | undefined): string => (seconds !== undefined && hasAudio(seconds) ? clock(seconds) : '—');
 
-/** The script's length at the standard rate (an estimate), "—" when the chapter has no words. */
-export const estimateLabel = (wordCount: number): string => (wordCount > 0 ? `~${clock(Math.round((wordCount / WPH) * 3600))}` : '—');
+/** The script's length at `wph` words per finished hour (an estimate), "—" when the chapter has no words, blank while the rate is unread. */
+export const estimateLabel = (wordCount: number, wph: number | undefined): string =>
+  wordCount <= 0 ? '—' : wph === undefined ? '\u00a0' : `~${clock(Math.round((wordCount / wph) * 3600))}`;
 
 /** "Checked against the script: no differences found" / "1 difference found" / "N differences found". */
 export const checkSentence = (differences: number): string =>

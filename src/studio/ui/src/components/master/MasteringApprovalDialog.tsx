@@ -12,6 +12,7 @@ import { Tooltip } from '../primitives/Tooltip';
 import { fileName } from './useExportJobs';
 import { plural } from '../../plural';
 import { hasVisibleText } from '../../visibleText';
+import { useExitGuard } from '../../studio/drafts/exitGuard';
 
 const CHAIN_LABEL = 'FX chain this render runs';
 const MUTED = { color: 'var(--text-muted)' };
@@ -204,7 +205,9 @@ export function MasteringApprovalDialog({
   onCancel: () => void;
   returnFocus?: () => HTMLElement | null;
 }) {
-  const [macro, setMacro] = useState(plan.needsMacro ? lastMacro : '');
+  const [offeredMacro] = useState(plan.needsMacro ? lastMacro : '');
+  const [macro, setMacro] = useState(offeredMacro);
+  const leave = useExitGuard(undefined, macro.trim() !== offeredMacro, 'the macro name');
   const [problem, setProblem] = useState<string>();
   // Whether the chain's first row is out of view: then a chip over the body's bottom edge names it and brings it into view.
   const [chainBelow, setChainBelow] = useState(false);
@@ -262,7 +265,8 @@ export function MasteringApprovalDialog({
       body={`${plan.label} masters ${count} for this export only.`}
       confirmLabel="Approve and master"
       confirm={approve}
-      cancel={onCancel}
+      // Once sent, the name is no longer unsaved: closing an overdue question asks nothing about it (#4913).
+      cancel={() => (pending ? onCancel() : leave(onCancel))}
       pending={pending}
       focusCancel
       returnFocus={returnFocus}

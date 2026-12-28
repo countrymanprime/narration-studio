@@ -389,6 +389,34 @@ describe('the Clean up tab', () => {
     expect(await journal.entries()).toEqual([]);
   });
 
+  // Apply switches off once the read after it has emptied the selection, well after the answer (#4513).
+  it('once everything chosen is applied, focus goes to the drawer’s tab, not to the page', async () => {
+    const drawer = document.createElement('div');
+    drawer.id = 'drawer';
+    drawer.innerHTML = '<button role="tab" aria-selected="true">Clean up</button>';
+    document.body.append(drawer);
+    const { api } = mount();
+    await screen.findByRole('button', { name: /^Gaps 2/ });
+    fireEvent.click(chip(/^Breaths/));
+    const apply = await screen.findByRole('button', { name: 'Apply to 1 selected' });
+    api.findingsList.mockImplementation(async () => {
+      await new Promise((done) => setTimeout(done, 30));
+      return { findings: [], total: 0 };
+    });
+    api.editingCandidates.mockImplementation(async () => []);
+    apply.focus();
+    fireEvent.click(apply);
+    await waitFor(() => expect(document.activeElement).toBe(drawer.querySelector('[role="tab"]')));
+    drawer.remove();
+  });
+
+  it('ignores the repeats of a held Enter on Apply, which keeps focus while it applies (#4513)', async () => {
+    mount();
+    await screen.findByRole('button', { name: /^Gaps 2/ });
+    const apply = screen.getByRole('button', { name: 'Apply to 2 selected' });
+    expect(fireEvent.keyDown(apply, { key: 'Enter', repeat: true })).toBe(false);
+  });
+
   it('none selected applies nothing', async () => {
     mount();
     await screen.findByRole('button', { name: /^Gaps 2/ });
@@ -433,11 +461,15 @@ describe('the Clean up tab', () => {
     expect(await journal.entries()).toEqual([]);
   });
 
+  /** Apply is off with its reason in its hint, never a line of its own over the foot. */
+  const applyWhy = () => screen.getByRole('button', { name: /^Apply to/ }).getAttribute('aria-description');
+
   it('no-apply-with-the-daw-off: Apply is disabled with the reason; Preview still lists', async () => {
     mount({ setup: 'reaper-off' });
     await screen.findByRole('button', { name: /^Gaps 2/ });
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Apply to 2 selected' }) as HTMLButtonElement).disabled).toBe(true));
-    expect(document.getElementById('cleanup-note')?.textContent?.length).toBeGreaterThan(0);
+    await waitFor(() => expect(applyWhy()).toBeTruthy());
+    expect(screen.getByRole('button', { name: 'Apply to 2 selected' }).getAttribute('aria-disabled')).toBe('true');
+    expect(document.getElementById('cleanup-note')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
     expect(screen.getByRole('region', { name: 'Preview' })).toBeTruthy();
   });
@@ -448,13 +480,9 @@ describe('the Clean up tab', () => {
     await screen.findByRole('button', { name: /^Gaps 2/ });
     for (const name of [/^Breaths/, /^Clicks/, /^Plosives/, /^Noise/]) {
       fireEvent.click(chip(name));
-      const note = await waitFor(() => {
-        const el = document.getElementById('cleanup-note');
-        expect(el?.textContent).toBeTruthy();
-        return el as HTMLElement;
-      });
-      expect(note.textContent).toBe(DAW_SETUPS.builtin.capabilities[name === chipClicks ? 'click_repair' : 'range_gain']?.message);
-      expect((screen.getByRole('button', { name: /^Apply to/ }) as HTMLButtonElement).disabled).toBe(true);
+      const message = DAW_SETUPS.builtin.capabilities[name === chipClicks ? 'click_repair' : 'range_gain']?.message;
+      await waitFor(() => expect(applyWhy()).toBe(message));
+      expect(screen.getByRole('button', { name: /^Apply to/ }).getAttribute('aria-disabled')).toBe('true');
       expect((screen.getByRole('button', { name: 'Preview' }) as HTMLButtonElement).disabled).toBe(false);
     }
     expect(reduce).not.toHaveBeenCalled();
@@ -480,10 +508,11 @@ describe('the Clean up tab', () => {
       </ApiProvider>,
     );
     await screen.findByRole('button', { name: /^Gaps 2/ });
+    const off = () => screen.getByRole('button', { name: /^Apply to/ }).getAttribute('aria-disabled');
     fireEvent.click(chip(/^Breaths/));
-    await waitFor(() => expect((screen.getByRole('button', { name: /^Apply to/ }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(off()).toBeNull());
     fireEvent.click(chip(/^Clicks/));
-    await waitFor(() => expect((screen.getByRole('button', { name: /^Apply to/ }) as HTMLButtonElement).disabled).toBe(true));
+    await waitFor(() => expect(off()).toBe('true'));
   });
 
   it('noise-floor-is-shown-beside-the-noise-operation, or Not measured with the reason', async () => {
@@ -502,8 +531,9 @@ describe('the Clean up tab', () => {
   it('Apply stays off with the reason when the page lends no trim', async () => {
     mount({ deps: null });
     await screen.findByRole('button', { name: /^Gaps 2/ });
-    await waitFor(() => expect((screen.getByRole('button', { name: /^Apply to/ }) as HTMLButtonElement).disabled).toBe(true));
-    expect(screen.getByText('The DAW cannot trim ranges here yet.')).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /^Apply to/ }).getAttribute('aria-description')).toBe('The DAW cannot trim ranges here yet.'),
+    );
   });
 
   it('has no axe violations', async () => {

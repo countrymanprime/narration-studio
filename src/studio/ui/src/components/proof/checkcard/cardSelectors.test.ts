@@ -74,8 +74,11 @@ describe('recorded against the estimate', () => {
     expect(recordedLabel(1)).toBe('0:01');
     expect(hasRecording(1)).toBe(true);
     expect(hasRecording(12)).toBe(true);
-    expect(estimateLabel(9300)).toBe('~1:00:00');
-    expect(estimateLabel(0)).toBe('—');
+    expect(estimateLabel(9300, 9300)).toBe('~1:00:00');
+    expect(estimateLabel(9300, 12000)).toBe('~46:30');
+    expect(estimateLabel(0, 9300)).toBe('—');
+    // Unread: no figure at a rate the narrator may not have chosen.
+    expect(estimateLabel(9300, undefined).trim()).toBe('');
   });
 });
 

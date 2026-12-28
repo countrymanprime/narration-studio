@@ -25,7 +25,7 @@ export type ModelPrompt = Extract<TeleprompterStartResult, { status: 'asset_requ
 type SessionAction = { kind: 'event'; event: TeleprompterEvent } | { kind: 'hydrate'; state: TeleprompterState } | { kind: 'reset' };
 
 /** The live engines by name. Which of them this computer offers is the host's `Teleprompter.engine` choices. */
-export const ENGINE_LABELS: Record<TeleprompterEngine, string> = { whisper: 'Whisper', moonshine: 'Moonshine' };
+const ENGINE_LABELS: Record<TeleprompterEngine, string> = { whisper: 'Whisper', moonshine: 'Moonshine' };
 const ENGINE_CAPTIONS: Record<TeleprompterEngine, string> = {
   whisper: 'OpenAI Whisper, run on this computer - the default',
   moonshine: 'Moonshine, a streaming engine run on this computer',
@@ -65,6 +65,24 @@ const STOP_RETRY_MS = 1_500;
 let sessionEpoch = 0;
 /** Changes whenever any hook starts or joins a session, so a later stop can tell the session it meant from another. */
 export const listeningSessionEpoch = (): number => sessionEpoch;
+
+// Stops a Booth has out, from the call to its last retry: a session being stopped is still that stop's, so the header's mark leaves it out until the stop has
+// failed (#4533). Held outside any page, since a leave's stop outlives the Booth that sent it.
+let stopsOut = 0;
+const stopListeners = new Set<() => void>();
+const countStops = (by: 1 | -1): void => {
+  stopsOut += by;
+  stopListeners.forEach((listener) => listener());
+};
+export const subscribeListeningStops = (listener: () => void): (() => void) => {
+  stopListeners.add(listener);
+  return () => void stopListeners.delete(listener);
+};
+export const listeningStopOut = (): boolean => stopsOut > 0;
+/** For tests that share the module: a stop left out when a test's timers are dropped. */
+export const forgetListeningStops = (): void => {
+  stopsOut = 0;
+};
 
 function sessionReducer(session: Session, action: SessionAction): Session {
   switch (action.kind) {
@@ -163,7 +181,6 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
   // The host reported the session ended since the last stop failed (or since a start): a leave from the sentence then has no session of its own to stop.
   const endedSince = useRef(false);
   // Counts the stops the host took, so a sentence about an open microphone from before them (one said on another page) can go.
-  const [stopTaken, setStopTaken] = useState(0);
   // A stop the narrator asked for by leaving is out: the page they land on says if it fails, so the Booth does not say an earlier failure meanwhile.
   const leaving = useRef(false);
   // A Retry of the stop-failed sentence: out ('trying'), or answered by the host ('stopped'); the sentence says each.
@@ -313,17 +330,37 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
     };
   }, [api, migrateLegacyDevice]);
 
+  const [recordAsked, setRecordAsked] = useState(false);
+
+  // The chapter whose text could not be read, with why; `retryText` asks again and answers once that read has.
+  const [unread, setUnread] = useState<{ chapterId: string; message: string }>();
+  const [textAttempt, setTextAttempt] = useState(0);
+  const textAnswered = useRef<() => void>(undefined);
+  const retryText = useCallback(() => {
+    setUnread(undefined);
+    setError('');
+    setTextAttempt((n) => n + 1);
+    return new Promise<void>((resolve) => {
+      textAnswered.current = resolve;
+    });
+  }, []);
   useEffect(() => {
     if (!chapterId) return;
     let live = true;
     void api
       .manuscriptParagraphs(chapterId)
       .then((paragraphs) => live && setLoaded({ chapterId, paragraphs }))
-      .catch((reason) => live && setError(errorText(reason)));
+      .catch((reason) => {
+        if (!live) return;
+        setError(errorText(reason));
+        setUnread({ chapterId, message: errorText(reason) });
+      })
+      .finally(() => textAnswered.current?.());
     return () => {
       live = false;
     };
-  }, [api, chapterId]);
+  }, [api, chapterId, textAttempt]);
+  const textError = unread && unread.chapterId === chapterId ? unread.message : undefined;
 
   const paragraphs = loaded?.chapterId === chapterId ? loaded.paragraphs : undefined;
   const creditsKind = credits?.kind;
@@ -342,8 +379,10 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
    * Starts listening. The host answers once the session is listening, or fails when it could not start; `ok` says which, `reason` is why not.
    * `coldRead` starts a cold read; `startWord`, when given, is where it begins instead of the one `setStartWord` chose (null is the top).
    */
-  const start = async (options: { coldRead?: boolean; startWord?: number | null } = {}): Promise<{ ok: boolean; reason: string }> => {
+  const start = async (options: { coldRead?: boolean; startWord?: number | null; forRecord?: boolean } = {}): Promise<{ ok: boolean; reason: string }> => {
     setError('');
+    // A Record press says its own refusal ("Recording did not start"), so the page says no second message about listening for it.
+    setRecordAsked(Boolean(options.forRecord));
     setStopFailed(false);
     endedSince.current = false;
     starts.current += 1;
@@ -366,8 +405,9 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
         installedModels.current.delete(`${engine}/${model}`);
         modelInstall.reset();
         setPrompt(result);
-        return { ok: false, reason: 'the speech model is not downloaded' };
+        return { ok: false, reason: 'the live model is not downloaded' };
       }
+      setRecordAsked(false);
       return { ok: true, reason: '' };
     } catch (reason) {
       const text = errorText(reason);
@@ -409,10 +449,6 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
             },
           );
         });
-      const took = () => {
-        if (alive.current) setStopTaken((n) => n + 1);
-        return true;
-      };
       // A stop sent by a Booth that is already gone (its release on unmount) is for the session it meant: if the host has said that session ended, whatever runs now is
       // another, which this stop must not end.
       if (!alive.current && asked !== 'leave' && endedSince.current) {
@@ -443,6 +479,7 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
             },
           );
         });
+      countStops(1);
       try {
         // A stop asked for by leaving looks at the host first too: a session that already ended, or that is not running, has nothing to stop, and neither has one
         // that ended (and may have been replaced) while this was asking.
@@ -454,7 +491,7 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
             return true;
           }
         }
-        if (await attempt()) return took();
+        if (await attempt()) return true;
         await new Promise((resolve) => setTimeout(resolve, STOP_RETRY_MS));
         // A stop the narrator asked for by leaving ("Stop and leave", Exit) is retried after this hook is gone too: the host's own state says whether anything is left.
         // Any other stop of a gone hook is not (it is unknown, not failed, and says nothing).
@@ -472,7 +509,7 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
         }
         // Not the session the first stop meant (something was started or taken since): it is not stopped here.
         if (endedSeen || starts.current !== before || sessionEpoch !== epochBefore || hasListeningClaim()) return nothingLeft();
-        if (await attempt()) return took();
+        if (await attempt()) return true;
         if (alive.current) {
           failedStart.current = before;
           endedSince.current = false;
@@ -481,6 +518,7 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
         return false;
       } finally {
         off();
+        countStops(-1);
       }
     },
     [api],
@@ -491,17 +529,16 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
       if (ok && alive.current) setStopFailed(false);
     });
   /**
-   * The stop of a narrator who leaves the page asking for it ("Stop and leave", Exit): sent once more after a refusal even though this hook is about to go,
-   * and `onFailed` is called, once, when it is refused twice after the hook is gone, so the next page can say the microphone may still be open.
+   * The stop of a narrator who leaves the page asking for it ("Stop and leave", Exit): sent once more after a refusal even though this hook is about to go.
+   * A session still open after that is shown by the header's mark (`RunningMark`).
    */
   const stopForLeave = useCallback(
-    (onFailed: () => void, options: { unlessEnded?: boolean } = {}) => {
+    (options: { unlessEnded?: boolean } = {}) => {
       // The Booth goes with its sentence up and the host has since said the session ended (another may run now): there is no session of this Booth's to stop.
       if (options.unlessEnded && endedSince.current) return;
       leaving.current = true;
-      void stopHost('leave').then((ok) => {
+      void stopHost('leave').then(() => {
         leaving.current = false;
-        if (!ok && !alive.current) onFailed();
       });
     },
     [stopHost],
@@ -595,12 +632,22 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
   }, [stopHost]);
   // Pause (true) or resume (false) a running session's listening without ending it: the phase stays `running`, so `active` and every "is a session running" check stay as they are; only
   // `host.paused` changes. Flags are kept on Stop only (docs/architecture/findings-contract.md unchanged).
-  const pause = (paused: boolean) => void api.teleprompterPause(paused).catch((reason) => setError(errorText(reason)));
+  // Both clear the last error before they ask, so a refusal with the same words as the last one is said again.
+  const pause = (paused: boolean) => {
+    setError('');
+    void api.teleprompterPause(paused).catch((reason) => setError(errorText(reason)));
+  };
   // Moves a running tracker straight to a chosen script word ("Start here" / "Go back to here", wired to a word click through
   // `ReaderText`'s `onSeek`). `useCallback` keeps this a stable
   // reference across renders: `ReaderText` passes it into a `memo`-wrapped per-row component, and a fresh closure every
   // render would defeat that row-level memoization (see `ReaderText.tsx`).
-  const seek = useCallback((word: number) => void api.teleprompterSeek(word).catch((reason) => setError(errorText(reason))), [api]);
+  const seek = useCallback(
+    (word: number) => {
+      setError('');
+      void api.teleprompterSeek(word).catch((reason) => setError(errorText(reason)));
+    },
+    [api],
+  );
 
   const closeModelPrompt = () => {
     // A choice that asked for a download and was closed without one is put back, so the app never holds an engine it cannot run.
@@ -751,6 +798,9 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
     engines,
     changeEngine,
     paragraphs,
+    textError,
+    retryText,
+    recordAsked,
     rows,
     cursor,
     active,
@@ -760,9 +810,7 @@ export function useTeleprompterSession({ chapterId, chapter, credits, migrateLeg
     stopRetry,
     retryStop,
     stopForLeave,
-    stopTaken,
     leaving,
-    subscribeState: api.subscribeTeleprompterState,
     sessionJoined,
     prompt,
     modelMissing,

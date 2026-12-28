@@ -67,7 +67,7 @@ Built from code on branch `claude/ui-function-audit`. Paths are under `src/studi
 | Bookmark here (word) | useBoothBookmarks.ts:167 | `mark(spot)` -> `addBookmark(env)` (journal command, `bookmarks` port) + Undo toast | same command as key B |
 | Read to here (word / page break) | useBoothBookmarks.ts:162,168 | `readToHere` -> `setStop` | |
 | Edit bookmark / Edit stopping place (ribbon) | useBoothBookmarks.ts:155 | `ribbon.click()` | ribbon target = only these two |
-| Delete bookmark / Remove stopping place (ribbon) | useBoothBookmarks.ts:156 | `remove(id)` | |
+| Delete bookmark / Clear stopping place (ribbon) | useBoothBookmarks.ts:156 | `remove(id)` | |
 | Next phrase | useBoothPage.ts:595 | `moveTo(nextPhrase)` | same as Down |
 | Back one phrase | :596 | `moveTo(backPhrase)` | |
 | Punch and roll | :597 | `roll.punchAndRoll()` (NOT `page.punchAndRoll`: skips the `control.gate` check) | SUSPICIOUS-4 |

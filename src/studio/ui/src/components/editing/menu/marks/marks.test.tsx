@@ -143,7 +143,7 @@ describe('mark-as-lists-the-narrators-mark-types', () => {
     const first = types[0];
     await act(async () => item(kinds(items), `mark-as-${first.key}`).onSelect());
     expect(api.marksAdd).toHaveBeenCalledWith(CHAPTER, 'p-1', expect.any(Number), expect.any(Number), first.key, '');
-    expect(overlay.toast).toHaveBeenCalledWith(expect.stringContaining('Marked'));
+    expect(overlay.toast).toHaveBeenCalledWith(expect.stringContaining('Marked'), { topic: 'mark-saved', entry: expect.any(Number) });
   });
 
   it('refuses a question kind without its text, with the Script page sentence, and marks nothing', async () => {
@@ -191,6 +191,17 @@ describe('add-note-writes-a-note-on-the-words', () => {
     return screen.findByRole('dialog', { name: 'Add a note' });
   };
 
+  it('closes without asking while the typed note is being saved', async () => {
+    vi.mocked(api.marksAdd).mockReturnValueOnce(new Promise(() => {}));
+    await open();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'Check the stress.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    await waitFor(() => expect(api.marksAdd).toHaveBeenCalledTimes(1));
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Note' }), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
   it('refuses empty text, then saves one note on the words and closes', async () => {
     const dialog = await open();
     fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
@@ -206,6 +217,22 @@ describe('add-note-writes-a-note-on-the-words', () => {
   it('changes nothing on Cancel', async () => {
     await open();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.marksAdd).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Cancel', () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))],
+    ['Escape', () => fireEvent.keyDown(screen.getByRole('textbox', { name: 'Note' }), { key: 'Escape' })],
+  ])('%s asks before dropping a typed note (#3495)', async (_, leave) => {
+    await open();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'Check the stress.' } });
+    leave();
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect((screen.getByRole('textbox', { name: 'Note' }) as HTMLTextAreaElement).value).toBe('Check the stress.');
+    leave();
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(api.marksAdd).not.toHaveBeenCalled();
   });
@@ -241,6 +268,13 @@ describe('add-note-writes-a-note-on-the-words', () => {
     it('on Cancel', async () => {
       await openFromMenu();
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await backOnScript();
+    });
+    it('on Discard, after the question', async () => {
+      await openFromMenu();
+      fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'Check the stress.' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
       await backOnScript();
     });
     it('on Save', async () => {

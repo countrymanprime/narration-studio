@@ -202,3 +202,24 @@ describe('session-panel-alignment', () => {
     expect(screen.getByText('The list could not be read, so the session is not known yet.').className).toContain('text-pretty');
   });
 });
+
+describe('SessionPanel says which and why (#4395)', () => {
+  it('an empty chapter says it is that chapter, not that there are no pickups', () => {
+    setup({ pickups: [], emptyChapter: 'Chapter 5' });
+    expect(screen.getByText('No pickups in Chapter 5.')).toBeTruthy();
+    expect(screen.queryByText('There are no pickups to include yet.')).toBeNull();
+  });
+
+  it('a long book’s count is grouped', () => {
+    setup({ pickups: Array.from({ length: 1700 }, (_, i) => ({ ...SPEECH, id: `p${i}` })) });
+    expect(screen.getByText('Lines').nextElementSibling?.textContent).toBe('1,700');
+    expect(screen.getByRole('button', { name: 'Open 1,700 in Booth' })).toBeTruthy();
+  });
+
+  it('a length that is not measured says why on a hint', async () => {
+    const { user } = setup({ seconds: { ok: false, reason: 'No recording has been measured for these lines.' } });
+    expect(screen.getByText('Length not measured: No recording has been measured for these lines.')).toBeTruthy();
+    await user.hover(screen.getByText('not measured yet'));
+    expect(await screen.findByRole('tooltip', { name: 'No recording has been measured for these lines.' })).toBeTruthy();
+  });
+});

@@ -9,6 +9,7 @@ import { useEditingPage } from '../../script/EditingPageState';
 import { markForPickup, markWords } from './markCommands';
 import { registerMarkMenuSections } from './markMenuSections';
 import { NoteDialog } from './NoteDialog';
+import type { ExitGuard } from '../../../../studio/drafts/exitGuard';
 import { returnToScript } from '../../script/returnToScript';
 
 /**
@@ -41,8 +42,10 @@ export function useMarkMenuSections(chapterId: string): void {
       types: () => latest.current.types,
       mark: (selection, type) => void mark(selection.keys, type.key),
       addNote: (selection) => {
-        const close = overlay.open({
+        const exit: ExitGuard = { current: null };
+        overlay.open({
           kind: 'dialog',
+          beforeClose: () => exit.current?.() ?? true,
           dismissOnOutsidePress: false,
           returnFocus: returnToScript,
           title: 'Add a note',
@@ -51,9 +54,9 @@ export function useMarkMenuSections(chapterId: string): void {
               kinds: latest.current.types.filter((t) => !t.asks),
               onSave: (type, text) => mark(selection.keys, type, text),
               onClose: done,
+              exitGuard: exit,
             }),
         });
-        void close;
       },
       markForPickup: (selection) => void pickup(selection.keys),
     });

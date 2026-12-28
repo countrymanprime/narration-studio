@@ -71,6 +71,25 @@ type Applied struct {
 	Aliases   []string `json:"aliases,omitempty"`
 	RelID     *int     `json:"relId,omitempty"`
 	PhraseKey string   `json:"phraseKey,omitempty"`
+	// Prior is the line as it was before a speaker was put on it, so taking the suggestion back leaves it as it was (#4756).
+	Prior *PriorCue `json:"prior,omitempty"`
+	// ToID is the entry an added relationship points at.
+	ToID string `json:"toId,omitempty"`
+	// Lost is true from when a deleted entry took the relationship with it until it is put back. It has to be recorded then:
+	// the entry can come back under the same id.
+	Lost bool `json:"lost,omitempty"`
+	// Description is the text written into an entry that was already there and had none, so taking the suggestion back can clear it.
+	Description string `json:"description,omitempty"`
+	// Made is the fingerprint of an entry an edited acceptance created, as it was left: its undo deletes only an entry that still matches.
+	Made string `json:"made,omitempty"`
+}
+
+// PriorCue is what a speaker suggestion wrote over on a quoted line.
+type PriorCue struct {
+	SpeakerID string `json:"speakerId,omitempty"`
+	Source    string `json:"source"`
+	Corrected bool   `json:"corrected,omitempty"`
+	Reason    string `json:"reason,omitempty"`
 }
 
 // Evidence is a quoted stretch of one paragraph; Start and End are UTF-16 code units into the paragraph's text.
@@ -83,11 +102,17 @@ type Evidence struct {
 
 // Suggestion is one suggestion as stored. EntryID is nil until the suggestion belongs to an entry in the Story Bible.
 // Confidence is nil when the source gave none and is never made up. Fp is the fingerprint of what was first offered.
+// Suggested is what Payload was before the narrator's edit, kept so that undoing the decision can put it back.
 type Suggestion struct {
-	ID              string            `json:"id"`
-	Kind            extraction.Kind   `json:"kind"`
-	Payload         Payload           `json:"payload"`
-	EntryID         *string           `json:"entryId"`
+	ID        string          `json:"id"`
+	Kind      extraction.Kind `json:"kind"`
+	Payload   Payload         `json:"payload"`
+	Suggested *Payload        `json:"suggested,omitempty"`
+	EntryID   *string         `json:"entryId"`
+	// FromID and ToID are the entries the suggestion's names first found (ToID: a relationship's other end). Unlike EntryID, a
+	// merge never repoints them, so an unmerge leaves them right; they find the entry whatever it is called by then.
+	FromID          string            `json:"fromId,omitempty"`
+	ToID            string            `json:"toId,omitempty"`
 	Evidence        []Evidence        `json:"evidence"`
 	Confidence      *float64          `json:"confidence"`
 	Source          Source            `json:"source"`
@@ -100,6 +125,15 @@ type Suggestion struct {
 	ChapterID       string            `json:"chapterId,omitempty"`
 	Applied         *Applied          `json:"applied,omitempty"`
 	CreatedAt       time.Time         `json:"createdAt"`
+}
+
+// Edit replaces what a suggestion says with the narrator's text, keeping what was suggested the first time.
+func (s *Suggestion) Edit(edited Payload) {
+	if s.Suggested == nil && !reflect.DeepEqual(s.Payload, edited) {
+		first := s.Payload
+		s.Suggested = &first
+	}
+	s.Payload = edited
 }
 
 // The limits on the file. Each is at least the importer's, so an import that passed can always be stored.
@@ -250,6 +284,14 @@ func check(s Suggestion) error {
 	}
 	if err := checkPayload(s.Payload); err != nil {
 		return fmt.Errorf("suggestion %s: %w", s.ID, err)
+	}
+	if s.Suggested != nil {
+		if s.Suggested.Kind != s.Kind {
+			return fmt.Errorf("suggestion %s has a suggested text of another kind than its own", s.ID)
+		}
+		if err := checkPayload(*s.Suggested); err != nil {
+			return fmt.Errorf("suggestion %s: %w", s.ID, err)
+		}
 	}
 	for _, e := range s.Evidence {
 		if e.ParagraphID == "" || e.Start < 0 || e.End <= e.Start || e.End-e.Start != unitsOf(e.Text) {

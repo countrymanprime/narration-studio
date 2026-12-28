@@ -243,6 +243,9 @@ describe('the pace is an estimate', () => {
     expect(screen.getByText('At your pace, done (estimate)')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'About these figures' }));
     expect(await screen.findByText(/not measured from your sessions.*assumes 1\.5 h\/day/)).toBeTruthy();
+    // #3735: where the pickups figure comes from, and why the lines can add to less than Work left.
+    expect(screen.getByText(/Pickups counts 3\.6 minutes for each open one, not its measured length\./)).toBeTruthy();
+    expect(screen.getByText(/Every line is rounded down to the minute, so together they can come to a little less than Work left\./)).toBeTruthy();
   });
 });
 

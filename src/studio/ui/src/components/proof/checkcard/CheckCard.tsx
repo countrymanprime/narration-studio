@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
 import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CoverageGapReviews, CoverageResult, CoverageState } from '../../../api/contracts/coverage';
 import type { Finding } from '../../../api/contracts/findings';
 import { describeApiError } from '../../../api/errorMessage';
@@ -9,7 +9,13 @@ import { usePort } from '../../../ports/usePort';
 import { reviewFinding } from '../../../studio/commands/reviewFinding';
 import { useJournalOrOwn } from '../../../studio/StudioProvider';
 import type { ManuscriptChapter } from '../../../types';
-import { EnginePanelLink } from '../../engine/EnginePanelContext';
+import { useLinkTrack } from '../../connection/useLinkTrack';
+import { chapterName } from '../../../chapterName';
+import { chapterTrackCountOf } from '../../../api/chapterTrackItems';
+import { chapterLink } from '../../chapterTracks/chapterLink';
+import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
+import { WPH } from '../../schedule/estimates';
+import { useChosenWph } from '../../schedule/useEffectiveWph';
 import { useVoiceLayout } from '../../engine/voiceLayout';
 import { CheckRecordingsButton } from '../../recordingcheck/CheckRecordingsButton';
 import { Button } from '../../primitives/Button';
@@ -31,6 +37,7 @@ import {
   estimateLabel,
   hasRecording,
   noRecordingWhy,
+  notSavedWhy,
   recordedLabel,
   runningFor,
   SPEECH_COUNTS,
@@ -38,21 +45,26 @@ import {
   staleWhy,
   unfinishedSentence,
   type CardFinding,
+  type CardState,
   type CountKey,
   type ReviewStatus,
 } from './cardSelectors';
+import { useRowRemoval } from '../../../hooks/useRowRemoval';
+import { useSaidLate } from '../../../hooks/useSaidLate';
 import { FindingRow } from './FindingRow';
 import { addressPath } from '../../../navigation/address';
 import { ARRIVE_CLASSES } from '../../primitives/changeHighlight';
+import { focusHoldingKeys } from '../../../hooks/focusIsLost';
+import { SectionLabel } from '../../primitives/SectionLabel';
 
-const STATE_TONE: Record<'none' | 'checking' | 'current' | 'stale', StatusTone> = {
+const STATE_TONE: Record<CardState, StatusTone> = {
+  reading: statusTone('waiting'),
   none: statusTone('not_checked'),
   checking: statusTone('checking'),
   current: statusTone('done'),
   stale: statusTone('stale'),
 };
 /** A stat's caption, the same as a chip group's. */
-const STAT_LABEL = 'text-xs font-semibold tracking-wide text-[var(--text-muted)] uppercase';
 
 const FILTERS: ReadonlyArray<{ key: ReviewStatus; label: string }> = [
   { key: 'todo', label: 'To decide' },
@@ -61,7 +73,14 @@ const FILTERS: ReadonlyArray<{ key: ReviewStatus; label: string }> = [
 ];
 const AUDIO_CATEGORIES = ['audio_quality', 'silence_cleanup'] as const;
 
-type Loaded = { result: CoverageResult; reviews: CoverageGapReviews; audio: Finding[] };
+/** The row a finding's button stands in, made able to take the keyboard. */
+function findingRow(button: HTMLElement | undefined): HTMLElement | null {
+  const row = button?.closest('li') ?? null;
+  row?.setAttribute('tabindex', '-1');
+  return row;
+}
+
+type Loaded = { chapterId: string; result: CoverageResult; reviews: CoverageGapReviews; audio: Finding[] };
 
 /**
  * The recording check for the chapter in view (research mock: pages/proof/CheckCard.tsx): the check's state, the recorded length against
@@ -72,16 +91,21 @@ type Loaded = { result: CoverageResult; reviews: CoverageGapReviews; audio: Find
 export function CheckCard({
   chapter,
   compare,
+  onLinkChanged,
 }: {
   chapter: ManuscriptChapter;
   /** The page offers Compare beside Check recordings (#2822): pressing it opens the Compare panel under the card, which `open` reports. */
   compare?: { onOpen: () => void; open: boolean };
+  /** A link was made or checked from the card: the page reads its chapters again. */
+  onLinkChanged?: () => void;
 }) {
   const layout = useVoiceLayout();
+  // The rate Production and the Schedule estimate with, so one chapter has one estimate (#3735).
+  const wph = useChosenWph();
   const coverage = usePort('coverage');
   const findings = usePort('findings');
   const journal = useJournalOrOwn();
-  const [loaded, setLoaded] = useState<Loaded>();
+  const [read, setLoaded] = useState<Loaded>();
   const [run, setRun] = useState<CoverageState>();
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<ReviewStatus>('todo');
@@ -90,6 +114,8 @@ export function CheckCard({
   const [error, setError] = useState('');
   const latest = useRef(0);
   const chapterId = chapter.id;
+  // Only this chapter's own read: the one of the chapter just left is still in hand for a render.
+  const loaded = read?.chapterId === chapterId ? read : undefined;
 
   const load = useCallback(async () => {
     const ticket = ++latest.current;
@@ -99,7 +125,7 @@ export function CheckCard({
         coverage.coverageGapReviews(chapterId),
         ...AUDIO_CATEGORIES.map((category) => findings.findingsList({ chapterId, category })),
       ]);
-      if (ticket === latest.current) setLoaded({ result, reviews, audio: audio.flatMap((page) => page.findings) });
+      if (ticket === latest.current) setLoaded({ chapterId, result, reviews, audio: audio.flatMap((page) => page.findings) });
     } catch (cause) {
       if (ticket === latest.current) setError(describeApiError(cause));
     }
@@ -140,7 +166,10 @@ export function CheckCard({
   // A check cannot be "up to date" against a recording that is not measured: that result is not shown. An out-of-date one still is, as it says so.
   const shownResult = loaded && (hasRecording(chapter.recordedSeconds) || loaded.result.state !== 'current');
   const stored = shownResult ? loaded.result : undefined;
-  const state = cardState(stored, run !== undefined);
+  const state = cardState(stored, run !== undefined, loaded === undefined && !error);
+  // Nothing is said of a read that answers at once; a failed one says why in its own line.
+  const unread = loaded === undefined && run === undefined;
+  const late = useSaidLate(state === 'reading', chapterId);
   const hasResult = stored?.result !== undefined && (state === 'current' || state === 'stale');
   const all = cardFindings(hasResult ? loaded?.result : undefined, loaded?.reviews ?? {}, hasResult ? (loaded?.audio ?? []) : []);
   const counts = cardCounts(all, hasResult);
@@ -159,8 +188,23 @@ export function CheckCard({
       ? 'This chapter has no text to check against.'
       : '';
 
+  const linkTrack = useLinkTrack(
+    chapter.id,
+    chapterName(chapter, 'short'),
+    chapter.recordedUnavailable === 'track_missing' ? 'missing' : chapter.recordedUnavailable === 'multiple_tracks' ? 'several' : 'unlinked',
+    onLinkChanged,
+  );
+  // The card's reason is the saved project's. A track REAPER has, read live, is only unsaved: it is not missing.
+  const saidMissing = !hasRecording(chapter.recordedSeconds) && chapter.recordedUnavailable === 'track_missing';
+  const tracks = useChapterTrackState({ enabled: saidMissing, items: false });
+  const unsaved =
+    saidMissing && !!tracks.outline && chapterTrackCountOf(tracks.outline.tracks, chapterLink(tracks.mappings, chapter.id).trackGuid) !== undefined;
   const noRecording = !hasRecording(chapter.recordedSeconds) && chapter.recordedUnavailable ? noRecordingWhy(chapter.recordedUnavailable, layout) : undefined;
 
+  // A decided finding leaves the list being looked at: focus goes to the same button on the next one, or to the filter once none is left.
+  // With the mouse it goes to the next finding's row, or the page, never a button: Space plays (#4961).
+  const accepting = useRowRemoval<HTMLElement>(undefined, 'accept', focusHoldingKeys, undefined, findingRow);
+  const ignoring = useRowRemoval(accepting.ref, 'ignore', focusHoldingKeys, undefined, findingRow);
   const decide = async (id: string, action: () => Promise<string | void>) => {
     setBusy(true);
     setError('');
@@ -205,7 +249,7 @@ export function CheckCard({
 
   const group = (label: string, entries: ReadonlyArray<{ key: CountKey; label: string }>) => (
     <div className={`flex flex-col gap-1.5 ${dim ? 'text-[var(--text-muted)]' : ''}`}>
-      <span className={STAT_LABEL}>{label}</span>
+      <SectionLabel>{label}</SectionLabel>
       <ul className="flex flex-wrap gap-2">
         {entries.map((entry) => (
           <li
@@ -215,7 +259,8 @@ export function CheckCard({
           >
             <Dot color={`var(${kindColour(entry.key).line})`} />
             {entry.label}
-            <b className="font-mono">{counts ? counts[entry.key] : '—'}</b>
+            {/* Unread, the figure's place stays blank: "—" says there is no result. */}
+            <b className="min-w-[1ch] font-mono">{counts ? counts[entry.key] : unread ? '\u00a0' : '—'}</b>
           </li>
         ))}
       </ul>
@@ -224,13 +269,14 @@ export function CheckCard({
 
   return (
     <section
+      ref={accepting.ref}
       aria-label="Recording check"
       data-check-state={state}
       className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4"
     >
       <div className="flex flex-wrap items-center gap-3">
-        <h3 className="text-xs font-semibold tracking-wide text-[var(--text-muted)] uppercase">Recording check</h3>
-        <StatusBadge tone={STATE_TONE[state]} label={CARD_LABEL[state]} icon={CARD_GLYPH[state]} />
+        <SectionLabel as="h3">Recording check</SectionLabel>
+        {(!unread || late) && <StatusBadge tone={STATE_TONE[state]} label={CARD_LABEL[state]} icon={CARD_GLYPH[state]} />}
         <span className="flex-1" />
         {listed && (
           <IconButton label={open ? 'Hide the findings' : 'Show the findings'} aria-expanded={open} onClick={() => setOpen((value) => !value)}>
@@ -246,7 +292,7 @@ export function CheckCard({
           // The one Check recordings (#2833): its label and its DAW gate are shared; the chapter's own reasons are this card's.
           <CheckRecordingsButton
             chapterIds={[chapterId]}
-            primary={state !== 'current'}
+            primary={state !== 'current' && !unread}
             reason={whyNot || undefined}
             describedBy={whyNot ? 'check-why-not' : undefined}
           />
@@ -258,7 +304,6 @@ export function CheckCard({
             disabled={!hasRecording(chapter.recordedSeconds)}
             aria-describedby={whyNot ? 'check-why-not' : undefined}
             onClick={compare.onOpen}
-            onKeyDown={ignoreKeyRepeat}
           >
             Compare with the script
           </Button>
@@ -270,13 +315,8 @@ export function CheckCard({
           {noRecording ? (
             <>
               {' '}
-              <span>{noRecording.text}</span>
-              {noRecording.engine ? (
-                <>
-                  {' '}
-                  <EnginePanelLink />
-                </>
-              ) : null}
+              <span>{unsaved ? notSavedWhy(layout) : noRecording.text}</span>
+              {noRecording.engine && !unsaved ? <> {linkTrack.button}</> : null}
             </>
           ) : null}
         </p>
@@ -285,21 +325,28 @@ export function CheckCard({
           audit R3PF-3); at a narrow width the two figures share a row and the result goes under them (XPF-17). */}
       <div className={`grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-[auto_auto_1fr] ${dim ? 'text-[var(--text-muted)]' : ''}`}>
         <div className="flex flex-col gap-0.5">
-          <span className={STAT_LABEL}>Recorded</span>
+          <SectionLabel>Recorded</SectionLabel>
           <b className="font-mono text-xl" data-cc-recorded>
             {recordedLabel(chapter.recordedSeconds)}
           </b>
         </div>
         <div className="flex flex-col gap-0.5">
-          <span className={STAT_LABEL}>Script estimate</span>
-          <b className="font-mono text-xl" data-cc-estimate title="Estimated from the word count at the standard rate">
-            {estimateLabel(chapter.wordCount)}
+          <SectionLabel>Script estimate</SectionLabel>
+          <b
+            className="font-mono text-xl"
+            data-cc-estimate
+            // No title until there is a figure to say it of.
+            title={wph === undefined ? undefined : `Estimated from the word count at ${wph === WPH ? 'the standard rate' : 'your measured pace'}`}
+          >
+            {estimateLabel(chapter.wordCount, wph)}
           </b>
         </div>
         <div className="col-span-2 flex min-w-0 flex-col gap-0.5 text-sm sm:col-span-1">
-          <span className={STAT_LABEL}>Last check</span>
-          <div className="flex min-w-0 flex-col gap-1 sm:min-h-7 sm:justify-center">
-            {state === 'none' && <span>Not checked yet</span>}
+          <SectionLabel>Last check</SectionLabel>
+          {/* Two lines' room, the usual answer's ("Checked against the script…", "As of last save…"), so what is below does not move when it comes. */}
+          <div className="flex min-h-11 min-w-0 flex-col gap-1">
+            {late && <span className="text-[var(--text-muted)]">{CARD_LABEL.reading}</span>}
+            {state === 'none' && !unread && <span>Not checked yet</span>}
             {state === 'checking' && run && (
               <>
                 <span>Checking the recording against the script…</span>
@@ -342,7 +389,7 @@ export function CheckCard({
         <div className="flex flex-col gap-2" data-findings>
           <div className="flex flex-wrap items-center gap-2">
             <b>Check findings · {all.length}</b>
-            <div role="group" aria-label="Filter findings" className="flex gap-1.5">
+            <div role="group" aria-label="Filter findings" data-row-add onKeyDownCapture={ignoreKeyRepeat} className="flex gap-1.5">
               {FILTERS.map(({ key, label }) => (
                 <Pill key={key} label={`${label} ${tally[key]}`} active={filter === key} onClick={() => setFilter(key)} />
               ))}
@@ -357,8 +404,14 @@ export function CheckCard({
                   resolved={resolved[finding.id]}
                   busy={busy}
                   {...(finding.paragraphId ? { editing: addressPath({ page: 'editing', chapter: chapterId, passage: finding.paragraphId }) } : {})}
-                  onAccept={() => accept(finding.id)}
-                  onIgnore={() => ignore(finding.id)}
+                  onAccept={(event) => {
+                    ignoring.forget();
+                    accepting.remove(event, () => accept(finding.id));
+                  }}
+                  onIgnore={(event) => {
+                    accepting.forget();
+                    ignoring.remove(event, () => ignore(finding.id));
+                  }}
                 />
               ))}
             </ul>
@@ -367,6 +420,7 @@ export function CheckCard({
           )}
         </div>
       )}
+      {linkTrack.dialog}
     </section>
   );
 }

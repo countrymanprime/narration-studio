@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import { overlay } from '../../overlay/overlayService';
-import { sayListeningStillOpen } from './listening/useStopFailedSentence';
 import type { NarrationApi } from '../../types';
 import type { DawTransport } from '../../api/contracts/daw';
 import { CommandRouter, CommandScope } from '../../input/router';
@@ -23,14 +22,15 @@ function baseSession(overrides: Partial<TeleprompterSession> = {}): Teleprompter
   return {
     host: { phase: 'idle', message: '', engine: null, chapter: null, script: null, position: null },
     paused: false,
+    textError: undefined,
+    retryText: vi.fn(),
+    recordAsked: false,
     modelMissing: false,
     stopFailed: false,
     stopRetry: 'idle',
-    stopTaken: 0,
     retryStop: vi.fn(),
     stopForLeave: vi.fn(),
     leaving: { current: false },
-    subscribeState: () => () => {},
     sessionJoined: vi.fn(),
     pause: vi.fn(),
     session: initialSession,
@@ -149,19 +149,28 @@ describe('CompanionShell', () => {
     expect(overlay.getSnapshot().toasts.some((item) => /Press Retry/.test(item.text))).toBe(false);
   });
 
-  it("has one sentence about an open microphone: the one said after leaving is replaced by the Companion's own, which has Retry", () => {
-    sayListeningStillOpen(overlay, () => () => {});
-    expect(overlay.getSnapshot().toasts.filter((item) => /could not stop listening/.test(item.text))).toHaveLength(1);
-    renderCompanion({ session: baseSession({ stopFailed: true }) });
-    const toasts = overlay.getSnapshot().toasts.filter((item) => /could not stop listening/.test(item.text));
-    expect(toasts).toHaveLength(1);
-    expect(toasts[0].action?.label).toBe('Retry');
-  });
-
   it('says so, and stays usable, when the window could not be narrowed and pinned', async () => {
     renderCompanion({}, { companionModeEnter: vi.fn(async () => Promise.reject(new Error('The app is still starting.'))) });
-    expect((await screen.findByRole('alert')).textContent).toContain("Couldn't pin the window beside your DAW: The app is still starting.");
+    await waitFor(() =>
+      expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toContain('The window was not pinned beside your DAW: The app is still starting.'),
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByRole('button', { name: 'Full app' })).toBeTruthy();
+  });
+
+  it('a session that failed is a toast, and nothing is drawn above the script for it', async () => {
+    renderCompanion({ session: baseSession({ error: 'The microphone was unplugged.' }) });
+    await waitFor(() =>
+      expect(overlay.getSnapshot().toasts.map((toast) => toast.text)).toContain('The text cannot follow your voice: The microphone was unplugged.'),
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('Play that cannot start is off with its reason, still reachable by the keyboard', () => {
+    renderCompanion({ session: baseSession({ canStart: false, device: '', startReason: 'Choose a microphone first.' }) });
+    const play = screen.getByRole('button', { name: /^Play/ });
+    expect(play.getAttribute('aria-disabled')).toBe('true');
+    expect(play.hasAttribute('disabled')).toBe(false);
   });
 
   it('Full app hands back to the full app', async () => {
@@ -353,5 +362,18 @@ describe('CompanionShell', () => {
     expect(behind.hasAttribute('aria-hidden')).toBe(false);
     expect(behind.hasAttribute('inert')).toBe(false);
     behind.remove();
+  });
+  // #4045: with no text to show the box says what failed and offers Retry; Play is off with that reason, and the listening is not blamed.
+  it('a chapter text that was not read says so in the script box, with Retry, and keeps Play off', async () => {
+    const retryText = vi.fn(async () => {});
+    renderCompanion({ session: baseSession({ textError: 'the database is locked', error: 'the database is locked', retryText }), chapterId: 'c1' });
+    expect(screen.getByText('The text was not read.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Play' }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Play' }).getAttribute('aria-description')).toBe('The chapter’s text was not read.');
+    const said = overlay.getSnapshot().toasts.map((toast) => toast.text);
+    expect(said).toContain('The chapter’s text was not read: the database is locked');
+    expect(said.filter((text) => text.includes('follow your voice'))).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(retryText).toHaveBeenCalledTimes(1);
   });
 });

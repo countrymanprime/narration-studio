@@ -28,7 +28,8 @@ export function HelpButton({ label, children }: { label: string; children: strin
         </button>
       }
     >
-      <p className="m-0 text-[0.8125rem]">{children}</p>
+      {/* A path has no space to break at, so it breaks anywhere rather than being cut off. */}
+      <p className="m-0 text-[0.8125rem] [overflow-wrap:anywhere]">{children}</p>
     </Popover>
   );
 }

@@ -6,6 +6,7 @@ import { ApiProvider } from '../../../api/ApiContext';
 import { DAW_ANSWERS, DAW_SETUPS, quietestOf, type DawSetupId } from '../../../fixtures/daw';
 import { overlay } from '../../../overlay/overlayService';
 import { createMockDawClient, type DawClient } from '../../../ports/daw';
+import { CommandRouter } from '../../../input/router';
 import { PortOverrides } from '../../../ports/usePort';
 import type { MeasureFileResult } from '../../../types';
 import { MasterPage } from './MasterPage';
@@ -24,11 +25,13 @@ function mount(files: readonly MeasureFileResult[], setup: DawSetupId = 'reaper'
   const play = vi.spyOn(daw, 'playQuietest');
   const open = vi.spyOn(daw, 'openFile');
   render(
-    <ApiProvider api={apiOf(jobOf(files))}>
-      <PortOverrides clients={{ daw }}>
-        <MasterPage hasManuscript projectFolder="/p" onOpenDelivery={vi.fn()} openSettings={vi.fn()} />
-      </PortOverrides>
-    </ApiProvider>,
+    <CommandRouter>
+      <ApiProvider api={apiOf(jobOf(files))}>
+        <PortOverrides clients={{ daw }}>
+          <MasterPage hasManuscript projectFolder="/p" onOpenDelivery={vi.fn()} openSettings={vi.fn()} />
+        </PortOverrides>
+      </ApiProvider>
+    </CommandRouter>,
   );
   return { play, open };
 }

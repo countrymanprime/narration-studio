@@ -5,6 +5,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheck, faCopy, faFileLines, faMinus, faPlus, faThumbtack, faTriangleExclamation, faXmark } from '@fortawesome/free-solid-svg-icons';
 import type { PinnedPreview, PreviewCandidate, PreviewResult } from '../../types';
 import { chapterName } from '../../chapterName';
+import { headingName } from '../../chapterHeading';
 import { describeApiError } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
 import { describeParagraphs, paragraphRefs } from '../production/recordingCheckText';
@@ -17,7 +18,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { TooltipTarget } from '../primitives/Tooltip';
 import type { Notify } from '../primitives/Toast';
 import { ProofOptions } from './proofOptions/ProofOptions';
-import { clock } from '../../clock';
+import { useChosenWph } from '../schedule/useEffectiveWph';
+import { estimateLabel } from './checkcard/cardSelectors';
 import { useReadChaptersWithLines } from '../../studio/useParagraphIds';
 import type { ChapterWithLines } from '../../api/contracts/manuscript';
 
@@ -127,7 +129,10 @@ export function PreviewPanel({ notify, goToManuscript }: { notify: Notify; goToM
   const chapterOf = (candidate: PreviewCandidate): ChapterWithLines | undefined => chapters.find((item) => item.id === candidate.chapterId);
   // The candidate's own chapterTitle (a plain string on the wire) is the fallback when the chapter list hasn't
   // loaded yet or no longer has the chapter; chapterName still squashes it the same way.
-  const nameOf = (candidate: PreviewCandidate, form: 'full' | 'short' = 'full') => chapterName(chapterOf(candidate) ?? { title: candidate.chapterTitle }, form);
+  const nameOf = (candidate: PreviewCandidate, form: 'full' | 'short' = 'full') => {
+    const chapter = chapterOf(candidate) ?? { title: candidate.chapterTitle };
+    return form === 'short' ? chapterName(chapter, 'short') : headingName(chapter);
+  };
 
   const paragraphNumbers = (candidate: PreviewCandidate): number[] => {
     const chapter = chapterOf(candidate);
@@ -140,8 +145,14 @@ export function PreviewPanel({ notify, goToManuscript }: { notify: Notify; goToM
     return paragraphRefs(chapter, candidate.paragraphIds.slice(0, 1))[0]?.index;
   };
 
+  // A passage's length at the pace the narrator chose, as the check card and Production estimate it (#3735), not the host's standard rate.
+  const wph = useChosenWph();
+  const lengthOf = (candidate: PreviewCandidate): string => estimateLabel(candidate.wordCount, wph);
+  // After a passage's name, where a length not yet known leaves no brackets at all.
+  const lengthAfter = (candidate: PreviewCandidate): string => (wph === undefined ? '' : ` (${lengthOf(candidate)})`);
+
   const copyRange = (candidate: PreviewCandidate) => {
-    const text = `${nameOf(candidate, 'short')}, ${describeParagraphs(paragraphNumbers(candidate))} (${clock(candidate.estimatedSeconds)})`;
+    const text = `${nameOf(candidate, 'short')}, ${describeParagraphs(paragraphNumbers(candidate))}${lengthAfter(candidate)}`;
     void navigator.clipboard?.writeText(text).then(
       () => setCopiedChapterId(candidate.chapterId),
       (err) => notify(describeApiError(err), 'error'),
@@ -219,7 +230,7 @@ export function PreviewPanel({ notify, goToManuscript }: { notify: Notify; goToM
                       <TableCell numeric align="left">
                         {paragraphSpan(paragraphNumbers(candidate))}
                       </TableCell>
-                      <TableCell numeric>{clock(candidate.estimatedSeconds)}</TableCell>
+                      <TableCell numeric>{lengthOf(candidate)}</TableCell>
                       <TableCell numeric>{candidate.wordCount.toLocaleString()}</TableCell>
                       <TableCell className="text-xs">
                         {/* Only what sets this range apart: a reason every candidate shares is said once under the table (R3PC-12). */}
@@ -322,7 +333,8 @@ export function PreviewPanel({ notify, goToManuscript }: { notify: Notify; goToM
           {pinned.candidate && (
             <>
               <p className="mt-1 text-sm">
-                {pinned.candidate.chapterTitle}, {describeParagraphs(paragraphNumbers(pinned.candidate))} ({clock(pinned.candidate.estimatedSeconds)})
+                {pinned.candidate.chapterTitle}, {describeParagraphs(paragraphNumbers(pinned.candidate))}
+                {lengthAfter(pinned.candidate)}
               </p>
               <ul className="mt-1 space-y-1 text-xs">
                 {pinned.candidate.reasons.map((reason) => (

@@ -50,6 +50,8 @@ var realEvents = map[string][]string{
 	"GAIN_STALE":         {"GAIN_STALE", "g1", "f-0001", "{AAAAAAAA-0000-4000-8000-000000000001}", "item"},
 	"GAIN_ITEM":          {"GAIN_ITEM", "g1", "{AAAAAAAA-0000-4000-8000-000000000001}", "1.000000", "1.412538"},
 	"GAIN_APPLIED":       {"GAIN_APPLIED", "g1", "1"},
+	"ITEM_GAIN":          {"ITEM_GAIN", "r1", "{AAAAAAAA-0000-4000-8000-000000000001}", "0.500000", "2.000000"},
+	"ITEM_GAIN_READ":     {"ITEM_GAIN_READ", "r1", "1"},
 	"RETAKE_LANE_PICKED": {"RETAKE_LANE_PICKED", "t1", "line-000004", "{AAAAAAAA-0000-4000-8000-000000000001}", "2"},
 	// src/studio/integrations/reaper/tests/navigation_test.lua.
 	"NAVIGATED":     {"NAVIGATED", "n1", "{AAAAAAAA-0000-4000-8000-000000000001}", "102.500000"},
@@ -81,6 +83,7 @@ var realEvents = map[string][]string{
 	// src/studio/integrations/reaper/tests/media_file_test.lua (preview_file_range, stop_file_preview, reveal_file).
 	"FILE_PREVIEW_STARTED": {"FILE_PREVIEW_STARTED", "p1", "C:/Renders/Chapter 01.wav", "12.500000", "5.000000"},
 	"FILE_PREVIEW_STOPPED": {"FILE_PREVIEW_STOPPED", "s1", "1"},
+	"FILE_PREVIEW_HEAD":    {"FILE_PREVIEW_HEAD", "", "C:/Renders/Chapter 01.wav", "10.000000", "4.900000", "5.000000", "0"},
 	"FILE_REVEALED":        {"FILE_REVEALED", "r1", "C:/Renders/Chapter 01.wav"},
 	// src/studio/integrations/reaper/tests/transport_test.lua (arm_only, record_start, record_stop).
 	"ARMED":           {"ARMED", "a1", "{00000001-0000-4000-8000-000000000001}", "2", "1"},

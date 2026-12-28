@@ -2,6 +2,7 @@ package dawporttest
 
 import (
 	"context"
+	"desktop/internal/bridge"
 	"errors"
 	"maps"
 	"sync"
@@ -275,6 +276,9 @@ func (r filePreviewRole) StopFilePreview(context.Context) (dawport.FilePreviewSt
 	return dawport.FilePreviewStopped{}, r.do("StopFilePreview")
 }
 
+// OnPreview streams nothing: the fake plays no audio.
+func (r filePreviewRole) OnPreview(func(dawport.PreviewPosition)) {}
+
 type fileRevealRole struct{ role }
 
 func (r fileRevealRole) RevealFile(context.Context, string) (dawport.FileRevealed, error) {
@@ -343,6 +347,15 @@ func (r fxChainsRole) ApplyFXChain(context.Context, string, string) (dawport.FXC
 }
 
 type itemGainRole struct{ role }
+
+// Read answers every candidate at unity item and take volume.
+func (r itemGainRole) Read(_ context.Context, candidates []dawport.GainCandidate) (dawport.ReadGainResult, error) {
+	var result dawport.ReadGainResult
+	for _, candidate := range candidates {
+		result.Items = append(result.Items, bridge.ItemVolume{ItemGUID: candidate.ItemGUID, ItemVolume: 1, TakeVolume: 1})
+	}
+	return result, r.do("Read")
+}
 
 func (r itemGainRole) Apply(context.Context, []dawport.GainCandidate) (dawport.ApplyGainResult, error) {
 	return dawport.ApplyGainResult{}, r.do("Apply")
@@ -464,6 +477,12 @@ func (r transportSyncRole) Stop(context.Context) (float64, error) {
 		return 0, err
 	}
 	return 0, nil
+}
+func (r transportSyncRole) StopOwn(context.Context) (bool, error) {
+	if err := r.do("StopOwn"); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 func (r transportSyncRole) Watch(_ context.Context, lease time.Duration) (time.Duration, error) {
 	if err := r.do("Watch"); err != nil {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WordFx } from '../../../api/contracts/wordFx';
 import { focusIsLost } from '../../../hooks/focusIsLost';
+import { focusDrawerTab } from '../drawer/focusDrawerTab';
 import { returnToScript } from '../script/returnToScript';
 
 /** Where the narrator stands on the page: the cursor and the selection, by word key. */
@@ -8,9 +9,6 @@ export interface FxRemovalPlace {
   cursor: string | null;
   sel: { anchor: string; head: string } | null;
 }
-
-/** The drawer's selected tab: a control of the section that takes no page key. */
-const DRAWER_TAB = '#drawer [role="tab"][aria-selected="true"]';
 
 const samePlace = (a: FxRemovalPlace, b: FxRemovalPlace): boolean => a.cursor === b.cursor && a.sel?.anchor === b.sel?.anchor && a.sel?.head === b.sel?.head;
 
@@ -39,7 +37,7 @@ export function useFocusAfterFxRemoval(
     const lost = focusIsLost();
     if (!lost && document.activeElement !== script) return;
     if (lost && removed.inDrawer && latest.current.drawerCoversText) {
-      document.querySelector<HTMLElement>(DRAWER_TAB)?.focus();
+      focusDrawerTab();
       return;
     }
     const key = removed.fx.keys[0];

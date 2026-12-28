@@ -19,6 +19,7 @@ const base = (): ShellCommandsInput => ({
   setZoom: vi.fn(),
   undoLabel: 'Mark chapter 3 as ready',
   undo: vi.fn(),
+  undoKey: 'Ctrl Z',
 });
 const find = (label: string) => providedCommands().find((command) => command.label === label);
 
@@ -68,6 +69,14 @@ describe('useShellCommands (the jump menu rows the mock has and the app lacked)'
     unmount();
     renderHook(() => useShellCommands({ ...base(), undoLabel: undefined }));
     expect(find('Undo')?.disabledReason).toBe('Nothing to undo');
+  });
+
+  it('shows the key Undo has now beside its row, and none without one', () => {
+    const { unmount } = renderHook(() => useShellCommands({ ...base(), undoKey: 'Alt U' }));
+    expect(find('Undo: Mark chapter 3 as ready')?.hint).toBe('Alt U');
+    unmount();
+    renderHook(() => useShellCommands({ ...base(), undoKey: '' }));
+    expect(find('Undo: Mark chapter 3 as ready')?.hint).toBeUndefined();
   });
 
   it('toggles the theme', () => {

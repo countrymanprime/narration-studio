@@ -26,7 +26,7 @@ import { useVoiceLayout, useVoiceSetup } from './voiceLayout';
 import type { LineIdentityLine, LineIdentityRowStatus, LineIdentityState, LineIdentityStampRow, Track, TrackItem } from '../../types';
 import { plural } from '../../plural';
 import { trackName } from '../tracks/trackName';
-import { linkStateLabel } from '../chapterTracks/chapterLink';
+import { linkStateLabel, uncheckedList } from '../chapterTracks/chapterLink';
 import { chapterNameLookup } from '../chapterTracks/useChapterNameOf';
 import { heldLabel, holderName, holderOf } from '../mapping/trackChoices';
 
@@ -208,6 +208,8 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
   const reading = state.phase === 'reading';
   // Why there is nothing to stamp or count yet: the items are being read, or the read failed and nothing is reading them.
   const itemsWhy = tracksNotReadWhy(live);
+  // A linked track the list does not hold is not called gone while that list cannot be trusted (#3416).
+  const unchecked = live ? uncheckedList(live) : null;
   // A Read ends in success with no stamp counts; a Stamp's success has some, so the empty-read line follows the state, not the last button pressed
   // (a Read refused after a Stamp, or a dialog reopened while a Read ran, keep the state's own meaning).
   const readFoundNothing = state.phase === 'success' && state.lines.length === 0 && state.linesRead === 0 && !stamped && !failure;
@@ -332,7 +334,9 @@ export function LinkChaptersDialog({ links, live, onClose }: { links: ChapterLin
                 : undefined;
             // A link whose track is gone is shown as the section shows it, not as "Not linked".
             const own =
-              state === 'missing' && mapping ? [...trackOptions, { value: mapping.trackGuid, label: linkStateLabel('missing', voiceFolders) }] : trackOptions;
+              state === 'missing' && mapping
+                ? [...trackOptions, { value: mapping.trackGuid, label: unchecked?.label ?? linkStateLabel('missing', voiceFolders) }]
+                : trackOptions;
             // A track another chapter holds says so before the pick, as the Chapter links list and the pickers do; picking it moves it (#3398).
             const known = chapterNameLookup(links.chapters);
             const named = own.map((option) => {

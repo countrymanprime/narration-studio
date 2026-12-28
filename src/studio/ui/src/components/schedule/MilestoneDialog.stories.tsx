@@ -1,6 +1,6 @@
 import { createLiveBounds } from './liveBounds';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, within } from 'storybook/test';
+import { expect, fn, waitFor, within } from 'storybook/test';
 import { MilestoneDialog } from './MilestoneDialog';
 import { STORY_MILESTONES } from './scheduleFixtures';
 
@@ -28,7 +28,8 @@ export const Add: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     canvas.getByRole('button', { name: 'Cancel' }).click();
-    await expect(args.onCancel).toHaveBeenCalledTimes(1);
+    // Nothing typed, so it closes without asking, a tick after the press.
+    await waitFor(() => expect(args.onCancel).toHaveBeenCalledTimes(1));
   },
 };
 export const EditWithChapterCount: Story = {

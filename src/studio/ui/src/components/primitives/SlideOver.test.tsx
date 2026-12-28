@@ -10,6 +10,23 @@ import { tabInsideTrap } from './tabInsideTrap';
 
 afterEach(cleanup);
 
+// #4361: a panel's name over the chapter it is about. The accessible name holds both, and the header keeps the top bar's height.
+describe('SlideOver with a subtitle', () => {
+  it('names the panel and the heading with both, one line each in the fixed header', () => {
+    render(
+      <SlideOver open title="Editing check" subtitle="Chapter 1: Down the Rabbit-Hole" onClose={() => undefined}>
+        <p>body</p>
+      </SlideOver>,
+    );
+    const name = 'Editing check: Chapter 1: Down the Rabbit-Hole';
+    expect(screen.getByRole('dialog', { name })).toBeTruthy();
+    const heading = screen.getByRole('heading', { name });
+    expect(heading.getAttribute('title')).toBe(name);
+    expect(heading.parentElement!.className.split(' ')).toContain('h-13');
+    expect([...heading.querySelectorAll('.truncate')].map((line) => line.textContent)).toEqual(['Editing check:', 'Chapter 1: Down the Rabbit-Hole']);
+  });
+});
+
 function Harness({ onClose = () => undefined }: { onClose?: () => void }) {
   const [open, setOpen] = useState(false);
   return (
@@ -348,5 +365,45 @@ describe('SlideOver focus when a key hands it to the page while the panel is lea
     await user.keyboard('{Escape}');
     await endLeaving();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open panel' }));
+  });
+});
+
+// A panel remembers where it hands focus back to as it closes, and one opened just after reads that as where its own opener stood (#4835).
+describe('SlideOver reopened at once, with its opener gone by the time it closes', () => {
+  function Panels({ names }: { names: readonly string[] }) {
+    const [open, setOpen] = useState<string | null>(null);
+    const [gone, setGone] = useState<readonly string[]>([]);
+    return (
+      <main tabIndex={-1}>
+        {names.map((name) => (
+          <div key={name}>
+            {!gone.includes(name) && <button onClick={() => setOpen(name)}>Open {name}</button>}
+            <SlideOver open={open === name} title={name} onClose={() => setOpen(null)}>
+              <button onClick={() => setGone(names)}>Remove the openers of {name}</button>
+            </SlideOver>
+          </div>
+        ))}
+      </main>
+    );
+  }
+  const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+  it.each([
+    ['the same panel', ['A', 'A']],
+    ['two panels in turn', ['A', 'B', 'A']],
+  ])('gives focus to <main> after %s', async (_, turns) => {
+    const user = userEvent.setup();
+    render(<Panels names={[...new Set(turns)]} />);
+    for (const name of turns.slice(0, -1)) {
+      await user.click(screen.getByRole('button', { name: `Open ${name}` }));
+      await user.keyboard('{Escape}');
+      await closed();
+    }
+    const last = turns[turns.length - 1];
+    await user.click(screen.getByRole('button', { name: `Open ${last}` }));
+    await user.click(await screen.findByRole('button', { name: `Remove the openers of ${last}` }));
+    await user.keyboard('{Escape}');
+    await closed();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('main')));
   });
 });

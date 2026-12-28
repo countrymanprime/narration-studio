@@ -86,6 +86,16 @@ func TestTracksLiveListsATrackAndAFolderAddedInREAPERBeforeASave(t *testing.T) {
 	if voice.GUID != liveVoice || voice.Depth != 1 || voice.IsFolder {
 		t.Fatalf("voice = %+v, want a track one level inside the folder", voice)
 	}
+	// Only what the saved file does not have is "not saved" (#3416).
+	if first.NotSaved || !added.NotSaved || !voice.NotSaved {
+		t.Fatalf("notSaved: first %v added %v voice %v, want false, true, true", first.NotSaved, added.NotSaved, voice.NotSaved)
+	}
+	// Without a live read nothing is claimed: the tracks are the saved file's.
+	for _, track := range readLive(t, host, nil, dawport.Support{Reason: dawport.ReasonNotRunning}).Project.Tracks {
+		if track.NotSaved {
+			t.Fatalf("saved-file track %+v is marked not saved", track)
+		}
+	}
 }
 
 func TestTracksLiveFollowsREAPERsOrderNamesAndDeletions(t *testing.T) {

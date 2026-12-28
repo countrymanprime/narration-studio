@@ -38,7 +38,7 @@ const session = (over: Partial<PickupSessionModel> = {}): PickupSessionModel => 
   jump: fn(),
   step: fn(),
   dismiss: fn(async () => undefined),
-  takeStopped: fn(async () => 0),
+  takeStopped: fn(async () => undefined),
   ...over,
 });
 
@@ -62,7 +62,7 @@ type Story = StoryObj<typeof meta>;
 export const ThreeLinesOneDone: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText('Pickups · 2 open')).toBeTruthy();
+    await expect(canvas.getByText('Pickups · 2 of 3 left')).toBeTruthy();
     await expect(canvas.getByRole('button', { name: /The roses watched her go/ }).getAttribute('aria-current')).toBe('true');
     await expect(canvas.getByText('Recorded')).toBeTruthy();
     await userEvent.click(canvas.getByRole('button', { name: /A new day began/ }));
@@ -90,7 +90,7 @@ export const AutomaticLine: Story = {
 export const AllRecorded: Story = {
   args: { session: session({ lines: LINES.map((item) => ({ ...item, done: true })), open: 0, at: null }) },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText('Pickups · 0 open')).toBeTruthy();
+    await expect(within(canvasElement).getByText('Pickups · all 3 done')).toBeTruthy();
   },
 };
 

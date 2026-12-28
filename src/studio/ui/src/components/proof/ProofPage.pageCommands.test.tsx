@@ -72,6 +72,21 @@ const ready = () => waitFor(() => expect(items('Chapters').length).toBeGreaterTh
 const notesLoaded = () => waitFor(() => expect(document.querySelectorAll('section[aria-label="Notes"] tr[data-row]').length).toBeGreaterThan(0));
 
 describe('proof-page-commands', () => {
+  it('stops asking for the row after a menu decision once the page is gone (#4892)', async () => {
+    const api = createMockApi();
+    const saved = vi.spyOn(api, 'findingsReview');
+    const { unmount } = renderPage({ api, at: '/proof?chapter=chapter-1' });
+    await notesLoaded();
+    await waitFor(() => expect(byId('note.waive').disabledReason).toBeUndefined());
+    act(() => byId('note.waive').run());
+    await waitFor(() => expect(saved).toHaveBeenCalled());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 80)));
+    unmount();
+    const asked = vi.spyOn(document, 'querySelector');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(asked).not.toHaveBeenCalledWith('section[aria-label="Notes"] tr[aria-current="true"]');
+  });
+
   it('registers-as-Proof-replacing-the-global-chapter-rows-and-goes-when-the-page-unmounts', async () => {
     const { unmount } = renderPage();
     await ready();
@@ -150,6 +165,13 @@ describe('proof-page-commands', () => {
     act(() => void openJumpMenu({ service, keymap: defaultKeymap(COMMAND_CATALOG, false), runCommand: () => {} }));
     expect(await screen.findByRole('option', { name: /^Chapters\d+ ›/ })).toBeTruthy();
     expect(screen.getByRole('option', { name: /^Selected note4 ›/ })).toBeTruthy();
-    await userEvent.setup().keyboard('{Escape}');
+    // The check answers to the other words a narrator types for it (#4090 item 6).
+    const user = userEvent.setup();
+    for (const word of ['recheck', 'transcribe']) {
+      await user.clear(screen.getByRole('combobox'));
+      await user.type(screen.getByRole('combobox'), word);
+      expect(await screen.findByRole('option', { name: /Check recordings/ })).toBeTruthy();
+    }
+    await user.keyboard('{Escape}');
   });
 });

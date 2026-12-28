@@ -72,7 +72,7 @@ describe('runProblem', () => {
 
   it('names a first-pass model that is not installed', () => {
     expect(runProblem({ ...base, model: 'large-v3' }, engines)).toBe('Large v3 is not installed yet: Check asks before downloading it.');
-    expect(runProblem({ ...base, model: 'gone' }, engines)).toBe('Choose a speech model.');
+    expect(runProblem({ ...base, model: 'gone' }, engines)).toBe('Choose a transcription model.');
   });
 
   it('names a larger model that is not installed, only when the second pass is on', () => {
@@ -82,29 +82,29 @@ describe('runProblem', () => {
   });
 
   it('refuses a second pass by the same model as the first, which would find nothing new', () => {
-    expect(runProblem({ ...base, recheck: true, recheckModel: 'small' }, engines)).toBe('Choose a different model to re-check with.');
+    expect(runProblem({ ...base, recheck: true, recheckModel: 'small' }, engines)).toBe('Choose a different model to look again with.');
   });
 });
 
 describe('runSummary', () => {
   it('says the model, the chunks and the processes', () => {
-    expect(runSummary({ ...base, workers: 4 }, engines)).toBe('Small in 5 min chunks that overlap by 6 s, 4 at a time.');
+    expect(runSummary({ ...base, workers: 4 }, engines)).toBe('Small, in 5 min pieces, 4 at once.');
   });
 
   it('says automatic and whole', () => {
-    expect(runSummary(base, engines)).toBe('Small in 5 min chunks that overlap by 6 s, as many at a time as Automatic plans.');
-    expect(runSummary({ ...base, chunkSeconds: 0 }, engines)).toBe('Small over each recording whole, one process.');
-    expect(runSummary({ ...base, workers: 1 }, engines)).toBe('Small in 5 min chunks that overlap by 6 s, one at a time.');
+    expect(runSummary(base, engines)).toBe('Small, in 5 min pieces, as many at once as this computer can run.');
+    expect(runSummary({ ...base, chunkSeconds: 0 }, engines)).toBe('Small, each recording in one piece.');
+    expect(runSummary({ ...base, workers: 1 }, engines)).toBe('Small, in 5 min pieces, one at a time.');
   });
 
   it('says how many chapters go at once', () => {
-    expect(runSummary({ ...base, workers: 2, chapters: 3 }, engines)).toBe('Small in 5 min chunks that overlap by 6 s, 2 at a time. Up to 3 chapters at once.');
+    expect(runSummary({ ...base, workers: 2, chapters: 3 }, engines)).toBe('Small, in 5 min pieces, 2 at once. Up to 3 chapters at once.');
   });
 
   it('adds the second pass with what it takes', () => {
     expect(runSummary({ ...base, workers: 2, recheck: true }, engines)).toBe(
-      'Small in 5 min chunks that overlap by 6 s, 2 at a time. Then Large v3 Turbo re-checks what is missing and words scored under 50%.',
+      'Small, in 5 min pieces, 2 at once. Then Large v3 Turbo looks again at what is missing and words less certain than 50%.',
     );
-    expect(runSummary({ ...base, workers: 2, recheck: true, recheckBelow: 0 }, engines)).toContain('Then Large v3 Turbo re-checks what is missing.');
+    expect(runSummary({ ...base, workers: 2, recheck: true, recheckBelow: 0 }, engines)).toContain('Then Large v3 Turbo looks again at what is missing.');
   });
 });

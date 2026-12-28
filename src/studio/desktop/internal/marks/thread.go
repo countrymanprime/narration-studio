@@ -136,7 +136,7 @@ func (s *Service) change(id string, edit func(*Mark, MarkType) error) (Resolved,
 		}
 		return resolve(*mark, s.manuscript()), nil
 	}
-	return Resolved{}, errors.New("that mark is no longer there")
+	return Resolved{}, errMarkGone
 }
 
 // checkMessage reports whether a thread message keeps the rules: a known author, plain text within the cap that is not

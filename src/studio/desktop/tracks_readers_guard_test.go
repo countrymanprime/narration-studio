@@ -32,6 +32,7 @@ var savedTrackReaders = map[string]string{
 	"bindings_workspace_snap.go":      "the saved project read for snap points once the DAW says the saved file is current",
 	"bindings_workspace_takes.go":     "the saved project read with the chapter's alignment to list the passage's takes",
 	"media.go":                        "finds a take's media file in the saved project when the recorder does not know it",
+	"section_starts.go":               "a take's source section, which only the saved file holds: the live track read reports none",
 }
 
 var savedTrackReader = regexp.MustCompile(`\b(selectedProject|readProject|readLinksProject)\(|\.tracksList\(|\bprojectFileReader\{`)

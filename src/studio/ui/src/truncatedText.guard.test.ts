@@ -87,6 +87,10 @@ const DEBT = new Set<string>([
   'components/primitives/TitleSubtitle.tsx#1',
   'components/primitives/TitleSubtitle.tsx#2',
   'components/primitives/TitleSubtitle.tsx#3',
+  // Next up's cut item heading and lone pickup chapter name (#4750, lead designer): no browser hint, which is not our design and no key reaches.
+  // The whole name is read elsewhere, which the scan cannot see: in the pipeline, and behind the Pickup session row's "Full name".
+  'components/production/pipeline/NextUp.tsx#1',
+  'components/production/pipeline/NextUp.tsx#2',
 ]);
 
 describe('text that is cut off can be read in full', () => {

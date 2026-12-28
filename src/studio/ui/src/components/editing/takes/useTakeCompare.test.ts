@@ -69,3 +69,14 @@ describe('a stop from outside ends the run (#4124)', () => {
     expect(onPlay).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('a press by hand ends the run (#4148, #4080)', () => {
+  it('another take pressed by hand, still being asked, does not let the run start its next take', () => {
+    const { onPlay, show, result } = start();
+    show({ waitingId: 't1', playingId: 't1' });
+    show({ waitingId: null, playingId: 't1' });
+    show({ waitingId: 't3', playingId: null });
+    expect(result.current.running).toBeNull();
+    expect(onPlay).toHaveBeenCalledTimes(1);
+  });
+});

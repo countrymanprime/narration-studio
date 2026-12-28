@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { plural, pluralWord } from '../../plural';
-import { describeApiError } from '../../api/errorMessage';
+import { apiErrorMessage } from '../../api/errorMessage';
 import { useApi } from '../../api/ApiContext';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import { scrollerOf } from '../../hooks/rowWindow';
@@ -23,6 +23,7 @@ import { allCommands, commandsFor } from '../../input/surfaces';
 import { isRecorderFocus, GESTURE_OPENER_ATTRIBUTE, GESTURE_RECORDER_ATTRIBUTE, useGestureCapture } from '../../input/useGestureCapture';
 import { refreshUserKeymap, useUserKeymap } from '../../input/useUserKeymap';
 import { useRowRemoval } from '../../hooks/useRowRemoval';
+import { ECHO_WINDOW_MS } from '../primitives/echoGuard';
 
 // Grouping and copy mirror the "?" sheet (ShortcutSheet.tsx), which lists the same catalogue rows by the same scopes; the
 // display order (Global, Page, Booth, Dialog) and the "applies where" subtitle text follow it.
@@ -69,6 +70,8 @@ function isChanged(keymap: Keymap, defaults: Keymap, commandId: CommandId): bool
 
 // One topic for every message this page raises, so a new one replaces the last: an Undo only ever undoes the latest change.
 const TOPIC = 'shortcuts';
+/** The topic of a save that failed, apart from the changes' own, so that leaving takes away its Retry and not an Undo. */
+const ERROR_TOPIC = `${TOPIC}-error`;
 
 // With `onRemove`, each key has its own remove button (#4421): one key can go and the others stay.
 function GestureChips({ gestures, onRemove, busy }: { gestures: Gesture[]; onRemove?: (gesture: Gesture) => void; busy?: boolean }) {
@@ -82,7 +85,7 @@ function GestureChips({ gestures, onRemove, busy }: { gestures: Gesture[]; onRem
   }
   // In the recorder the keys wrap in the same row as the word "now" before them, so that word never sits on a line alone.
   return (
-    <span className={onRemove ? 'contents' : 'flex flex-wrap items-center gap-2'}>
+    <span ref={removal.ref} className={onRemove ? 'contents' : 'flex flex-wrap items-center gap-2'}>
       {gestures.map((gesture) => (
         <span key={keyName(gesture)} className="inline-flex items-center gap-1">
           <Kbd keys={gestureKeys(gesture)} />
@@ -248,7 +251,8 @@ function Recorder({
     <div
       ref={box}
       tabIndex={-1}
-      className="rounded-[var(--radius-card)] focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
+      // A pixel of scroll margin: the scroll that brings the box in lands on a whole pixel, which can leave a fraction of it outside.
+      className="scroll-my-px rounded-[var(--radius-card)] focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
       {...{ [GESTURE_RECORDER_ATTRIBUTE]: '' }}
     >
       <InsetCard role="group" aria-label={`Change "${command.label}"`} tone="accent" fill className="mt-3">
@@ -258,9 +262,10 @@ function Recorder({
           <GestureChips
             gestures={currentGestures}
             onRemove={(gesture) => {
-              // The next key's Remove button would slide under the focus, and a second Enter would take that key too.
-              box.current?.focus({ preventScroll: true });
               onRemove(gesture);
+              // Focus goes to the next key's Remove (`useRowRemoval`, which also ignores a quick second Enter). With no key left it goes to the
+              // Change button and the recorder closes, so no press is recorded unasked (#4468).
+              if (currentGestures.length === 1) onCancel();
             }}
             busy={busy}
           />
@@ -277,12 +282,9 @@ function Recorder({
             <p className="m-0 text-sm">
               {status}
               {captured && !conflict && !windows ? alsoUsedBy : null}
+              {/* What the press takes, said before it: the button is the decision, and nothing asks again. */}
+              {(resetSays || takes) && ` ${resetSays || [takes, removes].filter(Boolean).join(' ')}`}
             </p>
-          )}
-          {(resetSays || takes) && (
-            <InsetCard as="p" tone="warn" className="mt-1 text-[0.82rem]">
-              <span style={{ color: 'var(--warn-text)' }}>{resetSays || [takes, removes].filter(Boolean).join(' ')}</span>
-            </InsetCard>
           )}
           {/* A free key's main button takes nothing, so what the other one removes is said quietly. */}
           {!resetSays && !takes && removes && (
@@ -386,10 +388,21 @@ export function KeyboardPanel({
     [dismissTopic],
   );
   const [busy, setBusy] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      dismissTopic(ERROR_TOPIC);
+    };
+  }, [dismissTopic]);
+  // The second press of a double Enter lands on the Change button focus was handed back to, and would open the recorder again (#4468).
+  const closedAt = useRef(0);
   const closeRecorder = useCallback((id: CommandId | undefined) => {
     const button = id ? changeButtons.current.get(id) : undefined;
     // A slow save can finish after the narrator has moved on: take the focus only from the recorder, or from nothing.
     if (isRecorderFocus(document.activeElement)) button?.focus();
+    closedAt.current = Date.now();
     setRecording(undefined);
   }, []);
 
@@ -419,6 +432,7 @@ export function KeyboardPanel({
     async (nextKeymap: Keymap, { message, undoTo = keymap, keepOpen }: { message?: string; undoTo?: Keymap | null; keepOpen?: boolean } = {}) => {
       // The last message's Undo or Retry would write over this change, so it goes before this one is saved.
       dismissTopic(TOPIC);
+      dismissTopic(ERROR_TOPIC);
       setBusy(true);
       try {
         const bindings = bindingsFromKeymap(nextKeymap, catalog);
@@ -433,13 +447,14 @@ export function KeyboardPanel({
         await reload();
       } catch (error) {
         // The same keymap saved again sets the same values, so it is safe to repeat.
+        // A panel that is gone says it with no Retry: the press would save for a page the narrator has left.
         notify(
-          describeApiError(error),
+          `The shortcut was not saved: ${apiErrorMessage(error)}`,
           'error',
-          retryAction(() => void persist(nextKeymap, { message, undoTo, keepOpen })),
+          mounted.current ? retryAction(() => void persist(nextKeymap, { message, undoTo, keepOpen })) : undefined,
           undefined,
           undefined,
-          TOPIC,
+          ERROR_TOPIC,
         );
       } finally {
         setBusy(false);
@@ -532,7 +547,11 @@ export function KeyboardPanel({
                         action="changeShortcut"
                         label={`Change the shortcut for ${command.label}, now ${gestures.length > 0 ? gestures.map(keyName).join(', ') : 'no key'}`}
                         disabledReason={busy ? 'Saving the shortcut' : undefined}
-                        onClick={() => (recordingId === command.id ? setRecording(undefined) : openRecorder({ id: command.id }))}
+                        onClick={(event) => {
+                          if (event.detail === 0 && Date.now() - closedAt.current < ECHO_WINDOW_MS) return;
+                          if (recordingId === command.id) setRecording(undefined);
+                          else openRecorder({ id: command.id });
+                        }}
                       />
                     </span>
                   </div>

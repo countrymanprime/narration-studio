@@ -48,7 +48,7 @@ func (h *Host) CreditsDeleteTemplate(id string) (string, error) {
 }
 
 // CreditsProjectValues returns the current project's own credit token
-// values, the global narrator default, and suggestions seeded from the
+// values and suggestions seeded from the
 // imported manuscript's front matter and file metadata for any
 // field the project has not set yet. It never writes anything: suggestions
 // are for the narrator to accept or ignore. detected carries the same
@@ -68,18 +68,17 @@ func (h *Host) CreditsProjectValues() (string, error) {
 	if ok && manifest != nil && manifest.Credits != nil {
 		values = *manifest.Credits
 	}
-	narratorGlobal, _ := svc.settings.Effective("General", "narrator_name", "")
 	return encodeBinding(map[string]any{
-		"values":         values,
-		"narratorGlobal": narratorGlobal,
-		"suggestions":    credits.SuggestFromManuscript(projectFolder),
-		"detected":       credits.Detect(projectFolder),
+		"values":      values,
+		"suggestions": credits.SuggestFromManuscript(projectFolder),
+		"detected":    credits.Detect(projectFolder),
 	}, nil)
 }
 
 // CreditsSaveProjectValues saves this project's own credit token values onto
-// the project manifest.
-func (h *Host) CreditsSaveProjectValues(title, subtitle, author, series, bookNumber, copyrightText, year, copyrightHolder, publisher, narrator string) (string, error) {
+// the project manifest. The narrator name is not one of them: it is the Narrator name setting, and a value still waiting to be
+// moved there (narrator_migrate.go) is kept as it is, by this and by Clear credits.
+func (h *Host) CreditsSaveProjectValues(title, subtitle, author, series, bookNumber, copyrightText, year, copyrightHolder, publisher string) (string, error) {
 	svc := h.services()
 	projectFolder := svc.config.projectFolder
 	if projectFolder == "" {
@@ -92,9 +91,13 @@ func (h *Host) CreditsSaveProjectValues(title, subtitle, author, series, bookNum
 	if !ok || manifest == nil {
 		manifest = project.New(svc.config.projectName, time.Now())
 	}
+	unmoved := ""
+	if manifest.Credits != nil {
+		unmoved = manifest.Credits.Narrator
+	}
 	manifest.Credits = &credits.Values{
 		Title: title, Subtitle: subtitle, Author: author, Series: series, BookNumber: bookNumber,
-		Copyright: copyrightText, Year: year, CopyrightHolder: copyrightHolder, Publisher: publisher, Narrator: narrator,
+		Copyright: copyrightText, Year: year, CopyrightHolder: copyrightHolder, Publisher: publisher, Narrator: unmoved,
 	}
 	if err := manifest.Save(projectFolder); err != nil {
 		return "", fmt.Errorf("could not save the project's credits values: %w", err)

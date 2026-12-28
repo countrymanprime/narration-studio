@@ -420,7 +420,8 @@ describe('a press handled late (#3633)', () => {
 describe('the second half of a click-through (#4268)', () => {
   /** Whether a press of `type` made on the body is a take key, asked as a handler of that event would; `detail` is the click count of a click. */
   const asked = (result: { current: { echoesStop: () => boolean } }, type: 'click' | 'keydown', detail = 1) => {
-    let answer = false;
+    // `stopped`: the click never reaches the page (`dialogClosed.ts`: the second click of a double click on a control that has gone).
+    let answer: boolean | 'stopped' = 'stopped';
     const listen = () => {
       answer = result.current.echoesStop();
     };
@@ -447,9 +448,9 @@ describe('the second half of a click-through (#4268)', () => {
   it('the second click of a double click on a control that opened the Booth and has gone is not a take press; a single click, or a late one, is', async () => {
     const result = await mounted();
     clickOnControl(false);
-    expect(asked(result, 'click', 2)).toBe(true);
-    // A triple click: the third click's click before is the second, on the page the first opened, and the control that left began the count.
-    expect(asked(result, 'click', 3)).toBe(true);
+    expect(asked(result, 'click', 2)).toBe('stopped');
+    // A triple click: the control that left began the count.
+    expect(asked(result, 'click', 3)).toBe('stopped');
     clickOnControl(false);
     expect(asked(result, 'click', 1)).toBe(false);
     // A slow double click (the system allows up to 900 ms) is still one; an old click is not.
@@ -457,7 +458,7 @@ describe('the second half of a click-through (#4268)', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(800);
     });
-    expect(asked(result, 'click', 2)).toBe(true);
+    expect(asked(result, 'click', 2)).toBe('stopped');
     clickOnControl(false);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1100);

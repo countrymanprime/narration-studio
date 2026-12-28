@@ -88,7 +88,7 @@ func TestResolveWorkspaceTargetOfAnOutOfRangeTokenIsAnError(t *testing.T) {
 
 // fakeAlignedCoverageSidecarWithSkip is fakeAlignedCoverageSidecar (bindings_workspace_test.go) plus a second,
 // unheard token: coverageProject's one item, one paragraph, and two tokens ("Alice." read, "there." never heard).
-func fakeAlignedCoverageSidecarWithSkip() coverage.Launcher {
+func fakeAlignedCoverageSidecarWithSkip(more ...string) coverage.Launcher {
 	return func(_ context.Context, _ string, args ...string) (coverage.Child, error) {
 		values := map[string]string{}
 		for i := 0; i+1 < len(args); i++ {
@@ -103,6 +103,9 @@ func fakeAlignedCoverageSidecarWithSkip() coverage.Launcher {
 			results += `COVERAGE_PARAGRAPH|{"id":"p-000001","tokens":2,"present":1,"longestMissingRun":1}` + "\n"
 			results += `COVERAGE_TOKEN|{"i":0,"p":"p-000001","w":0,"text":"Alice.","status":"read","heard":null,"item":0,"start":1.0,"end":1.5}` + "\n"
 			results += `COVERAGE_TOKEN|{"i":1,"p":"p-000001","w":1,"text":"there.","status":"skip","heard":null,"item":null,"start":null,"end":null}` + "\n"
+			for _, line := range more {
+				results += line + "\n"
+			}
 			code := 0
 			if err := os.WriteFile(values["--out"], []byte(results), 0o600); err != nil {
 				code = 1

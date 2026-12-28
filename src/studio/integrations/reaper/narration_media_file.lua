@@ -24,12 +24,17 @@
 --
 -- Events: FILE_PREVIEW_STARTED|run|path|start|length (length shortened to the end of the file),
 -- FILE_PREVIEW_STOPPED|run|stopped (1 when a preview was playing), FILE_REVEALED|run|path, or ERROR|run|sentence.
+-- While a preview plays, FILE_PREVIEW_HEAD|<empty run>|path|start|elapsed|length|over is sent as it moves (at most every
+-- HEAD_SECONDS), and once with over 1 when it ends by itself or reaches the end of its stretch. A preview the app stops or
+-- replaces sends nothing more: the app knows.
 
 local core = ...
 local event = core.event
 
 -- The longest stretch a preview plays, in seconds; the host refuses a longer one before it is sent.
 local MAX_SECONDS = 60
+-- The least time between two FILE_PREVIEW_HEAD events of a preview, in reaper.time_precise() seconds.
+local HEAD_SECONDS = 0.2
 
 -- The audio files a narrator measures or renders (the host's resumelive.go list and Audacity's import formats).
 local AUDIO_EXTENSIONS = { wav = true, wave = true, bwf = true, w64 = true, flac = true, mp3 = true, ogg = true, aif = true, aiff = true, wv = true }
@@ -122,6 +127,11 @@ local function stop_current(free)
   return playing and true or false
 end
 
+local function head(current, position, over)
+  local elapsed = math.min(math.max(position - current.start, 0), current.length)
+  event(current.session_dir, 'FILE_PREVIEW_HEAD', '', current.path, seconds(current.start), seconds(elapsed), seconds(current.length), over and '1' or '0')
+end
+
 local function watch(current)
   local function tick()
     if state.current ~= current then
@@ -130,15 +140,22 @@ local function watch(current)
     local ok, position = reaper.CF_Preview_GetValue(current.preview, 'D_POSITION')
     if not ok then
       -- Playback reached the end of the file and SWS destroyed the preview.
+      head(current, current.finish, true)
       state.current = nil
       reaper.PCM_Source_Destroy(current.source)
       return
     end
     if position >= current.finish then
+      head(current, current.finish, true)
       state.current = nil
       reaper.CF_Preview_Stop(current.preview)
       free_later(current.source)
       return
+    end
+    local now = reaper.time_precise()
+    if position ~= current.sent and now - current.sent_at >= HEAD_SECONDS then
+      current.sent, current.sent_at = position, now
+      head(current, position, false)
     end
     reaper.defer(tick)
   end
@@ -196,7 +213,17 @@ local function preview_file_range(session_dir, run_id, path, start_text, length_
   reaper.CF_Preview_SetValue(preview, 'B_LOOP', 0)
   reaper.CF_Preview_SetValue(preview, 'D_POSITION', start)
   reaper.CF_Preview_Play(preview)
-  local current = { preview = preview, source = source, finish = start + length }
+  local current = {
+    preview = preview,
+    source = source,
+    session_dir = session_dir,
+    path = path,
+    start = start,
+    length = length,
+    finish = start + length,
+    sent = start,
+    sent_at = 0,
+  }
   state.current = current
   register_exit()
   watch(current)

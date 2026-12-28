@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { handFocusToPage } from '../../primitives/focusReturn';
 import type { DawCapabilities, DawKind } from '../../../api/contracts/daw';
 import { apiErrorMessage } from '../../../api/errorMessage';
-import { useToastClearance } from '../../../hooks/useToastClearance';
 import { usePort } from '../../../ports/usePort';
 import { useLinkDawFile } from '../../connection/linkDawFile';
 import { Button } from '../../primitives/Button';
@@ -97,15 +98,26 @@ function useBusy(): [boolean, (work: () => Promise<void>) => Promise<void>] {
   return [busy, run];
 }
 
-/** Where a notice's chip stands: above the footer, beside nothing, and `useToastClearance` tells what is fixed over the edge where it ends. */
-export function NoticeChip({ id, label, onOpen }: { id: string; label: string; onOpen: () => void }) {
-  const bar = useRef<HTMLDivElement>(null);
-  useToastClearance(bar);
-  return (
-    <div ref={bar} className="mx-[var(--page-gutter)] mb-2 flex">
-      <ConnectionIndicator id={id} label={label} onOpen={onOpen} />
-    </div>
+/** The Booth top bar's place for a notice's chip (`BoothTop`); without one (a test, a story) the chip is drawn where the notice is. */
+export const NoticeSlot = createContext<HTMLElement | null>(null);
+
+/** A chip that goes while the keyboard is on it (the problem is fixed) hands focus to the page, not to the document. */
+function keepFocus(node: HTMLElement | null) {
+  if (!node) return undefined;
+  return () => {
+    if (node.contains(document.activeElement)) handFocusToPage();
+  };
+}
+
+/** A notice's chip, in the top bar: it comes and goes without moving the text. */
+export function NoticeChip({ id, label, onOpen, muted }: { id: string; label: string; onOpen: () => void; muted?: boolean }) {
+  const slot = useContext(NoticeSlot);
+  const chip = (
+    <span ref={keepFocus} className="inline-flex flex-none">
+      <ConnectionIndicator id={id} label={label} onOpen={onOpen} muted={muted} compact />
+    </span>
   );
+  return slot ? createPortal(chip, slot) : chip;
 }
 
 /**

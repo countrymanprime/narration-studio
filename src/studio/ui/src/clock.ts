@@ -52,6 +52,19 @@ export function clock(seconds: number, options: ClockOptions = {}): string {
 }
 
 /**
+ * A span of two positions, "00:06:38.680 to 00:07:38.680": the one way a range is written (#3696). Names and announcements take it as it is;
+ * text on screen takes `clockRangeShown`.
+ */
+export function clockRange(start: number, end: number, options: ClockOptions = {}): string {
+  return `${clock(start, options)} to ${clock(end, options)}`;
+}
+
+/** `clockRange` for text on screen: a line too narrow for it breaks before "to", never after it and never inside a time. */
+export function clockRangeShown(start: number, end: number, options: ClockOptions = {}): string {
+  return clockRange(start, end, options).replace(' to ', ' to\u00a0');
+}
+
+/**
  * How far below a whole minute a value may be, as a share of the value, and still read as that minute: only a double's own error (a few units of 1.1e-16, from
  * minutes written in hours and back). Anything a real length could be short by (one 48 kHz sample is 21 microseconds) is far above it.
  */

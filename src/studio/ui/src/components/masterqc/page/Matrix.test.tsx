@@ -7,6 +7,7 @@ import { ApiProvider } from '../../../api/ApiContext';
 import { DAW_SETUPS } from '../../../fixtures/daw';
 import { overlay } from '../../../overlay/overlayService';
 import { createMockDawClient, type DawClient } from '../../../ports/daw';
+import { CommandRouter } from '../../../input/router';
 import { PortOverrides } from '../../../ports/usePort';
 import type { DawCapabilities } from '../../../api/contracts/daw';
 import type { MeasureFileResult, MeasureJob, NarrationApi } from '../../../types';
@@ -27,11 +28,13 @@ function mount(files: readonly MeasureFileResult[], overrides: Partial<Narration
   const client = daw ?? createMockDawClient(DAW_SETUPS.reaper, { chapterIds: [], candidateIds: [], findingIds: [], measuredFiles: files });
   const api = apiOf(jobOf(files), acx, overrides);
   render(
-    <ApiProvider api={api}>
-      <PortOverrides clients={{ daw: client }}>
-        <MasterPage {...PROPS} />
-      </PortOverrides>
-    </ApiProvider>,
+    <CommandRouter>
+      <ApiProvider api={api}>
+        <PortOverrides clients={{ daw: client }}>
+          <MasterPage {...PROPS} />
+        </PortOverrides>
+      </ApiProvider>
+    </CommandRouter>,
   );
   return { api, client };
 }
@@ -125,6 +128,8 @@ describe('Master & QC: the measurement host goes quiet', () => {
     expect(lapse.tone).toBe('error');
     expect(lapse.action?.label).toBe('Retry');
     expect(screen.queryByText(/Can't tell how the measurement is going/)).toBeNull();
+    // The way to ask again is on the page too, for when the message has gone (#3850).
+    expect(screen.getByRole('button', { name: 'Read again what could not be read' })).toBeTruthy();
     await act(async () => void (await vi.advanceTimersByTimeAsync(2100)));
     expect(await screen.findByText('Reading 60')).toBeTruthy();
     expect(toastTexts().filter((text) => /Can't tell how the measurement/.test(text))).toEqual([]);

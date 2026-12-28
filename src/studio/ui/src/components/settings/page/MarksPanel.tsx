@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { useErrorToast } from '../../../hooks/useErrorToast';
 import type { MarkType } from '../../../api/contracts/marks';
 import { useMarks } from '../../script/page/data/useScriptData';
 import { MarksDialog } from '../../script/page/tools/select/MarksDialog';
@@ -7,28 +8,31 @@ import { useSaveMarkTypes } from '../../script/scriptPageHost';
 import { projectDataChanged } from '../data/projectDataSignal';
 import { IconButton } from '../../primitives/IconButton';
 import { Panel } from '../../primitives/Panel';
+import { UnreadLine } from '../../layout/UnreadLine';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { Swatch } from '../../primitives/Swatch';
 
 export type MarksViewProps = {
   /** The host's mark types, in order; absent while they are read. */
   types?: readonly MarkType[];
-  /** A failed read, in the host's words. */
+  /** A failed read, in the host's words: told by a toast, not drawn here. */
   error?: string;
+  onRetry?: () => unknown;
   onEdit: () => void;
 };
 
 /** The mock's "Marks" panel: a pill per mark type with its swatch, "tracks a reply" where the type asks, and the Edit marks button. Takes props only. */
-export function MarksView({ types, error, onEdit }: MarksViewProps) {
+export function MarksView({ types, error, onRetry, onEdit }: MarksViewProps) {
   return (
     <Panel title="Marks" actions={<IconButton action="edit" label="Edit marks…" disabled={!types} onClick={onEdit} />}>
-      <MarksList types={types} error={error} />
+      <MarksList types={types} error={error} onRetry={onRetry} />
     </Panel>
   );
 }
 
 /** The pills, or the reading and failed states, without a panel: the Settings page's Marks row draws these beside its own Edit button. */
-export function MarksList({ types, error }: Pick<MarksViewProps, 'types' | 'error'>) {
+export function MarksList({ types, error, onRetry }: Pick<MarksViewProps, 'types' | 'error' | 'onRetry'>) {
+  const sayAgain = useErrorToast(error, onRetry);
   return (
     <>
       {types && (
@@ -40,11 +44,13 @@ export function MarksList({ types, error }: Pick<MarksViewProps, 'types' | 'erro
           ))}
         </ul>
       )}
-      {!types && !error && <p className="m-0 text-sm text-[var(--text-muted)]">Reading the mark types…</p>}
-      {error && (
-        <p role="alert" className="m-0 text-sm text-[var(--danger-text)]">
-          {error}
-        </p>
+      {!types && (
+        <UnreadLine
+          failed={Boolean(error)}
+          reading="Reading the mark types…"
+          unread="No mark types to show."
+          retry={() => Promise.resolve(onRetry?.()).then(sayAgain)}
+        />
       )}
     </>
   );
@@ -68,6 +74,7 @@ export function MarksPanel() {
       <MarksView
         types={marks.value ? marks.types : undefined}
         error={marks.status === 'error' ? `The mark types could not be read: ${marks.message}` : undefined}
+        onRetry={retry}
         onEdit={() => setEditing(true)}
       />
       {editing && <MarksDialog saveMarkTypes={saveMarkTypes} onClose={() => setEditing(false)} />}

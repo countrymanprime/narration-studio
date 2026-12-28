@@ -282,6 +282,28 @@ func TestReplaceRangeInAFolderSendsTheFolderAsTheSixthPartOfTheTail(t *testing.T
 	}
 }
 
+func TestReplaceRangeSendsTheirSectionStartSeventh(t *testing.T) {
+	actions, client, dir := newActionsSession(t, true)
+	fake := startFakeReaper(t, client, dir, func(command []string) [][]string {
+		return [][]string{{"RANGE_REPLACED", run(command), replaceNew, replaceCut, replaceItem, "1.000000", "1"}}
+	})
+	request := replaceRequest()
+	request.SourceSection = 30
+	if _, err := actions.ReplaceRange(context.Background(), request); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := actions.ReplaceRange(context.Background(), replaceRequest()); err != nil {
+		t.Fatal(err)
+	}
+	commands := fake.commands()
+	if tail := commands[0][len(commands[0])-1]; tail != "164.200000|167.200000|10|-3.50|r-0001||30.000000" {
+		t.Errorf("tail with a folder = %q", tail)
+	}
+	if tail := commands[1][len(commands[1])-1]; tail != "164.200000|167.200000|10|-3.50|r-0001" {
+		t.Errorf("tail without a folder = %q, want the line an older script reads", tail)
+	}
+}
+
 func TestRestoreReplacementInAFolderSendsTheFolderAfterTheID(t *testing.T) {
 	actions, client, dir := newActionsSession(t, true)
 	fake := startFakeReaper(t, client, dir, func(command []string) [][]string {

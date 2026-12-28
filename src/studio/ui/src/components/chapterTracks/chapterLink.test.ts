@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TrackMapping } from '../../types';
-import { chapterLink } from './chapterLink';
+import { chapterLink, cutHostWords } from './chapterLink';
 
 const mapping = (chapterId: string, trackGuid: string) => ({ chapterId, trackGuid }) as TrackMapping;
 
@@ -20,5 +20,11 @@ describe('a chapter link', () => {
     expect(link.state).toBe('several');
     expect(link.trackGuid).toBe('t1');
     expect(link.mappings).toHaveLength(2);
+  });
+});
+
+describe("the host's words", () => {
+  it('are cut without splitting an emoji across the cut (#3862)', () => {
+    expect(cutHostWords(`${'a'.repeat(198)}😀😀😀`)).toBe(`${'a'.repeat(198)}😀…`);
   });
 });

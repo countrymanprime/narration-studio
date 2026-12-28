@@ -18,6 +18,7 @@ import { Highlight } from '../primitives/Highlight';
 import { Checkbox } from '../primitives/Checkbox';
 import { IconButton } from '../primitives/IconButton';
 import { hearNameAction } from '../../icons.catalog';
+import { StatusBadge } from '../primitives/StatusBadge';
 import { Swatch } from '../primitives/Swatch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableSpacer } from '../primitives/Table';
 import { kindLabel, kindSwatch } from './entryList';
@@ -48,6 +49,8 @@ export type EntryTableProps = {
   looseId?: string | null;
   /** The entry an action just changed, lit once. */
   changedId?: string | null;
+  /** Entries whose typed text a failed Save left unsaved (#4540): each row says so. */
+  unsavedIds?: ReadonlySet<string>;
   onOpen: (id: string) => void;
   onOpenLoose: (id: string) => void;
   /** What the table says when it has no row to draw. */
@@ -91,6 +94,7 @@ export function EntryTable({
   openId,
   looseId = null,
   changedId = null,
+  unsavedIds,
   onOpen,
   onOpenLoose,
   empty,
@@ -170,7 +174,12 @@ export function EntryTable({
         if (first) return first.focus();
         if (rows[0]) focusEntry(rows[0].id);
       },
-      focusRow: focusEntry,
+      // An entry, or a loose suggestion by its own id.
+      focusRow: (id) => {
+        const loose = [...(scroller.current?.querySelectorAll<HTMLElement>('tbody [data-loose]') ?? [])].find((row) => row.dataset.loose === id);
+        if (loose) return loose.focus();
+        focusEntry(id);
+      },
     }),
     [rows, focusEntry],
   );
@@ -223,6 +232,7 @@ export function EntryTable({
     <div
       ref={scroller}
       data-entry-scroll=""
+      data-keep-scroll="entries"
       onScroll={windowed ? measure : undefined}
       onKeyDownCapture={onKeyDownCapture}
       className="@container min-h-0 flex-1 overflow-auto"
@@ -278,6 +288,7 @@ export function EntryTable({
               index={loose.length + start + offset + 2}
               open={openId === row.id}
               changed={changedId === row.id}
+              unsaved={unsavedIds?.has(row.id)}
               tabStop={row.id === stopId}
               words={words}
               onOpen={() => onOpen(row.id)}
@@ -307,6 +318,7 @@ function EntryRow({
   index,
   open,
   changed,
+  unsaved,
   tabStop,
   words,
   onOpen,
@@ -318,6 +330,7 @@ function EntryRow({
   index: number;
   open: boolean;
   changed: boolean;
+  unsaved?: boolean;
   tabStop: boolean;
   words: readonly string[];
   onOpen: () => void;
@@ -378,6 +391,7 @@ function EntryRow({
               ”
             </span>
           )}
+          {unsaved && <StatusBadge tone="danger" shape="tag" label="Not saved" className="ml-1.5 align-middle" />}
         </span>
       </TableCell>
       <TableCell className="whitespace-nowrap">

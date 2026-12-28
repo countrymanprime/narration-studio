@@ -131,10 +131,7 @@ export const InspectorRecorder: Story = { render: () => inspector('the built-in 
 export const InspectorNarrow: Story = { render: () => inspector('REAPER', 300) };
 
 const add = (over: Partial<Parameters<typeof AddEffect>[0]> = {}, width = 420) =>
-  shell(
-    <AddEffect hasSelection reason="" impact={{ before: 6, after: 7, over: false, far: false }} cap={FX_CAP_PCT} list={LIST} onAdd={fn()} {...over} />,
-    width,
-  );
+  shell(<AddEffect hasSelection reason="" impact={{ before: 6, after: 7, over: false, far: false }} list={LIST} onAdd={fn()} {...over} />, width);
 export const AddNoSelection: Story = { render: () => add({ hasSelection: false, impact: null }) };
 export const AddWithSelection: Story = { render: () => add() };
 export const AddOverCap: Story = { render: () => add({ impact: { before: 9, after: 12, over: true, far: false } }) };
@@ -198,16 +195,15 @@ const projectFxState = (over: Partial<ProjectFxState> = {}): ProjectFxState => (
   ...over,
 });
 
-export const ProjectFxList: Story = { render: () => shell(<ProjectFx state={projectFxState()} dawName="REAPER" />) };
-export const ProjectFxNone: Story = {
-  render: () => shell(<ProjectFx state={projectFxState({ chain: { tracks: [], master: [], total: 0 } })} dawName="REAPER" />),
-};
+/** `ProjectFx` asks whether the DAW answers, so it is drawn over the mock host. */
+const projectFx = (state: ProjectFxState) => <ApiProvider api={api}>{shell(<ProjectFx state={state} dawName="REAPER" />)}</ApiProvider>;
+
+export const ProjectFxList: Story = { render: () => projectFx(projectFxState()) };
+export const ProjectFxNone: Story = { render: () => projectFx(projectFxState({ chain: { tracks: [], master: [], total: 0 } })) };
 export const ProjectFxUnread: Story = {
-  render: () => shell(<ProjectFx state={projectFxState({ chain: null, error: 'REAPER is not connected to this app.', readAt: null })} dawName="REAPER" />),
+  render: () => projectFx(projectFxState({ chain: null, error: 'REAPER is not connected to this app.', readAt: null })),
 };
-export const ProjectFxReading: Story = {
-  render: () => shell(<ProjectFx state={projectFxState({ chain: null, reading: true, readAt: null })} dawName="REAPER" />),
-};
+export const ProjectFxReading: Story = { render: () => projectFx(projectFxState({ chain: null, reading: true, readAt: null })) };
 
 export const Tab: Story = {
   render: () => (

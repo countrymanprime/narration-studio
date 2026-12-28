@@ -278,7 +278,7 @@ export const editingStates: StateEntry[] = [
     page: 'editing',
     state: 'never-checked',
     description:
-      'Editing on Chapter 7, never checked - the alignment of a chapter never checked carries the chapter’s paragraphs and nothing heard (the host’s as well as the mock’s), so the script reads plain; the fixture also leaves Chapter 7 without a track, so the no-audio banner shows and the bar stays',
+      'Editing on Chapter 7, never checked - the alignment of a chapter never checked carries the chapter’s paragraphs and nothing heard (the host’s as well as the mock’s), so the script reads plain; the fixture also leaves Chapter 7 without a track, so the header shows the mark for that and the bar stays',
   },
   {
     page: 'editing',
@@ -290,19 +290,19 @@ export const editingStates: StateEntry[] = [
     page: 'editing',
     state: 'unsaved-take',
     description:
-      'Editing on Chapter 1 whose track is not in the saved project while REAPER holds unsaved changes (?mockChapterLink=missing&mockDawUnsaved=1) - the note says a recording may be waiting in REAPER and offers Save in REAPER and read beside Read again; the script reads plain',
+      'Editing on Chapter 1 whose track is not in the saved project while REAPER holds unsaved changes (?mockChapterLink=missing&mockDawUnsaved=1) - the header’s mark opens a dialog that says a recording may be waiting in REAPER and offers Save in REAPER and read beside Read again; the script reads plain',
   },
   {
     page: 'editing',
     state: 'empty-folder',
     description:
-      'Editing on Chapter 1 linked to a folder of voice tracks, none holding audio (?mockEmptyTracks=1&mockVoiceFolders=1) - nothing is unsaved and no voice track holds audio: the note keeps its record instruction and offers Save in REAPER and read beside Read again',
+      'Editing on Chapter 1 linked to a folder of voice tracks, none holding audio (?mockEmptyTracks=1&mockVoiceFolders=1) - nothing is unsaved and no voice track holds audio: the mark’s dialog keeps its record instruction and offers Save in REAPER and read beside Read again',
   },
   {
     page: 'editing',
     state: 'unsaved-take-refused',
     description:
-      'The same note after Save in REAPER and read was clicked on a project that was never saved (?mockDawUnsaved=never-saved) - an error toast gives the refusal sentence and the note keeps its button, ready again; nothing was saved',
+      'The same dialog after Save in REAPER and read was clicked on a project that was never saved (?mockDawUnsaved=never-saved) - an error toast gives the refusal sentence and the dialog keeps its button, ready again; nothing was saved',
   },
   {
     page: 'editing',
@@ -319,7 +319,7 @@ export const editingStates: StateEntry[] = [
     page: 'editing',
     state: 'unlinked-closed',
     description:
-      'Editing on Chapter 1 with no track linked, after the dialog was closed with its X - the quiet "Not linked to a track" mark stands where the banner stood and reopens it',
+      'Editing on Chapter 1 with no track linked, after the dialog was closed with its X - the quiet "Not linked to a track" mark stands in the header and reopens it',
   },
   {
     page: 'editing',

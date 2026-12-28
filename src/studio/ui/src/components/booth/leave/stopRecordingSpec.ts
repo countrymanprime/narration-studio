@@ -1,3 +1,4 @@
+import { brand } from '../../../brand.gen';
 import { keyName } from '../../primitives/KeyCap';
 import type { ConfirmSpec } from '../../../studio/journal/leaveGuard';
 
@@ -30,6 +31,14 @@ export const TAKE_KEY_LINE = takeKeyLine([['Space'], ['Enter'], ['Num Enter']]);
 /** The cancel label the mock's question uses; the shell's `ConfirmSpec` carries it as `cancelLabel`. */
 const KEEP_RECORDING = 'Keep recording';
 
+/** The `destination` of a move to the project picker: the question says the narrator is switching project, not leaving for a page (#4099). */
+export const SWITCH_PROJECT = 'another project';
+/** The `destination` of the window closing: the question says what closing the app does to the take (#4769). */
+export const CLOSE_APP = 'close';
+
+/** How long the refusal's way out ignores a press after it appears: the second click of a double-click on the button it replaced. */
+const LEAVE_ANYWAY_ARM_MS = 400;
+
 /** The label of the stop on a question about opening another chapter, and of its refusal's way out. */
 export const CHAPTER_STOP_LABEL = 'Stop and open';
 export const CHAPTER_OPEN_ANYWAY = 'Open anyway';
@@ -61,10 +70,20 @@ export function stopRecordingSpec(
   const subject = dawName.charAt(0).toUpperCase() + dawName.slice(1);
   // Where the move goes, when a page of the rail owns it: "Leaving the Booth for Script ..." (#3529).
   // A destination that is the Booth itself is another chapter of it: the take stops, but the narrator does not leave.
-  const leaving = destination === 'Booth' ? 'Opening another chapter' : destination ? `Leaving the Booth for ${destination}` : 'Leaving the Booth';
+  const switching = destination === SWITCH_PROJECT;
+  const closing = destination === CLOSE_APP;
+  const leaving = closing
+    ? `Closing ${brand.name}`
+    : switching
+      ? 'Switching project'
+      : destination === 'Booth'
+        ? 'Opening another chapter'
+        : destination
+          ? `Leaving the Booth for ${destination}`
+          : 'Leaving the Booth';
   // A chapter question opens a chapter: the narrator stays in the Booth, so "Stop and leave" would say the opposite (#3555). Staying hands focus back to the picker the question was asked from.
   const opens = destination === 'Booth';
-  const stopLabel = opens ? CHAPTER_STOP_LABEL : 'Stop and leave';
+  const stopLabel = closing ? 'Stop and close' : opens ? CHAPTER_STOP_LABEL : 'Stop and leave';
   const returnFocus = opens ? () => document.querySelector<HTMLElement>('[data-chapter-picker]') : undefined;
   if (!startedByApp) {
     return {
@@ -85,7 +104,7 @@ export function stopRecordingSpec(
   if (startPending) {
     // The DAW has not said it records: the question never claims it does. It closes by itself if the start ends with no take.
     return {
-      title: opens ? 'Open while a take is starting?' : 'Leave while a take is starting?',
+      title: closing ? 'Close while a take is starting?' : opens ? 'Open while a take is starting?' : 'Leave while a take is starting?',
       body: `${subject} is starting a take. ${leaving} stops it once it has started.`,
       confirmLabel: stopLabel,
       cancelLabel: 'Stay',
@@ -99,8 +118,16 @@ export function stopRecordingSpec(
     // running ("Leave for Script?", where "Stop recording?" would), and the page is named there (#3529's destination) so the body stays as short as it was: no longer than the
     // running question's in a 320 px window, so the dialog does not grow into the toast that says the DAW stopped answering. "Stay" does not claim the take is recording.
     return {
-      title: destination === 'Booth' ? 'Open another chapter?' : destination ? `Leave for ${destination}?` : 'Leave the Booth?',
-      body: `${subject} may still be recording. ${destination === 'Booth' ? 'Opening another chapter' : 'Leaving'} tries to stop the take.`,
+      title: closing
+        ? `Close ${brand.name}?`
+        : switching
+          ? 'Switch project?'
+          : destination === 'Booth'
+            ? 'Open another chapter?'
+            : destination
+              ? `Leave for ${destination}?`
+              : 'Leave the Booth?',
+      body: `${subject} may still be recording. ${closing || switching || opens ? leaving : 'Leaving'} tries to stop the take.`,
       confirmLabel: stopLabel,
       cancelLabel: 'Stay',
       safeDefault: true,
@@ -130,5 +157,50 @@ export function stopRecordingSpec(
       : {}),
     ignoreEnterAfterMs: IGNORE_ENTER_MS,
     returnFocus,
+  };
+}
+
+/** The question after a stop that was refused or never answered: the take may still run, and the narrator has a way out all the same. `sentence` says why. */
+export function stopRefusedSpec(asked: ConfirmSpec, sentence: string, destination?: string): ConfirmSpec {
+  const way = destination === CLOSE_APP ? 'close' : destination === 'Booth' ? 'open it' : 'leave';
+  return {
+    ...asked,
+    title: 'Could not stop the take',
+    body: `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)} You can ${way} anyway, but it may keep recording.`.trim(),
+    confirmLabel: destination === CLOSE_APP ? 'Close anyway' : destination === 'Booth' ? CHAPTER_OPEN_ANYWAY : 'Leave anyway',
+    // A double-click on the stop must not land on the way out that replaces it before the sentence can be read.
+    armAfterMs: LEAVE_ANYWAY_ARM_MS,
+    // The take key answers only the running take's "Stop recording?" (by stopping the take): this question's confirm leaves with the DAW still recording, so it keeps Keep recording as its default.
+    stopsTake: false,
+    keyHint: undefined,
+  };
+}
+
+/**
+ * The question as it reads once the take it asked about is over (#4770): the same answers in the same places, and the narrator still decides. `kept`: the take is
+ * known to be saved. `asked` is the question it replaces, whose words keep their room so no button moves.
+ */
+export function takeOverSpec(asked: ConfirmSpec, kept: boolean, destination?: string): ConfirmSpec {
+  const closing = destination === CLOSE_APP;
+  const switching = destination === SWITCH_PROJECT;
+  const opens = destination === 'Booth';
+  return {
+    title: closing
+      ? `Close ${brand.name}?`
+      : switching
+        ? 'Switch project?'
+        : opens
+          ? 'Open another chapter?'
+          : destination
+            ? `Leave the Booth for ${destination}?`
+            : 'Leave the Booth?',
+    body: kept ? 'The take is saved.' : 'The take has ended.',
+    confirmLabel: closing ? 'Close the app' : switching ? 'Switch' : opens ? 'Open' : 'Leave',
+    cancelLabel: 'Stay',
+    safeDefault: true,
+    focusQuestion: true,
+    holdPressesMs: LEAVE_ANYWAY_ARM_MS,
+    reserve: { body: asked.reserve?.body ?? asked.body, keyHint: asked.reserve?.keyHint ?? asked.keyHint },
+    returnFocus: asked.returnFocus,
   };
 }

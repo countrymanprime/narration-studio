@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 
+	"desktop/internal/bridge"
 	"desktop/internal/dawport"
 	"desktop/internal/transportsync"
 )
@@ -35,12 +36,7 @@ func (h *Host) DawTransportSync(action string, seconds, until float64, chapterID
 		trackGUID = guid
 	}
 	resolver, _ := h.dawResolverFor(svc)
-	// A play, a stop or a cursor move the DAW has read is waited for; the watch is a lease renewed every few seconds and keeps the short wait.
-	timeout := writeCommandTimeout
-	if action == transportsync.ActionWatch {
-		timeout = transportsync.Timeout
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := transportSyncContext(action)
 	defer cancel()
 	same := func() bool {
 		path := h.rememberSyncProject(svc)
@@ -48,6 +44,17 @@ func (h *Host) DawTransportSync(action string, seconds, until float64, chapterID
 	}
 	result := transportsync.Do(ctx, readAloudAdapterName(svc), resolver.Support(dawport.CapTransportSync), svc.transportSyncer, same, action, seconds, until, trackGUID)
 	return encodeBinding(result, nil)
+}
+
+// transportSyncContext bounds one call of the transport. Each is waited for as long as a change: a play, a stop or a cursor move the DAW
+// has read, and the watch, whose renewal taken back at the short wait read to the page as a refused lease and ended a play on a slow
+// link (#3752). The watch changes nothing, so it is a bridge.PatientRead. A DAW gone quiet is seen by the page, from positions that stop.
+func transportSyncContext(action string) (context.Context, context.CancelFunc) {
+	base := context.Background()
+	if action == transportsync.ActionWatch {
+		base = bridge.PatientRead(base)
+	}
+	return context.WithTimeout(base, writeCommandTimeout)
 }
 
 // rememberSyncProject resolves the .rpp that is this book's project and keeps it for emitDawPosition; "" when the folder has none or several unchosen.

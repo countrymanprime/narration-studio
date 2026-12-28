@@ -1,6 +1,6 @@
 import { startingStatement } from '../../daw/dawSession';
 import { apiErrorMessage } from '../../api/errorMessage';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { summarizeTracks } from '../../api/chapterTrackSummary';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
@@ -10,6 +10,8 @@ import { InsetCard } from '../primitives/InsetCard';
 import { Panel } from '../primitives/Panel';
 import { SlideOver } from '../primitives/SlideOver';
 import type { Notify } from '../primitives/Toast';
+import { focusWhatCameIn } from '../layout/focusWhatCameIn';
+import { useReadsMessage, useToldRead } from '../storybible/useToldRead';
 import { useStageRecommendations } from '../stages/useStageRecommendations';
 import { AudacityLinkCard } from './AudacityLinkCard';
 import { CheckLine } from '../layout/CheckLine';
@@ -19,6 +21,7 @@ import { ChapterSyncPanel } from './ChapterSyncPanel';
 import { LayoutToggle, VoicesCard } from './VoicesCard';
 import { VoiceLayoutContext } from './voiceLayout';
 import { useVoiceTracks } from './useVoiceTracks';
+import { useVoiceSetup } from './voiceLayout';
 import { DAW_TOOL_GROUPS } from './dawTools';
 import { DawToolsMenu } from './DawToolsMenu';
 import { useChapterLinks } from './useChapterLinks';
@@ -42,6 +45,9 @@ function folderOf(path: string): string {
   const cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
   return cut > 0 ? path.slice(0, cut) : '';
 }
+
+/** After a Retry that worked the keyboard is on what was read, whose text takes it: the card's buttons all act, and a second Enter would press one. */
+const focusProject = focusWhatCameIn({ within: '[data-after-retry]' });
 
 const NO_TRACKS: ChapterTrackSummary[] = [];
 
@@ -130,6 +136,7 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
   const audacityOutline = useMemo(() => audacityProject && { path: audacityProject.path, tracks: summarizeTracks(audacityProject.tracks) }, [audacityProject]);
   const project = forAudacity ? audacityOutline : (trackState.outline ?? trackState.savedOutline);
   const voices = useVoiceTracks(notify);
+  const { held: voiceHeld } = useVoiceSetup();
   // Chapter sync draws the layout switch as its Layout row while it is drawn at all; otherwise the Voices card does.
   const [layoutInSync, setLayoutInSync] = useState(false);
   // The one reader of the chapter links: the Link chapters button and dialog, and the Chapter links table both use it.
@@ -141,39 +148,37 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
     (chapter) => chapter.causes.includes('unmapped_track') || chapter.causes.includes('unconfirmed_mapping'),
   ).length;
 
-  useEffect(() => {
-    let active = true;
-    void api
-      .tracksDiscover()
-      .then((next) => {
-        if (active) setDiscovery(next);
-      })
-      .catch((reason) => {
-        if (active) setError(apiErrorMessage(reason));
-      });
-    return () => {
-      active = false;
-    };
-  }, [api, audacityHeard]);
+  const { read: readDiscovery, again: discoveryAgain } = useToldRead({
+    what: forAudacity ? 'The Audacity project' : 'The REAPER project file',
+    ask: () => api.tracksDiscover(),
+    show: setDiscovery,
+  });
+  useEffect(() => void readDiscovery(), [readDiscovery, audacityHeard]);
 
+  const { read: readAudacityTracks, again: audacityTracksAgain } = useToldRead({
+    what: 'The Audacity tracks',
+    ask: () => api.tracksList(),
+    show: setAudacityProject,
+  });
+  const readsAudacityTracks = forAudacity && !!discovery?.selected;
   useEffect(() => {
-    if (!forAudacity || !discovery?.selected) return;
-    let active = true;
-    void api
-      .tracksList()
-      .then((next) => {
-        if (active) {
-          setAudacityProject(next);
-          setError('');
-        }
-      })
-      .catch((reason) => {
-        if (active) setError(apiErrorMessage(reason));
-      });
-    return () => {
-      active = false;
-    };
-  }, [api, forAudacity, discovery?.selected, audacityHeard]);
+    if (readsAudacityTracks) void readAudacityTracks();
+  }, [readsAudacityTracks, discovery?.selected, audacityHeard, readAudacityTracks]);
+
+  // One Retry in the project's card for both, and one message (#3850).
+  const projectReads = readsAudacityTracks ? [discoveryAgain, audacityTracksAgain] : [discoveryAgain];
+  const readProjectAgain = useReadsMessage(projectReads, 'the project');
+  const projectUnread = projectReads.filter((read) => read.unread);
+  const projectRetry = projectUnread.length > 0 && (
+    <IconButton
+      ref={focusProject}
+      action="retry"
+      label="Read the project again"
+      // Not while one of several is out: a press still reads the others.
+      pending={projectUnread.every((read) => read.busy)}
+      onClick={() => void readProjectAgain()}
+    />
+  );
 
   const selectRpp = (path: string) => {
     setError('');
@@ -199,11 +204,17 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
           <IconButton action="gear" label="Recording settings" onClick={onOpenRecordingSettings} />
         </div>
         {forAudacity ? (
-          <Panel title="Audacity project">
-            <AudacityLinkCard view={audacity} notify={notify} />
+          <Panel
+            title="Audacity project"
+            subtitle={!audacityProject && projectUnread.length > 0 ? 'Tracks not read' : undefined}
+            actions={projectRetry || undefined}
+          >
+            <div data-after-retry="" tabIndex={-1} role="group" aria-label="Audacity project">
+              <AudacityLinkCard view={audacity} notify={notify} />
+            </div>
           </Panel>
         ) : (
-          <ProjectSection discovery={discovery} link={link} onSelectRpp={selectRpp} />
+          <ProjectSection discovery={discovery} unread={discoveryAgain.unread} retry={projectRetry} link={link} onSelectRpp={selectRpp} />
         )}
         {forAudacity && discovery && !discovery.selected && (
           <p role="status" className="text-sm" style={{ color: 'var(--text-muted)' }}>
@@ -256,8 +267,13 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
         )}
         {project && !awaitingLinks && <ChapterLinksTable links={links} notify={notify} live={forAudacity ? undefined : live} />}
         {(awaitingTracks || awaitingLinks) && (
-          <Panel title="Chapter links" flush subtitle={<LiveTracksStatus live={live} />} actions={<LiveTracksRefresh live={live} />}>
-            {null}
+          <Panel title="Chapter links" flush subtitle={!voiceHeld && <LiveTracksStatus live={live} />} actions={<LiveTracksRefresh live={live} />}>
+            {/* The links wait for the voice setup too: say so rather than draw an empty card (#3295). */}
+            {voiceHeld && (
+              <p role="status" className="px-4 py-3 text-sm text-[var(--text-muted)]">
+                {READING_TRACKS}
+              </p>
+            )}
           </Panel>
         )}
         {hasTracks && !forAudacity && (
@@ -266,11 +282,14 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
             chapters={links.chapters}
             mappings={links.mappings}
             setup={voices.setup}
+            setupAgain={voices.setupAgain}
             characters={voices.characters}
+            charactersAgain={voices.charactersAgain}
             onLayout={voices.setLayout}
             onTrackCharacters={voices.setTrackCharacters}
             onNarratorCharacter={voices.setNarratorCharacter}
             onNotAVoice={voices.setNotAVoice}
+            notify={notify}
             layoutInCard={!layoutInSync}
           />
         )}
@@ -282,7 +301,21 @@ function EnginePanelBody({ notify, link, onOpenRecordingSettings }: { notify: No
 // The linked `.rpp` and its link action. The panel reads the project folder's `.rpp`
 // through its own discovery flow, independent of the manifest link, so the link button is an extra "point at a different file"
 // action beside it, not a gate (one binding, three call sites: here, Settings' DAW category, an import).
-function ProjectSection({ discovery, link, onSelectRpp }: { discovery?: TracksDiscovery; link: EngineLinkState; onSelectRpp: (path: string) => void }) {
+function ProjectSection({
+  discovery,
+  unread,
+  retry,
+  link,
+  onSelectRpp,
+}: {
+  discovery?: TracksDiscovery;
+  /** The project's files could not be read. */
+  unread: boolean;
+  /** The Retry of that read, while it is unread. */
+  retry: ReactNode;
+  link: EngineLinkState;
+  onSelectRpp: (path: string) => void;
+}) {
   const mismatch = link.dawFileLinked && link.dawReachable && !link.dawProjectMatches;
   const notRunning = link.dawFileLinked && !link.dawReachable;
   const starting = useDawStarting();
@@ -294,11 +327,14 @@ function ProjectSection({ discovery, link, onSelectRpp }: { discovery?: TracksDi
       actions={
         picking ? undefined : (
           // A short label of one width either way (ENX-25); the card's title already says it is the REAPER project file.
-          <IconButton action={link.dawFileLinked ? 'changeLink' : 'linkFile'} pending={link.linkingDawFile} onClick={link.onLinkDawFile} />
+          <>
+            {retry}
+            <IconButton action={link.dawFileLinked ? 'changeLink' : 'linkFile'} pending={link.linkingDawFile} onClick={link.onLinkDawFile} />
+          </>
         )
       }
     >
-      <div className="space-y-3 text-sm">
+      <div data-after-retry="" tabIndex={-1} role="group" aria-label="REAPER project" className="space-y-3 text-sm">
         {discovery?.selected && (
           <div className="min-w-0">
             <div className="font-medium [overflow-wrap:anywhere]">{basename(discovery.selected)}</div>
@@ -335,7 +371,7 @@ function ProjectSection({ discovery, link, onSelectRpp }: { discovery?: TracksDi
             </div>
           </InsetCard>
         )}
-        {!discovery && <p role="status">Looking for the REAPER project file…</p>}
+        {!discovery && <p role="status">{unread ? 'The project file was not read.' : 'Looking for the REAPER project file…'}</p>}
         {discovery && discovery.candidates.length === 0 && (
           <p style={{ color: 'var(--text-muted)' }}>
             <b className="font-semibold" style={{ color: 'var(--text)' }}>

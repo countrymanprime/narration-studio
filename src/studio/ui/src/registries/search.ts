@@ -7,6 +7,8 @@ export type SearchHit = {
   sub?: string;
   /** The title split around the matched term, so the menu can mark the match. `pre + hit + post` is the title. */
   snippet?: { pre: string; hit: string; post: string };
+  /** For the page's own search alone: the whole menu already lists this as a command. */
+  pageOnly?: true;
   run: () => void;
 };
 

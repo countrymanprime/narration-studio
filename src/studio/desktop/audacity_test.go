@@ -2,6 +2,7 @@ package main
 
 import (
 	"desktop/internal/brand"
+	"desktop/internal/persist"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,13 +23,30 @@ func audacityProject(t *testing.T) string {
 	return project
 }
 
+// The write is atomic, as the app's own are: a test that rewrites a file a running host reads (the background checks read settings.json)
+// must not show it a truncated one, which the host rightly treats as damage and replaces with the previous copy (#4580).
 func writeNested(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+	if err := persist.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// writeNested must replace the file, never empty it and fill it again: a second name of the old file still holds the old content.
+func TestWriteNestedReplacesTheFileInOneStep(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	writeNested(t, path, "old")
+	if err := os.Link(path, path+".old"); err != nil {
+		t.Fatal(err)
+	}
+	writeNested(t, path, "new")
+	for name, want := range map[string]string{path: "new", path + ".old": "old"} {
+		if got, err := os.ReadFile(name); err != nil || string(got) != want {
+			t.Errorf("%s holds %q (%v), want %q", filepath.Base(name), got, err, want)
+		}
 	}
 }
 

@@ -80,7 +80,7 @@ describe('ChapterStrip', () => {
   });
 });
 
-const pin = (id: string, sec: number, done = false): Pin => ({ id, sec, colour: 'red', done, label: `Note ${id}` });
+const pin = (id: string, sec: number, done = false): Pin => ({ id, sec, colour: 'red', done, label: `Note ${id}`, time: `0:${sec}` });
 
 function Harness({
   initial = { start: 0, len: 60 },
@@ -114,16 +114,17 @@ function Harness({
   );
 }
 
-const label = () => document.querySelector('[data-window-label]')!.textContent;
+// Drawn with a no-break space after "to"; read here as written.
+const label = () => document.querySelector('[data-window-label]')!.textContent!.replace(/\u00a0/g, ' ');
 
 describe('WaveformWindow', () => {
   it('centres the window on a selected note outside it and leaves one inside', () => {
     render(<Harness />);
     fireEvent.click(screen.getByRole('button', { name: 'Note a' }));
-    expect(label()).toBe('00:00:00.000–00:01:00.000');
+    expect(label()).toBe('00:00:00.000 to 00:01:00.000');
     cleanup();
     render(<Harness initialSel="b" />);
-    expect(label()).toBe('00:06:10.000–00:07:10.000');
+    expect(label()).toBe('00:06:10.000 to 00:07:10.000');
   });
 
   it('selects the earliest note in view when the window moves off the selection', () => {
@@ -134,18 +135,39 @@ describe('WaveformWindow', () => {
     expect(onPin).toHaveBeenCalledWith('b');
   });
 
+  it('zooms about the selected note where the middle would lose it, and never changes the selection (#4683)', () => {
+    const onPin = vi.fn();
+    render(<Harness initial={{ start: 0, len: 60 }} initialSel="a" pins={[pin('a', 12), pin('b', 32)]} onPin={onPin} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    expect(label()).toBe('00:00:00.000 to 00:00:30.000');
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+    expect(onPin).not.toHaveBeenCalled();
+  });
+
+  it('zooms about the middle when the selected note is already out of view, and leaves it selected', () => {
+    const onPin = vi.fn();
+    render(<Harness initial={{ start: 0, len: 60 }} initialSel="a" pins={[pin('a', 12), pin('b', 100)]} onPin={onPin} />);
+    for (let i = 0; i < 12; i += 1) fireEvent.keyDown(screen.getByRole('slider', { name: 'Window end' }), { key: 'ArrowRight', shiftKey: true });
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Window' }), { key: 'ArrowRight', shiftKey: true });
+    onPin.mockClear();
+    const before = label();
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    expect(label()).not.toBe(before);
+    expect(onPin).not.toHaveBeenCalled();
+  });
+
   it('steps through the lengths, disables at the ends and clamps to a short chapter', () => {
     render(<Harness initial={{ start: 0, len: 30 }} total={90} />);
     const out = screen.getByRole('button', { name: 'Zoom out' });
     const zin = screen.getByRole('button', { name: 'Zoom in' });
     expect(zin.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(out);
-    expect(label()).toBe('00:00:00.000–00:01:00.000');
+    expect(label()).toBe('00:00:00.000 to 00:01:00.000');
     fireEvent.click(out);
-    expect(label()).toBe('00:00:00.000–00:01:30.000');
+    expect(label()).toBe('00:00:00.000 to 00:01:30.000');
     expect(out.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(zin);
-    expect(label()).toBe('00:00:15.000–00:01:15.000');
+    expect(label()).toBe('00:00:15.000 to 00:01:15.000');
   });
 
   it('drags the window keeping the grabbed spot, centres on an outside click, resizes by its handles and nudges by keys', () => {
@@ -156,10 +178,10 @@ describe('WaveformWindow', () => {
     fireEvent.pointerDown(overview, { clientX: 140, button: 0 });
     fireEvent.pointerMove(overview, { clientX: 240 });
     fireEvent.pointerUp(overview);
-    expect(label()).toBe('00:03:20.000–00:05:00.000');
+    expect(label()).toBe('00:03:20.000 to 00:05:00.000');
     fireEvent.pointerDown(overview, { clientX: 600, button: 0 });
     fireEvent.pointerUp(overview);
-    expect(label()).toBe('00:09:10.000–00:10:50.000');
+    expect(label()).toBe('00:09:10.000 to 00:10:50.000');
 
     const start = screen.getByRole('slider', { name: 'Window start' });
     const end = screen.getByRole('slider', { name: 'Window end' });
@@ -173,17 +195,21 @@ describe('WaveformWindow', () => {
     expect(document.body.dataset.leaked).toBeUndefined();
   });
 
-  it('merges pins that would touch into a counted button unless one is selected, and draws a decided pin hollow', () => {
+  it('merges pins that would touch into a counted button that names them, the selected one among them, and draws a decided pin hollow', () => {
     const pins = [pin('a', 10), pin('b', 10.5, true), pin('c', 50)];
     render(<Harness initial={{ start: 0, len: 60 }} pins={pins} />);
-    expect(screen.getByRole('button', { name: '2 notes' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '2 notes: 0:10, 0:10.5' }).getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByRole('button', { name: 'Note c' })).toBeTruthy();
     cleanup();
     render(<Harness initial={{ start: 0, len: 60 }} pins={pins} initialSel="a" />);
-    expect(screen.queryByRole('button', { name: '2 notes' })).toBeNull();
-    const decided = screen.getByRole('button', { name: 'Note b' });
-    expect(decided.getAttribute('data-hollow')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Note a' }).getAttribute('data-hollow')).toBeNull();
+    const group = screen.getByRole('button', { name: '2 notes: 0:10 (selected), 0:10.5' });
+    expect(group.getAttribute('aria-pressed')).toBe('true');
+    // Each press reaches the next note of the group.
+    fireEvent.click(group);
+    expect(screen.getByRole('button', { name: '2 notes: 0:10, 0:10.5 (selected)' })).toBeTruthy();
+    cleanup();
+    render(<Harness initial={{ start: 0, len: 60 }} pins={[pin('b', 10, true), pin('c', 50)]} />);
+    expect(screen.getByRole('button', { name: 'Note b' }).getAttribute('data-hollow')).toBe('true');
   });
 
   it('takes pins, bands and the playhead as props and names the waveform', () => {

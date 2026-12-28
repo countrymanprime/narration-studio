@@ -1,3 +1,4 @@
+import { named } from '../../../studio/commands/named';
 import { plural } from '../../../plural';
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useSharedSave, useUnsavedDraft } from '../../../studio/drafts/unsavedDrafts';
@@ -116,7 +117,8 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
   const [who, setWho] = useState<FindingThreadAuthor>('proofer');
   const [reply, setReply] = useState('');
   const [failure, setFailure] = useState<string>();
-  const removal = useRowRemoval<HTMLElement>();
+  // With the mouse the page keeps the keyboard after a delete, so Space plays; with a key it goes on to a row or the reply box (#4961).
+  const removal = useRowRemoval<HTMLElement>(undefined, undefined, undefined, undefined, () => null);
   const thread = finding.review.thread ?? [];
 
   const send = async (change: FindingThreadChange): Promise<boolean> => {
@@ -133,7 +135,11 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
     const sent = reply;
     const saved = await send({ op: 'add', who, text: sent });
     // Only what was sent is cleared: text typed while the save was in flight stays in the box (#3400 L6).
-    if (saved) setReply((now) => (now === sent ? '' : now));
+    if (saved) {
+      setReply((now) => (now === sent ? '' : now));
+      // Said for every way of saving it, "Save & continue" included (#4892).
+      overlay.announce('Note added.');
+    }
     return saved;
   };
   const saveReply = useSharedSave(saveReplyNow);
@@ -153,6 +159,7 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
   };
   // A note typed and not yet added is held text: leaving the page asks first (#3400).
   useUnsavedDraft('finding-note-reply', {
+    notYet: 'Your reply is not sent yet.',
     dirty: reply.trim() !== '',
     label: 'the note you are writing',
     brief: 'your new note',
@@ -165,7 +172,7 @@ export function FindingThread({ finding, api, onChanged }: { finding: Finding; a
     action.run(`delete-${message.id}`, async () => {
       // A deleted note is one journal entry, so Ctrl+Z and History bring it back as the toast's Undo does. `send` has already said why when it fails.
       const done = await journal.act<null>({
-        label: 'Deleted a note',
+        ...named(message.text, (quoted) => `Deleted the note ${quoted}`, 'Deleted a note'),
         touches: [`proof/finding/${finding.id}`],
         run: async () =>
           (await send({ op: 'delete', messageId: message.id }))

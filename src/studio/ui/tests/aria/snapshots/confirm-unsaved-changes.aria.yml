@@ -7,6 +7,6 @@
     - heading "Unsaved changes" [level=2]
     - button "Close"
     - paragraph: Save or discard your changes to Alice before leaving?
-    - button "Cancel"
+    - button "Keep editing"
     - button "Discard & continue"
     - button "Save & continue"

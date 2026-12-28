@@ -22,7 +22,9 @@ import (
 type Values map[string]string
 
 type Store struct {
-	mu sync.Mutex
+	// saving is held across each Save's read and write. A store and its snapshots share it: they write the same files.
+	saving *sync.Mutex
+	mu     sync.Mutex
 	// +checklocks:mu
 	repo string
 	// +checklocks:mu
@@ -42,7 +44,7 @@ type heldFiles struct{ byPath *sync.Map }
 
 // New is a store over the defaults in repo and the settings of the project in folder project ("" for none).
 func New(repo, project string) *Store {
-	return &Store{repo: repo, project: project, held: heldFiles{byPath: &sync.Map{}}}
+	return &Store{repo: repo, project: project, held: heldFiles{byPath: &sync.Map{}}, saving: &sync.Mutex{}}
 }
 func (s *Store) SetProject(project string) { s.mu.Lock(); defer s.mu.Unlock(); s.project = project }
 
@@ -68,7 +70,7 @@ func (s *Store) Snapshot() *Store {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	view := &Store{repo: s.repo, project: s.project, held: s.held, seen: map[string]map[string]any{}}
+	view := &Store{repo: s.repo, project: s.project, held: s.held, saving: s.saving, seen: map[string]map[string]any{}}
 	view.persist.Store(s.reporter())
 	return view
 }
@@ -290,6 +292,8 @@ func (s *Store) Fields(scope string) map[string]map[string]any {
 // override; global nil is retained as JSON null for compatibility with the
 // previous host's explicit global reset representation.
 func (s *Store) Save(tool, scope string, changes map[string]*string) error {
+	s.saving.Lock()
+	defer s.saving.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	path := globalPath()

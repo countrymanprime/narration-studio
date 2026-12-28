@@ -14,8 +14,8 @@ import (
 	"desktop/internal/dawport"
 )
 
-// Timeout is the usual wait for one call to the DAW and the wait the "did not answer" sentence names. The host gives a play, a stop or a
-// cursor move longer, so that one the DAW has read is waited for; the watch keeps this.
+// Timeout is the usual wait for one call to the DAW and the wait the "did not answer" sentence names. The host gives every call longer
+// (transportSyncContext), so that a slow link is not a failure.
 const Timeout = 3 * time.Second
 
 // Lease is the position-stream lease one "watch" asks for. The page renews it every Lease/2, so one missed renewal is tolerated and a closed page
@@ -29,7 +29,9 @@ const (
 	// ActionPlayRange plays the stretch from seconds to until and has the DAW stop itself at until.
 	ActionPlayRange = "playRange"
 	ActionStop      = "stop"
-	ActionWatch     = "watch"
+	// ActionStopOwn stops the play this app started, only if it is still the one the DAW plays (a play answered too late).
+	ActionStopOwn = "stopOwn"
+	ActionWatch   = "watch"
 )
 
 const (
@@ -55,7 +57,7 @@ func Do(ctx context.Context, name string, support dawport.Support, syncer dawpor
 		return dawport.Refused(support.Message)
 	}
 	switch action {
-	case ActionCursor, ActionPlay, ActionPlayRange, ActionStop, ActionWatch:
+	case ActionCursor, ActionPlay, ActionPlayRange, ActionStop, ActionStopOwn, ActionWatch:
 	default:
 		return dawport.Refused(unknown)
 	}
@@ -68,7 +70,7 @@ func Do(ctx context.Context, name string, support dawport.Support, syncer dawpor
 	if syncer == nil {
 		return dawport.Refused(fmt.Sprintf(notConnected, name, name))
 	}
-	if action != ActionStop && !sameProject() {
+	if action != ActionStop && action != ActionStopOwn && !sameProject() {
 		return dawport.Refused(fmt.Sprintf(otherProject, name, name))
 	}
 	var err error
@@ -79,6 +81,11 @@ func Do(ctx context.Context, name string, support dawport.Support, syncer dawpor
 		_, err = syncer.PlayFrom(ctx, seconds, trackGUID)
 	case ActionPlayRange:
 		_, _, err = syncer.PlayRange(ctx, seconds, until, trackGUID)
+	case ActionStopOwn:
+		var stopped bool
+		if stopped, err = syncer.StopOwn(ctx); err == nil {
+			return dawport.OK("", stopped).WithUndoSteps(0)
+		}
 	case ActionStop:
 		_, err = syncer.Stop(ctx)
 	case ActionWatch:

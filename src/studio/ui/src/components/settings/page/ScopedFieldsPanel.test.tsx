@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { act } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../../api/ApiContext';
 import { createMockApi } from '../../../api/mockApi';
+import { overlay } from '../../../overlay/overlayService';
 import { ScopedFieldsPanel } from './ScopedFieldsPanel';
 import { SettingsFormsProvider } from '../data/settingsForms';
 
@@ -58,11 +59,11 @@ it('names the two chunk_seconds fields for what each one chunks, whatever the ho
       </ApiProvider>,
     );
   draw('TranscriptCompare');
-  const compare = await screen.findByRole('combobox', { name: 'Compare chunk length' });
+  const compare = await screen.findByRole('combobox', { name: 'Compare piece length' });
   expect(Array.from((compare as HTMLSelectElement).options).map((option) => option.value)).toEqual(['30', '60', '300', '600']);
   cleanup();
   draw('RecordingCoverage');
-  const coverage = await screen.findByRole('combobox', { name: 'Coverage chunk length (0 = each item whole)' });
+  const coverage = await screen.findByRole('combobox', { name: 'Recording check piece length (0 = each item whole)' });
   expect(Array.from((coverage as HTMLSelectElement).options).map((option) => option.value)).toContain('0');
 });
 
@@ -90,7 +91,7 @@ it('a refused colour draft counts as unsaved: the page is told, and a scope swit
   expect(onDirtyChange).toHaveBeenLastCalledWith(true);
   expect((await misread()).getAttribute('aria-invalid')).toBe('true');
   fireEvent.click(screen.getByRole('button', { name: 'This project' }));
-  expect(await screen.findByText('Save or discard changes before leaving?')).toBeTruthy();
+  expect(await screen.findByText('Save or discard changes before you continue?')).toBeTruthy();
 });
 
 it('Discard & continue drops the refused draft: the other scope shows its own colour, unmarked', async () => {
@@ -358,4 +359,31 @@ it("an emptied colour under This project clears the project's own colour", async
   expect(saved).toHaveBeenCalledExactlyOnceWith('TranscriptCompare', 'project', { color_misread: null });
   expect((await misread()).value).toBe(inherited);
   expect(screen.queryByText('Unsaved changes')).toBeNull();
+});
+
+it('takes the failed read’s toast away with the page, and its Retry then reads nothing', async () => {
+  const api = createMockApi();
+  const answer = api.settingsForScope.bind(api);
+  // The computer's read answers, so the project's failure is one the page does not already say: it is toasted.
+  const read = vi.fn(async (scope: 'global' | 'project') => {
+    if (scope === 'project') throw new Error('the settings file is damaged');
+    return answer(scope);
+  });
+  api.settingsForScope = read;
+  const notify = vi.fn();
+  const dismiss = vi.spyOn(overlay, 'dismissTopic');
+  const view = render(
+    <ApiProvider api={api}>
+      <SettingsFormsProvider notify={notify} onDirtyChange={vi.fn()} registerActions={vi.fn()}>
+        <ScopedFieldsPanel id="cleanup" title="Silence cleanup" tool="Cleanup" scopes={['project']} notify={vi.fn()} />
+      </SettingsFormsProvider>
+    </ApiProvider>,
+  );
+  await waitFor(() => expect(notify).toHaveBeenCalled());
+  const retry = notify.mock.calls[0]![2] as { onAction: () => void };
+  view.unmount();
+  expect(dismiss).toHaveBeenCalledWith('settings-read:project');
+  retry.onAction();
+  expect(read.mock.calls.filter(([scope]) => scope === 'project')).toHaveLength(1);
+  dismiss.mockRestore();
 });

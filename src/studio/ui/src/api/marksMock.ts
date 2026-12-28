@@ -183,6 +183,20 @@ export function createMarksMock(ready: Promise<unknown>, chapters: () => Manuscr
       if (!removed) throw new Error('that message is no longer there');
       return wireClone({ mark, message: removed });
     },
+    // Like the host (`marks.Service.RestoreType`): all or nothing.
+    marksRestoreType: async (type, index, removed) => {
+      await ready;
+      if (types.some((other) => other.key === type.key)) throw new Error('it is already in the list');
+      const back = removed.map(({ paragraph: _line, stale, staleReason: _reason, quote, ...mark }) => {
+        if (stored.some((other) => other.id === mark.id)) throw new Error('one of its marks is already in the script');
+        const row: Stored = { ...mark, quote, thread: [...mark.thread] };
+        if (!stale && resolve(row).stale) throw new Error('the text under one of its marks has changed');
+        return row;
+      });
+      types = [...types.slice(0, index), { ...type }, ...types.slice(index)];
+      stored = [...stored, ...back];
+      return list();
+    },
     marksRestoreMessage: async (id, index, message) => {
       await ready;
       checkMessage(message);
@@ -190,6 +204,25 @@ export function createMarksMock(ready: Promise<unknown>, chapters: () => Manuscr
         inThread(mark, index, mark.thread.length + 1);
         return { ...mark, thread: [...mark.thread.slice(0, index), { ...message }, ...mark.thread.slice(index)] };
       });
+    },
+    marksChange: async (id, typeKey, text) => {
+      await ready;
+      const cleaned = cleanText(text);
+      const type = types.find((candidate) => candidate.key === typeKey);
+      if (!type) throw new Error('that kind of mark is no longer there');
+      return change(id, ({ status, ...mark }) => {
+        if (type.asks && !cleaned) throw new Error('write the question first');
+        return { ...mark, type: typeKey, text: cleaned, ...(type.asks ? { status: status ?? ('open' as const) } : {}) };
+      });
+    },
+    marksRestore: async ({ paragraph: _line, stale: _stale, staleReason: _reason, quote, ...mark }) => {
+      await ready;
+      const type = types.find((candidate) => candidate.key === mark.type);
+      if (!type) throw new Error('that kind of mark is no longer there');
+      if (stored.some((other) => other.id === mark.id)) throw new Error('that mark is already there');
+      const back: Stored = { ...mark, quote, thread: [...mark.thread], ...(type.asks && !mark.status ? { status: 'open' as const } : {}) };
+      stored = [...stored, back];
+      return wireClone(resolve(back));
     },
     marksSetStatus: async (id, status) => {
       await ready;

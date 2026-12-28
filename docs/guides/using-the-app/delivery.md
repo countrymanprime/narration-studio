@@ -45,7 +45,7 @@ longest file, MP3 format and channels. Each value sits right after its name. A b
 
 A custom profile's name, its limits (a lowest and a highest box each) and its longest file can be changed in
 place (every lowest box, "to", highest box and unit stand in one column down the card); the change is saved when
-you press Enter or leave the box, and a rule it turned off reads **Off**. A
+you press Enter (holding the key does nothing more) or leave the box, and a rule it turned off reads **Off**. A
 blank name, a name over 80 characters or a limit that is not a number is ignored (a minus typed as "−" or "-" is
 read as one, and "-0" is 0), a sentence under the card says so
 ("A profile needs a name, so the name was left as it was.") and the box shows the saved value again. The name box
@@ -59,7 +59,8 @@ so your files are judged the same way as before.
 ![Delivery judged against a custom profile: its name and each limit can be edited in place](../../images/ui/delivery-custom-profile.webp)
 
 The card reads the profiles again when you return to the window, so a profile you changed or deleted in
-Settings is picked up. If the profiles cannot be read, the card says so, when the host last answered, and
+Settings is picked up. If the profile this project chose is gone, a line in the card says so and names the profile
+used instead. If the profiles cannot be read, the card says so, when the host last answered, and
 offers **Check again**.
 
 ## Before you build
@@ -84,8 +85,8 @@ measurement is running, from here or from Master & QC, the panel says so and Bui
 chapters, the credits and the measurement have each been read.
 
 If any of them cannot be read, Delivery does not guess. It shows an error message at the bottom right of the window,
-"Can't tell which chapters pass" with the reason, and offers **Retry**, which reads all three again. Nothing is added to the page, so
-nothing under it moves. It reads the measurement again by itself every two seconds while the message is up, and the
+"Can't tell which chapters pass" with the reason, and offers **Retry**, which reads all three again. The message leaves after about 20 seconds;
+**Read the chapters and the measurement again** stays in the title of **Before you build** until the read works, and nothing under it moves. It reads the measurement again by itself every two seconds while the message is up, and the
 chapters when you return to the window. If a list was already showing, it stays, and the message adds "The list below
 may be out of date".
 
@@ -133,7 +134,7 @@ is a chapter whose title makes a file name longer than Windows allows.
 ![Delivery after the host refused the build: its reason in an error message, and nothing written](../../images/ui/delivery-build-failed.webp)
 
 If the host stops answering while a build runs, Delivery shows an error message, "Can't tell how the build is going"
-with the reason, and **Retry** on it. **Retry** reads again at once, and the message goes when the host answers. The build keeps running on the host and **Cancel** is still there. Beside Build the
+with the reason, and **Retry** on it. **Retry** reads again at once, and the message goes when the host answers. When the message has left by itself, **Ask how the build is going again** beside Build does the same. The build keeps running on the host and **Cancel** is still there. Beside Build the
 sentence about the build ("Building the package…") is left out until the host answers again.
 
 ![Delivery with a running build and a host that no longer answers: the line beside Build, with the error message at the corner](../../images/ui/delivery-host-quiet.webp)
@@ -146,7 +147,7 @@ host reports that the build ended; **Retry** on the quiet message asks for that.
 
 ### Embedding chapter tags
 
-The tags icon button, **Embed chapter tags**, beside **Build**, adds ID3 chapter markers to an MP3 of the whole book that you have already rendered, timed from the chapter files of your last chapter render. It is on whatever the build says, with any DAW or none, because it never talks to REAPER. **Embed chapter tags** in the dialog is off, with its reason in the hint, until there is a chapter render, a file and the confirmation. The dialog lists those chapters and marks any that are "not rendered yet"; every one must exist first. With no chapter render configured it says so and points to **Prepare chapter render…** in **DAW tools** on [Editing](editing.md#the-daw-tools-menu), [Proof](proof.md#the-daw-tools-menu) or [Master & QC](master-and-qc.md). Enter the path of the combined book MP3 and tick the confirmation: the file you name is never changed, and a new, tagged copy is written beside it. The dialog says it is reading the last render before it lists anything. Spaces around the path are ignored. If the app does not answer within 15 seconds when it reads the render, the dialog says so and offers **Check again**. If it does not answer within a minute while writing, the dialog says so, **Cancel** and Esc work again, and **Embed chapter tags** stays off until the app answers, so the same file is not written twice; if the copy arrives late, its path is shown. Changing the path or the confirmation clears the last result.
+The tags icon button, **Embed chapter tags**, beside **Build**, adds ID3 chapter markers to an MP3 of the whole book that you have already rendered, timed from the chapter files of your last chapter render. It is on whatever the build says, with any DAW or none, because it never talks to REAPER. **Embed chapter tags** in the dialog is off, with its reason in the hint, until there is a chapter render, a file and the confirmation. The dialog lists those chapters and marks any that are "not rendered yet"; every one must exist first. With no chapter render configured it says so and points to **Prepare chapter render…** in **DAW tools** on [Editing](editing.md#the-daw-tools-menu), [Proof](proof.md#the-daw-tools-menu) or [Master & QC](master-and-qc.md). Enter the path of the combined book MP3 and tick the confirmation: the file you name is never changed, and a new, tagged copy is written beside it. The dialog says it is reading the last render before it lists anything. Spaces around the path are ignored. If the app does not answer within 15 seconds when it reads the render, the dialog says so and offers **Check again**. If it does not answer within a minute while writing, the dialog says so, **Cancel** and Esc work again, and **Embed chapter tags** stays off until the app answers, so the same file is not written twice; if the copy arrives late, its path is shown. Changing the path or the confirmation clears the last result. Leaving the dialog with a path or the confirmation in it and no copy written asks first (**Keep editing** or **Discard**).
 
 ![Delivery - Embed chapter tags ready to embed: the combined book MP3, the chapters from the last render and the confirmation](../../images/ui/delivery-chapter-tags.webp)
 

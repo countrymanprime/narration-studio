@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { Call } from '@wailsio/runtime';
 
+import type { Mark } from './contracts/marks';
 import { wailsClient } from './wailsClient';
 import { WireError } from './wire/WireError';
 import { brand } from '../brand.gen';
@@ -1236,6 +1237,19 @@ describe('the marks bindings', () => {
   it('refuses an answer its schema does not accept', async () => {
     standInHost({ MarksList: () => Promise.resolve(JSON.stringify({ ...marks, types: [{ ...type, colour: 'pink' }] })) });
     await expect(wailsClient.marksList()).rejects.toBeInstanceOf(WireError);
+  });
+
+  it('changes and restores a mark, sending only what the file stores', async () => {
+    const change = vi.fn().mockResolvedValue(JSON.stringify(mark));
+    const restore = vi.fn().mockResolvedValue(JSON.stringify(mark));
+    standInHost({ MarksChange: change, MarksRestore: restore });
+    await expect(wailsClient.marksChange('m1', 'ask', 'Right?')).resolves.toEqual(mark);
+    expect(change).toHaveBeenCalledWith('m1', 'ask', 'Right?');
+    await expect(wailsClient.marksRestore(mark as Mark)).resolves.toEqual(mark);
+    const sent = restore.mock.calls[0]![0] as Record<string, unknown>;
+    expect(sent).toMatchObject({ id: mark.id, quote: mark.quote, createdAt: mark.createdAt });
+    expect(Object.keys(sent)).not.toContain('stale');
+    expect(Object.keys(sent)).not.toContain('paragraph');
   });
 
   it('calls the five thread methods with their arguments and decodes each answer', async () => {

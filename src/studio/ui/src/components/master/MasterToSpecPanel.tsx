@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { MasteringProvider } from '../../api/contracts/mastering';
 import type { ExportJob, ExportPlan, MasteringApproval, PackageItemKind } from '../../types';
 import { useErrorToast } from '../../hooks/useErrorToast';
+import { focusWhatCameIn } from '../layout/focusWhatCameIn';
 import { Button } from '../primitives/Button';
 import { IconButton } from '../primitives/IconButton';
 import { Checkbox } from '../primitives/Checkbox';
@@ -21,6 +22,8 @@ const MUTED = { color: 'var(--text-muted)' };
 
 /** Whether the keyboard has fallen to the page: what a control that takes itself away must not leave behind. */
 const onBody = (): boolean => document.activeElement === null || document.activeElement === document.body;
+/** After a read of the export that works, the keyboard goes to the first control under the card's title. */
+const focusCard = focusWhatCameIn({ within: '[data-export-body]' });
 const DANGER = { color: 'var(--danger-text)' };
 
 const KIND_OPTIONS: { value: PackageItemKind; label: string }[] = [
@@ -93,17 +96,21 @@ export function MasterToSpecPanel({
   const afterRemove = useRef<string | 'emptied'>(undefined);
   // A start or pick that failed is a toast, never a line in the card (rule 7, #2632).
   useErrorToast(problem);
+  // The job is read again by the page's Retry; while one runs the poll reads it again too.
+  useErrorToast(jobs.readProblem && !jobs.readingAgain ? `The export could not be read: ${jobs.readProblem}` : undefined, jobs.readAgain);
   // A job that ended in error is a toast too, not a red line under the table (rule 7, #2632).
   useErrorToast(exportJob?.phase === 'error' ? exportJob.message : undefined);
   const revealRef = useRef<HTMLDivElement>(null);
   const hadFiles = useRef(hasFiles);
+  const wasPicking = useRef(jobs.picking);
   // The table sits far below the header's "Master all to spec…" icon on a 15-file book, so drawing it off screen looks like a dead
   // button; and the card's own "Choose files…" button goes away once files are picked. Either way, bring the table into view and put
   // the keyboard on its files. Not on mount: a page that opens with a job running stays where it is.
   // The other way, Remove on the last row takes itself and the table away: the card's own button gets the keyboard back, not <body>.
   const chooseRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (hasFiles && !hadFiles.current) {
+    // Only for a pick: the last run's files that a read brings back (the page opening, a Retry) leave the page and the keyboard where they are.
+    if (hasFiles && !hadFiles.current && wasPicking.current) {
       revealRef.current?.scrollIntoView?.({ block: 'nearest' });
       revealRef.current?.focus();
     }
@@ -114,6 +121,9 @@ export function MasterToSpecPanel({
     if (!hasFiles && hadFiles.current && lost) chooseRef.current?.focus();
     hadFiles.current = hasFiles;
   }, [hasFiles]);
+  useEffect(() => {
+    wasPicking.current = jobs.picking;
+  });
   // A run that ends takes Cancel away with it, whether it was pressed or the run finished: the keyboard goes to Master & encode (or Add
   // files… when nothing is picked), never to the page's <body> (#2935 review).
   const wasRunning = useRef(exportRunning);
@@ -178,138 +188,145 @@ export function MasterToSpecPanel({
       actions={
         // Before any file is picked, the card's primary is a labelled text button that picks them: the owner's rule is primary = text,
         // and the page header's icon stays the secondary way in (#2931). It names what it does, so it is not a second "Master all to spec…".
-        !hasFiles ? (
-          <Button ref={chooseRef} onClick={() => void jobs.pick()} pending={jobs.picking}>
-            {jobs.master ? 'Choose files to master…' : 'Choose files to encode…'}
-          </Button>
-        ) : (
-          // The panel's action sits in its header beside Add files…, where it stays at every width; it used to follow the checkbox's
-          // sentence or drop under it as the window changed (R3MS-12).
-          !showsJob && (
-            <div className="flex flex-wrap gap-2">
-              <Button ref={addRef} variant="secondary" onClick={() => void jobs.pick()} pending={jobs.picking} disabled={jobs.starting}>
-                Add files…
-              </Button>
-              {items.length > 0 && (
-                <Button ref={masterRef} onClick={masterAndEncode} pending={jobs.starting && !approving}>
-                  {jobs.master ? 'Master & encode' : 'Encode'}
+        <>
+          {jobs.unread && (
+            <IconButton ref={focusCard} action="retry" size="sm" label="Read the export again" pending={jobs.readingAgain} onClick={jobs.readAgain} />
+          )}
+          {!hasFiles ? (
+            <Button ref={chooseRef} onClick={() => void jobs.pick()} pending={jobs.picking}>
+              {jobs.master ? 'Choose files to master…' : 'Choose files to encode…'}
+            </Button>
+          ) : (
+            // The panel's action sits in its header beside Add files…, where it stays at every width; it used to follow the checkbox's
+            // sentence or drop under it as the window changed (R3MS-12).
+            !showsJob && (
+              <div className="flex flex-wrap gap-2">
+                <Button ref={addRef} variant="secondary" onClick={() => void jobs.pick()} pending={jobs.picking} disabled={jobs.starting}>
+                  Add files…
                 </Button>
-              )}
-            </div>
-          )
-        )
+                {items.length > 0 && (
+                  <Button ref={masterRef} onClick={masterAndEncode} pending={jobs.starting && !approving}>
+                    {jobs.master ? 'Master & encode' : 'Encode'}
+                  </Button>
+                )}
+              </div>
+            )
+          )}
+        </>
       }
     >
-      {hasFiles && (
-        <div
-          ref={revealRef}
-          tabIndex={0}
-          // Run to the card's edges, so the table's text starts at the card's inset and Remove ends where Add files… does (XMS-8, R3MS-13).
-          className={`scroll-x-edges -mx-4 overflow-x-auto [--panel-pad:0px] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:outline-none focus-visible:ring-inset`}
-        >
-          <Table label="Files to export" columns={COLUMNS} className={TABLE_FLOOR}>
-            <TableHead>
-              <TableRow>
-                <TableHeader>File</TableHeader>
-                <TableHeader>Role</TableHeader>
-                <TableHeader>Title</TableHeader>
-                <TableHeader>Status</TableHeader>
-                <TableHeader hiddenLabel="Remove" />
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {rows.map((item) => {
-                // A running job's row is its own result; otherwise the last job's, unless the row was removed or is starting again.
-                const result = showsJob ? exportJob?.files.find((file) => file.path === item.path) : jobs.resultFor(item.path);
-                const status = exportRowStatus(result);
-                return (
-                  <TableRow key={item.path}>
-                    <TableCell className="break-words">{fileName(item.path)}</TableCell>
-                    <TableCell>
-                      {locked ? (
-                        KIND_OPTIONS.find((option) => option.value === item.kind)?.label
-                      ) : (
-                        <Select
-                          label={`Role for ${fileName(item.path)}`}
-                          value={item.kind}
-                          onChange={(value) => jobs.updateItem(item.path, { kind: value as PackageItemKind })}
-                          options={KIND_OPTIONS}
-                        />
-                      )}
-                    </TableCell>
-                    <TableCell className="break-words">
-                      {item.kind !== 'chapter' ? (
-                        // Only a chapter takes a title; the others say so rather than leave a gap in the column.
-                        <span style={MUTED}>
-                          <span aria-hidden="true">—</span>
-                          <span className="sr-only">No title for this role</span>
-                        </span>
-                      ) : locked ? (
-                        item.title
-                      ) : (
-                        <TextField
-                          label={`Title for ${fileName(item.path)}`}
-                          value={item.title}
-                          onChange={(value) => jobs.updateItem(item.path, { title: value })}
-                        />
-                      )}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      <StatusBadge tone={statusTone(status.status)} label={status.label} />
-                      {result?.status === 'failed' && (
-                        // A reason with no spaces (a long path) breaks anywhere rather than run past the column (#2935 review).
-                        <span className="mt-1 block text-[0.75rem] [overflow-wrap:anywhere] whitespace-normal" style={DANGER}>
-                          {result.error ?? 'unknown reason'}
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell align="right">
-                      {!locked && (
-                        <Button
-                          ref={(button) => {
-                            if (button) removeRefs.current.set(item.path, button);
-                            else removeRefs.current.delete(item.path);
-                          }}
-                          variant="secondary"
-                          onClick={() => remove(item.path, rows)}
-                        >
-                          Remove
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
-      )}
-      {/* With nothing picked the checkbox is the card's body: the one choice that applies before picking. */}
-      {(!hasFiles || (items.length > 0 && !showsJob)) && masterCheckbox}
-      {exportJob && exportRunning && (
-        <div className="mt-3 flex flex-col gap-2">
-          <ProgressBar label="Preparing files" value={exportJob.percent} running valueText={`${exportJob.percent}% prepared`} />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p aria-live="polite" className="text-sm">
+      <div data-export-body>
+        {hasFiles && (
+          <div
+            ref={revealRef}
+            tabIndex={0}
+            // Run to the card's edges, so the table's text starts at the card's inset and Remove ends where Add files… does (XMS-8, R3MS-13).
+            className={`scroll-x-edges -mx-4 overflow-x-auto [--panel-pad:0px] focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:outline-none focus-visible:ring-inset`}
+          >
+            <Table label="Files to export" columns={COLUMNS} className={TABLE_FLOOR}>
+              <TableHead>
+                <TableRow>
+                  <TableHeader>File</TableHeader>
+                  <TableHeader>Role</TableHeader>
+                  <TableHeader>Title</TableHeader>
+                  <TableHeader>Status</TableHeader>
+                  <TableHeader hiddenLabel="Remove" />
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {rows.map((item) => {
+                  // A running job's row is its own result; otherwise the last job's, unless the row was removed or is starting again.
+                  const result = showsJob ? exportJob?.files.find((file) => file.path === item.path) : jobs.resultFor(item.path);
+                  const status = exportRowStatus(result);
+                  return (
+                    <TableRow key={item.path}>
+                      <TableCell className="break-words">{fileName(item.path)}</TableCell>
+                      <TableCell>
+                        {locked ? (
+                          KIND_OPTIONS.find((option) => option.value === item.kind)?.label
+                        ) : (
+                          <Select
+                            label={`Role for ${fileName(item.path)}`}
+                            value={item.kind}
+                            onChange={(value) => jobs.updateItem(item.path, { kind: value as PackageItemKind })}
+                            options={KIND_OPTIONS}
+                          />
+                        )}
+                      </TableCell>
+                      <TableCell className="break-words">
+                        {item.kind !== 'chapter' ? (
+                          // Only a chapter takes a title; the others say so rather than leave a gap in the column.
+                          <span style={MUTED}>
+                            <span aria-hidden="true">—</span>
+                            <span className="sr-only">No title for this role</span>
+                          </span>
+                        ) : locked ? (
+                          item.title
+                        ) : (
+                          <TextField
+                            label={`Title for ${fileName(item.path)}`}
+                            value={item.title}
+                            onChange={(value) => jobs.updateItem(item.path, { title: value })}
+                          />
+                        )}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <StatusBadge tone={statusTone(status.status)} label={status.label} />
+                        {result?.status === 'failed' && (
+                          // A reason with no spaces (a long path) breaks anywhere rather than run past the column (#2935 review).
+                          <span className="mt-1 block text-[0.75rem] [overflow-wrap:anywhere] whitespace-normal" style={DANGER}>
+                            {result.error ?? 'unknown reason'}
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell align="right">
+                        {!locked && (
+                          <Button
+                            ref={(button) => {
+                              if (button) removeRefs.current.set(item.path, button);
+                              else removeRefs.current.delete(item.path);
+                            }}
+                            variant="secondary"
+                            onClick={() => remove(item.path, rows)}
+                          >
+                            Remove
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+        {/* With nothing picked the checkbox is the card's body: the one choice that applies before picking. */}
+        {(!hasFiles || (items.length > 0 && !showsJob)) && masterCheckbox}
+        {exportJob && exportRunning && (
+          <div className="mt-3 flex flex-col gap-2">
+            <ProgressBar label="Preparing files" value={exportJob.percent} running valueText={`${exportJob.percent}% prepared`} />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p aria-live="polite" className="text-sm">
+                {exportJob.message}
+              </p>
+              <Button variant="secondary" onClick={jobs.cancelExport} pending={jobs.cancelling}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+        {exportJob && !exportRunning && exportJob.phase !== 'idle' && exportJob.phase !== 'error' && (
+          <div className={`mt-2 flex flex-wrap items-center justify-between gap-2 ${ARRIVE_CLASSES}`}>
+            <p aria-live="polite" className="min-w-0 flex-[1_1_20rem] text-sm">
               {exportJob.message}
             </p>
-            <Button variant="secondary" onClick={jobs.cancelExport} pending={jobs.cancelling}>
-              Cancel
-            </Button>
+            {exportJob.phase === 'success' && onCheckFiles && (
+              // The export writes new copies and measures nothing, so Delivery and the table above still go by the files that were checked (issue 2631): the tooltip says so.
+              <IconButton action="checkPreparedFiles" onClick={onCheckFiles} />
+            )}
           </div>
-        </div>
-      )}
-      {exportJob && !exportRunning && exportJob.phase !== 'idle' && exportJob.phase !== 'error' && (
-        <div className={`mt-2 flex flex-wrap items-center justify-between gap-2 ${ARRIVE_CLASSES}`}>
-          <p aria-live="polite" className="min-w-0 flex-[1_1_20rem] text-sm">
-            {exportJob.message}
-          </p>
-          {exportJob.phase === 'success' && onCheckFiles && (
-            // The export writes new copies and measures nothing, so Delivery and the table above still go by the files that were checked (issue 2631): the tooltip says so.
-            <IconButton action="checkPreparedFiles" onClick={onCheckFiles} />
-          )}
-        </div>
-      )}
+        )}
+      </div>
       {approving && (
         <MasteringApprovalDialog
           plan={approving}

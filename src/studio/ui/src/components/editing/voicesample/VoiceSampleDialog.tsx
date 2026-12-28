@@ -7,9 +7,11 @@ import { HelpButton } from '../../primitives/HelpButton';
 import { Icon } from '../../primitives/Icon';
 import { IconButton } from '../../primitives/IconButton';
 import { Select } from '../../primitives/Select';
+import { overlay } from '../../../overlay/overlayService';
+import { useExitGuard, type ExitGuard } from '../../../studio/drafts/exitGuard';
 import { TextField } from '../../primitives/TextField';
 import { useRangePlayer } from '../../engine/useRangePlayer';
-import { stopSample } from '../../voicesamples/samplePlayerStore';
+import { startingPlay } from '../../../playback/onePlay';
 import type { CharacterChoice } from './voiceSampleCharacters';
 import { DialogActions } from '../../primitives/Dialog';
 
@@ -46,6 +48,7 @@ export type VoiceSampleDialogProps = {
   /** Saves the sample; a refusal or a failure comes back as its sentence and the dialog stays. */
   onSave: (values: VoiceSampleValues) => Promise<{ ok: true } | { ok: false; message: string }>;
   onCancel: () => void;
+  exitGuard?: ExitGuard;
 };
 
 const COULD_NOT_PLAY = "That stretch couldn't be played. Check that its audio file is still where the project expects it.";
@@ -84,6 +87,7 @@ export function VoiceSampleDialog({
   initialCharacterId,
   onSave,
   onCancel,
+  exitGuard,
 }: VoiceSampleDialogProps) {
   const [characterId, setCharacterId] = useState(initialCharacterId);
   const [label, setLabel] = useState('');
@@ -100,6 +104,8 @@ export function VoiceSampleDialog({
   const dawTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(dawTimer.current), []);
   const playing = player.isPlaying || inDaw;
+  // While Save runs what was typed is on its way, so closing drops nothing and asks nothing.
+  const leave = useExitGuard(exitGuard, (label.trim() !== '' || note.trim() !== '') && !saving, 'your label and note');
 
   const character = choices.find((c) => c.id === characterId);
   const name = character?.name ?? 'this character';
@@ -118,18 +124,25 @@ export function VoiceSampleDialog({
         through.stop();
         return setInDaw(false);
       }
-      stopSample();
+      void startingPlay();
       through.play();
       setInDaw(true);
       dawTimer.current = window.setTimeout(() => setInDaw(false), Math.max(0, audition.end - audition.start) * 1000);
       return;
     }
     if (player.isPlaying) return player.stop();
-    // One sound at a time: a voice sample that is playing stops, as the range player stops when a sample starts.
-    stopSample();
+    // One sound at a time: whatever else plays stops (playback/onePlay.ts).
+    void startingPlay();
     player.play({ sourceFile: audition.sourceFile, rangeStart: audition.start, rangeEnd: audition.end });
   };
 
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const submit = async (): Promise<void> => {
     if (busy.current || blocked) return;
     busy.current = true;
@@ -142,7 +155,11 @@ export function VoiceSampleDialog({
     }
     try {
       const answer = await onSave({ characterId, label: label.trim(), note: note.trim(), makePrimary });
-      if (!answer.ok) setFailure(answer.message);
+      // A refusal that lands after the dialog was closed has nowhere to show but a toast.
+      if (!answer.ok) {
+        if (alive.current) setFailure(answer.message);
+        else overlay.toast(answer.message, { tone: 'error' });
+      }
     } finally {
       busy.current = false;
       setSaving(false);
@@ -259,7 +276,7 @@ export function VoiceSampleDialog({
         </p>
       ) : null}
       <DialogActions>
-        <Button type="button" variant="secondary" onClick={onCancel}>
+        <Button type="button" variant="secondary" onClick={() => leave(onCancel)}>
           Cancel
         </Button>
         <Button type="submit" form={formId} variant="primary" pending={saving} disabled={blocked}>

@@ -52,13 +52,11 @@ const BY_NAME: Record<string, VoiceSample[]> = { 'The Queen of Hearts': QUEEN, A
 function stand(over: Partial<BoothSamples> = {}): BoothSamples {
   return {
     loaded: true,
-    readProblem: undefined,
+    unread: false,
     inChapter: new Set(['The Queen of Hearts', 'Alice']),
     samplesOf: (name) => BY_NAME[name] ?? [],
     primaryOf: (name) => BY_NAME[name]?.find((s) => s.primary),
     refusal: undefined,
-    cantTell: false,
-    checkAgain: vi.fn(),
     play: vi.fn(),
     playPrimary: vi.fn(),
     toggleSpeaker: vi.fn(),
@@ -68,6 +66,7 @@ function stand(over: Partial<BoothSamples> = {}): BoothSamples {
     progressOf: () => 0,
     announcement: '',
     listeningPaused: false,
+    say: vi.fn(),
     ...over,
   };
 }
@@ -104,7 +103,7 @@ describe("the speaker picker with the page's voice samples", () => {
   it("without the page's samples the picker is as it was: no groups, no counts, no controls", async () => {
     setup(null);
     await open();
-    expect(optionNames()).toEqual(SPEAKERS);
+    expect(optionNames()).toEqual([...SPEAKERS, 'Narration', 'Unknown']);
     expect(screen.queryByText('In this chapter')).toBeNull();
     expect(screen.queryByText(/samples?$/)).toBeNull();
     expect(screen.queryByRole('button', { name: /voice sample/, hidden: true })).toBeNull();
@@ -121,7 +120,7 @@ describe("the speaker picker with the page's voice samples", () => {
   it('a speaker whose name draws nothing is no row (zero-width, braille blank, spaces)', async () => {
     setup(stand(), [...SPEAKERS, '\u200b', '\u2800', '   ']);
     await open();
-    expect(optionNames()).toEqual(SPEAKERS);
+    expect(optionNames()).toEqual([...SPEAKERS, 'Narration', 'Unknown']);
   });
 
   it('with nobody known to be in the chapter, every speaker sits under Everyone else, as in the voice list (#3970)', async () => {
@@ -142,7 +141,17 @@ describe("the speaker picker with the page's voice samples", () => {
           ? `# ${el.textContent}`
           : (el.querySelector?.('.font-semibold')?.textContent ?? el.textContent),
       ),
-    ).toEqual(['# In this chapter', 'Alice', 'The Hatter', '# Everyone else', 'The Queen of Hearts', 'The King of Hearts']);
+    ).toEqual([
+      '# In this chapter',
+      'Alice',
+      'The Hatter',
+      '# Everyone else',
+      'The Queen of Hearts',
+      'The King of Hearts',
+      '# No character',
+      'Narration',
+      'Unknown',
+    ]);
   });
 
   it('a speaker with samples shows how many and a play control, and one sample says "1 sample"', async () => {
@@ -202,13 +211,13 @@ describe('playing from the picker', () => {
     expect(samples!.play).not.toHaveBeenCalled();
   });
 
-  it('the play control is off with the refusal as its reason and a press does nothing', async () => {
+  it('the play control is off with the refusal as its reason, and a press asks the player, which says why', async () => {
     const { samples } = setup(stand({ refusal: 'Not while recording. Stop the take first.' }));
     await open();
     const control = screen.getByRole('button', { name: 'Play primary voice sample for The Queen of Hearts', hidden: true });
     expect(control.getAttribute('aria-disabled')).toBe('true');
     await userEvent.click(control);
-    expect(samples!.play).not.toHaveBeenCalled();
+    expect(samples!.play).toHaveBeenCalledTimes(1);
   });
 });
 

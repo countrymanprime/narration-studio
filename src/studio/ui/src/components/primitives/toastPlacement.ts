@@ -214,7 +214,7 @@ const AREA_MAX_SHARE = 0.25;
  */
 // A table row a narrator presses (the `Table` primitive's `data-row`, a grid row that can be selected: Proof's notes, Story Bible's entries, Master & QC's files) is one
 // too, whatever it holds (designer on #4253).
-const PRESSABLE_ROW = 'tr[data-row], tr[aria-selected], [role="row"][aria-selected]';
+const PRESSABLE_ROW = 'tr[data-row], tr[data-pk], [role="row"][aria-selected]';
 const CLICKABLE_ROW = `label, [role="radio"], [role="checkbox"], [role="switch"], [role="option"], [role="menuitemradio"], [role="menuitemcheckbox"], ${PRESSABLE_ROW}`;
 const isControl = (el: Element): boolean =>
   el instanceof HTMLLabelElement ? el.control !== null : el.matches(CLICKABLE_ROW) || el.querySelector(CONTROLS) === null;

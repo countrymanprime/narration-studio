@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { gesture } from '../../input/gestures';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ChapterStepper, ALL_CHAPTERS } from './ChapterStepper';
+import { overlay } from '../../overlay/overlayService';
+import { CHAPTER_SAID_AFTER_MS, sayAfterChapter, ChapterStepper, ALL_CHAPTERS } from './ChapterStepper';
 import { focusPageMain, pageTakesFocusFromLeavingPopups } from './focusReturn';
 
 afterEach(cleanup);
@@ -16,7 +18,16 @@ const chapters = [
 function setup(props: Partial<React.ComponentProps<typeof ChapterStepper>> = {}) {
   const onChange = vi.fn();
   const onStep = vi.fn();
-  render(<ChapterStepper chapters={chapters} value="2" stepKeys={['←', '→']} onChange={onChange} onStep={onStep} {...props} />);
+  render(
+    <ChapterStepper
+      chapters={chapters}
+      value="2"
+      stepKeys={[[gesture('keyboard', 'ArrowLeft')], [gesture('keyboard', 'ArrowRight')]]}
+      onChange={onChange}
+      onStep={onStep}
+      {...props}
+    />,
+  );
   return { onChange, onStep, user: userEvent.setup() };
 }
 
@@ -74,13 +85,18 @@ describe('a stepper that is off says why on the picker too (Booth pass 3, walkth
 });
 
 describe('ChapterStepper', () => {
-  it('renders previous, picker and next as one group', () => {
+  it('renders previous, next and the picker as one group, the arrows first so neither moves with the name (#4598)', () => {
     setup();
     const group = screen.getByRole('group', { name: 'Chapter' });
     expect(within(group).getByRole('button', { name: 'Previous chapter' })).toBeTruthy();
     expect(within(group).getByRole('button', { name: 'Next chapter' })).toBeTruthy();
     const picker = within(group).getByRole('button', { name: 'Chapter: The long road north. Change chapter' });
     expect(picker.getAttribute('aria-haspopup')).toBe('menu');
+    expect(
+      within(group)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Previous chapter', 'Next chapter', 'Chapter: The long road north. Change chapter']);
   });
 
   it('lists every chapter, All chapters first when allowed, marks the current one and returns focus on choosing', async () => {
@@ -140,10 +156,10 @@ describe('ChapterStepper', () => {
 
   // Alignment audit cause M: sized from the labels, the picker was 123 px while chapters loaded and 253 px once they had, so the
   // arrows and the tools beside it jumped.
-  it("is the mock's fixed 340 px from a width where it fits, whatever the labels", () => {
+  it("is the mock's fixed 340 px at every width, cut where it does not fit, whatever the labels (#4645)", () => {
     setup({ allowAll: true });
     const picker = screen.getByRole('button', { name: /Change chapter/ });
-    expect(picker.className).toContain('min-[860px]:w-[21.25rem]');
+    expect(picker.className).toContain(' w-[21.25rem] max-w-full min-w-0');
     expect(picker.getAttribute('style') ?? '').not.toContain('--chapter-ch');
     // The name starts at the left and the caret keeps to the right, not both centred in the box.
     expect(picker.firstElementChild!.className).toContain('flex-1');
@@ -160,7 +176,7 @@ describe('ChapterStepper', () => {
   });
 
   it('names the keys in the arrows tips and shows none on the picker', async () => {
-    const { user } = setup({ stepKeys: ['Alt+↑', 'Alt+↓'] });
+    const { user } = setup({ stepKeys: [[gesture('keyboard', 'ArrowUp', ['Alt'])], [gesture('keyboard', 'ArrowDown', ['Alt'])]] });
     await user.hover(screen.getByRole('button', { name: 'Previous chapter' }));
     expect((await screen.findByRole('tooltip', undefined, { timeout: 2500 })).textContent).toBe('Previous chapter (Alt+↑)');
     expect(screen.getByRole('button', { name: /Change chapter/ }).textContent).not.toMatch(/Alt/);
@@ -171,6 +187,8 @@ describe('ChapterStepper', () => {
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Previous chapter' }));
     await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Next chapter' }));
+    await user.tab();
     const picker = screen.getByRole('button', { name: /Change chapter/ });
     expect(document.activeElement).toBe(picker);
     await user.keyboard('{Enter}');
@@ -179,8 +197,6 @@ describe('ChapterStepper', () => {
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('menuitemradio')).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(picker));
-    await user.tab();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Next chapter' }));
   });
 
   // R3MS-19: in a narrow picker the label ran under the caret.
@@ -363,5 +379,231 @@ describe('ChapterStepper opening', () => {
     await user.click(screen.getByRole('button', { name: /Chapter: .*Change chapter/ }));
     const current = await screen.findByRole('menuitemradio', { name: /The long road north/ });
     await waitFor(() => expect(document.activeElement).toBe(current));
+  });
+});
+
+// #4057: a blank title left the picker as "▾" with the accessible name "Chapter: . Change chapter".
+describe('a chapter with a blank title', () => {
+  it('is still named, on the picker and in the list', async () => {
+    const { user } = setup({
+      chapters: [
+        { id: '2', name: '  ' },
+        { id: '3', name: '\u200B\u3164' },
+      ],
+    });
+    const picker = screen.getByRole('button', { name: 'Chapter: Untitled chapter. Change chapter' });
+    await user.click(picker);
+    expect(await screen.findAllByRole('menuitemradio', { name: 'Untitled chapter' })).toHaveLength(2);
+  });
+});
+
+describe('ChapterStepper double click', () => {
+  it('moves one chapter on a double click of either arrow, and two separate clicks move two (#4242)', async () => {
+    for (const name of ['Next chapter', 'Previous chapter']) {
+      const { onStep, user } = setup();
+      await user.dblClick(screen.getByRole('button', { name }));
+      expect(onStep).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByRole('button', { name }), { detail: 1 });
+      expect(onStep).toHaveBeenCalledTimes(2);
+      // Five quick clicks are counted 1 to 5: only the second is ignored.
+      onStep.mockClear();
+      for (const detail of [1, 2, 3, 4, 5]) fireEvent.click(screen.getByRole('button', { name }), { detail });
+      expect(onStep).toHaveBeenCalledTimes(4);
+      cleanup();
+    }
+  });
+});
+
+// A step is heard, not only seen (#4644), and a page that draws a new stepper for the new chapter keeps the narrator's place (#4643).
+describe('ChapterStepper says the chapter a step opened', () => {
+  const said = vi.spyOn(overlay, 'announce');
+  afterEach(() => {
+    vi.useRealTimers();
+    said.mockClear();
+  });
+  const bar = (value: string, more: Partial<React.ComponentProps<typeof ChapterStepper>> = {}, key?: string) => (
+    <ChapterStepper key={key} chapters={chapters} value={value} allowAll onChange={() => {}} onStep={() => {}} {...more} />
+  );
+  const wait = () => act(() => void vi.advanceTimersByTime(CHAPTER_SAID_AFTER_MS));
+  const open = (value = '1') => {
+    vi.useFakeTimers();
+    return render(bar(value));
+  };
+
+  it('says nothing when the page opens', () => {
+    open();
+    wait();
+    expect(said).not.toHaveBeenCalled();
+  });
+
+  it('says the chapter name once, and "All chapters" the same way', () => {
+    const view = open();
+    view.rerender(bar('2'));
+    view.rerender(bar('2'));
+    wait();
+    expect(said.mock.calls).toEqual([['The long road north']]);
+    view.rerender(bar(ALL_CHAPTERS));
+    wait();
+    expect(said).toHaveBeenLastCalledWith('All chapters');
+  });
+
+  it('says only the last of quick steps', () => {
+    const view = open();
+    view.rerender(bar('2'));
+    act(() => void vi.advanceTimersByTime(CHAPTER_SAID_AFTER_MS - 1));
+    view.rerender(bar('3'));
+    wait();
+    expect(said.mock.calls).toEqual([['Coda']]);
+  });
+
+  // #4326: what a page learns about the chapter is said after its name, in one sentence, so neither cuts the other off.
+  it('says the chapter and then what the page adds, once, as one sentence, and for quick steps only the last', () => {
+    const view = open();
+    view.rerender(bar('2'));
+    sayAfterChapter('Not linked to a track');
+    view.rerender(bar('3'));
+    sayAfterChapter('Not linked to a track');
+    expect(said).not.toHaveBeenCalled();
+    wait();
+    expect(said.mock.calls).toEqual([['Coda. Not linked to a track.']]);
+  });
+
+  it('names the chapter again for something learned just after it was said, and not long after', () => {
+    const view = open();
+    view.rerender(bar('2'));
+    wait();
+    said.mockClear();
+    act(() => void vi.advanceTimersByTime(300));
+    sayAfterChapter('Finished reading the tracks');
+    expect(said.mock.calls).toEqual([['The long road north. Finished reading the tracks.']]);
+    said.mockClear();
+    act(() => void vi.advanceTimersByTime(5000));
+    sayAfterChapter('Not linked to a track');
+    expect(said.mock.calls).toEqual([['Not linked to a track']]);
+  });
+
+  it('says nothing while it is off for a take, a step just before the take included', () => {
+    const view = open();
+    view.rerender(bar('2'));
+    view.rerender(bar('2', { disabled: 'Not while recording.' }));
+    view.rerender(bar('3', { disabled: 'Not while recording.' }));
+    wait();
+    expect(said).not.toHaveBeenCalled();
+  });
+
+  it('says nothing for a change the page says itself, and drops a step still waiting', () => {
+    const view = open();
+    view.rerender(bar('2'));
+    view.rerender(bar('3', { quiet: true }));
+    wait();
+    expect(said).not.toHaveBeenCalled();
+    view.rerender(bar('2'));
+    wait();
+    expect(said.mock.calls).toEqual([['The long road north']]);
+  });
+
+  it('says it from the stepper a page draws in place of the old one', () => {
+    const view = open();
+    view.rerender(bar('1', {}, 'a'));
+    view.rerender(bar('2', {}, 'b'));
+    wait();
+    expect(said.mock.calls).toEqual([['The long road north']]);
+  });
+
+  it('says nothing, and takes no focus, on another page whose stepper is drawn as this one goes', () => {
+    const view = open();
+    view.rerender(bar('1', {}, 'a'));
+    screen.getByRole('button', { name: 'Next chapter' }).focus();
+    window.history.pushState(null, '', '/booth');
+    view.rerender(bar('2', {}, 'b'));
+    wait();
+    expect(said).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(document.body);
+    window.history.pushState(null, '', '/');
+  });
+
+  it('says nothing once the stepper has left the page', async () => {
+    const view = open();
+    view.rerender(bar('2'));
+    view.unmount();
+    await act(async () => {});
+    wait();
+    expect(said).not.toHaveBeenCalled();
+  });
+});
+
+describe('a ChapterStepper drawn in place of another keeps the keyboard where it was', () => {
+  const bar = (key: string, value = '2') => (
+    <div>
+      <button type="button">Elsewhere</button>
+      <ChapterStepper key={key} chapters={chapters} value={value} onChange={() => {}} onStep={() => {}} />
+    </div>
+  );
+
+  it.each(['Previous chapter', 'Next chapter', 'Chapter: Coda. Change chapter'])('on %s', (name) => {
+    const view = render(bar('a'));
+    screen.getByRole('button', { name: name.replace('Coda', 'The long road north') }).focus();
+    view.rerender(bar('b', '3'));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name }));
+  });
+
+  it('leaves a narrator who has gone elsewhere there', () => {
+    const view = render(bar('a'));
+    screen.getByRole('button', { name: 'Elsewhere' }).focus();
+    view.rerender(bar('b'));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Elsewhere' }));
+  });
+
+  it('does not take focus when it comes back to a page later', async () => {
+    const view = render(bar('a'));
+    screen.getByRole('button', { name: 'Next chapter' }).focus();
+    view.unmount();
+    await act(async () => {});
+    render(bar('b'));
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe('ChapterStepper keeps Home and End while it has the keyboard (#4386)', () => {
+  it.each(['Home', 'End'])('%s does not scroll the page, and reaches the app’s keys first', (key) => {
+    setup();
+    let takenBefore: boolean | undefined;
+    const app = (event: Event) => (takenBefore = event.defaultPrevented);
+    document.addEventListener('keydown', app);
+    try {
+      expect(fireEvent.keyDown(screen.getByRole('button', { name: 'Next chapter' }), { key, code: key })).toBe(false);
+      // A command rebound to the key, or the Booth's number pad (Num Lock off reads as these), would not run on a press already taken (#4895).
+      expect(takenBefore).toBe(false);
+    } finally {
+      document.removeEventListener('keydown', app);
+    }
+  });
+
+  it('leaves them to the page from anywhere else', () => {
+    setup();
+    expect(fireEvent.keyDown(document.body, { key: 'End', code: 'End' })).toBe(true);
+  });
+});
+
+describe('ChapterStepper with the narrator’s own chapter keys (#4855)', () => {
+  it('names them in the tips, and a chord it steps with does not open the list', async () => {
+    const { user } = setup({ stepKeys: [[gesture('keyboard', 'ArrowUp', ['Ctrl'])], [gesture('keyboard', 'ArrowDown', ['Ctrl'])]] });
+    const picker = screen.getByRole('button', { name: /^Chapter: / });
+    picker.focus();
+    await user.keyboard('{Control>}{ArrowDown}{/Control}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    await user.tab({ shift: true });
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Next chapter (Ctrl+↓)');
+  });
+});
+
+describe('ChapterStepper with two keys for a step (#4855)', () => {
+  it('names the first, and neither opens the list', async () => {
+    const next = [gesture('keyboard', 'ArrowDown', ['Ctrl']), gesture('keyboard', 'ArrowDown', ['Alt'])];
+    const { user } = setup({ stepKeys: [[], next] });
+    screen.getByRole('button', { name: /^Chapter: / }).focus();
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    await user.keyboard('{Control>}{ArrowDown}{/Control}');
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 });

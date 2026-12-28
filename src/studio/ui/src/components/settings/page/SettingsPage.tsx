@@ -1,13 +1,15 @@
 import { useGuardedAction } from '../../../studio/drafts/unsavedDrafts';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react';
 import { usePageCommands } from '../../../input/pageCommands';
 import { useBrowserSettingsVersion } from '../../../browserSettings';
 import { useProjectDaw } from '../data/useProjectDaw';
 import type { Bootstrap } from '../../../types';
 import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
-import { InsetCard } from '../../primitives/InsetCard';
+import { useErrorToast } from '../../../hooks/useErrorToast';
 import { Heading } from '../../primitives/Heading';
+import { HelpButton } from '../../primitives/HelpButton';
+import { StatusBadge } from '../../primitives/StatusBadge';
 import { Icon } from '../../primitives/Icon';
 import { SearchField } from '../../primitives/SearchField';
 import { LoadingRegion, Skeleton } from '../../primitives/Skeleton';
@@ -45,7 +47,7 @@ export type SettingsPageProps = {
   notify: Notify;
   onDirtyChange: (dirty: boolean) => void;
   registerActions: (actions: { save: () => Promise<boolean>; discard: () => Promise<void> }) => void;
-  onProjectDataCleared: () => Promise<void>;
+  onProjectDataCleared: (stay?: boolean) => Promise<void>;
   /** The shared "link a REAPER project file" action. */
   onLinkDawFile: () => void;
   /** Navigates the app through its leave guard. */
@@ -91,6 +93,18 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
   const typed = pending ?? query;
   const [filter, setFilter] = useState<Filter>('all');
   const [navOpen, setNavOpen] = useState(false);
+  // Whether the category list stands beside the pane (the page's container query, 760 px): Back is at its top then, else in the header.
+  const [page, setPage] = useState<HTMLDivElement | null>(null);
+  const [beside, setBeside] = useState(false);
+  useLayoutEffect(() => {
+    if (!page) return;
+    const measure = () => setBeside(page.clientWidth > 760);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(page);
+    return () => observer.disconnect();
+  }, [page]);
   const [advanced, setAdvanced] = useState<Partial<Record<CategoryId, boolean>>>({});
   const [focusRow, setFocusRow] = useState<string | null>(target?.row ?? null);
   const [lit, setLit] = useState<string | null>(null);
@@ -177,6 +191,8 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
 
   // Another category replaces the panel that holds a draft (the credits template), so it asks first like a move to another page.
   const guarded = useGuardedAction();
+  // Each pick of a category, the one already chosen included (picked while the results show).
+  const [picks, setPicks] = useState(0);
   // A hash that named a category (the jump menu's `#category-<id>`) says nothing once the narrator picks another: it is replaced away, so a reload or a Back onto this entry
   // opens the category they picked and not the one the link asked for (#4099).
   const navigate = useNavigate();
@@ -185,6 +201,7 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
     (id: CategoryId) =>
       guarded(() => {
         setCat(id);
+        setPicks((n) => n + 1);
         saveSettingsCategory(data.projectFolder, id); // only a pick the narrator makes is kept, never a category an address asked for (#4099)
         setQuery('');
         setPending(null);
@@ -229,7 +246,10 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
   const clearFocus = useCallback(() => setFocusRow(null), []);
   useDeepLink(focusRow, settled && (!targetRow?.advanced || Boolean(advanced[targetRow.cat])) && cat === targetRow?.cat, clearFocus, setLit);
 
-  // Choosing a category moves the reader to its heading (the list stays where it is for a keyboard user to continue); a row asked for keeps its focus.
+  // Choosing a category moves the reader to its heading (the list stays where it is for a keyboard user to continue); a row asked for keeps its
+  // focus. Only a choice does: emptying the search or going back to All brings the panel back under a keyboard that stays where it is (#4766).
+  const searchingNow = useRef(searching);
+  searchingNow.current = searching;
   const rowAsked = useRef(focusRow);
   rowAsked.current = focusRow;
   useEffect(() => {
@@ -237,8 +257,8 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
       heading.current = false;
       return;
     }
-    if (!searching && !rowAsked.current) document.getElementById('settings-heading')?.focus({ preventScroll: true });
-  }, [cat, searching]);
+    if (!searchingNow.current && !rowAsked.current) document.getElementById('settings-heading')?.focus({ preventScroll: true });
+  }, [cat, picks]);
 
   // The jump menu's category item brings the heading into view even when the category was already showing.
   useEffect(() => {
@@ -267,6 +287,8 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
   const category = CATEGORIES.find((candidate) => candidate.id === cat);
   const loading = !settled && cat !== 'models';
   const broken = Boolean(store.readError.global) && !loaded && cat !== 'models';
+  const unreadable = broken ? `${store.readError.global}. Nothing can be changed until the file can be read.` : '';
+  const sayUnreadable = useErrorToast(broken ? `Your settings could not be read. ${unreadable}` : '', () => void store.reload());
   const crumb = searching ? (text ? 'Search results' : filter === 'changed' ? 'Changed from the default' : 'Set for this project') : categoryLabel(cat);
 
   let content;
@@ -346,18 +368,37 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
     );
   }
 
+  const back = cameFrom ? (
+    <Button variant="secondary" size="sm" id="settings-back" onClick={() => (goBack ?? go)(cameFrom)}>
+      <Icon name="back" /> Back to {hasProject ? pageNameOf(cameFrom) : 'project picker'}
+    </Button>
+  ) : null;
+
   return (
     <RowResetContext.Provider value={resets}>
-      <SettingsNavProvider value={{ go, showCategory }}>
-        <div className="@container flex w-full flex-col gap-4" data-testid="settings-page">
+      <SettingsNavProvider
+        value={{
+          go,
+          showCategory,
+          showRow: (id, rowId) => {
+            if (searching || id !== cat) showCategory(id);
+            setFocusRow(rowId);
+          },
+        }}
+      >
+        <div ref={setPage} className="@container flex w-full flex-col gap-4" data-testid="settings-page">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Heading title="Settings" />
-            {cameFrom && (
-              <Button variant="secondary" size="sm" id="settings-back" onClick={() => (goBack ?? go)(cameFrom)}>
-                <Icon name="previous" /> Back to {hasProject ? pageNameOf(cameFrom) : 'project picker'}
-              </Button>
-            )}
+            {!beside && back}
             <span className="flex-1" />
+            {/* The toast goes after a while; what is wrong, why and the way to read again stay here. */}
+            {broken && (
+              <span className="flex items-center gap-2">
+                <StatusBadge tone="danger" label="Settings not read" />
+                <HelpButton label="Why your settings were not read">{unreadable}</HelpButton>
+                <IconButton action="retry" size="sm" label="Read the settings again" onClick={() => void store.reload().then(sayUnreadable)} />
+              </span>
+            )}
             <div role="search" className="flex flex-wrap items-center gap-2.5 @max-[760px]:w-full">
               <div className="w-[260px] min-w-0 flex-[1_1_180px]">
                 <div
@@ -409,21 +450,9 @@ function Body({ initialCategory, cameFrom, goBack }: { initialCategory?: string;
               onToggle={() => setNavOpen((current) => !current)}
               onPick={showCategory}
               changedIn={changedIn}
+              back={beside ? back : undefined}
             />
             <section aria-labelledby="settings-heading" id="settings-pane" className="flex min-w-0 scroll-mt-3 flex-col gap-4">
-              {store.failing && (
-                <InsetCard tone="warn" role="status" className="flex flex-col items-start gap-1.5 text-[0.875rem]">
-                  <b>Changes cannot be saved right now.</b>
-                  <span>The last change was not kept and the previous value is still in use. The setting says why.</span>
-                </InsetCard>
-              )}
-              {broken && (
-                <InsetCard tone="danger" role="alert" className="flex flex-col items-start gap-1.5 text-[0.875rem]">
-                  <b>Your settings could not be read.</b>
-                  <span>{store.readError.global}. Nothing can be changed until the file can be read.</span>
-                  <IconButton action="retry" size="sm" onClick={() => void store.reload()} />
-                </InsetCard>
-              )}
               {content}
             </section>
           </div>

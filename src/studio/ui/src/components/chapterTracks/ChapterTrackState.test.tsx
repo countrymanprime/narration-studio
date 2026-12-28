@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { overlay } from '../../overlay/overlayService';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
 import { createOverlayService } from '../../overlay/overlayService';
 import { TRACKS_READ_TOPIC, LIVE_TRACKS_ABANDON_MS, LIVE_TRACKS_POLL_MS } from '../engine/useLiveTracks';
 import { useVoiceSetup } from '../engine/voiceLayout';
+import { cachedMatch, rememberMatch } from '../connection/chapterMatchCache';
+import type { ChapterTrackMatch } from '../../api/contracts/chapterTrackMap';
 import { ChapterTrackStateProvider, ProjectTrackProviders, useChapterTrackState, type ChapterTrackState } from './ChapterTrackState';
 
 afterEach(cleanup);
@@ -149,6 +152,22 @@ describe('the shared chapter-track state', () => {
     await waitFor(() => expect(seen.current?.readAt).not.toBeNull());
     expect(notify).toHaveBeenCalledTimes(2);
     expect(seen.current?.stale).toBe(false);
+  });
+
+  it('the tracks message’s Retry reads the tracks again while a links read is still out (#3850)', async () => {
+    const api = createMockApi({}, { voiceFolders: true });
+    api.chapterTrackMapList = () => new Promise(() => {});
+    const tracks = vi.fn(async () => Promise.reject(new Error('REAPER is busy')));
+    api.tracksLive = tracks;
+    const { notify } = mount(api);
+    const said = () => notify.mock.calls.filter((call) => call[2]).at(-1)![2];
+    await waitFor(() => expect(notify).toHaveBeenCalled());
+    await act(async () => said().onAction());
+    await waitFor(() => expect(tracks.mock.calls.length).toBeGreaterThan(1));
+    const before = tracks.mock.calls.length;
+    // At once, not after the hook's own next timed read.
+    await act(async () => said().onAction());
+    expect(tracks.mock.calls.length).toBe(before + 1);
   });
 
   // #4303: a slow read is not an error. The host can be busy at launch; the page waits and says nothing.
@@ -1013,5 +1032,117 @@ describe('the chapter link detail on the shared state', () => {
       seen.current!.refresh();
     });
     await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
+  });
+});
+
+// #3732: what was read ahead for the link question is of one manuscript.
+describe('the tracks read ahead for a chapter', () => {
+  it('are dropped when the manuscript changes, and kept while it does not', () => {
+    const api = createMockApi();
+    const tree = (documentId: string) => (
+      <ApiProvider api={api}>
+        <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={() => {}} documentId={documentId}>
+          {null}
+        </ChapterTrackStateProvider>
+      </ApiProvider>
+    );
+    const view = render(tree('one'));
+    rememberMatch('C:/Projects/Alice', 'c1', { chapterId: 'c1', tracks: [] } as unknown as ChapterTrackMatch);
+    view.rerender(tree('one'));
+    expect(cachedMatch('C:/Projects/Alice', 'c1')).toBeDefined();
+    view.rerender(tree('two'));
+    expect(cachedMatch('C:/Projects/Alice', 'c1')).toBeUndefined();
+  });
+
+  it('are dropped when the track list changes, and kept by a read that finds the same list', async () => {
+    const api = createMockApi();
+    const first = await api.tracksLive();
+    const list = vi.spyOn(api, 'tracksLive').mockResolvedValue(first);
+    const { seen } = mount(api);
+    await waitFor(() => expect(seen.current?.readAt).not.toBeNull());
+    rememberMatch('C:/Projects/Alice', 'c1', { chapterId: 'c1', tracks: [] } as unknown as ChapterTrackMatch);
+    await act(async () => seen.current?.reread());
+    expect(cachedMatch('C:/Projects/Alice', 'c1')).toBeDefined();
+    const { tracks } = first.project!;
+    list.mockResolvedValue({ ...first, project: { ...first.project!, tracks: tracks.map((track, at) => (at === 0 ? { ...track, name: 'Renamed' } : track)) } });
+    await act(async () => seen.current?.reread());
+    await waitFor(() => expect(cachedMatch('C:/Projects/Alice', 'c1')).toBeUndefined());
+  });
+});
+
+// #3850: what is said about the links goes when they are read, whoever reads them, and never outlives the project.
+describe('the message about links that could not be read', () => {
+  /** The app's own `notify`: a message on the overlay, by its topic. */
+  function mountSaying(api: ReturnType<typeof createMockApi>) {
+    const seen: { current?: ChapterTrackState } = {};
+    function Watcher() {
+      seen.current = useChapterTrackState({ enabled: true, tracks: false, detail: true });
+      return null;
+    }
+    const view = render(
+      <ApiProvider api={api}>
+        <ChapterTrackStateProvider
+          projectFolder="C:/Projects/Alice"
+          enabled
+          notify={(text, tone, action, _icon, _ms, topic) => overlay.toast(text, { tone, action, topic })}
+        >
+          <Watcher />
+        </ChapterTrackStateProvider>
+      </ApiProvider>,
+    );
+    return { seen, unmount: view.unmount };
+  }
+  const said = () => overlay.getSnapshot().toasts.map((toast) => toast.text);
+  afterEach(() => overlay.dismissTopic(TRACKS_READ_TOPIC));
+
+  /** The mock host with a links read a test makes fail, or holds. */
+  function host() {
+    const api = createMockApi();
+    const real = api.chapterTrackMapList.bind(api);
+    const state: { mode: 'works' | 'fails' | 'held'; fail?: () => void } = { mode: 'fails' };
+    api.chapterTrackMapList = vi.fn(() =>
+      state.mode === 'works'
+        ? real()
+        : state.mode === 'fails'
+          ? Promise.reject(new Error('locked'))
+          : new Promise<never>((_, reject) => (state.fail = () => reject(new Error('the old project is locked')))),
+    );
+    return { api, state };
+  }
+  const LOCKED = 'The chapters’ track links could not be read: locked';
+
+  it('goes when a read of another screen works', async () => {
+    const { api, state } = host();
+    const { seen } = mountSaying(api);
+    await waitFor(() => expect(said()).toEqual([LOCKED]));
+    state.mode = 'works';
+    await act(async () => void (await seen.current!.refreshLinks()));
+    expect(said()).toEqual([]);
+    expect(seen.current!.linksFailed).toBe(false);
+  });
+
+  it('leaves the message about the tracks, which shares its topic, when the links are read', async () => {
+    const { api, state } = host();
+    const { seen } = mountSaying(api);
+    await waitFor(() => expect(said()).toEqual([LOCKED]));
+    act(() => overlay.toast('REAPER is busy', { tone: 'error', topic: TRACKS_READ_TOPIC, action: { label: 'Retry', onAction: () => {} } }));
+    state.mode = 'works';
+    await act(async () => void (await seen.current!.refreshLinks()));
+    expect(said()).toEqual(['REAPER is busy']);
+  });
+
+  it('is not said by a Retry still out when the project was left, and one that is up goes with the project', async () => {
+    const { api, state } = host();
+    const { seen, unmount } = mountSaying(api);
+    await waitFor(() => expect(said()).toEqual([LOCKED]));
+    state.mode = 'held';
+    act(() => seen.current!.linksRetry.run());
+    expect(state.fail).toBeDefined();
+    const shown = seen.current!.refreshLinks({ detail: true });
+    unmount();
+    expect(said()).toEqual([]);
+    await act(async () => state.fail!());
+    await expect(shown).resolves.toBeDefined();
+    expect(said()).toEqual([]);
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PickupItem } from '../../../api/contracts/pickups';
 import { boothUnits } from '../reading/boothUnits';
-import { nextLine, openCount, pickupBars, ranOver, sessionLines } from './pickupBars';
+import { nextLine, openCount, pickupBars, pickupsLabel, ranOver, sessionLines } from './pickupBars';
 
 const line = (id: string, chapterId: string, paragraphId: string | null, done = false, extra: Partial<PickupItem> = {}): PickupItem => ({
   id,
@@ -79,5 +79,16 @@ describe('ranOver', () => {
   });
   it('ignores a line whose paragraph is not in the text', () => {
     expect(ranOver(sessionLines(LIST, ['e']), 'c3', units, 0, 3)).toEqual([]);
+  });
+});
+
+describe('pickupsLabel (#4455)', () => {
+  const lines = (...done: boolean[]) => done.map((each) => ({ done: each }) as PickupItem);
+
+  it('counts what is left of the lines opened in this visit', () => {
+    expect(pickupsLabel(lines(false, true, true))).toBe('Pickups · 1 of 3 left');
+    expect(pickupsLabel(lines(false))).toBe('Pickups · 1 left');
+    expect(pickupsLabel(lines(true, true, true))).toBe('Pickups · all 3 done');
+    expect(pickupsLabel([])).toBe('Pickups');
   });
 });

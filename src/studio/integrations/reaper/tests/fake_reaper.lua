@@ -1299,6 +1299,16 @@ function Fake:add_take_api(api)
   function api.GetMediaSourceFileName(source, _)
     return source.file
   end
+  -- A section source (`set_section` in a test) has a parent, the whole file's source, and no file name of its own, as REAPER up to 7.55.
+  function api.GetMediaSourceParent(source)
+    return source.parent
+  end
+  function api.PCM_Source_GetSectionInfo(source)
+    if not source.parent then
+      return false, 0, 0, false
+    end
+    return true, source.offset, source.length, source.reverse == true
+  end
   function api.GetMediaItemTakeInfo_Value(take, key)
     if key == 'D_STARTOFFS' then
       return take.startoffs

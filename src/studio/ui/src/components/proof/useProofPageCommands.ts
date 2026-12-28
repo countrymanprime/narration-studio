@@ -2,8 +2,8 @@ import { headingName } from '../../chapterHeading';
 import { usePageCommands, type PageItem } from '../../input/pageCommands';
 import type { ManuscriptChapter } from '../../types';
 import { ALL_CHAPTERS } from '../primitives/ChapterStepper';
-import { CHECK_RECORDINGS_LABEL } from '../recordingcheck/CheckRecordingsButton';
-import { DECISIONS, press } from './useProofKeys';
+import { CHECK_RECORDINGS_KEYWORDS, CHECK_RECORDINGS_LABEL } from '../recordingcheck/CheckRecordingsButton';
+import { DECISIONS } from './useProofKeys';
 import { plural } from '../../plural';
 
 const DECIDE = [
@@ -21,13 +21,15 @@ export function useProofPageCommands(page: {
   chapters: readonly ManuscriptChapter[];
   /** The chapter showing, or `ALL_CHAPTERS`. */
   scope: string;
-  /** Open notes per chapter id, for the muted line. */
-  openIn: (chapterId: string) => number;
+  /** Open notes per chapter id, for the muted line; undefined while that chapter's notes are not in hand. */
+  openIn: (chapterId: string) => number | undefined;
   selectedId: string | null;
   choose: (chapterId: string) => void;
   /** Why the DAW cannot check recordings now (the shared button's gate), or undefined. */
   checkReason?: string;
   onCheck: (chapterIds: string[]) => void;
+  /** Makes a decision picked in the menu: the menu has closed, so the page says where the keyboard goes (#4892). */
+  decide: (label: string) => void;
 }): void {
   usePageCommands({ id: 'proof', label: 'Proof', supersedes: ['Chapters'] }, () => {
     const all = page.scope === ALL_CHAPTERS;
@@ -47,7 +49,7 @@ export function useProofPageCommands(page: {
         id: `chapter.${chapter.id}`,
         label: headingName(chapter),
         group: 'Chapters',
-        hint: plural(open, 'open note'),
+        hint: open === undefined ? undefined : plural(open, 'open note'),
         icon: 'goToChapter',
         disabledReason: page.scope === chapter.id ? 'Already showing this chapter.' : undefined,
         run: () => page.choose(chapter.id),
@@ -62,7 +64,7 @@ export function useProofPageCommands(page: {
         group: 'Selected note',
         icon: decision.icon,
         disabledReason: none,
-        run: () => press(decision.label),
+        run: () => page.decide(decision.label),
       });
     }
 
@@ -72,6 +74,7 @@ export function useProofPageCommands(page: {
       label: shown ? `${CHECK_RECORDINGS_LABEL} of ${headingName(shown)}` : CHECK_RECORDINGS_LABEL,
       group: 'Checks',
       icon: 'checkRecordings',
+      keywords: CHECK_RECORDINGS_KEYWORDS,
       disabledReason: page.checkReason,
       run: () => page.onCheck(shown ? [shown.id] : []),
     });

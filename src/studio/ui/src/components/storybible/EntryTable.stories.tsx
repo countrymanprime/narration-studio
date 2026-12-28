@@ -90,7 +90,7 @@ export const SortAndOpen: Story = {
     await expect(view.getAllByRole('row')[1]).toHaveTextContent('Alice');
     view.getAllByRole('row')[1]!.focus();
     await userEvent.keyboard('{ArrowDown}{Enter}');
-    await expect(view.getAllByRole('row')[2]).toHaveAttribute('aria-selected', 'true');
+    await expect(view.getAllByRole('row')[2]).toHaveAttribute('aria-current', 'true');
   },
 };
 

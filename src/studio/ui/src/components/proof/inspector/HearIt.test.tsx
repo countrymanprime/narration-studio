@@ -120,6 +120,33 @@ describe('hear-it-plays-the-note-with-3-s-either-side', () => {
     expect(overlay.toast).toHaveBeenCalledWith('REAPER did not answer in time. Stop it in REAPER.', { tone: 'error' });
   });
 
+  // #4147: one behaviour for a pending stop on every surface: the button answers the press at once.
+  it('answers a Stop at once while the DAW has not, and marks the stop for the pages that follow the DAW', async () => {
+    const t = setup(placed(), looping);
+    await userEvent.click(hear());
+    const stopButton = await screen.findByRole('button', { name: /^Stop hearing it/ });
+    let stopped: () => void = () => undefined;
+    t.api.findingsStopLoop = vi.fn(() => new Promise<FindingNavigation>((resolve) => (stopped = () => resolve({ outcome: 'stopped', restored: 3, kept: 0 }))));
+    await userEvent.click(stopButton);
+    expect(hear().getAttribute('aria-busy')).not.toBe('true');
+    expect(dawPlayOwner.stale(10_000)).toBe(true);
+    await act(async () => stopped());
+  });
+
+  it('says nothing of an old Stop that failed once a newer press is looping in the DAW', async () => {
+    const t = setup(placed(), looping);
+    await userEvent.click(hear());
+    const stopButton = await screen.findByRole('button', { name: /^Stop hearing it/ });
+    let refuse: () => void = () => undefined;
+    t.api.findingsStopLoop = vi.fn(() => new Promise<FindingNavigation>((resolve) => (refuse = () => resolve(refusedAs('failed', 'No.')))));
+    await userEvent.click(stopButton);
+    await userEvent.click(hear());
+    await screen.findByRole('button', { name: /^Stop hearing it/ });
+    toast.mockClear();
+    await act(async () => refuse());
+    expect(toast).not.toHaveBeenCalled();
+  });
+
   it('stops the loop it started when the Inspector moves to another note', async () => {
     const t = setup(placed(), looping);
     await userEvent.click(hear());
@@ -506,6 +533,17 @@ describe('hear-it-plays-the-note-with-3-s-either-side', () => {
     await waitFor(() => expect(toasted()[0]).toBe('REAPER is recording, so nothing plays. Stop recording first.'));
     expect(toasted()[1]?.action?.label).toBe('Retry');
     expect(play).not.toHaveBeenCalled();
+  });
+
+  it('answers a press at once while the DAW is known to record, however slow the link', async () => {
+    const t = setup(placed(), () => new Promise<never>(() => {}));
+    setDawRecording('REAPER');
+    await userEvent.click(hear());
+    // Well inside `PLAY_DEADLINE_MS`, which is what the old wait for the DAW's answer took.
+    await waitFor(() => expect(toasted()?.[0]).toBe('REAPER is recording, so nothing plays. Stop recording first.'), { timeout: 500 });
+    expect(t.api.findingsLoop).not.toHaveBeenCalled();
+    expect(play).not.toHaveBeenCalled();
+    setDawRecording(null);
   });
 
   it('a loop call that never answers hands the note to the app after the deadline', async () => {

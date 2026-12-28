@@ -101,6 +101,9 @@ export function createManuscriptMock(
       s.chapters = mixed.chapters;
       s.paragraphs = mixed.paragraphs;
     }
+    // `?mockManuscript=long`: the second chapter is longer than one delivery file may be (#3788), 134 minutes at the standard pace.
+    if (initial.mockManuscript === 'long')
+      s.chapters = s.chapters.map((chapter, at) => (at === 1 ? { ...chapter, wordCount: 20_800, status: 'not_started' } : chapter));
     if (initial.removedChapter) {
       const last = [...s.chapters].reverse().find((chapter) => (chapter.contentKind ?? 'narration') === 'narration');
       if (last) {
@@ -165,15 +168,23 @@ export function createManuscriptMock(
       return wireClone(importJob);
     },
     manuscriptImportCommit: async (_jobId, { confirmedReset }) => {
+      if (initial.importHangs) return new Promise<never>(() => {});
       // Like the host (`manuscript/service.go`): a project that already holds a manuscript answers the first commit with
       // `requiresReset` and writes nothing until the narrator confirms the replace.
-      if ((!initial.noManuscript || imported) && !confirmedReset) {
+      if ((!initial.noManuscript || initial.unseenManuscript || imported) && !confirmedReset) {
         importJob = {
           ...importJob,
           phase: 'ready',
           requiresReset: true,
           message: 'Replacing a manuscript clears its derived review data. Confirm to continue.',
         };
+        return wireClone(importJob);
+      }
+      if (initial.importFails) {
+        // Like the host (`manuscript.FailedSentence`): what became of the project, then why.
+        const reason = 'the file is not there any more. It may have been moved, renamed or deleted.';
+        const sentence = `${confirmedReset ? 'The manuscript was not replaced, and nothing was changed' : 'The manuscript was not imported'}: ${reason}`;
+        importJob = { ...importJob, phase: 'error', percent: 15, message: sentence, error: sentence, logs: [...importJob.logs, `Failed: ${reason}`] };
         return wireClone(importJob);
       }
       // A replace is a new document: a new id, and the links of the old one belong to it no more (the host's newID(), and the reset of what the old text derived).

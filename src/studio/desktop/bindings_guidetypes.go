@@ -29,6 +29,7 @@ func (h *Host) GuideTypesChanged() (string, error) {
 
 // GuideTypeAdd adds a type at the end, with the next colour, that does not speak. An empty, taken or reserved name is refused.
 func (h *Host) GuideTypeAdd(name string) (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", fmt.Errorf("the Story Bible is unavailable")
@@ -38,6 +39,7 @@ func (h *Host) GuideTypeAdd(name string) (string, error) {
 
 // GuideTypeRename renames a type and moves every entry of it. An empty, taken or reserved name is refused.
 func (h *Host) GuideTypeRename(name, to string) (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", fmt.Errorf("the Story Bible is unavailable")
@@ -47,6 +49,7 @@ func (h *Host) GuideTypeRename(name, to string) (string, error) {
 
 // GuideTypeSetColour sets a type's colour: green, blue, violet, amber, teal or rose.
 func (h *Host) GuideTypeSetColour(name, colour string) (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", fmt.Errorf("the Story Bible is unavailable")
@@ -56,19 +59,21 @@ func (h *Host) GuideTypeSetColour(name, colour string) (string, error) {
 
 // GuideTypeSetSpeaks sets whether a type's entries speak: they can have a speaker colour, and the next build attributes dialogue to them.
 func (h *Host) GuideTypeSetSpeaks(name string, speaks bool) (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", fmt.Errorf("the Story Bible is unavailable")
 	}
 	err := service.SetTypeSpeaks(name, speaks)
 	if err == nil {
-		h.goBackground(func() { h.refreshCuesInBackground("a type's speaking changed") }) // every entry of the type, so every chapter (extraction_cues.go)
+		h.goRefreshCues("a type's speaking changed") // every entry of the type, so every chapter (extraction_cues.go)
 	}
 	return encodeBinding(nil, err)
 }
 
 // GuideTypeRemove removes a type no entry uses; the last type is kept.
 func (h *Host) GuideTypeRemove(name string) (string, error) {
+	defer h.holdProject()()
 	service := h.services().guide
 	if service == nil {
 		return "", fmt.Errorf("the Story Bible is unavailable")

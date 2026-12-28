@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { DAW_RESULT_MAX_UNDO_STEPS, type DawActionKind, type DawFxRangeCompare, type DawFxSetting, type DawResult } from '../../../api/contracts/daw';
 import type { EditWordFxApi, WordFx } from '../../../api/contracts/wordFx';
 import { overlay } from '../../../overlay/overlayService';
@@ -16,6 +16,8 @@ import type { CutSpan } from '../model';
 import type { RangeLocator } from '../range/common/locate';
 import { fxSpan } from '../range/fx/fxCommand';
 import { fmtPct, impactOf } from './effectsMath';
+import { startingPlay } from '../../../playback/onePlay';
+import { comparePhase, onCompareEnded, startCompare, stopCompare, subscribeCompare } from './compareRun';
 import { useFxCap } from './useFxCap';
 
 /** What the page lends the inspector to change an effect and hear it: the chapter, where its words are for the DAW, the history, the other effects and the page's playback. */
@@ -264,8 +266,7 @@ export function EffectSettings({
   const target = useMemo(() => targetOf(fx, chapterId, locator), [fx, chapterId, locator]);
   const [read, setRead] = useState<Read>({ kind: 'reading' });
   const [tick, setTick] = useState(0);
-  const [asking, setAsking] = useState(false);
-  const [phase, setPhase] = useState<'idle' | 'with' | 'without'>('idle');
+  const asking = useRef(false);
   const reload = useCallback(() => setTick((n) => n + 1), []);
 
   useEffect(() => journal.subscribe(reload), [journal, reload]);
@@ -293,7 +294,6 @@ export function EffectSettings({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read again when the target or the history changes, not when the record follows the DAW
   }, [daw, target, tick]);
-  useEffect(() => setAsking(false), [fx.id]);
 
   /** Runs a command through the history and says what happened; the controls read the DAW again after it. */
   const act = useCallback(
@@ -315,36 +315,46 @@ export function EffectSettings({
     return impactOf(others, cuts, total, span, fxCap.cap).over;
   }, [host.effects, fx.id, cuts, total, span, fxCap.cap]);
 
-  const setBypass = (bypass: boolean, confirmed = false) => {
-    if (!target) return;
-    if (!bypass && !confirmed && overCap()) return setAsking(true);
-    setAsking(false);
+  const setBypass = async (bypass: boolean) => {
+    if (!target || asking.current) return;
+    if (!bypass && overCap()) {
+      asking.current = true;
+      const yes = await overlay.confirm({
+        title: 'Turn this effect on?',
+        body: `Turning this on takes coverage over the ${fmtPct(fxCap.cap)} cap.`,
+        confirmLabel: 'Turn on anyway',
+      });
+      asking.current = false;
+      if (!yes) return;
+    }
     void act(bypassCommand(daw, log, onEffects, target, fx, bypass));
   };
 
   // Compare: the DAW plays the words with the effect, then without, then puts it back. Each pass lasts `pass` seconds, which says which is playing.
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const clearTimers = () => {
-    timers.current.forEach(clearTimeout);
-    timers.current = [];
-  };
-  useEffect(() => clearTimers, []);
+  const phase = useSyncExternalStore(subscribeCompare, comparePhase);
+  // The DAW has put the effect back: read it again, also in an inspector opened while the Compare was running.
+  const reloadNow = useRef(reload);
+  reloadNow.current = reload;
+  useEffect(() => onCompareEnded(() => reloadNow.current()), []);
+  // The Stop button goes with the inspector (the drawer closed, another tab, another effect), so the Compare stops with it.
+  useEffect(() => () => void stopCompare(), [fx.id]);
   const compare = async () => {
     if (!target || read.kind !== 'ready') return;
+    const was = read.bypassed;
     host.stop();
-    const result = await journal.act(compareCommand(daw, log, onEffects, target, fx, read.bypassed));
-    if (!result.ok) return overlay.toast(result.refusal.reason, { tone: 'error' });
-    const ms = result.value.value.pass * 1000;
-    clearTimers();
-    setPhase('with');
-    timers.current = [setTimeout(() => setPhase('without'), ms), setTimeout(() => (setPhase('idle'), reload()), 2 * ms)];
-  };
-  const stopComparing = async () => {
-    clearTimers();
-    setPhase('idle');
-    const res = await daw.stopFxCompare().catch(failed);
-    if (!res.ok) overlay.toast(res.refused ?? res.message, { tone: 'error' });
-    reload();
+    void startingPlay();
+    await startCompare({
+      send: async () => {
+        const result = await journal.act(compareCommand(daw, log, onEffects, target, fx, was));
+        if (result.ok) return result.value.value.pass;
+        overlay.toast(result.refusal.reason, { tone: 'error' });
+        return null;
+      },
+      stop: async () => {
+        const res = await daw.stopFxCompare().catch(failed);
+        if (!res.ok) overlay.toast(res.refused ?? res.message, { tone: 'error' });
+      },
+    });
   };
 
   const preview = () => host.play(Math.max(0, span.start - PREVIEW_PAD), span.end + PREVIEW_PAD);
@@ -373,32 +383,21 @@ export function EffectSettings({
         {ready && !settings.length ? <p className="m-0 text-[var(--text-muted)]">This effect lists no settings.</p> : null}
         {ready && read.truncated ? <p className="m-0 text-[length:var(--font-size-sm)] text-[var(--text-muted)]">Only the first settings are shown.</p> : null}
       </div>
-      <Checkbox checked={bypassed} disabled={!ready || phase !== 'idle'} onChange={(on) => setBypass(on)}>
-        Bypass this effect
-      </Checkbox>
-      {asking ? (
-        <div role="alert" className="flex flex-col gap-2 rounded-[var(--radius-button)] bg-[var(--warn-soft)] p-2 text-[length:var(--font-size-sm)]">
-          <span>Turning this on takes coverage over the {fmtPct(fxCap.cap)} cap.</span>
-          <span className="flex gap-2">
-            <Button variant="secondary" size="sm" onClick={() => setAsking(false)}>
-              Cancel
-            </Button>
-            <Button size="sm" onClick={() => setBypass(false, true)}>
-              Turn on anyway
-            </Button>
-          </span>
-        </div>
-      ) : null}
+      <div onKeyDownCapture={ignoreKeyRepeat}>
+        <Checkbox checked={bypassed} disabled={!ready || phase !== 'idle'} onChange={(on) => void setBypass(on)}>
+          Bypass this effect
+        </Checkbox>
+      </div>
       <div className="flex items-center gap-2">
-        <Button variant="secondary" size="sm" disabled={!ready || phase !== 'idle'} onClick={preview} onKeyDown={ignoreKeyRepeat}>
+        <Button variant="secondary" size="sm" disabled={!ready || phase !== 'idle'} onClick={preview}>
           Preview
         </Button>
         {phase === 'idle' ? (
-          <Button variant="secondary" size="sm" disabled={!ready} onClick={() => void compare()} onKeyDown={ignoreKeyRepeat}>
+          <Button variant="secondary" size="sm" disabled={!ready} onClick={() => void compare()}>
             Compare
           </Button>
         ) : (
-          <Button variant="secondary" size="sm" onClick={() => void stopComparing()}>
+          <Button variant="secondary" size="sm" onClick={() => void stopCompare()}>
             Stop comparing
           </Button>
         )}

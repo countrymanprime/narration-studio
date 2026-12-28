@@ -2,6 +2,7 @@
 // from the chapter's first word with the progress line's word count (runs of non-space, `wordCount`). A page is at least that many words
 // and ends on a paragraph; a paragraph longer than a page makes one long page. A break is a word (the next paragraph's first), never a
 // place on screen, so it stays put at any text size or width.
+import { hasVisibleText } from '../../../visibleText';
 import { wordCount, type BoothUnit, type ReadingParagraph } from '../reading/boothUnits';
 
 /** Booth.words_per_page: the default (a manuscript page) and the range the host accepts. */
@@ -26,8 +27,9 @@ export function pageBreaks(paragraphs: readonly ReadingParagraph[], units: reado
   units.forEach((unit, cur) => {
     // An empty paragraph's unit counts as a word for stepping (`boothUnits`), but it has none to break before or to count.
     if (wordCount(unit.text) === 0) return;
-    if (unit.paragraphIndex !== paragraphIndex && count >= perPage) {
-      const text = paragraphs[unit.paragraphIndex]?.text ?? '';
+    const text = paragraphs[unit.paragraphIndex]?.text ?? '';
+    // A paragraph that draws nothing (only zero-width characters) starts no page: its line would float over a blank one, so the next one does (#3298).
+    if (unit.paragraphIndex !== paragraphIndex && count >= perPage && hasVisibleText(text)) {
       const word = wordCount(text.slice(0, unit.start));
       const offset = [...text.matchAll(/\S+/g)][word]?.index ?? 0;
       breaks.push({ page: breaks.length + 2, cur, wcur: 0, paragraphId: unit.paragraphId, word, offset });

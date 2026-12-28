@@ -3,6 +3,7 @@ import type { ManuscriptContentKind } from '../../api/contracts/manuscript';
 import type { ProductionRateBasis } from '../../api/contracts/production';
 import type { Measured } from '../../api/schemas/base';
 import { isNarrationChapter } from '../../chapterKinds';
+import { usePort } from '../../ports/usePort';
 import { useChapters } from '../../studio/useChapters';
 import { chapterLengthsOf } from '../../recordedThrough';
 import { ownRate, wphOf, type PaceChapter } from '../production/target/pace.selectors';
@@ -50,4 +51,25 @@ export function useEffectiveWph(planBasis: Basis): number {
   const shared = useChapters().chapters;
   const chapters = useMemo(() => paceChapters(shared ?? []), [shared]);
   return effectiveWph(useRateBasis(planBasis), chapters, chapterLengthsOf(shared));
+}
+
+/**
+ * `useEffectiveWph` for a page that does not read the plan itself (Proof): it reads the basis the plan chose and follows a choice made on another
+ * page. `undefined` until the plan answers, so no estimate is drawn at a rate the narrator did not choose; a plan that cannot be read leaves the standard.
+ */
+export function useChosenWph(): number | undefined {
+  const production = usePort('production');
+  const [plan, setPlan] = useState<{ basis: Basis }>();
+  useEffect(() => {
+    let live = true;
+    production.productionPlan().then(
+      (read) => live && setPlan({ basis: read.rateBasis }),
+      () => live && setPlan({ basis: undefined }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [production]);
+  const wph = useEffectiveWph(plan?.basis);
+  return plan ? wph : undefined;
 }

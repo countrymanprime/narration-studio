@@ -2668,6 +2668,18 @@ describe('ToastRegion shows a short stack and queues the rest (#4227)', () => {
     expect(document.activeElement).toBe(dismiss);
   });
 
+  it('a notice that has focus and is said again as errors come in keeps its place and its focus', () => {
+    const notes = queue(TOAST_STACK_MAX);
+    const { rerender } = render(<ToastRegion messages={notes} dismiss={vi.fn()} />);
+    const dismiss = within(screen.getByText('Note 1.').closest('[data-tone]') as HTMLElement).getByRole('button', { name: 'Dismiss message' });
+    act(() => dismiss.focus());
+    const again = { ...notes[0]!, id: 6, replaces: 1, sameAs: 1 };
+    const errors = Array.from({ length: TOAST_STACK_MAX }, (_, i) => failure(i + 7, `Error ${i + 1}.`));
+    rerender(<ToastRegion messages={[again, ...notes.slice(1), ...errors]} dismiss={vi.fn()} />);
+    expect(drawn()).toContain('Note 1.');
+    expect(document.activeElement).toBe(dismiss);
+  });
+
   // qa-breaker B9 on #4253: two delete toasts both showed Ctrl Z, and on the older one it undid the newer change.
   it('shows the Undo key only on the toast of the newest change, which is what the key undoes', () => {
     const undo = (id: number, entry: number) => ({
@@ -2895,6 +2907,33 @@ describe('ToastRegion shows a short stack and queues the rest (#4227)', () => {
   it('pickShownToasts: fewer places keep the toast that has focus', () => {
     const q = [failure(1), info(2), info(3)];
     expect(pickShownToasts(q, 1, new Set([1, 2, 3]), false, new Set([3])).map((m) => m.id)).toEqual([3]);
+  });
+
+  it("pickShownToasts: an undo's answer stands in front of an error and an older Undo, at once (#4781)", () => {
+    const older = { ...info(1, 'Bookmark added.'), undo: { entry: 1 } };
+    const answer = { ...info(3, 'Removed the take.'), answer: true };
+    const q = [older, failure(2), answer];
+    expect(pickShownToasts(q, 1, new Set([1])).map((m) => m.id)).toEqual([3]);
+    expect(pickShownToasts(q, 3, new Set([1, 2])).map((m) => m.id)).toEqual([3, 2, 1]);
+  });
+
+  it('pickShownToasts: the pointer holds the stack against a new answer, but not against the answer to the press that put it there (#4781)', () => {
+    const older = { ...info(1, 'Bookmark added.'), undo: { entry: 1 } };
+    const answer = { ...info(2, 'Removed the take.'), answer: true };
+    expect(pickShownToasts([older, answer], 1, new Set([1]), true).map((m) => m.id)).toEqual([1]);
+    expect(pickShownToasts([older, { ...answer, pressed: true }], 1, new Set([1]), true).map((m) => m.id)).toEqual([2]);
+    expect(pickShownToasts([older, { ...answer, pressed: true }], 1, new Set([1]), true, new Set([1])).map((m) => m.id)).toEqual([1]);
+  });
+
+  it("moves the keyboard from an undo's answer to the first button of the message that takes its place (#4817)", () => {
+    const dismiss = vi.fn();
+    const { rerender } = render(<ToastRegion messages={[{ ...info(1, 'Undone: Added a mark'), answer: true }]} dismiss={dismiss} />);
+    screen.getByRole('button', { name: 'Dismiss message' }).focus();
+    rerender(
+      <ToastRegion messages={[{ ...info(2, 'Bookmark added.'), replaces: 1, action: { label: 'Undo', onAction: () => undefined } }]} dismiss={dismiss} />,
+    );
+    act(() => void vi.advanceTimersByTime(ACTION_FOCUS_MS));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Undo' }));
   });
 
   // qa-breaker B9 on #4253: Undo on the older of two delete toasts was refused and the toast went. Only the newest change's toast offers Undo.
