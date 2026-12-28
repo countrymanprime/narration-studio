@@ -8,8 +8,8 @@ import { statusTone } from '../../../kinds/statusTone';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../primitives/Table';
 import type { FileActions } from './FileActions';
-import { buildChapterRows, buildRows, sharedWaiting, type Cell, type ChapterSlot, type FileRow, type TextMatch } from './rows';
-import { useDawGates, type Gate } from './useDawGates';
+import { buildChapterRows, buildRows, sharedWaiting, type Cell, type ChapterSlot, type FileRow, type TextMatches } from './rows';
+import type { DawGates, Gate } from './useDawGates';
 import { useMasterSelection } from './useMasterSelection';
 
 /** The file a right-click landed on: the marker in the row's first cell. */
@@ -117,13 +117,14 @@ function FilesHeader({
   controls,
   notices,
   actions,
+  gates,
 }: {
   heading?: ReactNode;
   controls?: ReactNode;
   notices: readonly ReactNode[];
   actions: Pick<FileActions, 'onRecheck'>;
+  gates: DawGates;
 }) {
-  const gates = useDawGates();
   const gate: Gate = gates.recheck;
   return (
     <>
@@ -156,6 +157,7 @@ export function FilesTable({
   onSelect,
   onOpening,
   actions,
+  gates,
   linked,
 }: {
   files: readonly MeasureFileResult[];
@@ -165,8 +167,8 @@ export function FilesTable({
   slots?: readonly ChapterSlot[];
   /** Open pickups by chapter id (the Pickups page's list); a row with no file says how many it waits on. */
   openPickups?: Readonly<Record<string, number>>;
-  /** The current Recording Check of each measured file's chapter by file path, for the Text column; a file without one says "Not checked". */
-  texts?: Readonly<Record<string, TextMatch>>;
+  /** The current Recording Check of each measured file's chapter by file path, for the Text column; a file without one says "Not checked", one that could not be read "Not read". */
+  texts?: TextMatches;
   /** The page title, chapter bar and profile pill, drawn in the panel's header. */
   heading?: ReactNode;
   /** The page's run controls, drawn beside "Check the files again". */
@@ -178,6 +180,8 @@ export function FilesTable({
   /** The opening pick the table makes when nothing is selected, apart from the narrator's own (see `useMasterSelection`). */
   onOpening?: (fileId: string) => void;
   actions: FileActions;
+  /** What the DAW lets the files do, the page's one read of it. */
+  gates: DawGates;
   /** The row a link asked for: it is shown even if the page has to move. */
   linked?: string;
 }) {
@@ -219,7 +223,6 @@ export function FilesTable({
     : files.length === 0
       ? [NOTHING_MEASURED, ...shared.filter((group) => !rows.some((row) => row.noFile && row.waiting === group.text)).map((group) => group.line)]
       : shared.map((group) => group.line);
-  const gates = useDawGates();
 
   const provider = useMemo<ContextProvider>(
     () => ({
@@ -269,6 +272,7 @@ export function FilesTable({
           )),
         ]}
         actions={actions}
+        gates={gates}
       />
       {/* The keys sit on the wrapper: a row's own Enter and Space come from `TableRow`, the arrows from here. It is the containing block of
           the cells' screen-reader text (`sr-only`, absolute), so that text scrolls with the table instead of widening the page. */}

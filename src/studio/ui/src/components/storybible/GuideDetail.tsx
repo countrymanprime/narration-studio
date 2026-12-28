@@ -1,7 +1,9 @@
 import { shortName } from '../../studio/drafts/draftSentence';
 import { confirmDiscard } from '../../studio/drafts/confirmDiscard';
 import { keptTopic, useGuardedNavigate, useSharedSave, type StayingSave, useUnsavedDraft, useUnsavedDrafts } from '../../studio/drafts/unsavedDrafts';
+import { NEVER_PUT_BACK } from '../../api/contracts/storyBible';
 import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
+import { goneForGood } from '../../studio/commands/renames';
 import { statusLabel, statusTone } from '../../kinds/statusTone';
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useInRouterContext } from 'react-router-dom';
@@ -821,7 +823,58 @@ export function GuideDetail({
         return false;
       }
     })) ?? false;
-  const setAliasTexts = (aliases: string[], key = 'alias') => save(key, { aliases: aliases.join(';') }, 'Aliases updated.');
+  const setAliasTexts = (aliases: string[]) => save('alias', { aliases: aliases.join(';') }, 'Aliases updated.');
+  // Removing a name is one journal entry, so the toast's Undo, Ctrl+Z and History bring it back with everything it had (#4531).
+  const removeAlias = (name: string) =>
+    mutation.run(`alias:${name}`, async () => {
+      const { id } = entity;
+      const refuse = (reason: string) => ({ ok: false as const, refusal: { code: 'host_refused', reason } });
+      const done = await journal.act<string>({
+        label: `Removed the name “${isolatedIfRtl(name)}” from “${isolatedIfRtl(entity.canonical_name)}”`,
+        touches: [`storyBible/entities/${id}`],
+        run: async () => {
+          try {
+            return { ok: true, value: (await api.guideAliasRemove(id, name)).undoId };
+          } catch (error) {
+            return refuse(apiErrorMessage(error));
+          }
+        },
+        undo: async (undoId) => {
+          try {
+            await api.guideAliasRestore(id, undoId);
+            await reload();
+            return { ok: true, value: null };
+          } catch (error) {
+            const why = apiErrorMessage(error);
+            const reason = `“${isolatedIfRtl(name)}” was not put back: ${why}${/[.!?]$/.test(why) ? '' : '.'}`;
+            return NEVER_PUT_BACK.includes(why) ? goneForGood(reason) : refuse(reason);
+          }
+        },
+      });
+      if (!done.ok) {
+        const why = done.refusal.reason;
+        // With the entry open the message is the reason alone, so it says what failed itself; left behind, `sayFailed` puts what
+        // failed in front, and it names the entry too.
+        sayFailed(`The name “${isolatedIfRtl(name)}” of ${called} was not removed`, undefined, {
+          reason: open.current ? `“${isolatedIfRtl(name)}” was not removed: ${why}` : why,
+        });
+        return;
+      }
+      const entry = done.value.id;
+      overlay.toastUndo(
+        `Removed “${isolatedIfRtl(name)}”.`,
+        async () => {
+          const undone = await journal.undo(entry);
+          return undone.ok ? { ok: true as const } : undone;
+        },
+        { entry },
+      );
+      try {
+        await reload();
+      } catch (error) {
+        notify(describeApiError(error), 'error');
+      }
+    });
   const clearAliasMatch = () => {
     setAliasQuery('');
     setNameNote(undefined);
@@ -1359,7 +1412,14 @@ export function GuideDetail({
                     : undefined;
               const flagged = aliasIndex !== undefined && aliasFlagged(entity, name);
               return (
-                <li key={`${aliasIndex ?? 'entry'}:${name}`} className="col-span-full grid grid-cols-subgrid items-start">
+                // By name, not place: a name removed or put back above leaves this row, its focus and what is typed in it, as it was.
+                // A hand-edited file can repeat a name, so each is numbered among its equals.
+                <li
+                  key={
+                    aliasIndex === undefined ? 'entry' : `alias:${name}:${entity.aliases.slice(0, aliasIndex).filter((other) => other.text === name).length}`
+                  }
+                  className="col-span-full grid grid-cols-subgrid items-start"
+                >
                   <NamePronunciation
                     entityId={entity.id}
                     row={row}
@@ -1394,16 +1454,7 @@ export function GuideDetail({
                           disabledReason={busyReason(`alias:${name}`)}
                           pending={mutation.isPending(`alias:${name}`)}
                           data-row-remove
-                          onClick={(event) =>
-                            aliasRemoval.remove(
-                              event,
-                              () =>
-                                void setAliasTexts(
-                                  entity.aliases.filter((other) => other.text !== name).map((other) => other.text),
-                                  `alias:${name}`,
-                                ),
-                            )
-                          }
+                          onClick={(event) => aliasRemoval.remove(event, () => void removeAlias(name))}
                         >
                           <FontAwesomeIcon icon={faTrash} />
                         </IconButton>

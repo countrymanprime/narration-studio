@@ -252,7 +252,7 @@ describe('ResumePrompt', () => {
 
     await user.click(within(region).getByRole('button', { name: 'Download model…' }));
 
-    expect(await screen.findByRole('alertdialog', { name: 'Download local Whisper model?' })).toBeTruthy();
+    expect(await screen.findByRole('alertdialog', { name: 'Download the transcription model?' })).toBeTruthy();
     expect(whisperInstall).not.toHaveBeenCalled();
   });
 

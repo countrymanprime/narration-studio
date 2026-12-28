@@ -636,21 +636,18 @@ describe('Master & QC package panel loading state', () => {
 // A failed read of the chapters or of the profile leaves the page working and says so in a toast (rule 7), never a line in the card; the toast
 // offers Retry that reads again.
 describe.each([
-  // The package panel shows its skeleton while the chapters are read again; a measured job already carries its profile, so a profile read
-  // again shows no skeleton.
+  // The page keeps what is on screen while the chapters or the profile are read again: no skeleton (#3850).
   {
     what: 'the chapters',
     seam: 'manuscriptChapters',
-    skeleton: true,
     line: (reason: string) => new RegExp(`The chapters could not be read, so the files keep their file names: ${reason}`),
   },
   {
     what: 'the delivery profile',
     seam: 'deliveryProfiles',
-    skeleton: false,
     line: (reason: string) => new RegExp(`The delivery profile could not be read: ${reason}`),
   },
-] as const)('Master & QC: a failed read of $what offers Retry', ({ seam, line, skeleton }) => {
+] as const)('Master & QC: a failed read of $what offers Retry', ({ seam, line }) => {
   const button = 'Read again what could not be read';
   const region = () => screen.queryByRole('group', { name: 'Loading the delivery package checks' });
   const retry = async (reason: string) => {
@@ -681,12 +678,12 @@ describe.each([
     await waitFor(() => expect(region()).toBeNull());
   });
 
-  it("shows the package panel's skeleton where it applies while it reads again, then the loaded page with no toast", async () => {
+  it('keeps the page as it is, with no skeleton, while it reads again, then the loaded page with no toast', async () => {
     let release: () => void = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     mountWith(steps([fail('first'), () => held.then(real)]));
     await retry('first');
-    if (skeleton) expect(region()?.getAttribute('aria-busy')).toBe('true');
+    expect(region()).toBeNull();
     await act(async () => release());
     await waitFor(() => expect(region()).toBeNull());
     expect(toastTexts()).toEqual([]);
@@ -740,29 +737,29 @@ describe.each([
   });
 });
 
-it('Master & QC: one button reads again every read that failed, and is busy until each has answered (#3850)', async () => {
+it('Master & QC: one button reads again every read that failed, and is busy while they are all out (#3850)', async () => {
   const failed = () => Promise.reject(new Error('unreadable'));
   const chapters = vi.fn(failed);
   const profiles = vi.fn(failed);
   const measurement = vi.fn(failed);
   mount(ALL_PASS, acx, { manuscriptChapters: chapters, deliveryProfiles: profiles, measureState: measurement } as Partial<NarrationApi>);
-  await findToast(/The delivery profile could not be read/);
-  await findToast(/The chapters could not be read/);
-  await findToast(/Can't tell how the measurement is going/);
+  await findToast('Parts of Master & QC could not be read: unreadable');
+  // One message for them all, not one each.
+  await waitFor(() => expect(toastTexts()).toHaveLength(1));
   const button = screen.getByRole('button', { name: 'Read again what could not be read' });
   // One picture, one meaning: checking the files again is not drawn as reading again.
   const drawing = (name: string) => screen.getByRole('button', { name }).querySelector('svg')!.innerHTML;
   expect(drawing('Check the files again')).not.toBe(drawing('Read again what could not be read'));
-  let refuse: (reason: Error) => void = () => undefined;
-  chapters.mockImplementation(() => new Promise((_, reject) => (refuse = reject)));
+  const refusals: ((reason: Error) => void)[] = [];
   const reads = [chapters, profiles, measurement];
+  for (const read of reads) read.mockImplementation(() => new Promise((_, reject) => refusals.push(reject)));
   const before = reads.map((read) => read.mock.calls.length);
   button.focus();
   await userEvent.keyboard('{Enter}');
   expect(reads.map((read) => read.mock.calls.length)).toEqual(before.map((calls) => calls + 1));
   expect(button.getAttribute('aria-busy')).toBe('true');
   expect(document.activeElement).toBe(button);
-  await act(async () => refuse(new Error('unreadable')));
+  await act(async () => refusals.forEach((refuse) => refuse(new Error('unreadable'))));
   await waitFor(() => expect(button.getAttribute('aria-busy')).toBeNull());
   expect(document.activeElement).toBe(button);
 });

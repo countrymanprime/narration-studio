@@ -84,12 +84,12 @@ func (m *Manager) Model(id string) (Model, bool) {
 func (m *Manager) Dir(id string) (string, error) {
 	model, ok := m.Model(id)
 	if !ok {
-		return "", fmt.Errorf("the selected Whisper model is not in the approved catalog")
+		return "", fmt.Errorf("the selected transcription model is not in the approved catalog")
 	}
 	// The first use of a session reads the model in full, so a file damaged since the install is found here and not by the model failing
 	// to load.
 	if assets.Ready(m.root, model.Provider, model.ID, model.Version, model.Files) != "installed" {
-		return "", fmt.Errorf("the selected Whisper model is not installed or did not verify")
+		return "", fmt.Errorf("the selected transcription model is not installed or did not verify")
 	}
 	return assets.Dir(m.root, model.Provider, model.ID, model.Version), nil
 }
@@ -107,7 +107,7 @@ func (m *Manager) Install(ctx context.Context, id string) error {
 func (m *Manager) InstallWith(ctx context.Context, id string, options assets.Options) error {
 	model, ok := m.Model(id)
 	if !ok {
-		return fmt.Errorf("the selected Whisper model is not in the approved catalog")
+		return fmt.Errorf("the selected transcription model is not in the approved catalog")
 	}
 	return assets.InstallWith(ctx, m.root, model.Provider, model.ID, model.Version, model.Files, withDefaults(options))
 }
@@ -116,7 +116,7 @@ func (m *Manager) InstallWith(ctx context.Context, id string, options assets.Opt
 func (m *Manager) Verify(id string) (string, error) {
 	model, ok := m.Model(id)
 	if !ok {
-		return "", fmt.Errorf("the selected Whisper model is not in the approved catalog")
+		return "", fmt.Errorf("the selected transcription model is not in the approved catalog")
 	}
 	assets.Forget(m.root, model.Provider, model.ID, model.Version)
 	return assets.Verify(m.root, model.Provider, model.ID, model.Version, model.Files), nil
@@ -126,7 +126,7 @@ func (m *Manager) Verify(id string) (string, error) {
 func (m *Manager) Repair(ctx context.Context, id string, options assets.Options) error {
 	model, ok := m.Model(id)
 	if !ok {
-		return fmt.Errorf("the selected Whisper model is not in the approved catalog")
+		return fmt.Errorf("the selected transcription model is not in the approved catalog")
 	}
 	return assets.Repair(ctx, m.root, model.Provider, model.ID, model.Version, model.Files, withDefaults(options))
 }
@@ -141,7 +141,7 @@ func withDefaults(options assets.Options) assets.Options {
 func (m *Manager) Remove(id string) error {
 	model, ok := m.Model(id)
 	if !ok {
-		return fmt.Errorf("the selected Whisper model is not in the approved catalog")
+		return fmt.Errorf("the selected transcription model is not in the approved catalog")
 	}
 	return assets.Remove(m.root, model.Provider, model.ID, model.Version)
 }

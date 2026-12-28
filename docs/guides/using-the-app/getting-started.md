@@ -100,7 +100,7 @@ recorded.
    no tracks, so press **Create a new track**: REAPER adds a track named after the chapter and links it. Save the
    REAPER project afterwards so the track is kept. The built-in recorder needs no track. The Booth cannot start a take
    in Audacity yet.
-2. Press **Record** (or Space) and read. The text follows your voice with a speech model that runs on this computer.
+2. Press **Record** (or Space) and read. The text follows your voice with a live model that runs on this computer.
    If the model is not downloaded yet, the first take asks to download it, says how large it is, and downloads nothing
    until you press **Download model**.
 3. Press **Record** again to stop. The highlight stays on the last word the Booth heard, so the next take starts there.

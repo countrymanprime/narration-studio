@@ -89,8 +89,13 @@ describe('Back over a layer (#4771)', () => {
 
   it('with nothing over the page, two quick presses are two steps', async () => {
     await onScript();
+    // The clock holds still, so the second press is inside the half second however slow the machine.
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
     back();
     await waitFor(() => expect(window.location.pathname).toBe('/'));
+    // The address moves before the page is drawn, and until then Forward has nowhere to go.
+    await screen.findByRole('heading', { level: 1, name: 'Production' });
+    await act(async () => {});
     forward();
     await waitFor(() => expect(window.location.pathname).toBe('/script'));
   });

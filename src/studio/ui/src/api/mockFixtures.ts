@@ -559,7 +559,7 @@ export const WIRE_LOGS = [
   { level: 'normal', text: '[00:04] Exported take audio (Track 3)' },
   { level: 'normal', text: '[00:09] Loaded vocabulary hints (5 terms)' },
   { level: 'verbose', text: '[00:10] Validated sample rate: 48 kHz' },
-  { level: 'normal', text: '[00:11] Whisper: model “small” ready' },
+  { level: 'normal', text: '[00:11] The transcription model “small” is ready' },
   { level: 'verbose', text: '[00:19] Chunk 2 queued behind worker 3' },
   { level: 'normal', text: '[00:33] Chunk 3/7 complete — 1 candidate discrepancy' },
 ];
@@ -798,7 +798,7 @@ export const wireSettings = (): Record<string, ScopedSettingField[]> => ({
     },
   ],
   TranscriptCompare: [
-    choice('model_size', 'Default Whisper model', ['tiny', 'small', 'medium', 'large-v3-turbo', 'large-v3'], 'small'),
+    choice('model_size', 'Transcription model', ['tiny', 'small', 'medium', 'large-v3-turbo', 'large-v3'], 'small'),
     choice('chunk_seconds', 'Default chunk length', ['30', '60', '300', '600'], '60'),
     {
       key: 'color_misread',

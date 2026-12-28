@@ -1146,7 +1146,7 @@
       "isSet": false,
       "key": "model_size",
       "kind": "choice",
-      "label": "Default Whisper model",
+      "label": "Transcription model",
       "value": ""
     },
     {

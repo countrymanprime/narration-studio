@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useGiveBackUnclickedPress } from './useGiveBackUnclickedPress';
+import { clickGivesThePageTheKeyboard, useGiveBackUnclickedPress } from './useGiveBackUnclickedPress';
 
 // A press dragged off a control: the keyboard goes back to where it was before the press (#4867, #4891).
 describe('useGiveBackUnclickedPress', () => {
@@ -198,5 +198,145 @@ describe('useGiveBackUnclickedPress', () => {
     at('field').focus();
     press('moving');
     expect(document.activeElement).toBe(at('moving'));
+  });
+});
+
+// Where Space plays (Editing and Proof), a click on one of the page's buttons gives the keyboard back too (#4932).
+describe('useGiveBackUnclickedPress, after a click where Space plays', () => {
+  const path = window.location.pathname;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    window.history.replaceState(null, '', '/editing');
+    document.body.innerHTML =
+      '<button id="rail">Rail</button><main><input id="field" /><div id="script" tabindex="0">Script</div><button id="tool">Zoom</button><button id="other">Other</button>' +
+      '<button id="opens" aria-haspopup="menu">Menu</button><button id="drawer-toggle" data-keeps-after-click>Drawer</button><button id="arrow" data-acts-on-press>Scroll</button>' +
+      '<div role="dialog"><button id="inside">OK</button></div><button data-chapter-picker id="picker">Chapter</button></main>' +
+      '<div data-chapter-list><div role="menuitemradio" tabindex="-1" id="chapter">Two</div></div>';
+    renderHook(() => useGiveBackUnclickedPress());
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    document.body.innerHTML = '';
+    window.history.replaceState(null, '', path);
+  });
+
+  const at = (id: string) => document.getElementById(id)!;
+  const press = (id: string, { click = true } = {}) => {
+    at(id).dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    at(id).focus();
+    document.body.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 0 }));
+    if (click) at(id).click();
+    vi.runAllTimers();
+  };
+  const noDialog = () => document.querySelector('[role="dialog"]')!.remove();
+
+  /** A tap as the browser makes it: the finger is lifted first, and the button takes the keyboard with the click that follows. */
+  const tap = (id: string) => {
+    at(id).dispatchEvent(Object.assign(new MouseEvent('pointerdown', { bubbles: true, button: 0 }), { pointerType: 'touch' }));
+    document.body.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 0 }));
+    vi.advanceTimersByTime(3);
+    at(id).focus();
+    at(id).click();
+    vi.advanceTimersByTime(50);
+  };
+
+  it('gives it back after a tap, and after the next and the next', () => {
+    noDialog();
+    at('script').focus();
+    for (const id of ['tool', 'other', 'tool', 'arrow']) {
+      tap(id);
+      expect(document.activeElement).toBe(at('script'));
+    }
+  });
+
+  it('lets Tab go on from the clicked button', () => {
+    noDialog();
+    press('tool');
+    expect(document.activeElement).toBe(document.body);
+    at('tool').dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Tab' }));
+    expect(document.activeElement).toBe(at('tool'));
+  });
+
+  it('keeps the keyboard with the page when the box it went back to goes away', () => {
+    noDialog();
+    at('field').focus();
+    press('tool');
+    at('field').remove();
+    at('script').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    expect(clickGivesThePageTheKeyboard()).toBe(true);
+  });
+
+  it('gives it back when the button went with what it did', () => {
+    noDialog();
+    at('script').focus();
+    at('tool').addEventListener('click', () => at('tool').remove());
+    press('tool');
+    expect(document.activeElement).toBe(at('script'));
+  });
+
+  it.each(['field', 'script'])('goes back to the %s it was in', (id) => {
+    noDialog();
+    at(id).focus();
+    press('tool');
+    expect(document.activeElement).toBe(at(id));
+  });
+
+  it.each([
+    ['nothing', undefined],
+    ['another button', 'other'],
+    ['the button itself', 'tool'],
+  ])('goes to the page where it was on %s', (_case, from) => {
+    noDialog();
+    if (from) at(from).focus();
+    press('tool');
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('takes it from a held arrow at the release, clicked or not', () => {
+    noDialog();
+    press('arrow', { click: false });
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it.each(['opens', 'drawer-toggle', 'rail'])('leaves it on %s', (id) => {
+    noDialog();
+    press(id);
+    expect(document.activeElement).toBe(at(id));
+  });
+
+  it('leaves it on a button while a dialog is open', () => {
+    press('tool');
+    expect(document.activeElement).toBe(at('tool'));
+    press('inside');
+    expect(document.activeElement).toBe(at('inside'));
+  });
+
+  it('takes it from the chapter list’s button once a chapter is picked with the mouse', () => {
+    at('chapter').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    vi.advanceTimersByTime(60);
+    at('picker').focus();
+    vi.runAllTimers();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('says so only until the keyboard goes elsewhere, a key or another press', () => {
+    noDialog();
+    press('tool');
+    expect(clickGivesThePageTheKeyboard()).toBe(true);
+    at('other').focus();
+    expect(clickGivesThePageTheKeyboard()).toBe(false);
+    press('tool');
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(clickGivesThePageTheKeyboard()).toBe(false);
+    press('opens');
+    expect(clickGivesThePageTheKeyboard()).toBe(false);
+  });
+
+  it('leaves it on a button on a page where Space does not play', () => {
+    noDialog();
+    window.history.replaceState(null, '', '/booth');
+    press('tool');
+    expect(document.activeElement).toBe(at('tool'));
   });
 });

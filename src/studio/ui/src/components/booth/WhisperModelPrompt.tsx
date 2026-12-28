@@ -4,7 +4,7 @@ import type { AssetInstall } from '../../hooks/useAssetInstall';
 import type { ModelPrompt } from './useTeleprompterSession';
 
 /**
- * The Whisper model's first-use question and download (the shared `AssetInstallPrompt`), for a teleprompter action that
+ * The transcription model's first-use question and download (the shared `AssetInstallPrompt`), for a teleprompter action that
  * found the model missing: nothing is downloaded until the narrator confirms. `purpose` says what the model is needed for.
  */
 export function WhisperModelPrompt({
@@ -21,11 +21,11 @@ export function WhisperModelPrompt({
   return (
     <AssetInstallPrompt
       ask={{
-        title: 'Download local Whisper model?',
-        body: `The ${prompt.model.displayName} Whisper model ${purpose}. It is not bundled with the app and will be stored in your per-user asset cache.`,
+        title: 'Download the transcription model?',
+        body: `The ${prompt.model.displayName} model ${purpose}. It is downloaded once and kept on this computer.`,
         confirmLabel: 'Download model',
       }}
-      workTitle="Downloading Whisper model"
+      workTitle="Downloading the transcription model"
       install={install}
       dismiss={dismiss}
     >

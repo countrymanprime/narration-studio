@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { openingId, type FileRow } from './rows';
 
 /**
@@ -30,7 +30,8 @@ export function useMasterSelection({
     if (selected === undefined && opening !== undefined) (onOpening ?? onSelect)(opening);
   }, [selected, opening, onSelect, onOpening]);
 
-  useEffect(() => {
+  // With the rows, not after them: a Retry that brings them in gives the keyboard to the row that is in the tab order.
+  useLayoutEffect(() => {
     const all = [...(container.current?.querySelectorAll<HTMLElement>('tr[data-row]') ?? [])];
     const stop = all.find((tr) => tr.getAttribute('aria-selected') === 'true') ?? all[0];
     for (const tr of all) tr.tabIndex = tr === stop ? 0 : -1;

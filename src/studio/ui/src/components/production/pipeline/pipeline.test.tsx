@@ -214,6 +214,12 @@ describe('NextUp', () => {
     expect(screen.queryByText('Nothing needs you right now.')).toBeNull();
     rerender(
       <TooltipProvider>
+        <NextUp inputs={NEXT_UP_EMPTY} pickupsUnread deliveryUnread onGo={noop} timer={timer} />
+      </TooltipProvider>,
+    );
+    expect(screen.getByText('The pickups and the delivery check could not be read.')).toBeTruthy();
+    rerender(
+      <TooltipProvider>
         <NextUp inputs={NEXT_UP_BUSY} pickupsUnread onGo={noop} timer={timer} />
       </TooltipProvider>,
     );

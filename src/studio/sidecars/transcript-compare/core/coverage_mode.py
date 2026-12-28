@@ -653,7 +653,7 @@ def shared_transcriber(
 
     def factory():  # pragma: no cover - needs a Whisper model
         with _PROGRESS_LOCK:
-            engine.write_progress(progress_path, "LOAD", TRANSCRIBE_START_PCT, f"Loading Whisper model '{model}'...")
+            engine.write_progress(progress_path, "LOAD", TRANSCRIBE_START_PCT, f"Loading the transcription model '{model}'...")
         if budget is None:
             return _load_whisper_model(model, directory, args.device)
         return _load_whisper_model(model, directory, args.device, budget.threads, budget.workers)

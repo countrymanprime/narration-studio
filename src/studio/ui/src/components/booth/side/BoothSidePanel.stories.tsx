@@ -43,7 +43,7 @@ export const ReferenceCharacter: Story = {
 export const ReferencePlace: Story = { args: { data: sideData({ reference: { entry: garden, colour: typeHueColour('blue') } }) } };
 
 export const ReferenceNote: Story = {
-  args: { data: sideData({ reference: { note: { name: 'Stress', quote: 'Garden', messages: [{ text: 'lean on it' }, { who: 'Author', text: 'yes' }] } } }) },
+  args: { data: sideData({ reference: { notes: [{ name: 'Stress', quote: 'Garden', messages: [{ text: 'lean on it' }, { who: 'Author', text: 'yes' }] }] } }) },
 };
 
 export const Drawer: Story = { args: { drawer: true } };

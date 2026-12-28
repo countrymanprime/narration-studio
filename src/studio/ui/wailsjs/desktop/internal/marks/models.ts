@@ -146,6 +146,88 @@ export class Message {
     }
 }
 
+/**
+ * Resolved is a mark as the UI gets it: where its line is in the current manuscript, or why it is stale.
+ */
+export class Resolved {
+    "id": string;
+    "chapterId": string;
+    "paragraphId": string;
+    "start": number;
+    "end": number;
+    "quote": string;
+    "type": string;
+    "text": string;
+    "status"?: string;
+    "thread": Message[];
+    "createdAt": string;
+
+    /**
+     * Paragraph is the line's index in the manuscript, or nil when the line is gone.
+     */
+    "paragraph": number | null;
+
+    /**
+     * Stale is true when the line is gone, the range no longer fits it or its words changed. The range is then the stored one.
+     */
+    "stale": boolean;
+    "staleReason"?: string;
+
+    /** Creates a new Resolved instance. */
+    constructor($$source: Partial<Resolved> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("chapterId" in $$source)) {
+            this["chapterId"] = "";
+        }
+        if (!("paragraphId" in $$source)) {
+            this["paragraphId"] = "";
+        }
+        if (!("start" in $$source)) {
+            this["start"] = 0;
+        }
+        if (!("end" in $$source)) {
+            this["end"] = 0;
+        }
+        if (!("quote" in $$source)) {
+            this["quote"] = "";
+        }
+        if (!("type" in $$source)) {
+            this["type"] = "";
+        }
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+        if (!("thread" in $$source)) {
+            this["thread"] = [];
+        }
+        if (!("createdAt" in $$source)) {
+            this["createdAt"] = "0001-01-01T00:00:00.000Z";
+        }
+        if (!("paragraph" in $$source)) {
+            this["paragraph"] = null;
+        }
+        if (!("stale" in $$source)) {
+            this["stale"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Resolved instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Resolved {
+        const $$createField9_0 = $$createType1;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("thread" in $$parsedSource) {
+            $$parsedSource["thread"] = $$createField9_0($$parsedSource["thread"]);
+        }
+        return new Resolved($$parsedSource as Partial<Resolved>);
+    }
+}
+
 // Private type creation functions
 const $$createType0 = Message.createFrom;
 const $$createType1 = $Create.Array($$createType0);
