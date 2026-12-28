@@ -491,9 +491,11 @@ export function Reader(props: ReaderProps) {
     scrollToChapter(chapterId);
     held.current = { chapterId, offset: -8 };
   };
-  const latestJump = useRef(jumpTo);
-  latestJump.current = jumpTo;
-  const holdRetried = useCallback((chapterId: string) => latestJump.current(chapterId), []);
+  /** The chapter whose Retry was pressed, until its text comes in or the narrator moves (`release`). */
+  const retried = useRef<string | null>(null);
+  const holdRetried = useCallback((chapterId: string) => {
+    retried.current = chapterId;
+  }, []);
   /** Where the first draw, a jump, End or a change of text size put the reader, held until the narrator scrolls or a request scrolls it. */
   const held = useRef<{ chapterId: string; offset: number } | LineHold | 'end' | null>(null);
   /**
@@ -515,6 +517,7 @@ export function Reader(props: ReaderProps) {
   };
   const release = (): void => {
     held.current = null;
+    retried.current = null;
     restoring.current = false;
   };
   /** Ends a line or bookmark request still waiting for its chapter's text: the narrator has since gone somewhere else (#4405). */
@@ -619,6 +622,13 @@ export function Reader(props: ReaderProps) {
 
   /* A section drawn above that place after the first draw (the credits, read after the chapters) does not push it down: the reader
      stays there until the narrator moves it or a request scrolls it. */
+  // Jumped to only once its text is in: a read that fails again leaves the view, and the Retry in it, where they are (#4963).
+  useLayoutEffect(() => {
+    const id = retried.current;
+    if (!id || !paragraphsOf(id)) return;
+    retried.current = null;
+    jumpTo(id);
+  });
   useLayoutEffect(hold);
   /* The same when a size changes with no draw of the reader: the header grows a line and the reader loses that height, or a card fills in. */
   useEffect(() => {

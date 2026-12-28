@@ -225,6 +225,14 @@ for (const width of [960, 1440]) {
     await expect(reader.getByRole('button', { name: 'Retry' }).first()).toBeVisible();
     const retry = reader.getByRole('button', { name: 'Retry' }).nth(1);
     await retry.focus();
+    // A read that fails again leaves Retry where the narrator can see it.
+    for (const attempt of ['fails', 'fails again']) {
+      const before = await calls(page, 'manuscriptParagraphs');
+      await page.keyboard.press('Enter');
+      await expect.poll(() => calls(page, 'manuscriptParagraphs'), attempt).toBeGreaterThan(before);
+      await expect(retry, attempt).toBeFocused();
+      await expect(retry, attempt).toBeInViewport({ ratio: 1 });
+    }
     await set('manuscriptParagraphs', 'ok');
     await page.keyboard.press('Enter');
     await expect(page.locator('p[data-pid]').first()).toBeAttached();
