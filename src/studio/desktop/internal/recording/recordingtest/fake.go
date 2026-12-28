@@ -37,6 +37,13 @@ type Fake struct {
 	// CrashWith ends a take with no result at all (the engine died), with this failure; it writes Frames first.
 	// +checklocks:mu
 	CrashWith string
+	// HoldStop keeps a take that was told to stop from ending until its Finish, as a take whose file is still being saved.
+	// +checklocks:mu
+	HoldStop bool
+	// MeterGate, when set, keeps Meter from answering until it is closed, as a microphone that is slow to open.
+	MeterGate chan struct{}
+	// RecordGate is MeterGate for Record.
+	RecordGate chan struct{}
 	// OpenError refuses to start.
 	// +checklocks:mu
 	OpenError error
@@ -68,10 +75,16 @@ func (f *Fake) Devices(context.Context) ([]recording.Device, string, error) {
 }
 
 func (f *Fake) Meter(device string, events recording.Events) (recording.Run, error) {
+	if f.MeterGate != nil {
+		<-f.MeterGate
+	}
 	return f.start("meter", device, "", events)
 }
 
 func (f *Fake) Record(device, path string, events recording.Events) (recording.Run, error) {
+	if f.RecordGate != nil {
+		<-f.RecordGate
+	}
 	return f.start("take", device, path, events)
 }
 
@@ -147,7 +160,18 @@ func (r *FakeRun) end(resultError *string, crash string) {
 	})
 }
 
-func (r *FakeRun) Stop()                 { go r.end(nil, "") }
+// Stop ends the run at once, unless HoldStop keeps a take open until Finish.
+func (r *FakeRun) Stop() {
+	r.fake.mu.Lock()
+	held := r.fake.HoldStop && r.Kind == "take"
+	r.fake.mu.Unlock()
+	if !held {
+		go r.end(nil, "")
+	}
+}
+
+// Finish ends a run that HoldStop kept open.
+func (r *FakeRun) Finish()               { r.end(nil, "") }
 func (r *FakeRun) Kill()                 { r.Killed = true; go r.end(nil, "") }
 func (r *FakeRun) Done() <-chan struct{} { return r.done }
 func (r *FakeRun) Failure() string       { <-r.done; return r.failure }

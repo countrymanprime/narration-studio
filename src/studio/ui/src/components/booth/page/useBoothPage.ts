@@ -87,7 +87,6 @@ import {
   KEEP_HOLD_SENTENCE,
   PICK_HOLD_SENTENCE,
   PICK_HOLD_IDLE_SENTENCE,
-  LISTENING_NOT_READ_SENTENCE,
   listeningFailedSentence,
   KEPT_UNFOLLOWED,
   notFollowingYet,
@@ -135,8 +134,6 @@ export type BoothPageOptions = {
   leavingBooth?: () => boolean;
   /** Kept by the page across chapters: set when a chapter change ends a cold read, for the page to say. */
   coldReadEnded?: { current: boolean };
-  /** Whether the page is ready for a take: its listening has read the microphone settings and devices, the state in which a normal press works (`useListeningMic`). */
-  listeningReady?: () => boolean;
   /** The narrator's Undo key, shown on "Take saved"'s Undo as Editing's delete shows it (`ToastAction.keys`, `shortcut`): screen-reader walkthrough of #4253. */
   undoKeys?: readonly string[];
   undoShortcut?: string;
@@ -233,7 +230,7 @@ let leftSession: { epoch: number; chapter: string } | null = null;
  * line, the keys (`useCommand`, none listened for here), the right-click menu, and every way out through `useBoothLeaveGuard`.
  */
 export function useBoothPage(options: BoothPageOptions) {
-  const { listeningReady, chapterOpening, leavingBooth, coldReadEnded: ended } = options;
+  const { chapterOpening, leavingBooth, coldReadEnded: ended } = options;
   const { recordId, title, credits, paragraphs, session, daw, guard, overlay, from, navigate, exitTo, projectFolder = '' } = options;
   const recordedRef = useRef(false);
   recordedRef.current = options.hasRecording ?? false;
@@ -447,7 +444,7 @@ export function useBoothPage(options: BoothPageOptions) {
   const latestKind = useRef(dawKind);
   latestKind.current = dawKind;
   const isCalledOff = useCallback(() => calledOff.current, []);
-  useWaitingNote(held, control.starting, () => (calledOff.current || leavingStart.current ? null : startWaitingSentence(dawKind)));
+  useWaitingNote(held, control.starting || control.askingDaw, () => (calledOff.current || leavingStart.current ? null : startWaitingSentence(dawKind)));
   // The press of Record, for a message's Retry that is said before the press itself is defined.
   const retryTake = useRef<() => Promise<void>>(async () => {});
   const { recording, toggle: recordToggle } = control;
@@ -2038,7 +2035,6 @@ export function useBoothPage(options: BoothPageOptions) {
       else if (justCalledOff() || owedTakeTaken()) return;
       else if (startRefused()) return;
       else if (control.gate) blocked(control.gate);
-      else if (!(listeningReady?.() ?? true)) notify(LISTENING_NOT_READ_SENTENCE, PRESS_TOPIC);
       else {
         // A press that only joins the start already out (a double tap) leaves that start's time alone.
         if (!starting.current && !roll.lookingUp) {
@@ -2048,7 +2044,7 @@ export function useBoothPage(options: BoothPageOptions) {
         await roll.startTake();
       }
     },
-    [control, roll, blocked, listeningReady, startRefused, notify, callOffStart, owedTakeTaken, justCalledOff, noteIgnoredWhileStopping, overlay],
+    [control, roll, blocked, startRefused, callOffStart, owedTakeTaken, justCalledOff, noteIgnoredWhileStopping, overlay],
   );
   // A Retry on a message that outlived the Booth does nothing: it must not start a take on a page nobody is looking at.
   retryTake.current = () => (mounted.current ? toggleTake() : Promise.resolve());

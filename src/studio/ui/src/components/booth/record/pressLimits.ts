@@ -24,6 +24,8 @@ export const PRESS_LIMITS_MS = {
   modelCheck: Math.ceil(MODEL_CATALOG_BYTES / DISK_FLOOR_BYTES_PER_S) * 1000,
   /** The project check (`bootstrap`) that says the DAW has the linked project open. */
   projectCheck: 8_000,
+  /** A press kept while the DAW reads as recording, until the lane and link reads say whose take it is (#5019). */
+  dawAnswer: 8_000,
   /**
    * The listening start. The host first lets a running session end (up to `defaultGrace` 8 s, then 2 s more) and then waits `listeningWait` 20 s
    * for the sidecar's first event, so its worst case is about 30 s before the model loads; this is above that with a margin.
@@ -35,8 +37,11 @@ export const PRESS_LIMITS_MS = {
    * out here, never reported as a failure (#4355).
    */
   recordStart: 90_000,
-  /** The start of the take by the app's own recorder: the host runs it under `recorderDevicesTimeout`, 20 s, so the limit is above that. */
-  recordStartInApp: 25_000,
+  /**
+   * The start of the take by the app's own recorder: the host runs it under `recorderDevicesTimeout`, 20 s, and may first wait for the last take to be
+   * saved (`SaveWait`: the stop grace, 10 s, and 2 s more), so the limit is above both.
+   */
+  recordStartInApp: 35_000,
   /**
    * A stop of the take. The host's stop goes through the bridge, which gives up after `DefaultAnswerTimeout` (3 s) on a stop the DAW never read and waits
    * `LateAnswerWait` (20 s) more for one it has read (#3752), so this is above 23 s: a stop that is about to land is never cut off and then reported failed.
@@ -72,9 +77,11 @@ export const PRESS_LIMIT_BASIS: Record<PressStage, string> = {
   modelCheck:
     'catalog bytes (5.3 GB, read once by the host) at a 100 MB/s disk floor; measured 1.0-1.3 GB/s on real files here, 4.46 s for the catalog (state_bench_test.go)',
   projectCheck: 'measured: Host.Bootstrap takes 6-85 µs (local reads and cached DAW facts, no wait on the DAW); 8 s only bounds a host that never answers',
+  dawAnswer:
+    'how long a narrator waits on a press before it must be answered: a take starting later than this would surprise them. The lane read is patient on a slow link (#3647), so no host limit sits under it',
   listening: 'host limit: defaultGrace + 2 s + listeningWait (read from the Go source by the guard)',
   recordStart: 'host limit: readAloudVoiceStartTimeout and the stop behind an unconfirmed start (read from the Go source by the guard)',
-  recordStartInApp: 'host limit: recorderDevicesTimeout (read from the Go source by the guard)',
+  recordStartInApp: "host limit: recorderDevicesTimeout plus the recorder's SaveWait (read from the Go source by the guard)",
   recordStop: "host limit: the bridge's DefaultAnswerTimeout plus LateAnswerWait for a stop the DAW has read (read from the Go source by the guard)",
   undoLast: 'host limit: undoLastTimeout, which is writeCommandTimeout (read from the Go source by the guard)',
   roll: 'host limit: rollTimeout (read from the Go source by the guard)',

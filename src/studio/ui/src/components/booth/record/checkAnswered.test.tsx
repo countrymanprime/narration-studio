@@ -44,7 +44,11 @@ async function mount() {
       if (world.linkFails) throw new Error('the host did not answer');
       return createMockApi().bootstrap();
     },
-    readAloudReaperState: async () => ({ status: 'not_armed', message: '', trackGuid: '{T}', armedCount: 1, playing: false, recording: false }),
+    // As the host answers: a DAW that records says so to the lane read too.
+    readAloudReaperState: async () => {
+      const on = world.playState === 'recording';
+      return { status: on ? 'recording_elsewhere' : 'not_armed', message: '', trackGuid: '{T}', armedCount: 1, playing: on, recording: on };
+    },
   });
   const overlay = createOverlayService();
   const wrapper = ({ children }: { children: ReactNode }) => (

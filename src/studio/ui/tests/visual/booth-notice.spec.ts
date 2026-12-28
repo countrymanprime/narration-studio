@@ -273,7 +273,8 @@ test('Check again on a standing reason answers with when it was checked', async 
   await page.addInitScript(() => {
     (window as unknown as Record<string, unknown>).__NARRATION_MOCK_OVERRIDES__ = {
       dawProjectState: async () => ({ savedAt: null, unsavedChanges: false, playState: 'recording', playPosition: 12 }),
-      readAloudReaperState: async () => ({ status: 'not_armed', reason: '', message: '', armedCount: 1 }),
+      // As the host answers: a DAW that records says so to the lane read too.
+      readAloudReaperState: async () => ({ status: 'recording_elsewhere', reason: '', message: '', armedCount: 1, playing: true, recording: true }),
     };
   });
   await page.goto('/');

@@ -64,7 +64,14 @@ async function mount() {
     states.forEach((on) => on(state));
   };
   teleprompterStop.mockImplementation(async () => publish('stopped'));
+  // As the host answers: a DAW that records says so to the lane read too.
+  const dawHolds = { on: false, unread: false };
   const api = pageApi({
+    readAloudReaperState: async (id: string) => {
+      if (dawHolds.unread) return new Promise<never>(() => {});
+      const lane = await pageApi().readAloudReaperState(id);
+      return dawHolds.on ? { ...lane, status: 'recording_elsewhere', playing: true, recording: true } : lane;
+    },
     teleprompterState: async () => state,
     subscribeTeleprompterState: (on: (next: TeleprompterState) => void) => (states.add(on), () => void states.delete(on)),
     subscribeTeleprompterEvent: (on: (event: TeleprompterEvent) => void) => (events.add(on), () => void events.delete(on)),
@@ -102,6 +109,7 @@ async function mount() {
   };
   return {
     daw,
+    dawHolds,
     recordStart,
     recordStop,
     takeKey,
@@ -464,9 +472,20 @@ describe('the screen shows recording without the message', () => {
     expect(rec()).toBeNull();
   });
 
+  it('a press kept while REAPER has not said what it records says that it waits, and how to call it off (design review of #5021)', async () => {
+    const page = await mount();
+    page.daw.projectState = async () => ({ savedAt: null, unsavedChanges: false, playState: 'recording', playPosition: 3 });
+    page.dawHolds.unread = true;
+    await page.records();
+    await page.takeKey();
+    await pass(1200);
+    expect(page.toasts()).toContainEqual(expect.stringMatching(/^Waiting for REAPER to start the take\. Press again/));
+  });
+
   it('a take the narrator starts in REAPER shows REC · REAPER from the moment REAPER records', async () => {
     const page = await mount();
     page.daw.projectState = async () => ({ savedAt: null, unsavedChanges: false, playState: 'recording', playPosition: 3 });
+    page.dawHolds.on = true;
     await page.records();
     expect(rec()).toBe('REC · REAPER');
   });
