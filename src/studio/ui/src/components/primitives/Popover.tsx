@@ -52,6 +52,48 @@ function keepTab(event: KeyboardEvent<HTMLElement>): void {
   stops[event.shiftKey ? stops.length - 1 : 0].focus();
 }
 
+/** How far the control an anchored popover opened at may move before the popover closes: more than a trackpad's glide. */
+const LEFT_BEHIND_PX = 24;
+
+/**
+ * An anchored popover stays where it opened, so it closes once that place is no longer the control's (#3855): a scroll that takes the
+ * control (`by`) more than `LEFT_BEHIND_PX` from where it was, or takes it off the page, and any resize of the window. A scroll inside
+ * the popup never does. Answers, for the focus hand-back, the region the control stood in once it has closed it.
+ */
+function useCloseWhenLeftBehind(open: boolean, by: Element | null, popup: { current: HTMLElement | null }, close: () => void) {
+  const region = useRef<HTMLElement | null>(null);
+  const latest = useRef(close);
+  latest.current = close;
+  useEffect(() => {
+    if (!open || !by) return;
+    region.current = null;
+    const stood = by.parentElement?.closest<HTMLElement>('[tabindex]:not([tabindex="-1"])') ?? null;
+    const from = by.getBoundingClientRect();
+    const leave = () => {
+      region.current = stood;
+      latest.current();
+    };
+    const scrolled = (event: Event) => {
+      if (event.target instanceof Node && popup.current?.contains(event.target)) return;
+      const at = by.getBoundingClientRect();
+      if (!by.isConnected || Math.abs(at.top - from.top) > LEFT_BEHIND_PX || Math.abs(at.left - from.left) > LEFT_BEHIND_PX) leave();
+    };
+    document.addEventListener('scroll', scrolled, true);
+    window.addEventListener('resize', leave);
+    return () => {
+      document.removeEventListener('scroll', scrolled, true);
+      window.removeEventListener('resize', leave);
+    };
+  }, [open, by, popup]);
+  return region;
+}
+
+/** The focus goes to the region without scrolling it; with no such region the popup's own rule stands. */
+function handFocusToRegion(region: HTMLElement): false {
+  region.focus({ preventScroll: true });
+  return false;
+}
+
 // An interactive popup over other content: a click opens it, focus moves into it, Escape closes it and returns focus to
 // the trigger, and a press outside closes it too (the read-aloud dialog's microphone device list and Settings
 // panel; docs/design/design-system.md#base-ui-wrappers wraps Base UI's Popover). Unlike the hint-style popup behind Tooltip's info icon (hover/focus,
@@ -179,6 +221,7 @@ export function Popover({
   const [opened, setOpened] = useState<{ open: boolean; by: Element | null }>({ open: false, by: null });
   if (opened.open !== isOpen) setOpened({ open: isOpen, by: isOpen ? (returnTo ?? document.activeElement) : opened.by });
   const backToOpener = () => (opened.by instanceof HTMLElement && opened.by.isConnected ? opened.by : true);
+  const movedAway = useCloseWhenLeftBehind(isOpen, opened.by, popup, () => onOpenChange?.(false));
   // The bars fixed along the bottom of the page (the Booth's footer and its setup notice) count as the window's edge: a popup opened above them
   // stops short of them and scrolls inside itself rather than covering Record and the timer (alignment audit XBO-8). Their height is
   // `--toast-clear` on <html> (useToastClearance).
@@ -211,6 +254,8 @@ export function Popover({
             ref={popup}
             initialFocus={focusPopup ? popup : undefined}
             finalFocus={() => {
+              // Closed because what it was anchored to moved away: the keyboard goes to the region the control stands in, with no scroll back to it.
+              if (movedAway.current) return handFocusToRegion(movedAway.current);
               // `focusPageOnClose` is asked first: it has side effects of its own (the voice button resets what a pick set), whatever focus does next.
               const toPage = focusPageOnClose?.() ?? false;
               // Another popover or menu that opened while this one was leaving has the focus, or is about to take it (its exit waits a frame). Giving focus back to this one's

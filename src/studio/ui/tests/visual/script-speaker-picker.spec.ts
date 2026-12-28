@@ -163,3 +163,37 @@ for (const [width, height] of [
     await expect(speakerChip(page)).toBeFocused();
   });
 }
+
+const readerHasFocus = (page: Page) => page.evaluate(() => document.activeElement?.querySelector(':scope > [data-reader]') !== null);
+
+// The picker stays where it opened, so it closes once that is no longer its chip's place (#3855).
+test('a scroll closes the speaker picker only past 24 px, leaving the keyboard on the reader where it now is', async ({ page }) => {
+  await openScript(page, 1440, 900);
+  await wheelSpeakerChipTo(page, 'middle');
+  await openPicker(page);
+  const scroller = page.locator('[data-reader]').locator('..');
+  const scrollTo = (by: number) => scroller.evaluate((element, delta) => element.scrollBy(0, delta), by);
+  await scrollTo(10);
+  await page.waitForTimeout(200);
+  await expect(speakerPicker(page)).toBeVisible();
+  // Its own list scrolls without closing it.
+  await page.getByRole('listbox', { name: 'Speakers' }).hover();
+  await page.mouse.wheel(0, 200);
+  await page.waitForTimeout(200);
+  await expect(speakerPicker(page)).toBeVisible();
+  await scrollTo(200);
+  await expect(speakerPicker(page)).toBeHidden();
+  await expect.poll(() => readerHasFocus(page)).toBe(true);
+  const at = await scroller.evaluate((element) => element.scrollTop);
+  await page.waitForTimeout(300);
+  expect(await scroller.evaluate((element) => element.scrollTop), 'no scroll back to the chip').toBe(at);
+});
+
+// Alt+Down does not reach the page while the picker is open, and a press on a chapter in the list closes it as any press elsewhere does.
+test('a window resize closes the speaker picker, leaving the keyboard on the reader', async ({ page }) => {
+  await openScript(page, 1440, 900);
+  await openPicker(page);
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await expect(speakerPicker(page)).toBeHidden();
+  await expect.poll(() => readerHasFocus(page)).toBe(true);
+});
