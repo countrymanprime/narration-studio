@@ -5,6 +5,7 @@ import { useOverlay } from '../../overlay/OverlayProvider';
 import { calendarDay } from '../../calendarDay';
 import { usePendingAction } from '../../hooks/usePendingAction';
 import { useSaidLate } from '../../hooks/useSaidLate';
+import { OVERDUE_LINE, OVERDUE_MS } from '../primitives/overdue';
 import { useWorkJob } from '../../hooks/useWorkJob';
 import type { CreditsSetupState, DeliveryProfilesState, ManuscriptImportSelection, WorkJob } from '../../types';
 import type { Bootstrap } from '../../types';
@@ -34,9 +35,6 @@ const RESET_QUESTION = `This project already has a manuscript. Importing this on
 const RESET_IGNORES_ENTER_MS = 600;
 // From the press on Import until the answer, the review cannot be left: the host does not stop an import that writes (#4940).
 const STARTED_HINT = 'The import has started';
-// The way out when no answer comes, in the words and after the wait of #4913. Back stays off.
-const OVERDUE_MS = 10_000;
-const OVERDUE_LINE = 'This is taking longer than it should. You can close this; it may still finish.';
 // Candidate manuscripts the user has said no to. Module scope, not storage, so a
 // declined offer stays quiet for the rest of the session and is offered again
 // the next time the app starts.
@@ -226,13 +224,18 @@ export function useManuscriptImport({
   // The offer's Import and the review's confirm each ask the host once (#3318): the dialog stays up until it answers, and a second press
   // would register the file again, or commit it twice.
   const acting = usePendingAction();
+  // Its own action: the offer can be closed with this still out (#4913), and a review opened since must still take its presses.
+  const offering = usePendingAction();
   const importCandidate = (path: string) =>
-    void acting.run('begin', async () => {
+    void offering.run('begin', async () => {
       try {
         const result = await api.manuscriptBeginImport(path);
-        if (result.selected && result.jobId) void beginImportPreview(result.jobId);
+        if (!result.selected || !result.jobId) return;
+        // A closed offer never comes back (as a left import's review, #4940): the late file is dropped, and Import manuscript starts again.
+        if (declinedCandidates.has(path)) return void api.manuscriptImportCancel(result.jobId).catch((error) => notify(describeApiError(error), 'error'));
+        void beginImportPreview(result.jobId);
       } catch (error) {
-        notify(describeApiError(error), 'error');
+        notify(`The manuscript was not imported: ${apiErrorMessage(error)}`, 'error');
       }
     });
   // `confirmedReset` is what the review said before this press: a replacement it announced, or the answer to the question below.
@@ -267,7 +270,8 @@ export function useManuscriptImport({
     } catch (error) {
       const message = apiErrorMessage(error);
       if (wasLeft(jobId)) {
-        if (takeLeftImport(jobId)) notify(`The manuscript was not imported: ${message}`, 'error');
+        // The host's sentence says what became of the project (#4958).
+        if (takeLeftImport(jobId)) notify(message, 'error');
         return;
       }
       setImportJob((current) => (current ? { ...current, phase: 'error', error: message, message } : current));
@@ -396,7 +400,7 @@ export function useManuscriptImport({
           title="Import manuscript?"
           body={`Found ${candidate.name} in this project folder. Import it now? You can also choose a different file with the import button.`}
           confirmLabel="Import"
-          pending={acting.isPending('begin')}
+          pending={offering.isPending('begin')}
           confirm={() => importCandidate(candidate.path)}
           cancel={() => {
             declinedCandidates.add(candidate.path);

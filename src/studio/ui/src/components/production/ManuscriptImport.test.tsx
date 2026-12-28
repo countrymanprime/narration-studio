@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { OVERDUE_MS } from '../primitives/overdue';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
@@ -744,6 +745,35 @@ describe('a second press while the host has not answered (#3318)', () => {
     fireEvent.click(confirm);
     expect(begin).toHaveBeenCalledOnce();
   });
+
+  // #4913: the offer can be closed once its answer is overdue.
+  it('never opens the closed offer’s review when the late answer comes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const api = createMockApi({}, { manuscriptCandidate: { path: '/tmp/book.docx', name: 'book.docx' }, noManuscript: true });
+      let answer: () => void = () => {};
+      vi.spyOn(api, 'manuscriptBeginImport').mockReturnValue(new Promise((resolve) => (answer = () => resolve({ selected: true, jobId: 'late' }))));
+      const preview = vi.spyOn(api, 'manuscriptImportPreview');
+      const cancel = vi.spyOn(api, 'manuscriptImportCancel').mockResolvedValue(undefined as never);
+      const data: Bootstrap = await api.bootstrap();
+      render(
+        <MemoryRouter>
+          <ApiProvider api={api}>
+            <ImportHarness data={data} go={() => {}} notify={() => {}} refreshBootstrap={async () => {}} />
+          </ApiProvider>
+        </MemoryRouter>,
+      );
+      const offer = within(await screen.findByRole('alertdialog', { name: 'Import manuscript?' }));
+      fireEvent.click(offer.getByRole('button', { name: 'Import' }));
+      await act(() => vi.advanceTimersByTimeAsync(OVERDUE_MS));
+      fireEvent.click(offer.getAllByRole('button', { name: 'Close' })[1]!);
+      await act(async () => answer());
+      expect(cancel).toHaveBeenCalledWith('late');
+      expect(preview).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 // The page thought there was no manuscript and the host has one: the answer to Import asks for a reset (#4922).
@@ -983,11 +1013,19 @@ describe('leaving the review after Import was pressed (#4940)', () => {
     expect(leftImport()).toBeUndefined();
   });
 
+  it('with the window still open, shows the sentence in it and sends no message as well (#4958)', async () => {
+    const { notify, refuse } = await pressed();
+    const sentence = 'The manuscript was not replaced, and nothing was changed: the file is not there any more.';
+    await refuse(new Error(sentence));
+    expect(within(screen.getByRole('dialog', { name: 'Import manuscript' })).getByRole('alert').textContent).toBe(sentence);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
   it('says a refusal that arrives after the narrator left, once', async () => {
     const { dialog, notify, refuse } = await pressed();
     await wait(10_000);
     fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
-    await refuse(new Error('the project folder is read-only'));
+    await refuse(new Error('The manuscript was not imported: the project folder is read-only'));
     expect(notify.mock.calls).toEqual([['The manuscript was not imported: the project folder is read-only', 'error']]);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(leftImport()).toBeUndefined();

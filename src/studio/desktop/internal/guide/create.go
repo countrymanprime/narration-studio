@@ -150,6 +150,12 @@ func (s *Service) applyAliases(entity map[string]any, value string, search occur
 		aliases = append(aliases, map[string]any{"text": name, "pronunciation": values[next], "occurrences": nonNil(occurrences)})
 		next++
 	}
+	settleAliases(entity, aliases)
+	return nil
+}
+
+// settleAliases puts the entry's new aliases in it: the occurrence count is recounted, and the review flags lose a name it no longer has.
+func settleAliases(entity map[string]any, aliases []any) {
 	entity["aliases"] = aliases
 	entity["occurrence_count"] = occurrenceCount(entity)
 	if _, has := entity["review"]; has {
@@ -160,7 +166,6 @@ func (s *Service) applyAliases(entity map[string]any, value string, search occur
 		}
 		entity["review"] = map[string]any{"entry": entry, "aliases": kept}
 	}
-	return nil
 }
 
 // nonNil is list, or an empty list for nil, so a Story Bible never holds a null where the sidecar wrote [].

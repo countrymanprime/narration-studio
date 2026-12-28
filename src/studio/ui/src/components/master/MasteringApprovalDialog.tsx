@@ -265,7 +265,8 @@ export function MasteringApprovalDialog({
       body={`${plan.label} masters ${count} for this export only.`}
       confirmLabel="Approve and master"
       confirm={approve}
-      cancel={() => leave(onCancel)}
+      // Once sent, the name is no longer unsaved: closing an overdue question asks nothing about it (#4913).
+      cancel={() => (pending ? onCancel() : leave(onCancel))}
       pending={pending}
       focusCancel
       returnFocus={returnFocus}
