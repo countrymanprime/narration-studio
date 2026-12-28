@@ -100,6 +100,24 @@ for (const [width, height] of [
     await expect.poll(() => tops(page)).toEqual(was);
   });
 
+  test(`an entry opened again stands where it was left, not where it once was, at ${width}`, async ({ page }) => {
+    await open(page);
+    const rows = page.locator('[data-entry-id]');
+    await rows.nth(1).click();
+    await page.locator(BOXES.entry).evaluate((el) => (el.scrollTop = 200));
+    await page.waitForTimeout(300);
+    // Another entry, then the first again: its box is drawn anew at its top, and nothing scrolls it before the page is left.
+    await rows.nth(2).click();
+    await rows.nth(1).click();
+    await page.waitForTimeout(300);
+    expect((await tops(page)).entry).toBe(0);
+    await goToPage(page, 'Schedule');
+    await page.goBack();
+    await page.locator(BOXES.entry).waitFor();
+    await page.waitForTimeout(500);
+    expect((await tops(page)).entry).toBe(0);
+  });
+
   test(`an entry deleted meanwhile leaves the page, the list and the entry at the top, at ${width}`, async ({ page }) => {
     await open(page);
     await page.locator('[data-entry-id]').last().click();
