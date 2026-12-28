@@ -584,6 +584,9 @@ in chapter 19 as in chapter 3.
   **Everyone else**. A character with samples shows how many, and a play button at the right of the row plays its primary sample (the starred one in the
   Story Bible); a character with none says "no sample". The picker has the arrow keys now: **Up** and **Down** move the highlighted row and
   **Enter** chooses it. **Ctrl+Enter** plays the highlighted character's primary sample without choosing it, and **Esc** stops it.
+  Two choices are no character. **Narration** says the quoted words are not speech: the chip stays, reading **NARRATION**, so you can change it
+  back, and on a line with no quotation marks the chip goes, the app says **Set to narration.** with **Undo**, and the keyboard goes to the text. **Unknown** leaves the **?** chip. Both stand last, under
+  **No character**; while a speaker is only suggested, **Narration** stands right under **Confirm** instead.
 - **Side panel.** Each character in **In this chapter** is one row: its speaker chip in the character's own colour, the Story Bible's note on how they talk, and the
   speaker button at the right, **Hear the reference clip**, which plays the primary sample. A voice with a sample also has a count below the row; press the count to list every
   sample with its length, and press one to hear it. A voice with none keeps the button, switched off, and its hint says "No voice sample yet. Mark one in Editing."; pressing it says the same. Press the button, or a sample, again to stop it.

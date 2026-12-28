@@ -173,7 +173,7 @@ var writeCommands = []string{
 	"delete_voice_sample_region", "fx_range_bypass", "fx_range_compare", "fx_range_set_param", "go_to", "hide_takes", "import_audio_track",
 	"keep_voice_sample", "loop_context", "monitor_level", "monitor_restore", "navigate_item", "play_from", "play_range",
 	"preview_file_range", "punch_to", "record_start", "record_stop", "reduce_range_gain", "remove_fx_range", "repair_click",
-	"replace_range", "restore_replacement", "reveal_file", "roll", "save_project", "select_track", "set_active_take", "set_cursor",
+	"replace_range", "restore_replacement", "reveal_file", "roll", "save_project", "select_track", "set_active_take", "set_cursor", "set_item_gain",
 	"solo_chapter", "solo_restore", "split_take", "stop_file_preview", "stop_fx_compare", "stop_loop", "stop_play", "switch_voice",
 	"track_create", "tracks_read", "undo_last",
 }
@@ -403,7 +403,7 @@ func TestAGainChangeREAPERReadIsWaitedFor(t *testing.T) {
 		})
 		levels.SetTimeout(500 * time.Millisecond)
 		levels.SetLateWait(5 * time.Second)
-		candidates := []GainCandidate{{ItemGUID: testItem, DeltaDB: -3, FindingID: "f1"}}
+		candidates := []GainCandidate{{ItemGUID: testItem, GainDB: -3, FindingID: "f1"}}
 		got, err := levels.Apply(context.Background(), candidates)
 		if err != nil || len(got.Changed) != 1 {
 			t.Fatalf("a gain change answered late: %+v, %v", got, err)

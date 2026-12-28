@@ -19,6 +19,8 @@ type ReadingPhrase = {
   speaker: string;
   /** The narrator confirmed the speaker (narration counts as confirmed); otherwise it is a suggestion. */
   confirmed: boolean;
+  /** A quotation the narrator set to narration: read as narration, with a chip so it can be changed back. */
+  toldAsNarration?: boolean;
 };
 
 export type ReadingParagraph = {
@@ -41,6 +43,7 @@ export type BoothUnit = {
   speaker: string;
   quoted: boolean;
   confirmed: boolean;
+  toldAsNarration?: boolean;
   text: string;
   words: number;
   /** A later sentence of the same quotation: it has no chip of its own. */
@@ -103,6 +106,7 @@ export function boothUnits(paragraphs: readonly ReadingParagraph[]): BoothUnit[]
           end,
           speaker: phrase.speaker,
           quoted: phrase.quoted,
+          ...(phrase.toldAsNarration ? { toldAsNarration: true } : {}),
           confirmed: phrase.confirmed,
           text,
           words: Math.max(1, wordCount(text)),

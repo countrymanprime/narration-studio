@@ -33,6 +33,7 @@ export type AskedFocus = {
     target: () => HTMLElement | null | undefined,
     options?: {
       /** Lets the page scroll the target into view; without it nothing moves. */
+      quiet?: boolean;
       scroll?: boolean;
       also?: (at: Element) => boolean;
       /** Gives after a key that ended the wait, when the control it was pressed on has since gone and left the keyboard on nothing. */
@@ -130,11 +131,13 @@ export function askFocus({
   };
   return {
     stands,
-    give(target, { scroll, also, whenLost } = {}) {
+    give(target, { scroll, quiet, also, whenLost } = {}) {
       if (!stands({ also, whenLost })) return null;
       const element = target();
       if (!element?.isConnected || element.matches(':disabled') || element.closest('[hidden], [inert]')) return null;
-      element.focus({ preventScroll: !scroll });
+      // `quiet`: no focus ring, for text the narrator did not move to.
+      const options: FocusOptions & { focusVisible?: boolean } = { preventScroll: !scroll, ...(quiet ? { focusVisible: false } : {}) };
+      element.focus(options);
       return document.activeElement === element ? element : null;
     },
     cancel,

@@ -121,13 +121,17 @@ var eventSpecs = map[string]eventSpec{
 	// src/studio/integrations/reaper/narration_cleanup.lua: a cleanup launcher opened its dialog. tool is the allow-listed key the host sent; action is the
 	// action-list name REAPER matched (so the narrator sees what opened).
 	"CLEANUP_LAUNCHED": {required: []fieldSpec{text("run"), text("tool"), text("action")}},
-	// src/studio/integrations/reaper/narration_level_normalize.lua: apply_item_gain (narration_level_normalize.lua). GAIN_STALE is one per item that no longer resolves (reason is
-	// always "item": there is no take or range concept for a whole-item gain change); GAIN_ITEM is one per item
+	// src/studio/integrations/reaper/narration_level_normalize.lua: set_item_gain (narration_level_normalize.lua). GAIN_STALE is one per item that no longer resolves (reason "item", or
+	// "take" for a take turned all the way down); GAIN_ITEM is one per item
 	// actually changed, its D_VOL before and after (linear, REAPER's own unit); GAIN_APPLIED is the call's one
 	// summary event.
 	"GAIN_STALE":   {required: []fieldSpec{text("run"), text("findingId"), text("guid"), text("reason")}},
 	"GAIN_ITEM":    {required: []fieldSpec{text("run"), text("guid"), number("before"), number("after")}},
 	"GAIN_APPLIED": {required: []fieldSpec{text("run"), count("applied")}},
+	// read_item_gain: ITEM_GAIN is one per item found, its D_VOL and the size of its take's, both linear; a gone one is a GAIN_STALE; ITEM_GAIN_READ
+	// is the call's one summary event.
+	"ITEM_GAIN":      {required: []fieldSpec{text("run"), text("guid"), number("itemVolume"), number("takeVolume")}},
+	"ITEM_GAIN_READ": {required: []fieldSpec{text("run"), count("read")}},
 	// docs/utilities/tracks.md: the narrator's retake plays alone. lineId and
 	// itemGuid name the retake (a line id alone names several items on a lane track); lane is the 0-based lane REAPER
 	// read from the item when the pick ran.
