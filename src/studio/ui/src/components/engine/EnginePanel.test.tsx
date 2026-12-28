@@ -541,8 +541,7 @@ describe("EnginePanel's live track list", () => {
     await user.click(within(links).getByRole('button', { name: 'Read the tracks from REAPER again' }));
     expect(await within(links).findByText(/^REAPER did not answer · last read \d+ s ago$/)).toBeTruthy();
     const toasts = () => overlay.getSnapshot().toasts.filter((toast) => toast.topic === TRACKS_READ_TOPIC);
-    // The line is drawn before the effect that raises the toast has run.
-    await waitFor(() => expect(toasts()).toHaveLength(1));
+    expect(toasts()).toHaveLength(1);
     mode = 'slow';
     await user.click(within(links).getByRole('button', { name: 'Read the tracks from REAPER again' }));
     // The read is out: the panel says it is refreshing, and the failure's toast is not standing beside it.
