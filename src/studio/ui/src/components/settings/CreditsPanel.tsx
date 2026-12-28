@@ -790,10 +790,6 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
         <h3 id="credits-values-heading" className={CREDITS_HEADING}>
           Project values
         </h3>
-        {/* Said here once the question about the clear has been closed: the question says its own (#4986). */}
-        <p role="status" className={clearing && !confirmingClear ? 'm-0 text-xs text-[var(--text-muted)]' : 'sr-only'}>
-          {clearing && !confirmingClear ? STILL_CLEARING : ''}
-        </p>
         {!valuesLoaded && <UnreadLine failed={valuesFailed} reading="Reading this project’s values…" unread="No values to show." retry={readValues} />}
         {/* Two short fields to a line once the editor has room for them (XSE2-11). */}
         <div ref={valueFields} aria-busy={!valuesLoaded} className={`grid gap-3 @lg:grid-cols-2 ${valuesLoaded ? '' : 'opacity-60'}`}>
@@ -847,15 +843,21 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
             </p>
           </div>
         </div>
-        <Button
-          variant="danger"
-          className="self-start"
-          type="button"
-          disabled={!VALUE_FIELDS.some(({ key }) => values[key]) || savingValues}
-          onClick={() => setConfirmingClear(true)}
-        >
-          Clear credits
-        </Button>
+        <div className="flex items-center gap-3">
+          <Button
+            variant="danger"
+            className="flex-none"
+            type="button"
+            disabled={!VALUE_FIELDS.some(({ key }) => values[key]) || savingValues}
+            onClick={() => setConfirmingClear(true)}
+          >
+            Clear credits
+          </Button>
+          {/* Said once the question about the clear has been closed (the question says its own), beside the button the focus goes back to, so no field moves (#4986). */}
+          <p role="status" className={clearing && !confirmingClear ? 'm-0 min-w-0 text-xs text-[var(--text-muted)]' : 'sr-only'}>
+            {clearing && !confirmingClear ? STILL_CLEARING : ''}
+          </p>
+        </div>
       </section>
 
       {confirmingDelete && (
