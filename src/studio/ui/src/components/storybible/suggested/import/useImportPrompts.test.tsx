@@ -72,6 +72,8 @@ describe('the dialog while its prompts are unread (#3850)', () => {
     );
     act(() => void (close = openImportDialog()));
     const button = await screen.findByRole('button', RETRY);
+    // The button is drawn by the failed read; its toast is raised by an effect after that, so it is waited for too.
+    await findToast('could not be read: no answer');
     return {
       read,
       button,
@@ -106,7 +108,7 @@ describe('the dialog while its prompts are unread (#3850)', () => {
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(host.button.isConnected).toBe(false));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Copy prompt' })));
-    expect(errors()).toEqual([]);
+    await waitFor(() => expect(errors()).toEqual([]));
   });
 
   it('says the prompt and the example could not be read, and copies no empty example', async () => {
