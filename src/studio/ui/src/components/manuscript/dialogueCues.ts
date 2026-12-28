@@ -4,7 +4,7 @@ import type { GuideEntity, ManuscriptParagraph } from '../../types';
 // (src/studio/desktop/internal/guide/cues.go, `RefreshCues`): one entry per
 // quoted span, served by the host's `GuideDialogueCues` binding. `recordedDemoDialogueCues` builds the same shape from a
 // recorded fixture, so the reader below can run without a second extractor.
-type DialogueCueSpeakerSource = 'tag' | 'continuation' | 'proximity' | 'unknown' | 'correction' | 'local-model';
+type DialogueCueSpeakerSource = 'tag' | 'continuation' | 'proximity' | 'unknown' | 'correction' | 'local-model' | 'narration';
 
 export type DialogueCue = {
   id: string;

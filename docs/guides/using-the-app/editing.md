@@ -79,7 +79,7 @@ written, then Play and Keep.
 
 The script also shows what the Story Bible and your marks say about it, read from the [Script page](script.md)'s data. A
 quoted stretch starts with a chip naming the speaker, in the character's colour (dashed when the Story Bible only suggests
-the speaker, and grey with a question mark when it does not know); the speaker is changed on the Script page. A word that is
+the speaker, grey with a question mark when it does not know, and grey reading **Narration** where you said the quoted words are not speech); the speaker is changed on the Script page. A word that is
 part of a Story Bible name is tinted and underlined in its entry type's colour, a word you marked wears the colour and line
 of its mark type, and the notes you left on a line show under it as the mark type's name and the note.
 

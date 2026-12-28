@@ -117,6 +117,12 @@ func contractGuideServiceWithDialogueCues(t *testing.T) *guide.Service {
 				},
 				"corrected": false,
 			},
+			map[string]any{
+				"id": "cue-5", "chapterId": "chapter-6", "paragraphId": "p-27", "quote_start": 0, "quote_end": 6,
+				"quote_text": "Exit", "speaker_entity_id": nil, "speaker_source": "narration",
+				"evidence":  map[string]any{"chapterId": "chapter-6", "paragraphId": "p-27", "excerpt": "Exit", "tag": ""},
+				"corrected": true,
+			},
 		},
 	}
 	bytes, err := json.Marshal(document)

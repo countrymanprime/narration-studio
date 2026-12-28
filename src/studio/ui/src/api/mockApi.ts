@@ -1339,18 +1339,18 @@ function aliceSpeaks(paragraphs: readonly ManuscriptParagraph[]): GuideDialogueC
   if (!paragraph) return [];
   // The quotation marks around the words, whichever the text uses.
   const start = paragraph.text.indexOf(words) - 1;
-  const quote = paragraph.text.slice(start, start + words.length + 2);
   return [
     {
       id: 'cue-voices-alice',
       chapterId: 'chapter-1',
       paragraphId: paragraph.id,
       quote_start: start,
-      quote_end: start + quote.length,
-      quote_text: quote,
+      quote_end: start + words.length + 2,
+      // As the host: the offsets take in the marks, the words do not.
+      quote_text: words,
       speaker_entity_id: 'alice',
       speaker_source: 'tag',
-      evidence: { chapterId: 'chapter-1', paragraphId: paragraph.id, excerpt: quote, tag: 'thought poor Alice' },
+      evidence: { chapterId: 'chapter-1', paragraphId: paragraph.id, excerpt: words, tag: 'thought poor Alice' },
       corrected: false,
     },
   ];
