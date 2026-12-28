@@ -172,6 +172,28 @@ func TestSaveHintsWritesNothingWhenTheUnreadableFileCannotBeSetAside(t *testing.
 	}
 }
 
+// A new list that cannot be written leaves the unreadable file where it was, not moved aside.
+func TestSaveHintsLeavesTheUnreadableFileWhenTheNewListCannotBeWritten(t *testing.T) {
+	service, _ := testService(t)
+	path := filepath.Join(service.config.Project, "TranscriptCompare", "vocab_hints.json")
+	// A folder stands where the new list is written first, so the write fails on every system.
+	if err := os.MkdirAll(path+".tmp", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`["Alice", `), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.SaveHints([]string{}); err == nil {
+		t.Fatal("want the write's error")
+	}
+	if left, err := os.ReadFile(path); err != nil || string(left) != `["Alice", ` {
+		t.Fatalf("the unreadable file was moved or changed: %q, %v", left, err)
+	}
+	if _, err := os.Stat(path + ".corrupt"); !os.IsNotExist(err) {
+		t.Fatalf("a copy was made for a save that failed: %v", err)
+	}
+}
+
 func TestLoadHintsWithNoProjectIsEmptyNotACwdRead(t *testing.T) {
 	service := NewWithReview(Config{}, nil, nil, nil, nil)
 	if hints, err := service.LoadHints(); err != nil || len(hints) != 0 {

@@ -308,17 +308,18 @@ func (s *Service) SaveHints(values []string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	// The page tells the narrator that saving replaces a list that could not be loaded,
-	// so keep that file beside the new one rather than destroying it: with no copy, nothing is written.
-	if _, loadErr := s.LoadHints(); loadErr != nil {
-		if err := persist.Rename(path, path+".corrupt"); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("the old hints file could not be set aside: %w", err)
-		}
-	}
 	bytes, _ := json.Marshal(result)
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, bytes, 0o600); err != nil {
 		return err
+	}
+	// The page tells the narrator that saving replaces a list that could not be loaded, so keep that file beside the new one rather
+	// than destroying it: only once the new list is written, and with no copy nothing is replaced.
+	if _, loadErr := s.LoadHints(); loadErr != nil {
+		if err := persist.Rename(path, path+".corrupt"); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			_ = os.Remove(tmp)
+			return fmt.Errorf("the old hints file could not be set aside: %w", err)
+		}
 	}
 	return persist.Rename(tmp, path)
 }

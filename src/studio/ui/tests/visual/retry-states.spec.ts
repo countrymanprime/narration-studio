@@ -344,8 +344,8 @@ for (const width of [960, 1440]) {
       await expect(start).toBeFocused();
       expect(await calls(page, 'transcriptSaveHints')).toBe(0);
       if (newList) {
-        // A short window shows one message at a time.
-        await unread.getByRole('button', { name: 'Dismiss message' }).click();
+        // A short window shows one message at a time: the refusal takes the place of the one that is up.
+        await expect(unread).toBeVisible();
         await set('transcriptSaveHints', 'fail');
         await start.click();
         await page.waitForTimeout(600);
@@ -353,7 +353,7 @@ for (const width of [960, 1440]) {
         await expect(toasts(page).filter({ hasText: 'The new hints list was not saved: The project did not answer.' })).toBeVisible();
         await expect(question).toHaveCount(0);
         await expect(start).toBeVisible();
-        await toasts(page).filter({ hasText: 'was not saved' }).getByRole('button', { name: 'Dismiss message' }).click();
+        await expect(unread).toHaveCount(0);
         await set('transcriptSaveHints', 'ok');
         await start.click();
         await page.waitForTimeout(600);

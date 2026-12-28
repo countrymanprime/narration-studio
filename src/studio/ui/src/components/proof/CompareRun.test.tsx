@@ -2,7 +2,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { findToast } from '../../fixtures/toasts';
+import { clearToasts, findToast, toastTexts } from '../../fixtures/toasts';
+import { OVERDUE_MS } from '../primitives/overdue';
 import { overlay } from '../../overlay/overlayService';
 import { CompareRun } from './CompareRun';
 import { ApiProvider } from '../../api/ApiContext';
@@ -12,6 +13,7 @@ import { WIRE_DISCREPANCIES } from '../../api/mockFixtures';
 
 afterEach(() => {
   cleanup();
+  clearToasts();
   vi.restoreAllMocks();
 });
 
@@ -1023,18 +1025,75 @@ describe('CompareRun vocabulary hints feedback', () => {
         expect(notify).not.toHaveBeenCalled();
       });
 
-      it('a refused save says why and changes nothing', async () => {
-        const save = vi.fn().mockRejectedValue(new Error('the old hints file could not be set aside: access is denied'));
-        const { notify } = draw({ transcriptHints: () => Promise.reject(BAD), transcriptSaveHints: save });
+      it('a refused save says why in place of the read’s message, changes nothing, and goes with a save that works', async () => {
+        const REFUSED = 'The new hints list was not saved: the old hints file could not be set aside: access is denied';
+        const refusal = new Error('the old hints file could not be set aside: access is denied');
+        const save = vi.fn().mockRejectedValueOnce(refusal).mockRejectedValueOnce(refusal).mockResolvedValue(undefined);
+        draw({ transcriptHints: () => Promise.reject(BAD), transcriptSaveHints: save });
+        await findToast(TOLD);
         await open();
         await agree();
-        await waitFor(() =>
-          expect(notify).toHaveBeenCalledWith('The new hints list was not saved: the old hints file could not be set aside: access is denied', 'error'),
-        );
+        await findToast(REFUSED);
+        expect(toastTexts()).toEqual([REFUSED]);
         await waitFor(() => expect(question()).toBeNull());
         expect(off(box())).toMatch(/could not be read/);
         expect(again()).toBeTruthy();
         await waitFor(() => expect(document.activeElement).toBe(start()));
+        // Closed and refused again in the same words: said again.
+        act(() => clearToasts());
+        await open();
+        await agree();
+        await findToast(REFUSED);
+        await waitFor(() => expect(question()).toBeNull());
+        await open();
+        await agree();
+        await waitFor(() => expect(off(box())).toBe(false));
+        expect(toastTexts()).toEqual([]);
+      });
+
+      it('a Retry after a refusal reads, and its own failure is what is said then', async () => {
+        const read = vi.fn().mockRejectedValue(BAD);
+        draw({ transcriptHints: read, transcriptSaveHints: vi.fn().mockRejectedValue(new Error('disk full')) });
+        await open();
+        await agree();
+        await findToast('was not saved: disk full');
+        await waitFor(() => expect(question()).toBeNull());
+        const reads = read.mock.calls.length;
+        await userEvent.click(again()!);
+        await findToast(TOLD);
+        expect(read).toHaveBeenCalledTimes(reads + 1);
+        expect(toastTexts()).toEqual([TOLD]);
+      });
+
+      it('asked again while a save is still out, it says so and cannot be agreed to; the late answer leaves that question up', async () => {
+        const { out, save } = heldSave();
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+          draw({ transcriptHints: () => Promise.reject(BAD), transcriptSaveHints: save });
+          await open();
+          fireEvent.click(within(question()!).getByRole('button', { name: 'Start new list' }));
+          await waitFor(() => expect(out).toHaveLength(1));
+          await act(async () => void (await vi.advanceTimersByTimeAsync(OVERDUE_MS + 100)));
+          const leave = within(question()!)
+            .getAllByRole('button', { name: 'Close' })
+            .find((one) => one.hasAttribute('data-stay-button'))!;
+          fireEvent.click(leave);
+          await waitFor(() => expect(question()).toBeNull());
+          await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+          fireEvent.click(start()!);
+          await waitFor(() => expect(question()).toBeTruthy());
+          const press = within(question()!).getByRole('button', { name: 'Start new list' });
+          expect(off(press)).toBe('The new hints list is still being saved.');
+          expect(press.getAttribute('aria-busy')).toBeNull();
+          fireEvent.click(press);
+          expect(save).toHaveBeenCalledTimes(1);
+          await act(async () => out[0]!.reject(new Error('disk full')));
+          await findToast('was not saved: disk full');
+          expect(question()).toBeTruthy();
+          expect(off(within(question()!).getByRole('button', { name: 'Start new list' }))).toBe(false);
+        } finally {
+          vi.useRealTimers();
+        }
       });
 
       it('never replaces a list that can be read by then: it is shown instead', async () => {
@@ -1064,6 +1123,45 @@ describe('CompareRun vocabulary hints feedback', () => {
         await act(async () => out[1]!.reject(BAD));
         expect(save.mock.calls).toEqual([[['Alice', 'Zeph']]]);
         expect(screen.getByText('Zeph')).toBeTruthy();
+      });
+
+      it('is off, with the reason, while a Retry reads', async () => {
+        const { out, read } = heldReads();
+        draw({ transcriptHints: read });
+        await act(async () => out[0]!.reject(BAD));
+        await waitFor(() => expect(off(start()!)).toBe(false));
+        await userEvent.click(again()!);
+        expect(off(start()!)).toBe('Reading the saved hints…');
+        await userEvent.click(start()!);
+        expect(question()).toBeNull();
+        await act(async () => out[1]!.reject(BAD));
+        expect(off(start()!)).toBe(false);
+      });
+
+      it('an earlier Retry that reads the old list during the save keeps it, and what was added to it', async () => {
+        const { out, read } = heldReads();
+        const saves = heldSave();
+        draw({ transcriptHints: read, transcriptSaveHints: saves.save });
+        await act(async () => out[0]!.reject(BAD));
+        const message = await findToast(TOLD);
+        await open();
+        await agree();
+        await waitFor(() => expect(out).toHaveLength(2));
+        await act(async () => message.action!.onAction());
+        await waitFor(() => expect(out).toHaveLength(3));
+        // The list still cannot be read for the new one, so the empty list is on its way when the Retry answers.
+        await act(async () => out[1]!.reject(BAD));
+        expect(saves.save.mock.calls).toEqual([[[]]]);
+        await act(async () => out[2]!.resolve(['Alice']));
+        await waitFor(() => expect(question()).toBeNull());
+        await userEvent.type(box(), 'Zeph{Enter}');
+        await act(async () => saves.out[0]!.resolve());
+        expect(screen.getByText('Alice')).toBeTruthy();
+        expect(screen.getByText('Zeph')).toBeTruthy();
+        // Saved again after the empty list, which may have been written over it.
+        expect(saves.save.mock.calls.slice(1)).toEqual([[['Alice', 'Zeph']], [['Alice', 'Zeph']]]);
+        await userEvent.type(box(), 'Juno{Enter}');
+        expect(saves.save).toHaveBeenLastCalledWith(['Alice', 'Zeph', 'Juno']);
       });
 
       it('a Retry pressed while the new list is saved waits for it', async () => {
@@ -1115,6 +1213,7 @@ describe('CompareRun vocabulary hints feedback', () => {
         unmount();
         await act(async () => out[0]![end](new Error('too late')));
         expect(notify).not.toHaveBeenCalled();
+        expect(toastTexts()).toEqual([]);
         expect(save).toHaveBeenCalledTimes(1);
       });
     });
