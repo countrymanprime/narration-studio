@@ -655,6 +655,27 @@ describe('Delete words and audio', () => {
     expect(dialog().querySelector('[data-cut-stays]')).toBeNull();
   });
 
+  // #4561: the buttons refused a title-and-body selection while the Delete key dropped the title's untokened words and asked.
+  it('refuses the Delete key over the title and body, as the buttons do', async () => {
+    const { inTitle } = await import('../common/locate');
+    mount();
+    await flush();
+    const spy = vi.spyOn(locator, 'token');
+    // p-1:0 stands in for a title word here: its paragraph is the heading's and it has no token.
+    doc.items[0].pid = 'heading';
+    spy.mockImplementation((key) => (key === 'p-1:0' ? undefined : Number(key.split(':')[1])));
+    try {
+      expect(inTitle({ items: [doc.items[0]] })).toBe(true);
+      await select('p-1:0', 'p-1:1');
+      act(() => cut.remove());
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(toast).toHaveBeenCalledWith(expect.stringContaining('chapter title'), { tone: 'error' });
+    } finally {
+      doc.items[0].pid = 'p-1';
+      spy.mockRestore();
+    }
+  });
+
   // #4564: what the records would refuse is refused before the DAW is asked, never after it has cut.
   it('asks the records before the DAW, and a refused record changes nothing', async () => {
     log.editingCutCheck = () => Promise.reject(new Error('the audio overlaps a cut made earlier. Undo that one first'));
