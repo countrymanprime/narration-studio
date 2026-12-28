@@ -176,7 +176,7 @@ export function ProofPage({
   // Which of the page's two reads have answered once: until both have, the page shows its skeleton, or their failure in its place.
   const [firstRead, setFirstRead] = useState({ chapters: false, notes: false });
   // The pickups list, for the open pickups no note stands for: while one is open the head never reads 100.
-  const [pickups, setPickups] = useState<readonly PickupItem[]>([]);
+  const [pickups, setPickups] = useState<readonly PickupItem[]>();
   const [selectedId, setSelectedId] = useState<string | null>(params.get('finding') ?? recallSelection(projectFolder, params.get('chapter') ?? ALL_CHAPTERS));
   // The page opened on a note it remembered: its row is brought into view once, if the page does not already show it (#4909).
   const cameBack = useRef(!params.has('finding') && selectedId !== null);
@@ -780,10 +780,10 @@ export function ProofPage({
       return { id: c.id, name: headingName(c), number: isCreditsChapter(c) ? null : ++number, total: rows.length, open: rows.filter((r) => r.open).length };
     });
   }, [chapters, findings]);
-  const pickupsUnread = pickupsRead.again.unread;
+  const pickupsUnread = pickups === undefined || pickupsRead.again.unread;
   const progress = useMemo(() => {
-    // Unread, a pickup may be open: the head does not read 100 then either.
-    const openPickups = Math.max(openPickupsBeyondNotes(pickups, all ? undefined : scope), pickupsUnread ? 1 : 0);
+    // Not read yet, or not read again, a pickup may be open: the head does not read 100 then either.
+    const openPickups = Math.max(openPickupsBeyondNotes(pickups ?? [], all ? undefined : scope), pickupsUnread ? 1 : 0);
     if (all) return proofProgress(summary ?? { total: 0, decided: 0, cleared: 0 }, openPickups);
     const rows = findings.map(noteRow);
     return proofProgress({ total: rows.length, decided: rows.filter((r) => r.decided).length, cleared: rows.filter((r) => !r.open).length }, openPickups);

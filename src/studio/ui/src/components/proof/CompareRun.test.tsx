@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { findToast } from '../../fixtures/toasts';
 import { overlay } from '../../overlay/overlayService';
@@ -899,10 +900,8 @@ describe('CompareRun vocabulary hints feedback', () => {
     const TOLD = `The saved vocabulary hints could not be read: ${BAD}`;
     const box = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Add a vocabulary term' });
     const again = () => screen.queryByRole('button', { name: 'Read the saved hints again' });
-    const type = (term: string) => {
-      fireEvent.change(box(), { target: { value: term } });
-      fireEvent.keyDown(box(), { key: 'Enter' });
-    };
+    const off = (control: HTMLElement) => control.getAttribute('aria-disabled') === 'true' && control.getAttribute('aria-description');
+    const suggestButton = () => screen.getByRole('button', { name: 'Suggest from manuscript' });
     /** A read the test answers, one answer per call. */
     const heldReads = () => {
       const out: { resolve: (hints: string[]) => void; reject: (why: string) => void }[] = [];
@@ -920,7 +919,6 @@ describe('CompareRun vocabulary hints feedback', () => {
       expect(screen.queryByText(/No hints yet/)).toBeNull();
       expect(screen.getByText(/The saved hints could not be read/)).toBeTruthy();
       act(() => overlay.dismissToast(message.id));
-      fireEvent.change(box(), { target: { value: '' } });
       again()!.focus();
       fireEvent.click(again()!);
       expect(again()!.getAttribute('aria-busy')).toBe('true');
@@ -938,52 +936,33 @@ describe('CompareRun vocabulary hints feedback', () => {
       await waitFor(() => expect(document.activeElement).toBe(box()));
     });
 
-    it('a hint added while the read is out waits for it, and is saved with what was read', async () => {
+    it.each(['still out', 'failed'])('while the read is %s nothing can be added, with the reason, so no list is saved over the one not read', async (kind) => {
       const { out, read } = heldReads();
       const save = vi.fn().mockResolvedValue(undefined);
-      renderHints({ transcriptHints: read, transcriptSaveHints: save });
-      type('Zeph');
-      expect(screen.getByText('Zeph')).toBeTruthy();
-      expect(save).not.toHaveBeenCalled();
-      await act(async () => out[0]!.resolve(['Alice']));
-      expect(save.mock.calls).toEqual([[['Alice', 'Zeph']]]);
-      expect(screen.getByText('Alice')).toBeTruthy();
-      expect(screen.getByText('Zeph')).toBeTruthy();
-      expect(read).toHaveBeenCalledTimes(1);
+      const suggestions = vi.fn(async () => ({ terms: ['Zeph'], found: 1 }));
+      renderHints({ transcriptHints: read, transcriptSaveHints: save, transcriptSuggestHints: suggestions });
+      if (kind === 'failed') await act(async () => out[0]!.reject(BAD));
+      const reason = kind === 'failed' ? /could not be read, so none can be added/ : /^Reading the saved hints/;
+      expect(screen.getByText(reason)).toBeTruthy();
+      expect(off(box())).toMatch(reason);
+      expect(off(suggestButton())).toMatch(reason);
+      await userEvent.type(box(), 'Zeph{Enter}');
+      await userEvent.click(suggestButton());
+      await userEvent.tab();
+      expect(box().value).toBe('');
+      expect([save.mock.calls.length, suggestions.mock.calls.length]).toEqual([0, 0]);
     });
 
-    it('a hint added after a failed read is read for once more first: it joins the list that can be read now', async () => {
+    it('once a Retry works a hint joins the saved ones, and each of two quick ones is saved', async () => {
       const read = vi.fn().mockRejectedValueOnce(BAD).mockResolvedValue(['Alice']);
-      const save = vi.fn().mockResolvedValue(undefined);
+      const save = vi.fn(() => new Promise<void>(() => {}));
       renderHints({ transcriptHints: read, transcriptSaveHints: save });
       await waitFor(() => expect(again()).toBeTruthy());
-      type('Zeph');
-      await waitFor(() => expect(save.mock.calls).toEqual([[['Alice', 'Zeph']]]));
-      await waitFor(() => expect(again()).toBeNull());
-    });
-
-    it('a hint added to a list that still cannot be read replaces it, and nothing is missing any more', async () => {
-      let saved: string[] | undefined;
-      const save = vi.fn(async (hints: string[]) => void (saved = hints));
-      renderHints({ transcriptHints: async () => (saved ? saved : Promise.reject(BAD)), transcriptSaveHints: save });
-      await waitFor(() => expect(again()).toBeTruthy());
-      type('Zeph');
-      await waitFor(() => expect(saved).toEqual(['Zeph']));
-      await waitFor(() => expect(again()).toBeNull());
-      expect(screen.getByText('Zeph')).toBeTruthy();
-      expect(overlay.getSnapshot().toasts.some((one) => one.text === TOLD)).toBe(false);
-    });
-
-    it('a hint whose save failed is still there when the list is read again, and goes with it', async () => {
-      const read = vi.fn().mockRejectedValueOnce(BAD).mockRejectedValueOnce(BAD).mockResolvedValue(['Alice']);
-      const save = vi.fn().mockRejectedValueOnce(new Error('disk full')).mockResolvedValue(undefined);
-      renderHints({ transcriptHints: read, transcriptSaveHints: save });
-      await waitFor(() => expect(again()).toBeTruthy());
-      type('Zeph');
-      await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-      fireEvent.click(again()!);
-      await waitFor(() => expect(save).toHaveBeenLastCalledWith(['Alice', 'Zeph']));
-      expect(screen.getByText('Zeph')).toBeTruthy();
+      await userEvent.click(again()!);
+      await screen.findByText('Alice');
+      expect(off(box())).toBe(false);
+      await userEvent.type(box(), 'Zeph{Enter}Juno{Enter}');
+      expect(save.mock.calls).toEqual([[['Alice', 'Zeph']], [['Alice', 'Zeph', 'Juno']]]);
     });
   });
 

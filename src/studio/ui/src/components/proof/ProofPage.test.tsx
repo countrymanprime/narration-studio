@@ -1326,6 +1326,40 @@ describe('ProofPage later read failures', () => {
     await waitFor(() => expect(button(HEAD)).toBeNull());
   });
 
+  it('the head does not read 100 before the pickups were read once, and does when none is open', async () => {
+    const api = createMockApi();
+    vi.spyOn(api, 'findingsSummary').mockResolvedValue({ ...(await api.findingsSummary()), total: 3, decided: 3, cleared: 3 });
+    const none = { ...(await api.pickupsList()), pickups: [] };
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    vi.spyOn(api, 'pickupsList').mockImplementation(() => answered.then(() => none));
+    renderPage({ api });
+    await noteRows();
+    const ring = () => document.querySelector('[data-ring]')!.getAttribute('data-ring');
+    expect(ring()).toBe('99');
+    await act(async () => answer());
+    await waitFor(() => expect(ring()).toBe('100'));
+  });
+
+  it('a track linked for real whose chapters are then not read says so, though the read the link itself set off worked', async () => {
+    const api = createMockApi({}, { chapterTrackMappings: [] });
+    const chapters = controlled(api, 'manuscriptChapters');
+    renderPage({ api, at: '/proof?chapter=chapter-4', trackState: true });
+    await userEvent.click(await screen.findByRole('button', { name: 'Link track' }, { timeout: 5000 }));
+    const dialog = await screen.findByRole('dialog', { name: /is not linked to a track$/ });
+    const picker = await within(dialog).findByRole('combobox');
+    await userEvent.selectOptions(picker, (within(picker).getAllByRole('option') as HTMLOptionElement[]).at(-1)!);
+    const press = within(dialog).getByRole('button', { name: 'Link track' });
+    await waitFor(() => expect(press.getAttribute('aria-disabled')).not.toBe('true'), { timeout: 3000 });
+    chapters.mode = 'hold';
+    await userEvent.click(press);
+    await waitFor(() => expect(chapters.held).toHaveLength(2));
+    await act(async () => chapters.held[0]!.resolve());
+    await act(async () => chapters.held[1]!.reject());
+    await findToast('The chapters could not be read');
+    expect(button(HEAD)).toBeTruthy();
+  });
+
   it('a read of the chapter just left says nothing, and its Retry does not come along', async () => {
     const api = createMockApi();
     const notes = controlled(api, 'findingsList');

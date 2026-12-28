@@ -35,6 +35,7 @@ export function TagInput({
   onRemove,
   onAcceptSuggestion,
   actions,
+  disabledReason,
 }: {
   label: string;
   // The typing box's accessible name.
@@ -51,7 +52,11 @@ export function TagInput({
   onAcceptSuggestion: (term: string) => void;
   // Other actions that sit inside the box, at its trailing edge (the Proofing page's Suggest icon).
   actions?: ReactNode;
+  // Why nothing can be added or removed for now; it stands in the box in place of `emptyText`. The box keeps the focus and what was typed, and
+  // neither leaving it nor a key reports anything. `actions` stay as the caller drew them.
+  disabledReason?: string;
 }) {
+  const off = disabledReason ? { 'aria-disabled': true, 'aria-description': disabledReason } : {};
   const [draft, setDraft] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const removal = useRowRemoval();
@@ -59,11 +64,13 @@ export function TagInput({
     if (text.trim()) onAdd(text);
   };
   const submit = () => {
+    if (disabledReason) return;
     const text = draft;
     setDraft('');
     commit(text);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (disabledReason) return;
     // Enter that commits an input-method composition is not a submit.
     if (event.nativeEvent.isComposing) return;
     if (event.key === 'Escape' && draft.trim() !== '') {
@@ -86,6 +93,7 @@ export function TagInput({
     }
   };
   const onPaste = (event: ClipboardEvent<HTMLInputElement>) => {
+    if (disabledReason) return;
     const text = event.clipboardData.getData('text');
     if (!/[,\r\n]/.test(text)) return; // A single term: let it land as draft text like typing it would.
     event.preventDefault();
@@ -120,7 +128,9 @@ export function TagInput({
                 className={HIT_AREA}
                 aria-label={`Remove ${tag}`}
                 data-row-remove
+                {...off}
                 onClick={(event) =>
+                  !disabledReason &&
                   removal.remove(event, () => {
                     onRemove(tag);
                     inputRef.current?.focus();
@@ -132,23 +142,28 @@ export function TagInput({
             </span>
           ))}
           {suggestions.map((term) => (
-            <TooltipTarget key={term} text={suggestionHint}>
+            <TooltipTarget key={term} text={disabledReason ?? suggestionHint}>
               <button
                 type="button"
                 aria-description={suggestionHint}
+                {...off}
                 className={`inline-flex h-7 items-center gap-[0.35rem] rounded-full border border-dashed border-[var(--line-strong)] bg-transparent px-[0.55rem] ${TAG_FONT} text-[var(--text)]`}
-                onClick={() => onAcceptSuggestion(term)}
+                onClick={() => !disabledReason && onAcceptSuggestion(term)}
               >
                 + {term}
               </button>
             </TooltipTarget>
           ))}
-          {tags.length === 0 && suggestions.length === 0 && draft === '' && <span className="text-[0.88rem] text-[var(--text)]">{emptyText}</span>}
+          {tags.length === 0 && suggestions.length === 0 && draft === '' && (
+            <span className="text-[0.88rem] text-[var(--text)]">{disabledReason ?? emptyText}</span>
+          )}
           <Input
             ref={inputRef}
             aria-label={inputLabel}
             value={draft}
-            placeholder={placeholder}
+            placeholder={disabledReason ? undefined : placeholder}
+            readOnly={!!disabledReason}
+            {...off}
             maxLength={MAX_TERM_LENGTH}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={onKeyDown}

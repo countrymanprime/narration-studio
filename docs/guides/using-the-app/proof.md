@@ -27,8 +27,8 @@ loaded" with the reason and a **Retry** button, which reads them again. The rest
 
 If the chapters, the notes or the open pickups cannot be read again later (after a decision, another sort or a new track
 link), the page keeps what it shows and a message says which and why, with **Retry**. After the message has gone a Retry
-stays until the read works: **Read the notes again** in the notes list's own bar, and **Read again what could not be
-read** beside the title for the chapters and the pickups. While the pickups are not read, the ring stays below 100%.
+stays until the read works: **Read the notes again** at the end of the **Sources** line above the notes (in the bar over an empty list), and **Read again what could not be
+read** beside the title for the chapters and the pickups. Until the pickups are read, the ring stays below 100%.
 
 ## Work through a note
 
@@ -411,10 +411,11 @@ suggested-but-not-yet-accepted candidates as dashed outlines you click to accept
 added by hand are always offered; names the build was unsure about (Needs Review) are not, so review or
 lock one to make it suggestible. The message after each click says what happened: no names found (build
 the Story Bible or add entries), everything found is already accepted, the suggestions are already shown,
-or how many new ones were found. If the saved hints cannot be read, the box and a
-message say so, and **Read the saved hints again** stays in the box until they are. A hint you add first tries to read
-them once more and joins them; if they still cannot be read, it replaces them, and the app keeps the old file beside the
-new one.
+or how many new ones were found. While the saved hints are
+being read, and if they cannot be, the box says so and is off, so nothing saved is replaced: no hint can be added,
+removed or suggested. A message says why they could not be read, and **Read the saved hints again** stays in the box
+until they are. If the reason is that the file is not a valid list, rename `TranscriptCompare/vocab_hints.json` in the
+project folder and press it again: the box then starts empty.
 
 ![Proof chapter view - vocabulary hint chips: an accepted term alongside suggested (pending) candidates](../../images/ui/proof-chapter-hint-chips.webp)
 

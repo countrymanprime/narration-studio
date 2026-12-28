@@ -141,3 +141,16 @@ export const AcceptingASuggestion: Story = {
     await expect(canvas.getByRole('button', { name: 'Remove Mad Hatter' })).toBeVisible();
   },
 };
+
+// Off while the list it would change is not read: the reason stands in the box, and the box still takes the keyboard.
+export const OffWithAReason: Story = {
+  args: { tags: [], suggestions: [], disabledReason: 'The saved hints could not be read, so none can be added.' },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const box = canvas.getByRole('textbox', { name: 'Add a vocabulary term' });
+    await userEvent.type(box, 'Zeph{Enter}');
+    await expect(box).toHaveValue('');
+    await expect(args.onAdd).not.toHaveBeenCalled();
+    await expect(canvas.getByText('The saved hints could not be read, so none can be added.')).toBeVisible();
+  },
+};

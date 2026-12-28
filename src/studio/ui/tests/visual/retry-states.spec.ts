@@ -247,10 +247,13 @@ for (const width of [960, 1440]) {
     const set = await host(page, ['findingsList', 'pickupsList'], 'ok');
     await open(page, width);
     await goToPage(page, 'Proof');
-    const list = page.getByRole('region', { name: 'Notes' });
+    const list = page.getByRole('region', { name: 'Notes', exact: true });
     const rows = list.locator('tbody tr[data-row]');
     await expect(rows.first()).toBeVisible();
     const listed = await rows.count();
+    // Where the list's first row stands in its card: a failed read moves nothing.
+    const row = async () => Math.round((await rows.first().boundingBox())!.y - (await list.boundingBox())!.y);
+    const stands = await row();
     await set('findingsList', 'fail');
     await list.getByRole('combobox', { name: 'Sort notes' }).selectOption('confidence');
     const unread = toasts(page).filter({ hasText: 'The notes could not be read: The project did not answer.' });
@@ -259,6 +262,8 @@ for (const width of [960, 1440]) {
     await expect(unread).toHaveCount(0);
     await expect(rows).toHaveCount(listed);
     const retry = list.getByRole('button', { name: 'Read the notes again' });
+    await expect(retry).toBeVisible();
+    expect(await row()).toBe(stands);
     await retry.focus();
     const before = await calls(page, 'findingsList');
     await page.keyboard.press('Enter');
@@ -301,13 +306,24 @@ for (const width of [960, 1440]) {
   });
 
   test(`Proof / the saved hints' Retry stays in their box, and the keyboard ends in it / ${width}`, async ({ page }) => {
-    const set = await host(page, ['transcriptHints'], 'fail');
+    const set = await host(page, ['transcriptHints', 'transcriptSaveHints'], 'hold');
     await open(page, width);
     await page.goto('/proof?chapter=chapter-1');
     await settlePage(page);
     await page.getByRole('button', { name: 'Compare with the script' }).click();
     const hints = page.getByRole('group', { name: 'Vocabulary hints' });
-    await expect(hints.getByText(/The saved hints could not be read/)).toBeVisible();
+    // The box is as tall while the hints are read, unread and read.
+    const height = async () => Math.round((await hints.boundingBox())!.height);
+    await expect(hints.getByText('Reading the saved hints…')).toBeVisible();
+    const tall = await height();
+    await set('transcriptHints', 'fail');
+    await expect(hints.getByText('The saved hints could not be read, so none can be added.')).toBeVisible();
+    expect(await height()).toBe(tall);
+    // Off meanwhile: nothing typed is taken, so nothing saved is replaced.
+    await hints.getByRole('textbox').focus();
+    await page.keyboard.type('Zeph,');
+    await expect(hints.getByRole('textbox')).toHaveValue('');
+    expect(await calls(page, 'transcriptSaveHints')).toBe(0);
     await expect(page.getByText(/No hints yet/)).toHaveCount(0);
     const unread = toasts(page).filter({ hasText: 'The saved vocabulary hints could not be read' });
     await unread.getByRole('button', { name: 'Dismiss message' }).click();
@@ -321,6 +337,8 @@ for (const width of [960, 1440]) {
     await page.keyboard.press('Enter');
     await expect(retry).toHaveCount(0);
     await expect(hints.getByRole('textbox')).toBeFocused();
+    await expect(hints.getByText(/No hints yet/)).toBeVisible();
+    expect(await height()).toBe(tall);
     await expect(toasts(page)).toHaveCount(0);
   });
 

@@ -173,50 +173,18 @@ export function CompareRun({
       }
     });
 
-  // The saved hints, read once and by Retry. A hint added before they are in waits for them, so it is never saved over a list that could be read;
-  // when they cannot be read, the hints on the page replace them (the host keeps the old file as vocab_hints.json.corrupt).
+  // Until the saved hints are in, none can be added: a save writes the whole list, so it would replace what was not read.
   const [hintsRead, setHintsRead] = useState(false);
-  const hintsKnown = useRef(false);
-  const unsavedEdits = useRef<((hints: string[]) => string[])[]>([]);
-  const hintsOut = useRef<Promise<string[]>>(undefined);
-  const showHints = (next: string[]) => {
-    hintsRef.current = { ...hintsRef.current, accepted: next };
-    setAcceptedHints(next);
-  };
-  const saveHints = async () => {
-    const sent = unsavedEdits.current;
-    try {
-      await api.transcriptSaveHints(hintsRef.current.accepted);
-      unsavedEdits.current = unsavedEdits.current.filter((edit) => !sent.includes(edit));
-      if (hintsKnown.current) return;
-      // They replaced what could not be read, so nothing is missing: read back, which ends the Retry.
-      hintsKnown.current = true;
-      void savedHints.read();
-    } catch (error) {
-      notify(describeApiError(error), 'error');
-    }
-  };
   const savedHints = useToldRead({
     what: 'The saved vocabulary hints',
-    ask: () =>
-      (hintsOut.current ??= (async () => {
-        try {
-          const saved = await api.transcriptHints();
-          if (!hintsKnown.current) {
-            hintsKnown.current = true;
-            showHints(unsavedEdits.current.reduce((hints, edit) => edit(hints), saved));
-            if (unsavedEdits.current.length > 0) void saveHints();
-          }
-          return hintsRef.current.accepted;
-        } catch (error) {
-          if (!hintsKnown.current && unsavedEdits.current.length > 0) void saveHints();
-          throw error;
-        } finally {
-          hintsOut.current = undefined;
-        }
-      })()),
-    show: () => setHintsRead(true),
+    ask: () => api.transcriptHints(),
+    show: (saved) => {
+      if (hintsRead) return;
+      setAcceptedHints(saved);
+      setHintsRead(true);
+    },
   });
+  const hintsOff = hintsRead ? undefined : savedHints.again.unread ? 'The saved hints could not be read, so none can be added.' : 'Reading the saved hints…';
   const readHintsAgain = useReadsMessage([savedHints.again], 'the comparison');
   const { read: readSavedHints } = savedHints;
   useEffect(() => void readSavedHints(), [api, readSavedHints]);
@@ -258,22 +226,24 @@ export function CompareRun({
     }
   };
 
-  const editHints = (edit: (hints: string[]) => string[]) => {
-    const now = hintsRef.current.accepted;
-    const next = edit(now);
-    if (next.length === now.length) return;
-    unsavedEdits.current = [...unsavedEdits.current, edit];
-    showHints(next);
-    if (hintsKnown.current) void saveHints();
-    else if (!hintsOut.current) void readSavedHints();
+  const saveHints = async (next: string[]) => {
+    setAcceptedHints(next);
+    try {
+      await api.transcriptSaveHints(next);
+    } catch (error) {
+      notify(describeApiError(error), 'error');
+    }
   };
-  const withTerm = (hints: string[], term: string) => (hasHint(hints, term) ? hints : [...hints, term]);
   const acceptHint = (term: string) => {
     setPendingHints((current) => current.filter((item) => item.toLowerCase() !== term.toLowerCase()));
-    editHints((hints) => withTerm(hints, term));
+    if (!hasHint(acceptedHints, term)) void saveHints([...acceptedHints, term]);
   };
-  const removeHint = (term: string) => editHints((hints) => hints.filter((item) => item !== term));
-  const addManualHint = (text: string) => editHints((hints) => splitHintTerms(text).reduce(withTerm, hints));
+  const removeHint = (term: string) => void saveHints(acceptedHints.filter((item) => item !== term));
+  const addManualHint = (text: string) => {
+    const terms = splitHintTerms(text);
+    const next = terms.reduce((hints, term) => (hasHint(hints, term) ? hints : [...hints, term]), acceptedHints);
+    if (next.length > acceptedHints.length) void saveHints(next);
+  };
   const suggestHints = async () => {
     try {
       const { terms, found } = await api.transcriptSuggestHints();
@@ -553,13 +523,8 @@ export function CompareRun({
               placeholder="Add a term…"
               tags={acceptedHints}
               suggestions={pendingHints}
-              emptyText={
-                savedHints.again.unread
-                  ? 'The saved hints could not be read. Adding one replaces them if they still cannot be.'
-                  : hintsRead
-                    ? 'No hints yet — add one, or suggest from the manuscript.'
-                    : 'Reading the saved hints…'
-              }
+              emptyText="No hints yet — add one, or suggest from the manuscript."
+              disabledReason={hintsOff}
               onAdd={addManualHint}
               onRemove={removeHint}
               onAcceptSuggestion={acceptHint}
@@ -574,11 +539,9 @@ export function CompareRun({
                       onClick={() => void readHintsAgain()}
                     />
                   )}
-                  <TooltipTarget text="Suggest from manuscript">
-                    <IconButton label="Suggest from manuscript" onClick={() => void suggestHints()}>
-                      <FontAwesomeIcon icon={faWandMagicSparkles} />
-                    </IconButton>
-                  </TooltipTarget>
+                  <IconButton label="Suggest from manuscript" disabledReason={hintsOff} onClick={() => void suggestHints()}>
+                    <FontAwesomeIcon icon={faWandMagicSparkles} />
+                  </IconButton>
                 </>
               }
             />

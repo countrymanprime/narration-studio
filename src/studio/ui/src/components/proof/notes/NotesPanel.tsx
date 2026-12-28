@@ -32,10 +32,16 @@ import {
 
 const FIGURE_SPACE = ' ';
 
-/** "Sources: <analyzer> <n> · ..." from every note in scope, before the filters (the mock's `#psources`, `sourcesOf(base)`). Nothing is drawn while there are no rows. */
-function SourcesLine({ rows }: { rows: readonly NoteRow[] }) {
+/** "Sources: <analyzer> <n> · ..." from every note in scope, before the filters (the mock's `#psources`, `sourcesOf(base)`). Nothing is drawn while there are no rows. `retry` stands at its end. */
+function SourcesLine({ rows, retry }: { rows: readonly NoteRow[]; retry: ReactNode }) {
   if (rows.length === 0) return null;
-  return <p className="px-4 py-1.5 text-xs text-[var(--text-muted)]">Sources: {sourcesText(rows)}</p>;
+  return (
+    // The Retry is as tall as the line, whose end is kept clear of the words, so it comes and goes without moving the rows.
+    <div className="relative">
+      <p className="py-1.5 pr-14 pl-4 text-xs text-[var(--text-muted)]">Sources: {sourcesText(rows)}</p>
+      <div className="absolute top-0 right-4">{retry}</div>
+    </div>
+  );
 }
 
 /** After a Retry that worked the keyboard is on the list's frame, where a second Enter opens nothing. */
@@ -250,6 +256,10 @@ export function NotesPanel({
     root.current?.querySelector<HTMLElement>('tr[aria-current="true"]')?.focus();
   }, [selectedId, keyMoved]);
 
+  // In the Sources line, where it moves nothing; with no notes there is no such line, and the bar has room.
+  const readAgain = again?.unread && !reading && (
+    <IconButton ref={focusList} action="retry" size="xs" label="Read the notes again" pending={again.busy} onClick={() => onRetry?.()} />
+  );
   return (
     <section
       ref={root}
@@ -290,9 +300,7 @@ export function NotesPanel({
         {/* One place at every width: the right end of the chips row, or the right of its own row once it no longer fits there
             (alignment audit XPF-13). It wraps inside itself before it would run out of the card (XPF-1). */}
         <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-1.5">
-          {again?.unread && !reading && (
-            <IconButton ref={focusList} action="retry" label="Read the notes again" pending={again.busy} onClick={() => onRetry?.()} />
-          )}
+          {base.length === 0 && readAgain}
           {(base.length > 0 || reading) && (
             <Select label="Sort notes" value={sort} onChange={(value) => onSortChange(value as NoteSort)} options={NOTE_SORTS} />
           )}
@@ -318,7 +326,7 @@ export function NotesPanel({
           {actions}
         </div>
       </div>
-      <SourcesLine rows={base} />
+      <SourcesLine rows={base} retry={readAgain} />
       {/* The table runs to the card's edges, its outer cells 16 px in like the card's own text (`--panel-pad` 0, the Table's flush-card
           edges, XPF-22), and the box shows when there is more to the side (XPF-12). It keeps no gutter for a bar it does not have: the
           side shadow would be drawn in it. */}

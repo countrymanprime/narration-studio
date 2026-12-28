@@ -4113,7 +4113,8 @@
         "Backspace Removes The Last Tag",
         "Blank Is Not Added",
         "Removing Keeps The Cursor In The Page",
-        "Accepting A Suggestion"
+        "Accepting A Suggestion",
+        "Off With A Reason"
       ],
       "consumers": [
         "src/components/proof/CompareRun.tsx",
