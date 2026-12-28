@@ -387,6 +387,7 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/production/ManuscriptImport.tsx#8': no(DS),
   'src/components/production/ManuscriptImport.tsx#9': no(DS),
   'src/components/production/ManuscriptImport.tsx#10': no(DS),
+  'src/components/production/ManuscriptImport.tsx#11': no(DS),
   'src/components/production/ProductionPage.tsx#1': yes('A read of the pickup list; Retry reads it again.'),
   'src/components/production/ProductionPage.tsx#2': yes('Setting the same credits status again writes the same value; Retry sets it again.'),
   'src/components/production/ProductionPage.tsx#3': yes('A read of the credits; Retry reads them again.'),
@@ -468,8 +469,10 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/settings/controls/DefinitionsBody.tsx#1': no(BT),
   'src/components/settings/controls/DefinitionsBody.tsx#2': no(BT),
   'src/components/settings/KeyboardPanel.tsx#1': yes('The keymap save writes the same keymap again.'),
-  'src/components/settings/analysis/AnalysisToolsSection.tsx#1': no(MX),
+  // A remove that failed after its question was left (#4913): the tool's row keeps its Remove.
+  'src/components/settings/analysis/AnalysisToolsSection.tsx#1': no(BT),
   'src/components/settings/analysis/AnalysisToolsSection.tsx#2': yes('The analysis tools are listed again, and the toast carries that Retry.'),
+  'src/components/settings/analysis/AnalysisToolsSection.tsx#3': no(MX),
   'src/components/settings/analysis/ToolRow.tsx#1': no(RC),
   'src/components/settings/page/SettingsPage.tsx#1': yes('The settings file is read again, and the toast carries that Retry.'),
   'src/components/settings/page/SettingsPage.tsx#2': no(BT),
@@ -535,12 +538,13 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
   'src/components/storybible/GuideDetail.tsx#3': yes(
     'An equal action: a change that failed after the narrator left the entry offers Open, which goes back to it, where the control is pressed again.',
   ),
-  'src/components/storybible/GuideDetail.tsx#4': no(ED),
-  'src/components/storybible/GuideDetail.tsx#5': yes(
+  'src/components/storybible/GuideDetail.tsx#4': no(DS),
+  'src/components/storybible/GuideDetail.tsx#5': no(ED),
+  'src/components/storybible/GuideDetail.tsx#6': yes(
     'An equal action: Open brings back the form of the new entry that was not created, with its name, where its category is chosen again.',
   ),
-  'src/components/storybible/GuideDetail.tsx#6': no(DS),
   'src/components/storybible/GuideDetail.tsx#7': no(DS),
+  'src/components/storybible/GuideDetail.tsx#8': no(DS),
   'src/components/storybible/PropertiesSection.tsx#1': no(RF),
   'src/components/storybible/VoiceDataPanel.tsx#1': no(DS),
   'src/components/storybible/VoiceDataPanel.tsx#2': no(DS),

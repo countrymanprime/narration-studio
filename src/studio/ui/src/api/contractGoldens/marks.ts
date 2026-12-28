@@ -8,6 +8,7 @@ export const marksGoldens: Record<string, z.ZodType> = {
   'marks-list.json': marksSchema,
   'marks-remove.json': marksSchema,
   'marks-types.json': marksSchema,
+  'marks-restore-type.json': marksSchema,
   'marks-types-changed-default.json': marksTypesChangedSchema,
   'marks-types-changed.json': marksTypesChangedSchema,
   'marks-thread.json': markSchema,

@@ -183,6 +183,37 @@ func (h *Host) GuideUnmerge(undoID string) (string, error) {
 	}
 	return encodeBinding(nil, err)
 }
+
+// GuideAliasRemove takes one name off a Story Bible entry and answers the undo id GuideAliasRestore takes.
+func (h *Host) GuideAliasRemove(id, text string) (string, error) {
+	defer h.holdProject()()
+	service := h.services().guide
+	if service == nil {
+		return "", fmt.Errorf("the Story Bible is unavailable")
+	}
+	before := h.speakerSnapshotOf(id)
+	result, err := service.RemoveAlias(id, text)
+	if err == nil {
+		h.refreshSpeakerCues(before, id)
+	}
+	return encodeBinding(result, err)
+}
+
+// GuideAliasRestore puts back the name one GuideAliasRemove took off, with everything it had, or rejects with the reason it cannot.
+func (h *Host) GuideAliasRestore(id, undoID string) (string, error) {
+	defer h.holdProject()()
+	service := h.services().guide
+	if service == nil {
+		return "", fmt.Errorf("the Story Bible is unavailable")
+	}
+	before := h.speakerSnapshotOf(id)
+	_, err := service.RestoreAlias(undoID)
+	if err == nil {
+		h.refreshSpeakerCues(before, id)
+	}
+	return encodeBinding(nil, err)
+}
+
 func (h *Host) GuideDelete(id string) (string, error) {
 	defer h.holdProject()()
 	service := h.services().guide
