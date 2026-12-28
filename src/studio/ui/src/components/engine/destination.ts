@@ -118,5 +118,9 @@ export function destinationFor(layout: VoiceTracksLayout) {
  * the row or the bar right there, and a chapter's own name pushed what is left to do past the toast's two lines.
  */
 export function createdSentence(created: CreatedDestination, dawName: string): string {
-  return `${created.voice ? 'Folder' : 'Track'} created in ${dawName} and linked. ${created.message || `Save the ${dawName} project to keep it.`}`;
+  const what = created.voice ? 'Folder' : 'Track';
+  // With the host's sentence, which names the DAW itself, the first one drops it: both together ran to three lines in the engine panel.
+  return created.message
+    ? `${what} created and linked. ${created.message}`
+    : `${what} created in ${dawName} and linked. Save the ${dawName} project to keep it.`;
 }

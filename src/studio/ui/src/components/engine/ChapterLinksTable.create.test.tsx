@@ -219,7 +219,7 @@ describe('ChapterLinksTable: create a track for a chapter with no link', () => {
     const table = await screen.findByRole('table', { name: 'Chapter links' });
     await waitFor(() => chapterRow(table, headingName(WIRE_CHAPTERS[1])));
     await user.click(within(chapterRow(table, headingName(WIRE_CHAPTERS[1]))).getByRole('button', { name: `Create a folder for ${short(1)}` }));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith(`Folder created in REAPER and linked. ${message}`, 'info'));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(`Folder created and linked. ${message}`, 'info'));
   });
 
   it('is busy while the DAW answers: the button spins, Confirm is off, and a second press adds nothing', async () => {

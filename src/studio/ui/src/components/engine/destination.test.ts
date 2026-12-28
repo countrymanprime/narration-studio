@@ -103,7 +103,7 @@ describe('destinationFor names where a chapter records from the project layout',
     };
     expect(createdSentence(folder, 'REAPER')).toBe('Folder created in REAPER and linked. Save the REAPER project to keep it.');
     const partial = { ...folder, message: 'REAPER added 1 of the 3 tracks asked for. Add the rest in REAPER.' };
-    expect(createdSentence(partial, 'REAPER')).toBe('Folder created in REAPER and linked. REAPER added 1 of the 3 tracks asked for. Add the rest in REAPER.');
+    expect(createdSentence(partial, 'REAPER')).toBe('Folder created and linked. REAPER added 1 of the 3 tracks asked for. Add the rest in REAPER.');
     expect(createdSentence({ track: { name: 'Opening' } }, 'REAPER')).toBe('Track created in REAPER and linked. Save the REAPER project to keep it.');
   });
 

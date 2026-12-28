@@ -281,7 +281,7 @@ describe('an unlinked chapter in the Booth', () => {
           .getSnapshot()
           .toasts.map((t) => t.text)
           .join(' '),
-      ).toContain(`created in REAPER and linked. ${message}`),
+      ).toContain(`created and linked. ${message}`),
     );
   });
 
