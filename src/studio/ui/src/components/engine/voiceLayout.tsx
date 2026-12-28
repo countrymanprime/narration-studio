@@ -44,7 +44,7 @@ type VoiceSetup = {
   reload: () => void;
   /** Reads the setup again without resetting it, as the track state does after each read of the tracks: the host learns which tracks carry
    * which assignment from that read (a track renamed keeps its characters), so what the pickers show follows it. */
-  refresh: () => void;
+  refresh: () => Promise<void>;
   /**
    * Starts a save. `newest` answers whether it is still the newest one for this project when the host replies: a save made anywhere else on
    * the same setup, or a switch of project, makes it stale, so a slow answer never undoes a newer change or lands in another project.
@@ -64,7 +64,7 @@ const VoiceSetupContext = createContext<VoiceSetup>({
   show: () => {},
   restore: () => {},
   reload: () => {},
-  refresh: () => {},
+  refresh: () => Promise.resolve(),
   beginSave: () => ({ newest: () => true, confirm: () => {} }),
 });
 
@@ -118,21 +118,15 @@ export function VoiceSetupProvider({ projectFolder, notify, children }: { projec
     };
   }, [port, projectFolder, attempt, replace]);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
-  // One toast for the whole app while the layout is not known, whichever screen is open (#3295). A later read that fails over a setup
-  // already shown is the Voices card's to say (`useVoiceTracks`).
-  const unread = Boolean(readError) && setup === FLAT;
-  useEffect(() => {
-    if (unread) notify?.(`${LAYOUT_UNREAD}: ${readableFailure(readError, 'the host gave no reason').replace(/\.$/, '')}.`, 'error', retryAction(reload));
-  }, [unread, readError, notify, reload]);
   const show = useCallback((next: VoiceTracksState) => setSetup(next), []);
   const restore = useCallback(() => {
     restored.current = true;
     setSetup(known.current.state);
   }, []);
   const refresh = useCallback(() => {
-    if (!projectFolder) return;
+    if (!projectFolder) return Promise.resolve();
     const mine = saves.current;
-    port
+    return port
       .voiceTracksGet()
       .then((next) => {
         // A save that began since this read started has the newer answer; an unchanged answer keeps the object, so nothing redraws.
@@ -142,8 +136,21 @@ export function VoiceSetupProvider({ projectFolder, notify, children }: { projec
         keep(next);
         setSetup((last) => (JSON.stringify(last) === JSON.stringify(next) ? last : next));
       })
-      .catch((reason: unknown) => mine === saves.current && setReadError(reason));
+      .catch((reason: unknown) => {
+        if (mine === saves.current) setReadError(reason);
+      });
   }, [port, projectFolder, keep]);
+  // One toast for the whole app while the layout is not known, whichever screen is open (#3295). A later read that fails over a setup
+  // already shown is the Voices card's to say (`useVoiceTracks`).
+  const unread = Boolean(readError) && setup === FLAT;
+  useEffect(() => {
+    if (unread)
+      notify?.(
+        `${LAYOUT_UNREAD}: ${readableFailure(readError, 'the host gave no reason').replace(/\.$/, '')}.`,
+        'error',
+        retryAction(() => void refresh()),
+      );
+  }, [unread, readError, notify, refresh]);
   const beginSave = useCallback(() => {
     restored.current = false;
     const mine = ++saves.current;

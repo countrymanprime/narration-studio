@@ -64,7 +64,7 @@ describe('the layout before the host answers (#3295)', () => {
     };
     const run = mount(api);
     await waitFor(() => expect(run.last()).toEqual({ layout: 'unknown', held: false }));
-    expect(run.notify.mock.calls.map(([message]) => message)).toEqual(['The project’s voice setup could not be read: the file is unreadable.']);
+    expect(run.notify.mock.calls.map(([message]) => message)).toEqual(['The voice setup could not be read: the file is unreadable.']);
     expect(run.notify.mock.calls[0]![2]).toMatchObject({ label: 'Retry' });
   });
 });

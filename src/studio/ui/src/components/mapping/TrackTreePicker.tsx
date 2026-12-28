@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useVoiceLayout, useVoiceSetup } from '../engine/voiceLayout';
+import { destinationFor } from '../engine/destination';
 import { folderLinkLabel, holdsWords, kindInWords, wordsCount } from '../engine/voices';
 import { TreeSelect, type TreeSelectRow, type TreeSelectSection } from '../primitives/TreeSelect';
 import { TrackMark } from '../tracks/TreeRowParts';
@@ -105,7 +106,7 @@ export function TrackTreePicker({
   ): TreeSelectRow => {
     const entry = node.track.choice;
     // With folders of voices a chapter links to its folder, whose audio is on its children (useVoiceLayout).
-    const blocked = node.track.isFolder && entry.hasAudio === false && layout !== 'folders';
+    const blocked = node.track.isFolder && entry.hasAudio === false && layout === 'flat';
     // ...and a track directly inside such a folder is one of its voices, recorded as part of that folder's chapter, not a chapter's link.
     const parent = node.parent >= 0 ? nodes[node.parent].track : undefined;
     const voice = folders && !node.track.isFolder && parent?.isFolder === true && parent.choice.hasAudio === false;
@@ -188,7 +189,7 @@ export function TrackTreePicker({
             }
           : undefined
       }
-      placeholder={folders ? 'Choose a folder' : 'Choose a track'}
+      placeholder={`Choose a ${destinationFor(layout).noun}`}
       searchLabel="Search tracks"
       query={query}
       onQueryChange={setQuery}

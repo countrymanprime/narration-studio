@@ -31,6 +31,9 @@ const LAYOUTS = [
   { value: 'flat', label: 'Flat' },
   { value: 'folders', label: 'Voice folders' },
 ] as const;
+import { useVoiceSetup } from './voiceLayout';
+import { LAYOUT_UNREAD, READING_TRACKS } from './destination';
+import { UnreadLine } from '../layout/UnreadLine';
 
 /** A marked child's name, muted (a token that holds contrast in both themes, not an opacity): the row is still there, and so are the badge and the switch that turns it back on, at full strength. */
 const DIMMED = 'text-[var(--text-muted)]';
@@ -131,6 +134,7 @@ export function VoicesCard({
         : folderLinks.filter((link) => folderChildren(tracks, link.folder).some((child) => !linkedTracks.has(child.guid))),
     [setup.layout, folderLinks, tracks, linkedTracks],
   );
+  const { unknown, refresh } = useVoiceSetup();
   const [picked, setPicked] = useState('');
   const current = links.find((link) => link.chapter.id === picked) ?? links[0];
   // A blank-named track is named by its place in the project, as Chapter links names it, not by its place in the folder.
@@ -190,6 +194,9 @@ export function VoicesCard({
       />
     </div>
   );
+  // A setup that could not be read names no layout: the card says so and reads again, and draws no switch it would have to guess (#3295).
+  const unread = unknown && <UnreadLine failed reading={READING_TRACKS} unread={`${LAYOUT_UNREAD}.`} retry={refresh} />;
+  if (unread) return bare ? <section aria-label="Voices">{unread}</section> : <Panel title="Voices">{unread}</Panel>;
   // The layout switch is Chapter sync's Layout row (the mock); while that card is not drawn, this card carries it so it is never lost.
   if (!layoutInCard && setup.layout === 'flat' && links.length === 0) return null;
 

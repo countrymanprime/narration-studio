@@ -311,7 +311,7 @@ describe('saving the voice setup', () => {
     // One toast, from the app-level provider, whether or not a Voices card is open (#3295).
     expect(notify.mock.calls.filter(([message]) => String(message).includes('unreadable'))).toHaveLength(1);
     const failed = notify.mock.calls.find(([message]) => String(message).includes('unreadable'));
-    expect(failed?.[0]).toBe('The project’s voice setup could not be read: the voice tracks file is unreadable.');
+    expect(failed?.[0]).toBe('The voice setup could not be read: the voice tracks file is unreadable.');
     expect(failed?.[2]).toMatchObject({ label: 'Retry' });
     await act(async () => failed![2].onAction());
     expect(reads).toBe(2);

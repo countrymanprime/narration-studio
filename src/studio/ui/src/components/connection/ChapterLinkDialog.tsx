@@ -15,8 +15,9 @@ import { useSecondsSince } from '../layout/CheckLine';
 import { bestChoice, trackChoices } from '../mapping/trackChoices';
 import { TrackSelect } from '../mapping/TrackSelect';
 import { ResolveShell } from './ResolveShell';
-import { destinationFor, READING_TRACKS } from '../engine/destination';
-import { useVoiceLayout } from '../engine/voiceLayout';
+import { CREATE_OFF_UNREAD, destinationFor, LAYOUT_UNREAD, READING_TRACKS } from '../engine/destination';
+import { useVoiceLayout, useVoiceSetup } from '../engine/voiceLayout';
+import { UnreadLine } from '../layout/UnreadLine';
 
 /** How long the track match may take: a host that never answers ends in the failed state, where adding a track is offered, not in reading for good. */
 const MATCH_LIMIT_MS = 8000;
@@ -168,6 +169,9 @@ export function ChapterLinkDialog({
   const [creating, setCreating] = useState(() => pendingCreates.has(chapterId));
   // In a Voice folders project the host makes a folder with a Narrator track for the chapter (ChapterTrackCreate), so the words say folder.
   const dest = destinationFor(useVoiceLayout());
+  // Create is off while the voice setup is not known: it could make the wrong kind (#3295). Linking stays possible.
+  const voiceSetup = useVoiceSetup();
+  const layoutOff = voiceSetup.unknown ? CREATE_OFF_UNREAD : voiceSetup.held ? READING_TRACKS : '';
   const folders = dest.folders;
   // A create pressed before this dialog was closed and opened again is still out: this one is busy until it ends.
   useEffect(() => {
@@ -273,7 +277,7 @@ export function ChapterLinkDialog({
 
   // One press adds one track: a second press while the first is out is ignored, so a double click never makes two.
   const createTrack = () => {
-    if (creating || linking || create?.available === false || waitingForList || provisional) return;
+    if (creating || linking || create?.available === false || waitingForList || provisional || layoutOff) return;
     setCreating(true);
     forgetRefusal();
     const request = actions.create(chapterId, newTracks.choice);
@@ -339,8 +343,16 @@ export function ChapterLinkDialog({
     onPress: createTrack,
     pending: creating || settling,
     // A Voice folders create waits for the list of what the folder is made with: a press before it is there would make tracks the dialog never showed.
-    disabled: createOff || linking || waitingForList || provisional,
-    disabledReason: createOff ? createOffWhy : provisional ? provisionalWhy : waitingForList ? `Reading what the ${dest.noun} is made with…` : '',
+    disabled: createOff || linking || waitingForList || provisional || Boolean(layoutOff),
+    disabledReason: createOff
+      ? createOffWhy
+      : layoutOff
+        ? layoutOff
+        : provisional
+          ? provisionalWhy
+          : waitingForList
+            ? `Reading what the ${dest.noun} is made with…`
+            : '',
   };
   const title =
     missing && unchecked
@@ -384,6 +396,7 @@ export function ChapterLinkDialog({
       }
       secondary={{ label: 'Check again', onPress: checkAgain, pending: read.status === 'loading' }}
     >
+      {voiceSetup.unknown && <UnreadLine failed reading={READING_TRACKS} unread={`${LAYOUT_UNREAD}.`} retry={voiceSetup.refresh} />}
       {read.status === 'loading' && <p role="status">{READING_TRACKS}</p>}
       {read.status === 'failed' && (
         <p role="alert" className="text-[var(--danger-text)]">

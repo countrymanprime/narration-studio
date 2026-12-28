@@ -43,7 +43,7 @@ export function destinationFor(layout: ShownLayout) {
 }
 
 /** The first sentence of every message about a voice setup that could not be read (#3295). */
-export const LAYOUT_UNREAD = 'The project’s voice setup could not be read';
+export const LAYOUT_UNREAD = 'The voice setup could not be read';
 /** Why Create is off then: it could make the wrong kind. */
 export const CREATE_OFF_UNREAD = 'The voice setup could not be read, so the app cannot tell a track from a folder.';
 
