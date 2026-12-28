@@ -114,6 +114,25 @@ describe('pickups-route-draws-the-mock-page', () => {
     window.localStorage.clear();
   });
 
+  it('a step from All chapters goes to the chapter beside the line the narrator is on, and stays at either end (#4395)', async () => {
+    window.localStorage.clear();
+    window.localStorage.setItem('narration.proof.lastChapter./p', CHAPTERS[2].id);
+    renderPage();
+    const user = userEvent.setup();
+    await waitFor(() => expect(document.querySelectorAll('tr[data-pk]').length).toBeGreaterThan(1));
+    const chapter = () => screen.getByRole('button', { name: /^Chapter: / }).textContent;
+    const rows = [...document.querySelectorAll<HTMLTableRowElement>('tr[data-pk]')];
+    await user.click(rows[0]!);
+    await user.click(screen.getByRole('button', { name: 'Next chapter' }));
+    await waitFor(() => expect(chapter()).toContain(CHAPTERS[1].name));
+    await user.click(screen.getByRole('button', { name: /^Chapter: / }));
+    await user.click(await screen.findByRole('menuitemradio', { name: /All chapters/ }));
+    await user.click([...document.querySelectorAll<HTMLTableRowElement>('tr[data-pk]')][0]!);
+    await user.click(screen.getByRole('button', { name: 'Previous chapter' }));
+    await waitFor(() => expect(chapter()).toContain(CHAPTERS[0].name));
+    window.localStorage.clear();
+  });
+
   it('a return from the Booth puts the scope back and writes nothing: the last chapter another page made since is not replaced', async () => {
     window.localStorage.clear();
     window.localStorage.setItem('narration.proof.lastChapter./p', CHAPTERS[2].id);

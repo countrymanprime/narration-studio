@@ -103,7 +103,7 @@ describe("the speaker picker with the page's voice samples", () => {
   it("without the page's samples the picker is as it was: no groups, no counts, no controls", async () => {
     setup(null);
     await open();
-    expect(optionNames()).toEqual(SPEAKERS);
+    expect(optionNames()).toEqual([...SPEAKERS, 'Narration', 'Unknown']);
     expect(screen.queryByText('In this chapter')).toBeNull();
     expect(screen.queryByText(/samples?$/)).toBeNull();
     expect(screen.queryByRole('button', { name: /voice sample/, hidden: true })).toBeNull();
@@ -120,7 +120,7 @@ describe("the speaker picker with the page's voice samples", () => {
   it('a speaker whose name draws nothing is no row (zero-width, braille blank, spaces)', async () => {
     setup(stand(), [...SPEAKERS, '\u200b', '\u2800', '   ']);
     await open();
-    expect(optionNames()).toEqual(SPEAKERS);
+    expect(optionNames()).toEqual([...SPEAKERS, 'Narration', 'Unknown']);
   });
 
   it('with nobody known to be in the chapter, every speaker sits under Everyone else, as in the voice list (#3970)', async () => {
@@ -141,7 +141,17 @@ describe("the speaker picker with the page's voice samples", () => {
           ? `# ${el.textContent}`
           : (el.querySelector?.('.font-semibold')?.textContent ?? el.textContent),
       ),
-    ).toEqual(['# In this chapter', 'Alice', 'The Hatter', '# Everyone else', 'The Queen of Hearts', 'The King of Hearts']);
+    ).toEqual([
+      '# In this chapter',
+      'Alice',
+      'The Hatter',
+      '# Everyone else',
+      'The Queen of Hearts',
+      'The King of Hearts',
+      '# No character',
+      'Narration',
+      'Unknown',
+    ]);
   });
 
   it('a speaker with samples shows how many and a play control, and one sample says "1 sample"', async () => {

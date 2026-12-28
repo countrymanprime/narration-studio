@@ -3,6 +3,7 @@ import { suggestUnknownSpeakers, type SpeakerFallbackSetting } from './speakerFa
 import type { MergeEvents } from './mergeEvents';
 import { parseWireJson } from '../wire/parseWire';
 import { guidePropertiesSchema } from '../schemas/storyBible';
+import { NARRATION_PICK } from '../contracts/storyBible';
 import type { CueSpeaker, GuideEntity, GuidePronunciation, GuideProperty, GuideType, NarrationApi } from '../../types';
 import { GUIDE_TYPE_COLOURS } from '../contracts/storyBible';
 import { wireClone } from '../mockFixtures';
@@ -477,13 +478,14 @@ export function createStoryBibleMock(
       const cue = s.dialogueCues.find((row) => row.id === cueId);
       if (!cue) throw new Error('Cue not found.');
       const value = speakerEntityId.trim();
-      const speaker = value === '' || value.toLowerCase() === 'unknown' ? null : value;
+      const narration = value === NARRATION_PICK;
+      const speaker = narration || value === '' || value.toLowerCase() === 'unknown' ? null : value;
       s.dialogueCues = s.dialogueCues.map((row) => {
         if (row.id !== cueId) return row;
         // As the host: a model's reason was for its own suggestion, not for the narrator's choice.
         const evidence = { ...row.evidence };
         delete evidence.reason;
-        return { ...row, evidence, speaker_entity_id: speaker, speaker_source: 'correction', corrected: true };
+        return { ...row, evidence, speaker_entity_id: speaker, speaker_source: narration ? 'narration' : 'correction', corrected: true };
       });
     },
     guideRestoreCue: async (cueId, state) => {

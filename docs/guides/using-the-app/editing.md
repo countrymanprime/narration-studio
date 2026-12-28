@@ -79,7 +79,7 @@ written, then Play and Keep.
 
 The script also shows what the Story Bible and your marks say about it, read from the [Script page](script.md)'s data. A
 quoted stretch starts with a chip naming the speaker, in the character's colour (dashed when the Story Bible only suggests
-the speaker, and grey with a question mark when it does not know); the speaker is changed on the Script page. A word that is
+the speaker, grey with a question mark when it does not know, and grey reading **Narration** where you said the quoted words are not speech); the speaker is changed on the Script page. A word that is
 part of a Story Bible name is tinted and underlined in its entry type's colour, a word you marked wears the colour and line
 of its mark type, and the notes you left on a line show under it as the mark type's name and the note.
 
@@ -470,7 +470,7 @@ the DAW cannot do is off, with the DAW's reason.
 
 ![Editing - the drawer on Clean up: what was found in the chapter and the findings by kind](../../images/ui/editing-drawer-cleanup.webp)
 
-Under the findings, **Match levels…** brings the items on this chapter's linked track onto one level. It is the same action as in the editing check on [Production](production.md): it first lists how many items differ from -20 dBFS RMS by more than 2 dB, and **Match** then changes each item's volume in REAPER, in one undo step. A toast says how many items it matched; when every item is already within 2 dB of the target it says so and changes nothing, and when the items moved on in REAPER since the preview it says that nothing was changed and to match again. It is off, with the DAW's reason under the button, while REAPER is not answering or the DAW cannot change an item's gain.
+Under the findings, **Match levels…** brings the items on this chapter's linked track onto one level. It is the same action as in the editing check on [Production](production.md): it first lists how many items differ from -20 dBFS RMS by more than 2 dB, and **Match** then sets each item's volume in REAPER so it comes to the level, in one undo step. It replaces a volume you set on those items by hand, counts the take's own volume, and matching again changes nothing. REAPER must be answering even to list them, since the volumes are read from it. Take envelopes and FX are not counted. An item changed in REAPER since the project was saved (or with another take active) is left alone, and the app says to save the project; an item turned all the way down is left as it is, and the app says that too. A toast says how many items it matched; when every item is already within 2 dB of the target it says so and changes nothing, and when the items moved on in REAPER since the preview it says that nothing was changed and to match again. It is off, with the DAW's reason under the button, while REAPER is not answering or the DAW cannot change an item's gain.
 
 ![Editing - the drawer on Clean up scrolled to Match levels, under the findings](../../images/ui/editing-drawer-cleanup-levels.webp)
 

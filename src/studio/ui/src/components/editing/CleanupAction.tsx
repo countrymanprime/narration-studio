@@ -1,13 +1,14 @@
+import { leftOutSentence, nothingChangedSentence } from './levelMatchWords';
+import { type Notify, retryAction } from '../primitives/Toast';
 import { useState } from 'react';
 import { useApi } from '../../api/ApiContext';
-import { describeApiError, apiErrorMessage } from '../../api/errorMessage';
+import { apiErrorMessage } from '../../api/errorMessage';
 import { usePendingAction } from '../../hooks/usePendingAction';
 import { useCapability } from '../../useCapability';
 import type { LevelMatchPreviewResult } from '../../types';
 import { Button } from '../primitives/Button';
 import { CapabilityGate } from '../primitives/CapabilityGate';
 import { ConfirmDialog } from '../primitives/ConfirmDialog';
-import type { Notify } from '../primitives/Toast';
 import { keepUnits } from './editingCheckText';
 import { plural } from '../../plural';
 
@@ -24,8 +25,6 @@ const LEVEL_MATCH_METRIC = 'rms_dbfs' as const;
 const LEVEL_MATCH_TARGET_DB = -20;
 const LEVEL_MATCH_TOLERANCE_DB = 2;
 
-/** The host refuses a preview with nothing to change in these words (src/studio/desktop/bindings_cleanup.go, errNoGainCandidates). */
-const NOTHING_TO_CHANGE = /needs a gain change/;
 const ALREADY_LEVEL = keepUnits(
   `Every item on this chapter's linked track is already within ${LEVEL_MATCH_TOLERANCE_DB} dB of ${LEVEL_MATCH_TARGET_DB} dBFS RMS.`,
 );
@@ -36,17 +35,20 @@ function LevelMatchAction({ chapterId, notify }: { chapterId: string; notify: No
   const action = usePendingAction();
   const [preview, setPreview] = useState<LevelMatchPreviewResult>();
 
-  const openPreview = () =>
+  const openPreview = (): Promise<void> =>
     action.run('gain-preview', async () => {
       try {
         const found = await api.levelMatchPreview(chapterId, LEVEL_MATCH_METRIC, LEVEL_MATCH_TARGET_DB, LEVEL_MATCH_TOLERANCE_DB);
         // Nothing to match is the answer "already level", with no dialog to confirm an empty change.
-        if (found.candidates.length === 0) notify(ALREADY_LEVEL, 'info');
+        if (found.candidates.length === 0) notify(nothingChangedSentence(found) ?? ALREADY_LEVEL, 'info');
         else setPreview(found);
       } catch (reason) {
-        const message = describeApiError(reason);
-        if (NOTHING_TO_CHANGE.test(message)) notify(ALREADY_LEVEL, 'info');
-        else notify(message, 'error');
+        // Listing needs the DAW and changes nothing, so asking again is one press.
+        notify(
+          `The levels could not be read: ${apiErrorMessage(reason)}`,
+          'error',
+          retryAction(() => void openPreview()),
+        );
       }
     });
 
@@ -61,7 +63,7 @@ function LevelMatchAction({ chapterId, notify }: { chapterId: string; notify: No
             `No item's level was changed. ${plural(result.stale.length, 'item')} changed in REAPER since the preview. Match levels again to read them afresh.`,
             'error',
           );
-        } else notify(ALREADY_LEVEL, 'info');
+        } else notify(nothingChangedSentence(result) ?? ALREADY_LEVEL, 'info');
       } catch (reason) {
         notify(`The levels were not matched: ${apiErrorMessage(reason)}`, 'error');
       } finally {
@@ -101,7 +103,8 @@ function LevelMatchAction({ chapterId, notify }: { chapterId: string; notify: No
                   `${plural(preview.candidates.length, 'item')} on this chapter's linked track ${preview.candidates.length === 1 ? 'differs' : 'differ'} from ${LEVEL_MATCH_TARGET_DB} dBFS RMS by more than ${LEVEL_MATCH_TOLERANCE_DB} dB.`,
                 )}
               </p>
-              <p>Matching changes each item's volume in REAPER to bring it onto target, in one undo step.</p>
+              {leftOutSentence(preview) && <p>{leftOutSentence(preview)}</p>}
+              <p>Matching sets each item's volume in REAPER to bring it onto target, in one undo step. A volume you set on it by hand is replaced.</p>
             </div>
           }
         />

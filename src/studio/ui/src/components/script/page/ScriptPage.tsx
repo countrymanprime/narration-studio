@@ -90,7 +90,7 @@ import { lookupTarget } from './tools/select/lookupTarget';
 import { MarkComposer } from './tools/select/MarkComposer';
 import { MarksDialog } from './tools/select/MarksDialog';
 import { SelectionTool } from './tools/select/SelectionTool';
-import { SpeakerPickList } from '../../booth/reading/SpeakerPickList';
+import { cueValueOf, SpeakerPickList } from '../../booth/reading/SpeakerPickList';
 import { suggestionReasonLine } from '../../manuscript/dialogueCues.selectors';
 import { scriptSpeakers } from './tools/speaker/scriptSpeakers';
 import { TextSettingsPopover } from './tools/text/TextSettings';
@@ -944,12 +944,18 @@ function ScriptWorkspace({
             speakers={picker.names}
             speaker={picker.phrase.speaker?.canonical_name ?? ''}
             confirmed={picker.phrase.state === 'confirmed'}
-            unknown={!picker.phrase.speaker}
+            unknown={picker.phrase.state === 'unknown'}
+            narration={picker.phrase.state === 'narration'}
             inChapter={picker.inChapter}
             aliases={picker.aliases}
             reason={picker.phrase.reason?.trim() ? suggestionReasonLine(picker.phrase.reason.trim()) : undefined}
-            onPick={(name) => {
-              const entryId = name === picker.phrase.speaker?.canonical_name ? picker.phrase.speaker.id : picker.entryOf.get(name);
+            onPick={(choice) => {
+              const entryId =
+                typeof choice !== 'string'
+                  ? cueValueOf(choice)
+                  : choice === picker.phrase.speaker?.canonical_name
+                    ? picker.phrase.speaker.id
+                    : picker.entryOf.get(choice);
               if (entryId) void commands.confirmSpeaker(picking.cueId, entryId);
               setPicking(null);
             }}

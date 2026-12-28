@@ -1,5 +1,6 @@
+import { nothingChangedSentence } from '../../levelMatchWords';
 import type { DawResult } from '../../../../api/contracts/daw';
-import type { LevelMatchApplyResult, LevelMatchMetric } from '../../../../api/contracts/cleanup';
+import type { LevelMatchApplyResult, LevelMatchMetric, LevelMatchPreviewResult } from '../../../../api/contracts/cleanup';
 import type { DawClient } from '../../../../ports/daw';
 import { PROJECT_CHANGED, type Command, type Result } from '../../../../studio/journal/createJournal';
 import { LEVEL_TOLERANCE_DB, TARGET_RMS_DB } from '../../model/estimates';
@@ -19,7 +20,7 @@ export type RangesOf = (passage: LinePassage, step: TrimStepId) => Promise<reado
 
 /** The item-gain path normalise takes: the same two calls the old Match levels row makes, at the target the suggestion measures against. */
 export interface LevelMatcher {
-  levelMatchPreview(chapterId: string, metric: LevelMatchMetric, targetValueDb: number, toleranceDb: number): Promise<{ candidates: readonly unknown[] }>;
+  levelMatchPreview(chapterId: string, metric: LevelMatchMetric, targetValueDb: number, toleranceDb: number): Promise<LevelMatchPreviewResult>;
   levelMatchApply(chapterId: string, metric: LevelMatchMetric, targetValueDb: number, toleranceDb: number): Promise<LevelMatchApplyResult>;
 }
 
@@ -95,7 +96,7 @@ export function normaliseCommand(matcher: LevelMatcher, passage: LinePassage, da
       }
       if (result.changed.length === 0) {
         const stale = result.stale[0]?.reason;
-        return refuse(stale ? `Nothing changed: ${stale}` : 'Nothing changed: every take is already within the level.');
+        return refuse(stale ? `Nothing changed: ${stale}` : (nothingChangedSentence(result) ?? 'Nothing changed: every take is already within the level.'));
       }
       return { ok: true, value: result };
     },

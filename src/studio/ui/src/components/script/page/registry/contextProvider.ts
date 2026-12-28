@@ -148,7 +148,8 @@ function lineItems(target: Element, deps: ScriptMenuDeps): ContextMenuItem[] {
   const { pickSpeaker } = handlers;
   if (phrase && pickSpeaker) {
     const speaker = lists.entries.find((row) => row.id === phrase.dataset.spk);
-    const name = speaker ? `${speaker.canonical_name}${phrase.dataset.state === 'suggested' ? ' (suggested)' : ''}` : 'not set';
+    const named = speaker ? `${speaker.canonical_name}${phrase.dataset.state === 'suggested' ? ' (suggested)' : ''}` : 'not set';
+    const name = phrase.dataset.state === 'narration' ? 'Narration' : named;
     out.push(
       item('speaker', `Speaker: ${name}…`, () =>
         // The phrase's chip gets the keyboard back when the picker closes (#3952).
