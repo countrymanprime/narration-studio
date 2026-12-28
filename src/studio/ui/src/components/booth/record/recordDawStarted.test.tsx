@@ -118,8 +118,9 @@ async function open(init: Partial<World> = {}, chapterId = 'c1') {
         message: '',
         trackGuid: '{T}',
         armedCount: world.recording ? world.armedCount : 1,
-        playing: world.recording,
-        recording: world.recording,
+        // As the host answers: with no track or no DAW to ask, nothing is read, so both are false whatever the DAW does.
+        playing: world.recording && world.status !== 'unavailable' && world.status !== 'no_link',
+        recording: world.recording && world.status !== 'unavailable' && world.status !== 'no_link',
       };
       return last;
     },
@@ -1142,5 +1143,48 @@ describe('one press of Record starts a take (#5019)', () => {
     held.toast('Waiting.', { topic: 'note', answer: true });
     expect(overlay.getSnapshot().toasts[0]).toMatchObject({ text: 'Waiting.', answer: true });
     held.drop();
+  });
+
+  it.each<ReadAloudReaperStatus>(['unavailable', 'no_link'])(
+    'a lane read that could not ask the DAW (%s) is no word that it is not recording: no start is sent (UI review of #5021)',
+    async (status) => {
+      const view = await open({ status });
+      await view.dawTake(true);
+      await tick();
+      const out = press(view);
+      await settle();
+      expect(out.took).not.toBe(true);
+      expect(view.recordStart).not.toHaveBeenCalled();
+      expect(view.hook.result.current.gate).not.toBeNull();
+      expect(view.hook.result.current.facts).toMatchObject({ dawRecording: true });
+    },
+  );
+
+  it("the DAW's late 'stopped' for the app's own stop does not call a press off (the issue's own case)", async () => {
+    const view = await open();
+    await act(async () => void (await view.hook.result.current.toggle()));
+    view.world.recording = true;
+    act(() => skipStartGuard());
+    await tick();
+    view.world.recording = false;
+    view.world.stale = true;
+    view.world.lane = 'hang';
+    await act(async () => void (await view.hook.result.current.toggle()));
+    await settle();
+    // A second after the stop: past the double-click guard, inside the tail in which a "stopped" is that stop's.
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_100)));
+    view.recordStart.mockClear();
+    const out = press(view);
+    await settle();
+    act(() => view.sendTransport({ playing: false, recording: false }));
+    view.world.stale = false;
+    await answerLane(view);
+    expect(out.took).toBe(true);
+    expect(view.recordStart).toHaveBeenCalledTimes(1);
+  });
+
+  it('a DAW that says it is not recording is not named as recording, whatever the older play state says', async () => {
+    const view = await stopped();
+    expect(view.hook.result.current.facts).not.toHaveProperty('dawRecording');
   });
 });

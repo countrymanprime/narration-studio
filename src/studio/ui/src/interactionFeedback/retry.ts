@@ -159,6 +159,8 @@ export const ERROR_TOAST_RETRY: Record<string, RetryJudgment> = {
     'A record start whose outcome is not known: Check again reads the DAW afresh, which starts nothing.',
   ),
   'src/components/booth/record/useRecordControl.ts#3': no(RC),
+  'src/components/booth/record/useRecordControl.ts#4': no(RC),
+  'src/components/booth/record/useRecordControl.ts#5': no(RC),
   'src/components/booth/page/BoothNextPage.tsx#5': yes("The Booth's setup notice: Check again reads the DAW afresh, which changes nothing."),
   'src/components/booth/page/BoothNextPage.tsx#6': yes('Why Record is off: Check again reads the DAW afresh, which changes nothing.'),
   'src/components/booth/page/BoothNextPage.tsx#7': no(
