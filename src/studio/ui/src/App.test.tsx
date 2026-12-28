@@ -191,6 +191,29 @@ describe('App (integration, driven through the mock NarrationApi)', () => {
     expect(document.querySelectorAll('[data-toast-region]')).toHaveLength(1);
   });
 
+  // #4913, #4986: the question was closed because it never answered, so its late answer does not move the narrator.
+  it('stays on the page when a project data clear answers after its question was closed', async () => {
+    let answer: () => void = () => {};
+    const clear = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+    const api = renderApp({ clearProjectData: clear });
+    await screen.findByRole('heading', { level: 1, name: 'Production' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0]!);
+    fireEvent.click(await screen.findByRole('button', { name: 'Project' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Advanced \(\d+\)$/ }));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear derived data…' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear project data' }));
+    await act(async () => void vi.advanceTimersByTime(OVERDUE_MS));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getAllByRole('button', { name: 'Close' })[0]!);
+    vi.useRealTimers();
+    const reread = vi.spyOn(api, 'bootstrap');
+    await act(async () => answer());
+    await waitFor(() => expect(reread).toHaveBeenCalled());
+    expect(clear).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Production' })).toBeNull();
+  });
+
   it('mounts one toast region on the project picker too (#1765)', async () => {
     renderApp({}, { projectFolder: '' });
     await waitFor(() => expect(document.querySelectorAll('[data-toast-region]')).toHaveLength(1));

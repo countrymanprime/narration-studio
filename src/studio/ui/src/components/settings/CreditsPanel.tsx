@@ -32,6 +32,9 @@ const TOPICS = {
   clear: 'credits-clear',
 };
 
+/** Why the values and their suggestions are held while a clear is out: it empties whatever is in them when it ends. */
+const STILL_CLEARING = 'The credits are still being cleared. The values can be changed when it ends.';
+
 const KIND_LABEL: Record<string, string> = { opening: 'Opening', closing: 'Closing', chapter_announcement: 'Chapter announcement' };
 
 /** The picker's label: the name with its kind, unless the name already says it ("ACX minimum (opening)") or is the kind. */
@@ -805,6 +808,7 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
                       action="useSuggestion"
                       size="sm"
                       className="flex-none"
+                      disabledReason={clearing ? STILL_CLEARING : undefined}
                       onClick={(event) => {
                         // This line goes with the press: focus moves to the field it filled.
                         event.currentTarget.closest('[data-credit-value]')?.querySelector('input')?.focus();
@@ -839,15 +843,21 @@ export function CreditsPanel({ notify, narrator, onChangeNarrator }: { notify: N
             </p>
           </div>
         </div>
-        <Button
-          variant="danger"
-          className="self-start"
-          type="button"
-          disabled={!VALUE_FIELDS.some(({ key }) => values[key]) || savingValues}
-          onClick={() => setConfirmingClear(true)}
-        >
-          Clear credits
-        </Button>
+        <div className="flex items-center gap-3">
+          <Button
+            variant="danger"
+            className="flex-none"
+            type="button"
+            disabled={!VALUE_FIELDS.some(({ key }) => values[key]) || savingValues}
+            onClick={() => setConfirmingClear(true)}
+          >
+            Clear credits
+          </Button>
+          {/* Said once the question about the clear has been closed (the question says its own), beside the button the focus goes back to, so no field moves (#4986). */}
+          <p role="status" className={clearing && !confirmingClear ? 'm-0 min-w-0 text-xs text-[var(--text-muted)]' : 'sr-only'}>
+            {clearing && !confirmingClear ? STILL_CLEARING : ''}
+          </p>
+        </div>
       </section>
 
       {confirmingDelete && (
