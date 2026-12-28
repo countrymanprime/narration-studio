@@ -688,7 +688,7 @@ export const PROSE_INVENTORY: ProseEntry[] = [
   { file: 'components/storybible/voicesamples/MoveVoiceSampleDialog.tsx', text: '… has … samples. Delete one first.', class: 'overlay' },
   {
     file: 'components/storybible/voicesamples/VoiceSamplesBody.tsx',
-    text: 'Mark one in Editing: select words you voiced well and press V.',
+    text: 'Mark one in Editing: select words you voiced well and ….',
     class: 'overlay',
   },
   {
