@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import type { FxChoice, FxList } from '../../../../ports/daw';
 import { Button } from '../../../primitives/Button';
 import { Icon } from '../../../primitives/Icon';
@@ -81,11 +81,19 @@ export function FxDialog({
   const r = sum.ranges[0];
   const first = asked.ranges[0];
   const ends = snapped && first ? snapText(snapped.get(first.start) ?? { time: 0, moved: 0 }, snapped.get(first.end) ?? { time: 0, moved: 0 }) : '';
-  const over = useMemo(() => (snapped ? overOf(sum) : null), [snapped, overOf, sum]);
+  // From the words as asked until the ends are snapped, so the reason is there as the question opens.
+  const over = useMemo(() => overOf(sum), [overOf, sum]);
+  const overId = useId();
   const n = sum.audible.length;
   const abWhy = choice ? compareReason(sum, choice) : '';
   return (
     <div className="@container flex flex-col gap-3" data-fx-dialog>
+      {/* First, so the reason for "Add anyway" is never below the dialog's edge; Cancel, which has the focus, is described by it. */}
+      {over ? (
+        <p id={overId} className="m-0 rounded-lg bg-[var(--warn-soft)] px-3 py-2.5 text-sm" role="alert" data-fx-over>
+          {over.text}
+        </p>
+      ) : null}
       <dl className={FACTS}>
         <Fact label="Words">
           <span className="inline-block max-w-full rounded bg-[var(--info-soft)] px-2 py-0.5 font-serif text-lg" data-fx-words>
@@ -131,16 +139,11 @@ export function FxDialog({
           {abWhy ? <span id="fx-ab-why">{abWhy}</span> : 'Hear the words without, then with, the effect.'}
         </span>
       </div>
-      {over ? (
-        <p className="m-0 rounded-lg bg-[var(--warn-soft)] px-3 py-2.5 text-sm" role="alert" data-fx-over>
-          {over.text}
-        </p>
-      ) : null}
       <p className="m-0 rounded-lg bg-[var(--info-soft)] px-3 py-2.5 text-sm" data-fx-plan>
         {fxPlanText(plan)}
       </p>
       <DialogActions>
-        <Button type="button" variant="secondary" autoFocus onClick={onCancel}>
+        <Button type="button" variant="secondary" autoFocus aria-describedby={over ? overId : undefined} onClick={onCancel}>
           Cancel
         </Button>
         <Button type="button" variant="primary" disabled={!snapped || !r || !choice || n === 0} onClick={() => choice && onConfirm(sum, choice, over)}>

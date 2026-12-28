@@ -1,3 +1,4 @@
+import { useErrorToast } from '../../../hooks/useErrorToast';
 import type { RetryLevel, RetryMode, RetryModeAnswer } from '../../../api/contracts/editStacks';
 import { Button } from '../../primitives/Button';
 import { StatusBadge } from '../../primitives/StatusBadge';
@@ -33,7 +34,8 @@ const MODES: readonly RetryMode[] = ['stack', 'leave'];
  * action that stacks them, behind a question; under leave there is neither. A passage can also follow its chapter.
  */
 export function RetryBar({ level, chapterId, passageId = '', count, reason, onStack, onChange, scope = level }: RetryBarProps) {
-  const { answer, choose, error } = useRetryMode(level, chapterId, passageId, onChange);
+  const { answer, choose, error, retry } = useRetryMode(level, chapterId, passageId, onChange);
+  useErrorToast(error, retry);
   const mode = answer?.mode;
   const follows = level === 'passage' && answer !== null && answer.set === undefined;
   const options = [
@@ -52,8 +54,16 @@ export function RetryBar({ level, chapterId, passageId = '', count, reason, onSt
         label={`How retries are kept in this ${scope}`}
         look="segmented"
         value={value}
-        // While the mode loads every option is off, and says so (the option's own title says what it means, not why it is off).
-        options={answer ? options : options.map((o) => ({ ...o, disabled: true, disabledReason: 'Loading how retries are kept…' }))}
+        // While the mode loads, or cannot be read, every option is off and says so (the option's own title says what it means, not why it is off).
+        options={
+          answer
+            ? options
+            : options.map((o) => ({
+                ...o,
+                disabled: true,
+                disabledReason: retry ? 'How retries are kept could not be read.' : 'Loading how retries are kept…',
+              }))
+        }
         onChange={(v) => void choose(v === 'inherit' ? '' : (v as RetryMode))}
       />
       {mode === 'stack' && count > 0 ? (
@@ -73,11 +83,6 @@ export function RetryBar({ level, chapterId, passageId = '', count, reason, onSt
             {STACK_TEXT.action}
           </Button>
         )
-      ) : null}
-      {error ? (
-        <span role="alert" className="text-sm text-[var(--danger-text)]">
-          {error}
-        </span>
       ) : null}
     </div>
   );

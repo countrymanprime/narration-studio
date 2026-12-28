@@ -312,8 +312,8 @@ export function createDawSession(host: DawSessionApi): DawSession {
         if (running) set({ fx: { chain, reading: false, error: '', readAt: Date.now() } });
       },
       (problem: unknown) => {
-        // A failed read keeps its sentence and no stale list: the DAW's chain is a fact about now.
-        if (running) set({ fx: { chain: null, reading: false, error: apiErrorMessage(problem), readAt: null } });
+        // The last list stays, under the time it was read (`readAt`), so a failed Check again takes nothing off the page.
+        if (running) set({ fx: { ...state.fx, reading: false, error: apiErrorMessage(problem) } });
       },
     );
   };

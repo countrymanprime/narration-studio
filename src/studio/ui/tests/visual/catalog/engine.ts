@@ -207,7 +207,7 @@ export const engineStates: StateEntry[] = [
     page: 'engine',
     state: 'editing-check-unmapped',
     description:
-      'The engine panel, the Chapter links list\'s "Editing check…" opened on an unlinked chapter, Check editing pressed: "This chapter can\'t be checked yet" with the inline track-link prompt, same as the recording check offers (?mockEditingRefusal=unmapped)',
+      'The engine panel, the Chapter links list\'s "Editing check…" opened on an unlinked chapter, Check editing pressed: the "This chapter can\'t be checked yet" dialog with the track-link prompt, same as the recording check offers (?mockEditingRefusal=unmapped)',
     ...KEEPS_DESKTOP_SCROLL,
   },
   {

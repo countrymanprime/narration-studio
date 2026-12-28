@@ -433,7 +433,7 @@ describe('stale-evidence-is-never-shown-as-current', () => {
     await flush();
     expect(deleteRange).toHaveBeenCalledTimes(1);
     expect(document.querySelector('[data-evidence]')).toBeNull();
-    expect(document.querySelector('[data-takes-footer]')!.textContent).toMatch(/could not be measured again/);
+    expect(document.querySelector('[data-takes-footer] [data-prep-status="stale"]')!.textContent).toBe('Figures not measured');
   });
 });
 
