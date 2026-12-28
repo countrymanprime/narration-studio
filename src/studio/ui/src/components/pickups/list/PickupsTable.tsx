@@ -391,11 +391,19 @@ export function PickupsTable({
      not, nothing is selected and the list starts at its top. */
   // Null until the list has been read: the chapter it first opens on (the one left for the Booth) is no change.
   const shownScope = useRef<string | null>(null);
+  // Read before the other chapter's rows are drawn: whether the keyboard is on a line that may be about to go (Alt+Down from a line).
+  const keyboardOnLine = useRef(false);
+  if (shownScope.current !== scope) keyboardOnLine.current = Boolean(body.current?.querySelector('tbody')?.contains(document.activeElement));
   useLayoutEffect(() => {
     if (read.kind !== 'ready') return;
     const before = shownScope.current;
     shownScope.current = scope;
     if (before === null || before === scope) return;
+    // Its line has gone with the chapter: the keyboard goes to the new chapter's first line, or to the list's region when it has none (#4395).
+    if (keyboardOnLine.current && !region.current?.contains(document.activeElement)) {
+      if (order.length) return goTo(order[0]!);
+      region.current?.focus();
+    }
     if (selected && order.includes(selected)) {
       const row = rowOf(selected);
       if (row) showWithWhere(row)?.();
