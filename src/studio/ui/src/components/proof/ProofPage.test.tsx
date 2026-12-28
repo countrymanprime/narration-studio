@@ -1373,6 +1373,34 @@ describe('ProofPage later read failures', () => {
     await waitFor(() => expect(document.activeElement).toBe(rows[0]));
   });
 
+  it('the book’s notes read by Retry leave the keyboard on the list, where Enter opens no chapter, and typed text stays', async () => {
+    const api = createMockApi();
+    const notes = controlled(api, 'findingsList');
+    renderPage({ api, at: '/proof?chapter=chapter-1' });
+    await noteRows();
+    main();
+    notes.mode = 'fail';
+    await userEvent.keyboard('{Escape}');
+    const list = screen.getByRole('region', { name: 'Notes' });
+    const retry = await within(list).findByRole('button', { name: 'Retry' });
+    act(() => retry.focus());
+    notes.mode = 'ok';
+    await userEvent.keyboard('{Enter}');
+    await noteRows();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Notes scroll area' })));
+    await userEvent.keyboard('{Enter}');
+    expect(where()).toBe('/proof');
+    const box = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Note with the decision (optional)' });
+    await userEvent.type(box(), 'tense changed');
+    notes.mode = 'fail';
+    await sortBy('confidence');
+    await waitFor(() => expect(button(LIST)).toBeTruthy());
+    notes.mode = 'ok';
+    await userEvent.click(button(LIST)!);
+    await waitFor(() => expect(button(LIST)).toBeNull());
+    expect(box().value).toBe('tense changed');
+  });
+
   it('a type chosen while the notes are read is not put back by that read', async () => {
     const api = createMockApi();
     const notes = controlled(api, 'findingsList');
