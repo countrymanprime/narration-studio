@@ -1598,6 +1598,7 @@ export function GuideDetail({
                     entities={entities}
                     canSpeak={(category) => isCharacter(types, category)}
                     types={types}
+                    chapters={chapters}
                     readOnly={editingDisabled}
                     picked={draft.cues}
                     busy={mutation.isBusy}

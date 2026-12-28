@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { NARRATION_PICK } from '../../api/contracts/storyBible';
 import { usePort } from '../../ports/usePort';
 import type { GuideDialogueCue, GuideEntity, GuideType, ManuscriptParagraph } from '../../types';
@@ -20,6 +20,8 @@ export function CueSpeakerPicker({
   entities,
   types,
   cues,
+  own,
+  heading,
   busy,
   onPick,
 }: {
@@ -31,6 +33,10 @@ export function CueSpeakerPicker({
   entities: readonly GuideEntity[];
   types: readonly GuideType[];
   cues: readonly GuideDialogueCue[];
+  /** The entry whose page this is: a name it shares with another entry stands for it. */
+  own: string;
+  /** The cue's chapter's heading: a name in it counts towards In this chapter, as on the Script page. */
+  heading?: { title: string; subtitle?: string };
   busy: boolean;
   onPick: (value: string) => void;
 }) {
@@ -38,12 +44,18 @@ export function CueSpeakerPicker({
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [paragraphs, setParagraphs] = useState<ManuscriptParagraph[]>([]);
+  // Set by the first key or pointer in the list: paragraphs that arrive after it would move the rows under the narrator, so they are left out.
+  const touched = useRef(false);
+  const touch = () => {
+    touched.current = true;
+  };
   // Who the chapter names counts towards In this chapter; without its text the list still has those given a line there.
   useEffect(() => {
     if (!open) return;
     let current = true;
+    touched.current = false;
     manuscript.manuscriptParagraphs(cue.chapterId).then(
-      (next) => current && setParagraphs(next),
+      (next) => current && !touched.current && setParagraphs(next),
       () => undefined,
     );
     return () => {
@@ -51,14 +63,16 @@ export function CueSpeakerPicker({
     };
   }, [manuscript, cue.chapterId, open]);
 
-  const speakers = scriptSpeakers(entities, types, cues, paragraphs, cue.chapterId);
+  const speakers = scriptSpeakers(entities, types, cues, paragraphs, cue.chapterId, heading);
   const entry = entities.find((row) => row.id === value);
   const narration = value === NARRATION_PICK;
   const name = narration ? 'Narration' : (entry?.canonical_name ?? 'Unknown');
   const confirmed = held || cueIsConfirmed(cue);
   const reason = !confirmed ? cueSuggestionReason(cue) : undefined;
   const pick = (choice: SpeakerChoice) => {
-    const chosen = typeof choice === 'string' ? speakers.entryOf.get(choice) : cueValueOf(choice);
+    // Two entries can share a name: the one already here wins (the choice shown, the line's speaker, this page's entry).
+    const here = [value, cue.speaker_entity_id, own].find((id) => entities.some((row) => row.id === id && row.canonical_name === choice));
+    const chosen = typeof choice === 'string' ? (here ?? speakers.entryOf.get(choice)) : cueValueOf(choice);
     if (chosen) onPick(chosen);
     setOpen(false);
   };
@@ -78,18 +92,20 @@ export function CueSpeakerPicker({
         </Button>
       }
     >
-      <SpeakerPickList
-        id={listId}
-        speakers={speakers.names}
-        speaker={entry?.canonical_name ?? ''}
-        confirmed={confirmed}
-        unknown={!entry && !narration}
-        narration={narration}
-        inChapter={speakers.inChapter}
-        aliases={speakers.aliases}
-        reason={reason ? suggestionReasonLine(reason) : undefined}
-        onPick={pick}
-      />
+      <div onKeyDownCapture={touch} onPointerMoveCapture={touch} onPointerDownCapture={touch}>
+        <SpeakerPickList
+          id={listId}
+          speakers={[...new Set(speakers.names)]}
+          speaker={entry?.canonical_name ?? ''}
+          confirmed={confirmed}
+          unknown={!entry && !narration}
+          narration={narration}
+          inChapter={speakers.inChapter}
+          aliases={speakers.aliases}
+          reason={reason ? suggestionReasonLine(reason) : undefined}
+          onPick={pick}
+        />
+      </div>
     </Popover>
   );
 }
