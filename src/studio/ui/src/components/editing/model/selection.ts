@@ -100,7 +100,8 @@ export interface SelSummary {
 }
 
 /** Why words with no audio cannot be played, cut or given an effect: the tracks are still being read, or there is none. */
-export const noAudioFor = (summary: Pick<SelSummary, 'reading'>): string => (summary.reading ? READING_TRACKS : 'There is no audio for these words.');
+export const noAudioFor = (summary: Pick<SelSummary, 'reading'> & Partial<Pick<SelSummary, 'items'>>): string =>
+  summary.reading ? READING_TRACKS : summary.items?.length === 0 ? 'Select words first.' : 'There is no audio for these words.';
 
 /** The words as they sound: what was heard where the script was misread. */
 const spoken = (i: DocItem): string => (i.st === 'mis' && i.heard ? i.heard : i.text);
