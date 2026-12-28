@@ -521,6 +521,20 @@ describe('a pickup session whose lines were not read', () => {
     expect(currentWord()).toBe('roses');
   });
 
+  it('lines read late leave the reading at the place the address names', async () => {
+    const { api, down, pickupsList } = session();
+    const list = pickupsList.getMockImplementation()!;
+    down.now = false;
+    let settle = () => {};
+    pickupsList.mockImplementationOnce(() => new Promise((resolve) => (settle = () => void list().then(resolve))));
+    open(api, '?chapter=c1&para=p3&at=32&pickups=a,b');
+    await waitFor(() => expect(currentWord()).toBe('roses'));
+    await act(async () => settle());
+    await waitFor(() => expect(lines()).toBe(2));
+    await effects();
+    expect(currentWord()).toBe('roses');
+  });
+
   it('lines read while a take ran do not move the reading once it ends', async () => {
     const { api, down, pickupsList } = session();
     const list = pickupsList.getMockImplementation()!;
@@ -676,6 +690,38 @@ describe('the voice the chapter records on was not read', () => {
     expect(control()).toContain('Voice not read');
     // Behind "Take saved", not an error in its place.
     await waitFor(() => expect(said().map((toast) => toast.tone)).toEqual(['info']));
+  });
+
+  it('while a take is starting nothing is said until the start is over', async () => {
+    const chapterId = WIRE_CHAPTERS[0].id;
+    const folders = createMockApi({}, { voiceFolders: true });
+    let refuse = () => {};
+    let answer: (value: { outcome: 'refused'; message: string }) => void = () => {};
+    const api = {
+      ...folders,
+      boothVoiceGet: () => new Promise<never>((_, reject) => (refuse = () => reject(new Error('REAPER did not answer')))),
+      boothPunchTarget: () => new Promise((resolve) => (answer = resolve)),
+    } as unknown as NarrationApi;
+    render(
+      <BoothHost api={api} daw={dawFor('reaper', [chapterId])} journal={newJournal()} overlay={overlay} search={`?chapter=${chapterId}`}>
+        <VoiceSetupProvider projectFolder="C:/Projects/Alice">
+          <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={vi.fn()}>
+            <BoothNextPage hasManuscript projectFolder="C:/Projects/Alice" navigate={vi.fn()} />
+          </ChapterTrackStateProvider>
+        </VoiceSetupProvider>
+      </BoothHost>,
+    );
+    await waitFor(() => expect(document.querySelector('#bvoice')?.textContent).toContain('Narrator'));
+    const said = () => overlay.getSnapshot().toasts.filter((toast) => toast.text.startsWith('The voice this chapter records on could not be read: '));
+    await recordable();
+    fireEvent.click(document.querySelectorAll('[data-booth-text] [data-word]')[20]);
+    space();
+    await act(async () => refuse());
+    expect(said()).toHaveLength(0);
+    expect(again()).toBeNull();
+    await act(async () => answer({ outcome: 'refused', message: 'Check the recording again.' }));
+    await shownAgain();
+    await waitFor(() => expect(said()).toHaveLength(1));
   });
 });
 

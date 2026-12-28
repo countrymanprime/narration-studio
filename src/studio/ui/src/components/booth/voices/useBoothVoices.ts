@@ -615,7 +615,8 @@ export function useBoothVoices({
   );
   const add = useCallback(async (name: string, characterIds: string[]) => (await addOne(name, characterIds)) !== undefined, [addOne]);
   // Makes the tracks the chapter's characters lack (#4228): a Narrator first when the folder has none, then one per character, stopping at the first refusal.
-  // The host chooses each track it adds, so the voice the take records on is put back at the end: making tracks never changes what Record uses.
+  // The host chooses each track it adds, so the voice the take records on is put back at the end, and Record uses what it did. One that was not read cannot be:
+  // Record then uses the Narrator just made, or where there was one already the last track added, and the control names it.
   const createMissing = useCallback(
     async (people: ReadonlyArray<{ id: string; name: string }>): Promise<boolean> => {
       let back = currentGuid.current;

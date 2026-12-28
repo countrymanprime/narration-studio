@@ -20,3 +20,5 @@ export const DIM_CLASS = 'text-[var(--text-muted)]';
 
 /** What an empty section of names says while they are not read: the page's Retry is in the top bar. */
 export const NAMES_NOT_READ = { reading: 'Reading the names…', failed: 'The names could not be read.' };
+/** What a pickup session says of its lines while they are not read, in its list and in the jump menu. */
+export const PICKUPS_NOT_READ = { reading: 'Reading the pickups…', failed: 'The pickups could not be read.' };

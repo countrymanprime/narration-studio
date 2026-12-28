@@ -176,6 +176,17 @@ describe('Booth page commands', () => {
     await waitFor(() => expect(address).toContain('chapter=c2'));
   });
 
+  it('says of a pickup session whose lines are not read that they are not, never that it has none (#3850)', async () => {
+    let refuse = () => {};
+    const pickupsList = () => new Promise<never>((_, reject) => (refuse = () => reject(new Error('the pickups file is locked'))));
+    renderPage({ search: '?chapter=c1&pickups=k1,k2', api: { ...pickupApi(), pickupsList } });
+    await ready();
+    const reasons = () => items('Pickups').map((i) => i.disabledReason);
+    await waitFor(() => expect(reasons()).toEqual(['Reading the pickups…', 'Reading the pickups…']));
+    await act(async () => refuse());
+    await waitFor(() => expect(reasons()).toEqual(['The pickups could not be read.', 'The pickups could not be read.']));
+  });
+
   it('offers Record from the end only while a start is marked (#3320)', async () => {
     renderPage();
     await ready();
