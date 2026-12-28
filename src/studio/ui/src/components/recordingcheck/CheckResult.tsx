@@ -3,9 +3,8 @@ import { GuardedLink } from '../../studio/drafts/unsavedDrafts';
 import { EnginePanelLink } from '../engine/EnginePanelContext';
 import { useOverlay } from '../../overlay/OverlayProvider';
 import type { CoverageReason, CoverageResult } from '../../api/contracts/coverage';
-import { keepFocusOnRemoval } from '../layout/keepFocusOnRemoval';
+import { UnreadLine } from '../layout/UnreadLine';
 import { ChapterTrackLinkFix } from '../mapping/ChapterTrackLinkFix';
-import { Button } from '../primitives/Button';
 import { InsetCard } from '../primitives/InsetCard';
 import { RecordingCheckReport } from '../production/RecordingCheckReport';
 import { COVERAGE_REASON_TEXT, LINK_REASONS, REASON_PAGE, formatWhen, recheckLabel } from '../production/recordingCheckText';
@@ -36,16 +35,7 @@ export function CheckResult({
   onNavigate?: () => void;
   actions: ReactNode;
 }) {
-  if (loadError) {
-    return (
-      <div role="alert" className="space-y-2">
-        <p style={{ color: 'var(--danger-text)' }}>The last check could not be read: {loadError}</p>
-        <Button ref={keepFocusOnRemoval} variant="secondary" onClick={() => void retry()}>
-          Retry
-        </Button>
-      </div>
-    );
-  }
+  if (loadError) return <UnreadLine failed reading="Reading the last check…" unread={loadError} retry={retry} />;
   if (!result) return <p role="status">Reading the last check…</p>;
   return (
     <div className="space-y-4 text-sm">

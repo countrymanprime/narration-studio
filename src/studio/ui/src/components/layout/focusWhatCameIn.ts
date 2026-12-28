@@ -42,7 +42,8 @@ export function focusWhatCameIn({
       queueMicrotask(() => {
         ask.give(() => {
           const part = within ? scope?.querySelector(within) : boxes.find((box) => box.isConnected);
-          const came = part?.isConnected ? usable(part).find((el) => !before.has(el)) : undefined;
+          // Never a button that starts something (`data-starts`): a second Enter would start it (#4963).
+          const came = part?.isConnected ? usable(part).find((el) => !before.has(el) && !el.closest('[data-starts]')) : undefined;
           return came ?? otherwise?.() ?? row?.querySelector<HTMLElement>('[data-help-button]') ?? row ?? page;
         });
         ask.cancel();
