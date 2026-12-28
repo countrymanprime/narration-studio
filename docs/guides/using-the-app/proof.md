@@ -414,8 +414,8 @@ the Story Bible or add entries), everything found is already accepted, the sugge
 or how many new ones were found. While the saved hints are
 being read, and if they cannot be, the box says so and is off, so nothing saved is replaced: no hint can be added,
 removed or suggested. A message says why they could not be read, and **Read the saved hints again** stays in the box
-until they are. If the reason is that the file is not a valid list, rename `TranscriptCompare/vocab_hints.json` in the
-project folder and press it again: the box then starts empty.
+until they are. If they stay unreadable, **Start a new hints list** beside it asks first,
+then keeps the old file beside a new, empty one. If the list can be read by then, it is shown and kept instead.
 
 ![Proof chapter view - vocabulary hint chips: an accepted term alongside suggested (pending) candidates](../../images/ui/proof-chapter-hint-chips.webp)
 

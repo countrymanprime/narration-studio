@@ -309,9 +309,11 @@ func (s *Service) SaveHints(values []string) error {
 		return err
 	}
 	// The page tells the narrator that saving replaces a list that could not be loaded,
-	// so keep that file beside the new one rather than destroying it.
+	// so keep that file beside the new one rather than destroying it: with no copy, nothing is written.
 	if _, loadErr := s.LoadHints(); loadErr != nil {
-		_ = persist.Rename(path, path+".corrupt")
+		if err := persist.Rename(path, path+".corrupt"); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("the old hints file could not be set aside: %w", err)
+		}
 	}
 	bytes, _ := json.Marshal(result)
 	tmp := path + ".tmp"

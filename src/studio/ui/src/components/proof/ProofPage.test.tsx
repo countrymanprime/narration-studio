@@ -1591,6 +1591,19 @@ describe('Compare on the Proof page (#2822)', () => {
     expect(screen.queryByRole('region', { name: 'Compare' })).toBeNull();
   });
 
+  it('the question about a new hints list goes with the panel when the chapter changes under it, and writes nothing', async () => {
+    const api = recordedApi();
+    vi.spyOn(api, 'transcriptHints').mockRejectedValue(new Error('not a valid list'));
+    const save = vi.spyOn(api, 'transcriptSaveHints');
+    renderPage({ api, at: '/proof?chapter=chapter-1' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Compare with the script' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Start a new hints list' }));
+    await screen.findByRole('alertdialog', { name: 'Start a new hints list?' });
+    act(() => navigateTo('/proof?chapter=chapter-2'));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it("is off with the check's own reason for a chapter with no measured recording", async () => {
     renderPage({ at: '/proof?chapter=chapter-1' });
     const compare = await screen.findByRole('button', { name: 'Compare with the script' });

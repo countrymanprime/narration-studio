@@ -1,6 +1,6 @@
 import { focusWhatCameIn } from '../layout/focusWhatCameIn';
 import { useReadsMessage, useToldRead } from '../storybible/useToldRead';
-import { apiErrorMessage, describeApiError } from '../../api/errorMessage';
+import { apiErrorMessage, describeApiError, readableFailure } from '../../api/errorMessage';
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faFileExport, faPlay, faRotateLeft, faTriangleExclamation, faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons';
@@ -16,6 +16,7 @@ import { AssetFacts } from '../assets/AssetFacts';
 import { AssetInstallPrompt } from '../assets/AssetInstallPrompt';
 import { Button } from '../primitives/Button';
 import { CapabilityGate, type CapabilityEntry } from '../primitives/CapabilityGate';
+import { ConfirmDialog } from '../primitives/ConfirmDialog';
 import { IconButton } from '../primitives/IconButton';
 import { Panel } from '../primitives/Panel';
 import { ProgressBar } from '../primitives/ProgressBar';
@@ -175,17 +176,59 @@ export function CompareRun({
 
   // Until the saved hints are in, none can be added: a save writes the whole list, so it would replace what was not read.
   const [hintsRead, setHintsRead] = useState(false);
+  const hintsKnown = useRef(hintsRead);
+  hintsKnown.current = hintsRead;
+  const readHints = () => api.transcriptHints();
+  const newHintsOut = useRef<Promise<void>>(undefined);
   const savedHints = useToldRead({
     what: 'The saved vocabulary hints',
-    ask: () => api.transcriptHints(),
+    // Never while a new list is being saved: its answer would be neither the old list nor the new one.
+    ask: () => (newHintsOut.current ? newHintsOut.current.then(readHints) : readHints()),
     show: (saved) => {
       if (hintsRead) return;
       setAcceptedHints(saved);
       setHintsRead(true);
     },
   });
-  const hintsOff = hintsRead ? undefined : savedHints.again.unread ? 'The saved hints could not be read, so none can be added.' : 'Reading the saved hints…';
-  const readHintsAgain = useReadsMessage([savedHints.again], 'the comparison');
+  const hintsUnread = !hintsRead && savedHints.again.unread;
+  const hintsOff = hintsRead ? undefined : hintsUnread ? 'The saved hints could not be read, so none can be added.' : 'Reading the saved hints…';
+  const readHintsAgain = useReadsMessage(hintsUnread ? [savedHints.again] : [], 'the comparison');
+  // The way past a file that cannot be read: an empty list, saved after a question. The host sets the old file aside first.
+  const [askingNewHints, setAskingNewHints] = useState(false);
+  // Closed only after the button that asked has gone, or the keyboard would be handed back to that button and lost with it.
+  useEffect(() => {
+    if (!hintsUnread) setAskingNewHints(false);
+  }, [hintsUnread]);
+  const newHints = usePendingAction();
+  const onPage = useRef(true);
+  useEffect(() => {
+    onPage.current = true;
+    return () => void (onPage.current = false);
+  }, []);
+  const startNewHints = () =>
+    newHints.run('save', async () => {
+      // The host keeps a copy only of a file it cannot read, so a list that can be read by now is shown, never replaced.
+      const saved = await readHints().catch(() => undefined);
+      // The panel is gone, and the project may be another; or a Retry has read the list meanwhile: nothing is written.
+      if (!onPage.current || hintsKnown.current) return;
+      try {
+        if (saved === undefined) {
+          const out = api.transcriptSaveHints([]);
+          newHintsOut.current = out.catch(() => undefined);
+          await out;
+        }
+      } catch (error) {
+        if (onPage.current) notify(`The new hints list was not saved: ${readableFailure(error, 'The host gave no reason.')}`, 'error');
+        setAskingNewHints(false);
+        return;
+      } finally {
+        newHintsOut.current = undefined;
+      }
+      if (!onPage.current) return;
+      setAcceptedHints(saved ?? []);
+      setHintsRead(true);
+      if (saved) notify('The saved hints could be read after all, so they were kept.');
+    });
   const { read: readSavedHints } = savedHints;
   useEffect(() => void readSavedHints(), [api, readSavedHints]);
   useEffect(() => {
@@ -530,7 +573,7 @@ export function CompareRun({
               onAcceptSuggestion={acceptHint}
               actions={
                 <>
-                  {savedHints.again.unread && (
+                  {hintsUnread && (
                     <IconButton
                       ref={focusTerm}
                       action="retry"
@@ -539,6 +582,7 @@ export function CompareRun({
                       onClick={() => void readHintsAgain()}
                     />
                   )}
+                  {hintsUnread && <IconButton action="newHintsList" onClick={() => setAskingNewHints(true)} />}
                   <IconButton label="Suggest from manuscript" disabledReason={hintsOff} onClick={() => void suggestHints()}>
                     <FontAwesomeIcon icon={faWandMagicSparkles} />
                   </IconButton>
@@ -698,6 +742,19 @@ export function CompareRun({
             </p>
           )}
         </div>
+      )}
+      {askingNewHints && (
+        <ConfirmDialog
+          title="Start a new hints list?"
+          body="The saved hints could not be read. The old file is kept beside the new one."
+          confirmLabel="Start new list"
+          confirm={() => void startNewHints()}
+          cancel={() => setAskingNewHints(false)}
+          pending={newHints.isBusy}
+          focusCancel
+          // The button that asked goes with the question once the new list is saved.
+          returnFocus={() => phaseBlock.current?.querySelector<HTMLElement>('input[data-after-retry]') ?? null}
+        />
       )}
       {whisperPrompt && (
         <AssetInstallPrompt

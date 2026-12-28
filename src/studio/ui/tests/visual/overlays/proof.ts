@@ -23,6 +23,19 @@ export const proofCases: OverlayCase[] = [
       await page.locator('[role="menu"]:visible').last().waitFor({ timeout: 2000 });
     },
   },
+  {
+    name: 'question about a new hints list',
+    kind: 'dialog',
+    open: async (page) => {
+      await page.addInitScript(() => {
+        (window as unknown as Record<string, unknown>).__NARRATION_MOCK_OVERRIDES__ = { transcriptHints: () => Promise.reject(new Error('not a valid list')) };
+      });
+      await page.goto('/proof?chapter=chapter-1');
+      await page.getByRole('button', { name: 'Compare with the script' }).click();
+      await page.getByRole('button', { name: 'Start a new hints list' }).click();
+      await page.getByRole('alertdialog').waitFor();
+    },
+  },
   fromState('proof', 'check-checking'),
   fromState('proof', 'note-leave-confirm'),
   fromState('proof', 'daw-tools-menu', 'menu'),

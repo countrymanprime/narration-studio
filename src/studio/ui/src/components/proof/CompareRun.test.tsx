@@ -953,6 +953,172 @@ describe('CompareRun vocabulary hints feedback', () => {
       expect([save.mock.calls.length, suggestions.mock.calls.length]).toEqual([0, 0]);
     });
 
+    describe('Start a new hints list', () => {
+      const start = () => screen.queryByRole('button', { name: 'Start a new hints list' });
+      const question = () => screen.queryByRole('alertdialog', { name: 'Start a new hints list?' });
+      const agree = () => userEvent.click(within(question()!).getByRole('button', { name: 'Start new list' }));
+      /** A deferred save: the test says how the host answers. */
+      const heldSave = () => {
+        const out: { resolve: () => void; reject: (error: Error) => void }[] = [];
+        return { out, save: vi.fn((_: string[]) => new Promise<void>((resolve, reject) => out.push({ resolve, reject }))) };
+      };
+      const draw = (overrides: Parameters<typeof createMockApi>[0]) => {
+        const notify = vi.fn();
+        const view = render(
+          <ApiProvider api={createMockApi(overrides)}>
+            <CompareRun
+              chapterTitle="Chapter 1"
+              state={WIRE_TRANSCRIPT}
+              notify={notify}
+              dawFileLinked
+              reviewingLast={false}
+              onReviewLast={vi.fn()}
+              onCloseLast={vi.fn()}
+              foundHere={0}
+            />
+          </ApiProvider>,
+        );
+        return { ...view, notify };
+      };
+      const open = async () => {
+        await waitFor(() => expect(start()).toBeTruthy());
+        await userEvent.click(start()!);
+        await waitFor(() => expect(question()).toBeTruthy());
+      };
+
+      it('is there only while the hints are unread, asks with Cancel focused, and Cancel saves nothing', async () => {
+        const { out, read } = heldReads();
+        const save = vi.fn().mockResolvedValue(undefined);
+        draw({ transcriptHints: read, transcriptSaveHints: save });
+        expect(start()).toBeNull();
+        await act(async () => out[0]!.reject(BAD));
+        await open();
+        const asked = within(question()!);
+        expect(asked.getByText('The saved hints could not be read. The old file is kept beside the new one.')).toBeTruthy();
+        const cancel = asked.getByRole('button', { name: 'Cancel' });
+        await waitFor(() => expect(document.activeElement).toBe(cancel));
+        await userEvent.click(cancel);
+        await waitFor(() => expect(question()).toBeNull());
+        await waitFor(() => expect(document.activeElement).toBe(start()));
+        expect(save).not.toHaveBeenCalled();
+        await userEvent.click(again()!);
+        await act(async () => out[1]!.resolve(['Alice']));
+        expect(start()).toBeNull();
+      });
+
+      it('saves an empty list: the box is on and empty with the keyboard in it, and Retry and its message go', async () => {
+        const save = vi.fn().mockResolvedValue(undefined);
+        const { notify } = draw({ transcriptHints: () => Promise.reject(BAD), transcriptSaveHints: save });
+        await findToast(TOLD);
+        await open();
+        await agree();
+        await waitFor(() => expect(question()).toBeNull());
+        expect(save.mock.calls).toEqual([[[]]]);
+        expect([start(), again()]).toEqual([null, null]);
+        expect(screen.getByText(/No hints yet/)).toBeTruthy();
+        expect(overlay.getSnapshot().toasts.some((one) => one.text === TOLD)).toBe(false);
+        await waitFor(() => expect(document.activeElement).toBe(box()));
+        await userEvent.keyboard('Zeph{Enter}');
+        expect(save).toHaveBeenLastCalledWith(['Zeph']);
+        expect(notify).not.toHaveBeenCalled();
+      });
+
+      it('a refused save says why and changes nothing', async () => {
+        const save = vi.fn().mockRejectedValue(new Error('the old hints file could not be set aside: access is denied'));
+        const { notify } = draw({ transcriptHints: () => Promise.reject(BAD), transcriptSaveHints: save });
+        await open();
+        await agree();
+        await waitFor(() =>
+          expect(notify).toHaveBeenCalledWith('The new hints list was not saved: the old hints file could not be set aside: access is denied', 'error'),
+        );
+        await waitFor(() => expect(question()).toBeNull());
+        expect(off(box())).toMatch(/could not be read/);
+        expect(again()).toBeTruthy();
+        await waitFor(() => expect(document.activeElement).toBe(start()));
+      });
+
+      it('never replaces a list that can be read by then: it is shown instead', async () => {
+        const read = vi.fn().mockRejectedValueOnce(BAD).mockResolvedValue(['Alice']);
+        const save = vi.fn().mockResolvedValue(undefined);
+        const { notify } = draw({ transcriptHints: read, transcriptSaveHints: save });
+        await open();
+        await agree();
+        await screen.findByText('Alice');
+        expect(save).not.toHaveBeenCalled();
+        expect(notify).toHaveBeenCalledWith('The saved hints could be read after all, so they were kept.');
+      });
+
+      it('a list a Retry has read before the save is not replaced, nor what was added since', async () => {
+        const { out, read } = heldReads();
+        const save = vi.fn().mockResolvedValue(undefined);
+        draw({ transcriptHints: read, transcriptSaveHints: save });
+        await act(async () => out[0]!.reject(BAD));
+        const message = await findToast(TOLD);
+        await open();
+        await agree();
+        await waitFor(() => expect(out).toHaveLength(2));
+        await act(async () => message.action!.onAction());
+        await act(async () => out[2]!.resolve(['Alice']));
+        await screen.findByText('Alice');
+        await userEvent.type(box(), 'Zeph{Enter}');
+        await act(async () => out[1]!.reject(BAD));
+        expect(save.mock.calls).toEqual([[['Alice', 'Zeph']]]);
+        expect(screen.getByText('Zeph')).toBeTruthy();
+      });
+
+      it('a Retry pressed while the new list is saved waits for it', async () => {
+        const { out, save } = heldSave();
+        const read = vi.fn().mockRejectedValue(BAD);
+        draw({ transcriptHints: read, transcriptSaveHints: save });
+        const message = await findToast(TOLD);
+        await open();
+        await agree();
+        await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+        const reads = read.mock.calls.length;
+        await act(async () => message.action!.onAction());
+        expect(read).toHaveBeenCalledTimes(reads);
+        await act(async () => out[0]!.resolve());
+        await waitFor(() => expect(off(box())).toBe(false));
+        await waitFor(() => expect(read).toHaveBeenCalledTimes(reads + 1));
+        expect([start(), again()]).toEqual([null, null]);
+      });
+
+      // The page goes with a switch of project (App's boundary key), and the panel with its button or its chapter.
+      it('a panel that goes with the question open takes it along and writes nothing', async () => {
+        const save = vi.fn().mockResolvedValue(undefined);
+        const { unmount } = draw({ transcriptHints: () => Promise.reject(BAD), transcriptSaveHints: save });
+        await open();
+        unmount();
+        expect(question()).toBeNull();
+        expect(save).not.toHaveBeenCalled();
+      });
+
+      it('a panel that goes after the answer and before the save writes nothing', async () => {
+        const { out, read } = heldReads();
+        const save = vi.fn().mockResolvedValue(undefined);
+        const { unmount } = draw({ transcriptHints: read, transcriptSaveHints: save });
+        await act(async () => out[0]!.reject(BAD));
+        await open();
+        await agree();
+        await waitFor(() => expect(out).toHaveLength(2));
+        unmount();
+        await act(async () => out[1]!.reject(BAD));
+        expect(save).not.toHaveBeenCalled();
+      });
+
+      it.each(['resolve', 'reject'] as const)('a panel that goes while the save is out says nothing when it ends (%s)', async (end) => {
+        const { out, save } = heldSave();
+        const { unmount, notify } = draw({ transcriptHints: () => Promise.reject(BAD), transcriptSaveHints: save });
+        await open();
+        await agree();
+        await waitFor(() => expect(out).toHaveLength(1));
+        unmount();
+        await act(async () => out[0]![end](new Error('too late')));
+        expect(notify).not.toHaveBeenCalled();
+        expect(save).toHaveBeenCalledTimes(1);
+      });
+    });
+
     it('once a Retry works a hint joins the saved ones, and each of two quick ones is saved', async () => {
       const read = vi.fn().mockRejectedValueOnce(BAD).mockResolvedValue(['Alice']);
       const save = vi.fn(() => new Promise<void>(() => {}));
