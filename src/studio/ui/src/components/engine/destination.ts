@@ -1,5 +1,4 @@
 import { linkStateLabel, tracksUnreadable, uncheckedLead, type Unchecked } from '../chapterTracks/chapterLink';
-import { trackName as readable } from '../tracks/trackName';
 import { isolatedIfRtl } from '../../visibleText';
 import type { ChapterTrackCreateResult } from '../../api/contracts/chapterTrackMap';
 import type { VoiceTracksLayout } from '../../api/contracts/voiceTracks';
@@ -114,11 +113,10 @@ export function destinationFor(layout: VoiceTracksLayout) {
 }
 
 /**
- * What the DAW made, named as it was given (a folder or a track), that it is linked to the chapter, and that it is not saved yet; and, when the create was partly done, what is left (the host's sentence).
- * The one sentence for it in the Booth and the Engine panel (#4115). Shorter than it was (#4095): it named the track and the chapter twice, the DAW and the tracks inside a folder, and ran to 138 characters, past the toast's two lines (`TOAST_CHAR_BUDGET`) with the mock's own chapter name; the chapter and the folder's tracks are on screen in the dialog and the engine panel the narrator just used.
- * A toast fits two lines when the name is about 26 characters or fewer; a longer one scrolls inside it, which is the narrator's own name for the track. The tracks the folder holds are on the chapter's row in the engine panel.
+ * What the DAW made (a folder or a track) and that it is linked, then what is left to do: save the project, or, when the create was partly done, the
+ * host's sentence in its place. The one sentence for it in the Booth, the Engine panel and Editing (#4115). It names no track or chapter: both are on
+ * the row or the bar right there, and a chapter's own name pushed what is left to do past the toast's two lines.
  */
 export function createdSentence(created: CreatedDestination, dawName: string): string {
-  const what = `${created.voice ? 'Folder' : 'Track'} “${isolatedIfRtl(readable(created.track.name, created.track.index))}”`;
-  return `${what} is in ${dawName}, linked here. Save the ${dawName} project to keep it.${created.message ? ` ${created.message}` : ''}`;
+  return `${created.voice ? 'Folder' : 'Track'} created in ${dawName} and linked. ${created.message || `Save the ${dawName} project to keep it.`}`;
 }

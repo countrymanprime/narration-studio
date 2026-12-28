@@ -105,7 +105,7 @@ test('the track-created message stays on two lines in the Booth', async ({ page 
   const dialog = page.getByRole('dialog', { name: /is not linked to a track$/ });
   await dialog.getByRole('button', { name: 'Create a new track' }).click();
   await dialog.waitFor({ state: 'detached' });
-  await expect(shownText(page).filter({ hasText: /is in REAPER, linked here/ })).toBeVisible();
+  await expect(shownText(page).filter({ hasText: /created in REAPER and linked/ })).toBeVisible();
   const box = await measure(page);
   expect(box.scrollHeight).toBeLessThanOrEqual(box.clientHeight + 1);
 });

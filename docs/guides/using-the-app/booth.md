@@ -241,7 +241,7 @@ footer does not repeat the reason, and the setup chip on the top bar warns too (
 
   In a project whose layout is **Voice folders** ([Settings](settings.md)) the same messages say folder: **Not linked to a folder**,
   **Link folder**, **Create a new folder** (REAPER adds a folder named after the chapter with its tracks in it, below), the chip
-  **REAPER · no folder**, and a message after creating it that names the folder ("Folder “Chapter 1” is in REAPER, linked here. Save the REAPER project to keep it."). Record then records on that Narrator, and the voice control lists it, before you save the REAPER project.
+  **REAPER · no folder**, and a message after creating it ("Folder created in REAPER and linked. Save the REAPER project to keep it."). Record then records on that Narrator, and the voice control lists it, before you save the REAPER project.
 
   Above **Create a new folder** the dialog lists what the folder is made with, in this order: the **Narrator**, which is always made, the
   project's known voices, and **Extras**, a track for sound that is not a voice (a crowd, a door, music). Untick any voice or Extras to leave it out;

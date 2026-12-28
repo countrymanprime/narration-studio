@@ -331,7 +331,7 @@ export const boothDrivers: Record<string, Driver> = {
     await dialog.getByRole('button', { name: 'Create a new track' }).click();
     await dialog.waitFor({ state: 'detached' });
     await statuses(page)
-      .getByText(/is in REAPER, linked here/)
+      .getByText(/created in REAPER and linked/)
       .first()
       .waitFor();
     await record(page).and(page.locator(':enabled:not([aria-disabled="true"])')).waitFor();

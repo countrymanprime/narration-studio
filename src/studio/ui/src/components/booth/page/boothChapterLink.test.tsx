@@ -281,7 +281,7 @@ describe('an unlinked chapter in the Booth', () => {
           .getSnapshot()
           .toasts.map((t) => t.text)
           .join(' '),
-      ).toContain(`Save the REAPER project to keep it. ${message}`),
+      ).toContain(`created in REAPER and linked. ${message}`),
     );
   });
 
@@ -410,7 +410,7 @@ describe('an unlinked chapter in the Booth', () => {
           .getSnapshot()
           .toasts.map((t) => t.text)
           .join(' '),
-      ).toBe('Folder “Chapter 1” is in REAPER, linked here. Save the REAPER project to keep it.'),
+      ).toBe('Folder created in REAPER and linked. Save the REAPER project to keep it.'),
     );
   });
 
@@ -426,7 +426,7 @@ describe('an unlinked chapter in the Booth', () => {
           .getSnapshot()
           .toasts.map((t) => t.text)
           .join(' '),
-      ).toMatch(/Track “Chapter 1” is in REAPER, linked here/),
+      ).toMatch(/Track created in REAPER and linked/),
     );
     await waitFor(() => expect(recordButton().getAttribute('aria-disabled')).toBeNull());
     expect(screen.queryByRole('button', { name: 'Not linked to a track. Show details' })).toBeNull();

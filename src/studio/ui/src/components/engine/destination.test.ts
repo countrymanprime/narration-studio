@@ -96,17 +96,15 @@ describe('destinationFor names where a chapter records from the project layout',
     expect(all.filter((sentence) => /records on one track/.test(sentence))).toEqual([]);
   });
 
-  it('says what the DAW made, that it is linked here and not saved yet, and what is left of a partly done create (#3748, #4095)', () => {
+  it('says what the DAW made, that it is linked, and what is left of a partly done create (#3748, #4095)', () => {
     const folder = {
       track: { name: 'Opening' },
       voice: { guid: '{4}', name: 'Narrator', index: 4 },
     };
-    expect(createdSentence(folder, 'REAPER')).toBe('Folder “Opening” is in REAPER, linked here. Save the REAPER project to keep it.');
+    expect(createdSentence(folder, 'REAPER')).toBe('Folder created in REAPER and linked. Save the REAPER project to keep it.');
     const partial = { ...folder, message: 'REAPER added 1 of the 3 tracks asked for. Add the rest in REAPER.' };
-    expect(createdSentence(partial, 'REAPER')).toBe(
-      'Folder “Opening” is in REAPER, linked here. Save the REAPER project to keep it. REAPER added 1 of the 3 tracks asked for. Add the rest in REAPER.',
-    );
-    expect(createdSentence({ track: { name: 'Opening' } }, 'REAPER')).toBe('Track “Opening” is in REAPER, linked here. Save the REAPER project to keep it.');
+    expect(createdSentence(partial, 'REAPER')).toBe('Folder created in REAPER and linked. REAPER added 1 of the 3 tracks asked for. Add the rest in REAPER.');
+    expect(createdSentence({ track: { name: 'Opening' } }, 'REAPER')).toBe('Track created in REAPER and linked. Save the REAPER project to keep it.');
   });
 
   it('a folder whose every track is marked as not a voice names the switch in either layout, and in Flat the other fix (#3828)', () => {
@@ -139,16 +137,8 @@ describe('the toast sentences that carry a name isolate a right-to-left one (#41
     expect(isolates(destinationFor('flat').linkedToast('Chapter 1'))).toBe('');
   });
 
-  it('the created message isolates an Arabic track or folder name once', () => {
-    expect(createdSentence({ track: { name: arabic } }, 'REAPER')).toBe(
-      `Track “${FSI}${arabic}${PDI}” is in REAPER, linked here. Save the REAPER project to keep it.`,
-    );
-    expect(isolates(createdSentence({ track: { name: arabic }, voice: { guid: '{1}', name: 'Narrator', index: 1 } }, 'REAPER'))).toBe(`${FSI}${PDI}`);
-  });
-
   it('a name with controls of its own is isolated by exactly one balanced pair', () => {
     const hostile = `\u202E${arabic}\u2069\u2066`;
     expect(isolates(destinationFor('flat').linkedToast(hostile))).toBe(`${FSI}${PDI}`);
-    expect(isolates(createdSentence({ track: { name: hostile } }, 'REAPER'))).toBe(`${FSI}${PDI}`);
   });
 });
