@@ -126,8 +126,10 @@ describe('each limit is above the host call it waits for', () => {
     const host = seconds('tracks_live.go', 'tracksLiveTimeout') + 3 * command + seconds('bindings_readaloud_record.go', 'readAloudRecordStartTimeout');
     expect(PRESS_LIMITS_MS.recordStart).toBeGreaterThanOrEqual(host + MARGIN_MS);
   });
-  it("the app's own recorder start: recorderDevicesTimeout", () => {
-    expect(PRESS_LIMITS_MS.recordStartInApp).toBeGreaterThanOrEqual(seconds('bindings_recording.go', 'recorderDevicesTimeout') + MARGIN_MS);
+  it("the app's own recorder start: recorderDevicesTimeout, and the wait for the last take to be saved", () => {
+    expect(readFileSync(join(GO, 'internal/recording/service.go'), 'utf8')).toContain('config.SaveWait = config.Grace + 2*time.Second');
+    const saveWait = seconds('internal/recording/service.go', 'Grace') + 2_000;
+    expect(PRESS_LIMITS_MS.recordStartInApp).toBeGreaterThanOrEqual(seconds('bindings_recording.go', 'recorderDevicesTimeout') + saveWait + MARGIN_MS);
   });
   it("the listening start: the previous session's grace (8 s) and wait (2 s), then listeningWait", () => {
     const host = seconds('internal/teleprompter/service.go', 'defaultGrace') + 2_000 + seconds('bindings.go', 'listeningWait');

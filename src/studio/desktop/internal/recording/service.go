@@ -97,6 +97,9 @@ type Service struct {
 	// claimIsTake says the call holding claim is a Start.
 	// +checklocks:mu
 	claimIsTake bool
+	// pendingStarts counts the Start calls not yet answered, a waiting one included (Busy).
+	// +checklocks:mu
+	pendingStarts int
 	// +checklocks:mu
 	closed bool
 	// +checklocks:mu
@@ -287,6 +290,8 @@ func (s *Service) Start(device string) error {
 	if err != nil {
 		return err
 	}
+	s.countStart(1)
+	defer s.countStart(-1)
 	deadline, err := s.reserve("a take is already recording", true)
 	if err != nil {
 		return err
@@ -330,10 +335,14 @@ func (s *Service) Start(device string) error {
 // adopt makes a the active run and watches it; a run that lost a race with another start is killed.
 func (s *Service) adopt(a *active) error {
 	s.mu.Lock()
-	if s.current != nil {
+	// Close may have run while the engine was opening: the run it could not see yet is ended here.
+	if closed := s.closed; closed || s.current != nil {
 		s.mu.Unlock()
 		a.run.Kill()
 		<-a.run.Done()
+		if closed {
+			return errors.New("the recorder is closing, so no take was started")
+		}
 		return errors.New("the microphone is already in use")
 	}
 	s.current, s.device, s.message = a, a.device, ""
@@ -387,6 +396,12 @@ func (s *Service) stopAndWait() {
 	<-a.watched
 }
 
+func (s *Service) countStart(by int) {
+	s.mu.Lock()
+	s.pendingStarts += by
+	s.mu.Unlock()
+}
+
 // stopAndWaitUntil is stopAndWait that gives up, answering false, when deadline fires first.
 func (s *Service) stopAndWaitUntil(deadline <-chan time.Time) bool {
 	s.mu.Lock()
@@ -430,11 +445,12 @@ func (s *Service) Close(ctx context.Context) error {
 	}
 }
 
-// Busy reports whether a take is recording or finishing (a meter is not work a project switch would lose).
+// Busy reports whether a take is starting, recording or finishing (a meter is not work a project switch would lose). A
+// start that is still waiting counts: a project or DAW switch let through then would leave its take with the old one.
 func (s *Service) Busy() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.current != nil && s.current.kind == takeRun
+	return s.pendingStarts > 0 || s.current != nil && s.current.kind == takeRun
 }
 
 // Recording reports whether a take is recording and has not been asked to stop: the transport the Booth hears. A meter is not

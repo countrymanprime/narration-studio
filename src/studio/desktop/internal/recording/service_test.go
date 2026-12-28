@@ -524,3 +524,50 @@ func TestStartWaitsForAMeterThatIsStillOpening(t *testing.T) {
 	r.service.Stop()
 	r.waitIdle()
 }
+
+func TestAStartThatIsStillWaitingIsBusy(t *testing.T) {
+	gate := make(chan struct{})
+	r := newRecorder(t, &recordingtest.Fake{MeterGate: gate})
+	metered := make(chan error, 1)
+	go func() { metered <- r.service.Meter("Mic") }()
+	time.Sleep(50 * time.Millisecond)
+	if r.service.Busy() {
+		t.Fatal("a meter that is opening is busy")
+	}
+	answer := start(r.service)
+	time.Sleep(50 * time.Millisecond)
+	// Still waiting for the meter: a project switch let through now would leave the take with the old project.
+	if !r.service.Busy() {
+		t.Fatal("a start that is waiting is not busy")
+	}
+	close(gate)
+	if err := <-metered; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-answer; err != nil {
+		t.Fatal(err)
+	}
+	r.service.Stop()
+	r.waitIdle()
+}
+
+func TestNoRunStaysWhenCloseRunsWhileTheEngineIsOpening(t *testing.T) {
+	gate := make(chan struct{})
+	fake := &recordingtest.Fake{RecordGate: gate}
+	r := newRecorder(t, fake)
+	answer := start(r.service)
+	time.Sleep(50 * time.Millisecond)
+	if !r.service.Busy() {
+		t.Fatal("a take that is starting is not busy")
+	}
+	if err := r.service.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	close(gate)
+	if err := <-answer; err == nil {
+		t.Fatal("a take started behind Close")
+	}
+	if r.service.Recording() {
+		t.Fatal("recording after Close")
+	}
+}

@@ -42,6 +42,8 @@ type Fake struct {
 	HoldStop bool
 	// MeterGate, when set, keeps Meter from answering until it is closed, as a microphone that is slow to open.
 	MeterGate chan struct{}
+	// RecordGate is MeterGate for Record.
+	RecordGate chan struct{}
 	// OpenError refuses to start.
 	// +checklocks:mu
 	OpenError error
@@ -80,6 +82,9 @@ func (f *Fake) Meter(device string, events recording.Events) (recording.Run, err
 }
 
 func (f *Fake) Record(device, path string, events recording.Events) (recording.Run, error) {
+	if f.RecordGate != nil {
+		<-f.RecordGate
+	}
 	return f.start("take", device, path, events)
 }
 
@@ -155,6 +160,7 @@ func (r *FakeRun) end(resultError *string, crash string) {
 	})
 }
 
+// Stop ends the run at once, unless HoldStop keeps a take open until Finish.
 func (r *FakeRun) Stop() {
 	r.fake.mu.Lock()
 	held := r.fake.HoldStop && r.Kind == "take"
