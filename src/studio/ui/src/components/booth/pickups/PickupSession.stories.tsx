@@ -35,6 +35,7 @@ const session = (over: Partial<PickupSessionModel> = {}): PickupSessionModel => 
   open: LINES.filter((item) => !item.done).length,
   at: 'b',
   bars: [],
+  again: { shown: false, busy: false, run: fn() },
   jump: fn(),
   step: fn(),
   dismiss: fn(async () => undefined),

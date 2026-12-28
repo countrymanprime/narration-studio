@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PickupItem, PickupList } from '../../../api/contracts/pickups';
 import { CommandScope } from '../../../input/router';
-import { createOverlayService } from '../../../overlay/overlayService';
+import { createOverlayService, overlay as appOverlay } from '../../../overlay/overlayService';
 import { announcePickupListChanged, onPickupListChanged } from '../../pickups/pickupListChanged';
 import { boothSections } from '../side/sections';
 import { BoothSidePanel } from '../side/BoothSidePanel';
@@ -454,17 +454,32 @@ describe('a pickup session in the Booth', () => {
   // Issue #2919: reading the list changes nothing, so the failed read's toast carries Retry, which reads it again.
   it('a failed read of the pickup list is an error toast with Retry, which reads the list again', async () => {
     const h = host(LIST());
-    const real = h.api.pickupsList.getMockImplementation()!;
     h.api.pickupsList.mockRejectedValueOnce(new Error('the pickups file is locked'));
-    const toast = vi.spyOn(overlay, 'toast');
     mount(h, { ids: ['a', 'b'] });
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining('locked'), expect.objectContaining({ tone: 'error' })));
-    const options = toast.mock.calls.find((call) => String(call[0]).includes('locked'))![1] as { action: { label: string; onAction: () => void } };
-    expect(options.action.label).toBe('Retry');
-    h.api.pickupsList.mockImplementation(real);
-    act(() => options.action.onAction());
+    expect(screen.getByText('Reading the pickups…')).toBeTruthy();
+    expect(await screen.findByText('The pickups could not be read.')).toBeTruthy();
+    expect(screen.queryByText('Nothing left in this session.')).toBeNull();
+    const said = () => appOverlay.getSnapshot().toasts.filter((toast) => toast.text.startsWith('The pickups could not be read: '));
+    expect(said()).toMatchObject([{ text: expect.stringContaining('locked'), tone: 'error', action: { label: 'Retry' } }]);
+    act(() => said()[0].action!.onAction());
     expect(await screen.findByText('Pickups · 2 of 2 left')).toBeTruthy();
     expect(h.api.pickupsList).toHaveBeenCalledTimes(2);
+    expect(said()).toHaveLength(0);
+    expect(model.again.shown).toBe(false);
+  });
+
+  it('a list that began to be read before a line was dismissed does not bring the line back', async () => {
+    const h = host([line('s', 'c3', 'p3', { source: 'speech', script: 'down the hole' }), ...LIST()]);
+    mount(h, { ids: ['s', 'a'] });
+    await screen.findByText('Automatic');
+    const old = { pickups: h.items(), leftOut: [] };
+    let answer = () => {};
+    h.api.pickupsList.mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve(old))));
+    act(() => announcePickupListChanged());
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss: down the hole' }));
+    await waitFor(() => expect(screen.queryByText('Automatic')).toBeNull());
+    await act(async () => answer());
+    expect(screen.queryByText('Automatic')).toBeNull();
   });
 
   it('the pickup list is empty outside a session', async () => {

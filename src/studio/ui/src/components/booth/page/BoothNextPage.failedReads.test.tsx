@@ -9,6 +9,7 @@
 //   samples fail too         'voice samples that fail during a take as well …'
 //   text cut again           'Record still looks up the chosen word …', 'the reading and the chosen start stay on the word they were on', 'and after a take …'
 //   credits                  'credits that could not be read …', 'credits read again with no text …', 'credits left out of the list …'
+//   the pickups, the voice   'the pickups of a session …', 'the voice the chapter records on …', and one Retry for them and the Story Bible
 //   huge, long, RTL          not tested: the button and its sentence hold no project text but the host's reason, which the toast cuts
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,6 +17,7 @@ import { chaptersOf } from '../../../api/chaptersOf';
 import { createMockApi } from '../../../api/mockApi';
 import { WIRE_CHAPTERS } from '../../../api/mockFixtures';
 import { overlay } from '../../../overlay/overlayService';
+import type { PickupItem } from '../../../api/contracts/pickups';
 import type { GuideDialogueCue, NarrationApi } from '../../../types';
 import { ChapterTrackStateProvider } from '../../chapterTracks/ChapterTrackState';
 import { VoiceSetupProvider } from '../../engine/voiceLayout';
@@ -421,6 +423,178 @@ describe('during a take nothing on the page comes or goes', () => {
     expect(screen.getAllByText('Reading the names…')).toHaveLength(2);
     await stopTake();
     await waitFor(() => expect(screen.queryByText('Reading the names…')).toBeNull());
+  });
+});
+
+describe('a pickup session whose lines were not read', () => {
+  const pickup = (id: string, paragraphId: string) =>
+    ({ id, chapterId: 'c1', paragraphId, time: 65, script: `Line ${id}`, source: 'you', done: false, included: true }) as PickupItem;
+  const SEARCH = '?chapter=c1&pickups=a,b';
+  function session(over: Partial<NarrationApi> = {}) {
+    const down = { now: true };
+    const pickupsList = vi.fn(async () => {
+      if (down.now) throw new Error('the pickups file is locked');
+      return { pickups: [pickup('a', 'p2'), pickup('b', 'p3')], leftOut: [] };
+    });
+    return { down, pickupsList, api: { ...good, ...over, pickupsList } as unknown as NarrationApi };
+  }
+  const said = () => overlay.getSnapshot().toasts.filter((toast) => toast.text.startsWith('The pickups could not be read: '));
+  const notRead = () => screen.queryByText('The pickups could not be read.');
+  const lines = () => document.querySelectorAll('[data-pj]').length;
+
+  it('says so, not that none are left, and keeps the page’s Retry until they are', async () => {
+    const { api, down, pickupsList } = session();
+    open(api, SEARCH);
+    const button = await shownAgain();
+    expect(notRead()).not.toBeNull();
+    expect(screen.queryByText('Nothing left in this session.')).toBeNull();
+    expect(said()).toHaveLength(1);
+    clearToasts();
+    expect(again()).toBe(button);
+    button.focus();
+    fireEvent.click(button);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    fireEvent.click(button);
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBeNull());
+    expect(pickupsList).toHaveBeenCalledTimes(2);
+    expect(document.activeElement).toBe(button);
+    expect(said()).toHaveLength(1);
+    down.now = false;
+    document.querySelector('main')!.tabIndex = -1;
+    fireEvent.click(button);
+    await waitFor(() => expect(lines()).toBe(2));
+    expect(again()).toBeNull();
+    expect(notRead()).toBeNull();
+    expect(said()).toHaveLength(0);
+    expect(document.activeElement).not.toBe(document.body);
+    // Nobody had moved: the session starts at its first line.
+    expect(document.querySelector('[data-booth-text] [data-current]')?.closest('[data-unit]')?.textContent).toContain('Off');
+  });
+
+  it('the message’s Retry and the page’s are one read', async () => {
+    const { api, pickupsList } = session();
+    open(api, SEARCH);
+    const button = await shownAgain();
+    let refuse = () => {};
+    pickupsList.mockImplementation(() => new Promise((_, reject) => (refuse = () => reject(new Error('the pickups file is locked')))));
+    act(() => said()[0].action!.onAction());
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    fireEvent.click(button);
+    expect(pickupsList).toHaveBeenCalledTimes(2);
+    await act(async () => refuse());
+    expect(button.getAttribute('aria-busy')).toBeNull();
+  });
+
+  it('lines read late do not take the narrator from the place chosen since', async () => {
+    const { api, down } = session();
+    open(api, SEARCH);
+    const button = await shownAgain();
+    fireEvent.click(word('roses'));
+    down.now = false;
+    fireEvent.click(button);
+    await waitFor(() => expect(lines()).toBe(2));
+    expect(currentWord()).toBe('roses');
+  });
+
+  it('the Retry reads the Story Bible too, and is busy only while all that is missing is being read', async () => {
+    const bible = failing('guideEntities');
+    let answer = () => {};
+    const { api, pickupsList } = session({ guideEntities: bible.api.guideEntities });
+    open(api, SEARCH);
+    const button = await shownAgain();
+    await waitFor(() => expect(messages()).toHaveLength(1));
+    const list = pickupsList.getMockImplementation()!;
+    pickupsList.mockImplementation(() => new Promise((_, reject) => (answer = () => reject(new Error('the pickups file is locked')))));
+    act(() => said()[0].action!.onAction());
+    // The Story Bible is not being read: a press still reads it, and does not ask for the pickups again.
+    expect(button.getAttribute('aria-busy')).toBeNull();
+    const asked = bible.asked.guideEntities.mock.calls.length;
+    bible.down.now = false;
+    fireEvent.click(button);
+    expect(pickupsList).toHaveBeenCalledTimes(2);
+    expect(bible.asked.guideEntities).toHaveBeenCalledTimes(asked + 1);
+    await waitFor(() => expect(tints()).toBeGreaterThan(0));
+    expect(again()).toBe(button);
+    await act(async () => answer());
+    pickupsList.mockImplementation(list);
+    expect(again()).toBe(button);
+    expect(notRead()).not.toBeNull();
+  });
+
+  it('during a take nothing comes or goes, and the message waits behind "Take saved"', async () => {
+    const answers: { refuse: (reason: Error) => void }[] = [];
+    const { api, pickupsList, down } = session();
+    const list = pickupsList.getMockImplementation()!;
+    pickupsList.mockImplementation(() => new Promise((_, reject) => answers.push({ refuse: reject })));
+    open(api, SEARCH);
+    await recordable();
+    space();
+    await screen.findByRole('button', { name: /^Stop$/ });
+    await act(async () => answers.forEach(({ refuse }) => refuse(new Error('the pickups file is locked'))));
+    expect(again()).toBeNull();
+    expect(notRead()).toBeNull();
+    expect(said()).toHaveLength(0);
+    space();
+    const button = await shownAgain();
+    await waitFor(() => expect(said().map((toast) => toast.tone)).toEqual(['info']));
+    expect(notRead()).not.toBeNull();
+    // A take started with the Retry there leaves it, off, and lines read meanwhile are drawn once it ends.
+    pickupsList.mockImplementation(list);
+    down.now = false;
+    const retry = said()[0].action!.onAction;
+    await recordable();
+    space();
+    await screen.findByRole('button', { name: /^Stop$/ });
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => {
+      retry();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect([lines(), again()]).toEqual([0, button]);
+    space();
+    await waitFor(() => expect(lines()).toBe(2));
+    expect(again()).toBeNull();
+  });
+});
+
+describe('the voice the chapter records on was not read', () => {
+  it('names no voice, keeps the page’s Retry, and names the host’s voice once it is read', async () => {
+    const chapterId = WIRE_CHAPTERS[0].id;
+    const folders = createMockApi({}, { voiceFolders: true });
+    await folders.boothVoiceSet(chapterId, '{V01CE-RABB1T}');
+    const down = { now: true };
+    const boothVoiceGet = async (id: string) => {
+      if (down.now) throw new Error('REAPER did not answer');
+      return folders.boothVoiceGet(id);
+    };
+    render(
+      <BoothHost
+        api={{ ...folders, boothVoiceGet } as NarrationApi}
+        daw={dawFor('reaper')}
+        journal={newJournal()}
+        overlay={overlay}
+        search={`?chapter=${chapterId}`}
+      >
+        <VoiceSetupProvider projectFolder="C:/Projects/Alice">
+          <ChapterTrackStateProvider projectFolder="C:/Projects/Alice" enabled notify={vi.fn()}>
+            <BoothNextPage hasManuscript projectFolder="C:/Projects/Alice" navigate={vi.fn()} />
+          </ChapterTrackStateProvider>
+        </VoiceSetupProvider>
+      </BoothHost>,
+    );
+    const button = await shownAgain();
+    const control = () => document.querySelector('#bvoice')?.textContent;
+    expect(control()).toContain('Voice not read');
+    expect(control()).not.toContain('Narrator');
+    const said = () => overlay.getSnapshot().toasts.filter((toast) => toast.text.startsWith('The voice this chapter records on could not be read: '));
+    expect(said()).toHaveLength(1);
+    clearToasts();
+    expect(again()).toBe(button);
+    down.now = false;
+    fireEvent.click(button);
+    await waitFor(() => expect(again()).toBeNull());
+    expect(control()).toContain('White Rabbit');
+    expect(said()).toHaveLength(0);
   });
 });
 

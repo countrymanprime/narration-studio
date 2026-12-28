@@ -706,6 +706,15 @@ If the credits are set up but cannot be read, the panel says **The credits could
 
 If the Story Bible's names, their colours or who speaks each line cannot be read, you can still read and record the chapter: the text is shown without them and a message says why, with **Retry**. The message leaves after about 20 seconds. **Read again what could not be read** stays in the top bar, first in the group at its right, until the read works, and shows that it is busy while it reads. It reads all of the Story Bible that is missing, the characters in the voice list included, and the names appear without leaving the Booth. During a take nothing changes on the page: the button is off if it was there, it does not appear if it was not, and names read meanwhile are drawn when the take ends, with the reading still on the word you were on. A read that fails during a take, or while one is starting, says so only after the take, behind **Take saved**, and only if something is still missing.
 
+The same button, in the same way, reads two more things:
+
+- **The lines of a [pickup session](#a-pickup-session).** The side panel says **The pickups could not be read.** in place of the list. Until the lines are read a take marks none of them recorded. Once they are, the reading goes to the session's first line, unless you have moved or recorded since.
+- **The voice the chapter records on**, on a [Voice folders](#recording-each-voice-on-its-own-track) project. The voice control reads **Voice not read** instead of naming a voice that may not be the one in use. You can still open the list and choose one, which also settles it. If the chapter's link could not be read, so that its voices are not known, the control reads **Voices not read** and is off until it is.
+
+With several of these missing there is one button, and it reads all of them. It is busy only while every one of them is being read.
+
+![Booth - the pickups and the chapter's voice could not be read: the side panel and the voice control say so, and one button in the top bar reads both again](../../images/ui/booth-pickups-unread.webp)
+
 ![Booth - the Story Bible's names could not be read: the text without them, a message that says why, and the button in the top bar that reads them again](../../images/ui/booth-names-unread.webp)
 
 ## Companion mode

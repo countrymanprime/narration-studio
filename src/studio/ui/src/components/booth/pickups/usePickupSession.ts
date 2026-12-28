@@ -3,8 +3,6 @@ import type { PickupItem, PickupList } from '../../../api/contracts/pickups';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { useCommand } from '../../../input/useCommand';
 import { useOverlay } from '../../../overlay/OverlayProvider';
-import { useOwnToasts } from '../../../hooks/useErrorToast';
-import { retryAction } from '../../primitives/Toast';
 import { NOT_WHILE_RECORDING } from '../../voicesamples/samplePlayerStore';
 import { HELD_TOPIC } from '../record/useRecordControl';
 import type { TakeChange } from '../record/takeMessage';
@@ -15,6 +13,10 @@ import type { Result } from '../../../studio/journal/createJournal';
 import type { BoothUnit } from '../reading/boothUnits';
 import { nextLine, openCount, pickupBars, ranOver, sessionLines } from './pickupBars';
 import { plural } from '../../../plural';
+import { useToldRead } from '../../storybible/useToldRead';
+import { useHeldInTake } from '../page/useHeldInTake';
+import type { NotRead } from '../page/useBoothStoryBible';
+import { useBoothReadAgain, type BoothReadAgain } from '../useSaidAfterTake';
 
 export type PickupSessionOptions = {
   /** The pickups the narrator opened the Booth on, in order. Empty: no session, and nothing here draws or listens. */
@@ -23,6 +25,10 @@ export type PickupSessionOptions = {
   chapterId: string;
   units: readonly BoothUnit[];
   recording: boolean;
+  /** A take runs or is starting: a list that was not read before it is drawn once it ends. */
+  taking?: boolean;
+  /** A take starts, runs or is being told: no new failed read is said until that is over. */
+  hush?: boolean;
   /** Takes the page to a line: its chapter (when another) and its place in the text. */
   onJump: (line: PickupItem) => void;
   /** True (having said why) while the reading may not move, a press being under way: nothing changes, the pickup card included. */
@@ -56,6 +62,10 @@ export type StoppedTake = {
 export type PickupSessionModel = {
   active: boolean;
   lines: readonly PickupItem[];
+  /** Why `lines` is empty without that meaning there are none left. */
+  notRead?: NotRead;
+  /** The list's part of the page's Retry. */
+  again: BoothReadAgain;
   open: number;
   /** The line the reading is on, or null outside a session. */
   at: string | null;
@@ -77,44 +87,57 @@ export type PickupSessionModel = {
  */
 export function usePickupSession(options: PickupSessionOptions): PickupSessionModel {
   const { ids, chapterId, units, recording, onJump, blocked, initialAt = null, whileRecording } = options;
+  const { taking = recording, hush = taking } = options;
   const pickups = usePort('pickups');
   const overlay = useOverlay();
   const journal = useJournalOrOwn();
   const active = ids.length > 0;
   const key = ids.join('\n');
-  const [list, setList] = useState<readonly PickupItem[]>([]);
+  const [list, setList] = useState<readonly PickupItem[]>();
   const [picked, setPicked] = useState<string | null>(initialAt);
-  const [attempt, setAttempt] = useState(0);
-  const ownToasts = useOwnToasts();
+  // Counts the changes made here: a read that began before one answers for the list as it was, and its answer is dropped.
+  const changes = useRef(0);
 
-  // Opening the Booth on a session reads the list again, so a pickup done in the DAW is done here and a reopened one is open here.
+  const { read, again: listRead } = useToldRead({
+    what: 'The pickups',
+    of: key,
+    ask: async () => {
+      const before = changes.current;
+      return { before, answer: await pickups.pickupsList() };
+    },
+    show: ({ before, answer }) => {
+      if (before === changes.current) setList(answer.pickups);
+    },
+  });
+  const again = useBoothReadAgain(listRead, hush);
+
+  // Opening the Booth on a session reads the list again, so a pickup done in the DAW is done here and a reopened one is open here. An Undo can come
+  // from the toast of a session already left ("Stop and open"): this one reads the list again when it changes.
   useEffect(() => {
     if (!active) return undefined;
-    let live = true;
-    pickups
-      .pickupsList()
-      .then((answer) => live && setList(answer.pickups))
-      // Reading the list changes nothing, so Retry reads it again (issue #2919).
-      .catch(
-        (reason) =>
-          live && overlay.toast(apiErrorMessage(reason), { tone: 'error', topic: ownToasts.topic, action: retryAction(() => setAttempt((n) => n + 1)) }),
-      );
-    return () => {
-      live = false;
-    };
-  }, [pickups, overlay, active, key, attempt, ownToasts]);
+    void read();
+    return onPickupListChanged(() => void read());
+  }, [active, key, pickups, read]);
 
-  // An Undo can come from the toast of a session already left ("Stop and open"): this one reads the list again when it changes.
-  useEffect(() => (active ? onPickupListChanged(() => setAttempt((n) => n + 1)) : undefined), [active]);
-
-  const lines = useMemo(() => (active ? sessionLines(list, ids) : []), [active, list, ids]);
+  // Held only while there was none: a line dismissed during a take still goes at once.
+  const unreadInTake = useHeldInTake(taking, list === undefined);
+  const drawn = unreadInTake ? undefined : list;
+  const lines = useMemo(() => (active ? sessionLines(drawn ?? [], ids) : []), [active, drawn, ids]);
+  const failed = useHeldInTake(taking, listRead.unread);
+  const notRead: NotRead = !active || drawn ? undefined : failed ? 'failed' : 'reading';
   const at = active ? (lines.find((item) => item.id === picked)?.id ?? lines[0]?.id ?? null) : null;
   const bars = useMemo(() => pickupBars(lines, chapterId), [lines, chapterId]);
 
   const latest = useRef({ lines, at, units, chapterId, recording, onJump, blocked, whileRecording });
   latest.current = { lines, at, units, chapterId, recording, onJump, blocked, whileRecording };
+  // What a stopped take marks: a list read while it ran counts, drawn or not.
+  const known = useRef(lines);
+  known.current = active ? sessionLines(list ?? [], ids) : [];
 
-  const take = useCallback((answer: PickupList) => setList(answer.pickups), []);
+  const take = useCallback((answer: PickupList) => {
+    changes.current += 1;
+    setList(answer.pickups);
+  }, []);
 
   const jumpTo = useCallback(
     (line: PickupItem | undefined) => {
@@ -155,7 +178,7 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
   const takeStopped = useCallback(
     async ({ began, stopped, quiet = false }: StoppedTake): Promise<TakeChange | undefined> => {
       const now = latest.current;
-      const targets = ranOver(now.lines, now.chapterId, now.units, began, stopped);
+      const targets = ranOver(known.current, now.chapterId, now.units, began, stopped);
       if (targets.length === 0) return undefined;
       // The marks are one journal entry, so Ctrl+Z and History take them back as the toast's Undo does.
       const marked = await journal.act<null>({
@@ -191,5 +214,5 @@ export function usePickupSession(options: PickupSessionOptions): PickupSessionMo
     [pickups, overlay, take],
   );
 
-  return { active, lines, open: openCount(lines), at, bars, jump, step, dismiss, takeStopped };
+  return { active, lines, notRead, again, open: openCount(lines), at, bars, jump, step, dismiss, takeStopped };
 }
