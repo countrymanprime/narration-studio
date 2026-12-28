@@ -1738,6 +1738,20 @@ export function FindingsThread(id: string, op: string, messageID: string, who: s
 }
 
 /**
+ * GuideAliasRemove takes one name off a Story Bible entry and answers the undo id GuideAliasRestore takes.
+ */
+export function GuideAliasRemove(id: string, text: string): $CancellablePromise<string> {
+    return $Call.ByID(4088259950, id, text);
+}
+
+/**
+ * GuideAliasRestore puts back the name one GuideAliasRemove took off, with everything it had, or rejects with the reason it cannot.
+ */
+export function GuideAliasRestore(id: string, undoID: string): $CancellablePromise<string> {
+    return $Call.ByID(2477023056, id, undoID);
+}
+
+/**
  * GuideAttributeSpeakers attributes every unconfirmed quoted line and returns {cues, attributed, filled, changed, keptConfirmed,
  * previous, modelFilled, modelNote}. It runs under the same deadline as a refresh after an import, and a failure writes nothing.
  */
