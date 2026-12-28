@@ -13,6 +13,8 @@ Storybook title: `Layout/UnreadLine`. Source: `src/components/layout/UnreadLine.
 
 - `src/components/booth/CompanionShell.tsx`
 - `src/components/booth/ResumePrompt.tsx`
+- `src/components/connection/ChapterLinkDialog.tsx`
+- `src/components/engine/VoicesCard.tsx`
 - `src/components/production/CreditsRowPanel.tsx`
 - `src/components/settings/CreditsPanel.tsx`
 - `src/components/settings/DeliveryProfilesPanel.tsx`
