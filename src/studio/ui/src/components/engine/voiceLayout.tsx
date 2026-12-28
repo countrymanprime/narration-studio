@@ -4,12 +4,22 @@ import { usePort } from '../../ports/usePort';
 
 const FLAT: VoiceTracksState = { layout: 'flat', narratorCharacter: '', narratorGuids: [], notVoiceGuids: [], tracks: [] };
 
+/**
+ * The layout a sentence follows: the project's, or `unknown` while its voice setup is not read (#3295). While the read is out the shared chapter
+ * state says nothing about links at all (`held`), so `unknown` words are seen only once the read has failed; they name neither a track nor a folder.
+ */
+export type ShownLayout = VoiceTracksLayout | 'unknown';
+
 type VoiceSetup = {
   setup: VoiceTracksState;
   /** The setup is what the host answered, not the flat stand-in used until it does (or when its read fails). */
   loaded: boolean;
   /** Why the last read failed, '' when it did not; the Voices card shows it. */
   readError: unknown;
+  /** A project's setup is being read for the first time: nothing that names a chapter's link is known yet. */
+  held: boolean;
+  /** A project's setup could not be read: the layout is not known. */
+  unknown: boolean;
   /** Takes a state the host answered with, so every picker sees the new layout at once. */
   replace: (next: VoiceTracksState) => void;
   /** Shows a change before the host has answered it. */
@@ -33,6 +43,8 @@ const VoiceSetupContext = createContext<VoiceSetup>({
   setup: FLAT,
   loaded: false,
   readError: '',
+  held: false,
+  unknown: false,
   replace: () => {},
   show: () => {},
   restore: () => {},
@@ -47,7 +59,7 @@ export const VoiceLayoutContext = createContext<VoiceTracksLayout | null>(null);
 /**
  * The project's voice setup (docs/prds/booth-voice-tracks.prd.md), read once per open project for the whole app: every track picker,
  * on the Engine panel or in a link dialog on Production, Editing or the Booth, offers a folder with no audio of its own as a chapter's
- * target when the layout is Voice folders. Until the read answers, or when it fails, the project is flat.
+ * target when the layout is Voice folders. Until the read answers the layout is not known (`held`), and a failed read leaves it `unknown`.
  */
 export function VoiceSetupProvider({ projectFolder, children }: { projectFolder: string; children: ReactNode }) {
   const port = usePort('voiceTracks');
@@ -113,10 +125,11 @@ export function VoiceSetupProvider({ projectFolder, children }: { projectFolder:
       },
     };
   }, []);
-  const value = useMemo(
-    () => ({ setup, loaded: setup !== FLAT, readError, replace, show, restore, reload, refresh, beginSave }),
-    [setup, readError, replace, show, restore, reload, refresh, beginSave],
-  );
+  const value = useMemo(() => {
+    const loaded = setup !== FLAT;
+    const open = Boolean(projectFolder) && !loaded;
+    return { setup, loaded, readError, held: open && !readError, unknown: open && Boolean(readError), replace, show, restore, reload, refresh, beginSave };
+  }, [projectFolder, setup, readError, replace, show, restore, reload, refresh, beginSave]);
   return <VoiceSetupContext.Provider value={value}>{children}</VoiceSetupContext.Provider>;
 }
 
@@ -125,8 +138,8 @@ export function useVoiceSetup(): VoiceSetup {
 }
 
 /** The layout the track pickers here follow: an override from the Engine panel, else the project's. */
-export function useVoiceLayout(): VoiceTracksLayout {
+export function useVoiceLayout(): ShownLayout {
   const override = useContext(VoiceLayoutContext);
-  const { setup } = useContext(VoiceSetupContext);
-  return override ?? setup.layout;
+  const { setup, held, unknown } = useContext(VoiceSetupContext);
+  return override ?? (held || unknown ? 'unknown' : setup.layout);
 }
