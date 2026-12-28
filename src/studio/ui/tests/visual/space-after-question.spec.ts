@@ -107,3 +107,14 @@ for (const size of [
     });
   });
 }
+
+for (const answer of ['Discard & continue', 'Save & continue']) {
+  test(`a strip chapter picked over a typed note: ${answer} ends off the chapter list, and Space plays`, async ({ page }) => {
+    await open(page, { width: 1440, height: 900 }, '/proof');
+    await page.getByRole('textbox', { name: 'Add a note' }).fill('breath');
+    await page.locator('main button[aria-label^="Chapter 2:"]').click();
+    await page.waitForTimeout(900);
+    await page.getByRole('button', { name: answer }).click();
+    await spacePlays(page, 'row');
+  });
+}

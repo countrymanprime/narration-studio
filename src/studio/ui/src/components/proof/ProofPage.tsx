@@ -618,6 +618,19 @@ export function ProofPage({
     [guarded, step],
   );
 
+  // A cell of the strip goes with All chapters, so after a question the chapter's row takes the keyboard rather than the chapter list (#4961).
+  const pickFromStrip = useCallback(
+    (next: string) => {
+      let atOnce = true;
+      guarded(() => {
+        choose(next);
+        if (!atOnce) followRef.current(next);
+      });
+      atOnce = false;
+    },
+    [guarded, choose],
+  );
+
   const replace = useCallback((next: Finding) => setInHand((now) => ({ ...now, findings: now.findings.map((f) => (f.id === next.id ? held(next) : f)) })), []);
   // A decision is one journal entry, so Ctrl+Z and History take it back as the toast's Undo does (mock `decideNote` over `act`). Undo puts the
   // decision back and the selection with it. The same decision again with nothing typed is no decision: no entry, no toast.
@@ -1038,7 +1051,7 @@ export function ProofPage({
             {all || !chapter ? (
               <div className="flex flex-col gap-1">
                 <SectionLabel>Open notes, by chapter</SectionLabel>
-                <ChapterStrip chapters={strip} unread={reading} current={current} onChooseChapter={pickChapter} />
+                <ChapterStrip chapters={strip} unread={reading} current={current} onChooseChapter={pickFromStrip} />
               </div>
             ) : (
               <>
