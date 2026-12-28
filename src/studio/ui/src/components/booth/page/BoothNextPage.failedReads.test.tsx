@@ -521,15 +521,23 @@ describe('a pickup session whose lines were not read', () => {
     expect(currentWord()).toBe('roses');
   });
 
-  it('lines read late leave the reading at the place the address names', async () => {
+  it.each(['before the text', 'late'])('lines read %s leave the reading at the place the address names', async (when) => {
     const { api, down, pickupsList } = session();
     const list = pickupsList.getMockImplementation()!;
     down.now = false;
-    let settle = () => {};
-    pickupsList.mockImplementationOnce(() => new Promise((resolve) => (settle = () => void list().then(resolve))));
-    open(api, '?chapter=c1&para=p3&at=32&pickups=a,b');
+    const held: Partial<Record<'text' | 'lines', () => void>> = {};
+    if (when === 'late') pickupsList.mockImplementationOnce(() => new Promise((resolve) => (held.lines = () => void list().then(resolve))));
+    const manuscriptParagraphs: NarrationApi['manuscriptParagraphs'] = (...args) =>
+      when === 'late'
+        ? good.manuscriptParagraphs(...args)
+        : new Promise((resolve) => (held.text = () => void good.manuscriptParagraphs(...args).then(resolve)));
+    open({ ...api, manuscriptParagraphs }, '?chapter=c1&para=p3&at=32&pickups=a,b');
+    if (when !== 'late') {
+      await waitFor(() => expect(lines()).toBe(2));
+      await act(async () => held.text?.());
+    }
     await waitFor(() => expect(currentWord()).toBe('roses'));
-    await act(async () => settle());
+    await act(async () => held.lines?.());
     await waitFor(() => expect(lines()).toBe(2));
     await effects();
     expect(currentWord()).toBe('roses');
