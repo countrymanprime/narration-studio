@@ -18,10 +18,28 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # The tier of this run. The event's draft state can be old: a pull request marked ready in the same moment as a push could keep a run that says draft, with no
+  # full run after it (#4568). So a draft event asks what the pull request is now (scripts/ci/ci-tier.mjs). Every other line reads this answer, never the event.
+  tier:
+    name: Tier
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    outputs:
+      full: ${{ steps.tier.outputs.full }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - id: tier
+        env:
+          EVENT_DRAFT: ${{ github.event.pull_request.draft }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci/ci-tier.mjs
   quality:
+    needs: [tier]
     uses: ./.github/workflows/_quality.yml
     with:
-      full: ${{ github.event.pull_request.draft != true }}
+      full: ${{ needs.tier.outputs.full != 'false' }}
   # One job sums up the run, in both tiers (owner decision, #3065: one gate job). A ruleset would require its check (#544) instead of every
   # job by name (none does yet, docs/operations/ci-and-releases.md): sharding, folding or renaming a job then changes nothing a ruleset lists, and a job skipped because Nx found nothing
   # affected counts as passed. `!cancelled()` so it reports red, not skipped, when a job it needs fails or reaches its time limit, but
@@ -32,8 +50,8 @@ jobs:
   # for a draft, so a draft never shows a `CI passed` that means less than the full gate (the merge conditions in agent-train/SKILL.md
   # require `CI passed`). These were two jobs, one per tier.
   ci-passed:
-    name: ${{ github.event.pull_request.draft == true && 'CI light passed' || 'CI passed' }}
-    needs: [quality]
+    name: ${{ needs.tier.outputs.full == 'false' && 'CI light passed' || 'CI passed' }}
+    needs: [tier, quality]
     if: ${{ !cancelled() }}
     timeout-minutes: 10
     runs-on: ubuntu-latest
@@ -47,6 +65,6 @@ jobs:
       - uses: ./.github/actions/ci-gate
         with:
           results: ${{ join(needs.*.result, ' ') }}
-          expect: '1'
+          expect: '2'
           vitest-shards: ${{ needs.quality.outputs.vitest-affected == 'true' && '6' || '0' }}
-          visual-shards: ${{ github.event.pull_request.draft != true && needs.quality.outputs.ui-affected == 'true' && '6' || '0' }}
+          visual-shards: ${{ needs.tier.outputs.full != 'false' && needs.quality.outputs.ui-affected == 'true' && '6' || '0' }}

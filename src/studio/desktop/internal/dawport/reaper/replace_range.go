@@ -63,7 +63,7 @@ func (r rangeReplacer) ReplaceRange(ctx context.Context, request dawport.Replace
 	}
 	got, err := r.actions.ReplaceRange(ctx, bridge.ReplaceRangeRequest{ItemGUID: request.ItemGUID, Start: request.Start, End: request.End,
 		SourceGUID: request.SourceItemGUID, SourceStart: request.SourceStart, SourceEnd: request.SourceEnd, FadeMs: request.FadeMs,
-		GainDB: request.GainDB, ID: request.ID, Folder: request.ChapterTrack})
+		GainDB: request.GainDB, ID: request.ID, Folder: request.ChapterTrack, SourceSection: request.SourceSection})
 	var stale *bridge.StaleError
 	var folderGone *bridge.TrackStaleError
 	var refusal *bridge.RefusalError

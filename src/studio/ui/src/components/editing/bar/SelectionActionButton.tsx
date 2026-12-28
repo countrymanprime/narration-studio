@@ -1,3 +1,6 @@
+import type { CommandId } from '../../../input/commands.catalog';
+import { useCommandKey } from '../../../input/commandKey';
+import { tooltipWithKey } from '../../../icons.catalog';
 import type { ReactNode } from 'react';
 import type { IconName } from '../../../icons.catalog';
 import { Icon } from '../../primitives/Icon';
@@ -14,31 +17,33 @@ export function SelectionActionButton({
   hint,
   reason,
   danger = false,
-  shortcut,
+  command,
   onClick,
   children,
 }: {
   icon?: IconName;
   label: string;
-  /** What the hint says when the action is available, e.g. "Mute, keep the audio (M)". */
+  /** What the hint says when the action is available; `command`'s key is added to it. */
   hint?: string;
   reason?: string;
   /** The red, destructive look (the toolbar paints it solid). */
   danger?: boolean;
-  /** The key that runs it, for `aria-keyshortcuts` ("Delete"). */
-  shortcut?: string;
+  /** The command that runs it: its key, as it is now, ends the hint and is the button's `aria-keyshortcuts`. */
+  command?: CommandId;
   onClick: (element: HTMLElement) => void;
   /** Replaces the icon, e.g. the scissors with the word "Delete" beside it. */
   children?: ReactNode;
 }) {
-  const text = reason ? `${hint ?? label} — ${reason}` : (hint ?? label);
+  const key = useCommandKey(command);
+  const named = tooltipWithKey(hint ?? label, key.label);
+  const text = reason ? `${named} — ${reason}` : named;
   return (
     <TooltipTarget text={text}>
       <IconButton
         label={label}
         variant={danger ? 'danger' : undefined}
         data-danger={danger ? '' : undefined}
-        aria-keyshortcuts={shortcut}
+        aria-keyshortcuts={key.aria}
         aria-description={reason ? text : undefined}
         disabledReason={reason}
         onClick={(event) => onClick(event.currentTarget)}

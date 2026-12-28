@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ExtractionImportPlan, ImportFormat } from '../../../../api/contracts/extraction';
 import { overlay } from '../../../../overlay/overlayService';
 import { usePort } from '../../../../ports/usePort';
 import { confirmDiscard } from '../../../../studio/drafts/confirmDiscard';
+import { useExitGuard, type ExitGuard } from '../../../../studio/drafts/exitGuard';
 import { useJournal } from '../../../../studio/StudioProvider';
 import { Button } from '../../../primitives/Button';
 import { Icon } from '../../../primitives/Icon';
@@ -25,6 +26,7 @@ import {
   readableFailure,
   tooBigSentence,
 } from './importModel';
+import { focusWhatCameIn } from '../../../layout/focusWhatCameIn';
 import { useImportPreview } from './useImportPreview';
 import { useImportPrompts } from './useImportPrompts';
 import { plural } from '../../../../plural';
@@ -35,6 +37,9 @@ const FORMATS = [
   { value: 'json', label: 'JSON' },
   { value: 'csv', label: 'CSV' },
 ] as const;
+
+/** After a Retry that worked the keyboard is on Copy prompt, which it was for. */
+const focusPrompt = focusWhatCameIn({ within: '[data-import-prompt]' });
 
 function copy(text: string, done: string): void {
   const failed = () => overlay.toast('Copy failed.', { tone: 'error' });
@@ -140,7 +145,7 @@ function Preview({ plan }: { plan: ExtractionImportPlan }) {
 export type ImportDialogProps = {
   onClose: () => void;
   /** Filled in by the dialog with its question for Escape: true closes, false keeps it open. Absent, Escape needs none (the dialog is rendered inside a test). */
-  exitGuard?: MutableRefObject<(() => boolean | Promise<boolean>) | null>;
+  exitGuard?: ExitGuard;
   /** Called after an import and after its undo, so the page can read the suggestions again. */
   onChanged?: () => void;
 };
@@ -153,7 +158,7 @@ export type ImportDialogProps = {
 export function ImportDialog({ onClose, onChanged, exitGuard }: ImportDialogProps) {
   const port = usePort('extraction');
   const journal = useJournal();
-  const prompts = useImportPrompts();
+  const { prompts, again: promptsAgain } = useImportPrompts();
   const [text, setText] = useState('');
   const [hint, setHint] = useState<ImportFormat>();
   const [fileName, setFileName] = useState('');
@@ -190,23 +195,16 @@ export function ImportDialog({ onClose, onChanged, exitGuard }: ImportDialogProp
       alive.current = false;
     };
   }, []);
-  const example = prompts[exampleFormat]?.example ?? '';
+  const example = prompts[exampleFormat]?.example;
+  const noExample = promptsAgain.unread ? 'The example could not be read.' : 'Reading the example…';
   // Escape closes through the overlay host, which asks this first: pasted text or a chosen file is dropped only by the button that says Discard import, and an exit asks (#3400).
   const typed = Boolean(text.trim() || fileName);
-  const typedNow = useRef(typed);
   // While Add runs the text is on its way to the host, so closing the dialog drops nothing and asks nothing.
-  typedNow.current = typed && !adding;
+  useExitGuard(exitGuard, typed && !adding, 'your import');
   // What the box holds now, and the text of the file that last filled it: choosing a file over anything else typed or pasted replaces it, so it asks first (#3457 qa round 5 B1).
   const textNow = useRef(text);
   textNow.current = text;
   const lastRead = useRef('');
-  useEffect(() => {
-    if (!exitGuard) return;
-    exitGuard.current = async () => !typedNow.current || confirmDiscard('your import');
-    return () => {
-      exitGuard.current = null;
-    };
-  }, [exitGuard]);
 
   const choose = async (file: File) => {
     const mine = ++reading.current;
@@ -238,7 +236,7 @@ export function ImportDialog({ onClose, onChanged, exitGuard }: ImportDialogProp
     const format = (text.trim() && plan?.format) || exampleFormat;
     const prompt = prompts[format];
     if (prompt) copy(prompt.prompt, 'Prompt copied. Paste it into your LLM, followed by the manuscript.');
-    else overlay.toast('The prompt is not ready yet.', { tone: 'error' });
+    else overlay.toast(promptsAgain.unread ? 'The prompt could not be read.' : 'The prompt is not ready yet.', { tone: 'error' });
   };
 
   const add = async () => {
@@ -310,11 +308,17 @@ export function ImportDialog({ onClose, onChanged, exitGuard }: ImportDialogProp
             </span>
           )}
           <span className="flex-1" />
+          {/* First in its group, so no other button moves for it (#3850). */}
+          {promptsAgain.unread && (
+            <IconButton ref={focusPrompt} action="retry" label="Read the prompt and the example again" pending={promptsAgain.busy} onClick={promptsAgain.run} />
+          )}
           {/* Words, not two bare icons at the row's end (R3SB1-13): what each does is on the button. */}
-          <Button variant="secondary" onClick={copyPrompt}>
-            <Icon name="copyPrompt" />
-            Copy prompt
-          </Button>
+          <span data-import-prompt className="contents">
+            <Button variant="secondary" onClick={copyPrompt}>
+              <Icon name="copyPrompt" />
+              Copy prompt
+            </Button>
+          </span>
           <Button variant="secondary" aria-pressed={showExample} onClick={() => setShowExample(!showExample)}>
             <Icon name={showExample ? 'hideExample' : 'showExample'} />
             {showExample ? 'Hide example' : 'Show example'}
@@ -336,14 +340,18 @@ export function ImportDialog({ onClose, onChanged, exitGuard }: ImportDialogProp
                 look="segmented"
               />
               <span className="flex-1" />
-              <IconButton action="copyExample" onClick={() => copy(example, 'Example copied.')} />
+              <IconButton
+                action="copyExample"
+                disabledReason={example === undefined ? noExample : undefined}
+                onClick={() => example !== undefined && copy(example, 'Example copied.')}
+              />
             </div>
             <pre
               tabIndex={0}
               aria-label="Format example"
               className="max-h-48 overflow-auto rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg)] p-3 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap"
             >
-              {example}
+              {example ?? noExample}
             </pre>
           </div>
         )}

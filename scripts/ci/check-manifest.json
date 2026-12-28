@@ -409,7 +409,7 @@
         "results: ${{ join(needs.*.result, ' ') }}"
       ],
       "job_has": [
-        "name: ${{ github.event.pull_request.draft == true && 'CI light passed' || 'CI passed' }}",
+        "name: ${{ needs.tier.outputs.full == 'false' && 'CI light passed' || 'CI passed' }}",
         "if: ${{ !cancelled() }}"
       ]
     },
@@ -424,7 +424,7 @@
         "results: ${{ join(needs.*.result, ' ') }}"
       ],
       "job_has": [
-        "name: ${{ github.event.pull_request.draft == true && 'CI light passed' || 'CI passed' }}",
+        "name: ${{ needs.tier.outputs.full == 'false' && 'CI light passed' || 'CI passed' }}",
         "if: ${{ !cancelled() }}"
       ],
       "note": "One gate job serves both tiers: on a draft its check is named `CI light passed` and judges no visual records (the draft runs no visual suite)."

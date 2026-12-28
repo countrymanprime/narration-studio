@@ -13,16 +13,31 @@ let previous: Click | undefined;
 // - a click: `current` is its own click and `previous` the one before, for `useEchoGuard`;
 // - a click or a key: `handling`, its own `timeStamp`. A busy page handles the second click of a double click seconds late, and a guard that counts from when the
 //   handler runs would see it long after its window (#3633).
-let handling: { stamp: number; seen: number; type: string; detail: number; sequence?: Click } | undefined;
+let handling: { tab: boolean; shift: boolean; stamp: number; seen: number; type: string; detail: number; sequence?: Click } | undefined;
 // The last Enter or Space pressed, until a pointer's click: the key a dialog mounting now was raised with.
 let lastKey: { key: string; at: number; target: EventTarget | null } | undefined;
+// A Tab whose own move of focus may still come. The browser makes it in the same task as the keydown, however long a busy page takes to get there, and a
+// timer cannot run in between: so it is the timer that ends it, not a measured time.
+let tabMoving = false;
 // The click that began the clicks now being counted as one (`detail` 1), and when the last of them was made: a triple click's third click has the second, on whatever the first opened, for its
 // "click before", and the first is the control that left.
 let sequence: Click | undefined;
 if (typeof window !== 'undefined') {
   const note = (event: Event) => {
     const detail = event instanceof MouseEvent ? event.detail : 0;
-    handling = { stamp: event.timeStamp, seen: performance.now(), type: event.type, detail, ...(sequence ? { sequence } : {}) };
+    handling = {
+      tab: event instanceof KeyboardEvent && event.key === 'Tab',
+      shift: event instanceof KeyboardEvent && event.shiftKey,
+      stamp: event.timeStamp,
+      seen: performance.now(),
+      type: event.type,
+      detail,
+      ...(sequence ? { sequence } : {}),
+    };
+    if (handling.tab) {
+      tabMoving = true;
+      setTimeout(() => (tabMoving = false));
+    }
     if (event instanceof KeyboardEvent && (event.key === 'Enter' || event.key === ' '))
       lastKey = { key: event.key, at: Date.now() - pressAgeMs(), target: event.target };
     if (detail >= 1) lastKey = undefined;
@@ -36,6 +51,13 @@ if (typeof window !== 'undefined') {
   window.addEventListener('click', note, true);
   window.addEventListener('keydown', note, true);
 }
+/**
+ * True when focus arriving now is a Tab or Shift+Tab press moving it. `fromNowhere`: it comes from no element, where the press that brings it may never reach the page
+ * (from the browser's own edge), so the Tab that took focus out, the last thing the page heard, counts however long ago it was.
+ */
+export const tabIsMovingFocus = (fromNowhere: boolean): boolean => handling?.tab === true && (fromNowhere || tabMoving);
+/** Whether the Tab moving focus now is Shift+Tab. Meaningful only while `tabIsMovingFocus` holds. */
+export const tabGoesBack = (): boolean => handling?.shift === true;
 /** The longest a press can have waited to be handled and still be believed: a page frozen for longer than this is not a page a narrator is working in. */
 const LONGEST_WAIT_MS = 120_000;
 /** How long ago, in ms, the click or key press now being handled really happened: 0 when none is being handled (a call from a timer or after an await) or its time is not believable. */
@@ -58,6 +80,29 @@ const DOUBLE_CLICK_MAX_MS = 1000;
 const SAME_GESTURE_MS = 80;
 
 /**
+ * Puts focus on a button or text box because the pressed one has gone, and holds off Enter and Space there for a double press' length: the second Enter of
+ * a double press would press a button the narrator never chose (#4523).
+ */
+export function handFocusAfterPress(target: HTMLElement): void {
+  const at = Date.now();
+  // In a text box a space is typing, and an Enter after an edit is the narrator's own.
+  const text = target instanceof HTMLInputElement ? target.value : undefined;
+  const hold = (event: KeyboardEvent) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (text !== undefined && (event.key === ' ' || (target as HTMLInputElement).value !== text)) return;
+    // A held key's repeats are the press that was already made, however long it is held.
+    if (event.repeat) return event.preventDefault();
+    if (Date.now() - at < ECHO_WINDOW_MS) return event.preventDefault();
+    target.removeEventListener('keydown', hold);
+    target.removeEventListener('keyup', hold);
+  };
+  target.addEventListener('keydown', hold);
+  // Space presses a button on the way up.
+  target.addEventListener('keyup', hold);
+  target.focus();
+}
+
+/**
  * Whether this click is the second (or a later) one of a double click, as the system counts it. A key press has none. For a row whose buttons
  * move under the pointer as they are pressed, or a press that must not be made twice: two separate clicks are two presses.
  */
@@ -69,6 +114,14 @@ export const isSecondClick = (event: { detail: number }): boolean => event.detai
  */
 export const holdFocusOnSecondClick = (event: { detail: number; preventDefault: () => void }) => {
   if (isSecondClick(event)) event.preventDefault();
+};
+
+/** Whether what was pressed is a button: a guard over a whole panel leaves its text alone, where a double click selects a word. */
+export const onButton = (event: { target: EventTarget | null }): boolean => event.target instanceof Element && event.target.closest('button') !== null;
+
+/** `holdFocusOnSecondClick` for what holds buttons and text alike. */
+export const holdFocusOnSecondButtonClick = (event: { detail: number; target: EventTarget | null; preventDefault: () => void }) => {
+  if (onButton(event)) holdFocusOnSecondClick(event);
 };
 
 /**
@@ -92,6 +145,16 @@ export function pressIsClickThrough(over?: Node): boolean {
   const since = Date.now() - pressAgeMs() - (isClick && handling.detail >= 2 ? (previous?.at ?? before.at) : before.at);
   return isClick ? handling.detail >= 2 && since < DOUBLE_CLICK_MAX_MS : since < SAME_GESTURE_MS;
 }
+
+/**
+ * `pressIsClickThrough(over)` for the mouse going down, which comes before the click is noted: the second (or a later) press of a double click that began
+ * outside `over`. For what acts on the press itself, before any click: selecting a word, a menu that opens on it (#4276).
+ */
+export const mouseDownIsClickThrough = (event: { detail: number; timeStamp: number }, over: Node): boolean => {
+  // The mousedown's own age: nothing has noted this press yet, and a busy page may handle it long after it was made (#3633).
+  const age = Math.max(0, performance.now() - event.timeStamp);
+  return isSecondClick(event) && !!sequence && !sequence.path.includes(over) && Date.now() - age - sequence.at < DOUBLE_CLICK_MAX_MS;
+};
 
 /**
  * For a button that takes the place of the one just pressed (Download becomes Cancel, Export becomes Done). A double click lands its second

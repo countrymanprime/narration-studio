@@ -75,9 +75,10 @@ function RadioItem({ value, label, description, disabled, reason }: RadioOption<
         onKeyDown={ignoreChordPress}
         onKeyUp={ignoreChordPress}
         aria-describedby={[why ? reasonId : '', description ? descriptionId : ''].filter(Boolean).join(' ') || undefined}
-        // Unselected fill is --surface-3 with the --border rim, not --surface, as the benchmark mocks draw it. The 16 px circle takes a press
+        // Unselected is a --surface disc inside the --line-strong rim, which holds 3:1 (WCAG 1.4.11, paletteContrast.test.ts): a choice not taken must not
+        // look switched off (#4390). The 16 px circle takes a press
         // 24 px each way (`HIT_AREA`), inside the 10 px between two options; the label beside it is part of the same target.
-        className={`${HIT_AREA} inline-flex size-4 flex-none items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-3)] data-[checked]:border-[var(--accent)]`}
+        className={`${HIT_AREA} inline-flex size-4 flex-none items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] data-[checked]:border-[var(--accent)] data-[checked]:bg-[var(--surface-3)]`}
       >
         <BaseRadio.Indicator className="size-2 rounded-full bg-[var(--accent)] data-[unchecked]:hidden" />
       </BaseRadio.Root>

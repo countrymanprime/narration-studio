@@ -1,3 +1,4 @@
+import { cueValueOf, type SpeakerChoice } from '../reading/SpeakerPickList';
 import { useMemo } from 'react';
 import type { GuideEntity } from '../../../api/contracts/storyBible';
 import { speakerColour } from '../../../kinds/entityColour';
@@ -29,10 +30,10 @@ export function useBoothSpeakers({ paragraphs, units, entities, types, correctCu
       return entity ? (speakerColour(types, { category: entity.category, speakerColor: entity.speaker_color }) ?? undefined) : undefined;
     };
   }, [characters, types]);
-  const setSpeaker = (cueId: string, speaker: string) => {
-    const entity = characters.find((item) => item.canonical_name === speaker);
-    if (!entity) return;
-    correctCue(cueId, entity.id).catch((reason) => toast(reason instanceof Error ? reason.message : String(reason)));
+  const setSpeaker = (cueId: string, choice: SpeakerChoice) => {
+    const entryId = typeof choice === 'string' ? characters.find((item) => item.canonical_name === choice)?.id : cueValueOf(choice);
+    if (!entryId) return;
+    correctCue(cueId, entryId).catch((reason) => toast(reason instanceof Error ? reason.message : String(reason)));
   };
   return { people, inThisChapter, characters, lines, inChapter, colourOf, setSpeaker };
 }

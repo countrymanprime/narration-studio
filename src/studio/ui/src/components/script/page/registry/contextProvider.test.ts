@@ -150,10 +150,11 @@ describe('context-provider-matches-the-targets', () => {
     const html = (spk: string, state: string) => `<p data-pid="p1"><span data-ph="q1" data-spk="${spk}" data-state="${state}"><b data-t>Hi</b></span></p>`;
     expect(provider.items(dom(html(entry.id, 'suggested')))[0]!.label).toBe(`Speaker: ${entry.canonical_name} (suggested)…`);
     expect(provider.items(dom(html(entry.id, 'confirmed')))[0]!.label).toBe(`Speaker: ${entry.canonical_name}…`);
+    expect(provider.items(dom(html('', 'narration')))[0]!.label).toBe('Speaker: Narration…');
     const items = provider.items(dom(html('', 'unknown')));
     expect(items[0]!.label).toBe('Speaker: not set…');
     items[0]!.onSelect();
-    expect(pickSpeaker).toHaveBeenCalledWith('q1', expect.anything());
+    expect(pickSpeaker).toHaveBeenCalledWith('q1', expect.anything(), null);
     expect(
       build()
         .provider.items(dom(html('', 'unknown')))

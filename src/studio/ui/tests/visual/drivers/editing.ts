@@ -350,7 +350,7 @@ export const editingDrivers: Record<string, Driver> = {
     await page.getByRole('tab', { name: /^Effects/ }).click();
     await page
       .getByRole('region', { name: /^FX in / })
-      .getByRole('alert')
+      .getByText(/could not be read/)
       .waitFor();
   },
   'drawer-effects-chains': async (page) => {
@@ -415,27 +415,27 @@ export const editingDrivers: Record<string, Driver> = {
   // REAPER has changes its file lacks and the chapter's track is not in the saved project: the note offers the save.
   'unsaved-take': async (page) => {
     await openEditingNoAudio(page, '?mockChapterLink=missing&mockDawUnsaved=1');
-    await page.locator('#noaudio').getByRole('button', { name: 'Save in REAPER and read' }).waitFor();
-    await page.locator('#noaudio').getByRole('button', { name: 'Read again' }).waitFor();
+    const dialog = await openNoAudio(page);
+    await dialog.getByRole('button', { name: 'Save in REAPER and read' }).waitFor();
+    await dialog.getByRole('button', { name: 'Read again' }).waitFor();
   },
   // A folder of voice tracks holds nothing and nothing is unsaved: the record instruction stays and the save is still offered.
   'empty-folder': async (page) => {
     await openEditingNoAudio(page, '?mockEmptyTracks=1&mockVoiceFolders=1');
-    await page.locator('#noaudio').getByRole('button', { name: 'Save in REAPER and read' }).waitFor();
-    await page
-      .locator('#noaudio')
-      .getByText(/has no audio on any of its voice tracks/)
-      .waitFor();
+    const dialog = await openNoAudio(page);
+    await dialog.getByRole('button', { name: 'Save in REAPER and read' }).waitFor();
+    await dialog.getByText(/has no audio on any of its voice tracks/).waitFor();
   },
   // The click on a project that was never saved: the host refuses, and the refusal is an error toast; the button is ready again.
   'unsaved-take-refused': async (page) => {
     await openEditingNoAudio(page, '?mockChapterLink=missing&mockDawUnsaved=never-saved');
-    await page.locator('#noaudio').getByRole('button', { name: 'Save in REAPER and read' }).click();
+    const dialog = await openNoAudio(page);
+    await dialog.getByRole('button', { name: 'Save in REAPER and read' }).click();
     await page
       .locator('[data-toast-stack]')
       .getByText(/never been saved/)
       .waitFor();
-    await page.locator('#noaudio').getByRole('button', { name: 'Save in REAPER and read' }).waitFor();
+    await dialog.getByRole('button', { name: 'Save in REAPER and read' }).waitFor();
   },
   'saved-project': async (page) => {
     await page.goto('/?mockLiveTracks=saved');
@@ -593,6 +593,14 @@ async function openEditingNoAudio(page: Page, query: string): Promise<void> {
   await goToPage(page, 'Editing');
   await page.getByRole('textbox', { name: 'Script with what was heard', includeHidden: true }).waitFor();
   await page.locator('#noaudio').waitFor();
+}
+
+/** Presses the header's no-audio mark and answers its dialog. */
+async function openNoAudio(page: Page): Promise<Locator> {
+  await page.locator('#noaudio').getByRole('button').click();
+  const dialog = page.getByRole('dialog', { name: 'No audio to edit' });
+  await dialog.waitFor();
+  return dialog;
 }
 
 /** Editing on Chapter 1 with no track linked. The link dialog opens by itself and hides the page from the accessibility tree, so the page's heading is not waited for. */

@@ -26,8 +26,10 @@ Storybook title: `Primitives/IconButton`. Source: `src/components/primitives/Ico
 ## Used by
 
 - `src/components/booth/CompanionShell.tsx`
+- `src/components/booth/frame/BoothFooter.tsx`
 - `src/components/booth/frame/BoothTop.tsx`
 - `src/components/booth/frame/LevelsMenu.tsx`
+- `src/components/booth/page/BoothNextPage.tsx`
 - `src/components/booth/pickups/PickupSession.tsx`
 - `src/components/booth/reading/SpeakerPickList.tsx`
 - `src/components/booth/side/BoothSidePanel.tsx`
@@ -44,6 +46,7 @@ Storybook title: `Primitives/IconButton`. Source: `src/components/primitives/Ico
 - `src/components/editing/bar/SelectionBar.tsx`
 - `src/components/editing/cleanup/CleanupList.tsx`
 - `src/components/editing/drawer/Drawer.tsx`
+- `src/components/editing/effects/CoverageStrip.tsx`
 - `src/components/editing/effects/EffectInspector.tsx`
 - `src/components/editing/effects/OnWords.tsx`
 - `src/components/editing/output/OutputControls.tsx`
@@ -67,12 +70,17 @@ Storybook title: `Primitives/IconButton`. Source: `src/components/primitives/Ico
 - `src/components/engine/LinkChaptersDialog.tsx`
 - `src/components/engine/LiveTracksStatus.tsx`
 - `src/components/engine/NestedChaptersNotice.tsx`
+- `src/components/engine/NoTrackRow.tsx`
 - `src/components/engine/ShowInDaw.tsx`
 - `src/components/engine/VoicesCard.tsx`
 - `src/components/layout/AppShell.tsx`
 - `src/components/layout/HistoryPanel.tsx`
 - `src/components/layout/LoadError.tsx`
+- `src/components/layout/RunningMark.tsx`
+- `src/components/layout/UnreadLine.tsx`
+- `src/components/master/DiagnosticsSection.tsx`
 - `src/components/master/MasterToSpecPanel.tsx`
+- `src/components/master/MasteringChain.tsx`
 - `src/components/masterqc/files/FileChecks.tsx`
 - `src/components/masterqc/files/FilesTable.tsx`
 - `src/components/masterqc/page/MasterPage.tsx`
@@ -87,6 +95,7 @@ Storybook title: `Primitives/IconButton`. Source: `src/components/primitives/Ico
 - `src/components/primitives/SearchField.tsx`
 - `src/components/primitives/SlideOver.tsx`
 - `src/components/primitives/TreeCaret.tsx`
+- `src/components/production/ProductionPage.tsx`
 - `src/components/production/overview/ProgressChart.tsx`
 - `src/components/production/pipeline/NoManuscript.tsx`
 - `src/components/production/pipeline/PageHeader.tsx`
@@ -146,7 +155,6 @@ Storybook title: `Primitives/IconButton`. Source: `src/components/primitives/Ico
 - `src/components/settings/page/MarksPanel.tsx`
 - `src/components/settings/page/ModelsPane.tsx`
 - `src/components/settings/page/Results.tsx`
-- `src/components/settings/page/ScopedFieldsPanel.tsx`
 - `src/components/settings/page/SettingsPage.tsx`
 - `src/components/settings/page/StoryBibleTypesPanel.tsx`
 - `src/components/settings/row/AssetNote.tsx`
@@ -156,10 +164,12 @@ Storybook title: `Primitives/IconButton`. Source: `src/components/primitives/Ico
 - `src/components/storybible/AppearsIn.tsx`
 - `src/components/storybible/EntryTable.tsx`
 - `src/components/storybible/FilterMenu.tsx`
+- `src/components/storybible/Guide.tsx`
 - `src/components/storybible/GuideDetail.tsx`
 - `src/components/storybible/PropertiesSection.tsx`
 - `src/components/storybible/Relationships.tsx`
 - `src/components/storybible/SortMenu.tsx`
+- `src/components/storybible/source/NamePronunciation.tsx`
 - `src/components/storybible/source/PronunciationCandidates.tsx`
 - `src/components/storybible/suggested/import/ImportDialog.tsx`
 - `src/components/storybible/suggested/panel/ScanStatus.tsx`

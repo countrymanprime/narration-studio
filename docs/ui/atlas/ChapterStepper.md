@@ -20,6 +20,7 @@ Storybook title: `Primitives/ChapterStepper`. Source: `src/components/primitives
 
 - `src/components/booth/page/BoothNextPage.tsx`
 - `src/components/editing/EditingPage.tsx`
+- `src/components/editing/page/useChapterLink.tsx`
 - `src/components/masterqc/page/MasterPage.tsx`
 - `src/components/pickups/list/PickupsTable.tsx`
 - `src/components/proof/ProofPage.tsx`

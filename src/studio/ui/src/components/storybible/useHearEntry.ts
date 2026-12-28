@@ -7,7 +7,7 @@ type HearEntryOptions = {
   /** The host's preview of one name of an entry (`guidePreview`): its own name, or the alias at `aliasIndex`. */
   requestPreview: (entryId: string, aliasIndex?: number) => Promise<GuidePreview>;
   /** The voice is not installed (or a download is wanted): the page says where to get it. */
-  onAssetRequired: (entryId: string) => void;
+  onAssetRequired: (entryId: string, preview: Extract<GuidePreview, { status: 'asset_required' }>, aliasIndex?: number) => void;
   notify: Notify;
 };
 
@@ -25,7 +25,7 @@ export function useHearEntry({ requestPreview, onAssetRequired, notify }: HearEn
   const preview = usePreviewAudio({
     resetKey: undefined,
     requestPreview: () => requestPreview(target.current!.entryId, target.current!.aliasIndex),
-    onAssetRequired: () => onAssetRequired(target.current!.entryId),
+    onAssetRequired: (preview) => onAssetRequired(target.current!.entryId, preview, target.current!.aliasIndex),
     notify,
   });
   const hear = (entryId: string, aliasIndex?: number) => {

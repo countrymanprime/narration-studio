@@ -135,7 +135,7 @@ const phraseLayer = (types: readonly GuideType[], phrase: Phrase): PhraseLayer =
   end: phrase.end,
   speakerId: phrase.speaker?.id ?? null,
   colour: speakerColour(types, phrase.speaker ? { category: phrase.speaker.category, speakerColor: phrase.speaker.speaker_color } : undefined),
-  label: phrase.speaker?.canonical_name ?? '?',
+  label: phrase.state === 'narration' ? 'Narration' : (phrase.speaker?.canonical_name ?? '?'),
   state: phrase.state,
   ...(phrase.reason ? { byModel: true } : {}),
 });

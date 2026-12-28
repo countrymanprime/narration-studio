@@ -39,8 +39,37 @@ function mergedChapterPlaces(entries: LegacyEntry[]): string {
 
 const tookKey = (projectFolder: string, chapterId: string): string => projectStorageKey(`booth.took.${chapterId}`, projectFolder);
 
-/** A take began in this chapter. The host's "nothing recorded" can be a read from before it, so for this run of the app the chapter is not one. */
+const chosenKey = (projectFolder: string, chapterId: string): string => projectStorageKey(`booth.chosen.${chapterId}`, projectFolder);
+
+/** A start the narrator chose, with its paragraph's words then: an edit to them drops the choice (resume/resumeStart.ts). */
+export type ChosenStart = ChapterPlace & { paragraph: string };
+
+/**
+ * The word the narrator chose to start at in a chapter with nothing recorded, kept for this run of the app so it is still chosen after they
+ * leave the Booth (#3858); null lets it go. Where something is recorded the chapter opens where the recording ends, so nothing is kept there.
+ */
+export function keepChosenStart(projectFolder: string, chapterId: string, place: ChosenStart | null): void {
+  try {
+    if (place) window.sessionStorage.setItem(chosenKey(projectFolder, chapterId), JSON.stringify(place));
+    else window.sessionStorage.removeItem(chosenKey(projectFolder, chapterId));
+  } catch {
+    // Blocked storage keeps no place either: the chapter then opens as the recording and the kept place say.
+  }
+}
+
+export function chosenStartOf(projectFolder: string, chapterId: string): ChosenStart | null {
+  try {
+    const kept = parseObject(window.sessionStorage.getItem(chosenKey(projectFolder, chapterId)));
+    const { paragraphId, word, paragraph } = kept ?? {};
+    return typeof paragraphId === 'string' && typeof word === 'number' && typeof paragraph === 'string' ? { paragraphId, word, paragraph } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A take began in this chapter. The host's "nothing recorded" can be a read from before it, so for this run of the app the chapter is not one, and a chosen start is used up. */
 export function noteTake(projectFolder: string, chapterId: string): void {
+  keepChosenStart(projectFolder, chapterId, null);
   try {
     window.sessionStorage.setItem(tookKey(projectFolder, chapterId), '1');
   } catch {
@@ -89,9 +118,9 @@ export const CHAPTER_PLACES_KEPT = 400;
 
 type KeptPlaces = Record<string, ChapterPlace & { at: number }>;
 
-function readChapterPlaces(projectFolder: string): KeptPlaces {
+function readChapterPlaces(projectFolder: string, storageKey: string): KeptPlaces {
   try {
-    const raw = readProjectStorage(PROJECT_KEY_CHAPTER_PLACES, projectFolder, mergedChapterPlaces);
+    const raw = readProjectStorage(storageKey, projectFolder, mergedChapterPlaces);
     const parsed: unknown = raw ? JSON.parse(raw) : null;
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
     const places: KeptPlaces = {};
@@ -111,19 +140,20 @@ function readChapterPlaces(projectFolder: string): KeptPlaces {
   }
 }
 
-function saveChapterPlace(projectFolder: string, place: LastPlace): void {
+/** Keeps a place in one chapter. `storageKey` keeps another page's places apart from the Booth's (Editing's cursor, `editingPlace.ts`). */
+export function saveChapterPlace(projectFolder: string, place: LastPlace, storageKey: string = PROJECT_KEY_CHAPTER_PLACES): void {
   if (!place.paragraphId) return;
-  const places = readChapterPlaces(projectFolder);
+  const places = readChapterPlaces(projectFolder, storageKey);
   const latest = Math.max(0, ...Object.values(places).map((kept) => kept.at)) + 1;
   places[place.chapterId] = { paragraphId: place.paragraphId, word: place.word, at: latest };
   const kept = Object.entries(places)
     .sort(([, a], [, b]) => b.at - a.at)
     .slice(0, CHAPTER_PLACES_KEPT);
-  writeProjectStorage(PROJECT_KEY_CHAPTER_PLACES, projectFolder, JSON.stringify(Object.fromEntries(kept))); // unavailable storage: a chapter then opens where its recording ends, or at its top
+  writeProjectStorage(storageKey, projectFolder, JSON.stringify(Object.fromEntries(kept))); // unavailable storage: a chapter then opens where its recording ends, or at its top
 }
 
-/** Where the narrator last was in `chapterId` of this project, or null when the Booth keeps nothing for it. */
-export function loadChapterPlace(projectFolder: string, chapterId: string): ChapterPlace | null {
-  const kept = readChapterPlaces(projectFolder)[chapterId];
+/** Where the narrator last was in `chapterId` of this project, or null when nothing is kept for it. */
+export function loadChapterPlace(projectFolder: string, chapterId: string, storageKey: string = PROJECT_KEY_CHAPTER_PLACES): ChapterPlace | null {
+  const kept = readChapterPlaces(projectFolder, storageKey)[chapterId];
   return kept ? { paragraphId: kept.paragraphId, word: kept.word } : null;
 }

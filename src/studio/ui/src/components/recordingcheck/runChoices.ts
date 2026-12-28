@@ -62,13 +62,13 @@ export type RunBlocker = { message: string; needsInstall: boolean };
 /** Why the run cannot start as chosen, or undefined: a model missing or not installed, or a second pass by the model that made the first. */
 export function findProblem(choices: RunChoices, engines: CoverageEngines): RunBlocker | undefined {
   const first = engines.engines.find((engine) => engine.id === choices.model);
-  if (!first) return { message: 'Choose a speech model.', needsInstall: false };
+  if (!first) return { message: 'Choose a transcription model.', needsInstall: false };
   if (first.installState !== 'installed') return { message: needsDownload(first), needsInstall: true };
   if (!choices.recheck) return undefined;
   const larger = engines.engines.find((engine) => engine.id === choices.recheckModel);
-  if (!larger) return { message: 'Choose a model to re-check with.', needsInstall: false };
+  if (!larger) return { message: 'Choose a model to look again with.', needsInstall: false };
   if (larger.installState !== 'installed') return { message: needsDownload(larger), needsInstall: true };
-  if (larger.id === first.id) return { message: 'Choose a different model to re-check with.', needsInstall: false };
+  if (larger.id === first.id) return { message: 'Choose a different model to look again with.', needsInstall: false };
   return undefined;
 }
 
@@ -80,13 +80,13 @@ export function runSummary(choices: RunChoices, engines: CoverageEngines): strin
   const first = labelOf(engines, choices.model);
   let how: string;
   if (choices.chunkSeconds === 0) {
-    how = `${first} over each recording whole, one process.`;
+    how = `${first}, each recording in one piece.`;
   } else {
-    const at = choices.workers === 0 ? 'as many at a time as Automatic plans' : choices.workers === 1 ? 'one at a time' : `${choices.workers} at a time`;
-    how = `${first} in ${chunkLabel(choices.chunkSeconds)} chunks that overlap by ${choices.overlapSeconds} s, ${at}.`;
+    const at = choices.workers === 0 ? 'as many at once as this computer can run' : choices.workers === 1 ? 'one at a time' : `${choices.workers} at once`;
+    how = `${first}, in ${chunkLabel(choices.chunkSeconds)} pieces, ${at}.`;
   }
   const together = choices.chapters > 1 ? ` Up to ${choices.chapters} chapters at once.` : '';
   if (!choices.recheck) return how + together;
-  const takes = choices.recheckBelow > 0 ? `what is missing and words scored under ${Math.round(choices.recheckBelow * 100)}%` : 'what is missing';
-  return `${how}${together} Then ${labelOf(engines, choices.recheckModel)} re-checks ${takes}.`;
+  const takes = choices.recheckBelow > 0 ? `what is missing and words less certain than ${Math.round(choices.recheckBelow * 100)}%` : 'what is missing';
+  return `${how}${together} Then ${labelOf(engines, choices.recheckModel)} looks again at ${takes}.`;
 }

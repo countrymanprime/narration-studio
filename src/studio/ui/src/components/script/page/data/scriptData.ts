@@ -24,8 +24,17 @@ export type ScriptPorts = {
   scriptPrep: Pick<ScriptPrepApi, 'scriptPrepList'>;
   storyBible: Pick<StoryBibleApi, 'guideEntities' | 'guideTypes' | 'guideDialogueCuesIn'>;
   system: Pick<SystemApi, 'subscribeJobEnded' | 'subscribeProjectAttach'>;
-  /** The store's epoch: it changes on every project switch, wherever the switch was made, so a cache that missed one (no page was reading) knows it holds another project's answers. */
-  generation?: () => number;
+  /**
+   * The store every page shares. It is emptied on every attach, and when the bootstrap names another project before the attach event arrives (#4220), so
+   * the page hears a project switch from it; a cache that missed one (no page was reading) knows by the generation that it holds another project's answers.
+   * Without one, the attach event is the switch.
+   */
+  store?: {
+    generation(): number;
+    unheard(): boolean;
+    project(): string | undefined;
+    subscribe(listener: () => void): () => void;
+  };
   /** Says a name's pronunciation changed, on this page or another, or was undone from History: the Story Bible is the one store of
    * pronunciations (#2595), so its entries are read again. */
   pronunciation?: { subscribe: (listener: () => void) => () => void };
@@ -68,8 +77,8 @@ export type ScriptData = {
   loadCues(chapterIds?: readonly string[]): Promise<void>;
   /** Reads a chapter's cues unless they are held or asked for; the chapters asked in one tick share one call. */
   ensureCues(chapterId: string): void;
-  /** Reads again every read that failed: the lists, the chapters' paragraphs, and the cues of the chapters whose read failed in one call. */
-  retryFailed(): void;
+  /** Reads again every read that failed: the lists, the chapters' paragraphs, and the cues of the chapters whose read failed in one call. Settles once each has answered. */
+  retryFailed(): Promise<unknown>;
   /** Wires the host's job and project events while a page reads; returns the stop function. Counted, so several readers share one wiring. */
   start(): () => void;
 };
@@ -79,14 +88,29 @@ const LISTS: readonly ScriptList[] = ['chapters', 'marks', 'prep', 'entries', 't
 /** What a failed read says when the host's failure carried no words. */
 const NO_REASON = 'Part of this page could not be read. The host gave no reason.';
 
+/** What each read holds, as a failure's message begins. */
+const UNREAD: Record<ScriptList, string> = {
+  chapters: 'The chapters',
+  marks: 'The notes',
+  prep: 'The prep',
+  entries: 'The Story Bible',
+  types: 'The Story Bible’s kinds',
+};
+
 /**
- * The host's sentence of a read that failed, or nothing when none did. Reads still running do not hide it; a read being retried is
+ * What failed and the host's sentence, or nothing when no read did. Reads still running do not hide it; a read being retried is
  * loading, not failed, so its sentence goes while the retry runs and is said again if that fails.
  */
 export function failedRead(state: ScriptDataState): string {
-  const reads = [...LISTS.map((list) => state[list]), ...Object.values(state.cues), ...Object.values(state.paragraphs)];
-  const failed = reads.find((read) => read?.status === 'error');
-  return failed?.status === 'error' ? failed.message : '';
+  const reads: (readonly [string, Loadable<unknown> | undefined])[] = [
+    ...LISTS.map((list) => [UNREAD[list], state[list]] as const),
+    ...Object.values(state.cues).map((read) => ['The speakers', read] as const),
+    ...Object.values(state.paragraphs).map((read) => ['The text', read] as const),
+  ];
+  for (const [what, read] of reads) {
+    if (read?.status === 'error') return read.message === NO_REASON ? NO_REASON : `${what} could not be read: ${read.message}`;
+  }
+  return '';
 }
 
 const failedIn = (reads: Readonly<Record<string, Loadable<unknown>>>) => Object.keys(reads).filter((id) => reads[id].status === 'error');
@@ -119,15 +143,22 @@ export function createScriptData(ports: ScriptPorts): ScriptData {
     types: () => ports.storyBible.guideTypes(),
   };
 
+  /** What is on show from before the host answered an attach, by read key: it stays while it is read again, and goes if that read fails (#4220). */
+  const unconfirmed = new Set<string>();
+  /** The value a failed read leaves on show: the last one, unless that may be another project's. */
+  const kept = <T>(key: string, value: T | undefined) => (unconfirmed.delete(key) ? undefined : value);
+
   /** Runs one read into the state through `put`, keeping the last value while it runs. */
   async function read<T>(key: string, current: Loadable<T> | undefined, put: (value: Loadable<T>) => void, call: () => Promise<T>): Promise<void> {
     const { isLatest } = begin(key);
     put({ status: 'loading', value: current?.value });
     try {
       const value = await call();
-      if (isLatest()) put({ status: 'ready', value });
+      if (!isLatest()) return;
+      unconfirmed.delete(key);
+      put({ status: 'ready', value });
     } catch (error) {
-      if (isLatest()) put({ status: 'error', message: readableFailure(error, NO_REASON), value: current?.value });
+      if (isLatest()) put({ status: 'error', message: readableFailure(error, NO_REASON), value: kept(key, current?.value) });
     }
   }
 
@@ -153,10 +184,13 @@ export function createScriptData(ports: ScriptPorts): ScriptData {
     put((chapterId) => ({ status: 'loading', value: state.cues[chapterId]?.value }));
     try {
       const cues = await ports.storyBible.guideDialogueCuesIn(chapterIds);
-      put((chapterId) => ({ status: 'ready', value: cues.filter((cue) => cue.chapterId === chapterId) }));
+      put((chapterId) => {
+        unconfirmed.delete(`cues:${chapterId}`);
+        return { status: 'ready', value: cues.filter((cue) => cue.chapterId === chapterId) };
+      });
     } catch (error) {
       const message = readableFailure(error, NO_REASON);
-      put((chapterId) => ({ status: 'error', message, value: state.cues[chapterId]?.value }));
+      put((chapterId) => ({ status: 'error', message, value: kept(`cues:${chapterId}`, state.cues[chapterId]?.value) }));
     }
   }
 
@@ -172,13 +206,77 @@ export function createScriptData(ports: ScriptPorts): ScriptData {
   };
 
   let started = 0;
-  let seen = ports.generation?.();
+  let seen = ports.store?.generation();
+  /** The project what is held was read under; undefined between an attach and the host's answer. */
+  let readUnder = ports.store?.project();
   /** The reads still out and the cue chapters queued for the old project: their answers and ids must never reach the new one. Both paths of a switch call it. */
   const forgetOldProjectReads = () => {
     latest.clear();
     asked.clear();
   };
   let stop: (() => void) | null = null;
+
+  /** The old project's answers are dropped and what the page was reading is read for the new one. */
+  const switchProject = () => {
+    const hadChapters = Boolean(state.chapters);
+    const lists = (Object.keys(readers) as ScriptList[]).filter((list) => list !== 'chapters' && state[list]);
+    const chapterIds = Object.keys(state.paragraphs);
+    const cueChapterIds = Object.keys(state.cues);
+    forgetOldProjectReads();
+    unconfirmed.clear();
+    // The old project's list goes with it; the page follows what the store reads for the new project (`followChapters`).
+    set({ cues: {}, paragraphs: {}, chapters: undefined });
+    if (hadChapters) void load('chapters');
+    lists.forEach((list) => void load(list));
+    chapterIds.forEach((chapterId) => void loadParagraphs(chapterId));
+    void loadCues(cueChapterIds);
+  };
+
+  /**
+   * The host answered an attach: what was read since then is read again, as the store does with its own values that carry no project. It stays on screen
+   * meanwhile, so the narrator's place, selection and open note do not move when it was right all along.
+   */
+  const confirmProject = () => {
+    const lists = (Object.keys(readers) as ScriptList[]).filter((list) => state[list]);
+    const chapterIds = Object.keys(state.paragraphs);
+    const cueChapterIds = Object.keys(state.cues);
+    [...lists, ...chapterIds.map((id) => `paragraphs:${id}`), ...cueChapterIds.map((id) => `cues:${id}`)].forEach((key) => unconfirmed.add(key));
+    // The store's list is stamped with its project, so it is taken as held, not read again from the host.
+    const put = (value: Loadable<ManuscriptChapter[]>) => set({ ...state, chapters: value });
+    if (state.chapters) void read('chapters', state.chapters, put, () => ports.readChapters(false));
+    lists.filter((list) => list !== 'chapters').forEach((list) => void load(list));
+    chapterIds.forEach((chapterId) => void loadParagraphs(chapterId));
+    void loadCues(cueChapterIds);
+  };
+
+  /** What is held was read between an attach and the host's answer: the host may have answered from a project the window had not heard of. */
+  let gap = false;
+  /**
+   * A switch heard from the store: an attach emptied it, the host's answer to one arrived (what was read meanwhile has no project on it, so it is read
+   * again, as the store does with its own such values), or the host named another project than what is held was read under.
+   */
+  const followProject = (store: NonNullable<ScriptPorts['store']>) => {
+    const heard = () => {
+      const emptied = store.generation() !== seen;
+      seen = store.generation();
+      if (store.unheard()) {
+        gap = true;
+        if (emptied) switchProject();
+        return;
+      }
+      const project = store.project();
+      const answered = gap;
+      const another = emptied && readUnder !== undefined && project !== readUnder;
+      gap = false;
+      readUnder = project;
+      if (answered) confirmProject();
+      else if (another) switchProject();
+    };
+    const off = store.subscribe(heard);
+    // A switch between the page's render and this subscription is heard now.
+    heard();
+    return off;
+  };
 
   return {
     getState: () => state,
@@ -192,11 +290,13 @@ export function createScriptData(ports: ScriptPorts): ScriptData {
       if (!state[list]) void load(list);
     },
     syncProject() {
-      const now = ports.generation?.();
+      // A reader that is wired hears the switch itself (`start` below), so this is for the switch it was not there to hear.
+      if (started > 0) return;
+      const now = ports.store?.generation();
       if (now === seen) return;
       seen = now;
-      // A reader that is wired hears the switch itself (the attach listener in `start` below), so this is for the switch it was not there to hear.
-      if (started > 0) return;
+      readUnder = ports.store?.project();
+      gap = ports.store?.unheard() ?? false;
       forgetOldProjectReads();
       state = { cues: {}, paragraphs: {} };
     },
@@ -218,9 +318,11 @@ export function createScriptData(ports: ScriptPorts): ScriptData {
     },
     retryFailed() {
       const { paragraphs, cues } = state;
-      LISTS.filter((list) => state[list]?.status === 'error').forEach((list) => void load(list));
-      failedIn(paragraphs).forEach((chapterId) => void loadParagraphs(chapterId));
-      void loadCues(failedIn(cues));
+      return Promise.all([
+        ...LISTS.filter((list) => state[list]?.status === 'error').map((list) => load(list)),
+        ...failedIn(paragraphs).map(loadParagraphs),
+        loadCues(failedIn(cues)),
+      ]);
     },
     start() {
       if (started++ === 0) {
@@ -228,22 +330,11 @@ export function createScriptData(ports: ScriptPorts): ScriptData {
         STORY_BIBLE_LISTS.filter((list) => state[list]).forEach((list) => void load(list));
         void loadCues();
         const offJob = ports.system.subscribeJobEnded(reloadLoaded);
-        const offProject = ports.system.subscribeProjectAttach((attach) => {
-          if (!attach.attached) return;
-          // The old project's answers are dropped and what the page was reading is read for the new one.
-          const hadChapters = Boolean(state.chapters);
-          const lists = (Object.keys(readers) as ScriptList[]).filter((list) => list !== 'chapters' && state[list]);
-          const chapterIds = Object.keys(state.paragraphs);
-          const cueChapterIds = Object.keys(state.cues);
-          forgetOldProjectReads();
-          seen = ports.generation?.();
-          // The old project's list goes with it; the store is emptied by the same attach and the page follows what it reads for the new project (`followChapters`).
-          set({ cues: {}, paragraphs: {}, chapters: undefined });
-          if (hadChapters) void load('chapters');
-          lists.forEach((list) => void load(list));
-          chapterIds.forEach((chapterId) => void loadParagraphs(chapterId));
-          void loadCues(cueChapterIds);
-        });
+        const offProject = ports.store
+          ? followProject(ports.store)
+          : ports.system.subscribeProjectAttach((attach) => {
+              if (attach.attached) switchProject();
+            });
         const offChapters = ports.followChapters?.(
           (list) => set({ ...state, chapters: { status: 'ready', value: list } }),
           // A failed read of the store's list keeps the list on screen and says why, with the page's Retry (a failure never replaces a held value).

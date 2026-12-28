@@ -61,7 +61,7 @@ describe('a-recording-stops-what-the-app-plays', () => {
   it('asks every player, takes the plays notices away and says why once', () => {
     const dismiss = vi.spyOn(overlay, 'dismissTopic');
     const stops = [vi.fn(() => true), vi.fn(() => false), vi.fn(() => true)];
-    undo.push(...stops.map((stop) => registerAppAudio(stop)), registerPlayNotice('a-play'));
+    undo.push(...stops.map((stop) => registerAppAudio(stop, () => true)), registerPlayNotice('a-play'));
     setDawRecording('REAPER');
     // A renamed or repeated report of the same recording stops nothing again.
     setDawRecording('REAPER');
@@ -72,7 +72,12 @@ describe('a-recording-stops-what-the-app-plays', () => {
   });
 
   it('says nothing when nothing was sounding', () => {
-    undo.push(registerAppAudio(() => false));
+    undo.push(
+      registerAppAudio(
+        () => false,
+        () => false,
+      ),
+    );
     setDawRecording('REAPER');
     expect(toast).not.toHaveBeenCalled();
   });
@@ -104,18 +109,33 @@ describe('a-recording-stops-what-the-app-plays', () => {
   it('never starts the app as a provider, even when the DAW never answered (the press came first)', async () => {
     const hung = { name: 'REAPER', readiness: () => ({ ready: true as const }), play: () => new Promise<never>(() => {}) };
     const app = { name: APP, readiness: () => ({ ready: true as const }), play: vi.fn(() => ({ played: true as const })) };
+    const asked = playThrough([hung, app], 0, { deadlineMs: 1 });
     setDawRecording('REAPER');
-    await expect(playThrough([hung, app], 0, { deadlineMs: 1 })).resolves.toMatchObject({ by: null, notice: REFUSED });
+    await expect(asked).resolves.toMatchObject({ by: null, notice: REFUSED });
     expect(app.play).not.toHaveBeenCalled();
   });
 
-  it('takes its message away when the recording ends', () => {
-    const dismiss = vi.spyOn(overlay, 'dismissTopic');
+  it('takes every message saying the DAW records away when the recording ends, on any topic, and no other', () => {
+    toast.mockRestore();
     setDawRecording('REAPER');
-    expect(dismiss).not.toHaveBeenCalled();
+    overlay.toast(REFUSED, { tone: 'error', topic: 'a-play' });
+    overlay.toast(stoppedForRecordingSentence('REAPER'), { tone: 'error', topic: 'another-play' });
+    sayNothingPlays();
+    overlay.toast('The note was not saved.', { tone: 'error', topic: 'a-note' });
     setDawRecording(null);
-    expect(dismiss).toHaveBeenCalledWith('recording-stopped-audio');
-    dismiss.mockRestore();
+    expect(overlay.getSnapshot().toasts.map((message) => message.text)).toEqual(['The note was not saved.']);
+    overlay.dismissTopic('a-note');
+  });
+
+  it('answers at once while a recording is known of: no DAW is asked, however slow', async () => {
+    const play = vi.fn(() => new Promise<never>(() => {}));
+    const keepQuiet = vi.fn(() => new Promise<string | null>(() => {}));
+    setDawRecording('REAPER');
+    const hung = { name: 'REAPER', readiness: () => ({ ready: true as const }), play };
+    // No deadline: waiting on either call would never end.
+    await expect(playThrough([hung], 0, { keepQuiet })).resolves.toEqual({ by: null, notice: REFUSED, passed: [] });
+    expect(play).not.toHaveBeenCalled();
+    expect(keepQuiet).not.toHaveBeenCalled();
   });
 
   it('a refused press says it once: a page notice of the same recording is taken away', () => {
@@ -219,7 +239,7 @@ describe('a-recording-stops-what-the-app-plays', () => {
 
   it('hears the DAW through the app watcher', async () => {
     const stop = vi.fn(() => true);
-    undo.push(registerAppAudio(stop));
+    undo.push(registerAppAudio(stop, () => true));
     const api = createMockApi({}, { daw: {} });
     const control = window.__NARRATION_MOCK_DAW__ as DawMockControl;
     function Watcher() {

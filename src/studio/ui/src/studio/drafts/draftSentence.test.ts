@@ -54,6 +54,10 @@ describe('the question put to the narrator (#3404)', () => {
     expect(draftQuestion([entry('Alice')]).body).toBe('Save or discard your changes to Alice before leaving?');
   });
 
+  it('names what is about to happen when the narrator is not leaving (#4468)', () => {
+    expect(draftQuestion([entry('Alice')], 'the message is deleted').body).toBe('Save or discard your changes to Alice before the message is deleted?');
+  });
+
   it('offers only Discard, and no word about saving, when nothing held can be saved', () => {
     const row = held('a relationship you started', { saveable: false });
     expect(draftQuestion([row])).toEqual({
@@ -181,5 +185,19 @@ describe('an isolated narrator name in a label (#4129)', () => {
     const room = describeHeld(bare, 200).length;
     expect(describeHeld(labels, room)).toBe(describeHeld(labels, 200));
     expect(describeHeld(labels, 200)).toContain(`${FSI}${NAME}${PDI}`);
+  });
+});
+
+describe('a save that failed says why, when the editor knows (#4634)', () => {
+  const failed = (label: string, why?: string) => ({ label, saveable: true, why });
+  it('gives each draft its reason', () => {
+    expect(
+      saveVerdict({ saved: false, kept: [], failed: [failed('your credit template edit', 'Give the template a name.'), failed('the new type “Place”')] })
+        .message,
+    ).toBe('Your credit template edit did not save: give the template a name. The new type “Place” did not save.');
+  });
+
+  it('cuts a very long reason', () => {
+    expect(saveVerdict({ saved: false, kept: [], failed: [failed('your entry edit', 'x'.repeat(500))] }).message!.length).toBeLessThan(130);
   });
 });

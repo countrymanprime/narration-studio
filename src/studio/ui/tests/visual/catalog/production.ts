@@ -131,6 +131,28 @@ export const productionStates: StateEntry[] = [
   { page: 'production', state: 'import-activity-log', description: 'Production, manuscript import finished with its live activity log populated' },
   {
     page: 'production',
+    state: 'import-failed',
+    description: 'Production, a first import that failed (?mockNoManuscript=1&mockImportFails=1): the window says the manuscript was not imported, and why',
+  },
+  {
+    page: 'production',
+    state: 'import-failed-replace',
+    description: 'A replacement that failed before anything was cleared (?mockImportFails=1): the window says nothing was changed, and why',
+  },
+  {
+    page: 'production',
+    state: 'import-review-waiting',
+    description:
+      'Production, Import pressed and the host silent (?mockNoManuscript=1&mockImportHangs=1): the review with Back and Close switched off and the import button busy',
+  },
+  {
+    page: 'production',
+    state: 'import-review-overdue',
+    description: 'Production, the same after 10 s without an answer: the line saying it is taking longer, Close on again and Back still off',
+    reloadPerViewport: true,
+  },
+  {
+    page: 'production',
     state: 'import-confirm',
     description:
       'Production, import manuscript confirm dialog with format/paragraph/chapter preview (reached via Settings > Manuscript, "Replace manuscript…", since a manuscript is already loaded)',
@@ -144,6 +166,12 @@ export const productionStates: StateEntry[] = [
     page: 'production',
     state: 'import-confirm-markdown',
     description: 'Production, import review dialog for a Markdown file: the same review plus the chapter heading level choice in an options group',
+  },
+  {
+    page: 'production',
+    state: 'import-reset-question',
+    description:
+      'Production, the host holds a manuscript the page had not heard of (?mockNoManuscript=1&mockUnseenManuscript=1): the question that replaces it, over the review, with the keyboard on Keep the current manuscript',
   },
   {
     page: 'production',
@@ -243,7 +271,7 @@ export const productionStates: StateEntry[] = [
     page: 'production',
     state: 'report-dialog',
     description:
-      'Production, Export status report: two panes, the Include checkboxes (with the contracted amount and rate, off) and the format beside a tall live preview, under the 26 px title and "project · as of date"',
+      'Production, Export status report: two panes, the Include checkboxes (with the contracted amount and rate, off) and the format beside a tall live preview, under the dialog title with "project · as of date" as its subtitle',
   },
   {
     page: 'production',
@@ -274,7 +302,7 @@ export const productionStates: StateEntry[] = [
     page: 'production',
     state: 'recording-check-model-required',
     description:
-      "Production, Check recordings started with a speech model that is not installed (?mockAssets=missing): the first-use download question with the model's facts, over the dialog, never a silent download",
+      "Production, Check recordings started with a transcription model that is not installed (?mockAssets=missing): the first-use download question with the model's facts, over the dialog, never a silent download",
   },
   {
     page: 'production',

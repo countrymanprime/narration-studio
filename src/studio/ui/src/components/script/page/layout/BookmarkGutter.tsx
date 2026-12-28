@@ -2,6 +2,7 @@
 // bar on the lines it spans (the old reader's marker, re-homed unchanged in meaning, D22). The reader keeps its gutter slot the same
 // between renders so a paragraph is not redrawn on every change; the gutter reads what changes from this context instead.
 
+import type { AskedFocus } from '../../../../hooks/focusIsLost';
 import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
 import type { Bookmark } from '../../../../api/contracts/bookmarks';
 import type { ManuscriptParagraph } from '../../../../api/contracts/manuscript';
@@ -18,7 +19,7 @@ export type GutterState = {
   sample: RetailSampleRange | undefined;
   zoom: number;
   onUpdate: (id: string, label: string, note: string) => unknown;
-  onRemove: (id: string) => unknown;
+  onRemove: (id: string, ask?: AskedFocus) => unknown;
 };
 
 const NONE: readonly Bookmark[] = [];

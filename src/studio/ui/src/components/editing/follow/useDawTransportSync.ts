@@ -13,6 +13,9 @@ import { useVisible } from './useDawPlayPosition';
 export const LEASE_RENEW_MS = 3000;
 /** How long a play the app started may go without a position from the DAW before the page stops and says so. */
 export const SILENT_MS = 3000;
+/** How long a play may be unanswered with the lease held before silence counts: past the host's own wait for it (3 s and 20 s more), so
+ * only a call that never comes back ends here. */
+export const ANSWER_OWED_MS = 26_000;
 /** How often the DAW's play head is carried on between two of its readings, so the lit word advances word by word and does not wait for the next reading. */
 export const EXTRAPOLATE_MS = 50;
 /** How long a play asked before the watch lease was answered may go without a position before the page stops it and the DAW. */
@@ -113,20 +116,18 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
   /** The cursor key this hook placed from the DAW, so the page's cursor effect does not write it back. */
   const fromDaw = useRef<string | null>(null);
   const lastHeard = useRef(0);
+  /** The play (its `epoch`) whose answer the DAW still owes. */
+  const unanswered = useRef<number | null>(null);
   /** The stretch the DAW was asked to play and stop itself at: the document second the page's play ends at and the project second the DAW's does, and the
    * last play head heard while it played. */
   const range = useRef<{ docEnd: number; projectEnd: number; head: number; startedAt: number; length: number } | null>(null);
   const epoch = useRef(0);
   /** Plays asked of the DAW whose answer has not come: a "stopped" reading heard meanwhile is the page's own earlier stop, not the narrator's. */
   const asking = useRef(0);
-  /** Until this time, a "playing" reading with no play of the page's is the late play the page just stopped, not a play the narrator started in the DAW. */
-  const staleUntil = useRef(0);
   /** A "stopped" reading was heard while a play of the page was being asked, and no "playing" reading has come since: the page's own earlier stop, or the narrator's. */
   const stopHeard = useRef(false);
   /** The DAW's last refusal of a play was for a recording. */
   const recordingRefusal = useRef(false);
-  /** When the page last gave up or stopped a play: an ask still unanswered after that is the page's own old play, for `ABANDONED_ASK_MS`. */
-  const abandonedAt = useRef(0);
   /** The timer that ends the page's play as the narrator's stop when none of its "playing" readings follows its answer. */
   const stopWindow = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(stopWindow.current), []);
@@ -137,10 +138,20 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
     let alive = true;
     // A renewal that answers as the last one did changes nothing, so the page does not render every 3 s.
     const answer = (next: typeof lease): void => setLease((was) => (was.state === next.state && was.why === next.why ? was : next));
+    // On a slow link renewals overlap, so one answered after a newer one says nothing: a lost renewal is refused long after the
+    // ones behind it were answered (#3752).
+    let sent = 0;
+    let heard = 0;
     const renew = (): void => {
+      const mine = ++sent;
+      const newest = (next: typeof lease): void => {
+        if (!alive || mine < heard) return;
+        heard = mine;
+        answer(next);
+      };
       sync.dawTransportSync('watch', 0).then(
-        (result) => alive && answer(result.ok ? { state: 'ready', why: null } : { state: 'refused', why: result.message || null }),
-        () => alive && answer({ state: 'refused', why: null }),
+        (result) => newest(result.ok ? { state: 'ready', why: null } : { state: 'refused', why: result.message || null }),
+        () => newest({ state: 'refused', why: null }),
       );
     };
     renew();
@@ -164,8 +175,7 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
       owns.current = false;
       range.current = null;
       epoch.current += 1;
-      // The DAW went quiet: its answer to a play asked may still come, however late.
-      abandonedAt.current = Number.POSITIVE_INFINITY;
+      dawPlayOwner.giveUp();
       l.onLost(LOST);
     } else if (mine.current != null && l.state.playT === mine.current) {
       mine.current = null;
@@ -173,11 +183,56 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
     }
   }, [ready, guard]);
 
+  // A play the page had given up, or left, may have been followed as it started (#4142, #4654): its word goes out with it. A word the
+  // narrator stopped on before is kept. The word is the one lit when the DAW answers, not when it was asked: it is carried on meanwhile.
+  useEffect(
+    () =>
+      dawPlayOwner.onLateStop(() => {
+        const l = live.current;
+        if (mine.current != null && l.state.playT === mine.current && l.state.held) return undefined;
+        return () => {
+          const lit = mine.current;
+          if (owns.current || lit == null || live.current.state.playT !== lit) return;
+          mine.current = null;
+          dawPlaying.current = false;
+          live.current.dispatch({ type: 'play', t: null });
+        };
+      }),
+    [],
+  );
+
   const stopDaw = useCallback((): void => {
     void stopAndSay(dawNameOf(live.current.caps), stopFailedToast, () =>
-      sync.dawTransportSync('stop', 0).then((result) => (result.ok ? null : result.message)),
+      // Until the DAW answers the stop, what it reports playing is the play being stopped (#4141).
+      dawPlayOwner.whileStopping(() => sync.dawTransportSync('stop', 0)).then((result) => (result.ok ? null : result.message)),
     );
   }, [sync]);
+
+  /** Stops the app's own play only, answering whether it did: a play the narrator pressed in the DAW since is left (#4655). It answers when the
+   * DAW does, also after `stopAndSay` has said the DAW is slow: a stop that lands late has still stopped the play. */
+  const stopOwnDaw = useCallback(
+    (): Promise<boolean> =>
+      new Promise((answered) => {
+        void stopAndSay(dawNameOf(live.current.caps), stopFailedToast, () =>
+          dawPlayOwner
+            .whileStopping(() => sync.dawTransportSync('stopOwn', 0))
+            .then(
+              (result) => {
+                const stopped = result.ok && result.changed;
+                // Readings of the play just stopped may still be on their way. With nothing stopped, the narrator's play is followed on at once.
+                if (stopped) dawPlayOwner.linger(STALE_PLAY_MS);
+                answered(stopped);
+                return result.ok ? null : result.message;
+              },
+              (error: unknown) => {
+                answered(false);
+                throw error;
+              },
+            ),
+        );
+      }),
+    [sync],
+  );
 
   /** The DAW stopped the page's play (the stretch ended, or the narrator stopped it): a stretch the DAW stopped itself at the end of is the end of the page's play, as the page's own
    * stop at a time is; a DAW the narrator stopped short of it is the narrator's stop. */
@@ -208,7 +263,10 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
       if (l.state.playT != null && l.state.playT !== mine.current) return; // the app's own audio is playing: it wins
       if (at === null) return;
       mine.current = at.t;
-      if (l.state.playT !== at.t || l.state.held) l.dispatch({ type: 'play', t: at.t });
+      if (l.state.playT === at.t && !l.state.held) return;
+      l.dispatch({ type: 'play', t: at.t });
+      // A stop heard before the page draws again must find this playhead (#4141).
+      live.current = { ...l, state: { ...l.state, playT: at.t, held: false } };
     };
     const carry = setInterval(() => {
       if (!heard || !dawPlaying.current) return;
@@ -224,15 +282,17 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
       const moved = guard.heard(pos.editCursor) === 'moved';
       if (moved && !playing && !owns.current) {
         const key = l.clock?.wordAt(pos.editCursor)?.key ?? null;
-        if (key && key !== l.state.cursor) {
+        // A DAW sent to the chapter as it opened reports its first word: that does not take the narrator from the word they left it on.
+        const opening = l.state.restored ? l.doc.items.find((item) => item.t0 != null)?.key : undefined;
+        if (key && key !== l.state.cursor && key !== opening) {
           fromDaw.current = key;
           l.dispatch({ type: 'place', key });
         }
       }
       if (playing) {
         if (owns.current) stopHeard.current = false;
-        // A play the page gave up is still being asked, or was answered a moment ago: the DAW's play is that one, which the page stops.
-        if (!owns.current && ((asking.current > 0 && Date.now() - abandonedAt.current < ABANDONED_ASK_MS) || Date.now() < staleUntil.current)) return;
+        // A play the app let go of (still being asked, or being stopped, or stopped a moment ago): the DAW's play is that one.
+        if (!owns.current && dawPlayOwner.stale(ABANDONED_ASK_MS)) return;
         const started = !dawPlaying.current;
         dawPlaying.current = true;
         heard = { at: Date.now(), position: pos.playPosition };
@@ -284,6 +344,8 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
     }
     // A word left lit after a stop is not a play, unless the DAW plays again (at a second no word covers, so nothing cleared the hold).
     if (!ready || (state.playT != null && !(state.held && !dawPlaying.current)) || owns.current) return;
+    // A word the page only opened on is not a move: it is written once the narrator places the cursor, on it or elsewhere.
+    if (state.restored) return;
     if (cursor === fromDaw.current) {
       fromDaw.current = null;
       return;
@@ -309,7 +371,7 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
     return () => clearTimeout(timer);
     // The cursor is the trigger; the rest is read from the latest render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cursor]);
+  }, [cursor, state.restored]);
 
   // A play the app started stops being the DAW's if the DAW goes quiet. A play asked before the watch lease was answered (a click does not wait for it) is
   // given longer to be heard, and when it is not, the DAW is stopped too: no position will come to follow it.
@@ -331,10 +393,13 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
       }
       if (Date.now() - lastHeard.current <= (leased ? SILENT_MS : UNWATCHED_MS)) return;
       if (!leased && r) return;
+      // A play the DAW has not answered yet has no position to send: on a slow link that is not a DAW gone quiet (#3752). The host
+      // bounds the answer, and the silence counts from it.
+      if (leased && unanswered.current === epoch.current && Date.now() - lastHeard.current <= ANSWER_OWED_MS) return;
       owns.current = false;
       dawPlaying.current = false;
       epoch.current += 1;
-      abandonedAt.current = Number.POSITIVE_INFINITY;
+      dawPlayOwner.giveUp();
       // The page gave the play up: it owns nothing in the DAW, and a stale answer parked behind it is stopped.
       dawPlayOwner.release();
       live.current.onLost(leased ? LOST : UNFOLLOWED);
@@ -375,6 +440,8 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
       let why: string;
       recordingRefusal.current = false;
       asking.current += 1;
+      const answered = dawPlayOwner.asked();
+      unanswered.current = mineEpoch;
       try {
         dawPlayOwner.claim(token);
         const result = stretch
@@ -387,6 +454,8 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
         why = 'The DAW could not be asked to play.';
       } finally {
         asking.current -= 1;
+        answered();
+        if (unanswered.current === mineEpoch) unanswered.current = null;
       }
       guard.settled(generation, ok);
       // The stretch's clock runs from the DAW accepting the play, not from asking: a REAPER busy with another command answers late.
@@ -409,10 +478,7 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
       // A newer play of the page that is still being asked owns the DAW: this answer is stopped if that play fails (nothing then plays in the DAW), and dropped if
       // it settles (the DAW's one play is then the newer one).
       if (epoch.current !== mineEpoch) {
-        dawPlayOwner.stopOrOrphan(token, () => {
-          staleUntil.current = Date.now() + STALE_PLAY_MS;
-          stopDaw();
-        });
+        dawPlayOwner.stopOrOrphan(token, () => dawPlayOwner.lateStop(stopOwnDaw));
         return null;
       }
       dawPlayOwner.settle(token, stopDaw);
@@ -429,7 +495,7 @@ export function useDawTransportSync(options: DawTransportSyncOptions): DawTransp
     stop: () => {
       window.clearTimeout(stopWindow.current);
       epoch.current += 1;
-      abandonedAt.current = Date.now();
+      dawPlayOwner.abandon();
       stopHeard.current = false;
       range.current = null;
       const was = owns.current || dawPlaying.current;

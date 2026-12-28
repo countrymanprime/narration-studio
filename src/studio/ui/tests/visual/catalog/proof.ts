@@ -64,7 +64,7 @@ export const proofStates: StateEntry[] = [
     page: 'proof',
     state: 'compare-odd-chunk',
     description:
-      'Proof, Chapter 1 linked, Compare opened with a hand-edited chunk length in Settings (?mockSettings=odd-chunk): the setup starts on 60 s and a toast says the stored length is not one it offers',
+      'Proof, Chapter 1 linked, Compare opened with a hand-edited piece length in Settings (?mockSettings=odd-chunk): the setup starts on 60 s and a toast says the stored length is not one it offers',
     ...REFLOW,
   },
   {
@@ -118,7 +118,14 @@ export const proofStates: StateEntry[] = [
     page: 'proof',
     state: 'check-recordings-dialog',
     description:
-      "Proof, Chapter 4, the queue's Check recordings dialog before a run: the chapters to check and the shared options (speech model, larger model, chunk length, parallel processes, crossover, chapters at once)",
+      "Proof, Chapter 4, the queue's Check recordings dialog before a run: the chapters to check and the shared options (transcription model, larger model; behind Advanced piece length, transcriptions at once, crossover, chapters at once)",
+    ...REFLOW,
+  },
+  {
+    page: 'proof',
+    state: 'check-recordings-advanced',
+    description:
+      'Proof, the Check recordings dialog with Advanced open: piece length, overlap between pieces, transcriptions at once and chapters at once, and the summary under them',
     ...REFLOW,
   },
   {
@@ -220,6 +227,13 @@ export const proofStates: StateEntry[] = [
     page: 'proof',
     state: 'search-menu',
     description: 'Proof, all chapters, Ctrl+F then "rabbit": the jump menu searching the page, the matching notes listed under Notes with the word marked',
+    ...REFLOW,
+  },
+  {
+    page: 'proof',
+    state: 'decision-note-leave-confirm',
+    description:
+      'Proof, switching project with a note typed for a decision and not saved: the Unsaved changes confirm with Keep editing and Discard & continue',
     ...REFLOW,
   },
   {

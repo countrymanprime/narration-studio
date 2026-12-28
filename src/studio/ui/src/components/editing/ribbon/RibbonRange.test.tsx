@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { rangeFromAnywhere } from './makeRange';
 import { sameClock } from './docClock';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
@@ -311,7 +312,33 @@ describe('what a screen reader hears', () => {
     fireEvent.pointerMove(surface(), { clientX: xAt(6.296), pointerId: 1 });
     expect(status()).not.toMatch(/Range set/);
     fireEvent.pointerUp(surface(), { clientX: xAt(6.296), pointerId: 1 });
-    await waitFor(() => expect(status()).toMatch(/^Range set: 00:00:05\.540 to 00:00:06\.296, 0\.8 seconds, 2 words\./));
+    await waitFor(() =>
+      expect(status()).toMatch(
+        /^Range set: 00:00:05\.540 to 00:00:06\.296, 0\.8 seconds\. 2 words selected, \d\d:\d\d:\d\d\.\d{3} to \d\d:\d\d:\d\d\.\d{3}, \d+\.\d seconds\.$/,
+      ),
+    );
+  });
+
+  it('says the same range again when it is drawn again, and drops the sentence with the range (#3696)', async () => {
+    mount();
+    await ready();
+    const status = () => screen.getByRole('status').textContent;
+    drag(surface(), xAt(5.54), xAt(6.296));
+    await waitFor(() => expect(status()).toMatch(/^Range set/));
+    act(() => state.dispatch({ type: 'clear' }));
+    await waitFor(() => expect(status()).toBe(''));
+    drag(surface(), xAt(5.54), xAt(6.296));
+    await waitFor(() => expect(status()).toMatch(/^Range set/));
+  });
+
+  it('says nothing of its own when a key moves a handle (#3696)', async () => {
+    mount();
+    await ready();
+    drag(surface(), xAt(5.54), xAt(6.296));
+    const status = () => screen.getByRole('status').textContent;
+    await waitFor(() => expect(status()).toMatch(/^Range set/));
+    fireEvent.keyDown(endHandle(), { key: 'ArrowRight' });
+    await waitFor(() => expect(status()).toBe(''));
   });
 
   it('has no axe violations with a range and zoomed in', async () => {
@@ -559,7 +586,42 @@ describe('states', () => {
     act(() => state.dispatch({ type: 'place', key: 'p-1:0' }));
     await waitFor(() => expect(screen.getByText(/No audio to draw/)).toBeTruthy());
     expect(document.querySelector('[data-ribbon-surface]')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull();
+    // The zoom buttons keep their place, off with the reason, and no range is said (#3696).
+    for (const name of ['Zoom in', 'Zoom out']) {
+      const zoom = screen.getByRole('button', { name });
+      expect(zoom.getAttribute('aria-disabled')).toBe('true');
+    }
+    expect(document.querySelector('[data-view-label]')).toBeNull();
+  });
+
+  it('says a waveform that could not be read in one sentence, with no "No audio to draw" before it', async () => {
+    const api = { ...createMockApi(), workspacePeaks: () => Promise.reject(new Error('')) };
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Probe />
+          <WaveDock chapterId="chapter-1" clocks={sameClock([0])} take={null} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    act(() => state.dispatch({ type: 'place', key: 'p-1:0' }));
+    await waitFor(() => expect(screen.getByText('The waveform could not be read.')).toBeTruthy());
+  });
+
+  it('makes no range from outside the waveform when it has none to draw, and gives the lane’s reason (#4844)', async () => {
+    const api = { ...createMockApi(), workspacePeaks: async (chapterId: string) => ({ chapterId, items: [{ index: 0, reason: 'The source is not a WAV.' }] }) };
+    render(
+      <ApiProvider api={api}>
+        <EditingPageProvider doc={doc}>
+          <Probe />
+          <WaveDock chapterId="chapter-1" clocks={sameClock([0])} take={null} />
+        </EditingPageProvider>
+      </ApiProvider>,
+    );
+    act(() => state.dispatch({ type: 'select', anchor: 'p-1:0', head: 'p-1:1' }));
+    expect(rangeFromAnywhere(doc, state.state).unavailable).toBe('The waveform is still being read.');
+    await waitFor(() => expect(screen.getByText(/No audio to draw/)).toBeTruthy());
+    expect(rangeFromAnywhere(doc, state.state).unavailable).toBe('No audio to draw. The source is not a WAV.');
   });
 
   it('moving the cursor lets the range go', async () => {

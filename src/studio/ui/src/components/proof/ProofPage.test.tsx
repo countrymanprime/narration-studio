@@ -1,4 +1,6 @@
+import { currentPageContext, type PageItem } from '../../input/pageCommands';
 // @vitest-environment jsdom
+import { STALE_DECISION_SENTENCE } from './inspector/useShownEvidence';
 import { resetOpenOnce } from '../connection/useOpenOnce';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -9,8 +11,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { DAW_SETUPS } from '../../fixtures/daw';
 import { createMockApi } from '../../api/mockApi';
-import { WIRE_CHAPTERS, WIRE_TRANSCRIPT } from '../../api/mockFixtures';
+import { WIRE_CHAPTERS, WIRE_TRACKS_PROJECT, WIRE_TRANSCRIPT } from '../../api/mockFixtures';
 import { CommandRouter } from '../../input/router';
+import { gesture } from '../../input/gestures';
+import { defaultKeymap, type Keymap } from '../../input/keymap';
 import { createJournal } from '../../studio/journal/createJournal';
 import { StudioProvider } from '../../studio/StudioProvider';
 import { OverlayHost } from '../../overlay/OverlayHost';
@@ -85,6 +89,7 @@ function renderPage({
   footer = null,
   trackState = false,
   shared = null,
+  keymap,
 }: {
   api?: NarrationApi;
   at?: string;
@@ -94,6 +99,8 @@ function renderPage({
   trackState?: boolean;
   /** The chapter Proof and Master & QC share, set before the page opens (null leaves what storage holds). */
   shared?: string | null;
+  /** The router's keys, as the app's shell passes the narrator's; left out, the defaults. */
+  keymap?: Keymap;
 } = {}) {
   const handlers = { goTo: vi.fn(), goToScript: vi.fn(), goToBooth: vi.fn(), goToEditing: vi.fn() };
   const journal = createJournal({ dawName: () => 'REAPER', dawLastAction: async () => 'unknown' });
@@ -106,7 +113,7 @@ function renderPage({
     <MemoryRouter initialEntries={[...before, at]} initialIndex={before.length}>
       <ApiProvider api={api}>
         <StudioProvider journal={journal}>
-          <CommandRouter>
+          <CommandRouter {...(keymap ? { keymap } : {})}>
             <TooltipProvider>
               <Routes>
                 <Route path="/pickups" element={<p>The pickups page</p>} />
@@ -530,23 +537,46 @@ describe('proof-route-draws-the-mock-page', () => {
     renderPage({ at: '/proof?chapter=chapter-1' });
     const rows = () => [...screen.getByRole('region', { name: 'Notes' }).querySelectorAll<HTMLElement>('tr[data-row]')];
     await noteRows();
-    await waitFor(() => expect(rows()[0].getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(rows()[0].getAttribute('aria-current')).toBe('true'));
     press('j', 'KeyJ');
-    await waitFor(() => expect(rows()[1].getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(rows()[1].getAttribute('aria-current')).toBe('true'));
     fireEvent.change(await screen.findByRole('textbox', { name: 'Note with the decision (optional)' }), { target: { value: 'Say it slower' } });
     cleanup();
     renderPage({ at: '/proof?chapter=chapter-1' });
     await noteRows();
-    await waitFor(() => expect(rows()[1].getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(rows()[1].getAttribute('aria-current')).toBe('true'));
     expect((await screen.findByRole('textbox', { name: 'Note with the decision (optional)' })).getAttribute('value') ?? '').toBe('');
     expect((screen.getByRole('textbox', { name: 'Note with the decision (optional)' }) as HTMLTextAreaElement).value).toBe('Say it slower');
+  });
+
+  // The address changes before the view draws, so a key in between moves the note in the view being left: what the chapter then shows is kept for it (#4909).
+  it('keeps for a chapter the note its view shows, one chosen before that view drew included', async () => {
+    const rows = () => [...screen.getByRole('region', { name: 'Notes' }).querySelectorAll<HTMLElement>('tr[data-row]')];
+    const chosen = () => rows().find((row) => row.getAttribute('aria-current') === 'true')?.textContent;
+    renderPage({ at: '/proof?chapter=chapter-1' });
+    await noteRows();
+    await waitFor(() => expect(rows()[0].getAttribute('aria-current')).toBe('true'));
+    press('j', 'KeyJ');
+    await waitFor(() => expect(rows()[1].getAttribute('aria-current')).toBe('true'));
+    cleanup();
+    renderPage();
+    await noteRows();
+    await waitFor(() => expect(rows()[0].getAttribute('aria-current')).toBe('true'));
+    const inAll = chosen();
+    act(() => navigateTo('/proof?chapter=chapter-1'));
+    await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-1'));
+    await waitFor(() => expect(chosen()).toBe(inAll));
+    cleanup();
+    renderPage({ at: '/proof?chapter=chapter-1' });
+    await noteRows();
+    await waitFor(() => expect(chosen()).toBe(inAll));
   });
 
   it('opens on the first note, moves through the notes with J and K and with Down and Up, and Space is Hear it', async () => {
     renderPage();
     await noteRows();
     const selectedAt = (index: number) =>
-      (screen.getByRole('region', { name: 'Notes' }).querySelectorAll('tr[data-row]')[index] as HTMLElement).getAttribute('aria-selected');
+      (screen.getByRole('region', { name: 'Notes' }).querySelectorAll('tr[data-row]')[index] as HTMLElement).getAttribute('aria-current');
     await waitFor(() => expect(selectedAt(0)).toBe('true'));
     press('j', 'KeyJ');
     await waitFor(() => expect(selectedAt(1)).toBe('true'));
@@ -566,9 +596,9 @@ describe('proof-route-draws-the-mock-page', () => {
     renderPage();
     await noteRows();
     const fresh = () => [...screen.getByRole('region', { name: 'Notes' }).querySelectorAll<HTMLElement>('tr[data-row]')];
-    await waitFor(() => expect(fresh()[0].getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(fresh()[0].getAttribute('aria-current')).toBe('true'));
     press('j', 'KeyJ');
-    await waitFor(() => expect(fresh()[1].getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(fresh()[1].getAttribute('aria-current')).toBe('true'));
     expect(where()).toBe('/proof');
     const row = fresh().find((candidate) => /pink eyes/.test(candidate.textContent ?? ''))!;
     fireEvent.click(row);
@@ -579,7 +609,7 @@ describe('proof-route-draws-the-mock-page', () => {
     renderPage();
     await noteRows();
     const fresh = () => [...screen.getByRole('region', { name: 'Notes' }).querySelectorAll<HTMLElement>('tr[data-row]')];
-    await waitFor(() => expect(fresh()[0].getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(fresh()[0].getAttribute('aria-current')).toBe('true'));
     expect(where()).toBe('/proof');
     fireEvent.click(fresh()[0]);
     await waitFor(() => expect(where()).toMatch(/^\/proof\?chapter=chapter-\d+$/));
@@ -646,7 +676,7 @@ describe('proof-keys-follow-the-visible-list', () => {
     for (let n = 0; n < all.length + 2; n++) {
       press('ArrowDown', 'ArrowDown');
     }
-    await waitFor(() => expect(shown().filter((row) => row.getAttribute('aria-selected') === 'true')).toHaveLength(1));
+    await waitFor(() => expect(shown().filter((row) => row.getAttribute('aria-current') === 'true')).toHaveLength(1));
     // Waive what is selected: it must be a note on the list, so the list loses exactly one row.
     const before = shown().length;
     press('w', 'KeyW');
@@ -717,7 +747,7 @@ describe('proof-decisions-and-undo', () => {
     const at = rows.findIndex((row) => row.textContent?.includes('To review'));
     await user.click(rows[at]);
     const selected = () =>
-      [...screen.getByRole('region', { name: 'Notes' }).querySelectorAll('tr[data-row][aria-selected="true"]')].map((row) => row.getAttribute('data-row'));
+      [...screen.getByRole('region', { name: 'Notes' }).querySelectorAll('tr[data-row][aria-current="true"]')].map((row) => row.getAttribute('data-row'));
     const before = selected();
     expect(before).toHaveLength(1);
 
@@ -736,7 +766,7 @@ describe('proof-decisions-and-undo', () => {
     const rows = await noteRows();
     const at = rows.findIndex((row) => row.textContent?.includes('To review'));
     const selectedAt = (index: number) =>
-      (screen.getByRole('region', { name: 'Notes' }).querySelectorAll('tr[data-row]')[index] as HTMLElement).getAttribute('aria-selected');
+      (screen.getByRole('region', { name: 'Notes' }).querySelectorAll('tr[data-row]')[index] as HTMLElement).getAttribute('aria-current');
     await user.click(rows[at]);
     press('w', 'KeyW');
     await waitFor(() => expect(review).toHaveBeenCalledTimes(1));
@@ -760,13 +790,13 @@ describe('proof-decisions-and-undo', () => {
     const rows = await noteRows();
     const at = rows.findIndex((row) => row.textContent?.includes('To review'));
     const selectedAt = (index: number) =>
-      (screen.getByRole('region', { name: 'Notes' }).querySelectorAll('tr[data-row]')[index] as HTMLElement).getAttribute('aria-selected');
+      (screen.getByRole('region', { name: 'Notes' }).querySelectorAll('tr[data-row]')[index] as HTMLElement).getAttribute('aria-current');
     await user.click(rows[at]);
     press('w', 'KeyW');
     await waitFor(() => expect(review).toHaveBeenCalledTimes(1));
     await waitFor(async () => expect(await journal.entries()).toHaveLength(1));
     const [entry] = await journal.entries();
-    expect(entry.label).toMatch(/^Decision “Fine as read” at \d/);
+    expect(entry.label).toMatch(/^Decision “Fine as read” at \d\S* in .+/);
     expect(entry.undoable).toBe(true);
     const undone = await journal.undoLast();
     expect(undone.ok).toBe(true);
@@ -837,7 +867,7 @@ describe('proof-decisions-and-undo', () => {
     expect((await journal.undoLast()).ok).toBe(true);
     await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-1'));
     const back = await noteRows();
-    await waitFor(() => expect(back[at].getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(back[at].getAttribute('aria-current')).toBe('true'));
     expect(back[at].textContent).toContain('To review');
   });
 
@@ -878,7 +908,9 @@ describe('proof-decisions-and-undo', () => {
     await user.clear(within(inspector).getByRole('textbox', { name: /Note with the decision/ }));
     await user.type(within(inspector).getByRole('textbox', { name: /Note with the decision/ }), 'kept');
     await user.click(within(inspector).getByRole('button', { name: /Defer/ }));
-    expect(await within(inspector).findByRole('alert')).toBeTruthy();
+    // Said in the floating message, not a line of the panel (#4892).
+    expect(await screen.findByText(STALE_DECISION_SENTENCE)).toBeTruthy();
+    expect(within(inspector).queryByText(STALE_DECISION_SENTENCE)).toBeNull();
     expect((within(inspector).getByRole('textbox', { name: /Note with the decision/ }) as HTMLTextAreaElement).value).toBe('kept');
   });
 
@@ -1036,12 +1068,93 @@ describe('check-recordings-opens-from-proof', () => {
   });
 });
 
+describe('where the keyboard goes after a press (#4858)', () => {
+  const selectedRow = () => document.querySelector('section[aria-label="Notes"] tr[aria-current="true"]');
+
+  it('goes to the selected note’s row when a decision pressed with the mouse is refused', async () => {
+    const api = createMockApi();
+    vi.spyOn(api, 'findingsReview').mockRejectedValue(new Error('the notes are locked'));
+    renderPage({ api });
+    await noteRows();
+    await userEvent.click(await screen.findByRole('button', { name: /^Defer/ }));
+    await screen.findByText(/Not saved: the notes are locked/);
+    expect(document.activeElement).toBe(selectedRow());
+  });
+
+  it('stays on the button for a press made with the keyboard', async () => {
+    const api = createMockApi();
+    vi.spyOn(api, 'findingsReview').mockRejectedValue(new Error('the notes are locked'));
+    renderPage({ api });
+    await noteRows();
+    const button = await screen.findByRole('button', { name: /^Defer/ });
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    await screen.findByText(/Not saved: the notes are locked/);
+    expect(document.activeElement).not.toBe(selectedRow());
+  });
+});
+
+describe('the note keys in the list are the narrator’s own (#4857)', () => {
+  const rows = () => [...document.querySelectorAll<HTMLElement>('section[aria-label="Notes"] tbody tr[data-row]')];
+  const at = () => rows().findIndex((row) => row.getAttribute('aria-current') === 'true');
+  const rebound = async (changes: Keymap) => {
+    renderPage({ keymap: { ...defaultKeymap(), ...changes } });
+    await noteRows();
+    await userEvent.click(rows()[0]!);
+  };
+
+  it('moves one note for each press of a new key, with the keyboard, and ignores the old keys', async () => {
+    await rebound({ 'proof.note.next': [gesture('keyboard', 'KeyN')], 'proof.note.prev': [gesture('keyboard', 'KeyB')] });
+    await userEvent.keyboard('j{ArrowDown}');
+    expect(at()).toBe(0);
+    await userEvent.keyboard('n');
+    expect(at()).toBe(1);
+    expect(document.activeElement).toBe(rows()[1]);
+    await userEvent.keyboard('b');
+    expect(at()).toBe(0);
+    expect(document.activeElement).toBe(rows()[0]);
+  });
+
+  it('walks while a changed key is held, the keyboard going along', async () => {
+    await rebound({ 'proof.note.next': [gesture('keyboard', 'KeyN')] });
+    fireEvent.keyDown(document.activeElement!, { key: 'n', code: 'KeyN' });
+    fireEvent.keyDown(document.activeElement!, { key: 'n', code: 'KeyN', repeat: true });
+    await waitFor(() => expect(at()).toBe(2));
+    expect(document.activeElement).toBe(rows()[2]);
+  });
+
+  it('keeps the key that is left when the other is taken away', async () => {
+    await rebound({ 'proof.note.prev': [] });
+    await userEvent.keyboard('{ArrowDown}');
+    expect(at()).toBe(1);
+    await userEvent.keyboard('{ArrowUp}k');
+    expect(at()).toBe(1);
+    expect(document.activeElement).toBe(rows()[1]);
+  });
+});
+
 describe('the jump menu on Proof', () => {
   it('offers the chapter steps while Proof is showing', async () => {
     renderPage();
     await noteRows();
     const steps = providedCommands().filter((command) => command.group === 'Proof');
     expect(steps.map((command) => command.label)).toEqual(['Next chapter', 'Previous chapter']);
+  });
+
+  it('draws the keys the steps have now, and none for a step with no key (#4845)', async () => {
+    const api = createMockApi();
+    await api.saveSettings('Keymap', 'global', {
+      overrides: JSON.stringify({ version: 1, bindings: { 'proof.chapter.next': ['KeyN'], 'proof.chapter.prev': [] } }),
+    });
+    renderPage({ api });
+    await noteRows();
+    const keys = () =>
+      providedCommands()
+        .filter((command) => command.group === 'Proof')
+        .map((command) => command.keys);
+    await waitFor(() => expect(keys()).toEqual([['N'], undefined]));
+    await userEvent.hover(screen.getByRole('button', { name: 'Next chapter' }));
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Next chapter (N)');
   });
 });
 
@@ -1211,5 +1324,206 @@ describe('a-change-of-fix-alone-is-journalled', () => {
     await waitFor(async () => expect(await journal.entries()).toHaveLength(2));
     expect((await journal.undoLast()).ok).toBe(true);
     await waitFor(async () => expect((await noteRows())[0]!.textContent).toContain('Needs pickup'));
+  });
+});
+
+// #2828: a chapter is linked from the check card, and the card says what is true afterwards.
+describe('linking a track from the check card', () => {
+  /** The mock book with no chapter linked. */
+  const unlinked = () => createMockApi({}, { chapterTrackMappings: [] });
+  const card = () => screen.getByRole('region', { name: 'Recording check' });
+  const drawnCard = () => screen.findByRole('region', { name: 'Recording check' }, { timeout: 5000 });
+  const openDialog = async () => {
+    await userEvent.click(await within(await drawnCard()).findByRole('button', { name: 'Link track' }, { timeout: 5000 }));
+    return screen.findByRole('dialog', { name: /is not linked to a track$/ });
+  };
+
+  it.each([['Link track'], ['Create a new track']])('after %s the card reads the chapter again and the keyboard is not left on nothing', async (action) => {
+    const api = unlinked();
+    const chapters = vi.spyOn(api, 'manuscriptChapters');
+    renderPage({ api, at: '/proof?chapter=chapter-4', trackState: true });
+    const dialog = await openDialog();
+    // The app's page, which takes the keyboard when the button that opened the dialog has gone.
+    const main = document.body.appendChild(Object.assign(document.createElement('main'), { tabIndex: -1 }));
+    const picker = await within(dialog).findByRole('combobox');
+    if (action === 'Link track') await userEvent.selectOptions(picker, (within(picker).getAllByRole('option') as HTMLOptionElement[]).at(-1)!);
+    const press = await within(dialog).findByRole('button', { name: action });
+    await waitFor(() => expect(press.getAttribute('aria-disabled')).not.toBe('true'), { timeout: 3000 });
+    const before = chapters.mock.calls.length;
+    await userEvent.click(press);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(chapters.mock.calls.length).toBeGreaterThan(before));
+    await waitFor(() => expect(within(card()).queryByText(/No track is linked to it/)).toBeNull(), { timeout: 3000 });
+    await waitFor(() => expect(document.activeElement).toBe(main), { timeout: 3000 });
+    main.remove();
+  });
+
+  it('says a track REAPER has and the saved project does not is to be saved, with no Link track', async () => {
+    const { chapters } = await createMockApi().manuscriptChapters();
+    // Linked to a track REAPER has (read live), while the saved project, which the chapter list is read from, does not have it yet.
+    const mapping = {
+      trackGuid: WIRE_TRACKS_PROJECT.tracks[0]!.guid,
+      chapterId: chapters[0]!.id,
+      chapterTitle: chapters[0]!.title,
+      confirmedAt: '2026-01-01T00:00:00Z',
+    };
+    const api = createMockApi({}, { chapterTrackMappings: [mapping] });
+    vi.spyOn(api, 'manuscriptChapters').mockResolvedValue(
+      chaptersOf(chapters.map((c) => (c.id === mapping.chapterId ? { ...c, recordedSeconds: undefined, recordedUnavailable: 'track_missing' as const } : c))),
+    );
+    renderPage({ api, at: `/proof?chapter=${mapping.chapterId}`, trackState: true });
+    expect(await screen.findByText('Its track is not in the saved project yet. Save the project in REAPER.', {}, { timeout: 5000 })).toBeTruthy();
+    expect(within(card()).queryByRole('button', { name: 'Link track' })).toBeNull();
+  });
+
+  it.each([
+    ['multiple_tracks', 'Linking one track replaces the others.'],
+    ['track_missing', 'Linking a track replaces the old link.'],
+  ] as const)('the dialog for %s says what linking replaces', async (recordedUnavailable, sentence) => {
+    const api = unlinked();
+    const { chapters } = await api.manuscriptChapters();
+    vi.spyOn(api, 'manuscriptChapters').mockResolvedValue(
+      chaptersOf(chapters.map((c) => (c.id === 'chapter-4' ? { ...c, recordedSeconds: undefined, recordedUnavailable } : c))),
+    );
+    renderPage({ api, at: '/proof?chapter=chapter-4', trackState: true });
+    await userEvent.click(
+      await within(await screen.findByRole('region', { name: 'Recording check' })).findByRole('button', { name: 'Link track' }, { timeout: 5000 }),
+    );
+    expect(within(await screen.findByRole('dialog')).getByText(sentence)).toBeTruthy();
+  });
+});
+
+// #4720: the card follows the shared chapter list, so a save made in the DAW shows without leaving the page.
+describe('a chapter list that changes under Proof', () => {
+  it('is what the check card shows, after the window gains the focus', async () => {
+    const api = createMockApi();
+    const { chapters } = await api.manuscriptChapters();
+    const unsaved = chapters.map((c) => (c.id === 'chapter-4' ? { ...c, recordedSeconds: undefined, recordedUnavailable: 'unlinked' as const } : c));
+    const list = vi.spyOn(api, 'manuscriptChapters').mockResolvedValue(chaptersOf(unsaved));
+    renderPage({ api, at: '/proof?chapter=chapter-4', trackState: true });
+    expect(await screen.findByText('No track is linked to it.', {}, { timeout: 5000 })).toBeTruthy();
+    list.mockResolvedValue(chaptersOf(unsaved.map((c) => (c.id === 'chapter-4' ? { ...c, recordedSeconds: 61, recordedUnavailable: undefined } : c))));
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(screen.queryByText('No track is linked to it.')).toBeNull(), { timeout: 5000 });
+    expect(screen.getByRole('region', { name: 'Recording check' })).toBeTruthy();
+  });
+});
+
+// #4814: a note pressed in All chapters opens its chapter, which is read again. A decision made before that answer must still step to the chapter's next note.
+describe('a-decision-while-the-chapter-is-read (#4814)', () => {
+  it('steps to the next note of the chapter, not to another chapter’s', async () => {
+    const api = createMockApi();
+    const list = api.findingsList.bind(api);
+    vi.spyOn(api, 'findingsList').mockImplementation((query) => (query?.chapterId ? new Promise(() => {}) : list(query)));
+    const user = userEvent.setup();
+    renderPage({ api });
+    const [first] = await noteRows();
+    await user.click(first!);
+    await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-1'));
+    const own = (await list({})).findings.filter((finding) => finding.manuscript?.chapter_id === 'chapter-1');
+    await waitFor(async () => expect(await noteRows()).toHaveLength(own.length));
+    await user.click(within(screen.getByRole('complementary', { name: 'Note' })).getByRole('button', { name: /^Fine as read/ }));
+    await waitFor(async () => expect((await noteRows())[1]!.getAttribute('aria-current')).toBe('true'));
+  });
+});
+
+// #4821: one list in hand, read for one chapter. While another chapter's read is out, or after it failed, none of it is shown.
+describe('the notes of the chapter just left', () => {
+  const chapterTwo = (query: { chapterId?: string } | undefined) => query?.chapterId === 'chapter-2';
+  const step = async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Next chapter' }));
+  const listed = () =>
+    within(screen.getByRole('region', { name: 'Notes' }))
+      .queryAllByRole('row')
+      .filter((row) => row.hasAttribute('data-row'));
+
+  it('are not listed while the next chapter is read, and are not left there by a failed read', async () => {
+    const api = createMockApi();
+    const list = api.findingsList.bind(api);
+    // One gate for every read of the next chapter, as below: each fails, whenever it starts.
+    let held = 0;
+    let fail = (_: Error) => {};
+    const gate = new Promise<never>((_, reject) => (fail = reject));
+    gate.catch(() => {});
+    vi.spyOn(api, 'findingsList').mockImplementation((query) => {
+      if (!chapterTwo(query)) return list(query);
+      held += 1;
+      return gate;
+    });
+    const user = userEvent.setup();
+    renderPage({ api, at: '/proof?chapter=chapter-1' });
+    await noteRows();
+    await step(user);
+    await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-2'));
+    expect(listed()).toHaveLength(0);
+    expect(await screen.findByText('Reading the notes…')).toBeTruthy();
+    const off = within(screen.getByRole('group', { name: 'Resolution' })).getByRole('button', { name: /^Fine as read/ });
+    expect(off.getAttribute('aria-disabled')).toBe('true');
+    await waitFor(() => expect(held).toBeGreaterThan(0));
+    await act(async () => fail(new Error('The notes file is busy.')));
+    const notes = screen.getByRole('region', { name: 'Notes' });
+    expect(await within(notes).findByText('The notes could not be read')).toBeTruthy();
+    expect(within(notes).getByRole('button', { name: 'Retry' })).toBeTruthy();
+    expect(listed()).toHaveLength(0);
+  });
+
+  it('keep an undone note chosen while its own chapter is read again', async () => {
+    const api = createMockApi();
+    const list = api.findingsList.bind(api);
+    // One gate for every read: the undo starts several, and under load the page's own can start after the URL has moved. Keeping only the last read's
+    // release then left it held for ever, so the note never showed.
+    let hold = false;
+    let held = 0;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    vi.spyOn(api, 'findingsList').mockImplementation(async (query) => {
+      if (hold && query?.chapterId === 'chapter-1') {
+        held += 1;
+        await gate;
+      }
+      return list(query);
+    });
+    const user = userEvent.setup();
+    renderPage({ api, at: '/proof?chapter=chapter-1' });
+    const rows = await noteRows();
+    await user.click(rows[1]!);
+    const note = screen.getByRole('complementary', { name: 'Note' });
+    const taken = within(note).getByRole('heading', { level: 2 }).textContent;
+    await user.click(within(note).getByRole('button', { name: /^Fine as read/ }));
+    await waitFor(() => expect(within(screen.getByRole('complementary', { name: 'Note' })).getByRole('heading', { level: 2 }).textContent).not.toBe(taken));
+    await step(user);
+    await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-2'));
+    hold = true;
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(where()).toBe('/proof?chapter=chapter-1'));
+    await waitFor(() => expect(held).toBeGreaterThan(0));
+    await act(async () => release());
+    await waitFor(() => expect(within(screen.getByRole('complementary', { name: 'Note' })).getByRole('heading', { level: 2 }).textContent).toBe(taken));
+  });
+
+  // #4821: an unread list is not an empty one.
+  it.each(['slow', 'failed'])('draw no chapter as having none while a %s read of the book is out', async (kind) => {
+    const api = createMockApi();
+    const list = api.findingsList.bind(api);
+    let hold = false;
+    vi.spyOn(api, 'findingsList').mockImplementation((query) => {
+      if (!hold || query?.chapterId) return list(query);
+      return kind === 'slow' ? new Promise(() => {}) : Promise.reject(new Error('The notes file is busy.'));
+    });
+    const user = userEvent.setup();
+    renderPage({ api, at: '/proof?chapter=chapter-1' });
+    await noteRows();
+    hold = true;
+    await user.keyboard('{Escape}');
+    const strip = await screen.findByRole('group', { name: 'Open notes by chapter' });
+    if (kind === 'failed') await screen.findByText('The notes could not be read');
+    const tiles = within(strip).getAllByRole('button');
+    expect(tiles.length).toBeGreaterThan(1);
+    for (const tile of tiles) expect(tile.getAttribute('aria-label')).not.toMatch(/no notes|open of/);
+    expect([...strip.querySelectorAll('b')].filter((count) => count.dataset.text!.trim() !== '')).toHaveLength(0);
+    // The palette's chapter rows say no count either.
+    const hints = currentPageContext()!
+      .items.filter((item: PageItem) => item.group === 'Chapters')
+      .map((item: PageItem) => item.hint);
+    expect(hints.filter(Boolean)).toEqual([]);
   });
 });

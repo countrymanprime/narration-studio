@@ -63,3 +63,35 @@ describe('DeliveryProfileEditor', () => {
     expect(onCancel).not.toHaveBeenCalled();
   });
 });
+
+describe('Enter in a field of the profile (#3495)', () => {
+  it('saves from the name and from a limit, as Save profile does, and not while the profile is wrong', () => {
+    const onSave = vi.fn();
+    render(<DeliveryProfileEditor profile={{ ...MOCK_ACX, builtIn: false }} base={MOCK_ACX} pending={false} onCancel={vi.fn()} onSave={onSave} />);
+    const name = screen.getByLabelText('Name');
+    fireEvent.change(name, { target: { value: '' } });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.change(name, { target: { value: 'Mine' } });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    fireEvent.keyDown(screen.getAllByRole('textbox', { name: /lowest/ })[0]!, { key: 'Enter' });
+    expect(onSave).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('A refused save of the profile', () => {
+  it('is brought into view at the bottom of the scrolling dialog, each time it is refused', () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const editor = (pending: boolean, error?: string) => (
+      <DeliveryProfileEditor profile={{ ...MOCK_ACX, builtIn: false }} base={MOCK_ACX} pending={pending} error={error} onCancel={vi.fn()} onSave={vi.fn()} />
+    );
+    const refused = 'The profile was not saved: read-only.';
+    const view = render(editor(false));
+    view.rerender(editor(false, refused));
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+    view.rerender(editor(true, refused));
+    view.rerender(editor(false, refused));
+    expect(scroll).toHaveBeenCalledTimes(2);
+  });
+});

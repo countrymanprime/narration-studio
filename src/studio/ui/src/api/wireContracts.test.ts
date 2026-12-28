@@ -193,6 +193,7 @@ import {
   guideDialogueCuesSchema,
   speakerAttributionSchema,
   guideEntitiesSchema,
+  guideAliasRemoveResultSchema,
   guideMergeResultSchema,
   guidePreviewSchema,
   guideTypesChangedSchema,
@@ -241,6 +242,7 @@ import {
   dawPunchPrerollSchema,
   dawPlaceSchema,
   dawPositionSchema,
+  dawPreviewSchema,
   dawProjectEditedSchema,
   wordTimesSchema,
   dawProjectStateSchema,
@@ -258,6 +260,7 @@ import { unknownKeys } from './schemas/strictness';
 import { GOLDEN } from './contractGoldens';
 import { parseWire, parseWireJson, type WireContext } from './wire/parseWire';
 import { WireError } from './wire/WireError';
+import type { DawPreviewPosition } from './contracts/daw';
 import { creditsRows } from '../components/booth/readerModel';
 
 // docs/architecture/wire-contracts.md: the fixtures are the contract. Every payload the Go host and the Python sidecars write to
@@ -541,6 +544,14 @@ describe('golden payloads written by the Go host and the Python sidecars', () =>
     }
     const unlinked = await createMockApi({}, { reaperState: 'no_link', daw: {} }).readAloudRecordStartAt(chapter.id, 30);
     expect([unlinked.outcome, unlinked.reason]).toEqual([golden.no_link.outcome, golden.no_link.reason]);
+  });
+
+  it('answers a start from the end in the recording shape', async () => {
+    const api = createMockApi({}, { daw: {} });
+    const [chapter] = await ownChapters(api);
+    const started = await api.readAloudRecordStartAtEnd(chapter.id);
+    expectMatches(readAloudRecordingSchema, started, 'mock record start at the end');
+    expect(started.outcome).toBe('started');
   });
 
   it("every mock REAPER input answer passes the schema, preselects only a listed microphone, and matches the host's golden", async () => {
@@ -1123,6 +1134,23 @@ describe('answers of the mock client for the manuscript, Story Bible and project
     expect(await api.guideDeleteAll()).toEqual({ entries: 0, suggestions: 0 });
   });
 
+  it('a removed name answers its undo id, and the undo puts it back where it was or refuses with the reason', async () => {
+    const golden = parseWire(guideAliasRemoveResultSchema, readGolden('guide-alias-remove.json'), ctx('guide alias remove'));
+    expect(golden.undoId).toMatch(/^[0-9a-f]{16}$/);
+    const api = createMockApi();
+    const entry = (await api.guideEntities()).find((entity) => entity.aliases.length > 0)!;
+    const name = entry.aliases[0]!.text;
+    const before = await api.guideEntities();
+    const removed = await api.guideAliasRemove(entry.id, name);
+    expectMatches(guideAliasRemoveResultSchema, removed, 'mock guide alias remove');
+    await api.guideAliasRestore(entry.id, removed.undoId);
+    expect(await api.guideEntities()).toEqual(before);
+    await expect(api.guideAliasRestore(entry.id, removed.undoId)).rejects.toThrow('not kept');
+    const again = await api.guideAliasRemove(entry.id, name);
+    await api.guideEdit(entry.id, { aliases: name });
+    await expect(api.guideAliasRestore(entry.id, again.undoId)).rejects.toThrow('it is already in the list');
+  });
+
   it('the Story Bible merge answers its undo id, and the undo gives both entries back or refuses with the reason', async () => {
     const golden = parseWire(guideMergeResultSchema, readGolden('guide-merge.json'), ctx('guide merge'));
     expect(golden.undoId).toMatch(/^[0-9a-f]{16}$/);
@@ -1455,7 +1483,7 @@ describe('answers of the mock client for the manuscript, Story Bible and project
     expectMatches(creditsSetupStateSchema, notNow, 'mock credits setup, not now');
     expect(notNow).toMatchObject({ needed: false, banner: true, dismissed: 'session' });
     await api.saveCreditsProjectValues({ title: 'My Own Title' });
-    const saved = await api.creditsSetupSave({ title: 'Alice', author: 'Lewis Carroll', narrator: 'Ada Finch' });
+    const saved = await api.creditsSetupSave({ title: 'Alice', author: 'Lewis Carroll', narrator: 'Ada Finch' }, true);
     expectMatches(creditsSetupStateSchema, saved, 'mock credits setup, saved');
     expect(saved).toMatchObject({ needed: false, banner: false, fields: [] });
     expect((await api.creditsProjectValues()).values.title).toBe('My Own Title');
@@ -3304,7 +3332,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
   it('the heard words: a score is null with a reason except a misread, only an extra run is added, and the mock carries both', async () => {
     const golden = JSON.parse(readFileSync(`${GOLDEN_DIR}workspace-alignment-added-words.json`, 'utf8'));
     const parsed = workspaceAlignmentResultSchema.parse(golden);
-    expect(parsed.engine).toEqual({ id: 'whisper:small', name: 'Whisper small' });
+    expect(parsed.engine).toEqual({ id: 'whisper:small', name: 'small' });
     // A misread is scored by how alike the script's and the heard word sound (#2251 item 27); nothing else has a score.
     const unscored = (token: (typeof parsed.tokens)[number]): boolean => token.conf === null && token.confReason === 'no_word_scores';
     expect(parsed.tokens.every((token) => (token.status === 'misread' ? token.conf !== null && token.confReason === undefined : unscored(token)))).toBe(true);
@@ -3480,6 +3508,22 @@ describe('answers of the mock client for the settings, voice, model, transcript 
     const previewGone = await api.workspacePreviewTake(measured.id, 0, 1, 'take:{NOT-OFFERED}:{TAKE}');
     expectMatches(dawResultSchema, previewGone, 'mock preview take, not offered');
     expect(previewGone).toMatchObject({ ok: false, code: 'stale' });
+    // daw_preview_position: a take preview the mock starts says where it is and, once, that it is over, as the script's stream does.
+    const streaming = createMockApi({}, { ...linked, daw: {} });
+    const [heardTake] = (await streaming.workspaceTakes(measured.id, 0, 1)).candidates;
+    const heard: DawPreviewPosition[] = [];
+    const stop = streaming.subscribeDawPreview((position) => heard.push(position));
+    vi.useFakeTimers();
+    try {
+      expect((await streaming.workspacePreviewTake(measured.id, 0, 1, heardTake!.id)).ok).toBe(true);
+      await vi.advanceTimersByTimeAsync(61_000);
+    } finally {
+      vi.useRealTimers();
+      stop();
+    }
+    for (const position of heard) expectMatches(dawPreviewSchema, position, 'mock daw_preview_position');
+    expect(heard.at(-1)).toMatchObject({ takeId: heardTake!.id, over: true });
+    expect(heard.filter((position) => position.over)).toHaveLength(1);
     // The bridge refuses a preview while the DAW records, so the mock does (a take shown as playing during a recording hid the Retry path).
     const recordingApi = createMockApi({}, { ...linked, daw: { transport: { playing: false, recording: true } } });
     const whileRecording = await recordingApi.workspacePreviewTake(measured.id, 0, 1, first.id);
@@ -4102,6 +4146,14 @@ describe('answers of the mock client for the settings, voice, model, transcript 
     expect(refused.refused).toBe((await off.dawCapabilities()).capabilities.follow_position.message);
   });
 
+  it('daw_preview_position: the host goldens parse and every key is required (the mock’s stream is checked with its takes, below)', () => {
+    for (const name of ['daw-preview-position-playing.json', 'daw-preview-position-over.json']) expectMatches(dawPreviewSchema, readGolden(name), name);
+    const whole = readGolden('daw-preview-position-playing.json') as Record<string, unknown>;
+    for (const key of Object.keys(whole))
+      expect(dawPreviewSchema.safeParse(Object.fromEntries(Object.entries(whole).filter(([k]) => k !== key))).success, key).toBe(false);
+    expect(dawPreviewSchema.safeParse({ ...whole, elapsed: -1 }).success).toBe(false);
+  });
+
   it('dawTransportSync and daw_position_changed: the host goldens parse, every key is required, and the mock answers and streams as the host does', async () => {
     for (const name of ['daw-position-playing.json', 'daw-position-recording.json', 'daw-position-stopped-other-project.json'])
       expectMatches(dawPositionSchema, readGolden(name), name);
@@ -4601,7 +4653,8 @@ describe('answers of the mock client for the settings, voice, model, transcript 
     expectMatches(levelMatchApplyResultSchema, levelApplied, 'mock level match apply');
     expect(levelApplied.changed.length).toBe(levelPreview.candidates.length);
 
-    await expect(api.levelMatchPreview(chapterId, 'rms_dbfs', -6, 1)).rejects.toThrow();
+    // Matched: nothing left to change.
+    await expect(api.levelMatchPreview(chapterId, 'rms_dbfs', -6, 1)).resolves.toEqual({ candidates: [] });
   });
 
   it('the editing source choice defaults to items and round-trips through Set', async () => {
@@ -4835,6 +4888,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'editingAccept',
       'editingUnaccept',
       'editingCutsList',
+      'editingCutCheck',
       'editingCutRecord',
       'editingCutRemove',
       'editingWordFxList',
@@ -4865,6 +4919,9 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'marksEditMessage',
       'marksDeleteMessage',
       'marksRestoreMessage',
+      'marksChange',
+      'marksRestore',
+      'marksRestoreType',
       'marksSetStatus',
       'scriptPrepList',
       'scriptPrepSetChapter',
@@ -4890,6 +4947,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'readerState',
       'guideEntities',
       'guideCreate',
+      'guideAliasRemove',
       'guideMerge',
       'guideDeleteAll',
       'guidePreview',
@@ -5111,6 +5169,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'readAloudReaperState',
       'readAloudRecordStart',
       'readAloudRecordStartAt',
+      'readAloudRecordStartAtEnd',
       'readAloudRecordStop',
       'teleprompterReaperInput',
       'updateStatus',
@@ -5150,10 +5209,12 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'guidePronounceUser',
       'guidePronunciationUseAlternate',
       'guideUnmerge',
+      'guideAliasRestore',
       'guideDelete',
       'guideRelate',
       'guideUnrelate',
       'guideCorrectCue',
+      'guideRestoreCue',
       'guideMarkReviewed',
       'guideFlagReview',
       'guideSetSpeakerColor',
@@ -5221,6 +5282,7 @@ describe('answers of the mock client for the settings, voice, model, transcript 
       'subscribeDawCapabilities',
       'subscribeDawTransport',
       'subscribeDawPosition',
+      'subscribeDawPreview',
       'subscribeAudacityLink',
       'subscribeRecorderState',
       'subscribeRecorderLevel',
@@ -5957,6 +6019,7 @@ describe('the cuts bindings', () => {
     const { api, chapterId, line } = await firstLine();
     expectMatches(editCutsSchema, await api.editingCutsList(chapterId), 'mock cuts list (empty)');
     expectMatches(editCutsChangeSchema, await api.editingCutRecord(chapterId, { ...request(line.id, 20, 21), keys: [`${line.id}:2`] }), 'mock record');
+    expectMatches(editCutsSchema, await api.editingCutCheck(chapterId, request(line.id, 12, 13.5)), 'mock check');
     const recorded = await api.editingCutRecord(chapterId, request(line.id, 12, 13.5));
     expectMatches(editCutsChangeSchema, recorded, 'mock record');
     expect(recorded.changed).toEqual(['cut2']);
@@ -5986,7 +6049,7 @@ describe('the cuts bindings', () => {
     await expect(api.editingCutRecord(chapterId, { ...good, guid: '' })).rejects.toThrow('after the DAW made it');
     expect((await api.editingCutsList(chapterId)).cuts).toEqual([]);
     await api.editingCutRecord(chapterId, good);
-    await expect(api.editingCutRecord(chapterId, { ...good, a: 12.5, b: 14 })).rejects.toThrow('cut1');
+    await expect(api.editingCutRecord(chapterId, { ...good, a: 12.5, b: 14 })).rejects.toThrow('overlaps a cut made earlier');
   });
 
   it('the schemas read the goldens and refuse a negative time, an unknown key or a fade the host never sends', () => {
@@ -6038,7 +6101,7 @@ describe('the cuts bindings', () => {
     const recorded = await api.editingCutRecord(chapterId, request);
     expectMatches(editCutsChangeSchema, recorded, 'mock wordless record');
     expect(recorded.cuts[0]).toMatchObject({ pid: '', keys: [], words: [], paragraph: null, stale: false });
-    await expect(api.editingCutRecord(chapterId, { ...request, a: 31, b: 32 })).rejects.toThrow('cut1');
+    await expect(api.editingCutRecord(chapterId, { ...request, a: 31, b: 32 })).rejects.toThrow('overlaps a cut made earlier');
     await expect(api.editingCutRecord(chapterId, { ...request, a: 40, b: 41, pid: line.id })).rejects.toThrow('choose a word first');
     await expect(api.editingCutRecord(chapterId, { ...request, a: 40, b: 41, keys: [`${line.id}:0`] })).rejects.toThrow('not in this chapter');
   });
@@ -6103,6 +6166,7 @@ describe('the marks bindings', () => {
     expect(added).toMatchObject({ status: 'open', thread: [] });
     expect(parseWire(marksSchema, readGolden('marks-remove.json'), ctx('marks remove')).marks).toHaveLength(2);
     expect(parseWire(marksSchema, readGolden('marks-types.json'), ctx('marks types')).types.at(-1)?.key).toBe('accent');
+    expect(parseWire(marksSchema, readGolden('marks-restore-type.json'), ctx('marks restore type')).types).toHaveLength(6);
     const type = list.types[0];
     expect(markTypeSchema.safeParse({ ...type, colour: 'pink' }).success).toBe(false);
     expect(markTypeSchema.safeParse({ ...type, style: 'zigzag' }).success).toBe(false);
@@ -6154,6 +6218,22 @@ describe('the marks bindings', () => {
     expect(restored.thread).toEqual(edited.thread);
     expect((await api.marksSetStatus(question.id, 'resolved')).status).toBe('resolved');
     expect((await api.marksSetStatus(question.id, 'open')).status).toBe('open');
+  });
+
+  it('the mock changes a mark in place and puts a deleted one back whole, through the schema', async () => {
+    const { api, chapterId, line } = await firstLine();
+    const mark = await api.marksAdd(chapterId, line.id, 0, 4, 'stress', '');
+    const replied = await api.marksReply(mark.id, 'you', 'Hard.');
+    const asked = await api.marksChange(mark.id, 'ask', 'Is this right?');
+    expectMatches(markSchema, asked, 'mock marks change');
+    expect([asked.id, asked.status, asked.thread]).toEqual([mark.id, 'open', replied.thread]);
+    await expect(api.marksChange(mark.id, 'ask', ' ')).rejects.toThrow('write the question first');
+    await expect(api.marksChange(mark.id, 'nope', '')).rejects.toThrow('that kind of mark');
+    await api.marksRemove(mark.id);
+    const back = await api.marksRestore(asked);
+    expectMatches(markSchema, back, 'mock marks restore');
+    expect(back).toEqual(asked);
+    await expect(api.marksRestore(asked)).rejects.toThrow('already there');
   });
 
   it('the mock refuses in a thread what the host refuses and changes nothing', async () => {
@@ -6348,6 +6428,10 @@ describe('the extraction bindings', () => {
     const accepted = parseWire(extractionDecisionSchema, readGolden('extraction-accept.json'), ctx('extraction accept'));
     expect(accepted.suggestion.status).toBe('accepted');
     expect(accepted.entryIds).toEqual(['white-rabbit']);
+    const edited = parseWire(extractionDecisionSchema, readGolden('extraction-accept-edited.json'), ctx('extraction accept edited'));
+    expect(edited.suggestion.suggested).toBeDefined();
+    const described = parseWire(extractionDecisionSchema, readGolden('extraction-accept-described.json'), ctx('extraction accept described'));
+    expect(described.suggestion.applied?.description).toBeTruthy();
   });
 
   it('the schema refuses an unknown kind, status or source, a confidence outside 0..1, a mismatched payload and an unknown key', () => {

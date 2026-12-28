@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { cutHostWords, LINKS_UNREAD } from '../chapterTracks/chapterLink';
 import { useChapterTrackState } from '../chapterTracks/ChapterTrackState';
 import { apiErrorMessage } from '../../api/errorMessage';
 import { usePort } from '../../ports/usePort';
@@ -60,7 +61,7 @@ export function useDawToolsSource(opened: number): DawToolsSource {
         if (active) setWrongProject(data.dawFileLinked && data.dawReachable && !data.dawProjectMatches ? wrongProjectReason(dawKind) : null);
       },
       (reason) => {
-        if (active) setWrongProject(`Whether ${recorderName(dawKind)} has the linked project open could not be read: ${apiErrorMessage(reason).slice(0, 200)}`);
+        if (active) setWrongProject(`Whether ${recorderName(dawKind)} has the linked project open could not be read: ${cutHostWords(apiErrorMessage(reason))}`);
       },
     );
     return () => {
@@ -74,15 +75,15 @@ export function useDawToolsSource(opened: number): DawToolsSource {
     !trackState.outline && trackState.reading && !readError
       ? READING_TRACKS
       : readError
-        ? `The REAPER project could not be read: ${readError.slice(0, 200)}`
+        ? `The REAPER project could not be read: ${cutHostWords(readError)}`
         : trackState.live.stale
           ? // A read that fails after a good one keeps the last tracks on screen; the tools say they are old rather than acting on them silently (#3415).
-            `The REAPER tracks could not be read again${trackState.live.error ? `: ${trackState.live.error.slice(0, 200).replace(/[.\s]+$/, '')}` : ''}. The last ones read are shown.`
+            `The REAPER tracks could not be read again${trackState.live.error ? `: ${cutHostWords(trackState.live.error).replace(/[.…\s]+$/, '')}` : ''}. The last ones read are shown.`
           : links.error
             ? // Already a whole sentence when the host refused the read (LINKS_UNREADABLE): not prefixed with itself.
               links.unreadable
               ? links.error
-              : `The chapter links could not be read: ${links.error.slice(0, 200)}`
+              : `${LINKS_UNREAD}: ${cutHostWords(links.error)}`
             : status.off;
   return {
     links,

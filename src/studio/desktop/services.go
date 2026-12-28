@@ -144,6 +144,7 @@ type hostServices struct {
 // Adding a binding:
 //  1. Start the body with `svc := h.services()` (or `service := h.services().guide`
 //     when one service is enough) and use it, and svc.config, only.
+//     If it writes project data with no job of its own, start with `defer h.holdProject()()` (attachhold.go).
 //  2. Add a row to stressReaders in hostrace_test.go if it reads a service.
 //  3. Never call a service while holding h.mu; never re-read a field in a goroutine.
 //  4. Run `go -C src/studio/desktop test ./...`. A direct h.guide read fails

@@ -257,6 +257,7 @@ function hostApi(): DawHostApi {
     subscribeDawRecordEnded: () => () => {},
     dawProjectState: () => Promise.resolve(read('daw-project-state-saved.json', dawProjectStateSchema)),
     readAloudRecordStart: (chapterId) => Promise.resolve(recording(known.chapterIds.includes(chapterId) ? 'ready.start' : 'track_missing.start')),
+    readAloudRecordStartAtEnd: (chapterId) => Promise.resolve(recording(known.chapterIds.includes(chapterId) ? 'ready.start' : 'track_missing.start')),
     // ReadAloudRecordStartAt: the time is checked first, a chapter with no track is the start's stale refusal, and a start at 30 s is
     // the started golden. Any other time has no golden.
     readAloudRecordStartAt: (chapterId, at) => {
@@ -291,6 +292,7 @@ function hostApi(): DawHostApi {
         ),
       ),
     dawStopFilePreview: () => Promise.resolve(read('daw-file-preview-stopped.json', dawResultSchema)),
+    subscribeDawPreview: () => () => undefined,
     // WorkspaceHideTakes: a kept take the host offers mutes its item's others (or finds none), and any other id is the stale refusal.
     workspaceHideTakes: (chapterId, _first, _last, keepCandidateId) => {
       if (!known.chapterIds.includes(chapterId) || !known.candidateIds.includes(keepCandidateId)) return Promise.resolve(staleRefusal(DAW_ANSWERS.staleHide));

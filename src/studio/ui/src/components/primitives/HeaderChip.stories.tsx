@@ -42,6 +42,20 @@ export const Timer: Story = {
   },
 };
 
+// The header's mark for what still runs that no page owns (`RunningMark`): a take in the Booth's REC colours, an open microphone outlined.
+export const StillRunning: Story = {
+  render: () => (
+    <>
+      <HeaderChip tone="rec" onClick={fn()}>
+        REAPER is recording
+      </HeaderChip>
+      <HeaderChip tone="listening" onClick={fn()}>
+        Microphone on
+      </HeaderChip>
+    </>
+  ),
+};
+
 // The engine chip opens the engine panel: a button in the chip's shape.
 export const OpensThePanel: Story = {
   args: { tone: 'success', dot: 'var(--ok)', children: 'REAPER linked', onClick: fn() },

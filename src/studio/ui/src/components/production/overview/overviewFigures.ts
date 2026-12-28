@@ -67,10 +67,12 @@ export type KpiInputs = {
   due: Date | null;
   /** The day the page reads from, which decides whether a date prints its year. */
   today: Date;
-  openPickups: number;
+  /** Open pickup lines, or why they are not counted: the list is still being read, or cannot be. */
+  openPickups: number | 'reading' | 'unread';
   /** Minutes in the booth to redo the pickups. */
   pickupMinutes: Measured<number>;
-  delivery: Measured<DeliveryCounts>;
+  /** The chapters' delivery checks, or that they could not be read. */
+  delivery: Measured<DeliveryCounts> | 'unread';
 };
 
 // The tile tones the due date can take, each the tone of its registry status (schedule/progress.ts `TONE_STATUS`).
@@ -138,24 +140,41 @@ export function kpiTiles({ k, book, due, today, openPickups, pickupMinutes, deli
       key: 'pickups',
       target: 'pickups',
       label: 'Open pickups',
-      value: String(openPickups),
+      // Zero says there is nothing to do, so a list that is not read is not counted.
+      value: typeof openPickups === 'number' ? String(openPickups) : '—',
       // Booth time once a pickup session has been timed; a measured count has no "not measured yet" under it.
-      ...(pickupMinutes.ok ? { hint: `about ${pickupMinutes.value} min` } : {}),
-      tip: 'Time in the booth',
+      ...(openPickups === 'reading'
+        ? { hint: 'Reading…' }
+        : openPickups === 'unread'
+          ? { hint: 'Not read' }
+          : pickupMinutes.ok
+            ? { hint: `about ${pickupMinutes.value} min` }
+            : {}),
+      tip: openPickups === 'unread' ? 'The pickup list could not be read' : 'Time in the booth',
       tone: 'neutral',
     },
-    delivery.ok
+    delivery === 'unread'
       ? {
           key: 'delivery',
           target: 'master',
           label: 'Delivery check',
-          value: String(delivery.value.pass),
-          unit: `/ ${delivery.value.total}`,
-          hint: `${delivery.value.fail} fail · ${delivery.value.total - delivery.value.pass - delivery.value.fail} unchecked`,
-          tip: 'Chapters that pass ACX, fail, or have not been checked',
+          value: '—',
+          hint: 'Not read',
+          tip: 'The delivery check could not be read',
           tone: 'neutral',
         }
-      : { key: 'delivery', target: 'master', label: 'Delivery check', value: '—', hint: NOT_MEASURED, tip: delivery.reason, tone: 'neutral' },
+      : delivery.ok
+        ? {
+            key: 'delivery',
+            target: 'master',
+            label: 'Delivery check',
+            value: String(delivery.value.pass),
+            unit: `/ ${delivery.value.total}`,
+            hint: `${delivery.value.fail} fail · ${delivery.value.total - delivery.value.pass - delivery.value.fail} unchecked`,
+            tip: 'Chapters that pass ACX, fail, or have not been checked',
+            tone: 'neutral',
+          }
+        : { key: 'delivery', target: 'master', label: 'Delivery check', value: '—', hint: NOT_MEASURED, tip: delivery.reason, tone: 'neutral' },
     dueTile,
   ];
 }

@@ -15,16 +15,22 @@ const STOPPED_TOPIC = 'recording-stopped-audio';
 let recording: string | null = null;
 /** Stops one player's audio and answers whether it was sounding. */
 type Stop = () => boolean;
-const players = new Set<Stop>();
+/** One player: how to stop it, and whether it is sounding now. */
+type Player = { stop: Stop; playing: () => boolean };
+const players = new Set<Player>();
 /** The toast topics a play's notices take, so "stopped playing" never stands beside "Played in the app instead.". */
 const noticeTopics = new Set<string>();
 
 export const recordingDaw = (): string | null => recording;
 
-export function registerAppAudio(stop: Stop): () => void {
-  players.add(stop);
-  return () => void players.delete(stop);
+export function registerAppAudio(stop: Stop, playing: () => boolean): () => void {
+  const player = { stop, playing };
+  players.add(player);
+  return () => void players.delete(player);
 }
+
+/** Whether any of the app's players is sounding (or about to): nothing the narrator did not ask for takes the keyboard then (#4056). */
+export const appAudioPlaying = (): boolean => [...players].some((player) => player.playing());
 
 export function registerPlayNotice(topic: string): () => void {
   noticeTopics.add(topic);
@@ -34,13 +40,16 @@ export function registerPlayNotice(topic: string): () => void {
 /** The DAW records (its name) or does not (null). The start of a recording stops whatever the app plays and says why, once. */
 export function setDawRecording(name: string | null): void {
   const started = name !== null && recording === null;
-  // Over: a message saying the DAW records must not stand while the app plays again.
-  if (name === null && recording !== null) withdrawStoppedNotice();
+  // Over: no message saying the DAW records may stand while the app plays again, whichever page or topic it is on.
+  if (name === null && recording !== null) {
+    const over = [recordingSentence(recording), stoppedForRecordingSentence(recording)];
+    for (const toast of overlay.getSnapshot().toasts) if (over.includes(toast.text)) overlay.dismissToast(toast.id);
+  }
   recording = name;
   if (!started) return;
   let stopped = false;
   // Every player is asked, whatever another answered.
-  for (const stop of [...players]) stopped = stop() || stopped;
+  for (const { stop } of [...players]) stopped = stop() || stopped;
   if (!stopped) return;
   for (const topic of noticeTopics) overlay.dismissTopic(topic);
   overlay.toast(stoppedForRecordingSentence(name), { tone: 'error', topic: STOPPED_TOPIC });

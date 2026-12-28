@@ -76,6 +76,16 @@ func TestContractBootstrapOfAStandaloneLaunchWithNoProject(t *testing.T) {
 	contractfile.Check(t, "bootstrap-standalone", host.Bootstrap())
 }
 
+// A page reloaded during a take learns the chapter the host is recording (#4769).
+func TestContractBootstrapDuringATake(t *testing.T) {
+	host := contractHost(t, "")
+	host.config.projectName, host.config.daw = "", "Standalone"
+	host.mu.Lock()
+	host.readAloudRecordingChapter = "c-0001"
+	host.mu.Unlock()
+	contractfile.Check(t, "bootstrap-take", host.Bootstrap())
+}
+
 // How a project attach ends, as ProjectSwitch and ProjectCreateIn answer it, and the Story Bible answer that needs a voice.
 func TestContractProjectAttachResults(t *testing.T) {
 	for name, attached := range map[string]struct {
@@ -200,13 +210,13 @@ func contractServices(t *testing.T) contractFixture {
 
 func TestContractInstallJobs(t *testing.T) {
 	for name, job := range map[string]*installJob{
-		"tts-install-downloading":     {id: "tts-1", kind: installKindTts, assetID: "en_US-ljspeech-high", phase: installPhaseDownloading, message: "Downloading and verifying the approved voice…", done: 45678901, total: 114203981},
+		"tts-install-downloading":     {id: "tts-1", kind: installKindTts, assetID: "en_US-ljspeech-high", phase: installPhaseDownloading, message: "Downloading and checking the approved file…", done: 45678901, total: 114203981},
 		"tts-install-verifying":       {id: "tts-1", kind: installKindTts, assetID: "en_US-ljspeech-high", phase: installPhaseVerifying, message: "Checking the voice against its approved checksum…", done: 114203981, total: 114203981},
 		"tts-install-success":         {id: "tts-1", kind: installKindTts, assetID: "en_US-ljspeech-high", phase: installPhaseSuccess, message: "Voice installed and verified.", done: 114203981, total: 114203981},
 		"tts-install-error":           {id: "tts-1", kind: installKindTts, assetID: "en_US-ljspeech-high", phase: installPhaseError, message: "The downloaded voice did not match the approved file, so it was not installed.", errorText: "The downloaded voice did not match the approved file, so it was not installed.", done: 20000000, total: 114203981},
 		"tts-install-cancelled":       {id: "tts-1", kind: installKindTts, assetID: "en_US-ljspeech-high", phase: installPhaseCancelled, message: "Voice download cancelled.", done: 20000000, total: 114203981},
-		"whisper-install-downloading": {id: "whisper-1", kind: installKindWhisper, assetID: "small", phase: installPhaseDownloading, message: "Downloading and verifying the approved Whisper model…", done: 120000000, total: 486212372},
-		"whisper-install-success":     {id: "whisper-1", kind: installKindWhisper, assetID: "small", phase: installPhaseSuccess, message: "Whisper model installed and verified.", done: 486212372, total: 486212372},
+		"whisper-install-downloading": {id: "whisper-1", kind: installKindWhisper, assetID: "small", phase: installPhaseDownloading, message: "Downloading and checking the approved file…", done: 120000000, total: 486212372},
+		"whisper-install-success":     {id: "whisper-1", kind: installKindWhisper, assetID: "small", phase: installPhaseSuccess, message: "Transcription model installed and verified.", done: 486212372, total: 486212372},
 	} {
 		contractfile.Check(t, name, legacyInstall(snapshotInstall(job)))
 	}
@@ -227,7 +237,7 @@ func TestContractAssetsListAndVerify(t *testing.T) {
 		entry["path"] = "C:/Users/narrator/AppData/Local/" + brand.DataFolder + "/assets/" + entry["kind"].(string) + "/" + entry["id"].(string)
 	}
 	contractfile.Check(t, "assets-list", list)
-	contractfile.Check(t, "asset-install-downloading", snapshotInstall(&installJob{id: "tts-1", kind: installKindTts, assetID: "en_US-ljspeech-high", phase: installPhaseDownloading, message: "Downloading and verifying the approved voice…", done: 45678901, total: 114203981}))
+	contractfile.Check(t, "asset-install-downloading", snapshotInstall(&installJob{id: "tts-1", kind: installKindTts, assetID: "en_US-ljspeech-high", phase: installPhaseDownloading, message: "Downloading and checking the approved file…", done: 45678901, total: 114203981}))
 	unpack := installFailureText(&assets.StepError{Step: assets.StepUnpack, File: "torch.whl", Err: os.ErrPermission}, "analysis tool")
 	contractfile.Check(t, "asset-install-unpack-error", snapshotInstall(&installJob{id: "analysis-1", kind: installKindAnalysis, assetID: "booknlp-small", phase: installPhaseError, message: unpack, errorText: unpack,
 		errorDetail: "Unpacking torch-2.14.1-cp312-cp312-win_amd64.whl: open: Access is denied.", done: 220000000, total: 220000000}))
@@ -770,15 +780,15 @@ func TestContractCreditsChangedIsABooleanForTheLibraryAndTheProjectValues(t *tes
 	}
 	asked("false")
 	contractfile.Check(t, "credits-changed-default", false)
-	if _, err := host.CreditsSaveProjectValues("", "", "", "", "", "", "", "", "", "   "); err != nil {
+	if _, err := host.CreditsSaveProjectValues("   ", "", "", "", "", "", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	asked("false")
-	if _, err := host.CreditsSaveProjectValues("Alice", "", "", "", "", "", "", "", "", ""); err != nil {
+	if _, err := host.CreditsSaveProjectValues("Alice", "", "", "", "", "", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	asked("true")
-	if _, err := host.CreditsSaveProjectValues("", "", "", "", "", "", "", "", "", ""); err != nil {
+	if _, err := host.CreditsSaveProjectValues("", "", "", "", "", "", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	asked("false")
@@ -789,7 +799,7 @@ func TestContractCreditsChangedIsABooleanForTheLibraryAndTheProjectValues(t *tes
 	contractfile.Check(t, "credits-changed", true)
 }
 
-// The payload of the window:close-requested event (windowclose.go): no fields, the request is the event itself.
+// The payload of the window:close-requested event (windowclose.go): whether a take of this app's runs or is starting.
 func TestContractWindowCloseRequested(t *testing.T) {
-	contractfile.Check(t, "window-close-requested", map[string]any{})
+	contractfile.Check(t, "window-close-requested", windowCloseRequest(true, false))
 }

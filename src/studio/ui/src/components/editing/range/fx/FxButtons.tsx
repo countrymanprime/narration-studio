@@ -6,7 +6,7 @@ import { SelectionActionButton } from '../../bar/SelectionActionButton';
 
 /** Add FX (F): opens the DAW's own list at the button. With a `reason` it stays, disabled, and says why. */
 export const AddFxButton = ({ reason, onClick }: { reason?: string; onClick: (element: HTMLElement) => void }) => (
-  <SelectionActionButton icon="addFx" label="Add FX" hint="Add FX (F)" reason={reason} onClick={onClick} />
+  <SelectionActionButton icon="addFx" label="Add FX" command="editing.fx" reason={reason} onClick={onClick} />
 );
 
 /**

@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { overlay } from '../../overlay/overlayService';
+import { findToast } from '../../fixtures/toasts';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiContext';
 import { createMockApi } from '../../api/mockApi';
@@ -129,19 +132,14 @@ describe('the delivery profile editor over a save that never answers', () => {
   });
 
   it('a profile list read that fails after a good save says so, and the row shows the saved revision (#3461 round 9)', async () => {
-    const { api, dialog, name, notify } = await openEditor((change, real) => real(change));
+    const { api, dialog, name } = await openEditor((change, real) => real(change));
     const before = (await api.deliveryProfiles()).profiles.find((profile) => !profile.builtIn)!;
     vi.spyOn(api, 'deliveryProfiles').mockRejectedValue(new Error('The host could not list them.'));
     fireEvent.change(name, { target: { value: 'Tighter peak' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save profile' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await waitFor(() =>
-      expect(notify).toHaveBeenCalledWith(
-        expect.stringContaining('The delivery profiles could not be read: The host could not list them.'),
-        'error',
-        expect.anything(),
-      ),
-    );
+    const toast = await findToast('The delivery profiles could not be read: The host could not list them.');
+    expect(toast.action?.label).toBe('Retry');
     // The row is not left on the old name and revision.
     expect(screen.getByText('Tighter peak')).toBeTruthy();
     expect(before.name).not.toBe('Tighter peak');
@@ -213,6 +211,29 @@ describe('the delivery profile editor over a save that never answers', () => {
   });
 });
 
+describe('a double press on Duplicate (#4864)', () => {
+  it('makes one copy, though the button keeps the keyboard', async () => {
+    const api = createMockApi({}, { deliveryProfile: 'custom' });
+    const spy = vi.spyOn(api, 'deliveryDuplicateProfile');
+    render(
+      <ApiProvider api={api}>
+        <UnsavedDraftsProvider>
+          <TooltipProvider>
+            <Harness notify={vi.fn()} />
+          </TooltipProvider>
+        </UnsavedDraftsProvider>
+      </ApiProvider>,
+    );
+    const button = (await screen.findAllByRole('button', { name: /^Duplicate / })).at(-1)!;
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(button.getAttribute('aria-busy')).not.toBe('true'));
+    await userEvent.keyboard('{Enter}');
+    fireEvent.click(button, { detail: 2 });
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('the Duplicate toast of a delivery profile (#4129)', () => {
   // The profile's Name field is a plain input, drawn left to right: "<Arabic> copy" with the Arabic run first and "copy" to its right. A first-strong isolate in the toast would put "copy" on the other side.
   it('names the copy left to right, as the Name field draws it', async () => {
@@ -256,5 +277,86 @@ describe('the Duplicate toast of a delivery profile (#4129)', () => {
     fireEvent.click(await screen.findByRole('button', { name: `Delete ${arabic}` }));
     fireEvent.click(await screen.findByRole('button', { name: 'Delete profile' }));
     await waitFor(() => expect(notify).toHaveBeenCalledWith(`Deleted "\u2066${arabic}\u2069".`));
+  });
+});
+
+describe('the Duplicate buttons while a copy is out (#4864)', () => {
+  it.each([
+    ['a built-in', /^Duplicate ACX/],
+    ['a custom profile', /^Duplicate .*copy|^Duplicate My/],
+  ])('keeps the focus on the Duplicate of %s through a refusal', async (_, name) => {
+    const api = createMockApi({}, { deliveryProfile: 'custom' });
+    let refuse = () => {};
+    const duplicate = vi.spyOn(api, 'deliveryDuplicateProfile').mockImplementation(() => new Promise((__, reject) => (refuse = () => reject(new Error('no')))));
+    const notify = vi.fn();
+    render(
+      <ApiProvider api={api}>
+        <UnsavedDraftsProvider>
+          <TooltipProvider>
+            <Harness notify={notify} />
+          </TooltipProvider>
+        </UnsavedDraftsProvider>
+      </ApiProvider>,
+    );
+    const button = (await screen.findAllByRole('button', { name }))[0] as HTMLButtonElement;
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
+    // Switched off, it would drop the keyboard to the page (jsdom does not, a browser does).
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    expect(duplicate).toHaveBeenCalledTimes(1);
+    refuse();
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBeNull());
+    expect(document.activeElement).toBe(button);
+  });
+});
+
+describe('after a refused and a deleted delivery profile (#4864)', () => {
+  const renderList = (api: ReturnType<typeof createMockApi>, notify = vi.fn()) =>
+    render(
+      <ApiProvider api={api}>
+        <UnsavedDraftsProvider>
+          <TooltipProvider>
+            <Harness notify={notify} />
+          </TooltipProvider>
+        </UnsavedDraftsProvider>
+      </ApiProvider>,
+    );
+  const remove = async (button: HTMLElement) => {
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete profile' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  };
+
+  it('gives the keyboard to the next row, then to Duplicate when no row is left', async () => {
+    const api = createMockApi({}, { deliveryProfile: 'custom' });
+    const [builtIn] = (await api.deliveryProfiles()).profiles.filter((profile) => profile.builtIn);
+    await api.deliveryDuplicateProfile(builtIn!.id, builtIn!.version);
+    renderList(api);
+    const rows = await screen.findAllByRole('button', { name: /^Delete / });
+    expect(rows.length).toBeGreaterThan(1);
+    await remove(rows[0]!);
+    await waitFor(() => expect(document.activeElement?.hasAttribute('data-profile-delete')).toBe(true));
+    while (screen.queryAllByRole('button', { name: /^Delete / }).length > 0) await remove(screen.getAllByRole('button', { name: /^Delete / })[0]!);
+    await waitFor(() => expect(document.activeElement?.hasAttribute('data-profile-duplicate')).toBe(true));
+  });
+
+  it('takes a refused Duplicate’s message away once an action succeeds', async () => {
+    const api = createMockApi({}, { deliveryProfile: 'custom' });
+    const dismiss = vi.spyOn(overlay, 'dismissTopic');
+    vi.spyOn(api, 'deliveryDuplicateProfile').mockRejectedValueOnce(new Error('no'));
+    const notify = vi.fn();
+    renderList(api, notify);
+    const button = (await screen.findAllByRole('button', { name: /^Duplicate ACX/ }))[0]!;
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith('The profile was not duplicated: no', 'error', undefined, undefined, undefined, 'delivery-profiles-action'),
+    );
+    expect(dismiss).not.toHaveBeenCalledWith('delivery-profiles-action');
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBeNull());
+    fireEvent.click(button);
+    await waitFor(() => expect(dismiss).toHaveBeenCalledWith('delivery-profiles-action'));
   });
 });

@@ -1,10 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
+import { retryAction, type Notify } from '../../primitives/Toast';
 import { usePort } from '../../../ports/usePort';
+import { overlay } from '../../../overlay/overlayService';
 import type { Scope, ScopedSettingField } from '../../../types';
 
 type ScopeSettings = Record<string, ScopedSettingField[]>;
 const NO_FIELDS: ScopedSettingField[] = [];
+/** The toast topic of each scope's failed read, so the page can take it away when it goes. */
+const READ_TOPIC: Record<Scope, string> = { global: 'settings-read:global', project: 'settings-read:project' };
 
 /** One panel's unsaved edits, as the page's Save & continue / Discard & continue reach them. */
 export type SettingsForm = { dirty: boolean; save: () => Promise<boolean>; discard: () => Promise<void> };
@@ -51,7 +55,7 @@ export function SettingsFormsProvider({
   registerActions,
   children,
 }: {
-  notify: (message: string) => void;
+  notify: Notify;
   onDirtyChange: (dirty: boolean) => void;
   registerActions: (actions: { save: () => Promise<boolean>; discard: () => Promise<void> }) => void;
   children: ReactNode;
@@ -65,6 +69,7 @@ export function SettingsFormsProvider({
   // Whether the computer's file has been read yet, and why its last read failed: until it has been read, the Settings page shows that sentence
   // in its own alert instead of the categories (SettingsPage's `broken`).
   const globalRead = useRef<{ loaded: boolean; error?: string }>({ loaded: false });
+  const loadAgain = useRef<(scope: Scope) => Promise<void>>(async () => {});
 
   const load = useCallback(
     (scope: Scope) => {
@@ -85,7 +90,18 @@ export function SettingsFormsProvider({
           else await inFlight.current.global;
           // A failure the page's alert says already is not toasted as well (alignment audit R3SE2-4); any other read failure is.
           const { loaded, error: shown } = globalRead.current;
-          if (loaded || shown !== message) notify(message);
+          // A page that is gone says nothing: the Retry would read for it.
+          if (mounted.current && (loaded || shown !== message))
+            notify(
+              message,
+              'error',
+              retryAction(() => {
+                if (mounted.current) void loadAgain.current(scope);
+              }),
+              undefined,
+              undefined,
+              READ_TOPIC[scope],
+            );
         } finally {
           delete inFlight.current[scope];
         }
@@ -95,6 +111,17 @@ export function SettingsFormsProvider({
     },
     [system, notify],
   );
+
+  loadAgain.current = load;
+
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      Object.values(READ_TOPIC).forEach((topic) => overlay.dismissTopic(topic));
+    };
+  }, []);
 
   const register = useCallback((id: string, form: SettingsForm | undefined) => {
     if (form) forms.current.set(id, form);

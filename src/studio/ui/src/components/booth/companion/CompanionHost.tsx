@@ -8,7 +8,8 @@ import { CompanionShell } from '../CompanionShell';
 import { ResumePrompt } from '../ResumePrompt';
 import { recordedStart } from './companionResume';
 import { useRecordedThrough } from './useRecordedThrough';
-import { UnresolvedCreditsWarning } from '../UnresolvedCreditsWarning';
+import { CreditsWarning } from '../page/CreditsWarning';
+import { creditsFixAnchor } from '../../../creditsFix';
 import { flagMarks, flagSaves, visibleFlags, withMarks } from '../readerFlags';
 import { CREDITS_LABEL, readerMarks, type ReaderMark } from '../readerModel';
 import { loadFlagVisibility } from '../readerPreferences';
@@ -24,6 +25,7 @@ const NO_DISMISSED: ReadonlySet<number> = new Set();
 
 type Props = {
   source: BoothSource;
+  projectName?: string;
   /** The Story Bible entries; the ones this chapter mentions are marked in the text. Chapter mode only. */
   entities?: GuideEntity[];
   /** The Story Bible's types, which colour the entries' marks. */
@@ -33,7 +35,7 @@ type Props = {
   /** "Full app" and the double Escape: the Booth on the same chapter or credits. */
   onFullApp: () => void;
   /** The credits' unresolved-token warning's "Fill them in Settings". */
-  onFixCredits?: () => void;
+  onFixCredits?: (anchor: 'narrator' | 'credits') => void;
 };
 
 /**
@@ -43,7 +45,7 @@ type Props = {
  *
  * Flags the session raised are kept as findings when it ends and when the Companion is left, as in the Booth.
  */
-export function CompanionHost({ source, entities = NO_ENTITIES, types = NO_TYPES, notes = NO_NOTES, onFullApp, onFixCredits }: Props) {
+export function CompanionHost({ source, projectName, entities = NO_ENTITIES, types = NO_TYPES, notes = NO_NOTES, onFullApp, onFixCredits }: Props) {
   const api = useApi();
   const chapter = source.kind === 'chapter' ? source.chapter : undefined;
   const session = useTeleprompterSession({
@@ -106,11 +108,13 @@ export function CompanionHost({ source, entities = NO_ENTITIES, types = NO_TYPES
         model={session.model}
         active={session.active}
         recorded={recorded}
-        recordedPending={readingRecorded || (recordedThrough !== undefined && paragraphs === undefined)}
+        // No place is looked for until the text is read: a Retry of the text then keeps the card at its one line.
+        recordedPending={readingRecorded || paragraphs === undefined}
+        textUnread={session.textError !== undefined}
         onStartWord={(word) => session.setStartWord(word)}
       />
     ) : source.preview.unresolved.length > 0 ? (
-      <UnresolvedCreditsWarning kind={source.credits} tokens={source.preview.unresolved} onFix={onFixCredits} />
+      <CreditsWarning tokens={source.preview.unresolved} onFix={() => onFixCredits?.(creditsFixAnchor(source.preview.unresolved))} />
     ) : undefined;
 
   return (
@@ -124,6 +128,7 @@ export function CompanionHost({ source, entities = NO_ENTITIES, types = NO_TYPES
         thisChapter={thisChapter}
         marks={marks}
         header={header}
+        projectName={projectName}
         onFullApp={onFullApp}
       />
     </CommandScope>

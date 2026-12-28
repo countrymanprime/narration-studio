@@ -29,7 +29,7 @@ export const FromAction: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('button', { name: 'Mark done' })).toBeInTheDocument();
-    await expect(canvas.getByRole('button', { name: 'Undo' })).toHaveAttribute('aria-keyshortcuts', 'Ctrl+Z');
+    await expect(canvas.getByRole('button', { name: 'Undo' })).toHaveAttribute('aria-keyshortcuts', 'Control+Z');
     await expect(canvas.getByRole('button', { name: 'Delete' }).querySelector('svg')).toHaveAttribute('data-icon', 'trash-can');
   },
 };

@@ -87,7 +87,7 @@ describe('arrow-keys-move-through-the-list', () => {
   it('keeps one tab stop in the list, on the selected entry', async () => {
     const rows = await renderGuide();
     expect(rows.filter((row) => row.tabIndex === 0)).toHaveLength(1);
-    expect(rows.find((row) => row.tabIndex === 0)!.getAttribute('aria-selected')).toBe('true');
+    expect(rows.find((row) => row.tabIndex === 0)!.getAttribute('aria-current')).toBe('true');
   });
 
   it('is two rows of the key catalogue on the page scope, listed on the sheet and in Settings', () => {

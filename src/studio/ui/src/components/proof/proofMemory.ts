@@ -2,15 +2,14 @@ import { folderKey } from '../../projectFolder';
 import { observeSharedChapterWrites, sharedChapterWrites } from '../../sharedChapter';
 
 /**
- * What Proof keeps while the narrator is on another page: the note selected in each scope (a chapter, or All chapters) and the decision note typed
- * for a finding and not yet saved. Back from Booth, Script or Editing opens the page again, and without this it would start on the first note with an
- * empty box. It lives for the session only; the page's own state stays the truth while it is open.
+ * What Proof keeps while the narrator is on another page: the note selected in each scope (a chapter, or All chapters). Back from Booth, Script or Editing
+ * opens the page again, and without this it would start on the first note. It lives for the session only; the page's own state stays the truth while it is
+ * open. A decision note typed and not saved is kept with the app's other kept text (`studio/drafts/unsavedDrafts.tsx`, #4810).
  *
  * It also keeps, per project, whether the narrator chose All chapters. Proof otherwise opens on the chapter it last showed (`sharedChapter.ts`, which holds a chapter
  * and cannot say "All"), so a narrator who stepped back to All chapters is not put back on a chapter (#4099).
  */
 const selected = new Map<string, string>();
-const drafts = new Map<string, string>();
 /** Per project: how many times a choice, a link or a step had made a chapter the last one when All chapters was chosen. Any later one on another page ends the choice, even for the chapter already kept; merely opening a page is none (see `chosenAll`). */
 const allChosen = new Map<string, number>();
 const shownAll = new Set<string>();
@@ -55,19 +54,9 @@ export function chooseAll(projectFolder: string, all: boolean): void {
   else allChosen.delete(folderKey(projectFolder));
 }
 
-/** The typed, unsaved note for a finding, or undefined when none is kept. */
-export const recallDraft = (id: string): string | undefined => drafts.get(id);
-/** Keeps what was typed; text equal to the saved note, or nothing, is no draft. */
-export function rememberDraft(id: string, text: string, saved: string): void {
-  if (text === saved) drafts.delete(id);
-  else drafts.set(id, text);
-}
-export const forgetDraft = (id: string): void => void drafts.delete(id);
-
 /** Forgets everything: for tests. */
 export function forgetProofMemory(): void {
   selected.clear();
-  drafts.clear();
   allChosen.clear();
   shownAll.clear();
 }

@@ -6,6 +6,7 @@ import { KindChip } from '../../../../primitives/KindChip';
 import { SectionLabel } from '../../../../primitives/SectionLabel';
 import { StatusBadge } from '../../../../primitives/StatusBadge';
 import { PronSourceTag } from '../../../../storybible/source/PronSourceTag';
+import { RAIL_HEADING } from '../railHeading';
 
 /** The Story Bible's `Says`, `Does` and `Knows` properties under the mock's labels, for an entry whose type can speak (SN-X222,
  * docs/reference/data-files.md, SN-B97). */
@@ -73,7 +74,11 @@ export function EntryCard({
   return (
     <article aria-label={entry.canonical_name} className="flex flex-col gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-        <h3 className="m-0 min-w-0 truncate text-[1rem] font-semibold" title={entry.canonical_name}>
+        <h3
+          {...RAIL_HEADING}
+          className="m-0 min-w-0 truncate text-[1rem] font-semibold focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
+          title={entry.canonical_name}
+        >
           {entry.canonical_name}
         </h3>
         <KindChip kind="entity" colour={colour} label={entry.category} shape="tag" className="shrink-0 whitespace-nowrap" />

@@ -15,5 +15,6 @@ export const settingsCases: OverlayCase[] = [
   fromState('settings', 'speech-rules-navigate-away-confirm'),
   fromState('settings', 'key-navigate-away-confirm'),
   fromState('settings', 'credits-navigate-away-confirm'),
+  fromState('settings', 'credits-delete-confirm'),
   fromState('settings', 'help-open'),
 ];

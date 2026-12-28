@@ -12,6 +12,7 @@ import { SelectionActionButton } from '../bar/SelectionActionButton';
 import { registerWordMenuSection } from '../menu/wordMenuRegistry';
 import { heardWindow, summarize } from '../model';
 import { useEditingPage } from '../script/EditingPageState';
+import type { ExitGuard } from '../../../studio/drafts/exitGuard';
 import { VoiceSampleDialog, type Audition } from './VoiceSampleDialog';
 import { characterChoices, speakerOfWord } from './voiceSampleCharacters';
 import { voiceSampleRange } from './voiceSampleRange';
@@ -96,9 +97,11 @@ export function useVoiceSample({ chapterId, heading, workspace, items, mediaUrl,
           result.ok && file
             ? { sourceFile: file, start: result.range.sourceStart, end: result.range.sourceEnd, mediaUrl, ...(through ? { through } : {}) }
             : undefined;
+        const exit: ExitGuard = { current: null };
         overlay.open({
           kind: 'dialog',
           title: 'Voice sample',
+          beforeClose: () => exit.current?.() ?? true,
           dismissOnOutsidePress: false,
           returnFocus: returnToScript,
           render: ({ close }) => (
@@ -114,6 +117,7 @@ export function useVoiceSample({ chapterId, heading, workspace, items, mediaUrl,
               storage={storage}
               initialCharacterId={speaker ?? choices[0].id}
               onCancel={close}
+              exitGuard={exit}
               onSave={async (values) => {
                 if (!result.ok) return { ok: false, message: result.message };
                 const { range } = result;
@@ -207,7 +211,15 @@ export function useVoiceSample({ chapterId, heading, workspace, items, mediaUrl,
         order: 20,
         where: 'both',
         render: ({ keys, allCut }) =>
-          allCut ? null : <SelectionActionButton icon="voiceSample" label="Voice sample" hint="Mark a voice sample (V)" onClick={() => latest.current(keys)} />,
+          allCut ? null : (
+            <SelectionActionButton
+              icon="voiceSample"
+              label="Voice sample"
+              hint="Mark a voice sample"
+              command="editing.voice-sample"
+              onClick={() => latest.current(keys)}
+            />
+          ),
       }),
       registerWordMenuSection({
         // In the Mark band, with Mark as and Add note, not among the takes.

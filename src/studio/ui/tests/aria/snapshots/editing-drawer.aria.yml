@@ -16,4 +16,6 @@
         - group "Kind of finding"
         - group "Strength"
         - button "Preview"
-        - button /^Apply to \d+ selected$/
+        # Apply says why it is off in its hint, so it stands in the hint's group.
+        - group:
+          - button /^Apply to \d+ selected$/

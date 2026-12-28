@@ -42,13 +42,13 @@ const place = (chapterId: string) => ({ chapterId, paragraphId: '', word: 0 });
 const shown = (): string | undefined => spies.shellProps.mock.calls.at(-1)?.[0].chapterId;
 const ON_CHAPTER_1 = async () => ({ ...(await createMockApi().readerState()), activeChapter: 'Chapter 1' });
 
-function tree(api: NarrationApi, entry: string, projectFolder: string) {
+function tree(api: NarrationApi, entry: string, projectFolder: string, projectName?: string) {
   return (
     <MemoryRouter initialEntries={[entry]}>
       <ApiProvider api={api}>
         <CommandRouter>
           <Routes>
-            <Route path="/companion" element={<CompanionPage projectFolder={projectFolder} />} />
+            <Route path="/companion" element={<CompanionPage projectFolder={projectFolder} projectName={projectName} />} />
             <Route path="/booth" element={<p>the booth</p>} />
           </Routes>
           <Probe />
@@ -126,5 +126,12 @@ describe('the Companion opens on the chapter the Booth remembers', () => {
     await waitFor(() => expect(shown()).toBe('chapter-3'));
     view.rerender(tree(api, '/companion', '/b'));
     await waitFor(() => expect(shown()).toBe('chapter-2'));
+  });
+});
+
+describe('the Companion says which book is open (#4099)', () => {
+  it('hands the name to its window', async () => {
+    render(tree(createMockApi(), '/companion', '/proj', 'Voltage and the Undercroft'));
+    await waitFor(() => expect(spies.shellProps.mock.calls.at(-1)?.[0].projectName).toBe('Voltage and the Undercroft'));
   });
 });

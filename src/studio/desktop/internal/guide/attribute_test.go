@@ -69,6 +69,20 @@ func TestAttributeSpeakersRerunChangesNothingWhenNothingIsNew(t *testing.T) {
 	}
 }
 
+// A line set to narration stays so through a run (#4257).
+func TestAttributeSpeakersLeavesALineSetToNarration(t *testing.T) {
+	s := attributeProject(t)
+	attributed(t, s)
+	id := cuesByQuote(t, s)["Hello,"].ID
+	if err := s.CorrectCue(id, NarrationSpeaker); err != nil {
+		t.Fatal(err)
+	}
+	attributed(t, s)
+	if cue := cuesByQuote(t, s)["Hello,"]; cue.SpeakerEntityID != nil || cue.SpeakerSource != "narration" || !cue.Corrected {
+		t.Fatalf("cue = %+v", cue)
+	}
+}
+
 func TestAttributeSpeakersNeverOverwritesAConfirmedOrEditedLine(t *testing.T) {
 	s := attributeProject(t)
 	attributed(t, s)

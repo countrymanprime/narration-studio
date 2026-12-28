@@ -124,9 +124,24 @@ func tracksLiveIn(ctx context.Context, svc hostServices, lister dawport.TrackLis
 		// Only with a heartbeat that names a revision: the page stops its timer on one, and with no heartbeat nothing sends it the next event.
 		answer.Revision = read.revision
 	}
+	if answer.Source == tracksSourceLive && savedErr == nil {
+		project.Tracks = markNotSaved(saved, project.Tracks)
+	}
 	answer.Project = project
 	rememberVoiceTracks(svc, project)
 	return answer, nil
+}
+
+// markNotSaved flags each of live's tracks that the saved file does not have: the DAW has it, a close without a save loses it (#3416).
+func markNotSaved(saved tracks.Project, live []tracks.Track) []tracks.Track {
+	inFile := make(map[string]bool, len(saved.Tracks))
+	for _, track := range saved.Tracks {
+		inFile[guidKey(track.GUID)] = true
+	}
+	for i := range live {
+		live[i].NotSaved = !inFile[guidKey(live[i].GUID)]
+	}
+	return live
 }
 
 // revisionLister remembers the revision of the last list its lister answered.

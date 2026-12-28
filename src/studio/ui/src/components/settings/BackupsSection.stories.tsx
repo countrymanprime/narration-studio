@@ -93,8 +93,3 @@ export const HiddenReason: Story = {
 export const LoadError: Story = {
   args: { loadError: 'the DAW did not answer', onRetry: fn(), rows: [] },
 };
-
-// A refused save keeps the edit and says why in the host's words.
-export const SaveRefused: Story = {
-  args: { drafts: { 'backups.window_seconds': '60' }, saveError: 'the settings file is read-only' },
-};

@@ -65,8 +65,8 @@ func (p ttsProvider) remove(id string) error           { return p.manager.Remove
 type whisperProvider struct{ manager *whisper.Manager }
 
 func (whisperProvider) kind() string      { return installKindWhisper }
-func (whisperProvider) label() string     { return "Whisper model" }
-func (whisperProvider) noun() string      { return "Whisper model" }
+func (whisperProvider) label() string     { return "Transcription model" }
+func (whisperProvider) noun() string      { return "transcription model" }
 func (whisperProvider) endedKind() string { return jobKindWhisperInstall }
 
 func (p whisperProvider) items() []assetItem {

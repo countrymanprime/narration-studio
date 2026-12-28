@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useErrorToast } from '../../../hooks/useErrorToast';
 import type { ChooseState } from '../range/fx/useChooseInDaw';
 import { Button } from '../../primitives/Button';
 import { HelpButton } from '../../primitives/HelpButton';
@@ -24,7 +25,7 @@ export function ChooseInDaw({
   dawName: string;
   onKeep: () => void;
   onCancel: () => void;
-  onCheck: () => void;
+  onCheck: () => unknown;
 }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -32,6 +33,17 @@ export function ChooseInDaw({
     return () => clearInterval(timer);
   }, []);
   const { choice, heardAt, problem, busy, text } = state;
+  // The pressed button stays focusable while the DAW is asked, so a failure leaves focus on it (#4513).
+  const [pressed, setPressed] = useState<'keep' | 'cancel' | 'check'>();
+  const step = (which: 'keep' | 'cancel' | 'check', act: () => void) => ({
+    pending: busy && pressed === which,
+    disabled: busy && pressed !== which,
+    onClick: () => {
+      setPressed(which);
+      act();
+    },
+  });
+  const sayAgain = useErrorToast(problem);
   const quiet = heardAt === null ? false : now - heardAt > CHOOSE_QUIET_MS;
   const chosen = choice?.fx ?? [];
   return (
@@ -39,6 +51,8 @@ export function ChooseInDaw({
       role="group"
       aria-label={`Choosing in ${dawName}`}
       data-choose-in-daw
+      tabIndex={-1}
+      data-owns-keys
       className="flex flex-col gap-2 rounded-[var(--radius-button)] border border-[var(--border)] p-2 text-[length:var(--font-size-sm)]"
     >
       <p className="m-0">
@@ -66,19 +80,14 @@ export function ChooseInDaw({
           ))}
         </ul>
       ) : null}
-      {problem ? (
-        <p role="alert" className="m-0 [overflow-wrap:anywhere] text-[var(--danger-text)]">
-          {problem}
-        </p>
-      ) : null}
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" disabled={busy || !chosen.length} onClick={onKeep}>
+        <Button size="sm" {...step('keep', onKeep)} disabled={(busy && pressed !== 'keep') || !chosen.length}>
           Keep it
         </Button>
-        <Button size="sm" variant="secondary" disabled={busy} onClick={onCancel}>
+        <Button size="sm" variant="secondary" {...step('cancel', onCancel)}>
           Cancel
         </Button>
-        <Button size="sm" variant="secondary" disabled={busy} onClick={onCheck}>
+        <Button size="sm" variant="secondary" {...step('check', () => void Promise.resolve(onCheck()).then(sayAgain))}>
           Check again
         </Button>
       </div>

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 // #3416 item 60: an engine pointer inside a slide-over or dialog that does not close it opens the engine panel on top of it, and the two stack. Every
 // `EnginePanelLink` therefore passes `onOpen`, except those that sit on a page (listed here, each checked to have no overlay above it), and every
 // `ChapterTrackLinkFix` (whose list-error pointer is one) passes `onNavigate`.
-const PAGE_LEVEL = new Set(['proof/ProofChapterPage.tsx', 'proof/checkcard/CheckCard.tsx', 'booth/ResumePrompt.tsx']);
+const PAGE_LEVEL = new Set(['booth/ResumePrompt.tsx']);
 
 const root = join(__dirname, '..');
 function sources(dir: string): string[] {

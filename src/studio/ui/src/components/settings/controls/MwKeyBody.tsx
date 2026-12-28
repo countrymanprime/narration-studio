@@ -1,13 +1,26 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { apiErrorMessage } from '../../../api/errorMessage';
 import { useSharedSave, useUnsavedDraft } from '../../../studio/drafts/unsavedDrafts';
 import { usePort } from '../../../ports/usePort';
 import { Button } from '../../primitives/Button';
 import { HelpButton } from '../../primitives/HelpButton';
 import { Field } from '../../primitives/Field';
+import { UnreadLine } from '../../layout/UnreadLine';
+import { useFocusWhatCameIn } from '../../../hooks/useFocusWhatCameIn';
+import { overlay } from '../../../overlay/overlayService';
+import { useErrorToast } from '../../../hooks/useErrorToast';
 import { StatusBadge } from '../../primitives/StatusBadge';
 import { useSettingsHost } from '../row/SettingsHost';
 import { announceKeyChanged, useMwKeyStatus, useNetwork } from './mwKeyStatus';
+
+const FAILED = {
+  save: 'The key was not saved',
+  remove: 'The key was not removed',
+  test: 'The key could not be tested',
+  signup: 'The sign-up page did not open',
+};
+
+const ACTION_TOPIC = 'mw-key-action';
 
 /**
  * The body of "Merriam-Webster key": the narrator's own key for online lookups. It goes to the host once and never comes back; this only ever
@@ -20,18 +33,28 @@ export function MwKeyBody() {
   const network = useNetwork();
   const { status, error: readError, reload } = useMwKeyStatus();
   const [draft, setDraft] = useState('');
-  const [error, setError] = useState<string>();
+  // A refused save marks the box until the key is changed.
+  const [refused, setRefused] = useState(false);
+  const sayUnread = useErrorToast(!status && readError ? `The key’s state could not be read: ${readError}` : '', () => void reload());
   const [result, setResult] = useState('');
   const [busy, setBusy] = useState<'save' | 'remove' | 'test' | 'signup'>();
 
+  // Save key and Remove key replace the controls they were pressed on: the keyboard goes to the first of what came in.
+  const box = useRef<HTMLDivElement>(null);
+  const swap = useFocusWhatCameIn(box, busy === undefined ? String(status?.present) : undefined);
+
   const run = async (what: NonNullable<typeof busy>, action: () => Promise<void>): Promise<boolean> => {
     setBusy(what);
-    setError(undefined);
+    overlay.dismissTopic(ACTION_TOPIC);
+    setRefused(false);
     try {
       await action();
       return true;
     } catch (failure) {
-      setError(apiErrorMessage(failure));
+      setRefused(what === 'save');
+      swap.cancel();
+      // Raised here and not by the page, so a refusal that lands after the narrator left is still told.
+      overlay.toast(`${FAILED[what]}: ${apiErrorMessage(failure)}`, { tone: 'error', topic: ACTION_TOPIC });
       return false;
     } finally {
       setBusy(undefined);
@@ -44,6 +67,8 @@ export function MwKeyBody() {
       setResult('Key saved.');
       notify('Merriam-Webster key saved.');
       announceKeyChanged();
+      // Busy until the row shows it: the button cannot be pressed again meanwhile, and keeps the keyboard.
+      await reload();
     });
   const save = useSharedSave(saveNow);
   // A key entered and not yet saved is held text: leaving the page asks first (#3400).
@@ -54,6 +79,7 @@ export function MwKeyBody() {
       setResult('');
       notify('Merriam-Webster key removed.');
       announceKeyChanged();
+      await reload();
     });
   const test = () =>
     run('test', async () => {
@@ -63,19 +89,17 @@ export function MwKeyBody() {
     });
 
   if (!status) {
-    return readError ? (
-      <p role="alert" className="text-[0.8125rem] text-[var(--danger-text)]">
-        The key’s state could not be read: {readError}{' '}
-        <Button variant="link" size="sm" onClick={reload}>
-          Retry
-        </Button>
-      </p>
-    ) : (
-      <p className="text-[0.8125rem] text-[var(--text-muted)]">Reading the key’s state…</p>
+    return (
+      <UnreadLine
+        failed={Boolean(readError)}
+        reading="Reading the key’s state…"
+        unread="The key’s state is not known."
+        retry={() => reload().then(sayUnread)}
+      />
     );
   }
   return (
-    <div className="flex max-w-[60ch] flex-col gap-2">
+    <div ref={box} className="flex max-w-[60ch] flex-col gap-2">
       {status.present ? (
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge tone="success" label="Key saved" />
@@ -85,7 +109,16 @@ export function MwKeyBody() {
           <Button variant="secondary" size="sm" pending={busy === 'test'} disabled={busy !== undefined} onClick={() => void test()}>
             Test key
           </Button>
-          <Button variant="secondary" size="sm" pending={busy === 'remove'} disabled={busy !== undefined} onClick={() => void remove()}>
+          <Button
+            variant="secondary"
+            size="sm"
+            pending={busy === 'remove'}
+            disabled={busy !== undefined}
+            onClick={(event) => {
+              swap.ask('false', event.currentTarget);
+              void remove();
+            }}
+          >
             Remove key
           </Button>
         </div>
@@ -95,14 +128,35 @@ export function MwKeyBody() {
             <Field
               label="Merriam-Webster key"
               value={draft}
-              onChange={setDraft}
+              onChange={(value) => {
+                setDraft(value);
+                setRefused(false);
+              }}
               secret
+              onEnter={() => {
+                // As the Save key button: off with an empty box, and here it says why.
+                if (busy !== undefined) return;
+                if (draft.trim() === '') notify('Type or paste your key first.');
+                else {
+                  swap.ask('true', document.activeElement);
+                  void save();
+                }
+              }}
               placeholder="Paste your key here"
-              error={error}
-              disabled={busy !== undefined}
+              invalid={refused}
+              readOnly={busy !== undefined}
             />
           </div>
-          <Button variant="secondary" size="sm" pending={busy === 'save'} disabled={draft.trim() === '' || busy !== undefined} onClick={() => void save()}>
+          <Button
+            variant="secondary"
+            size="sm"
+            pending={busy === 'save'}
+            disabled={draft.trim() === '' || busy !== undefined}
+            onClick={(event) => {
+              swap.ask('true', event.currentTarget);
+              void save();
+            }}
+          >
             Save key
           </Button>
           <Button
@@ -115,11 +169,6 @@ export function MwKeyBody() {
             Get a free key
           </Button>
         </div>
-      )}
-      {status.present && error && (
-        <p role="alert" className="text-[0.8125rem] text-[var(--danger-text)]">
-          {error}
-        </p>
       )}
       <span className="flex items-center gap-2">
         <span role="status" className="text-[0.8125rem] text-[var(--text-muted)]">

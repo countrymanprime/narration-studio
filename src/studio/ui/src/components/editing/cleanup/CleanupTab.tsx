@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { describeApiError } from '../../../api/errorMessage';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
+import { apiErrorMessage } from '../../../api/errorMessage';
 import type { Finding } from '../../../api/contracts/findings';
 import { overlay } from '../../../overlay/overlayService';
 import { usePort } from '../../../ports/usePort';
@@ -15,6 +15,10 @@ import { CleanupList } from './CleanupList';
 import { NO_PLAYBACK, usePreviewPlay, windowOf, type PreviewPlayback } from './usePreviewPlay';
 import { useDawCapabilities } from '../../../hooks/useDawCapabilities';
 import { RepairInReaperButton } from '../../engine/RepairInReaperButton';
+import { focusIsLost } from '../../../hooks/focusIsLost';
+import { drawerTab, focusDrawerTab } from '../drawer/focusDrawerTab';
+import { useErrorToast } from '../../../hooks/useErrorToast';
+import { UnreadLine } from '../../layout/UnreadLine';
 
 const NO_TRIM = 'The DAW cannot trim ranges here yet.';
 
@@ -34,6 +38,9 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
   const dawName = useDawKind() ?? 'the DAW';
   const [findings, setFindings] = useState<Finding[]>([]);
   const [readError, setReadError] = useState<string | null>(null);
+  // Whether a read has ever answered: until one has, a list drawn empty would say there is nothing to clean up.
+  const [read, setRead] = useState(false);
+  const reads = useRef(0);
   const [op, setOp] = useState<CleanupKind>('gaps');
   const [params, setParams] = useState(initialParams);
   const [skip, setSkip] = useState<string[]>([]);
@@ -43,20 +50,28 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
   const [version, setVersion] = useState(0);
   const previewPlay = usePreviewPlay(playback);
 
-  useEffect(() => {
-    let live = true;
-    Promise.all([findingsPort.findingsList({ chapterId }), editing.editingCandidates(chapterId)])
+  const readFindings = useCallback(() => {
+    // Only the newest read's answer counts.
+    const mine = ++reads.current;
+    return Promise.all([findingsPort.findingsList({ chapterId }), editing.editingCandidates(chapterId)])
       .then(([page, candidates]) => {
-        if (!live) return;
+        if (mine !== reads.current) return;
         const seen = new Set<string>();
         setFindings([...page.findings, ...candidates].filter((f) => !seen.has(f.id) && !!seen.add(f.id)));
         setReadError(null);
+        setRead(true);
       })
-      .catch((reason: unknown) => live && setReadError(describeApiError(reason)));
-    return () => {
-      live = false;
-    };
-  }, [findingsPort, editing, chapterId, version]);
+      .catch((reason: unknown) => {
+        if (mine === reads.current) setReadError(apiErrorMessage(reason));
+      });
+  }, [findingsPort, editing, chapterId]);
+  useEffect(() => {
+    void readFindings();
+  }, [readFindings, version]);
+  const sayUnread = useErrorToast(readError && `The findings could not be read: ${readError}`, () => void readFindings());
+  const rereadFindings = () => readFindings().then(sayUnread);
+  // One line while the first read is out and once it failed, so the failure moves nothing below it.
+  const unread = !read;
 
   // What the DAW can do for the chosen operation is the inspector's to say; here only whether it is running.
   const { caps: dawCaps, failed: dawFailed } = useDawCapabilities();
@@ -90,8 +105,18 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
     setPreview(null);
   }, []);
 
+  // Once everything chosen is applied, Apply has nothing left and switches off: focus goes to the drawer's tab (#4513). The findings are read
+  // again after the answer, so this waits for the selection to empty; a failure keeps it, and focus stays on Apply.
+  const applied = useRef(false);
+  useEffect(() => {
+    if (!applied.current || busy || on.length > 0) return;
+    applied.current = false;
+    if (focusIsLost() || document.activeElement?.matches(':disabled')) focusDrawerTab();
+  }, [busy, on.length]);
+
   const apply = async () => {
     if (!deps) return;
+    applied.current = false;
     setBusy(true);
     const result = await journal.act(applyCleanupCommand(op, on, params[op], chapterId, deps, dawName));
     setBusy(false);
@@ -100,6 +125,7 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
       overlay.toast(result.refusal.reason, { tone: 'error' });
       return;
     }
+    applied.current = true;
     const outcome = result.value.value;
     overlay.toast(outcomeSentence(op, outcome, params[op]), outcome.refused ? { tone: 'error' } : undefined);
     setVersion((v) => v + 1);
@@ -116,22 +142,31 @@ export function CleanupTab({ chapterId, journal, deps, playback }: CleanupTabPro
         </span>
         <CleanupHeader counts={counts} op={op} onOp={choose} />
       </div>
-      {readError ? (
-        <p role="alert" className="m-0 pt-3 text-[var(--danger-text)]">
-          {readError}
-        </p>
-      ) : null}
-      <CleanupKindHeading kind={op} open={rows.length - fixed} fixed={fixed} />
-      <CleanupList
-        kind={op}
-        rows={rows}
-        params={params[op]}
-        skip={skip}
-        onToggle={(k, c) => toggle([k], c)}
-        onToggleAll={toggle}
-        playReason={NO_PLAYBACK}
-        {...(playback ? { onPlay: (r: CleanupRow) => playback.playFrom(...windowOf(r)) } : {})}
-      />
+      {unread ? (
+        <div className="pt-3">
+          <UnreadLine
+            failed={readError !== null}
+            reading="Reading the findings…"
+            unread="The findings could not be read."
+            retry={rereadFindings}
+            otherwise={drawerTab}
+          />
+        </div>
+      ) : (
+        <>
+          <CleanupKindHeading kind={op} open={rows.length - fixed} fixed={fixed} />
+          <CleanupList
+            kind={op}
+            rows={rows}
+            params={params[op]}
+            skip={skip}
+            onToggle={(k, c) => toggle([k], c)}
+            onToggleAll={toggle}
+            playReason={NO_PLAYBACK}
+            {...(playback ? { onPlay: (r: CleanupRow) => playback.playFrom(...windowOf(r)) } : {})}
+          />
+        </>
+      )}
       <CleanupInspector
         kind={op}
         params={params[op]}

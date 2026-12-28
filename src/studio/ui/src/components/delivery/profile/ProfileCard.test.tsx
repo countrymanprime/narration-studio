@@ -142,3 +142,10 @@ describe('profile-card-alignment', () => {
     expect(menu.className).toContain('disabled:text-[var(--text-muted)]');
   });
 });
+
+it('says a chosen profile that is gone in the words Master & QC uses, naming the one in use (#3850)', async () => {
+  const notice = 'The delivery profile this project chose is no longer there, so it is judged against the Global default.';
+  mount({ deliveryProfiles: async () => ({ ...stateOf(MOCK_ACX), projectChoice: { id: 'custom-1' }, notice }) });
+  expect(await screen.findByText('This project’s delivery profile is no longer there, so ACX is used.')).toBeTruthy();
+  expect(screen.queryByText(notice)).toBeNull();
+});

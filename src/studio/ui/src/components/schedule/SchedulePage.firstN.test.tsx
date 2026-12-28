@@ -140,6 +140,9 @@ describe('the First N finished minutes milestone (the sibling N)', () => {
       save(again);
       expect((await reasonOf(again)).textContent).toMatch(/^The book runs [\d,]+ finished minutes\. Write a whole number from 1 to [\d,]+\.$/);
       fireEvent.click(again.getByRole('button', { name: 'Cancel' }));
+      // An N was typed, so Cancel asks (#3495).
+      fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     }
     expect((await stored()).milestones[0].measure).toBe('min20');
   });

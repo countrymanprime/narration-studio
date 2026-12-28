@@ -6,11 +6,15 @@ import type { GestureEvent, InputSource } from './InputSource';
 import { createKeyboardSource } from './KeyboardSource';
 import { defaultKeymap, type Keymap } from './keymap';
 import { SCOPE_PRIORITY, type Scope } from './scopes';
-import { EDITABLE, isGuardedTarget, keyLayerOpen, OWNS_KEYS, ownsKeysByRole } from './targets';
+import { EDITABLE, fieldKeepsUndo, isGuardedTarget, isSlider, SLIDER_KEYS, keyLayerOpen, OWNS_KEYS, ownsKeysByRole, watchTyping } from './targets';
 
 const KEY_ROLE_TARGET = ownsKeysByRole;
 
-export type CommandHandlerEvent = { target: EventTarget | null };
+export type CommandHandlerEvent = {
+  target: EventTarget | null;
+  /** The keyboard key whose press ran the command, by its `code`: that key is down now, and its `keyup` is still to come. Absent for a pedal, a controller or the jump menu. */
+  key?: string;
+};
 type CommandHandler = (event: CommandHandlerEvent) => void;
 
 /** What a command whose row says `beatsFocus` answers for a gesture before any control has acted on it: it takes the key (and runs), or leaves it to the page. */
@@ -151,10 +155,11 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
     const claim = (event: GestureEvent): boolean => {
       const active = activeScopes(scopeStack.current);
       for (const scope of SCOPE_PRIORITY) {
-        if (!active.has(scope)) continue;
+        if (!active.has(scope) && scope !== 'global') continue;
         // As the ordinary pass: the first scope with a command registered for the gesture decides, so a row of a higher scope (a dialog's) is never skipped to reach the Booth's.
         const command = commandsForGesture(catalogRef.current, keymapRef.current, scope, event.gesture).find((row) => handlers.current.has(row.id));
         if (!command) continue;
+        if (!active.has(scope) && !command.throughLayers) continue;
         if (!command.beatsFocus || !claimers.current.has(command.id)) return false;
         const verdict = claimers.current.get(command.id)!({
           target: event.target,
@@ -173,6 +178,7 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
       return false;
     };
 
+    watchTyping();
     return activeSource.subscribe((event: GestureEvent) => {
       // The capture phase of a keyboard gesture is only for the claim pass; the same key is delivered again in the bubble phase if nothing took it.
       if (event.early) {
@@ -187,18 +193,24 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
         event.target instanceof Element &&
         !event.target.closest(EDITABLE) &&
         !event.target.closest(OWNS_KEYS) &&
-        !KEY_ROLE_TARGET(event.target) &&
+        !(KEY_ROLE_TARGET(event.target) && !isSlider(event.target)) &&
         !BUTTON_KEYS.includes(event.gesture.code);
       // A control left in a popup that has begun to close keeps Space and Enter (a button there would press) but no other key: it is going, and the key is the page's (#3906, #3931).
-      const guarded = isGuardedTarget(event.target) && !(event.context?.targetClosing && !BUTTON_KEYS.includes(event.gesture.code));
+      const guarded = isGuardedTarget(event.target, event.gesture.code) && !(event.context?.targetClosing && !BUTTON_KEYS.includes(event.gesture.code));
       // A row that reaches past every layer (`throughLayers`: F6 to the toasts) is not a key a menu or a list uses, so it runs from one; a text field still keeps it (#4253).
       const typing = event.target instanceof Element && (event.target.closest(EDITABLE) !== null || TYPED_ROLES.has(event.target.getAttribute('role') ?? ''));
       const reachesPast =
         !typing &&
         commandsForGesture(catalogRef.current, keymapRef.current, 'global', event.gesture).some((row) => row.throughLayers && handlers.current.has(row.id));
-      if (event.gesture.modifiers.length === 0 && guarded && !onlyButton && !reachesPast) return;
-      // A key a button's own list already used (the Story Bible's rows walk with the arrows) is not also the page's.
-      if (event.gesture.modifiers.length === 0 && guarded && event.consumed?.()) return;
+      // Escape only: rebound to a letter, the key is the field's text again.
+      const leavesFields =
+        event.gesture.code === 'Escape' &&
+        commandsForGesture(catalogRef.current, keymapRef.current, 'page', event.gesture).some((row) => row.fromFields && handlers.current.has(row.id));
+      if (event.gesture.modifiers.length === 0 && guarded && !onlyButton && !reachesPast && !leavesFields) return;
+      // A key a button's own list already used (the Story Bible's rows walk with the arrows) is not also the page's; nor one a slider answered itself,
+      // a key it does not usually use or an arrow with Shift.
+      if (event.gesture.modifiers.every((modifier) => modifier === 'Shift') && (guarded || isSlider(event.target)) && event.consumed?.()) return;
+      if (isSlider(event.target) && SLIDER_KEYS.has(event.gesture.code) && event.gesture.modifiers.every((modifier) => modifier === 'Shift')) return;
 
       // A popup that owns the keyboard (a popover, a menu, a dialog) is on top of the page: a key meant for it, a foot pedal's Space
       // included, must never reach the page behind it. Only a command of the `dialog` scope, or one with Ctrl, Alt or Meta held, still runs.
@@ -220,14 +232,18 @@ export function CommandRouter({ children, source, catalog = COMMAND_CATALOG, key
           return;
         }
         // A text field's own gesture (its undo): the field answers it, so nothing is consumed and nothing runs.
-        if (command.fieldsKeep && event.target instanceof Element && event.target.closest(EDITABLE)) return;
+        if (
+          command.fieldsKeep &&
+          (command.fieldsKeep === 'typing' ? fieldKeepsUndo(event.target) : event.target instanceof Element && event.target.closest(EDITABLE))
+        )
+          return;
         const handler = handlers.current.get(command.id)!;
         event.preventDefault();
         if (command.noisy && isRecordingRef.current()) {
           // Every noisy command plays something: its key says what its button would, on screen and read out (#4477).
           sayNothingPlays();
         } else {
-          handler({ target: event.target });
+          handler({ target: event.target, ...(event.gesture.source === 'keyboard' ? { key: event.gesture.code } : {}) });
         }
         return;
       }

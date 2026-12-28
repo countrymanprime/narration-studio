@@ -3,14 +3,14 @@ import { capitalised } from '../../../studio/dawNames';
 import { dawNameOf, PLAY_DEADLINE_MS } from '../../engine/ShowInDaw';
 import { overlay } from '../../../overlay/overlayService';
 import { retryAction } from '../../primitives/Toast';
-import { onSampleStart } from '../../voicesamples/samplePlayerStore';
+import { onPlayStart, startingPlay } from '../../../playback/onePlay';
 import { segmentAtElapsed, totalDuration, type PlaylistSegment } from '../../proof/playlist';
 import type { DawCapabilities } from '../../../api/contracts/daw';
 import { firstFrom, leadStart } from '../model';
 import type { SoundAt } from '../ribbon/useChapterSound';
 import type { WordClock } from '../follow/wordClock';
 import { useDawTransportSync, type RemotePlayer } from '../follow/useDawTransportSync';
-import { APP, playReadiness, playThrough, quietWhileRecording, type DawRead, type PlaybackProvider } from '../../../playback/providers';
+import { APP, playReadiness, playThrough, quietWhileRecording, recordingSentence, type DawRead, type PlaybackProvider } from '../../../playback/providers';
 import { useNewestPlay } from '../../../playback/useNewestPlay';
 import { registerAppAudio } from '../../../playback/appAudio';
 import { HEADING_PARAGRAPH } from '../../../ports/alignment';
@@ -156,16 +156,19 @@ export function useScriptPlayback({
   // A recording stops the app's audio alone, as a late recording answer does (below).
   useEffect(
     () =>
-      registerAppAudio(() => {
-        if (!appPlays.current) return false;
-        quietApp();
-        return true;
-      }),
+      registerAppAudio(
+        () => {
+          if (!appPlays.current) return false;
+          quietApp();
+          return true;
+        },
+        () => appPlays.current,
+      ),
     [quietApp],
   );
 
-  // A voice sample starting takes the audio: two sounds at once would be heard as one muddle (docs/prds/character-voice-samples.prd.md, Playback).
-  useEffect(() => onSampleStart(halt), [halt]);
+  // A voice sample, a take or a Compare starting takes the audio: two sounds at once would be heard as one muddle (playback/onePlay.ts).
+  useEffect(() => onPlayStart(halt), [halt]);
 
   /** The newest play asked, for the Retry of a failure that comes after `go` returned (the audio could not be played). */
   const lastAsk = useRef<{ t: number; stopsAt: number | null; asked: number; word: PlayedWord | undefined } | null>(null);
@@ -231,6 +234,8 @@ export function useScriptPlayback({
     (t: number): void => {
       const { caps: now, read: dawRead, notify: say, stopTake: quietTake } = live.current;
       quietTake?.();
+      // A sample or a Compare stops too; a Compare holds the DAW's transport, so the DAW's play waits for it to have stopped.
+      const others = startingPlay(halt);
       fading.current?.();
       fading.current = null;
       halted.current = false;
@@ -271,11 +276,14 @@ export function useScriptPlayback({
             stopReport.setPath('daw');
             audioRef.current?.pause();
             live.current.dispatch({ type: 'play', t: at });
+            if (others) await others;
+            if (!wanted()) return { played: false, why: '' };
             const why = await remoteRef.current?.start(at, stopAt.current ?? undefined);
             if (why === null) return { played: true };
             // A DAW that is recording keeps the room quiet: the app does not play over it.
             const final = remoteRef.current?.refusedForRecording() === true;
-            return { played: false, why: `${capitalised(name)} could not play it: ${why ?? 'it is not answering.'}`, ...(final ? { final } : {}) };
+            if (final) return { played: false, why: recordingSentence(name), final };
+            return { played: false, why: `${capitalised(name)} could not play it: ${why ?? 'it is not answering.'}` };
           },
         });
       }

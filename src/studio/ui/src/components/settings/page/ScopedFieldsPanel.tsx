@@ -3,7 +3,6 @@ import { describeApiError } from '../../../api/errorMessage';
 import { usePort } from '../../../ports/usePort';
 import type { Scope, ScopedSettingField } from '../../../types';
 import { Button } from '../../primitives/Button';
-import { IconButton } from '../../primitives/IconButton';
 import { ConfirmDialog } from '../../primitives/ConfirmDialog';
 import { Panel } from '../../primitives/Panel';
 import { type Notify, retryAction } from '../../primitives/Toast';
@@ -13,11 +12,11 @@ import { ScopedSetting } from '../ScopedSetting';
 import { useScopedFields, useSettingsForms } from '../data/settingsForms';
 import { isHexColour } from '../../primitives/colourHex';
 
-// Two tools share the key `chunk_seconds`, and the host words their labels alike ("Default chunk length", "Chunk length in seconds"). The page names
+// Two tools share the key `chunk_seconds`, and the host words their labels alike ("Default chunk length", "Piece length in seconds"). The page names
 // each for what it chunks (issue 2980); the host's label is the fallback for every other field.
 const LABELS: Record<string, string> = {
-  'TranscriptCompare.chunk_seconds': 'Compare chunk length',
-  'RecordingCoverage.chunk_seconds': 'Coverage chunk length (0 = each item whole)',
+  'TranscriptCompare.chunk_seconds': 'Compare piece length',
+  'RecordingCoverage.chunk_seconds': 'Recording check piece length (0 = each item whole)',
   // The host's label is 51 characters: at 390 px it wraps to two lines while its four siblings stay on one, and the alignment audit (A5) fails the page.
   'Cleanup.click_above_silence_db': 'How far above silence a click stands',
 };
@@ -83,8 +82,6 @@ export type ScopedFieldsPanelProps = {
   notify: Notify;
   /** Drawn above the fields. */
   before?: (state: ScopedPanelState) => ReactNode;
-  /** The page already says the settings could not be read, with its own Retry: a panel drawn in a category row leaves its own line out. */
-  pageSaysReadError?: boolean;
   /** The panel is the body of a settings row, which already names it: no heading of its own, only the scope switch. */
   inRow?: boolean;
   /** Drawn below the fields, above Save. */
@@ -101,20 +98,7 @@ export type ScopedFieldsPanelProps = {
  * shows Save and Discard once something changed, and asks before a scope switch would drop an edit. Its edits join
  * the page's dirty flag and its leave guard through `SettingsFormsProvider`.
  */
-export function ScopedFieldsPanel({
-  id,
-  title,
-  tool,
-  scopes,
-  filter,
-  notify,
-  before,
-  after,
-  replace,
-  onChoose,
-  pageSaysReadError = false,
-  inRow = false,
-}: ScopedFieldsPanelProps) {
+export function ScopedFieldsPanel({ id, title, tool, scopes, filter, notify, before, after, replace, onChoose, inRow = false }: ScopedFieldsPanelProps) {
   const system = usePort('system');
   const { register } = useSettingsForms();
   const [scope, setScope] = useState<Scope>(scopes[0]!);
@@ -257,16 +241,6 @@ export function ScopedFieldsPanel({
             {scopeSwitch}
           </div>
         )}
-        {error && !pageSaysReadError && (
-          <div
-            role="alert"
-            className="mb-3 flex flex-wrap items-center gap-3 rounded-md p-3 text-sm"
-            style={{ background: 'var(--review-soft)', color: 'var(--danger-text)' }}
-          >
-            <span>Settings could not be loaded: {error}.</span>
-            <IconButton action="retry" onClick={() => void reload()} />
-          </div>
-        )}
         {replaced ?? (
           <form
             className="space-y-3 text-sm"
@@ -276,7 +250,8 @@ export function ScopedFieldsPanel({
             }}
           >
             {before?.(state)}
-            {tool && !read && !error && <p className="m-0 text-[var(--text-muted)]">Reading the settings…</p>}
+            {/* A read that failed is told by the page's toast; the line keeps its place. */}
+            {tool && !read && <p className="m-0 text-[var(--text-muted)]">{error ? 'No settings to show.' : 'Reading the settings…'}</p>}
             {fields.length > 0 && (
               <div className="space-y-3">
                 {fields.map((field) => (
@@ -305,9 +280,7 @@ export function ScopedFieldsPanel({
             {after?.(state)}
             {dirty && (
               <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3" style={{ borderColor: 'var(--border)' }}>
-                <span className="text-xs" style={{ color: 'var(--warn-text)' }}>
-                  Unsaved changes
-                </span>
+                <span className="text-xs text-[var(--text-muted)]">Unsaved changes</span>
                 <div className="flex gap-2">
                   <Button variant="secondary" type="button" onClick={() => void discard()}>
                     Discard changes
@@ -324,7 +297,7 @@ export function ScopedFieldsPanel({
       {pendingScope && (
         <ConfirmDialog
           title="Unsaved changes"
-          body="Save or discard changes before leaving?"
+          body="Save or discard changes before you continue?"
           confirmLabel="Save & continue"
           confirm={() => {
             const next = pendingScope;
@@ -340,6 +313,7 @@ export function ScopedFieldsPanel({
             setPendingScope(undefined);
             void discard().then(() => setScope(next));
           }}
+          cancelLabel="Keep editing"
           focusCancel
           cancel={() => setPendingScope(undefined)}
         />

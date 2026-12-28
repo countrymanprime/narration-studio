@@ -64,20 +64,26 @@ export const withTalk = (rest: GuideProperty[], talk: TalkDraft): GuideProperty[
   ...TALK_FIELDS.flatMap(({ key }) => (talk[key].trim() ? [{ key, value: talk[key].trim() }] : [])),
 ];
 
-/** The first thing wrong with the rows, in words the narrator can act on, or nothing. The sidecar refuses the same two cases. A character's rows may not reuse a key the panel already draws as a field. */
-export function propertyProblem(rows: DraftProperty[], reserved = false): string | undefined {
+/**
+ * The first thing wrong with the rows, in words the narrator can act on, and the row it is about, or nothing. The sidecar refuses the same two cases. A character's
+ * rows may not reuse a key the panel already draws as a field.
+ */
+export function findPropertyProblem(rows: DraftProperty[], reserved = false): { row: number; text: string } | undefined {
   const seen = new Set<string>();
   const kept = rows.filter((row) => row.key.trim() !== '' || row.value.trim() !== '');
   for (const [index, row] of kept.entries()) {
     const key = row.key.trim();
-    if (key === '') return `Give property ${index + 1} a name, or clear its value.`;
+    const at = (text: string) => ({ row: row.id, text });
+    if (key === '') return at(`Give property ${index + 1} a name, or clear its value.`);
     const field = reserved ? TALK_FIELDS.find((talk) => talk.key === key.toLowerCase()) : undefined;
-    if (field) return `“${key}” is the ${field.label} field above. Write it there.`;
-    if (seen.has(key.toLowerCase())) return `Two properties are named “${key}”. Give each a different name.`;
+    if (field) return at(`“${key}” is the ${field.label} field above. Write it there.`);
+    if (seen.has(key.toLowerCase())) return at(`Two properties are named “${key}”. Give each a different name.`);
     seen.add(key.toLowerCase());
   }
   return undefined;
 }
+
+export const propertyProblem = (rows: DraftProperty[], reserved = false): string | undefined => findPropertyProblem(rows, reserved)?.text;
 
 export const sameProperties = (left: GuideProperty[], right: GuideProperty[]): boolean =>
   left.length === right.length && left.every((property, index) => property.key === right[index].key && property.value === right[index].value);

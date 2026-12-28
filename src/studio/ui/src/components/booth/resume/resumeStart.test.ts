@@ -54,6 +54,19 @@ describe('where the Booth opens a chapter', () => {
     expect(resumeStart({ paragraphs: PARAGRAPHS, recorded: complete })).toEqual({ place: null, reason: 'start' });
   });
 
+  it('puts a start the narrator chose in an unrecorded chapter before the kept place and the top (#3858)', () => {
+    const chosen = { paragraphId: 'p3', word: 2, paragraph: PARAGRAPHS[2]!.text };
+    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen, nothingRecorded: true })).toEqual({ place: { paragraphId: 'p3', word: 2 }, reason: 'chosen' });
+    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen, explicit: true }).reason).toBe('explicit');
+    // With anything recorded the chapter resumes where the recording ends, and edited words drop the choice.
+    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen, recorded: through() }).reason).toBe('recorded');
+    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen, recorded: through({ paragraphId: 'p3', word: 7, percent: 100, complete: true }) }).reason).toBe(
+      'start',
+    );
+    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen: { ...chosen, paragraph: 'Other words.' } }).reason).toBe('start');
+    expect(resumeStart({ paragraphs: PARAGRAPHS, chosen: { ...chosen, paragraphId: 'gone' } }).reason).toBe('start');
+  });
+
   it('lets an explicit target win over everything', () => {
     expect(resumeStart({ paragraphs: PARAGRAPHS, explicit: true, recorded: through(), kept: { paragraphId: 'p3', word: 1 } })).toEqual({
       place: null,
@@ -84,6 +97,7 @@ describe('the start as the resume line offers it back', () => {
   it('names a place after the recording "recording" and one the narrator left "left"', () => {
     expect(openedResume({ place, reason: 'recorded' })).toEqual({ ...place, why: 'recording' });
     expect(openedResume({ place, reason: 'kept' })).toEqual({ ...place, why: 'left' });
+    expect(openedResume({ place, reason: 'chosen' })).toEqual({ ...place, why: 'left' });
   });
 
   it('offers nothing back for the top of the chapter or a target the narrator came with', () => {

@@ -77,7 +77,7 @@ describe('Settings > Manuscript', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Choose a file…' }));
     const dialog = await screen.findByRole('alertdialog', { name: /^Import / });
     // confirmation-lists-what-a-replace-clears (no bookmark count until the bookmarks binding exists, SN-B5)
-    expect(within(dialog).getByText(/clears Story Bible, notes, bookmarks, statuses, and saved comparison results/)).toBeTruthy();
+    expect(within(dialog).getByText(/clears everything made from it: the Story Bible and its voice references/)).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: 'Replace and reset' })).toBeTruthy();
     // replace-does-not-ask-for-the-delivery-profile
     expect(within(dialog).queryByRole('combobox', { name: 'Delivery profile' })).toBeNull();

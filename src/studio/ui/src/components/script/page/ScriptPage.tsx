@@ -26,19 +26,25 @@ import { isListableChapter } from '../../../state';
 import { CreditsSetupDialog } from '../../credits/CreditsSetupDialog';
 import { LoadError } from '../../layout/LoadError';
 import { retailSampleRange } from '../../manuscript/retailSampleRange';
+import { focusWhatCameIn } from '../../layout/focusWhatCameIn';
+import { useBusyUntilAnswered } from '../../layout/useBusyUntilAnswered';
 import { IconButton } from '../../primitives/IconButton';
 import { KeyHints } from '../../primitives/KeyHints';
 import { ScriptSkeleton } from './layout/ScriptSkeleton';
 import { ScriptTitle } from './layout/ScriptTitle';
 import { PANEL_FRAME_CLASS } from '../../primitives/panelStyles';
 import type { Notify } from '../../primitives/Toast';
-import { useBookmarkCommands } from '../bookmarks/model/useBookmarkCommands';
+import { outOfTabSight } from '../../primitives/tabbables';
+import { BOOKMARK_STEP_TOPIC, useBookmarkCommands } from '../bookmarks/model/useBookmarkCommands';
 import { useBookmarks } from '../bookmarks/model/useBookmarks';
+import { focusIsLost, askFocus, type AskedFocus } from '../../../hooks/focusIsLost';
 import type { LineText, Spot } from '../bookmarks/model/selectors';
 import { useBookmarkContextMenu } from '../bookmarks/ui/bookmarkContextMenu';
 import { dictionaryInstallPrompt } from '../dictionaryInstall';
 import { useScriptCredits, useSaveMarkTypes, useWordsHost } from '../scriptPageHost';
 import { ChapterCard, HeldChapterCard } from './chapters/ChapterCard';
+import { useChosenWph } from '../../schedule/useEffectiveWph';
+import { useFileLengthLimit } from '../../master/fileLength';
 import { ChapterList } from './chapters/ChapterList';
 import {
   useChapters,
@@ -56,7 +62,7 @@ import { NeedManuscript } from '../../layout/NeedManuscript';
 import { FirstUseTip } from '../../../tips/FirstUseTip';
 import { RAIL_LABEL, RailPanel, type RailTab } from './layout/RailPanel';
 import { ScriptColumns } from './layout/ScriptColumns';
-import { CREDITS_ID } from '../../credits/creditsEntries';
+import { chapterIdOfPrepId, CREDITS_ID, creditsKindOfId } from '../../credits/creditsEntries';
 import { CREDITS_STOP } from '../../credits/creditsRows';
 import { CreditsSetupBanner } from '../../credits/CreditsSetupBanner';
 import { CreditsSection } from './chapters/CreditsSection';
@@ -79,19 +85,19 @@ import { useScriptRegistry } from './registry/useScriptRegistry';
 import { openFind } from './tools/find/findState';
 import { useBookFind } from './tools/find/useBookFind';
 import { findWhere, type FindCount } from './registry/useScriptRegistry';
-import { getSelection, type ToolSelection } from './tools/select/getSelection';
+import { getSelection, selectPlace, type ToolSelection } from './tools/select/getSelection';
 import { lookupTarget } from './tools/select/lookupTarget';
 import { MarkComposer } from './tools/select/MarkComposer';
 import { MarksDialog } from './tools/select/MarksDialog';
 import { SelectionTool } from './tools/select/SelectionTool';
-import { SpeakerPickList } from '../../booth/reading/SpeakerPickList';
+import { cueValueOf, SpeakerPickList } from '../../booth/reading/SpeakerPickList';
 import { suggestionReasonLine } from '../../manuscript/dialogueCues.selectors';
 import { scriptSpeakers } from './tools/speaker/scriptSpeakers';
 import { TextSettingsPopover } from './tools/text/TextSettings';
 import { readerVars } from './tools/text/readerText';
 import { useTextPrefs } from './tools/text/useTextPrefs';
 import { useParagraphIds, withLines } from '../../../studio/useParagraphIds';
-import { describeApiError } from '../../../api/errorMessage';
+import { apiErrorMessage } from '../../../api/errorMessage';
 
 export type ScriptPageProps = {
   notify: Notify;
@@ -185,6 +191,18 @@ function onScreen({ paragraphId, rect }: { paragraphId: string; rect: DOMRect })
   return Boolean(view) && (!view!.height || (rect.bottom >= view!.top && rect.top <= view!.bottom));
 }
 
+/** Long enough after the page draws for the reader's restored place to be on screen. */
+const ARRIVAL_FOCUS_MS = 300;
+
+/** The paragraph a selection is in and its row, made focusable by script: where the keyboard goes back to. */
+function lineOfWords({ paragraphId }: { paragraphId: string }): { paragraph: HTMLElement; row: HTMLElement } | null {
+  const paragraph = Array.from(document.querySelectorAll<HTMLElement>('p[data-pid]')).find((item) => item.dataset.pid === paragraphId);
+  const row = paragraph?.closest<HTMLElement>('[data-para]');
+  if (!paragraph || !row) return null;
+  row.tabIndex = -1;
+  return { paragraph, row };
+}
+
 const NO_PLACE: BookmarkPlace = { at: null, pending: null, flash: null };
 const NO_BOOKMARKS: readonly Bookmark[] = [];
 
@@ -209,11 +227,14 @@ function ScriptWorkspace({
   const failedReads = useFailedReads();
   // The chapter list carries no paragraph ids (#3811): the retail marker, "Go to line" links and a search hit's line number read them apart.
   const lines = useParagraphIds();
-  const retryFailed = useCallback(() => {
-    failedReads.retry();
-    lines.retry();
-  }, [failedReads, lines]);
-  useErrorToast(failedReads.message || (lines.error ? describeApiError(lines.error) : ''), retryFailed);
+  const retryFailed = useCallback(() => Promise.all([failedReads.retry(), lines.retry()]), [failedReads, lines]);
+  const unreadAgain = useBusyUntilAnswered(retryFailed);
+  const unread = failedReads.message !== '' || Boolean(lines.error);
+  const sayUnread = useErrorToast(
+    failedReads.message || (lines.error ? `The line numbers could not be read: ${apiErrorMessage(lines.error)}` : ''),
+    () => void retryFailed(),
+  );
+  const [retryFocus] = useState(() => focusWhatCameIn({ fromStart: true }));
   const commands = useScriptCommands();
   const bookmarks = useBookmarks();
   const credits = useScriptCredits();
@@ -221,7 +242,7 @@ function ScriptWorkspace({
   // The Words tab asks about the dictionary where it is missing, in place (G17); the prompt reads the asset registry, not this page.
   const wordsHost = useMemo(() => ({ ...host, installPrompt: dictionaryInstallPrompt }), [host]);
   const keymap = useUserKeymap();
-  const hints = useMemo(() => scriptKeyHints(keymap), [keymap]);
+
   const saveMarkTypes = useSaveMarkTypes(marks.retry);
   const [prefs, setPrefs] = useTextPrefs();
   // The reader's custom properties (`--rs`, `--rl`, `--rw`, `--rf`), which React sets as written.
@@ -251,9 +272,12 @@ function ScriptWorkspace({
   inViewRef.current = inView;
 
   const [selection, setSelection] = useState<ToolSelection | null>(null);
+  // With words selected the footer says what the keys do with them.
+  const words = selection !== null && !selection.multi;
+  const hints = useMemo(() => scriptKeyHints(keymap, words), [keymap, words]);
   const [composing, setComposing] = useState<{ type: string; selection: ReaderSelection } | null>(null);
   const [definingMarks, setDefiningMarks] = useState(false);
-  const [picking, setPicking] = useState<{ cueId: string; anchor: DOMRect } | null>(null);
+  const [picking, setPicking] = useState<{ cueId: string; anchor: DOMRect; returnTo?: Element | null } | null>(null);
   const [fillingIn, setFillingIn] = useState(false);
   const [place, setPlace] = useState<BookmarkPlace>(NO_PLACE);
   const [editAfterAdd, setEditAfterAdd] = useState<string | null>(null);
@@ -273,6 +297,15 @@ function ScriptWorkspace({
   );
   const lineText = useCallback<LineText>((b) => paragraphs.paragraphsOf(b.chapterId)?.find((row) => row.id === b.paragraphId)?.text, [paragraphs]);
   const named = useMemo(() => chapters.map((chapter) => ({ id: chapter.id, name: headingName(chapter) })), [chapters]);
+
+  /** Puts the keyboard on the line of some words and selects them again. */
+  const backToWords = useCallback((picked: ReaderSelection) => {
+    const found = lineOfWords(picked);
+    if (!found) return;
+    found.row.focus({ preventScroll: true });
+    selectPlace(found.paragraph, picked.start, picked.end);
+    setSelection(getSelection());
+  }, []);
 
   /* ---------- Showing things ---------- */
 
@@ -324,6 +357,8 @@ function ScriptWorkspace({
   const { add: addBookmark } = bookmarks;
   const bookmarkAt = useCallback(
     async (spot: { chapterId: string; paragraphId: string; offset: number }) => {
+      // The credits' text is a template, with no line the host can keep a bookmark on.
+      if (creditsKindOfId(chapterIdOfPrepId(spot.chapterId))) return void overlay.toast('The credits cannot be bookmarked.');
       // The editor opens on the new bookmark, so its toast carries no Undo (a later Undo would undo what was typed in the editor).
       const added = await addBookmark(spot, { undo: false });
       if (added) setEditAfterAdd(added.id);
@@ -332,6 +367,27 @@ function ScriptWorkspace({
   );
   /** The line the reader's header names. */
   const lineInView = useRef<{ chapterId: string; paragraphId: string } | null>(null);
+  /** A line of the text, or the reader where there is none, ready to take the keyboard. */
+  const lineTarget = useCallback((line: { paragraphId: string } | null): HTMLElement | null | undefined => {
+    const reader = document.getElementById('reader')?.querySelector<HTMLElement>('[role="region"]');
+    let row = (line && lineOfWords(line)?.row) ?? null;
+    // A very short text area (strong zoom) may hold none of that line: the first line in sight takes the keyboard, else the reader (#4678).
+    if (row && outOfTabSight(row)) {
+      row = Array.from(reader?.querySelectorAll<HTMLElement>('[data-para]') ?? []).find((other) => !outOfTabSight(other)) ?? null;
+      if (row) row.tabIndex = -1;
+    }
+    return row ?? reader;
+  }, []);
+  /** Puts the keyboard there, without scrolling. */
+  const focusLine = useCallback((line: { paragraphId: string } | null) => lineTarget(line)?.focus({ preventScroll: true }), [lineTarget]);
+  // Arriving with the keyboard on the page as a whole, as back from the Booth, puts it on the line in view once the reader has drawn its restored place
+  // (#4625), or on the reader where no line is in view (a credits card). Once, soon after arriving: never at a later scroll.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (document.activeElement?.tagName === 'MAIN') focusLine(lineInView.current);
+    }, ARRIVAL_FOCUS_MS);
+    return () => window.clearTimeout(timer);
+  }, [focusLine]);
   const onLineInView = useCallback((line: { chapterId: string; paragraphId: string }) => {
     lineInView.current = line;
   }, []);
@@ -364,18 +420,70 @@ function ScriptWorkspace({
     return at === null ? null : { chapterId, paragraph: at, offset: -1 };
   }, [list, place.at, paragraphs]);
   useBookmarkCommands({
-    bookmarks: list,
+    bookmarks: bookmarks.bookmarks,
+    failure: bookmarks.failure,
     chapters: named,
     lineText,
     onGoTo: goToBookmark,
     onHere: () => {
       const spot = here();
+      // The bookmark's editor takes the keyboard, so the words and their toolbar go.
+      window.getSelection()?.removeAllRanges();
+      setSelection(null);
       if (spot) void bookmarkAt(spot);
     },
     stepFrom,
-    onNone: () => overlay.toast('No bookmarks yet.'),
+    onNone: (sentence) => overlay.toast(sentence, { topic: BOOKMARK_STEP_TOPIC }),
   });
-  useBookmarkContextMenu(bookmarks.remove);
+  // Deleted from its editor or its menu, a bookmark takes its mark with it, and the keyboard with that: it goes to the line (#4640).
+  // Read when a delete runs, so the handler stays one: the menu registered with it is not registered again at every draw.
+  const bookmarksNow = useRef({ list, remove: bookmarks.remove });
+  bookmarksNow.current = { list, remove: bookmarks.remove };
+  const removeBookmark = useCallback(
+    async (id: string, ask: AskedFocus = askFocus()) => {
+      const line = bookmarksNow.current.list.find((bookmark) => bookmark.id === id);
+      // Only from nowhere, or from what is closing: a narrator who has gone on to something else (the jump menu, while the host answers) keeps it.
+      // A keyboard left on nothing (the ribbon it was on has gone) is given the line whatever was pressed meanwhile.
+      const keep = (asked: AskedFocus) => asked.give(() => lineTarget(line ?? null), { whenLost: true });
+      // Its message's Undo leaves the keyboard on the line too, once the toast has gone.
+      await bookmarksNow.current.remove(id, (undo) =>
+        window.setTimeout(() => {
+          keep(undo);
+          undo.cancel();
+        }),
+      );
+      // At once, so a Tab pressed straight after Delete goes on from the line; and again once the popup has gone, in case its closing took the keyboard.
+      window.setTimeout(() => keep(ask));
+      window.setTimeout(() => {
+        keep(ask);
+        ask.cancel();
+      }, ARRIVAL_FOCUS_MS);
+    },
+    [lineTarget],
+  );
+  useBookmarkContextMenu(removeBookmark);
+  // The bookmark (its ribbon, or the editor opened from it) or the mark (its card in the rail) that has the keyboard: an undo can take it away
+  // from under it, and the keyboard goes to its line (#4694).
+  const keyboardOn = useRef<string | null>(null);
+  const noteKeyboardOn = useCallback((at: Element) => {
+    if (at.closest('[data-popover-popup]')) return;
+    const holder = at.closest('[data-bm], [data-mark]');
+    keyboardOn.current = holder?.getAttribute('data-bm') ?? holder?.getAttribute('data-mark') ?? null;
+  }, []);
+  useEffect(() => {
+    const note = (event: FocusEvent) => noteKeyboardOn(event.target as Element);
+    document.addEventListener('focusin', note);
+    return () => document.removeEventListener('focusin', note);
+  }, [noteKeyboardOn]);
+  const heldBefore = useRef<readonly { id: string; paragraphId: string }[]>([]);
+  useEffect(() => {
+    const now = [...list, ...marks.marks];
+    const gone = heldBefore.current.find((held) => held.id === keyboardOn.current);
+    heldBefore.current = now;
+    if (!focusIsLost()) noteKeyboardOn(document.activeElement!);
+    // Taken away from under the keyboard (deleted, or an add undone): the keyboard goes to its line.
+    else if (gone && !now.some((held) => held.id === gone.id)) focusLine(gone);
+  }, [list, marks.marks, focusLine, noteKeyboardOn]);
   // A bookmark made with B or the menu opens its editor, once its ribbon is drawn.
   useEffect(() => {
     if (!editAfterAdd) return;
@@ -406,9 +514,9 @@ function ScriptWorkspace({
       sample,
       zoom: 1,
       onUpdate: bookmarks.update,
-      onRemove: bookmarks.remove,
+      onRemove: removeBookmark,
     }),
-    [byParagraph, lineText, place.flash, sample, bookmarks.update, bookmarks.remove],
+    [byParagraph, lineText, place.flash, sample, bookmarks.update, removeBookmark],
   );
 
   /* ---------- The chapter list's credits rows ---------- */
@@ -454,15 +562,42 @@ function ScriptWorkspace({
 
   /* ---------- Registrations ---------- */
 
+  /** The words last looked up, while the panel that shows them is open: Escape or Close goes back to them. */
+  const lookedUp = useRef<ReaderSelection | null>(null);
+  const backToText = useCallback(() => {
+    const spot = lookedUp.current;
+    lookedUp.current = null;
+    // From the panel, or from the reader, where a closing drawer hands focus back to what had it. A press or a key in the text has forgotten the words already.
+    const at = document.activeElement;
+    if (!spot || (at && at !== document.body && !at.closest('[data-panel], #reader'))) return;
+    const found = lineOfWords(spot);
+    if (!found) return;
+    const { paragraph, row } = found;
+    row.focus({ preventScroll: true });
+    // Scrolled only if the narrator has wheeled the words out of sight meanwhile.
+    row.scrollIntoView?.({ block: 'nearest' });
+    selectPlace(paragraph, spot.start, spot.end);
+  }, []);
+  const wasDrawer = useRef(drawer);
+  useEffect(() => {
+    if (wasDrawer.current === 'rail' && !drawer) backToText();
+    wasDrawer.current = drawer;
+  }, [drawer, backToText]);
   const lookUp = useCallback(
     (text: string, picked: ReaderSelection) => {
+      // Kept only once the panel shows it: a narrator who answers Cancel to the unsaved question has looked nothing up.
+      const ask = () => {
+        lookedUp.current = picked;
+        openRailIfDrawer();
+        update((state) => ({ headingAsked: state.headingAsked + 1 }));
+      };
       const target = lookupTarget(text, entries.entries);
       // A single word opens its card on the Words tab, with what the dictionaries say (#2595).
-      if (target.tab === 'pron') showInRail({ tab: 'pron', word: target.word, missSel: picked });
-      else if ('entryId' in target) showInRail({ tab: 'bible', entryId: target.entryId, miss: null, missSel: null });
-      else showInRail({ tab: 'bible', entryId: null, miss: target.miss, missSel: picked });
+      if (target.tab === 'pron') showInRailNow({ tab: 'pron', word: target.word, missSel: picked }, ask);
+      else if ('entryId' in target) showInRailNow({ tab: 'bible', entryId: target.entryId, miss: null, missSel: null }, ask);
+      else showInRailNow({ tab: 'bible', entryId: null, miss: target.miss, missSel: picked }, ask);
     },
-    [entries.entries, showInRail],
+    [entries.entries, showInRailNow, openRailIfDrawer, update],
   );
   // The registry reads the match count when the menu opens or F3 is pressed, so it is a ref, not a dependency that registers the page again.
   const findCountRef = useRef<FindCount>({ steps: 0, total: 0, searching: false });
@@ -473,6 +608,7 @@ function ScriptWorkspace({
     findCount: () => findCountRef.current,
     kinds,
     currentChapterId: () => inViewRef.current,
+    startLine: () => here()?.paragraphId,
     stops,
     selectionAt: () => {
       const picked = getSelection();
@@ -487,7 +623,7 @@ function ScriptWorkspace({
     goToChapter,
     composeMark: (type, picked) => setComposing({ type, selection: picked }),
     recordFromHere,
-    pickSpeaker: (cueId, anchor) => setPicking({ cueId, anchor }),
+    pickSpeaker: (cueId, anchor, returnTo) => setPicking({ cueId, anchor, returnTo }),
     bookmarkHere: (picked) => void bookmarkAt({ chapterId: picked.chapterId, paragraphId: picked.paragraphId, offset: picked.start }),
     recordChapter:
       goToBooth &&
@@ -504,6 +640,14 @@ function ScriptWorkspace({
   const bookFind = useBookFind(findState.open, findState.q, searchBook);
   const matches = bookFind.matches;
   findCountRef.current = { steps: matches.length, total: bookFind.total, searching: bookFind.status === 'searching' };
+  // Asked to go somewhere else (a chapter, a link, a note, a bookmark, a match): what was looked up is no longer the place to return to, and the drawer
+  // that closes with the jump must not take the keyboard back there.
+  useLayoutEffect(() => {
+    if (pendingJump || pendingPid || place.pending) lookedUp.current = null;
+  }, [pendingJump, pendingPid, place.pending]);
+  useLayoutEffect(() => {
+    lookedUp.current = null;
+  }, [findState.asked]);
   // A screen reader hears where the search stands when its answer arrives and at each step.
   const findSaid = findState.open && bookFind.status !== 'searching' ? findWhere(findCountRef.current, findState.i, findState.q) : '';
   const lastSaid = useRef('');
@@ -522,6 +666,9 @@ function ScriptWorkspace({
 
   const firstId = chapters[0]!.id;
   const openingWords = openingChapter?.wordCount ?? 0;
+  // One read of the pace for every card, not one per card.
+  const wph = useChosenWph();
+  const lengthLimit = useFileLengthLimit();
   const renderChapterCard = useCallback(
     (chapter: ManuscriptChapter, near: boolean) => {
       if (!near) return <HeldChapterCard chapter={chapter} />;
@@ -535,6 +682,8 @@ function ScriptWorkspace({
           )}
           <ChapterCard
             chapter={chapter}
+            wph={wph}
+            lengthLimit={lengthLimit}
             previous={at > 0 ? chapters[at - 1] : undefined}
             ended={
               chapter.id === firstId && openingRow
@@ -546,13 +695,30 @@ function ScriptWorkspace({
         </>
       );
     },
-    [order, firstId, chapters, openingRow, openingWords, goToBooth, sample],
+    [order, firstId, chapters, openingRow, openingWords, goToBooth, sample, wph, lengthLimit],
   );
   const onFillIn = credits.setup ? () => setFillingIn(true) : undefined;
+  // "Not now" and Save take away the banner whose button opened the dialog, which leaves the keyboard on the page as a whole (#4625): it goes to the
+  // Fill in that is left, or to the reader.
+  const backFromFillIn = () => {
+    const at = document.activeElement;
+    if (at && at !== document.body && at.tagName !== 'MAIN') return;
+    const reader = document.getElementById('reader')?.querySelector<HTMLElement>('[role="region"]');
+    const fill = Array.from(reader?.querySelectorAll('button') ?? []).find((button) => button.textContent === 'Fill in');
+    (fill ?? reader)?.focus({ preventScroll: true });
+  };
   const banner = credits.setup?.banner && !fillingIn && (
     // The reader's 8 px top padding and this 4 px put the banner 12 px under the header, the gap the card keeps under it (XSC-15).
     <div className="pt-1 font-sans">
-      <CreditsSetupBanner state={credits.setup} notify={notify} onDone={credits.setSetup} onFillIn={() => setFillingIn(true)} />
+      <CreditsSetupBanner
+        state={credits.setup}
+        notify={notify}
+        onDone={(next) => {
+          credits.setSetup(next);
+          window.setTimeout(backFromFillIn, ARRIVAL_FOCUS_MS);
+        }}
+        onFillIn={() => setFillingIn(true)}
+      />
     </div>
   );
   const openingSection = (
@@ -561,6 +727,7 @@ function ScriptWorkspace({
       {openingRow && (
         <CreditsSection
           kind="opening"
+          wph={wph}
           preview={credits.previews.opening}
           bannerShown={Boolean(banner)}
           onRecord={goToBooth && (() => goToBooth({ credits: 'opening' }))}
@@ -573,6 +740,7 @@ function ScriptWorkspace({
   const closingCard = closingRow && (
     <CreditsSection
       kind="closing"
+      wph={wph}
       preview={credits.previews.closing}
       ended={{ name: endedName(last), words: last.wordCount }}
       onRecord={goToBooth && (() => goToBooth({ credits: 'closing' }))}
@@ -613,14 +781,29 @@ function ScriptWorkspace({
 
   const toolbar: ReactNode = (
     <>
-      <IconButton action="chapters" label="Chapters" className="min-[1180px]:hidden" aria-expanded={drawer === 'ch'} onClick={() => toggleDrawer('ch')} />
-      <IconButton
-        action="sidePanel"
-        label={RAIL_LABEL}
-        className="min-[1281px]:hidden"
-        aria-expanded={drawer === 'rail'}
-        onClick={() => toggleDrawer('rail')}
-      />
+      {/* The message goes after a while; the way to read again stays, first in the group so no other button moves (#3850). */}
+      {(unread || unreadAgain.busy) && (
+        // Once everything is read the button goes: the keyboard goes to the group's next control.
+        <span data-unread-line className="contents">
+          <IconButton
+            ref={retryFocus}
+            action="retry"
+            label="Read again what could not be read"
+            pending={unreadAgain.busy}
+            onClick={() => {
+              unreadAgain.run();
+              sayUnread();
+            }}
+          />
+        </span>
+      )}
+      {/* Hidden by a box of its own: a hidden button in its tooltip's box still takes a gap of the row. */}
+      <span className="inline-flex min-[1180px]:hidden">
+        <IconButton action="chapters" label="Chapters" aria-expanded={drawer === 'ch'} onClick={() => toggleDrawer('ch')} />
+      </span>
+      <span className="inline-flex min-[1281px]:hidden">
+        <IconButton action="sidePanel" label={RAIL_LABEL} aria-expanded={drawer === 'rail'} onClick={() => toggleDrawer('rail')} />
+      </span>
       <IconButton action="attributeSpeakers" pending={attributing} onClick={attributeSpeakers} />
       <TextSettingsPopover prefs={prefs} onChange={setPrefs} />
     </>
@@ -673,17 +856,21 @@ function ScriptWorkspace({
           <div
             id="reader"
             className={`relative flex h-full min-h-0 flex-col overflow-hidden ${PANEL_FRAME_CLASS}`}
+            // The narrator is back in the text: what was looked up is no longer the place to return to.
+            onPointerDownCapture={() => (lookedUp.current = null)}
+            onKeyDownCapture={() => (lookedUp.current = null)}
             onMouseUp={() => setSelection(getSelection())}
-            onKeyUp={(event) => event.shiftKey && setSelection(getSelection())}
+            onKeyUp={(event) => (event.shiftKey || event.key.startsWith('Arrow') || event.key === 'Escape') && setSelection(getSelection())}
           >
             {/* The mock draws no page title: the reader is the page, so the title is for screen readers only, as the Booth's. */}
             {/* First in the page's order, so a keyboard narrator reaches Got it before the whole book; it is drawn over the reader's top edge. */}
-            <FirstUseTip id="script.select-text" used={selection !== null} />
+            <FirstUseTip id="script.select-text" used={selection !== null} onGotIt={() => focusLine(lineInView.current)} />
             <ScriptTitle />
             <div className="min-h-0 flex-1">
               <Reader
                 chapters={chapters}
                 paragraphsOf={paragraphs.paragraphsOf}
+                failureOf={paragraphs.failureOf}
                 onNeedParagraphs={paragraphs.want}
                 sources={{
                   marks: marks.marks,
@@ -708,6 +895,7 @@ function ScriptWorkspace({
                   }
                 }}
                 onLineInView={onLineInView}
+                chapterListBeside={!layout.narrow}
                 find={readerFind}
                 activeMarkId={selectedMark}
                 renderGutter={renderGutter}
@@ -730,30 +918,51 @@ function ScriptWorkspace({
             <KeyHints id="skeys" hints={hints} />
           </div>
         }
+        onLeaveRail={backToText}
         rail={<RailPanel body={body} onClose={() => update({ drawer: null })} />}
       />
       <SelectionTool
         selection={selection}
         onDismiss={() => setSelection(null)}
+        // Escape in the toolbar goes back to the words, still selected.
+        onLeave={backToWords}
         onCompose={(type, picked) => setComposing({ type, selection: picked })}
         onDefineMarks={() => setDefiningMarks(true)}
         onRecordHere={recordFromHere}
+        onLookUp={lookUp}
       />
-      {composing && <MarkComposer type={composing.type} selection={composing.selection} onClose={() => setComposing(null)} />}
+      {composing && (
+        <MarkComposer
+          type={composing.type}
+          selection={composing.selection}
+          onClose={() => {
+            setComposing(null);
+            // Saved, or put away: the keyboard is back on the words either way, once the dialog has gone.
+            setTimeout(() => backToWords(composing.selection));
+          }}
+          returnFocus={() => lineOfWords(composing.selection)?.row ?? null}
+        />
+      )}
       {definingMarks && <MarksDialog saveMarkTypes={saveMarkTypes} onClose={() => setDefiningMarks(false)} />}
       {picking && picker && (
-        <SpeakerLayer anchor={picking.anchor} onClose={() => setPicking(null)}>
+        <SpeakerLayer anchor={picking.anchor} returnTo={picking.returnTo} onClose={() => setPicking(null)}>
           <SpeakerPickList
             id="script-speakers"
             speakers={picker.names}
             speaker={picker.phrase.speaker?.canonical_name ?? ''}
             confirmed={picker.phrase.state === 'confirmed'}
-            unknown={!picker.phrase.speaker}
+            unknown={picker.phrase.state === 'unknown'}
+            narration={picker.phrase.state === 'narration'}
             inChapter={picker.inChapter}
             aliases={picker.aliases}
             reason={picker.phrase.reason?.trim() ? suggestionReasonLine(picker.phrase.reason.trim()) : undefined}
-            onPick={(name) => {
-              const entryId = name === picker.phrase.speaker?.canonical_name ? picker.phrase.speaker.id : picker.entryOf.get(name);
+            onPick={(choice) => {
+              const entryId =
+                typeof choice !== 'string'
+                  ? cueValueOf(choice)
+                  : choice === picker.phrase.speaker?.canonical_name
+                    ? picker.phrase.speaker.id
+                    : picker.entryOf.get(choice);
               if (entryId) void commands.confirmSpeaker(picking.cueId, entryId);
               setPicking(null);
             }}
@@ -767,6 +976,7 @@ function ScriptWorkspace({
           onDone={(next) => {
             credits.setSetup(next);
             setFillingIn(false);
+            window.setTimeout(backFromFillIn, ARRIVAL_FOCUS_MS);
           }}
           onMoreFields={() => leave('/settings#credits')}
         />

@@ -51,12 +51,31 @@ export const BOOTH_TOAST_SENTENCES: readonly BoothToastSentence[] = [
       text: elsewhereRefusal(daw, why)?.reason ?? '',
     })),
   ),
+  { button: 'checkAgain', name: 'a stop call that failed', text: 'Stop did not go through: REAPER did not answer. Check REAPER first.' },
   { button: 'retry', name: 'the listening did not stop (Retry)', text: LISTENING_STOP_FAILED },
   { button: 'plain', name: 'the listening may still be open', text: LISTENING_STILL_OPEN },
   { button: 'plain', name: 'the take lost the text', text: TAKE_UNFOLLOWED },
   { button: 'plain', name: 'where the passage was recorded is not known', text: NOT_KNOWN },
-  { button: 'plain', name: 'where the passage was recorded could not be read', text: LOOKUP_FAILED },
-  { button: 'plain', name: 'where the passage was recorded did not come back in time', text: LOOKUP_SLOW },
+  { button: 'fromEnd', name: 'where the passage was recorded could not be read', text: LOOKUP_FAILED },
+  { button: 'fromEnd', name: 'where the passage was recorded did not come back in time', text: LOOKUP_SLOW },
+  // A refused start's sentences are the host's (bindings_booth_punch.go), held to it by refusalSentences.test.ts: all but the last come with Record from the end.
+  ...[
+    'Not found: the chapter has not been checked yet.',
+    'Not found: the chapter changed since its last check.',
+    'This word is not in the last check of the chapter.',
+    'No single spot to record over: part of it was cut.',
+    'No one track to record over: two voices read it.',
+  ].map((text): BoothToastSentence => ({ button: 'fromEnd', name: `the host refuses a chosen start: ${text}`, text })),
+  {
+    button: 'checkAgain',
+    name: 'Record from the end with a script older than the app',
+    text: "The app's script in REAPER is out of date. Restart REAPER, then try again.",
+  },
+  {
+    button: 'plain',
+    name: 'the host refuses a chosen start while the DAW does not answer',
+    text: 'The audio engine is not answering. Check that it is open, then press Record again.',
+  },
   ...DAW_KINDS.flatMap((daw): BoothToastSentence[] => [
     { button: 'plain', name: `a late roll landed (${daw})`, text: rollLandedSentence(daw) },
     { button: 'plain', name: `the roll got no answer (${daw})`, text: rollTimeoutSentence(daw) },
@@ -68,21 +87,15 @@ export const BOOTH_TOAST_SENTENCES: readonly BoothToastSentence[] = [
     { button: 'plain', name: `the recorder answers again after a take it started (${daw})`, text: backInDaw(daw, true) },
     { button: 'plain', name: `the recorder answers again after a take this window ended (${daw})`, text: backInDaw(daw, false) },
   ]),
-  // A track the narrator named after a chapter: held to the budget up to 26 characters; a longer name scrolls, which is the narrator's own text (`createdSentence`).
+  // What the DAW made and linked (`createdSentence`), which names no track or chapter.
   ...(['REAPER', 'Audacity'] as const).flatMap((daw): BoothToastSentence[] => [
-    { button: 'plain', name: `a track was made and linked (${daw}, a 26-character name)`, text: createdSentence({ track: { name: 'x'.repeat(26) } }, daw) },
+    { button: 'plain', name: `a track was made and linked (${daw})`, text: createdSentence({ track: { name: 'Opening' } }, daw) },
     {
       button: 'plain',
-      name: `a folder was made and linked (${daw}, a 26-character name)`,
-      text: createdSentence({ track: { name: 'x'.repeat(26) }, voice: { guid: '{1}', name: 'Narrator', index: 1 } }, daw),
+      name: `a folder was made and linked (${daw})`,
+      text: createdSentence({ track: { name: 'Opening' }, voice: { guid: '{1}', name: 'Narrator', index: 1 } }, daw),
     },
   ]),
-  // The same with a right-to-left name: the two isolate controls round it draw nothing and are not counted (#4113).
-  {
-    button: 'plain',
-    name: 'a track was made and linked (a right-to-left 26-character name)',
-    text: createdSentence({ track: { name: '\u0627'.repeat(26) } }, 'REAPER'),
-  },
   { button: 'plain', name: 'a press inside the start guard is ignored', text: START_GUARD_SENTENCE },
   { button: 'plain', name: 'a take key right after Keep recording is ignored', text: KEEP_HOLD_SENTENCE },
   { button: 'plain', name: 'an Enter right after a choice is ignored during a take', text: PICK_HOLD_SENTENCE },
@@ -110,7 +123,7 @@ export const BOOTH_TOAST_SENTENCES: readonly BoothToastSentence[] = [
     })),
   ),
   // The reasons the listening gives are the host's (`heard.reason`): these are the longest it is known to say; a longer one makes the toast scroll, with all of it reachable.
-  ...(['The microphone could not be opened', 'The speech model is not on this computer'] as const).flatMap((reason): BoothToastSentence[] => [
+  ...(['The microphone could not be opened', 'The live model is not on this computer'] as const).flatMap((reason): BoothToastSentence[] => [
     { button: 'retry', name: `Record did not start: ${reason} (nothing kept)`, text: listeningFailedSentence(reason, false) },
     { button: 'retry', name: `Record did not start: ${reason} (take kept)`, text: listeningFailedSentence(reason, true) },
   ]),

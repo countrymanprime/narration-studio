@@ -25,12 +25,20 @@ export const PrepStepDone = ({ id, label }: { id: string; label: string }) => (
   </span>
 );
 
-/** The figures are being measured again, or could not be: never the old ones shown as the new. */
+/** The figures are being measured again, or could not be: never the old ones shown as the new. The toast says why they could not. */
 export function PrepStatus({ state }: { state: 'updating' | 'stale' }) {
+  if (state === 'updating')
+    return (
+      <span role="status" data-prep-status={state} className="text-[var(--text-muted)]">
+        Updating the figures…
+      </span>
+    );
   return (
-    <span role="status" data-prep-status={state} className="text-[var(--text-muted)]">
-      {state === 'updating' ? 'Updating the figures…' : 'The figures could not be measured again, so none are shown.'}
-    </span>
+    <TooltipTarget text="The figures could not be measured again, so none are shown.">
+      <span data-prep-status={state} tabIndex={0} className="inline-flex">
+        <StatusBadge tone="warning" label="Figures not measured" shape="tag" />
+      </span>
+    </TooltipTarget>
   );
 }
 

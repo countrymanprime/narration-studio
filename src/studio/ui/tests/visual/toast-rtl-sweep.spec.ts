@@ -68,6 +68,7 @@ async function chapterLinks(page: Page) {
   return table;
 }
 
+// Creating a track or folder is not swept: its toast names nothing (`createdSentence`), so there is no name to isolate.
 const FLOWS: readonly Flow[] = [
   {
     name: 'Production: confirm a stage suggestion',
@@ -113,15 +114,6 @@ const FLOWS: readonly Flow[] = [
     expectText: /is linked to its track/,
   },
   {
-    name: 'Booth: create a new track for the chapter',
-    drive: async (page) => {
-      await openBooth(page, '?mockReaperState=no_link');
-      const dialog = page.getByRole('dialog', { name: /is not linked to a track$/ });
-      await dialog.getByRole('button', { name: 'Create a new track' }).click();
-    },
-    expectText: /is in REAPER, linked here/,
-  },
-  {
     name: 'Booth: the chosen microphone is not found',
     drive: async (page) => {
       // The microphone the narrator chose before (the Booth's own storage key); the built-in recorder no longer lists it.
@@ -150,21 +142,6 @@ const FLOWS: readonly Flow[] = [
         .click();
     },
     expectText: /^Deleted /,
-  },
-  {
-    name: 'Engine: Chapter links, create a track for a chapter',
-    drive: async (page) => {
-      await page.goto('/?mockChapterLink=none');
-      await settlePage(page);
-      const table = await chapterLinks(page);
-      // By position: the row stops matching a "has a create button" filter the moment it is linked. The second body row is Chapter 1 (the opening credits come first).
-      await table
-        .locator('tbody tr')
-        .nth(1)
-        .getByRole('button', { name: /^Create a track for / })
-        .click();
-    },
-    expectText: /^Created the track/,
   },
   {
     name: 'Engine: Chapter links, check a link again',

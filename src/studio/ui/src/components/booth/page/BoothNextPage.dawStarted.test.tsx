@@ -15,7 +15,7 @@ import { createOverlayService } from '../../../overlay/overlayService';
 import type { TeleprompterEvent, TeleprompterState } from '../../../api/contracts/teleprompter';
 import type { NarrationApi } from '../../../types';
 import { forgetListeningClaims } from '../listening/listeningClaims';
-import { forgetAppTake, skipStartGuard } from '../record/useRecordControl';
+import { claimHostTake, noteHostTake, forgetAppTake, skipStartGuard } from '../record/useRecordControl';
 import { BoothNextPage } from './BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
 
@@ -52,7 +52,19 @@ function mount(
     projectFails = false,
     search,
     hereFor,
-  }: { alreadyRecording?: boolean; sameProject?: boolean; holdStart?: boolean; projectFails?: boolean; search?: string; hereFor?: string } = {},
+    takeChapterId,
+    micAfter = 0,
+  }: {
+    alreadyRecording?: boolean;
+    sameProject?: boolean;
+    holdStart?: boolean;
+    projectFails?: boolean;
+    search?: string;
+    hereFor?: string;
+    takeChapterId?: string;
+    /** How late `teleprompterDevices` answers (ms): the microphone is still being read when the take starts. */
+    micAfter?: number;
+  } = {},
 ) {
   const armRefusal = 'REAPER is recording. Stop recording first.';
   let recording = alreadyRecording;
@@ -105,7 +117,13 @@ function mount(
       playing: recording,
       recording,
     }),
-    bootstrap: async () => ({ ...(await pageApi().bootstrap()), dawFileLinked: true, dawReachable: true, dawProjectMatches: sameProject }),
+    bootstrap: async () => ({
+      ...(await pageApi().bootstrap()),
+      dawFileLinked: true,
+      dawReachable: true,
+      dawProjectMatches: sameProject,
+      ...(takeChapterId ? { takeChapterId } : {}),
+    }),
   } as Partial<NarrationApi>);
   micReads = new Map();
   const reads = micReads;
@@ -113,7 +131,8 @@ function mount(
     const answer = (api[name] as (...args: unknown[]) => unknown).bind(api);
     Object.assign(api, {
       [name]: (...args: unknown[]) => {
-        const out = answer(...args);
+        const out =
+          micAfter && name === 'teleprompterDevices' ? new Promise((resolve) => setTimeout(resolve, micAfter)).then(() => answer(...args)) : answer(...args);
         reads.set(name, out);
         return out;
       },
@@ -207,6 +226,52 @@ describe('a page for another chapter does not drop the claim of the chapter the 
     await waitFor(() => expect(back.recordStop).toHaveBeenCalledTimes(1));
     expect(first.recordStop).not.toHaveBeenCalled();
   });
+});
+
+describe("a host that still names a take whose end it never heard: the next take in REAPER is not the app's (#4769)", () => {
+  const narratorsTake = async (inDaw: (on: boolean) => Promise<void>, recordStop: ReturnType<typeof vi.fn>) => {
+    await inDaw(true);
+    await stopShown();
+    skipStartGuard();
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 100))));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^Stop$/ })));
+    expect(recordStop).not.toHaveBeenCalled();
+  };
+
+  it('after a take pressed here ends unheard', async () => {
+    const { inDaw, recordStop } = mount('recording_here', { takeChapterId: 'c1' });
+    await ready();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^Record$/ })));
+    await stopShown();
+    // REAPER records the app's take, then goes on to not recording with no record-ended event.
+    await inDaw(true);
+    await inDaw(false);
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Record$/ })).toBeTruthy());
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 100))));
+    await narratorsTake(inDaw, recordStop);
+  });
+
+  it('after a reload that saw the chapter with REAPER not recording', async () => {
+    noteHostTake();
+    const { inDaw, recordStop } = mount('recording_here', { takeChapterId: 'c1' });
+    await ready();
+    await narratorsTake(inDaw, recordStop);
+  });
+});
+
+describe("a page reloaded during the app's own take (#4769)", () => {
+  // `claimed`: the shell took the take back at its first Bootstrap. Not claimed: the start was still out then, and the Booth's own read learns it.
+  for (const claimed of [true, false]) {
+    it(`follows the take as its own and Stop reaches REAPER${claimed ? '' : ', also when the host held it only after the page loaded'}`, async () => {
+      if (claimed) claimHostTake('c1', undefined, dawFor('reaper'));
+      const { recordStop } = mount('recording_here', { alreadyRecording: true, takeChapterId: 'c1' });
+      await stopShown();
+      skipStartGuard();
+      await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 100))));
+      await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^Stop$/ })));
+      await waitFor(() => expect(recordStop).toHaveBeenCalledTimes(1));
+    });
+  }
 });
 
 describe('a take the Booth stopped following did not end (QA round 5 B2)', () => {
@@ -420,5 +485,12 @@ describe('a take started in the DAW', () => {
     await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 50))));
     expect(dawGoToChapter).not.toHaveBeenCalled();
     expect(screen.queryByText(/Stop recording first/)).toBeNull();
+  });
+
+  it('a take that started before the microphone was read is listened to once it answers (#4430)', async () => {
+    const { teleprompterStart } = mount('recording_here', { alreadyRecording: true, micAfter: 400 });
+    await stopShown();
+    expect(teleprompterStart).not.toHaveBeenCalled();
+    await waitFor(() => expect(teleprompterStart).toHaveBeenCalledTimes(1), { timeout: 3000 });
   });
 });

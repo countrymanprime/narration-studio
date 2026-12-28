@@ -94,7 +94,7 @@ test('credits-cards at 1440: the chapter card frame, and the text starts at the 
   const g = await page.evaluate(() => {
     const credits = document.querySelector<HTMLElement>('section[aria-label="Opening credits"]')!;
     const chapter = document.querySelector<HTMLElement>('section[aria-label$="chapter card"]')!;
-    const mic = (card: HTMLElement) => card.querySelector('button')!.getBoundingClientRect();
+    const mic = (card: HTMLElement) => (card.querySelector('button[aria-label^="Record"]') ?? card.querySelector('button'))!.getBoundingClientRect();
     const line = document.querySelector<HTMLElement>('[data-para][data-ch="credits:opening"] p')!;
     const c = credits.getBoundingClientRect();
     const l = line.getBoundingClientRect();

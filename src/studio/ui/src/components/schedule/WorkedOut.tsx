@@ -3,7 +3,7 @@ import { HelpButton } from '../primitives/HelpButton';
 import { Panel } from '../primitives/Panel';
 import { SpokenFigure } from '../primitives/SpokenFigure';
 import { fmtDY, hm, hoursPerDay, num } from './dates';
-import { PACE, RATIO, WPH } from './estimates';
+import { PACE, PICKUP_HOURS, RATIO, WPH } from './estimates';
 import type { Calc } from './progress';
 
 /** "How this is worked out" (the mock's panel): the work left by stage at the fixed inputs, and when it is done at the daily pace. */
@@ -19,7 +19,7 @@ export function WorkedOut({ k, today, wph = WPH }: { k: Calc; today: Date; wph?:
       title="How this is worked out"
       actions={
         <HelpButton label="About these figures">
-          {`Finished audio is words ÷ ${num(wph)}. Recording takes ${timesLabel(RATIO.rec)}, editing ${timesLabel(RATIO.edit)} and proofing ${timesLabel(RATIO.proof)} the finished hours. Your pace is an estimate, not measured from your sessions: it assumes ${hoursPerDay(PACE)}.`}
+          {`Finished audio is words ÷ ${num(wph)}. Recording takes ${timesLabel(RATIO.rec)}, editing ${timesLabel(RATIO.edit)} and proofing ${timesLabel(RATIO.proof)} the finished hours. Your pace is an estimate, not measured from your sessions: it assumes ${hoursPerDay(PACE)}. Pickups counts ${Number((PICKUP_HOURS * 60).toFixed(1))} minutes for each open one, not its measured length. Every line is rounded down to the minute, so together they can come to a little less than Work left.`}
         </HelpButton>
       }
     >

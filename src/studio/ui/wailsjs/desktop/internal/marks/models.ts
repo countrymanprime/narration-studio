@@ -6,6 +6,73 @@
 import { Create as $Create } from "@wailsio/runtime";
 
 /**
+ * Mark is one mark as stored. Start and End are UTF-16 code units into the paragraph's text (a JS string index, the page's
+ * own unit), Start before End; Quote is the line's own text for the range when it was placed. A note brought across from the
+ * reader without an anchor sits at the start of its line with an empty range.
+ */
+export class Mark {
+    "id": string;
+    "chapterId": string;
+    "paragraphId": string;
+    "start": number;
+    "end": number;
+    "quote": string;
+    "type": string;
+    "text": string;
+    "status"?: string;
+    "thread": Message[];
+    "createdAt": string;
+
+    /** Creates a new Mark instance. */
+    constructor($$source: Partial<Mark> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("chapterId" in $$source)) {
+            this["chapterId"] = "";
+        }
+        if (!("paragraphId" in $$source)) {
+            this["paragraphId"] = "";
+        }
+        if (!("start" in $$source)) {
+            this["start"] = 0;
+        }
+        if (!("end" in $$source)) {
+            this["end"] = 0;
+        }
+        if (!("quote" in $$source)) {
+            this["quote"] = "";
+        }
+        if (!("type" in $$source)) {
+            this["type"] = "";
+        }
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+        if (!("thread" in $$source)) {
+            this["thread"] = [];
+        }
+        if (!("createdAt" in $$source)) {
+            this["createdAt"] = "0001-01-01T00:00:00.000Z";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Mark instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Mark {
+        const $$createField9_0 = $$createType1;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("thread" in $$parsedSource) {
+            $$parsedSource["thread"] = $$createField9_0($$parsedSource["thread"]);
+        }
+        return new Mark($$parsedSource as Partial<Mark>);
+    }
+}
+
+/**
  * MarkType is one of the narrator's ways of marking up. Key names it in each mark; Asks makes its marks questions that track a
  * reply.
  */
@@ -78,3 +145,89 @@ export class Message {
         return new Message($$parsedSource as Partial<Message>);
     }
 }
+
+/**
+ * Resolved is a mark as the UI gets it: where its line is in the current manuscript, or why it is stale.
+ */
+export class Resolved {
+    "id": string;
+    "chapterId": string;
+    "paragraphId": string;
+    "start": number;
+    "end": number;
+    "quote": string;
+    "type": string;
+    "text": string;
+    "status"?: string;
+    "thread": Message[];
+    "createdAt": string;
+
+    /**
+     * Paragraph is the line's index in the manuscript, or nil when the line is gone.
+     */
+    "paragraph": number | null;
+
+    /**
+     * Stale is true when the line is gone, the range no longer fits it or its words changed. The range is then the stored one.
+     */
+    "stale": boolean;
+    "staleReason"?: string;
+
+    /** Creates a new Resolved instance. */
+    constructor($$source: Partial<Resolved> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("chapterId" in $$source)) {
+            this["chapterId"] = "";
+        }
+        if (!("paragraphId" in $$source)) {
+            this["paragraphId"] = "";
+        }
+        if (!("start" in $$source)) {
+            this["start"] = 0;
+        }
+        if (!("end" in $$source)) {
+            this["end"] = 0;
+        }
+        if (!("quote" in $$source)) {
+            this["quote"] = "";
+        }
+        if (!("type" in $$source)) {
+            this["type"] = "";
+        }
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+        if (!("thread" in $$source)) {
+            this["thread"] = [];
+        }
+        if (!("createdAt" in $$source)) {
+            this["createdAt"] = "0001-01-01T00:00:00.000Z";
+        }
+        if (!("paragraph" in $$source)) {
+            this["paragraph"] = null;
+        }
+        if (!("stale" in $$source)) {
+            this["stale"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Resolved instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Resolved {
+        const $$createField9_0 = $$createType1;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("thread" in $$parsedSource) {
+            $$parsedSource["thread"] = $$createField9_0($$parsedSource["thread"]);
+        }
+        return new Resolved($$parsedSource as Partial<Resolved>);
+    }
+}
+
+// Private type creation functions
+const $$createType0 = Message.createFrom;
+const $$createType1 = $Create.Array($$createType0);

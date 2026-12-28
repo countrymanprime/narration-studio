@@ -151,8 +151,6 @@ const KNOWN_DAW: Partial<Record<string, string>> = {
   'Production at 390': 'the Start session off-reason line wraps the page header and moves the page 45 px',
   'Production at minimum': 'at 960x640 the off-reason line under Start session wraps the page header and moves the page 77.5 px (also at 1024x640)',
   'Production at short': 'at 1024x400 the off-reason line under Start session wraps the page header and moves the page 77.5 px, as at 960x640',
-  // Below about 640 px tall the script area is at its min-h-32 floor, so the edit-off notice pushes the waveform down.
-  'Editing at short': 'at 1024x400 the 57 px "Delete, Mute and Add FX are off" notice is inserted above the waveform, which moves 37 px',
 };
 
 const WINDOWS = [

@@ -58,6 +58,12 @@ func (r *Reporter) fallBack(path, what string, damaged []byte, decode func([]byt
 		current, readErr := ReadFile(path)
 		if readErr == nil && !bytes.Equal(current, damaged) {
 			if decode(current) == nil {
+				// A copy of nothing keeps nothing; one with bytes stays, and the log says where.
+				if len(damaged) == 0 {
+					_ = os.Remove(kept)
+				} else {
+					r.log("persisted_corrupt", fmt.Sprintf("%s file %s was rewritten while it was being restored; what it held before is in %s", what, filepath.Base(path), filepath.Base(kept)))
+				}
 				return Loaded, true
 			}
 			return Unreadable, true

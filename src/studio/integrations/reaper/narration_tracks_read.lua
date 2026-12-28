@@ -16,13 +16,7 @@ local event = core.event
 -- An audiobook project holds tens of tracks; the limit keeps one answer from flooding events.log if a project holds thousands.
 local TRACK_LIMIT = 2000
 
-local function normalize_guid(guid)
-  local bare = tostring(guid or ''):gsub('[{}%s]', ''):upper()
-  if bare == '' then
-    return ''
-  end
-  return '{' .. bare .. '}'
-end
+local normalize_guid = core.normalize_guid
 
 -- revision is one value for the whole of what tracks_read answers: how many tracks there are and, for each listed one in order, its GUID,
 -- name and folder depth (a 64-bit multiply-and-add hash that wraps, with no bit operator: the bridge's Lua subset has none). The heartbeat carries it, so the host knows the list changed (a track added, removed, renamed,

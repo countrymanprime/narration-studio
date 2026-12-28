@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { defaultKeymap } from '../../../input/keymap';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { useRef, useState } from 'react';
@@ -427,7 +428,7 @@ describe('menu-section-offers-the-takes', () => {
     const passage = measuredPassage();
     const keep = vi.fn();
     const show = vi.fn();
-    const remove = registerTakesMenuSection({ passageOf: () => passage, show, keep, gate: () => ({ ok: true }) });
+    const remove = registerTakesMenuSection({ keymap: () => defaultKeymap(), passageOf: () => passage, show, keep, gate: () => ({ ok: true }) });
     const items = buildWordMenu(selection()).groups.flat();
     remove();
     expect(items.map((i) => i.label)).toEqual(['Show takes of this line', 'Keep T-7 (active)', 'Keep T-8', 'Keep T-9']);
@@ -440,6 +441,7 @@ describe('menu-section-offers-the-takes', () => {
   });
   it('is off with the DAW’s reason when it cannot, and offers no Keep on a line with one take', () => {
     const remove = registerTakesMenuSection({
+      keymap: () => defaultKeymap(),
       passageOf: () => measuredPassage(),
       show: () => {},
       keep: () => {},
@@ -448,7 +450,13 @@ describe('menu-section-offers-the-takes', () => {
     const items = buildWordMenu(selection()).groups.flat();
     remove();
     expect(items.filter((i) => i.key.startsWith('keep-take')).every((i) => i.unavailable === 'REAPER is not running.')).toBe(true);
-    const removeOne = registerTakesMenuSection({ passageOf: () => singleTakePassage(), show: () => {}, keep: () => {}, gate: () => ({ ok: true }) });
+    const removeOne = registerTakesMenuSection({
+      keymap: () => defaultKeymap(),
+      passageOf: () => singleTakePassage(),
+      show: () => {},
+      keep: () => {},
+      gate: () => ({ ok: true }),
+    });
     const one = buildWordMenu(selection()).groups.flat();
     expect(one.some((i) => i.key.startsWith('keep-take'))).toBe(false);
     expect(one.some((i) => i.key === 'show-takes')).toBe(true);
@@ -554,12 +562,12 @@ describe('compare-the-takes-of-a-line', () => {
     expect(a.value).toBe('t-9');
     fireEvent.change(screen.getByRole('combobox', { name: 'Second take to compare' }), { target: { value: 't-9' } });
     expect(screen.getByRole('button', { name: 'A then B' }).getAttribute('aria-disabled')).toBe('true');
-    expect(document.querySelector('[data-compare-note]')!.textContent).toContain('Pick two different takes');
+    expect(screen.getByRole('button', { name: 'A then B' }).getAttribute('aria-description')).toBe('Pick two different takes.');
   });
 
   it('shows the level note when the two takes were recorded at different levels', () => {
     openTakes(unevenPassage());
-    expect(document.querySelector('[data-compare-level]')!.textContent).toMatch(/3\.0 dB apart/);
+    expect(screen.getByRole('button', { name: 'A then B' }).getAttribute('aria-description')).toMatch(/3\.0 dB apart/);
   });
 
   it('Stop and Escape stop the comparison, and a DAW that cannot play a take says why', async () => {
@@ -572,9 +580,14 @@ describe('compare-the-takes-of-a-line', () => {
     await flush();
     expect(played).toEqual(['t-7.wav:12+8']);
 
-    fireEvent.click(screen.getByRole('button', { name: 'A then B' }));
+    const ab = screen.getByRole('button', { name: 'A then B' });
+    ab.focus();
+    fireEvent.click(ab);
     expect(played).toHaveLength(2);
-    fireEvent.keyDown(screen.getByRole('button', { name: 'A then B' }), { key: 'Escape' });
+    // While it runs, the same button is its Stop, and keeps the keyboard.
+    expect(screen.getByRole('button', { name: 'Stop comparing' })).toBe(ab);
+    expect(document.activeElement).toBe(ab);
+    fireEvent.keyDown(ab, { key: 'Escape' });
     await flush();
     expect(screen.queryByRole('button', { name: 'Stop comparing' })).toBeNull();
     endPlay();
@@ -582,17 +595,35 @@ describe('compare-the-takes-of-a-line', () => {
     expect(played).toHaveLength(2);
   });
 
+  it("turns Play every take into the run's one Stop, keeps the keyboard there, and stops nothing further (#4148)", async () => {
+    openTakes();
+    const every = screen.getByRole('button', { name: 'Play every take' });
+    every.focus();
+    fireEvent.click(every);
+    const stop = screen.getByRole('button', { name: 'Stop comparing' });
+    expect(stop).toBe(every);
+    expect(document.activeElement).toBe(stop);
+    fireEvent.click(stop);
+    await flush();
+    expect(screen.getByRole('button', { name: 'Play every take' })).toBe(every);
+    endPlay();
+    await flush();
+    expect(played).toEqual(['t-7.wav:12+8']);
+  });
+
   it('a take that cannot be heard is skipped by Play every take and refuses A then B with its reason', () => {
+    const toast = vi.spyOn(overlay, 'toast');
     openTakes(partlyMeasuredPassage());
     fireEvent.click(screen.getByRole('button', { name: 'Play every take' }));
     endPlay();
     expect(played).toEqual(['t-7.wav:12+8', 't-8.wav:12+8']);
     endPlay();
     expect(played).toHaveLength(2);
-    expect(document.querySelector('[data-compare-note]')!.textContent).toContain('T-9: This take cannot be heard.');
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining('T-9: This take cannot be heard.'), expect.anything());
     fireEvent.change(screen.getByRole('combobox', { name: 'Second take to compare' }), { target: { value: 't-9' } });
     expect(screen.getByRole('button', { name: 'A then B' }).getAttribute('aria-disabled')).toBe('true');
-    expect(document.querySelector('[data-compare-note]')!.textContent).toContain('This take cannot be heard.');
+    expect(screen.getByRole('button', { name: 'A then B' }).getAttribute('aria-description')).toContain('This take cannot be heard.');
+    toast.mockRestore();
   });
 });
 
@@ -628,5 +659,44 @@ describe('take-rows-name-where-they-start-and-what-they-are', () => {
   it('has no duplicate note when the line is read once', () => {
     lines();
     expect(document.querySelector('[data-dupnote]')).toBeNull();
+  });
+});
+
+describe('a-take-that-plays-shows-where-it-is', () => {
+  it('fills the take’s own bar and says the time, for the take that plays and no other (#4083)', () => {
+    const passage = measuredPassage();
+    const id = passage.takes[0]!.id;
+    render(
+      <TakeLines
+        passage={passage}
+        onTake={null}
+        keptId={null}
+        playingId={id}
+        played={{ seconds: 6, of: 60 }}
+        gate={{ ok: true }}
+        onKeep={vi.fn()}
+        onPlay={vi.fn()}
+      />,
+    );
+    const bars = screen.getAllByRole('progressbar');
+    expect(bars).toHaveLength(1);
+    expect(bars[0]!.getAttribute('aria-valuenow')).toBe('10');
+    expect(bars[0]!.getAttribute('aria-valuetext')).toBe('0:06 of 1:00');
+    expect(document.querySelector(`[data-take="${id}"]`)!.textContent).toContain('at 0:06 of 1:00');
+    expect(document.querySelectorAll('[data-take-played]')).toHaveLength(1);
+  });
+});
+
+describe('a-take-that-plays-says-when-only-its-first-part-does', () => {
+  it('says "of the first 1:00" for a take longer than what plays, and just the length otherwise', () => {
+    const passage = measuredPassage();
+    const long = { ...passage, takes: passage.takes.map((t, i) => (i === 0 ? { ...t, sourceLength: 612 } : t)) };
+    const id = long.takes[0]!.id;
+    const props = { onTake: null, keptId: null, playingId: id, gate: { ok: true as const }, onKeep: vi.fn(), onPlay: vi.fn() };
+    const view = render(<TakeLines passage={long} {...props} played={{ seconds: 16, of: 60 }} />);
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuetext')).toBe('0:16 of the first 1:00');
+    expect(document.querySelector(`[data-take="${id}"]`)!.textContent).toContain('at 0:16 of the first 1:00');
+    view.rerender(<TakeLines passage={long} {...props} played={{ seconds: 16, of: 612 }} />);
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuetext')).toBe('0:16 of 10:12');
   });
 });

@@ -1,3 +1,4 @@
+import { isOwnEnter } from './enterKey';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 type Held = { over: string; text: string; typedDuringSave: boolean };
@@ -89,7 +90,7 @@ export function useSettledDraft(value: string, settle: (draft: string) => void |
     boxProps: {
       onBlur: () => settleChanged(draft),
       onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
-        if (event.key === 'Enter') settleChanged(draft);
+        if (event.key === 'Enter' && isOwnEnter(event)) settleChanged(draft);
         if (event.key === 'Escape') reset();
       },
     },

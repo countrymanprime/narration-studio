@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { READING_NOTES } from './readingWords';
+import { LoadErrorPanel } from '../../layout/LoadError';
+import { focusIsLost } from '../../../hooks/focusIsLost';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject, useLayoutEffect } from 'react';
 import type { Finding } from '../../../api/contracts/findings';
 import { useSearchSource } from '../../../registries/search';
+import { useSaidLate } from '../../../hooks/useSaidLate';
 import { IconButton } from '../../primitives/IconButton';
 import { Pill } from '../../primitives/Pill';
 import { SearchField } from '../../primitives/SearchField';
@@ -23,7 +27,6 @@ import {
   type NoteSort,
   type NoteWindow,
 } from './noteRows';
-import { clamp } from '../../../clamp';
 
 const FIGURE_SPACE = ' ';
 
@@ -33,8 +36,8 @@ function SourcesLine({ rows }: { rows: readonly NoteRow[] }) {
   return <p className="px-4 py-1.5 text-xs text-[var(--text-muted)]">Sources: {sourcesText(rows)}</p>;
 }
 
-const isTyping = (target: EventTarget | null): boolean =>
-  target instanceof HTMLElement && (target.matches('input, textarea, select') || target.isContentEditable);
+/** How long typing in Find in notes must pause before the selection follows the list. */
+const FIND_PAUSE_MS = 300;
 
 /**
  * The queue panel of the rebuilt Proof page: "Notes · N of M", the chips with their counts, "In view" while the waveform window
@@ -50,10 +53,18 @@ export function NotesPanel({
   selectedId,
   onSelect,
   onShownChange,
+  onFiltered,
   window: win,
   badge,
+  linked,
+  view = '',
   lead,
   actions,
+  pinned,
+  keyMoved,
+  reading,
+  onRetry,
+  failure,
 }: {
   findings: readonly Finding[];
   allChapters: boolean;
@@ -63,13 +74,29 @@ export function NotesPanel({
   onSelect: (id: string) => void;
   /** The ids the list shows right now, in order, so the page's own keys step through the same rows. */
   onShownChange?: (ids: readonly string[]) => void;
+  /** The ids the chips and Find in notes leave listed ("In view" apart), or null when neither filters. Told once typing pauses. */
+  onFiltered?: (ids: readonly string[] | null) => void;
   /** The waveform window (SN-Q42 owns it): the "In view" chip appears only when it is narrower than the chapter. */
   window?: NoteWindow;
   badge?: (row: NoteRow) => ReactNode;
+  /** The note a link or the jump menu asked for: it is shown even if the page has to move. */
+  linked?: string | null;
+  /** The chapter whose notes are listed, or All chapters: a change of it never moves the page. */
+  view?: string;
   /** The page's icon between the sort and find in notes (mock: Check recordings). */
   lead?: ReactNode;
   /** The page's icons after find in notes (mock: Import proofer sheet, Export for proofer). */
   actions?: ReactNode;
+  /** The note whose waveform pin was just pressed (`NotesTable`). */
+  pinned?: RefObject<string | null>;
+  /** Set by the page when one of its note keys moved the selection with the keyboard in this list: the focus then goes with it. */
+  keyMoved?: RefObject<boolean>;
+  /** The notes of what is on screen are not in: being read, or the read failed. The list keeps its frame and names no note. */
+  reading?: 'reading' | 'failed';
+  /** Reads the notes again after a failed read. */
+  onRetry?: () => void;
+  /** Why the read failed, in the host's words. */
+  failure?: string;
 }) {
   const [chip, setChip] = useState<NoteChip>('all');
   // On from the start, as in the mock (`winFilter: true`): the list follows the stretch the waveform shows once it is narrower than the chapter.
@@ -77,7 +104,7 @@ export function NotesPanel({
   const [findOpen, setFindOpen] = useState(false);
   const [query, setQuery] = useState('');
   const root = useRef<HTMLElement>(null);
-  const focusOnSelect = useRef(false);
+  const frame = useRef<HTMLDivElement>(null);
   // Whether a note row last held focus: a selection the page moves (the step after a decision) then brings focus along, and one made while
   // focus is on the Inspector, the sort box or the find field leaves it there.
   const rowFocused = useRef(false);
@@ -86,14 +113,52 @@ export function NotesPanel({
   const counts = useMemo(() => chipCounts(base), [base]);
   const digits = countDigits(counts);
   const narrow = windowIsNarrow(win);
+  // The keyboard stays with the notes while others are read (#4822): from a row (or Retry) it waits on the list's frame and comes back to the
+  // selected row, unless the narrator has moved it meanwhile. Looked at while rendering, before the rows leave the page and drop it.
+  const held = useRef(false);
+  const wasReading = useRef(reading);
+  if (reading && !wasReading.current) {
+    const at = typeof document === 'undefined' ? null : document.activeElement;
+    held.current = !!at && at !== frame.current && !!frame.current?.contains(at);
+  }
+  wasReading.current = reading;
+  useLayoutEffect(() => {
+    if (!held.current) return;
+    const at = document.activeElement;
+    if (!focusIsLost() && at !== frame.current && !frame.current?.contains(at)) {
+      held.current = false;
+      return;
+    }
+    if (reading) {
+      if (!frame.current?.contains(at)) frame.current?.focus({ preventScroll: true });
+      return;
+    }
+    const row = frame.current?.querySelector<HTMLElement>('tr[aria-current="true"]');
+    if (!row) return;
+    held.current = false;
+    row.focus({ preventScroll: true });
+  });
+  // The card keeps the height it had while the next notes are read, so nothing below it moves (#4822).
+  const height = useRef(0);
+  useLayoutEffect(() => {
+    if (!reading) height.current = root.current?.offsetHeight ?? 0;
+  });
+  const late = useSaidLate(reading === 'reading', view);
+  // "In view" keeps the selected note listed when a zoom takes the window past it (#4683): the Note panel still shows it, and a decision key must mark
+  // the note the narrator sees there.
   const rows = useMemo(
-    () => base.filter((r) => matchesChip(r, chip) && (!inView || !narrow || inWindow(r, win)) && matchesFind(r, query)),
-    [base, chip, inView, narrow, win, query],
+    () => base.filter((r) => matchesChip(r, chip) && (!inView || !narrow || r.id === selectedId || inWindow(r, win)) && matchesFind(r, query)),
+    [base, chip, inView, narrow, win, query, selectedId],
   );
 
-  // The page's own keys (J/K, the arrows, the step after a decision) walk the rows shown here, not every note the chapter holds.
+  // A note with no time has no place in the waveform window, so from it "In view" cannot say which notes are its neighbours: the steps go along the
+  // list without it. The rows drawn stay as they are, so nothing moves under the pointer (#4799).
+  const adrift = base.find((r) => r.id === selectedId)?.seconds === null;
+  const walk = useMemo(() => (adrift ? base.filter((r) => matchesChip(r, chip) && matchesFind(r, query)) : rows), [adrift, base, chip, query, rows]);
+
+  // The page's own keys (J/K, the arrows, the step after a decision) walk these rows, not every note the chapter holds.
   // `rows` is rebuilt whenever the waveform window object is, so the ids are compared by value before the page is told.
-  const shownIds = useMemo(() => rows.map((r) => r.id), [rows]);
+  const shownIds = useMemo(() => walk.map((r) => r.id), [walk]);
   const shownKey = shownIds.join('\u0000');
   const reported = useRef<string | null>(null);
   useEffect(() => {
@@ -101,6 +166,25 @@ export function NotesPanel({
     reported.current = shownKey;
     onShownChange?.(shownIds);
   }, [shownKey, shownIds, onShownChange]);
+
+  // What the chips and the find box list, for the selection to follow (#4672). "In view" is left out: it moves with the waveform, which moves with
+  // the selection.
+  const filtering = chip !== 'all' || query.trim() !== '';
+  const listedKey = filtering
+    ? base
+        .filter((r) => matchesChip(r, chip) && matchesFind(r, query))
+        .map((r) => r.id)
+        .join('\u0000')
+    : null;
+  const tellFiltered = useRef(onFiltered);
+  tellFiltered.current = onFiltered;
+  useEffect(() => {
+    const tell = () => tellFiltered.current?.(listedKey === null ? null : listedKey === '' ? [] : listedKey.split('\u0000'));
+    // A find waits for the typing to pause, so the Note panel does not jump at every letter.
+    if (query === '') return tell();
+    const wait = setTimeout(tell, FIND_PAUSE_MS);
+    return () => clearTimeout(wait);
+  }, [listedKey, query]);
 
   // What had focus when find opened, so Escape hands it back; the Find button when that is gone or was the field itself.
   const findOpener = useRef<HTMLElement | null>(null);
@@ -137,53 +221,42 @@ export function NotesPanel({
   }, []);
   useSearchSource(useMemo(() => notesSource(() => latest.current.base, findFromMenu), [findFromMenu]));
 
-  const move = (step: 1 | -1) => {
-    if (rows.length === 0) return;
-    const at = rows.findIndex((r) => r.id === selectedId);
-    const next = rows[clamp(at < 0 ? (step > 0 ? 0 : rows.length - 1) : at + step, 0, rows.length - 1)];
-    focusOnSelect.current = true;
-    onSelect(next.id);
-  };
-  const onKeyDown = (event: React.KeyboardEvent) => {
-    if (isTyping(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
-    const key = event.key.toLowerCase();
-    if (key === 'arrowdown' || key === 'j') move(1);
-    else if (key === 'arrowup' || key === 'k') move(-1);
-    else return;
-    event.preventDefault();
-  };
-
   // A key move brings the selected row's focus with it, so the tab-order row and the focus never disagree.
   useEffect(() => {
-    const keyMove = focusOnSelect.current;
-    focusOnSelect.current = false;
-    if (!keyMove && !rowFocused.current) return;
-    root.current?.querySelector<HTMLElement>('tr[aria-selected="true"]')?.focus();
-  }, [selectedId]);
+    const keyMove = keyMoved?.current && root.current?.contains(document.activeElement);
+    if (keyMoved) keyMoved.current = false;
+    // The row is followed from a message too (its Undo selects the note again), never from anywhere else the narrator has gone meanwhile.
+    const at = document.activeElement;
+    const followed = rowFocused.current && (focusIsLost() || at?.closest('[data-toast-region]') || root.current?.contains(at));
+    if (!keyMove && !followed) return;
+    root.current?.querySelector<HTMLElement>('tr[aria-current="true"]')?.focus();
+  }, [selectedId, keyMoved]);
 
   return (
     <section
       ref={root}
       aria-label="Notes"
-      onKeyDown={onKeyDown}
+      style={reading ? { minHeight: height.current || undefined } : undefined}
       onFocus={(event) => (rowFocused.current = event.target instanceof HTMLTableRowElement)}
       onBlur={(event) => {
-        // Focus going to another row keeps it; going anywhere else (or out of the window) lets it go.
-        if (!(event.relatedTarget instanceof HTMLTableRowElement && root.current?.contains(event.relatedTarget))) rowFocused.current = false;
+        // Focus going to another row keeps it, and so does a visit to a message, which gives it back; going anywhere else (or out of the window) lets it go.
+        const to = event.relatedTarget;
+        const keeps = to instanceof Element && (to.closest('[data-toast-region]') || (to instanceof HTMLTableRowElement && root.current?.contains(to)));
+        if (!keeps) rowFocused.current = false;
       }}
       // Clipped to its rounded corners, so the selected and last rows' fills and rules end on the card's curve (XPF-25).
       className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)]"
     >
       <div className="flex flex-wrap items-center gap-3 px-4 py-2">
         <h2 className="text-base font-semibold">
-          Notes · {rows.length}
-          {rows.length !== base.length ? ` of ${base.length}` : ''}
+          Notes
+          {reading ? '' : ` · ${rows.length}${rows.length !== base.length ? ` of ${base.length}` : ''}`}
         </h2>
         <div role="group" aria-label="Filter notes" className="flex flex-wrap gap-1.5">
           {NOTE_CHIPS.map(({ key, label }) => (
             <Pill
               key={key}
-              label={`${label} ${String(counts[key]).padStart(digits, FIGURE_SPACE)}`}
+              label={`${label} ${(reading ? '' : String(counts[key])).padStart(digits, FIGURE_SPACE)}`}
               active={chip === key}
               look="filter"
               onClick={() => setChip(key)}
@@ -199,7 +272,9 @@ export function NotesPanel({
         {/* One place at every width: the right end of the chips row, or the right of its own row once it no longer fits there
             (alignment audit XPF-13). It wraps inside itself before it would run out of the card (XPF-1). */}
         <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-1.5">
-          {base.length > 0 && <Select label="Sort notes" value={sort} onChange={(value) => onSortChange(value as NoteSort)} options={NOTE_SORTS} />}
+          {(base.length > 0 || reading) && (
+            <Select label="Sort notes" value={sort} onChange={(value) => onSortChange(value as NoteSort)} options={NOTE_SORTS} />
+          )}
           {lead}
           {findOpen && (
             <div className="w-44 max-w-full min-w-0 flex-[0_1_11rem]">
@@ -218,7 +293,7 @@ export function NotesPanel({
               />
             </div>
           )}
-          {base.length > 0 && <IconButton action="find" label="Find in notes" onClick={() => (findOpen ? closeFind() : openFind())} />}
+          {(base.length > 0 || reading) && <IconButton action="find" label="Find in notes" onClick={() => (findOpen ? closeFind() : openFind())} />}
           {actions}
         </div>
       </div>
@@ -227,21 +302,46 @@ export function NotesPanel({
           edges, XPF-22), and the box shows when there is more to the side (XPF-12). It keeps no gutter for a bar it does not have: the
           side shadow would be drawn in it. */}
       <div
+        ref={frame}
         className="scroll-x-edges min-h-0 flex-1 [scrollbar-gutter:auto] overflow-auto"
         style={{ '--panel-pad': '0px' } as CSSProperties}
         tabIndex={0}
         role="group"
         aria-label="Notes scroll area"
+        data-notes-scroll=""
       >
-        <NotesTable
-          rows={rows}
-          total={base.length}
-          allChapters={allChapters}
-          selectedId={selectedId}
-          onSelect={onSelect}
-          onClearFilters={clearFilters}
-          badge={badge}
-        />
+        {reading === 'failed' ? (
+          <LoadErrorPanel
+            title="The notes could not be read"
+            framed={false}
+            message={failure ?? ''}
+            retry={() => {
+              // The panel hands the keyboard to the page as it goes; here it stays with the notes, and ends on the selected row.
+              held.current = true;
+              frame.current?.focus({ preventScroll: true });
+              onRetry?.();
+            }}
+          />
+        ) : reading ? (
+          late ? (
+            <p className="p-8 text-center text-sm text-[var(--text-muted)]" role="status">
+              {READING_NOTES}
+            </p>
+          ) : null
+        ) : (
+          <NotesTable
+            rows={rows}
+            total={base.length}
+            allChapters={allChapters}
+            selectedId={selectedId}
+            onSelect={onSelect}
+            onClearFilters={clearFilters}
+            badge={badge}
+            linked={linked}
+            view={view}
+            pinned={pinned}
+          />
+        )}
       </div>
     </section>
   );

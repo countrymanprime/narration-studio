@@ -44,6 +44,8 @@ describe('one Check recordings (#2833)', () => {
         at('production', 'ProductionPage.tsx'),
         at('production', 'useChapterTools.tsx'),
         at('proof', 'ProofPage.tsx'),
+        // The progress a running check shows on every page: Show reopens its dialog (#4090).
+        at('recordingcheck', 'background', 'BackgroundChecks.tsx'),
       ].sort(),
     );
   });

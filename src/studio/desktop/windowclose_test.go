@@ -14,7 +14,7 @@ func newTestGate() (*closeGate, *atomic.Int32, *atomic.Int32) {
 
 func newTestGateWait(wait time.Duration) (*closeGate, *atomic.Int32, *atomic.Int32) {
 	var asked, closed atomic.Int32
-	gate := newCloseGate(func() { asked.Add(1) }, func() { closed.Add(1) }, wait)
+	gate := newCloseGate(func(bool) { asked.Add(1) }, func() { closed.Add(1) }, wait)
 	return gate, &asked, &closed
 }
 
@@ -222,5 +222,62 @@ func TestAnAcknowledgementThatRacesTheTimerStopsTheCloseAnyway(t *testing.T) {
 	gate.pageDidNotAnswer(generation) // the timer had fired and was waiting on the lock
 	if closed.Load() != 0 {
 		t.Fatal("the window closed under a question the page had acknowledged")
+	}
+}
+
+// #4769: a take of this app's running or starting is put to the page too, with nothing held; with no take the close goes straight through.
+func TestACloseDuringATakeIsAskedAbout(t *testing.T) {
+	gate, asked, _ := newTestGate()
+	var taking, sent atomic.Bool
+	gate.taking = taking.Load
+	gate.ask = func(t bool) { asked.Add(1); sent.Store(t) }
+	if !gate.closing() || asked.Load() != 0 {
+		t.Fatal("a close with no take was held")
+	}
+	taking.Store(true)
+	if gate.closing() || asked.Load() != 1 {
+		t.Fatal("a close during a take went ahead")
+	}
+	if !sent.Load() {
+		t.Fatal("the page was not told of the take")
+	}
+	gate.asked()
+	gate.answer(true)
+	if !gate.closing() {
+		t.Fatal("the close the narrator confirmed was held")
+	}
+}
+
+func TestATakeRunningOrStartingIsSeen(t *testing.T) {
+	host := contractHost(t, "")
+	if host.takeRunningOrStarting() {
+		t.Fatal("a take was seen with none")
+	}
+	done := host.startingRecording(nil, nil)
+	if !host.takeRunningOrStarting() {
+		t.Fatal("a take that is starting was not seen")
+	}
+	done()
+	host.mu.Lock()
+	host.readAloudRecordingChapter = "c-0001"
+	host.mu.Unlock()
+	if !host.takeRunningOrStarting() {
+		t.Fatal("a running take was not seen")
+	}
+}
+
+// A DAW take whose end the host never heard (the DAW crashed) is not one once a fresh heartbeat says the DAW does not record.
+func TestAStaleTakeChapterIsNotATakeOnceTheDawSaysItDoesNotRecord(t *testing.T) {
+	host := contractHost(t, "")
+	host.mu.Lock()
+	host.readAloudRecordingChapter = "c-0001"
+	host.mu.Unlock()
+	host.reachability = heartbeatWith("5")
+	if !host.takeRunningOrStarting() {
+		t.Fatal("a take the DAW records was not seen")
+	}
+	host.reachability = heartbeatWith("0")
+	if host.takeRunningOrStarting() {
+		t.Fatal("a chapter left over from an ended take was counted as a take")
 	}
 }

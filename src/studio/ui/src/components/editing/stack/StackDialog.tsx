@@ -1,7 +1,7 @@
 import { Button } from '../../primitives/Button';
 import { DialogActions } from '../../primitives/Dialog';
 import { SectionLabel } from '../../primitives/SectionLabel';
-import { clock } from '../../../clock';
+import { clock, clockRangeShown } from '../../../clock';
 import type { StackPlan } from '../model/stacking';
 import { shiftText, undoSentence, type StackActing } from './stackPlan';
 import { STACK_TEXT } from './stackText';
@@ -23,7 +23,7 @@ export interface StackDialogProps {
 /** The dialog's title: what it does. */
 export const stackTitle = (direction: StackDirection): string => (direction === 'stack' ? STACK_TEXT.action : STACK_TEXT.unstack);
 
-const range = (at: number, len: number): string => `${clock(at, { full: true })}–${clock(at + len, { full: true })}`;
+const range = (at: number, len: number): string => clockRangeShown(at, at + len, { full: true });
 
 /**
  * What stacking (or putting back) will do, before anything moves (the mock's `StackDialog`): the passages and their time ranges before and
@@ -68,7 +68,7 @@ export function StackDialog({ direction, plan, lines, how, onCancel, onConfirm }
           </ol>
           {stack && plan.region ? (
             <div className="font-mono text-sm text-[var(--text-muted)]" data-stack-backup>
-              Backup first: {clock(plan.region.start, { full: true })}–{clock(plan.region.end, { full: true })}
+              Backup first: {clockRangeShown(plan.region.start, plan.region.end, { full: true })}
             </div>
           ) : null}
         </>

@@ -18,7 +18,9 @@ Storybook title: `Primitives/TitleSubtitle`. Source: `src/components/primitives/
 ## Used by
 
 - `src/components/booth/ReaderText.tsx`
+- `src/components/primitives/SlideOver.tsx`
 - `src/components/production/ImportReview.tsx`
 - `src/components/production/pipeline/PipelineTable.tsx`
+- `src/components/production/report/ReportDialog.tsx`
 - `src/components/script/page/chapters/ChapterCard.tsx`
 - `src/components/script/page/chapters/ChapterList.tsx`

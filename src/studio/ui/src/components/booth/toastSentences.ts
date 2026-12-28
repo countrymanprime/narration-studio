@@ -26,8 +26,8 @@ export const rollTimeoutSentence = (daw: DawKind | undefined): string =>
 
 /** Where a passage was recorded is not known, could not be read, or did not come back in time: nothing was started. */
 export const NOT_KNOWN = 'Where this passage was recorded is not known, so no take was started.';
-export const LOOKUP_FAILED = 'Where this passage was recorded could not be read, so no take started. Choose the phrase again.';
-export const LOOKUP_SLOW = 'Where this passage was recorded did not come back in time. No take started; choose the phrase again.';
+export const LOOKUP_FAILED = 'The earlier recording could not be read.';
+export const LOOKUP_SLOW = 'The earlier recording could not be read in time.';
 
 /**
  * What the Booth says when the DAW answered that a take this app started has stopped: the narrator's own Stop there. The app's own
@@ -75,6 +75,16 @@ export const LISTENING_NOT_READ_SENTENCE = 'The microphone is still being read, 
 
 /** Said when the DAW refuses a roll and gives no words (or only characters that draw nothing). */
 export const ROLL_REFUSED = 'The DAW refused to roll again.';
+
+/** Said when the listening has not answered about 10 s into a press (#3389); `recorder` names what records meanwhile, null when nothing does yet. */
+export const notFollowingYet = (recorder: string | null): string => `The text is not following yet.${recorder ? ` ${recorder} is still recording.` : ''}`;
+/** Said when the listening is given up on while the take runs: the take stays. */
+export const KEPT_UNFOLLOWED = 'The take is kept, but the text will not follow it.';
+
+/** Said about a second into a take's wait for the chapter's text (#4543). */
+export const WAITING_FOR_TEXT = 'Waiting for the chapter’s text.';
+/** Said when the text a take waited for could not be read. */
+export const TEXT_NOT_READ = 'The chapter’s text could not be read, so no take was started.';
 
 /** Said when a chapter change ends a cold read. */
 export const COLD_READ_CHAPTER_CHANGED = 'The cold read ended because the chapter changed.';

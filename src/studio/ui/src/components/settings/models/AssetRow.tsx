@@ -1,6 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { isolatedIfRtl } from '../../../visibleText';
+import { useRef } from 'react';
 import { useErrorToast } from '../../../hooks/useErrorToast';
+import { useKeepFocusInside } from '../../../hooks/useKeepFocusInside';
 import { Button } from '../../primitives/Button';
+import { HelpButton } from '../../primitives/HelpButton';
 import { IconButton } from '../../primitives/IconButton';
 import { ProgressBar } from '../../primitives/ProgressBar';
 import { StatusBadge } from '../../primitives/StatusBadge';
@@ -43,6 +46,8 @@ export type AssetRowProps = {
   pages: readonly UsedPage[];
   /** The labels of the settings whose chosen value is this asset; shown while it is installed. */
   inUse: readonly string[];
+  /** Why Remove is off (a setting uses it and no other choice is installed), or ''. */
+  removeRefusal?: string;
   go: (path: string) => void;
   install: () => void;
   cancel: () => void;
@@ -64,11 +69,11 @@ function installedLabel(verifiedAt: string, unchecked: boolean, now = new Date()
 }
 
 /** One asset of the Models & downloads list: what it is, where it stands, who reads it, and the one action its status allows. Props only. */
-export function AssetRow({ view, pages, inUse, go, install, cancel, remove, dismiss, verify }: AssetRowProps) {
+export function AssetRow({ view, pages, inUse, removeRefusal = '', go, install, cancel, remove, dismiss, verify }: AssetRowProps) {
   // With no project open the pages that use a model are named, not linked: there is no page to go to.
   const hasProject = useHasProject();
   const { item, status, checking } = view;
-  useErrorToast(status === 'failed' ? view.failure : undefined);
+  useErrorToast(status === 'failed' ? `${isolatedIfRtl(item.displayName)} was not downloaded: ${view.failure}` : undefined);
   const name = item.displayName;
   // A check of an installed asset draws the download's checking look, in its own words, with nothing to cancel.
   const pill = installPill(checking ? 'verifying' : status);
@@ -77,19 +82,14 @@ export function AssetRow({ view, pages, inUse, go, install, cancel, remove, dism
     : status === 'installed'
       ? { ...pill, label: installedLabel(item.verifiedAt, view.unchecked) }
       : pill;
-  // A check that finds the files damaged or gone takes the pressed button away: focus goes to the action that replaced it (Repair,
-  // Download), not to the page body.
+  // The row's actions replace one another (Download, Cancel, Check the files, Repair): focus follows.
   const actions = useRef<HTMLSpanElement>(null);
-  const pressedCheck = useRef(false);
-  useEffect(() => {
-    if (!pressedCheck.current || checking) return;
-    pressedCheck.current = false;
-    const lost = !document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected;
-    if (status !== 'installed' && lost) actions.current?.querySelector<HTMLButtonElement>('button')?.focus();
-  }, [status, checking]);
+  useKeepFocusInside(actions, { preventScroll: true });
   const downloading = status === 'downloading' || status === 'verifying';
   const busy = downloading || checking;
   const size = formatSize(item.diskSize || item.downloadSize);
+  // Why the badge says what it says: behind a "?", so the row keeps its height.
+  const reason = status === 'repair' ? 'A file failed its check.' : status === 'unavailable' ? (item.unavailableReason ?? '') : '';
   return (
     <TableRow data={{ 'data-asset': `${item.kind}/${item.id}`, 'data-status': status }} className={CARD_ROW}>
       {/* native-control-ok: the row header of the asset table; it becomes a card heading at narrow widths (CARD_CELL) */}
@@ -102,7 +102,10 @@ export function AssetRow({ view, pages, inUse, go, install, cancel, remove, dism
         {item.description && <span className="block text-[0.8125rem]">{item.description}</span>}
       </th>
       <Cell label="Status" className={CARD_WIDE}>
-        <StatusBadge tone={tone} label={status === 'downloading' ? `Downloading ${view.percent}%` : label} />
+        <span className="inline-flex items-center gap-2">
+          <StatusBadge tone={tone} label={status === 'downloading' ? `Downloading ${view.percent}%` : label} />
+          {reason && <HelpButton label={status === 'repair' ? `Why ${name} needs repair` : `Why ${name} is unavailable`}>{reason}</HelpButton>}
+        </span>
         {status === 'installed' && !checking && inUse.length > 0 && (
           <span className="block text-[0.75rem] text-[var(--text-muted)]">In use: {inUse.join(', ')}</span>
         )}
@@ -119,8 +122,6 @@ export function AssetRow({ view, pages, inUse, go, install, cancel, remove, dism
             {status !== 'downloading' && <span className="text-[0.75rem] text-[var(--text-muted)]">Checking…</span>}
           </span>
         )}
-        {status === 'repair' && <span className="block text-[0.75rem] text-[var(--text-muted)]">A file failed its check.</span>}
-        {status === 'unavailable' && <span className="block text-[0.75rem] text-[var(--text-muted)]">{item.unavailableReason}</span>}
       </Cell>
       <Cell label="Used by" className={CARD_WIDE}>
         <span className="inline-flex flex-wrap gap-x-2.5">
@@ -147,25 +148,15 @@ export function AssetRow({ view, pages, inUse, go, install, cancel, remove, dism
         <span ref={actions} className="flex justify-end gap-1">
           {status === 'missing' && <IconButton action="download" label={`Download ${name} (${size})`} replacesPressed onClick={install} />}
           {/* Drawn while it checks too, spinning, so focus stays on it and a second press is ignored. */}
-          {status === 'installed' && (
-            <IconButton
-              action="checkFiles"
-              label={`Check the files of ${name}`}
-              pending={checking}
-              onClick={() => {
-                pressedCheck.current = true;
-                verify();
-              }}
-            />
-          )}
+          {status === 'installed' && <IconButton action="checkFiles" label={`Check the files of ${name}`} pending={checking} onClick={verify} />}
           {status === 'installed' && !checking && (
-            <IconButton action="remove" variant="danger" label={`Remove ${name}`} aria-haspopup="dialog" onClick={remove} />
+            <IconButton action="remove" variant="danger" label={`Remove ${name}`} aria-haspopup="dialog" disabledReason={removeRefusal} onClick={remove} />
           )}
           {downloading && <IconButton action="cancelDownload" label={`Cancel the download of ${name}`} replacesPressed onClick={cancel} />}
           {status === 'repair' && (
             <>
               <IconButton action="repairAsset" label={`Repair ${name}`} replacesPressed onClick={install} />
-              <IconButton action="remove" variant="danger" label={`Remove ${name}`} aria-haspopup="dialog" onClick={remove} />
+              <IconButton action="remove" variant="danger" label={`Remove ${name}`} aria-haspopup="dialog" disabledReason={removeRefusal} onClick={remove} />
             </>
           )}
           {status === 'failed' && (

@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SplitButton, SplitMain, SplitSide } from './SplitButton';
+import { TOAST_ERROR_MAX_CHARS } from '../../hooks/useErrorToast';
 
 afterEach(cleanup);
 
@@ -89,5 +90,15 @@ describe('SplitButton', () => {
     const side = screen.getByRole('button', { name: 'Record options' });
     expect(side.id).toBe('side');
     expect(side.getAttribute('aria-haspopup')).toBe('dialog');
+  });
+  // #4045: a host's whole traceback must not make a tooltip taller than the window.
+  it('a long hint is cut in its tooltip', async () => {
+    render(
+      <SplitButton label="Recording">
+        <SplitSide label="Record options" hint={'x'.repeat(3000)} />
+      </SplitButton>,
+    );
+    await userEvent.tab();
+    expect((await screen.findByRole('tooltip')).textContent!.length).toBeLessThan(TOAST_ERROR_MAX_CHARS + 40);
   });
 });

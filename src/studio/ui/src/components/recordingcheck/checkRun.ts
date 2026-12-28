@@ -40,7 +40,11 @@ export type RunAction =
   | { type: 'ended'; runId: string; phase: 'complete' | 'cancelled' | 'failed'; message: string; activity?: CoverageActivity }
   | { type: 'stop' }
   /** A start the host held for a model download: the run goes back to idle, nothing started and nothing to report, so the dialog can ask. */
-  | { type: 'halt' };
+  | { type: 'halt' }
+  /** More chapters for the run in progress: they wait their turn behind the ones it has. */
+  | { type: 'queue'; ids: readonly string[] }
+  /** A run the host already had in progress when the page was loaded: it is followed, never started again. */
+  | { type: 'adopt'; id: string; runId: string; percent: number; at?: number };
 
 export const idleRun: RunState = { ids: [], limit: 1, next: 0, step: 'idle', active: {}, messages: {}, finished: [], early: {}, interrupted: 0, seen: {} };
 
@@ -59,7 +63,7 @@ function fill(state: RunState): RunState {
 /** The words a start that did not run gives for its chapter. */
 function startMessage(answer: Exclude<CoverageStartResult, { status: 'started' }>): string {
   if (answer.status === 'refused') return answer.message;
-  return `The ${answer.model.displayName} speech model is not installed. Download it in Settings.`;
+  return `The ${answer.model.displayName} transcription model is not installed. Download it in Settings.`;
 }
 
 const without = <T>(record: Readonly<Record<string, T>>, key: string): Record<string, T> =>
@@ -126,8 +130,23 @@ export function runReducer(state: RunState, action: RunAction): RunState {
       // A run no answer has named yet: keep its end for the answer, when a chapter is still waiting for one.
       return Object.values(state.active).some((run) => run.phase === 'starting') ? { ...state, early: { ...state.early, [action.runId]: ended } } : state;
     }
+    case 'queue': {
+      const more = action.ids.filter((id) => !state.ids.includes(id));
+      return state.step !== 'running' || more.length === 0 ? state : fill({ ...state, ids: [...state.ids, ...more] });
+    }
     case 'halt':
       return state.step === 'running' ? idleRun : state;
+    case 'adopt':
+      return state.step === 'running'
+        ? state
+        : {
+            ...idleRun,
+            ids: [action.id],
+            next: 1,
+            step: 'running',
+            active: { [action.id]: { phase: 'running', runId: action.runId, percent: action.percent } },
+            startedAt: action.at,
+          };
     case 'stop':
       return state.step === 'running' ? { ...state, step: 'stopped', active: {}, interrupted: Object.keys(state.active).length } : state;
   }

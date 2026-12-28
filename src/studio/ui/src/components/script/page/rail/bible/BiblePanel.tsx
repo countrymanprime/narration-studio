@@ -12,6 +12,7 @@ import { ExternalLinks } from '../words/ExternalLinks';
 import type { WordsHost } from '../words/wordsHost';
 import { EntryCard, firstAppearance, type ChapterTagOf } from './EntryCard';
 import { swatchOf, type BibleKind } from './kinds';
+import { RAIL_HEADING } from '../railHeading';
 
 /**
  * The Story Bible tab of the Script rail: the selected entry read-only, or, for text with no entry, an offer to create one;
@@ -72,7 +73,7 @@ export function BiblePanel({
         />
       ) : missing ? (
         <section aria-label={missing} className="flex flex-col gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
-          <h3 className="m-0 text-[1rem] font-semibold">{`“${missing}”`}</h3>
+          <h3 {...RAIL_HEADING} className="m-0 text-[1rem] font-semibold focus-visible:outline-2 focus-visible:outline-[var(--focus)]">{`“${missing}”`}</h3>
           <p className="m-0 text-[0.88rem]">No Story Bible entry for this.</p>
           <DefinitionBlock word={missing} source={host.definitionSource} host={host} />
           <div className="flex">

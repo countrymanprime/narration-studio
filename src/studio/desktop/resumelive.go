@@ -124,8 +124,8 @@ func liveEndAt(item dawport.TrackItem, t float64, saved *tracks.Track, projectFo
 	sectionStart := 0.0
 	end.Supported = liveSourceExtensions[strings.ToLower(filepath.Ext(file))]
 	if take, ok := savedTake(saved, item.TakeGUID); ok {
+		sectionStart = take.SectionStart()
 		if take.Section != nil {
-			sectionStart = take.Section.StartPos
 			played := item.SourceOffset + item.Length*rate
 			end.Approximate = take.Section.Length > 0 && played > take.Section.Length
 		}

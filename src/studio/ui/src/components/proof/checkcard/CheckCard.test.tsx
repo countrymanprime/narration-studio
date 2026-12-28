@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useLayoutEffect } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -162,6 +163,24 @@ describe('recorded against the estimate', () => {
     await settled();
     expect(card().querySelector('[data-cc-recorded]')?.textContent).toBe('58:20');
     expect(card().querySelector('[data-cc-estimate]')?.textContent).toBe('~1:00:00');
+  });
+  // #3735: the narrator's own pace, chosen on Production, is the rate here too.
+  it('estimates at the measured pace once it is the chosen basis, the same figure Production gives', async () => {
+    const api = createMockApi();
+    const plan = await api.productionPlan();
+    api.productionPlan = async () => ({ ...plan, rateBasis: 'own' });
+    api.manuscriptChapters = async () =>
+      ({
+        chapters: [1, 2, 3].map((n) => ({ id: `n${n}`, title: `Chapter ${n}`, index: n, wordCount: 6000, status: 'recording', recordedSeconds: 1800 })),
+      }) as never;
+    render(
+      <ApiProvider api={api}>
+        <CheckCard chapter={chapter({ wordCount: 6000 })} />
+      </ApiProvider>,
+    );
+    // 18,000 words in 1.5 hours: 12,000 words per hour, so 6,000 words are half an hour.
+    await waitFor(() => expect(card().querySelector('[data-cc-estimate]')?.textContent).toBe('~30:00'));
+    expect(card().querySelector('[data-cc-estimate]')?.getAttribute('title')).toContain('your measured pace');
   });
   it('invents neither when its source is missing', async () => {
     mount({ chapter: { recordedSeconds: undefined, wordCount: 0 } });
@@ -347,12 +366,12 @@ describe('a chapter with no recording', () => {
     ['multiple_tracks', 'More than one track is linked to it.', true],
     ['track_missing', 'Its linked track is not in the saved project.', true],
     ['no_project', 'No saved project could be read.', false],
-  ] as const)('%s: shows no check result and says why', async (recordedUnavailable, why, offersEngine) => {
+  ] as const)('%s: shows no check result and says why', async (recordedUnavailable, why, offersLink) => {
     mount({ chapter: { recordedSeconds: undefined, recordedUnavailable } });
     await waitFor(() => expect(card().getAttribute('data-check-state')).toBe('none'));
     expect(within(card()).getByText('This chapter has no recording to check.')).toBeTruthy();
     expect(within(card()).getByText(why)).toBeTruthy();
-    expect(within(card()).queryByRole('button', { name: 'Open the audio engine panel' }) !== null).toBe(offersEngine);
+    expect(within(card()).queryByRole('button', { name: 'Link track' }) !== null).toBe(offersLink);
     expect(card().textContent).not.toContain('Up to date');
     expect(card().querySelector('[data-cc-sentence]')).toBeNull();
     expect(card().querySelector('[data-cc-asof]')).toBeNull();
@@ -375,5 +394,54 @@ describe('running a check decides nothing', () => {
     expect(calls.accept).not.toHaveBeenCalled();
     expect(calls.ignore).not.toHaveBeenCalled();
     expect(calls.review).not.toHaveBeenCalled();
+  });
+});
+
+// #4831: a check not yet read is not a chapter that was never checked.
+describe('while the check is being read', () => {
+  const unread = (coverageResult: () => Promise<CoverageResult>) =>
+    render(
+      <ApiProvider api={createMockApi({ coverageResult })}>
+        <CheckCard chapter={chapter()} />
+      </ApiProvider>,
+    );
+
+  it('says nothing for a moment, then "Reading…", and never "Not checked" or a "—" count', async () => {
+    unread(() => new Promise(() => {}));
+    expect(card().getAttribute('data-check-state')).toBe('reading');
+    expect(within(card()).queryByText(/Reading|Not checked/)).toBeNull();
+    expect(await within(card()).findAllByText('Reading…')).toHaveLength(2);
+    expect(within(card()).queryByText(/Not checked/)).toBeNull();
+    expect([...card().querySelectorAll('[data-count] b')].map((count) => count.textContent!.trim())).toEqual(Array(6).fill(''));
+  });
+
+  it('never draws the check of the chapter just left, not even for a render', async () => {
+    const api = createMockApi({
+      coverageResult: (id: string) => (id === 'c1' ? Promise.resolve({ ...result('never'), chapterId: id }) : new Promise(() => {})),
+    });
+    const seen: (string | null)[] = [];
+    // A layout effect runs on what the card has just drawn, before its own effects can clear the last chapter's read.
+    function Drawn({ id }: { id: string }) {
+      useLayoutEffect(() => void seen.push(card().getAttribute('data-check-state')), [id]);
+      return null;
+    }
+    const page = (id: string) => (
+      <ApiProvider api={api}>
+        <CheckCard chapter={chapter({ id })} />
+        <Drawn id={id} />
+      </ApiProvider>
+    );
+    const view = render(page('c1'));
+    await waitFor(() => expect(card().getAttribute('data-check-state')).toBe('none'));
+    view.rerender(page('c2'));
+    expect(seen.at(-1)).toBe('reading');
+  });
+
+  it('says why a read failed, and neither "Reading…" nor "Not checked"', async () => {
+    unread(() => Promise.reject(new Error('The check file is busy.')));
+    expect(await within(card()).findByRole('alert')).toBeTruthy();
+    expect(within(card()).queryByText(/Reading|Not checked/)).toBeNull();
+    // Outlined: a check is not the thing to press after a read that failed.
+    expect(within(card()).getByRole('button', { name: /^Check recording/ }).className).not.toContain('bg-[var(--accent)]');
   });
 });

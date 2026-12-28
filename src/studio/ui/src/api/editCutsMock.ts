@@ -14,6 +14,11 @@ type Stored = Omit<EditCut, 'paragraph' | 'stale' | 'staleReason' | 'keys' | 'wo
 
 /** As the host allows. */
 const MAX_KEYS = 5000;
+/** How far two cuts may overlap and still be beside each other (editlog cutTouch). */
+const CUT_TOUCH = 0.005;
+/** Whether two ranges overlap by more than a snap, or by more than half of the shorter one. */
+const touches = (x: { a: number; b: number }, y: { a: number; b: number }) =>
+  Math.min(x.b, y.b) - Math.max(x.a, y.a) > Math.min(CUT_TOUCH, (x.b - x.a) / 2, (y.b - y.a) / 2);
 const MAX_TEXT = 10000;
 const MAX_SECONDS = 7 * 24 * 3600;
 const FADE_CHOICES = [0, 6, 12, 25];
@@ -103,6 +108,22 @@ export function createEditCutsMock(ready: Promise<unknown>, chapters: () => Manu
     return [...picked].map(([ordinal, text]) => ({ ordinal, text })).sort((x, y) => x.ordinal - y.ordinal);
   };
 
+  /** Every rule a cut record is held to; answers its words, the script's and the added ones. */
+  const checked = (chapterId: string, request: EditCutRequest) => {
+    checkRequest(request);
+    if (!chapters().some((chapter) => chapter.id === chapterId)) throw new Error('that chapter is not in the manuscript');
+    const picked = request.keys.length || (request.pid && !request.said?.length) ? wordsOfCut(chapterId, request) : [];
+    const said = saidOfCut(chapterId, request);
+    const wordless = !picked.length && !said.length;
+    const takeId = request.takeId ?? '';
+    const overlap = stored.find(
+      (cut) =>
+        cut.chapterId === chapterId && ((cut.takeId ?? '') === takeId || wordless || (!cut.ordinals.length && !cut.said.length)) && touches(request, cut),
+    );
+    if (overlap) throw new Error('the audio overlaps a cut made earlier. Undo that one first');
+    return { picked, said };
+  };
+
   const list = (chapterId: string): EditCuts => {
     const cuts = stored
       .filter((cut) => cut.chapterId === chapterId)
@@ -120,22 +141,14 @@ export function createEditCutsMock(ready: Promise<unknown>, chapters: () => Manu
       await ready;
       return list(chapterId);
     },
+    editingCutCheck: async (chapterId, request) => {
+      await ready;
+      checked(chapterId, { ...request, guid: 'check', undoSteps: 0 });
+      return list(chapterId);
+    },
     editingCutRecord: async (chapterId, request) => {
       await ready;
-      checkRequest(request);
-      if (!chapters().some((chapter) => chapter.id === chapterId)) throw new Error('that chapter is not in the manuscript');
-      const picked = request.keys.length || (request.pid && !request.said?.length) ? wordsOfCut(chapterId, request) : [];
-      const said = saidOfCut(chapterId, request);
-      const wordless = !picked.length && !said.length;
-      const takeId = request.takeId ?? '';
-      const overlap = stored.find(
-        (cut) =>
-          cut.chapterId === chapterId &&
-          ((cut.takeId ?? '') === takeId || wordless || (!cut.ordinals.length && !cut.said.length)) &&
-          request.a < cut.b &&
-          cut.a < request.b,
-      );
-      if (overlap) throw new Error(`that audio overlaps cut ${overlap.id}, which is recorded already`);
+      const { picked, said } = checked(chapterId, request);
       const id = nextId();
       const cut: Stored = {
         id,

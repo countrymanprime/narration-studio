@@ -34,9 +34,11 @@ import type { GuideEntity } from '../../../api/contracts/storyBible';
 import { createMockApi } from '../../../api/mockApi';
 import { WIRE_ENTITIES } from '../../../api/mockFixtures';
 import { stopSample } from '../../voicesamples/samplePlayerStore';
+import { overlay } from '../../../overlay/overlayService';
 import { cantTellSentence, NARRATION_SPEAKER, noSampleSentence, PAUSE_GRACE_MS } from './boothSamples';
 import { useBoothSamples, type BoothSamplesOptions } from './useBoothSamples';
 
+const toasts = (): string[] => overlay.getSnapshot().toasts.map((toast) => toast.text);
 class FakeAudio extends EventTarget {
   srcAssignments: string[] = [];
   private current = '';
@@ -221,8 +223,13 @@ describe('which samples a speaker has', () => {
     await act(async () => {
       await api.voiceSampleUpdate(HATTER, { label: 'Tea, quicker', note: '', characterId: 'mad-hatter' });
     });
-    await vi.waitFor(() => expect(view.result.current.readProblem).toContain('the project is busy'));
+    await vi.waitFor(() => expect(toasts()).toEqual(['The voice samples were not read: the project is busy']));
+    expect(view.result.current.unread).toBe(false);
     expect(view.result.current.samplesOf('Queen of Hearts')).toHaveLength(4);
+    // Retry reads again, and the toast goes once the read answers.
+    fail = false;
+    act(() => overlay.getSnapshot().toasts[0]!.action!.onAction());
+    await vi.waitFor(() => expect(toasts()).toEqual([]));
   });
 });
 
@@ -252,8 +259,39 @@ describe('the guards', () => {
     await loaded(result);
     expect(result.current.refusal).toBe("Can't tell whether a take is recording (last heard 12 s ago).");
     act(() => void result.current.playPrimary('Queen of Hearts'));
-    expect(options.notify).toHaveBeenCalledWith("Can't tell whether a take is recording (last heard 12 s ago).");
+    expect(toasts()).toEqual(["Can't tell whether a take is recording (last heard 12 s ago)."]);
     expect(options.listening.pause).not.toHaveBeenCalled();
+  });
+
+  it('Check again on that refusal reads the DAW again, says it again while it is still quiet, and goes once it answers', async () => {
+    const checkAgain = vi.fn();
+    const { result, rerender, options } = mount({ recorder: { unknown: true, checkedAt: null, checkAgain } });
+    await loaded(result);
+    act(() => result.current.playPrimary('Queen of Hearts'));
+    const action = overlay.getSnapshot().toasts[0]!.action!;
+    expect(action.label).toBe('Check again');
+    act(() => {
+      overlay.dismissToast(overlay.getSnapshot().toasts[0]!.id);
+      action.onAction();
+    });
+    expect(checkAgain).toHaveBeenCalledTimes(1);
+    expect(toasts()).toHaveLength(1);
+    rerender({ ...options, recorder: { unknown: false, checkedAt: Date.now(), checkAgain } });
+    expect(toasts()).toEqual([]);
+  });
+
+  // #4045: Check again answers with the age as it is now, not the age the refusal had.
+  it('Check again says the sentence with the current age', async () => {
+    const { result } = mount({ recorder: { unknown: true, checkedAt: Date.now() - 18_000, checkAgain: vi.fn() } });
+    await loaded(result);
+    act(() => result.current.playPrimary('Queen of Hearts'));
+    const action = overlay.getSnapshot().toasts[0]!.action!;
+    vi.setSystemTime(Date.now() + 7_000);
+    act(() => {
+      overlay.dismissToast(overlay.getSnapshot().toasts[0]!.id);
+      action.onAction();
+    });
+    expect(toasts()).toEqual(["Can't tell whether a take is recording (last heard 25 s ago)."]);
   });
 
   it('says it was not heard yet when it never was', () => {

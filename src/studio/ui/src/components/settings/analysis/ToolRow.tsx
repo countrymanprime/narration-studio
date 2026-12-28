@@ -1,4 +1,7 @@
+import { useRef } from 'react';
 import { useErrorToast } from '../../../hooks/useErrorToast';
+import { useKeepFocusInside } from '../../../hooks/useKeepFocusInside';
+import { HelpButton } from '../../primitives/HelpButton';
 import type { AssetInstallJob, AssetItem } from '../../../types';
 import { formatSize } from '../../assets/AssetFacts';
 import { IconButton } from '../../primitives/IconButton';
@@ -14,7 +17,7 @@ export type ToolRowProps = {
   job?: Pick<AssetInstallJob, 'percent'>;
   /** The host's sentence for the failed download, or why a cancel or a removal did not work. */
   failure?: string;
-  /** What the host says went wrong after the download (the step, the file and the cause), behind the failure's Details. */
+  /** What the host says went wrong after the download (the step, the file and the cause), behind the row's "?". */
   failureDetail?: string;
   download: () => void;
   cancel: () => void;
@@ -33,11 +36,15 @@ export function ToolRow({ tool, status, job, failure, failureDetail, download, c
   const name = tool.displayName;
   const busy = status === 'downloading' || status === 'verifying';
   useErrorToast(failure);
+  const actions = useRef<HTMLDivElement>(null);
+  useKeepFocusInside(actions, { preventScroll: true });
   return (
     <li data-component={tool.id} data-status={status} className="flex min-w-0 flex-col gap-1 border-t border-[var(--border)] py-3 first:border-t-0 first:pt-0">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <div ref={actions} className="flex min-w-0 flex-wrap items-center gap-2">
         <h3 className="m-0 text-[0.9375rem] font-semibold">{name}</h3>
         <StatusBadge tone={tone} label={label} />
+        {/* What went wrong after the download, behind a "?" so the row keeps its height. */}
+        {failure && failureDetail && <HelpButton label={`What went wrong with ${name}`}>{failureDetail}</HelpButton>}
         <span className="flex-1" />
         {status === 'not-installed' && <IconButton action="download" label={`Download ${name}…`} aria-haspopup="dialog" onClick={download} />}
         {status === 'installed' && <IconButton action="remove" variant="danger" label={`Remove ${name}`} aria-haspopup="dialog" onClick={remove} />}
@@ -76,12 +83,6 @@ export function ToolRow({ tool, status, job, failure, failureDetail, download, c
             {status === 'verifying' ? 'Checking…' : `${job?.percent ?? 0}% of ${formatSize(tool.downloadSize)}`}
           </span>
         </div>
-      )}
-      {failure && failureDetail && (
-        <details data-comp-error-detail className="text-xs text-[var(--text-muted)]">
-          <summary className="cursor-pointer font-medium text-[var(--text)]">Details</summary>
-          <p className="m-0 mt-1 [overflow-wrap:anywhere]">{failureDetail}</p>
-        </details>
       )}
     </li>
   );

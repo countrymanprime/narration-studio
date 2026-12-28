@@ -144,6 +144,37 @@ describe('ChapterTrackPanel states (alignment audit)', () => {
     expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
   });
 
+  // #3416: a track the app just created in a project that is not saved is linked, not missing, even when the links were read from the saved file.
+  it('says Linked, Not saved yet for a track REAPER has and the saved file does not', async () => {
+    const api = createMockApi();
+    const { link, track } = await confirmedFixture(api);
+    const live = await api.tracksLive();
+    vi.spyOn(api, 'tracksLive').mockResolvedValue({
+      ...live,
+      project: { ...live.project, tracks: live.project.tracks.map((t) => (t.guid === link.track!.trackGuid ? { ...t, notSaved: true } : t)) },
+    });
+    renderPanel(api, { ...link, status: 'none', track: null, warnings: ['confirmed-track-missing'] }, track);
+    expect(await screen.findByText(/^Track \d+ · Not saved yet$/)).toBeTruthy();
+    // The header's state word and the Linked fact.
+    expect(screen.getAllByText('Linked')).toHaveLength(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/As of last save/)).toBeNull();
+  });
+
+  it('says Can’t tell, not Track missing, while REAPER did not answer and the saved file lacks the linked track (#3416)', async () => {
+    const api = createMockApi({}, { liveTracks: 'saved' });
+    const { link, track } = await confirmedFixture(api);
+    const live = await api.tracksLive();
+    vi.spyOn(api, 'tracksLive').mockResolvedValue({
+      ...live,
+      project: { ...live.project, tracks: live.project.tracks.filter((t) => t.guid !== link.track!.trackGuid) },
+    });
+    renderPanel(api, link, track);
+    expect(await screen.findByText(/whether the linked track .* is still there: REAPER did not answer/)).toBeTruthy();
+    expect(screen.queryByText(/is not in the project now/)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   // #3363: a chapter with several confirmed links is "Several tracks", as the Engine row says, and Show in REAPER says why it is off.
   it('says a chapter linked to several tracks is that, and why Show in REAPER is off', async () => {
     const api = createMockApi();

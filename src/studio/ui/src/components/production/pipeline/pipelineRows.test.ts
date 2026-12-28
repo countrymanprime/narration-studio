@@ -53,6 +53,20 @@ describe('one-row-per-chapter-with-stage-cells', () => {
   });
 });
 
+it('says "Not read", not "Not measured yet", for a cell whose read failed (#4906)', () => {
+  const [fresh, done] = rowsOf([chapter('c1'), chapter('c2', { status: 'finalized' })], { unread: { proof: true, prep: true, master: true } });
+  for (const column of ['prep', 'proof', 'master', 'qc'] as const)
+    expect(fresh!.cells[column]).toMatchObject({ kind: 'none', state: 'not read', tip: 'Not read' });
+  // The stage is known, so its tick stays; the notes behind it are what was not read.
+  expect(done!.cells.proof).toMatchObject({ kind: 'done', state: 'done, notes not read', tip: 'Proofed · Notes: Not read' });
+});
+
+it('says "Not read" for the pickups of a recorded chapter when their list could not be read, and still waits for the others (#4906)', () => {
+  const [waiting, recorded] = rowsOf([chapter('c1', { status: 'recording' }), chapter('c2', { status: 'editing' })], { unread: { pickups: true } });
+  expect(recorded!.cells.pickups).toMatchObject({ kind: 'none', state: 'not read', tip: 'Not read' });
+  expect(waiting!.cells.pickups.tip).toBe('Waits for the full recording');
+});
+
 describe('prep-cell-reads-the-prep-record', () => {
   it('draws prepped as a tick, in progress as a half disc and not started as a dash, as before the empty circle (#1748) that read as a checkbox', () => {
     const rows = rowsOf([chapter('a'), chapter('b'), chapter('c')], { prep: { a: 'prepped', b: 'progress', c: 'none' } });
@@ -223,6 +237,20 @@ describe('each-row-shows-what-is-recorded-next-to-the-estimate', () => {
     expect(measured!.cells.record.tip).toBe('Recorded · 0h 10m recorded');
   });
 
+  // #3735: a done stage beside a recording that stops short reads as both, only when the reach was measured.
+  it('says both when the stage is done and the recording stops short, never from the track’s length estimate', () => {
+    const through = { paragraphId: 'p-14', paragraph: 14, word: 3, percent: 58, complete: false, source: 'booth', confident: true } as const;
+    const [short, whole, about, none] = rowsOf([
+      chapter('a', { status: 'finalized', recordedSeconds: 600, recordedThrough: through }),
+      chapter('b', { status: 'editing', recordedSeconds: 600, recordedThrough: { ...through, percent: 100, complete: true, source: 'proof' } }),
+      chapter('c', { status: 'editing', recordedSeconds: 600, recordedThrough: { ...through, source: 'daw', confident: false } }),
+      chapter('d', { status: 'editing', recordedSeconds: 600 }),
+    ]);
+    expect(short!.cells.record).toMatchObject({ kind: 'done', text: '✓', state: 'stage done, recorded through paragraph 14 (58%)' });
+    expect(short!.cells.record.tip).toBe('The chapter’s stage is Recorded · Recorded through ¶ 14 (58%) · 0h 10m recorded');
+    for (const row of [whole!, about!, none!]) expect(row.cells.record).toMatchObject({ state: 'done', tip: 'Recorded · 0h 10m recorded' });
+  });
+
   it('says in its tip and name how far the chapter is recorded (#2251): through which paragraph, to the end, or about for the track’s length', () => {
     const through = { paragraphId: 'p-12', paragraph: 12, word: 3, percent: 38, complete: false, source: 'booth', confident: true } as const;
     const [part, whole, about, unnumbered, unlinked] = rowsOf([
@@ -373,5 +401,41 @@ describe('the Rec. figure and the Record cell agree about audio', () => {
     const cellOf = (recordedSeconds: number) => rowsOf([chapter('c1', { status: 'not_started', wordCount: WPH, recordedSeconds })])[0]!.cells.record;
     for (const seconds of [0.001, 0.5, 0.999999]) expect(cellOf(seconds), `${seconds} s`).toEqual(cellOf(0));
     expect(cellOf(1).text).toBe('1%');
+  });
+});
+
+describe('a chapter linked to a track not saved yet (#3416)', () => {
+  it('says Not saved yet where the saved file would call the track missing', () => {
+    const missing = chapter('c1', { recordedSeconds: null, recordedUnavailable: 'track_missing' });
+    expect(rowsOf([missing])[0]!.recorded).toMatchObject({ kind: 'none', text: 'Track missing' });
+    expect(rowsOf([missing], { notSaved: new Set(['c1']) })[0]!.recorded).toMatchObject({ kind: 'none', text: 'Not saved yet' });
+  });
+});
+
+describe('a missing track while REAPER did not answer (#3416)', () => {
+  it('says Can’t tell in the Rec. column', () => {
+    const missing = chapter('c1', { recordedSeconds: null, recordedUnavailable: 'track_missing' });
+    expect(rowsOf([missing], { unchecked: new Map([['c1', { label: 'Can’t tell', why: 'REAPER did not answer' }]]) })[0]!.recorded).toMatchObject({
+      kind: 'none',
+      text: 'Can’t tell',
+      label: expect.stringMatching(/: can’t tell, REAPER did not answer$/),
+    });
+  });
+});
+
+describe('a chapter longer than one delivery file may be (#3788)', () => {
+  const lengthLimit = { minutes: 120, owner: 'ACX’s' };
+  const long = chapter('c1', { status: 'not_started', wordCount: WPH * 3 });
+
+  it('says so for its Est. cell, with the minutes shown and the profile’s limit', () => {
+    const [row] = rowsOf([long], { lengthLimit });
+    expect(row!.tooLong).toBe('About 180 min, over ACX’s 120 min limit for one file. Plan where to split it.');
+  });
+
+  it('says nothing without a limit, for a shorter chapter, for credits or once it is recorded', () => {
+    expect(rowsOf([long])[0]!.tooLong).toBeUndefined();
+    expect(rowsOf([chapter('c1', { status: 'not_started', wordCount: WPH })], { lengthLimit })[0]!.tooLong).toBeUndefined();
+    expect(rowsOf([creditsChapter('opening', { status: 'not_started', wordCount: WPH * 3 })], { lengthLimit })[0]!.tooLong).toBeUndefined();
+    expect(rowsOf([{ ...long, status: 'editing' }], { lengthLimit })[0]!.tooLong).toBeUndefined();
   });
 });

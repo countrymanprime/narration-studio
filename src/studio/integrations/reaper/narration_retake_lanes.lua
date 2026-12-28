@@ -27,13 +27,7 @@ local PLAYS_EXCLUSIVELY = 1
 local REQUIRED_API = { 'GetMediaTrackInfo_Value', 'SetMediaTrackInfo_Value', 'GetMediaItemInfo_Value' }
 local STALE = ' Save the project in REAPER and open the list again.'
 
-local function normalize_guid(guid)
-  local bare = tostring(guid or ''):gsub('[{}%s]', ''):upper()
-  if bare == '' then
-    return ''
-  end
-  return '{' .. bare .. '}'
-end
+local normalize_guid = core.normalize_guid
 
 local function find_item(guid)
   for index = 0, reaper.CountMediaItems(0) - 1 do

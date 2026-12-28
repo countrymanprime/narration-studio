@@ -1,5 +1,4 @@
 import { useEffect, type KeyboardEvent, type ReactNode, useState } from 'react';
-import { ignoreKeyRepeat } from '../../primitives/keyRepeat';
 import { clock } from '../../../clock';
 import { overlay } from '../../../overlay/overlayService';
 import { Button } from '../../primitives/Button';
@@ -124,10 +123,12 @@ export function FlagCard({ doc, chapterId, dp, flag, score = { conf: null, reaso
 
   const keys = it?.st === 'extra' ? run.map((i) => i.key) : it ? [it.key] : [];
   const pid = dp.p.id;
+  // The card takes its buttons with it: focus goes to the flagged word where it can hold it, else to the script, whose cursor is on it (#4513).
   const close = (): void => {
     onClose();
-    const target = flag.startsWith('dup:') ? undefined : document.querySelector<HTMLElement>(`[data-k="${CSS.escape(flag)}"]`);
-    target?.focus();
+    const word = flag.startsWith('dup:') ? undefined : document.querySelector<HTMLElement>(`[data-k="${CSS.escape(flag)}"]`);
+    word?.focus();
+    if (!word || document.activeElement !== word) returnToScript()?.focus({ preventScroll: true });
   };
   const onKeyDown = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape') return;
@@ -137,7 +138,7 @@ export function FlagCard({ doc, chapterId, dp, flag, score = { conf: null, reaso
   const accepted = (): void => {
     if (keeping === flag) return;
     const taken = accept(keys);
-    if (!taken) return onClose();
+    if (!taken) return close();
     setKeeping(flag);
     // The card closes when the words read as kept (`gone`), which holds even if the page drew it afresh meanwhile. A refusal leaves it
     // open with the focus on its button. A late answer lets go of its own card's button only.
@@ -195,7 +196,7 @@ export function FlagCard({ doc, chapterId, dp, flag, score = { conf: null, reaso
             <Button size="sm" {...gated(stack)}>
               Stack as 2 takes
             </Button>
-            <Button size="sm" variant="secondary" disabled={!!bothReason} title={bothReason} onClick={hearBoth} onKeyDown={ignoreKeyRepeat}>
+            <Button size="sm" variant="secondary" disabled={!!bothReason} title={bothReason} onClick={hearBoth}>
               <Icon name="play" /> Hear both reads
             </Button>
             <Button size="sm" variant="secondary" onClick={close}>
@@ -208,7 +209,7 @@ export function FlagCard({ doc, chapterId, dp, flag, score = { conf: null, reaso
         ) : (
           <>
             {it?.st !== 'miss' ? (
-              <Button size="sm" variant="secondary" disabled={!!hearReason} title={hearReason} onClick={hearIt} onKeyDown={ignoreKeyRepeat}>
+              <Button size="sm" variant="secondary" disabled={!!hearReason} title={hearReason} onClick={hearIt}>
                 <Icon name="play" /> {it?.st === 'extra' ? 'Hear it' : 'Hear the word'}
               </Button>
             ) : null}
@@ -226,7 +227,7 @@ export function FlagCard({ doc, chapterId, dp, flag, score = { conf: null, reaso
                 <Button size="sm" variant="secondary" pending={keeping === flag} onClick={accepted}>
                   It is right, accept
                 </Button>
-                <Button size="sm" {...gated(pickup, onClose)}>
+                <Button size="sm" {...gated(pickup, close)}>
                   Mark for pickup
                 </Button>
               </>

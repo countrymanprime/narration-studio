@@ -172,7 +172,17 @@ describe('DawToolsButton, the page header form of the DAW tools', () => {
     const user = userEvent.setup();
     renderButton({ chapterTrackMapList: async () => Promise.reject(new Error('links gone')) });
     await open(user);
-    await waitFor(() => expect(screen.getAllByText(/chapter links could not be read/i)).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText(/track links could not be read/i)).toHaveLength(2));
+  });
+
+  it('cuts a long reason of a failed read of the links between characters, never through an emoji (#3862)', async () => {
+    const user = userEvent.setup();
+    renderButton({ chapterTrackMapList: async () => Promise.reject(new Error(`${'x'.repeat(198)}😀😀😀`)) });
+    await open(user);
+    const said = await screen.findAllByText(/track links could not be read/i);
+    expect(said.map((el) => el.textContent)).toEqual(said.map(() => expect.stringContaining(`${'x'.repeat(198)}😀…`)));
+    // A lone half of an emoji is not well-formed text.
+    expect(document.body.textContent).not.toMatch(/\p{Surrogate}/u);
   });
 
   // QA break B5 of #2820: a failed read was kept until the DAW answered differently.

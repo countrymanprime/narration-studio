@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { appAudioPlaying } from '../../playback/appAudio';
 import { playSample, stopSample } from '../voicesamples/samplePlayerStore';
 import { AUDITION_POST_ROLL_SECONDS, AUDITION_PRE_ROLL_SECONDS, useRangePlayer } from './useRangePlayer';
 
@@ -125,6 +126,16 @@ describe('useRangePlayer', () => {
 
     expect(result.current.isPlaying).toBe(false);
     expect(result.current.loadError).toBe(true);
+  });
+
+  // A player that says it sounds keeps every unasked dialog shut (#4056), so a file that ends before the range does must end the play.
+  it('is over when the file ends before the range does', () => {
+    const { result } = renderHook(() => useRangePlayer(mediaUrl));
+    act(() => result.current.play(range));
+    expect(appAudioPlaying()).toBe(true);
+    act(() => void audio().dispatchEvent(new Event('ended')));
+    expect(result.current.isPlaying).toBe(false);
+    expect(appAudioPlaying()).toBe(false);
   });
 
   it('stop() pauses and clears isPlaying', () => {

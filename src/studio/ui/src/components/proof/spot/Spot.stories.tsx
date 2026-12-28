@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, within } from 'storybook/test';
 import { ApiProvider } from '../../../api/ApiContext';
@@ -72,8 +73,10 @@ export const Badge: Story = {
   },
 };
 
-export const LanesThreeTakesOneKept: Story = { render: () => <TakeLanes spot={threeKept} winStart={0} winLen={30} /> };
-export const LanesWithHiddenTake: Story = { render: () => <TakeLanes spot={withHidden} winStart={0} winLen={30} /> };
+// The lanes sit on the bottom of the waveform, so each story stands them in a box of its height.
+const onWaveform = (lanes: ReactNode) => <div className="relative h-[84px] border border-[var(--border)]">{lanes}</div>;
+export const LanesThreeTakesOneKept: Story = { render: () => onWaveform(<TakeLanes spot={threeKept} winStart={0} winLen={30} />) };
+export const LanesWithHiddenTake: Story = { render: () => onWaveform(<TakeLanes spot={withHidden} winStart={0} winLen={30} />) };
 export const LanesOneTakeDrawsNothing: Story = {
   render: () => (
     <>

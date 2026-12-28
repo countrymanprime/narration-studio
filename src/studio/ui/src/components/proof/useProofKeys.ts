@@ -1,14 +1,15 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useCommandProvider } from '../../input/commandProviders';
 import { useCommand } from '../../input/useCommand';
+import { gestureKeys } from '../../input/hints';
+import { useUserKeymap } from '../../input/useUserKeymap';
+import { keyLayerOpen } from '../../input/targets';
 import { HEAR_LABEL, STOP_HEARING_LABEL } from './inspector/HearIt';
 import { clamp } from '../../clamp';
+import { onScreen } from '../../hooks/onScreen';
 
 /** The Inspector's decision buttons by name: a key presses the button, so the stale-evidence guard and the toast are the button's own. */
 export const DECISIONS = { pickup: 'Needs pickup', edit: 'Fix in edit', waive: 'Fine as read', defer: 'Defer' } as const;
-
-/** A dialog, menu or popover is showing: Escape is theirs. */
-const layerOpen = () => document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') !== null;
 
 /**
  * Presses the Inspector's control whose text or label starts with one of `names` ("Show in " for "Show in REAPER"), unless it is disabled. A control
@@ -16,14 +17,22 @@ const layerOpen = () => document.querySelector('[role="dialog"], [role="alertdia
  * Several names find a toggle under whichever label it has now (Hear it, or Stop hearing it).
  */
 export function press(...names: string[]): void {
-  const inspector = document.querySelector('aside[aria-label="Note"]');
-  const button = [...(inspector?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) =>
-    names.some((name) => b.getAttribute('aria-label')?.startsWith(name) || b.textContent?.startsWith(name)),
-  );
+  const button = inspectorButton(...names);
   if (button && !button.disabled) button.click();
 }
 
-/** The notes panel steps its own rows while focus is in it; the page's keys step only from elsewhere, so a key never moves twice. */
+/** The Inspector's button whose text or label starts with one of `names`. */
+export function inspectorButton(...names: string[]): HTMLButtonElement | undefined {
+  const inspector = document.querySelector('aside[aria-label="Note"]');
+  return [...(inspector?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) =>
+    names.some((name) => b.getAttribute('aria-label')?.startsWith(name) || b.textContent?.startsWith(name)),
+  );
+}
+
+const BROUGHT_INTO_VIEW = 'Note brought into view. Press the key again to mark it.';
+const SELECTED_FIRST = 'Note selected. Press the key again to mark it.';
+
+/** Whether the keyboard is in the notes list, which then goes to the row a note key moved to. */
 const inNotes = (target: EventTarget | null) => target instanceof Element && target.closest('section[aria-label="Notes"]') !== null;
 
 /**
@@ -41,41 +50,74 @@ export function useProofKeys({
 }: {
   order: readonly string[];
   selectedId: string | null;
-  select: (id: string) => void;
+  /** `inList`: the key was pressed in the notes list, which the keyboard then stays with. `key`: the keyboard key that is down for this move. */
+  select: (id: string, inList: boolean, key?: string) => void;
   step: (direction: -1 | 1) => void;
   allChapters: boolean;
   toAllChapters: () => void;
-}): void {
-  const move = (delta: -1 | 1, target: EventTarget | null) => {
-    if (inNotes(target) || order.length === 0) return;
+}): string {
+  // Said to a screen reader when a decision key only showed the note, for the note it showed.
+  const [shownFirst, setShownFirst] = useState<string | null>(null);
+  const [selectedFirst, setSelectedFirst] = useState<string | null>(null);
+  // Opening a chapter leaves the page at the top (#4631), so the selected note can be below the window. A decision key never acts on a note
+  // nobody can see: with neither its row nor the Note panel on screen, the first press only brings the row into view.
+  // Nor on a note the list does not show (#4672): the first press selects the first listed one (asking first about unsaved text, as J and K do).
+  const decide = (name: string) => {
+    if (selectedId !== null && !order.includes(selectedId)) {
+      const first = order[0];
+      if (first === undefined) return;
+      select(first, false);
+      setSelectedFirst(first);
+      requestAnimationFrame(() => document.querySelector('section[aria-label="Notes"] tr[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' }));
+      return;
+    }
+    setSelectedFirst(null);
+    const row = document.querySelector('section[aria-label="Notes"] tr[aria-current="true"]');
+    if (row && !onScreen(row) && !onScreen(document.querySelector('aside[aria-label="Note"]'))) {
+      row.scrollIntoView?.({ block: 'center' });
+      setShownFirst(selectedId);
+      return;
+    }
+    setShownFirst(null);
+    press(name);
+  };
+  const move = (delta: -1 | 1, target: EventTarget | null, key?: string) => {
+    if (order.length === 0) return;
     const at = selectedId === null ? -1 : order.indexOf(selectedId);
     const next = order[at < 0 ? (delta > 0 ? 0 : order.length - 1) : clamp(at + delta, 0, order.length - 1)];
-    if (next !== undefined) select(next);
+    if (next === undefined) return;
+    select(next, inNotes(target), key);
   };
-  useCommand('proof.note.next', ({ target }) => move(1, target));
-  useCommand('proof.note.prev', ({ target }) => move(-1, target));
+  useCommand('proof.note.next', ({ target, key }) => move(1, target, key));
+  useCommand('proof.note.prev', ({ target, key }) => move(-1, target, key));
   useCommand('proof.chapter.next', () => step(1));
   useCommand('proof.chapter.prev', () => step(-1));
   useCommand('proof.note.hear', () => press(HEAR_LABEL, STOP_HEARING_LABEL), selectedId !== null);
-  useCommand('proof.decide.pickup', () => press(DECISIONS.pickup), selectedId !== null);
-  useCommand('proof.decide.edit', () => press(DECISIONS.edit), selectedId !== null);
-  useCommand('proof.decide.waive', () => press(DECISIONS.waive), selectedId !== null);
-  useCommand('proof.decide.defer', () => press(DECISIONS.defer), selectedId !== null);
+  useCommand('proof.decide.pickup', () => decide(DECISIONS.pickup), selectedId !== null);
+  useCommand('proof.decide.edit', () => decide(DECISIONS.edit), selectedId !== null);
+  useCommand('proof.decide.waive', () => decide(DECISIONS.waive), selectedId !== null);
+  useCommand('proof.decide.defer', () => decide(DECISIONS.defer), selectedId !== null);
   useCommand(
     'proof.escape',
     () => {
-      if (!layerOpen()) toAllChapters();
+      // A dialog, menu or popover that is showing has Escape; one already closing does not.
+      if (!keyLayerOpen()) toAllChapters();
     },
     !allChapters,
   );
   // The jump menu offers the chapter steps with their keys while Proof is showing (mock `registerCommands`).
+  const keymap = useUserKeymap();
+  const next = keymap['proof.chapter.next']?.[0];
+  const prev = keymap['proof.chapter.prev']?.[0];
   useCommandProvider(
     useCallback(
       () => [
-        { id: 'proof.jump.chapter.next', group: 'Proof', label: 'Next chapter', hint: '→', run: () => step(1) },
-        { id: 'proof.jump.chapter.prev', group: 'Proof', label: 'Previous chapter', hint: '←', run: () => step(-1) },
+        { id: 'proof.jump.chapter.next', group: 'Proof', label: 'Next chapter', keys: next && gestureKeys(next), run: () => step(1) },
+        { id: 'proof.jump.chapter.prev', group: 'Proof', label: 'Previous chapter', keys: prev && gestureKeys(prev), run: () => step(-1) },
       ],
-      [step],
+      [step, next, prev],
     ),
   );
+  if (selectedFirst !== null && selectedFirst === selectedId) return SELECTED_FIRST;
+  return shownFirst !== null && shownFirst === selectedId ? BROUGHT_INTO_VIEW : '';
 }

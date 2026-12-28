@@ -8,7 +8,7 @@ export const PARAS: TextParagraph[] = [
   { id: 'p-2', text: 'Once or twice she had peeped into the book.' },
 ];
 
-const ENGINE = { id: 'whisper:small', name: 'Whisper small' };
+const ENGINE = { id: 'whisper:small', name: 'small' };
 
 let clock = 0;
 const word = (text: string, paragraphId: string | undefined, ordinal: number | undefined, conf = 0.95): HeardWord => {

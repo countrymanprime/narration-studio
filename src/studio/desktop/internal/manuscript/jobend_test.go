@@ -74,7 +74,7 @@ func TestAFailedCommitReportsItsEndWithTheReason(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := expectEnd(t, ended)
-	if got.Phase != "error" || got.Message != "the Story Bible could not be seeded" {
+	if got.Phase != "error" || got.Message != "The import stopped part way: the Story Bible could not be seeded" {
 		t.Fatalf("ended job = %+v", got)
 	}
 }

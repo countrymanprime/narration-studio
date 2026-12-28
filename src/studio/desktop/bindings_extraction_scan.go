@@ -36,6 +36,7 @@ func (h *Host) ExtractionSources() (string, error) {
 // order; one that cannot is skipped with its reason in the job's messages. While a scan runs it returns that scan and
 // starts no other. An id that is not a source a scan can start is refused before anything starts.
 func (h *Host) ExtractionScan(sourceIds []string) (string, error) {
+	defer h.holdProject()()
 	return encodeBinding(h.startExtractionScan(sourceIds))
 }
 

@@ -2,7 +2,7 @@ import { SelectionActionButton } from '../../bar/SelectionActionButton';
 
 /** Mute (M): the same question as Delete, worded for muting. With a `reason` it stays, disabled, and says why. */
 export const MuteButton = ({ reason, onClick }: { reason?: string; onClick: () => void }) => (
-  <SelectionActionButton icon="hideExample" label="Mute, keep the audio" hint="Mute, keep the audio (M)" reason={reason} onClick={onClick} />
+  <SelectionActionButton icon="hideExample" label="Mute, keep the audio" command="editing.mute" reason={reason} onClick={onClick} />
 );
 
 /**
@@ -14,15 +14,7 @@ export function DeleteButton({ reason, separated = false, onClick }: { reason?: 
   return (
     <>
       {separated ? <span aria-hidden="true" className="mx-1 h-5 w-px bg-current opacity-30" /> : null}
-      <SelectionActionButton
-        icon="delete"
-        label="Delete words and audio"
-        hint="Delete words and audio (Del)"
-        shortcut="Delete"
-        danger
-        reason={reason}
-        onClick={onClick}
-      />
+      <SelectionActionButton icon="delete" label="Delete words and audio" command="editing.delete" danger reason={reason} onClick={onClick} />
     </>
   );
 }

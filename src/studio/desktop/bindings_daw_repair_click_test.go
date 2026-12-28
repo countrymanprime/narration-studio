@@ -41,7 +41,7 @@ var testDawClicks = []DawClick{{Start: 4, End: 4.003}, {Start: 8.5, End: 8.502}}
 func repairClicks(t *testing.T, repairer dawport.ClickRepairer, takeID string, clicks []DawClick) dawport.Result {
 	t.Helper()
 	items := gainItems()
-	got, err := dawRepairClickIn(t.Context(), "REAPER", available(), repairer, splitTrack(&items, nil, nil), "c-0001", takeID, clicks)
+	got, err := dawRepairClickIn(t.Context(), "REAPER", available(), repairer, splitTrack(&items, nil, nil), nil, "c-0001", takeID, clicks)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestDawRepairClickPassesOnTheRolesAnswers(t *testing.T) {
 			t.Errorf("%v: %+v, want a refusal", err, got)
 		}
 		items := gainItems()
-		got, _ := dawRepairClickIn(t.Context(), "REAPER", available(), &fakeClickRepairer{}, splitTrack(&items, nil, err), "c-0001", splitTake, testDawClicks)
+		got, _ := dawRepairClickIn(t.Context(), "REAPER", available(), &fakeClickRepairer{}, splitTrack(&items, nil, err), nil, "c-0001", splitTake, testDawClicks)
 		if got.OK || got.Refused == "" {
 			t.Errorf("track read %v: %+v, want a refusal", err, got)
 		}
@@ -117,10 +117,10 @@ func TestDawRepairClickPassesOnTheRolesAnswers(t *testing.T) {
 	noLink := dawport.Refused("Link this chapter to a track first.")
 	items := gainItems()
 	role := &fakeClickRepairer{}
-	if got, _ := dawRepairClickIn(t.Context(), "REAPER", available(), role, splitTrack(&items, &noLink, nil), "c-0001", splitTake, testDawClicks); !reflect.DeepEqual(got, noLink) || len(role.sent) != 0 {
+	if got, _ := dawRepairClickIn(t.Context(), "REAPER", available(), role, splitTrack(&items, &noLink, nil), nil, "c-0001", splitTake, testDawClicks); !reflect.DeepEqual(got, noLink) || len(role.sent) != 0 {
 		t.Fatalf("a track refusal = %+v, sent %v", got, role.sent)
 	}
-	if got, err := dawRepairClickIn(t.Context(), "REAPER", available(), nil, splitTrack(&items, nil, nil), "c-0001", splitTake, testDawClicks); err != nil || got.OK || got.Refused == "" {
+	if got, err := dawRepairClickIn(t.Context(), "REAPER", available(), nil, splitTrack(&items, nil, nil), nil, "c-0001", splitTake, testDawClicks); err != nil || got.OK || got.Refused == "" {
 		t.Fatalf("no role = %+v, %v", got, err)
 	}
 }
@@ -170,7 +170,7 @@ func TestDawRepairClickContractGoldenIsCurrent(t *testing.T) {
 		c := cases[name]
 		t.Run(name, func(t *testing.T) {
 			items := gainItems()
-			got, err := dawRepairClickIn(t.Context(), "REAPER", c.support, &fakeClickRepairer{answer: c.answer}, splitTrack(&items, nil, nil),
+			got, err := dawRepairClickIn(t.Context(), "REAPER", c.support, &fakeClickRepairer{answer: c.answer}, splitTrack(&items, nil, nil), nil,
 				"c-0001", splitTake, testDawClicks)
 			if err != nil {
 				t.Fatal(err)

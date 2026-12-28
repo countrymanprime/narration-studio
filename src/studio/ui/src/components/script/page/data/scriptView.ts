@@ -29,6 +29,8 @@ export type ScriptViewState = {
   pendingPid: { chapterId: string; paragraphId: string } | null;
   /** "markId:messageIndex" being edited. */
   aedit: string | null;
+  /** Counts the look-ups that asked for the keyboard: the panel focuses the heading of what each one shows. */
+  headingAsked: number;
   /** The chapter at the top of the reader. */
   spyAt: string | null;
 };
@@ -41,6 +43,7 @@ const INITIAL_SCRIPT_VIEW: ScriptViewState = {
   miss: null,
   missSel: null,
   drawer: null,
+  headingAsked: 0,
   find: { open: false, q: '', i: 0 },
   pendingJump: null,
   pendingPid: null,

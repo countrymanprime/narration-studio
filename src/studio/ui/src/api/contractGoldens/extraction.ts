@@ -16,6 +16,8 @@ export const extractionGoldens: Record<string, z.ZodType> = {
   'extraction-list.json': extractionSuggestionsSchema,
   'extraction-list-empty.json': extractionSuggestionsSchema,
   'extraction-accept.json': extractionDecisionSchema,
+  'extraction-accept-edited.json': extractionDecisionSchema,
+  'extraction-accept-described.json': extractionDecisionSchema,
   'extraction-sources.json': extractionSourcesSchema,
   'extraction-scan-job.json': extractionScanJobSchema,
   'extraction-import-preview.json': extractionImportPlanSchema,

@@ -9,7 +9,7 @@ export const confirmDiscard = (what: string, until?: AbortSignal): Promise<boole
   if (open) return open;
   const spec = {
     title: `Discard ${what}?`,
-    body: 'What you typed is not saved yet and goes with it.',
+    body: 'What you entered is not saved yet and goes with it.',
     confirmLabel: 'Discard',
     cancelLabel: 'Keep editing',
     confirmVariant: 'danger',

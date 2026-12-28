@@ -4,6 +4,8 @@ import (
 	"desktop/internal/brand"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -38,6 +40,24 @@ func TestMarksContractGoldens(t *testing.T) {
 	checkBindingContract(t, "marks-remove", payload)
 	if remaining := decodeMarks(t)(payload, err); len(remaining.Marks) != 2 {
 		t.Fatalf("after remove = %s", payload)
+	}
+
+	// A type removed with its marks and put back answers as the list did before (#4531).
+	before := decodeMarks(t)(host.MarksList())
+	var stressed []marks.Resolved
+	for _, mark := range before.Marks {
+		if mark.Type == "note" {
+			stressed = append(stressed, mark)
+		}
+	}
+	index := slices.IndexFunc(before.Types, func(kind marks.MarkType) bool { return kind.Key == "note" })
+	if _, err := host.MarksSaveTypes(slices.Delete(slices.Clone(before.Types), index, index+1), true); err != nil {
+		t.Fatal(err)
+	}
+	payload, err = host.MarksRestoreType(before.Types[index], index, stressed)
+	checkBindingContract(t, "marks-restore-type", payload)
+	if back := decodeMarks(t)(payload, err); !reflect.DeepEqual(back, before) {
+		t.Fatalf("restored = %s", payload)
 	}
 
 	types := append([]marks.MarkType{}, list.Types...)

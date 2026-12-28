@@ -3,6 +3,8 @@
 // selectors of `script.selectors.ts` to what is loaded, and run the journalled commands of `scriptCommands.ts`. A refusal is
 // the host's sentence in a toast and nothing is journalled. No other file of the page names a port.
 
+import { askFocus } from '../../../../hooks/focusIsLost';
+import { offerPlainNarrationUndo } from '../../../manuscript/offerPlainNarrationUndo';
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { isolatedIfRtl } from '../../../../visibleText';
 import type { ManuscriptChapter, ManuscriptParagraph, ManuscriptSearchResult } from '../../../../api/contracts/manuscript';
@@ -34,7 +36,8 @@ export type ReadView<T> = {
   value: T | undefined;
   /** The host's sentence when the read failed; empty otherwise. */
   message: string;
-  retry: () => void;
+  /** Reads again; may answer when the read settles. */
+  retry: () => unknown;
 };
 
 type ScriptHost = { data: ScriptData; view: ScriptView };
@@ -80,7 +83,7 @@ function useScriptHost(): ScriptHost {
         scriptPrep,
         storyBible,
         system,
-        generation: store ? () => store.generation() : undefined,
+        store: store ?? undefined,
         pronunciation: { subscribe: subscribePronunciationChanged },
       }),
       view: createScriptView(),
@@ -99,7 +102,7 @@ function useData<T>(data: ScriptData, pick: (state: ScriptDataState) => T): T {
   return useSyncExternalStore(data.subscribe, () => pick(data.getState()));
 }
 
-const view = <T>(loaded: Loadable<T> | undefined, retry: () => void): ReadView<T> => ({
+const view = <T>(loaded: Loadable<T> | undefined, retry: () => unknown): ReadView<T> => ({
   status: loaded?.status ?? 'loading',
   value: loaded?.value,
   message: loaded?.status === 'error' ? loaded.message : '',
@@ -161,7 +164,7 @@ export function useMarks(): MarksView {
   const { data } = useScriptHost();
   const loaded = useData(data, (state) => state.marks);
   useEffect(() => data.ensure('marks'), [data]);
-  const retry = useCallback(() => void data.load('marks'), [data]);
+  const retry = useCallback(() => data.load('marks'), [data]);
   return useMemo(() => {
     const types = loaded?.value?.types ?? NO_TYPES;
     const marks = loaded?.value?.marks ?? NO_MARKS;
@@ -407,6 +410,8 @@ export function useScriptCommands() {
         const kind = data.getState().marks?.value?.types.find((row) => row.key === type);
         overlay.toast(
           kind?.asks ? 'Note saved. Track the reply in the Notes tab.' : `Marked “${isolatedIfRtl(range.quote)}” as ${isolatedIfRtl(kind?.name ?? type)}.`,
+          // One at a time: marking quickly would stack them over the lines being read. An undo of the mark takes it away (#4694).
+          { topic: 'mark-saved', entry: done.entryId ?? undefined },
         );
         return done.value;
       },
@@ -478,7 +483,15 @@ export function useScriptCommands() {
         else undoOffer(`Attributed ${plural(moved, 'line')}.${model}${kept}${note}`, done.entryId);
         return true;
       },
-      confirmSpeaker: async (cueId: string, entryId: string) => said(await commands.confirmSpeaker(env, cueId, entryId)) !== null,
+      confirmSpeaker: async (cueId: string, entryId: string) => {
+        const ask = askFocus();
+        const done = said(await commands.confirmSpeaker(env, cueId, entryId));
+        const cue = Object.values(data.getState().cues)
+          .flatMap((held) => held.value ?? [])
+          .find((row) => row.id === cueId);
+        if (done?.entryId != null) offerPlainNarrationUndo(journal, cue, entryId, done.entryId, ask);
+        return done !== null;
+      },
       /** Makes (or finds) the Story Bible entry for a selected name and says which, as the mock does. Answers the entry's id. */
       async createEntryFrom(category: string, text: string) {
         const done = said(await commands.createEntryFrom(env, category, text));

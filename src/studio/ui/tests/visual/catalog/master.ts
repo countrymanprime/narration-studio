@@ -37,7 +37,7 @@ export const masterStates: StateEntry[] = [
     page: 'master',
     state: 'measured',
     description:
-      'Master & QC, three files checked against ACX - the per-file table with the failing 48 kHz render selected, "Chapter 1 — Down the Rabbit-Hole · Why it fails" (the file named by its chapter) with Pass and Fail rows, its every-rule list under it, the book consistency and the package aside',
+      'Master & QC, three files checked against ACX - the per-file table with the failing 48 kHz render selected, "Chapter 1: Down the Rabbit-Hole · Why it fails" (the file named by its chapter) with Pass and Fail rows, its every-rule list under it, the book consistency and the package aside',
     ...REFLOW,
   },
   {
@@ -265,7 +265,7 @@ export const masterStates: StateEntry[] = [
     page: 'master',
     state: 'chapters-load-failed',
     description:
-      'Master & QC when the chapters cannot be read (?mockChapters=fails): the page as usual and an error toast "The chapters could not be read, so the files keep their file names" with the reason and a Retry button that reads the chapters again',
+      'Master & QC when the chapters cannot be read (?mockChapters=fails): the page as usual, "Chapters: not read" in the Delivery package, and an error toast "The chapters could not be read, so the files keep their file names" with the reason and a Retry button that reads the chapters again',
   },
   {
     page: 'master',

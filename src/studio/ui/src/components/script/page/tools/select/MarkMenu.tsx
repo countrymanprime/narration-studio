@@ -6,6 +6,7 @@ import { Swatch } from '../../../../primitives/Swatch';
 import { TooltipTarget } from '../../../../primitives/Tooltip';
 import { markSwatch } from '../../rail/threads/markSwatch';
 import { TOOL_BUTTON } from './toolButton';
+import { ToolbarButton } from '../../../../primitives/Toolbar';
 
 const WORD_ITEM = 'Pronunciation (a word)';
 const DEFINE_ITEM = 'Define marks…';
@@ -34,7 +35,7 @@ export function MarkMenu({
   ];
   return (
     <TooltipTarget text="Mark the selected words with one of your marks">
-      <Menu items={items} render={<IconButton label="Mark" size="sm" className={TOOL_BUTTON} />}>
+      <Menu items={items} render={<ToolbarButton render={<IconButton label="Mark" size="sm" className={TOOL_BUTTON} />} />}>
         <Icon name="markText" />
       </Menu>
     </TooltipTarget>

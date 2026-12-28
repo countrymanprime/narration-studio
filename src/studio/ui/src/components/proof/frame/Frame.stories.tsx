@@ -48,10 +48,10 @@ export const StripSparse: Story = { render: () => <ChapterStrip chapters={chapte
 export const StripDense: Story = { render: () => <ChapterStrip chapters={chapters(30)} current="c12" onChooseChapter={() => {}} /> };
 
 const PINS: Pin[] = [
-  { id: 'a', sec: 14, colour: 'var(--review)', done: false, label: 'Misread at 00:14' },
-  { id: 'b', sec: 15, colour: 'var(--info)', done: true, label: 'Pause at 00:15' },
-  { id: 'c', sec: 70, colour: 'var(--warn)', done: false, label: 'Mouth click at 01:10' },
-  { id: 'd', sec: 400, colour: 'var(--ok)', done: true, label: 'Breath at 06:40' },
+  { id: 'a', sec: 14, colour: 'var(--review)', done: false, time: '00:00:14.000', label: 'Misread at 00:14' },
+  { id: 'b', sec: 15, colour: 'var(--info)', done: true, time: '00:00:15.000', label: 'Pause at 00:15' },
+  { id: 'c', sec: 70, colour: 'var(--warn)', done: false, time: '00:01:10.000', label: 'Mouth click at 01:10' },
+  { id: 'd', sec: 400, colour: 'var(--ok)', done: true, time: '00:06:40.000', label: 'Breath at 06:40' },
 ];
 
 // 760 s in three items: one with peaks, one without audio.
@@ -92,7 +92,7 @@ export const WholeChapter: Story = { render: () => <Waveform initial={{ start: 0
 export const PinsMerged: Story = {
   render: () => <Waveform />,
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('button', { name: '2 notes' })).toBeTruthy();
+    await expect(within(canvasElement).getByRole('button', { name: /^2 notes: / })).toBeTruthy();
   },
 };
 export const SelectedPin: Story = { render: () => <Waveform selected="a" /> };

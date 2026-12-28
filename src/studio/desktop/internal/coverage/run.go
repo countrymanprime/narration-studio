@@ -1,6 +1,7 @@
 package coverage
 
 import (
+	"cmp"
 	"desktop/internal/creditsid"
 	"fmt"
 	"os"
@@ -302,7 +303,7 @@ func (s *Service) finish(running *job) {
 			message = err.Error()
 		} else {
 			report, outcome, phase = parsed, evidence.LedgerComplete, PhaseComplete
-			message = fmt.Sprintf("Text present: %s of %s.", grouped(parsed.Summary.PresentTokens), words(parsed.Summary.BodyTokens))
+			message = finishedMessage(cmp.Or(running.basis.Heading, running.basis.Title), parsed.Summary)
 		}
 	case code == exitCancelled:
 		outcome, phase, message = evidence.LedgerPartial, PhaseCancelled, "Cancelled. The items already transcribed are kept for the next check."
@@ -366,6 +367,25 @@ func (s *Service) inputsUnchanged(running *job) error {
 		return fmt.Errorf("the word equivalences or vocabulary hints changed during the recording check; check again")
 	}
 	return nil
+}
+
+// finishedNameShown is how much of a chapter's name the finished message takes.
+const finishedNameShown = 40
+
+// finishedMessage is what a completed run says, in its state and as the app's "finished" message, which shows wherever the
+// narrator is: so it names the chapter and says the check is done (#4090). A chapter with no heading is not named.
+func finishedMessage(title string, summary Summary) string {
+	figures := fmt.Sprintf("%s of %s.", grouped(summary.PresentTokens), words(summary.BodyTokens))
+	title = strings.TrimSuffix(strings.Join(strings.Fields(title), " "), ":")
+	// Cut so that the figures always show after it in the message (as `finishedToast` cuts it).
+	if runes := []rune(title); len(runes) > finishedNameShown {
+		title = strings.TrimRight(string(runes[:finishedNameShown-1]), " ") + "…"
+	}
+	if title == "" {
+		return "Text present: " + figures
+	}
+	// A dot between, not a colon: a heading may hold one, or end in its own full stop.
+	return fmt.Sprintf("Checked %s · text present %s", title, figures)
 }
 
 // record is the run's ledger record: scope, the fingerprint the saved

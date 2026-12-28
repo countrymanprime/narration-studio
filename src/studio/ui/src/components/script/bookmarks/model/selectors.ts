@@ -1,5 +1,6 @@
 // The bookmarks model's pure selectors. They take the host's list as it comes (already in reading order) and know nothing
 // of the Script DOM, so the Booth's ribbons (SNO-8) can import them too.
+import { bookmarkSnippet } from '../../../../bookmarkSnippet';
 import type { Bookmark } from '../../../../api/contracts/bookmarks';
 
 /** A place in the manuscript. `paragraph` is the line's manuscript index, null when unknown. */
@@ -19,17 +20,7 @@ export function bookmarksByChapter<C extends { id: string }>(list: readonly Book
   return chapters.map((chapter) => ({ chapter, items: list.filter((b) => b.chapterId === chapter.id) })).filter((g) => g.items.length > 0);
 }
 
-/** The words the mark sits on, from the start of its word, cut at `max` characters. Empty for a stale bookmark. */
-export function bookmarkSnippet(bookmark: Bookmark, lineText: LineText, max = 56): string {
-  if (bookmark.stale) return '';
-  const text = lineText(bookmark) ?? '';
-  let from = Math.min(bookmark.offset, text.length);
-  while (from > 0 && /\S/.test(text[from - 1]) && /\S/.test(text[from] ?? ' ')) from--;
-  const rest = text.slice(from).replace(/\s+/g, ' ').trim();
-  if (rest.length <= max) return rest;
-  const cut = rest.slice(0, max);
-  return cut.slice(0, Math.max(cut.lastIndexOf(' '), Math.floor(max / 2))).trimEnd() + '…';
-}
+export { bookmarkSnippet };
 
 /** What a stopping place ("Read to here", kind `stop`) is called before the words it sits on. */
 const STOP_TITLE = 'Read to here';
@@ -70,6 +61,9 @@ export function bookmarkTip(bookmark: Bookmark, lineText: LineText): string {
 
 const spotOf = (b: Bookmark): Spot => ({ chapterId: b.chapterId, paragraph: b.paragraph, offset: b.offset });
 
+/** Whether a bookmark has a place to go to: one whose line has changed has none. */
+const hasPlace = (bookmark: Bookmark): boolean => !bookmark.stale && bookmark.paragraph !== null;
+
 /**
  * The bookmark after (`dir` 1) or before (-1) `from`, wrapping round the book, and whether it wrapped (went past the last to the first,
  * or back from the first to the last). It never answers the place `from` already is, and skips stale ones (they have no place to go to).
@@ -81,7 +75,7 @@ export function stepBookmarksWrapped(
   dir: 1 | -1,
   from: Spot | null,
 ): { bookmark: Bookmark; wrapped: boolean } | null {
-  const live = list.filter((b) => !b.stale && b.paragraph !== null);
+  const live = list.filter(hasPlace);
   if (live.length === 0) return null;
   if (!from) return { bookmark: dir > 0 ? live[0] : live[live.length - 1], wrapped: false };
   const chapterAt = new Map(chapters.map((c, i) => [c.id, i]));
@@ -95,6 +89,23 @@ export function stepBookmarksWrapped(
   if (others.length === 0) return null;
   const ahead = dir > 0 ? others.find((b) => cmp(spotOf(b), from) > 0) : [...others].reverse().find((b) => cmp(spotOf(b), from) < 0);
   return ahead ? { bookmark: ahead, wrapped: false } : { bookmark: dir > 0 ? others[0] : others[others.length - 1], wrapped: true };
+}
+
+/**
+ * Why a step found nowhere to go (#4788), as the sentence to show, and the bookmark to show again when the only place is where the narrator is:
+ * its flag pulses, as when it is gone to.
+ */
+export function nowhereToGo(list: readonly Bookmark[]): { sentence: string; goTo?: Bookmark } {
+  if (list.length === 0) return { sentence: 'No bookmarks yet.' };
+  const here = list.filter(hasPlace);
+  // A stopping place is named only where no bookmark shares its spot.
+  const only = here.find((bookmark) => bookmark.kind !== 'stop') ?? here[0];
+  if (!only) return { sentence: 'Your bookmarks are on lines that have changed, so there is no place to go to.' };
+  const stop = only.kind === 'stop';
+  const changed = list.length - here.length;
+  if (changed === 0) return { sentence: stop ? 'You are at your stopping place. There are no other bookmarks.' : 'You are at your only bookmark.', goTo: only };
+  const rest = changed === 1 ? 'The other is on a line that has changed.' : 'The others are on lines that have changed.';
+  return { sentence: `This is the only ${stop ? 'place' : 'bookmark'} you can go to. ${rest}`, goTo: only };
 }
 
 /** `stepBookmarksWrapped` without the wrap: the bookmark after or before `from`, or null. */

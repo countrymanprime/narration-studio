@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConfirmDialog } from './ConfirmDialog';
+import { OVERDUE_LINE, OVERDUE_MS } from './overdue';
 import { Popover } from './Popover';
+import { TooltipTarget } from './Tooltip';
 
 afterEach(cleanup);
 
@@ -34,8 +36,8 @@ describe('ConfirmDialog holdEnter', () => {
       const button = screen.getByRole('button', { name: 'Stop and leave' });
       expect(fireEvent.keyDown(button, { key: 'Enter', cancelable: true })).toBe(true);
       expect(fireEvent.keyDown(button, { key: ' ', cancelable: true })).toBe(true);
-      // A repeat is only refused by a dialog that opened holding.
-      expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true, cancelable: true })).toBe(true);
+      // A held key is one press on every `Button`, whether the dialog holds or not (#4619).
+      expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true, cancelable: true })).toBe(false);
     }
   });
 });
@@ -485,11 +487,12 @@ describe('ConfirmDialog raised by a key', () => {
     expect(presses(cancel, key, true)).toBe(false);
   });
 
-  it('takes the key after another one, and a repeat of a press begun in the dialog', async () => {
+  it('takes the key after another one, and the button ignores its repeat', async () => {
     const cancel = await raise('Enter');
     presses(cancel, 'Tab');
     expect(presses(cancel, 'Enter')).toBe(true);
-    expect(presses(cancel, 'Enter', true)).toBe(true);
+    // A held key is one press on every `Button`, in a dialog too (#4619).
+    expect(presses(cancel, 'Enter', true)).toBe(false);
   });
 
   it('keeps refusing a second press that is then held past the window', async () => {
@@ -503,5 +506,105 @@ describe('ConfirmDialog raised by a key', () => {
     const cancel = await raise('Enter');
     await new Promise((done) => setTimeout(done, 600));
     expect(presses(cancel, 'Enter')).toBe(true);
+  });
+});
+
+describe('ConfirmDialog Escape with a hint showing', () => {
+  function Ask({ cancel }: { cancel: () => void }) {
+    const [open, setOpen] = useState(true);
+    if (!open) return null;
+    return (
+      <ConfirmDialog
+        title="Delete profile?"
+        body={
+          <TooltipTarget text="The profile's name">
+            <button type="button">ACX</button>
+          </TooltipTarget>
+        }
+        confirmLabel="Delete"
+        confirm={vi.fn()}
+        cancel={() => {
+          setOpen(false);
+          cancel();
+        }}
+      />
+    );
+  }
+
+  it('declines at once, and the hint goes, when the mouse only rests on the control (#3502)', async () => {
+    const user = userEvent.setup();
+    const cancel = vi.fn();
+    render(<Ask cancel={cancel} />);
+    await user.hover(screen.getByRole('button', { name: 'ACX' }));
+    await waitFor(() => expect(document.querySelector('[data-hint-popup]')).not.toBeNull(), { timeout: 3000 });
+    await user.keyboard('{Escape}');
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[data-hint-popup]')).toBeNull();
+  });
+});
+
+// #4913: a question whose answer does not come can be left.
+describe('ConfirmDialog whose answer is overdue', () => {
+  afterEach(() => vi.useRealTimers());
+  const ask = (cancel: () => void, extra: { escapeCancels?: boolean } = {}) => (
+    <ConfirmDialog title="Delete profile?" body="It is deleted." confirmLabel="Delete" confirm={vi.fn()} cancel={cancel} pending {...extra} />
+  );
+  const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+
+  it('holds everything for 10 s, then offers Close, the header’s Close and Escape, and says it may still finish', () => {
+    vi.useFakeTimers();
+    const cancel = vi.fn();
+    render(ask(cancel));
+    const dialog = screen.getByRole('alertdialog');
+    wait(OVERDUE_MS - 1);
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', true);
+    expect(within(dialog).queryByRole('button', { name: 'Close' })).toBeNull();
+    expect(within(dialog).getByRole('status').textContent).toBe('');
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(cancel).not.toHaveBeenCalled();
+    wait(1);
+    expect(within(dialog).getByRole('status').textContent).toBe(OVERDUE_LINE);
+    expect(within(dialog).queryByRole('button', { name: 'Cancel' })).toBeNull();
+    // The header's Close and the button that was Cancel.
+    const closes = within(dialog).getAllByRole('button', { name: 'Close' });
+    expect(closes).toHaveLength(2);
+    expect(
+      within(dialog)
+        .getByRole('button', { name: /Delete/ })
+        .getAttribute('aria-busy'),
+    ).toBe('true');
+    closes.forEach((close) => fireEvent.click(close));
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(cancel).toHaveBeenCalledTimes(3);
+  });
+
+  it('gives Escape back to a question that had turned it off', () => {
+    vi.useFakeTimers();
+    const cancel = vi.fn();
+    render(ask(cancel, { escapeCancels: false }));
+    wait(OVERDUE_MS);
+    fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' });
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+// #4913: a question asked while another request of its kind is still out, left there by a question that was closed.
+describe('ConfirmDialog blocked', () => {
+  it('holds only the confirm, says why, and can be left at once without claiming anything may still finish', () => {
+    vi.useFakeTimers();
+    const confirm = vi.fn();
+    const cancel = vi.fn();
+    render(
+      <ConfirmDialog title="Remove B?" body="It goes." confirmLabel="Remove" confirm={confirm} cancel={cancel} blocked="Another removal is still running." />,
+    );
+    act(() => void vi.advanceTimersByTime(OVERDUE_MS));
+    const dialog = screen.getByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    expect(confirm).not.toHaveBeenCalled();
+    // The reason stands in the question, not only in the button's hint; nothing says anything may still finish.
+    expect(within(dialog).getByRole('status').textContent).toBe('Another removal is still running.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 });

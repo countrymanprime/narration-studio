@@ -206,7 +206,9 @@ for (const [how, control, run] of [
  * page more than the hold after the first and was rightly a take press (#4510). The test calls `page.clock.install()` before it opens the page.
  */
 async function doubleEnter(page: Page, gap: number): Promise<void> {
-  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+  // The clock's own time is the one `pauseAt` moves. The test's `Date.now()` follows it; the page's does not when it runs slow (the nightly run), and the
+  // target is then already past (#4717).
+  await page.clock.pauseAt(Date.now() + 1_000);
   await page.keyboard.press('Enter');
   // At no gap the clock is not run at all: `runFor(0)` would fire a 0 ms timer between the presses, and the app must hold the second press before any timer runs.
   if (gap) await page.clock.runFor(gap);

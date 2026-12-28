@@ -12,7 +12,9 @@ import (
 type FakeBible struct {
 	Entities []Entry
 	CueList  []Cue
-	next     int
+	// Same is the Story Bible's own rule for two names being one, where it is stricter than case (NameRule).
+	Same func(a, b string) bool
+	next int
 }
 
 var errLocked = errors.New("this entity is locked, unlock it before editing")
@@ -43,7 +45,13 @@ func (f *FakeBible) editable(id string) (*Entry, error) {
 }
 
 func (f *FakeBible) Create(name, category string, aliases []string, description string) (string, error) {
-	if _, taken := owner(f.Entities, name); taken {
+	_, taken := owner(f.Entities, name)
+	if f.Same != nil {
+		taken = taken || slices.ContainsFunc(f.Entities, func(e Entry) bool {
+			return f.Same(e.Name, name) || slices.ContainsFunc(e.Aliases, func(a string) bool { return f.Same(a, name) })
+		})
+	}
+	if taken {
 		return "", errors.New("an entity with this name already exists")
 	}
 	f.next++
@@ -65,6 +73,10 @@ func (f *FakeBible) SetAliases(id string, aliases []string) error {
 	e, err := f.editable(id)
 	if err != nil {
 		return err
+	}
+	// The real Story Bible's refusals belong here too: an edit is tried on this copy before anything is taken back (#4753).
+	if i := slices.IndexFunc(aliases, func(a string) bool { return strings.Contains(a, ";") }); i >= 0 {
+		return fmt.Errorf("a name cannot contain a semicolon: %q", aliases[i])
 	}
 	e.Aliases = slices.Clone(aliases)
 	e.FlaggedAliases = slices.DeleteFunc(e.FlaggedAliases, func(a string) bool { return !slices.Contains(aliases, a) })
@@ -147,6 +159,19 @@ func (f *FakeBible) CorrectCue(cueID, speakerID string) error {
 	if i < 0 {
 		return fmt.Errorf("no cue %q", cueID)
 	}
-	f.CueList[i].SpeakerID, f.CueList[i].Corrected = speakerID, speakerID != ""
+	// As the real Story Bible: a correction stays a correction, the clearing of one included.
+	f.CueList[i].SpeakerID, f.CueList[i].Corrected = speakerID, true
+	f.CueList[i].Source, f.CueList[i].Reason = "correction", ""
+	return nil
+}
+
+// RestoreCue puts a cue's speaker, source, confirmation and reason back as cue has them.
+func (f *FakeBible) RestoreCue(cue Cue) error {
+	i := slices.IndexFunc(f.CueList, func(c Cue) bool { return c.ID == cue.ID })
+	if i < 0 {
+		return fmt.Errorf("no cue %q", cue.ID)
+	}
+	at := &f.CueList[i]
+	at.SpeakerID, at.Source, at.Corrected, at.Reason = cue.SpeakerID, cue.Source, cue.Corrected, cue.Reason
 	return nil
 }

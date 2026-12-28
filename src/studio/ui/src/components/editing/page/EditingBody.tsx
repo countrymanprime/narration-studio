@@ -1,12 +1,15 @@
 import type { WordFx } from '../../../api/contracts/wordFx';
 import { SavedProjectChip } from '../../chapterTracks/SavedProjectChip';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { usePort } from '../../../ports/usePort';
 import type { DawCapabilities } from '../../../api/contracts/daw';
 import type { FindingsApi } from '../../../api/contracts/findings';
 import { gestureAriaShortcut, gestureKeys } from '../../../input/hints';
 import type { Keymap } from '../../../input/keymap';
-import { useCommand } from '../../../input/useCommand';
+import { commandKey } from '../../../input/commandKey';
+import { gestureFromKeyboardEvent, serializeGesture } from '../../../input/gestures';
+import { EDITABLE, ownsKeysByRole } from '../../../input/targets';
+import { useOwnToasts } from '../../../hooks/useErrorToast';
 import { overlay } from '../../../overlay/overlayService';
 import { retryAction } from '../../primitives/Toast';
 import { useJournal } from '../../../studio/StudioProvider';
@@ -74,22 +77,25 @@ import type { PlaylistSegment } from '../../proof/playlist';
 import { docTimeOf, doubledCut, doubledStart, stretchOrigin, wordAt, type ChapterRead } from './chapterSource';
 import { EditingOutput } from '../output/EditingOutput';
 import { EditingHeader } from './EditingHeader';
-import { EditOffNotice } from './EditOffNotice';
 import { installBackupSteps, tokensIn } from '../backups/backupBefore';
 import { FxMarkersContext } from '../range/fx/fxMarkers';
 import { registerSelectionAction } from '../bar/selectionActions';
 import { SelectionActionButton } from '../bar/SelectionActionButton';
 import { useShowInDawTakeControl } from '../takes/useShowInDaw';
 import { escapeClosesPanel } from '../../primitives/focusReturn';
+import { useDrawerKeyboard } from '../../primitives/useDrawerKeyboard';
 import { IconButton } from '../../primitives/IconButton';
 import { registerTakeControl } from '../takes/takeControls';
 import { InHost, rowOf } from './InHost';
-import { NoAudioBanner } from './NoAudioBanner';
+import { NoAudioMark } from './NoAudioMark';
 import { useRereadFeedback } from './useRereadFeedback';
 import { canSaveFromApp, useSaveInDaw } from './useSaveInDaw';
 import { checkRecordingsReason, noAudioText } from './noAudioText';
 import { READING_TRACKS } from '../../engine/destination';
 import { useChapterLink } from './useChapterLink';
+import { usePrefetchMatch } from '../../connection/usePrefetchMatch';
+import { useChapterTrackState } from '../../chapterTracks/ChapterTrackState';
+import { chapterLink as trackLinkOf } from '../../chapterTracks/chapterLink';
 import { useEditingActionCommands } from './useEditingPageCommands';
 import { useCheckRecordingsGate } from '../../recordingcheck/CheckRecordingsButton';
 import { useRecordingCheck } from './useRecordingCheck';
@@ -148,6 +154,8 @@ export interface EditingBodyProps {
   panels: PanelsState;
   chapterStep: (d: 1 | -1) => void;
   link: DeepLink;
+  /** The narrator stepped or chose a chapter on this page. */
+  stepped?: boolean;
   /** The chapter step control, drawn in the header. */
   stepper: ReactNode;
   /** The DAW dialog is up: the chapter dialog waits for it. */
@@ -255,7 +263,7 @@ export function EditingBody(props: EditingBodyProps) {
   currentRef.current = currentLine;
   const hide = useHideOthers({ journal, kept: keep.kept, current: () => currentRef.current, passageOf, busy: lineBusy });
   const prep = usePrepSteps({ journal, hidden: hide.hiddenIds });
-  const lineTakes = useLineTakes(currentLine, keep.keep);
+  const lineTakes = useLineTakes(currentLine, keep.keep, { state: lines.takesOf(current), say: lines.sayUnread, hush: lines.hushUnread });
   const [openLines, setOpenLines] = useState<ReadonlySet<string>>(new Set());
   const isOpen = (id: string): boolean => openLines.has(id) || (id === current && lineTakes.open);
   const setLineOpen = useCallback(
@@ -322,6 +330,15 @@ export function EditingBody(props: EditingBodyProps) {
   const undoShortcut = undoGesture ? gestureAriaShortcut(undoGesture) : undefined;
   const cut = useCutWords({ journal, chapterId, chapterName, cuts: read.cuts, locator, onCuts: props.onCuts, undoKeys, undoShortcut });
   const placeCursor = useCallback((key: string) => dispatch({ type: 'place', key }), [dispatch]);
+  // Over the text the drawer takes the keyboard and keeps Tab inside, as the Script's do; beside the text it is part of the page (#4852).
+  const drawerSlot = () => document.querySelector<HTMLElement>('[data-drawer-slot]');
+  const keepTab = useDrawerKeyboard({
+    drawer: panels.drawer.open ? 'drawer' : null,
+    overText: compact,
+    panel: drawerSlot,
+    first: '[role="tab"][aria-selected="true"]',
+    fallback: () => document.getElementById('drawertoggle'),
+  });
   const onRemoving = useFocusAfterFxRemoval(read.effects, state, placeCursor, compact && panels.drawer.open);
   const fx = useFxWords({ journal, chapterId, chapterName, effects: read.effects, cuts: read.cuts, locator, onEffects: props.onEffects, onRemoving });
   const accept = useAcceptWords({ journal, chapterId, doc, onChange: props.onAccepted });
@@ -356,8 +373,8 @@ export function EditingBody(props: EditingBodyProps) {
   // The word menu: play and copy, marks, takes.
   useEditingWordMenu(playback.playFrom);
   useMarkMenuSections(chapterId);
-  const latest = useRef({ lines, gate, keep, setLineOpen });
-  latest.current = { lines, gate, keep, setLineOpen };
+  const latest = useRef({ lines, gate, keep, setLineOpen, keymap });
+  latest.current = { lines, gate, keep, setLineOpen, keymap };
   useEffect(
     () =>
       registerTakesMenuSection({
@@ -365,6 +382,7 @@ export function EditingBody(props: EditingBodyProps) {
         show: (line) => latest.current.setLineOpen(line.id, true),
         keep: (line, take) => void latest.current.keep.keep(line, take),
         gate: () => latest.current.gate,
+        keymap: () => latest.current.keymap,
       }),
     [],
   );
@@ -396,7 +414,7 @@ export function EditingBody(props: EditingBodyProps) {
             <SelectionActionButton
               icon="showTakes"
               label="Takes of this line"
-              hint="Takes of this line (T)"
+              command="editing.takes.next"
               onClick={() => latest.current.setLineOpen(line.id, true)}
             />
           );
@@ -517,11 +535,6 @@ export function EditingBody(props: EditingBodyProps) {
     keymap,
   });
 
-  // The keys hook binds nothing for a chapter with no text, so the page keeps the chapter step working there.
-  const empty = doc.items.length === 0;
-  useCommand('editing.chapter.next', () => chapterStep(1), empty);
-  useCommand('editing.chapter.prev', () => chapterStep(-1), empty);
-
   useOpenAt(link, doc, lines, dispatch, setLineOpen, findings);
 
   const stripProps: TimelineStripProps = {
@@ -532,11 +545,13 @@ export function EditingBody(props: EditingBodyProps) {
   };
   const cursorItem = state.cursor ? doc.items[doc.index.get(state.cursor) ?? -1] : undefined;
   const cursorOnFlag = cursorItem !== undefined && flagged(doc).some((x) => x.key === cursorItem.key);
+  // The takes key the Enter hint names: the next take's, or the previous take's while that is all there is.
+  const takesKey = commandKey(keymap, 'editing.takes.next').label || commandKey(keymap, 'editing.takes.prev').label;
   const hints = editingKeyHints(
     keymap,
     editOffHints(EDITING_FOOTER_SPEC, cut.plan?.kind === 'refused' ? cut.plan.reason : null).map((h) => {
       if (h.id === 'editing.strip' && !stripFits) return { ...h, label: 'Timeline drawer' };
-      if (h.id === 'editing.keep') return { ...h, label: enterHintLabel({ takesOpen: lineTakes.onTake !== null, onFlag: cursorOnFlag }) };
+      if (h.id === 'editing.keep') return { ...h, label: enterHintLabel({ takesOpen: lineTakes.onTake !== null, onFlag: cursorOnFlag, takesKey }) };
       return h;
     }),
   );
@@ -555,7 +570,26 @@ export function EditingBody(props: EditingBodyProps) {
   const firstChipPid = [...underLines].find((pid) => (lines.byId.get(pid)?.takes.length ?? 0) > 0);
 
   const toggleOf = () => document.getElementById('drawertoggle');
-  const drawerEscape = escapeClosesPanel(panels.drawer.close, toggleOf);
+  // Beside the text, the drawer's X and a press on it give the keyboard to its button, as Escape does. Over the text `useDrawerKeyboard` gives it back
+  // to what had it when the drawer opened (the script, when a key opened it), so nothing moves it to the button first (#4852).
+  const closeDrawerByHand = () => {
+    panels.drawer.close();
+    if (!compact) toggleOf()?.focus();
+  };
+  const escapeOfDrawer = escapeClosesPanel(panels.drawer.close, () => (compact ? null : toggleOf()));
+  // A tab or a switch in the drawer keeps plain keys from the page. Over the text the drawer has the keyboard, so the timeline's own key still closes it (#4852).
+  const drawerKeys = (event: ReactKeyboardEvent<HTMLElement>) => {
+    const at = event.target;
+    if (compact && at instanceof Element && event.currentTarget.contains(at) && ownsKeysByRole(at) && !at.closest(EDITABLE)) {
+      const pressed = serializeGesture(gestureFromKeyboardEvent(event));
+      if (!event.repeat && keymap['editing.strip']?.some((bound) => bound.source === 'keyboard' && serializeGesture(bound) === pressed)) {
+        event.preventDefault();
+        showTimeline();
+        return;
+      }
+    }
+    escapeOfDrawer(event);
+  };
   const drawer = (
     <Drawer
       doc={doc}
@@ -564,20 +598,25 @@ export function EditingBody(props: EditingBodyProps) {
       tabs={offered}
       counts={{ cleanup: flagTotal(doc) + tabCounts.proposals, effects: effectsCount(read.effects), backups: tabCounts.backups }}
       onTab={panels.drawer.setWant}
-      onClose={panels.drawer.close}
+      onClose={closeDrawerByHand}
       flagKind={flagKind}
       onReview={review}
       strip={stripProps}
-      onKeyDown={drawerEscape}
+      onKeyDown={drawerKeys}
     />
   );
 
+  // Read ahead for a chapter with no usable link, while the page is still reading, so the question opens with tracks to choose from (#3732).
+  const links = useChapterTrackState({ enabled: true, tracks: false });
+  const unlinked = !links.linksPending && (read.audio.kind === 'missing' || !trackLinkOf(links.mappings, chapterId).trackGuid);
+  usePrefetchMatch(unlinked ? chapterId : null, caps?.reachable === true);
   const chapterLink = useChapterLink({
     audio: read.audio,
     chapterId,
     chapterName,
     daw: caps && caps.daw !== 'none' && caps.daw !== 'Built-in' ? caps.daw : null,
     hold: props.dawDialogOpen,
+    stepped: props.stepped,
     onReread: props.onReread,
   });
 
@@ -590,7 +629,7 @@ export function EditingBody(props: EditingBodyProps) {
     <div ref={root} className="flex min-h-0 flex-1 flex-col">
       {chapterLink.dialog}
       <div className="min-h-0 flex-1 pb-3 [&>div]:h-full">
-        <DrawerLayout open={drawerOpen} onClose={closeDrawer} drawer={drawer}>
+        <DrawerLayout open={drawerOpen} onClose={closeDrawerByHand} drawer={drawer} onKeyDown={keepTab}>
           <div className="flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto rounded-[10px] border border-[var(--border)] bg-[var(--surface)]">
             <EditingHeader
               stepper={props.stepper}
@@ -599,25 +638,24 @@ export function EditingBody(props: EditingBodyProps) {
                 <>
                   <SavedProjectChip />
                   {chapterLink.indicator}
+                  <NoAudioMark
+                    audio={read.audio}
+                    chapterName={chapterName}
+                    daw={dawName}
+                    onReread={reread}
+                    rereading={rereading}
+                    save={canSaveFromApp(caps) ? save : undefined}
+                  />
                 </>
               }
               strip={panels.strip}
               stripFits={stripFits}
               drawerOpen={drawerOpen}
               onDrawer={panels.drawer.toggle}
-              onDrawerKeyDown={drawerOpen ? drawerEscape : undefined}
+              onDrawerKeyDown={drawerOpen ? drawerKeys : undefined}
               dawTools
               checkRecording={checkRecording}
               checkReason={checkRecordingsReason(read.audio)}
-            />
-            {/* Under the header, so the title stays where it is on every state (XED-7). */}
-            <NoAudioBanner
-              audio={read.audio}
-              chapterName={chapterName}
-              daw={dawName}
-              onReread={reread}
-              rereading={rereading}
-              save={canSaveFromApp(caps) ? save : undefined}
             />
             <ScriptHost box={scriptBox} root={root}>
               {doc.paras.length ? (
@@ -640,7 +678,6 @@ export function EditingBody(props: EditingBodyProps) {
               )}
             </ScriptHost>
             {panels.strip.open && stripFits ? <TimelineStrip {...stripProps} /> : null}
-            {cut.plan?.kind === 'refused' ? <EditOffNotice reason={cut.plan.reason} /> : null}
             {doc.paras.length ? (
               <WaveDock
                 chapterId={chapterId}
@@ -724,6 +761,7 @@ export function EditingBody(props: EditingBodyProps) {
                 onTake={pid === current ? lineTakes.onTake : null}
                 keptId={keep.kept[pid] ?? null}
                 playingId={audition.playingId}
+                played={audition.played}
                 waitingId={audition.waitingId}
                 stops={audition.stops}
                 hiddenIds={hide.hiddenIds(pid)}
@@ -793,6 +831,7 @@ function useOpenAt(
   }, [link.passageId, doc, lines, dispatch, setLineOpen]);
   // A failed read of the finding a link names is an error toast with Retry, which reads it again (issue #2919).
   const [findingAttempt, setFindingAttempt] = useState(0);
+  const ownToasts = useOwnToasts();
   useEffect(() => {
     if (!link.findingId || done.current.finding) return;
     let live = true;
@@ -830,6 +869,7 @@ function useOpenAt(
         done.current.finding = true;
         overlay.toast(`The finding this link names could not be read: ${e instanceof Error ? e.message : String(e)}`, {
           tone: 'error',
+          topic: ownToasts.topic,
           action: retryAction(() => {
             done.current.finding = false;
             setFindingAttempt((n) => n + 1);
@@ -840,5 +880,5 @@ function useOpenAt(
     return () => {
       live = false;
     };
-  }, [link.findingId, doc, dispatch, findings, findingAttempt]);
+  }, [link.findingId, doc, dispatch, findings, findingAttempt, ownToasts]);
 }

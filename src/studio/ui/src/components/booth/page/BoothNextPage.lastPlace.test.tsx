@@ -11,7 +11,7 @@ import { createOverlayService } from '../../../overlay/overlayService';
 import { forgetAppTake } from '../record/useRecordControl';
 import { BoothNextPage } from './BoothNextPage';
 import { BoothHost, dawFor, newJournal, pageApi } from './testPage';
-import { loadLastPlace, noteTake } from './lastPlace';
+import { chosenStartOf, keepChosenStart, loadLastPlace, noteTake } from './lastPlace';
 import type { NarrationApi } from '../../../types';
 import { seedLastPlace } from './testLastPlace';
 
@@ -47,6 +47,8 @@ function renderPage({ search = '', projectFolder = '/proj', api = {} }: { search
 const reading = () => document.querySelector('[data-current]')?.textContent;
 const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
 
+const placed = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 300))));
+
 describe('the Booth returns to where the narrator left it', () => {
   it('opens-on-the-chapter-and-the-word-they-left', async () => {
     keep({ chapterId: 'c1', paragraphId: 'p3', word: 3 });
@@ -73,6 +75,75 @@ describe('the Booth returns to where the narrator left it', () => {
       return { ...list, chapters: list.chapters.map((chapter) => ({ ...chapter, nothingRecorded: true as const })) };
     };
     renderPage({ api: { manuscriptChapters } });
+    await waitFor(() => expect(reading()).toBe('walked'));
+  });
+
+  // #3858: a start word picked by hand is remembered while the app runs, also in a chapter with nothing recorded, until a take uses it.
+  it('a-start-the-narrator-chose-is-still-chosen-after-leaving-and-a-take-uses-it-up', async () => {
+    const manuscriptChapters = async () => {
+      const list = await pageApi().manuscriptChapters();
+      return { ...list, chapters: list.chapters.map((chapter) => ({ ...chapter, nothingRecorded: true as const })) };
+    };
+    const open = () => renderPage({ search: '?chapter=c1', api: { manuscriptChapters } });
+    open();
+    await waitFor(() => expect(reading()).toBe('Chapter'));
+    act(() => void screen.getByText('away.').click());
+    await waitFor(() => expect(reading()).toBe('away.'));
+    cleanup();
+
+    open();
+    await waitFor(() => expect(reading()).toBe('away.'));
+    cleanup();
+
+    noteTake('/proj', 'c1');
+    window.localStorage.clear();
+    open();
+    await waitFor(() => expect(reading()).toBe('Chapter'));
+    // The first word shows before the chapter is placed: wait for the placing, then read the word.
+    await placed();
+    expect(reading()).toBe('Chapter');
+  });
+
+  // #3858: only a chapter with nothing recorded remembers a chosen start; where something is recorded it resumes where the recording ends.
+  it('keeps-no-chosen-start-after-a-take-or-in-a-chapter-with-something-recorded', async () => {
+    noteTake('/proj', 'c1');
+    renderPage({ search: '?chapter=c1' });
+    await waitFor(() => expect(reading()).toBe('Chapter'));
+    act(() => void screen.getByText('away.').click());
+    await waitFor(() => expect(reading()).toBe('away.'));
+    expect(chosenStartOf('/proj', 'c1')).toBeNull();
+    cleanup();
+    window.sessionStorage.clear();
+    window.localStorage.clear();
+
+    const manuscriptChapters = async () => {
+      const list = await pageApi().manuscriptChapters();
+      const recordedThrough = { paragraphId: 'p2', word: 0, percent: 30, complete: false, source: 'booth' as const, confident: true };
+      return { ...list, chapters: list.chapters.map((chapter) => (chapter.id === 'c1' ? { ...chapter, recordedThrough } : chapter)) };
+    };
+    renderPage({ search: '?chapter=c1', api: { manuscriptChapters } });
+    await waitFor(() => expect(reading()).not.toBe('Chapter'));
+    act(() => void screen.getByText('away.').click());
+    await waitFor(() => expect(reading()).toBe('away.'));
+    expect(chosenStartOf('/proj', 'c1')).toBeNull();
+  });
+
+  // Audio that reaches no further than the title has no end to resume at, yet Record at a remembered word would still go over it.
+  it('uses-no-chosen-start-where-the-track-holds-audio', async () => {
+    keepChosenStart('/proj', 'c1', { paragraphId: 'p3', word: 3, paragraph: 'She turned and walked away. The roses watched her go.' });
+    const manuscriptChapters = async () => {
+      const list = await pageApi().manuscriptChapters();
+      return { ...list, chapters: list.chapters.map((chapter) => ({ ...chapter, recordedSeconds: 4 })) };
+    };
+    renderPage({ search: '?chapter=c1', api: { manuscriptChapters } });
+    await waitFor(() => expect(reading()).toBe('Chapter'));
+    await placed();
+    expect(reading()).toBe('Chapter');
+  });
+
+  it('uses-the-chosen-start-where-the-track-holds-none', async () => {
+    keepChosenStart('/proj', 'c1', { paragraphId: 'p3', word: 3, paragraph: 'She turned and walked away. The roses watched her go.' });
+    renderPage({ search: '?chapter=c1' });
     await waitFor(() => expect(reading()).toBe('walked'));
   });
 

@@ -1,11 +1,11 @@
 import { dawUndoRefusal, PROJECT_CHANGED } from '../../../../studio/journal/createJournal';
 import { DAW_RESULT_MAX_UNDO_STEPS, type DawResult } from '../../../../api/contracts/daw';
-import type { EditCut, EditCutsApi } from '../../../../api/contracts/editCuts';
+import type { EditCut, EditCutRequest, EditCutsApi } from '../../../../api/contracts/editCuts';
 import type { DawClient } from '../../../../ports/daw';
 import type { Command, Result, StillOpen } from '../../../../studio/journal/createJournal';
 import { clock } from '../../../../clock';
 import { noAudioFor, type Range, type SelSummary } from '../../model';
-import { cutWordsOf, type RangeLocator } from '../common/locate';
+import { cutWordsOf, type RangeLocator, inTitle, inTitleReason } from '../common/locate';
 import type { RangePlan } from '../common/rangePlan';
 import { appliedSpan, subWordNote } from '../common/spanRequest';
 import type { Span } from '../../ribbon/rangeMath';
@@ -30,10 +30,9 @@ const someCut = (mute: boolean): string =>
 /** A mute keeps the audio, which the DAW's answer to a gap cut does not say (#4509). */
 const mutedSentence = (n: number, dawName: string): string => `Muted ${plural(n, 'word', 'words')} in ${dawName}. ${n === 1 ? 'Its' : 'Their'} audio is kept.`;
 export const NO_AUDIO = 'There is no audio for these words.';
-export const NO_PLACE = 'These words cannot be cut: their place in the audio is not known, or they are in the chapter title.';
+export const NO_PLACE = 'These words cannot be cut: their place in the audio is not known.';
 /** Said when a selection spans paragraphs and one of them holds only words with no place: those before were cut (keyboard walkthrough of #4253). */
-const NO_PLACE_LEFT =
-  'The words before these were cut. These have no known place in the audio or are in the chapter title, so they and the words after them were left.';
+const NO_PLACE_LEFT = 'The words before these were cut. These have no known place in the audio, so they and the words after them were left.';
 export const NO_BACKUP = 'The audio could not be backed up, so nothing was changed.';
 const CHECKING = 'Checking what the DAW can do.';
 
@@ -57,6 +56,7 @@ function cutLabel(n: number, start: number, mute: boolean): string {
 export function cutRefusal(plan: RangePlan | null, sum: SelSummary, locator: RangeLocator): string {
   if (!plan) return CHECKING;
   if (plan.kind === 'refused') return plan.reason;
+  if (inTitle(sum)) return inTitleReason(plan.kind === 'recorder' ? null : plan.dawName);
   if (!sum.audible.length) return sum.hasCut ? CUT_ALREADY : noAudioFor(sum);
   if (sum.ranges.some((r) => !cutWordsOf(locator, r))) return NO_PLACE;
   return '';
@@ -78,7 +78,7 @@ export interface CutAsk {
 
 export interface CutDeps {
   daw: Pick<DawClient, 'deleteRange' | 'undoLast'>;
-  log: Pick<EditCutsApi, 'editingCutRecord' | 'editingCutRemove'>;
+  log: Pick<EditCutsApi, 'editingCutCheck' | 'editingCutRecord' | 'editingCutRemove'>;
   /** The chapter's cuts after each record or removal, so the page strikes the words and rebuilds its times. */
   onCuts: (cuts: EditCut[]) => void;
 }
@@ -129,7 +129,32 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
   const { chapterId, summary, options, mute, locator, span } = ask;
   const mode = mute ? 'gap' : options.mode;
   const label = cutLabel(summary.audible.length, summary.start, mute);
+  const recordOf = (r: Range, guid: string, undoSteps: number): EditCutRequest => ({
+    pid: r.pid,
+    ...(r.takeId ? { takeId: r.takeId } : {}),
+    keys: scriptKeys(r),
+    ...(saidWords(r, locator).length ? { said: saidWords(r, locator) } : {}),
+    text: r.text,
+    a: r.a,
+    b: r.b,
+    off0: r.off0,
+    off1: r.off1,
+    mode,
+    fadeMs: options.fadeMs,
+    daw: plan.dawName,
+    guid,
+    undoSteps,
+  });
   async function cutRanges(stillOpen: StillOpen, made: Set<string>): Promise<Result<CutDone>> {
+    // Every rule a record is held to is asked before anything is changed, so a refusal never follows a cut (#4564).
+    for (const r of summary.ranges) {
+      try {
+        await deps.log.editingCutCheck(chapterId, recordOf(r, 'check', 0));
+      } catch (e) {
+        return refusal('host_refused', `These words were not ${mute ? 'muted' : 'deleted'}: ${why(e)}.`);
+      }
+      if (!(await stillOpen())) return PROJECT_CHANGED;
+    }
     if (plan.kind === 'backup-then-daw') {
       if (!beforeCut.length) return refusal('no_backup', NO_BACKUP);
       for (const step of beforeCut) {
@@ -176,22 +201,10 @@ export function cutCommand(deps: CutDeps, plan: Acting, ask: CutAsk): Command<Cu
       if (!res.changed) continue;
       undoSteps += res.undoSteps;
       try {
-        const change = await deps.log.editingCutRecord(chapterId, {
-          pid: r.pid,
-          ...(r.takeId ? { takeId: r.takeId } : {}),
-          keys: scriptKeys(r),
-          ...(saidWords(r, locator).length ? { said: saidWords(r, locator) } : {}),
-          text: r.text,
-          a: r.a,
-          b: r.b,
-          off0: r.off0,
-          off1: r.off1,
-          mode,
-          fadeMs: options.fadeMs,
-          daw: plan.dawName,
-          guid: `${chapterId}/${words.firstToken}-${words.lastToken}${words.said ? `+${words.said.join(',')}` : ''}`,
-          undoSteps: res.undoSteps,
-        });
+        const change = await deps.log.editingCutRecord(
+          chapterId,
+          recordOf(r, `${chapterId}/${words.firstToken}-${words.lastToken}${words.said ? `+${words.said.join(',')}` : ''}`, res.undoSteps),
+        );
         ids.push(...change.changed);
         for (const key of r.keys) made.add(`${chapterId}/${key}`);
         deps.onCuts(change.cuts);

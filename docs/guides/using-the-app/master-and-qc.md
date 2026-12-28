@@ -9,12 +9,12 @@ the box every project is judged against **ACX (September 2026)**, ACX's audio su
 the app recorded them. Your files are only read, never changed: mastering, encoding and packaging each write
 new files. Master & QC is always in the navigation, under **Finish**, and needs no DAW project. It needs an imported
 manuscript: without one the page says **This project has no manuscript yet** and offers to import one.
-While the profile and the chapters are being read, the **Delivery package** panel shows grey blocks in place of its checks and its count of failing and not-ready chapters, so a count of zero never appears before anything has been read. If the chapters or the delivery profile cannot be read, an error message at the corner of the window says so with the reason and **Retry**; Retry reads again, and the grey blocks show while the chapters are read.
+While the profile and the chapters are being read, the **Delivery package** panel shows grey blocks in place of its checks and its count of failing and not-ready chapters, so a count of zero never appears before anything has been read. If the chapters or the delivery profile cannot be read, an error message at the corner of the window says so with the reason and **Retry**; Retry reads again, and the page stays as it is until the answer is in.
 
 ![Master & QC before anything is checked: the ACX profile pill, Check files…, the built-in mastering chain and the delivery package](../../images/ui/master-empty.webp)
 
 The header of the files panel holds the title, the chapter bar, a pill naming the profile the files are
-judged against (**ACX** for the built-in profile, a custom profile by its name) and one refresh icon,
+judged against (**ACX** for the built-in profile, a custom profile by its name) and one icon button,
 **Check the files again**. Pressing the pill opens [Delivery](delivery.md), where the profile is chosen and
 edited. The run buttons are icon buttons beside it, named by their tooltips (**Master all to spec…**, **Check files…**; the same button is on [Delivery](delivery.md#before-you-build), over the same measurement). The main column holds the files and their checks, **Book consistency**, the
 [mastering chain](#the-mastering-chain), [Diagnostics](#diagnostics) and the [report](#exporting-a-report);
@@ -47,7 +47,7 @@ others. The bar, in the table's card under the button, shows how much of the aud
 with the file being measured (its row reads **Measuring**), and **Cancel** stops the check: files already measured keep their results. You can leave the page while it
 runs; Master & QC shows the last check when you come back. If the app stops hearing how the check is going,
 the page shows an error message, **Can't tell how the measurement is going**, with a **Retry** button, and keeps
-trying every couple of seconds (the message goes when the host answers); the check itself keeps running. Once files are checked its tooltip reads
+trying every couple of seconds (the message goes when the host answers, and **Read again what could not be read** stays above the table until then); the check itself keeps running. Once files are checked its tooltip reads
 **Re-check 3 files** and it checks the same files again (after a new render, say); the **Choose other files…** icon button
 picks others. With a project open, a file whose content has not changed since it was last measured is not measured again, also after you
 close and reopen the app: the app reads the whole file to make sure it is the same audio, which takes a fraction of the time, and shows the
@@ -55,12 +55,12 @@ measurement it kept. A file that changed in any way is measured again.
 
 ![A check in progress, with its real progress and Cancel](../../images/ui/master-running.webp)
 
-The chapter stepper (Alt+Up and Alt+Down) reaches the opening and closing credits like any chapter. The table is 26 rem tall at most and scrolls inside its card once its rows fill that, under a header that stays put; in a card narrower than 44 rem (a narrow window) each file is a block, its name and **Result** on one line and its measurements, each labelled, under them. The files table has a row per chapter, then one for the opening and closing credits and one for the retail
+The chapter stepper (Alt+Up and Alt+Down) reaches the opening and closing credits like any chapter, and stepping scrolls the table to the chapter's file without moving the page; a double click on one of its arrows moves one chapter. **Go to** a chapter from the jump menu (Ctrl+K) shows it here too, without leaving Master & QC, with the keyboard on its row so the arrow keys go on from there. A screen reader hears the new chapter's name once when the bar moves to another chapter. The table is 26 rem tall at most and scrolls inside its card once its rows fill that, under a header that stays put; in a card narrower than 44 rem (a narrow window) each file is a block, its name and **Result** on one line and its measurements, each labelled, under them. The files table has a row per chapter, then one for the opening and closing credits and one for the retail
 sample, whether or not each has a file, so it is never empty. A row with no file shows a neutral **Waiting**
 pill and says what it waits on in place of its values: **Waiting on 3 pickups · not mastered** when the
 chapter has open pickups (the number the Pickups page lists), else **No file measured yet · not mastered**.
 What several rows have in common is said once, above the table, not on each row: **Nothing measured yet**
-before any check, then lines such as **12 rows marked Waiting: no file measured yet · not mastered.** or,
+before any check, then lines such as **12 rows marked Waiting: no file measured for them yet · not mastered.** or,
 after a check that stopped, **2 rows marked Not measured: the check stopped before these files**. A row
 whose reason is its own (its pickups, a file that could not be read) keeps it in the row.
 A row with a file shows its **Length**, **RMS**, **Peak**, **Noise floor** and the room
@@ -70,13 +70,13 @@ of the chapter's words the [recording check](production.md) found in its recordi
 check's own thresholds; a figure under them is red with a cross. The measurement itself does not compare the audio with
 the text: the figure is the chapter's current check, read back, and Master & QC never runs one. A file is paired with a chapter by its name, a chapter's title as whole words or its number, the longest title
 winning ("Chapter 10.wav" is Chapter 10, not Chapter 1). A file that fits no chapter, or two equally well, or whose chapter has no current check (never run, or out of date since the recording changed), says **Not checked**,
-never a guess. A red Text figure does not change **Pass** or **Fail**, which come from the profile's rules alone. The table has no Clicks column. A value that misses the
+never a guess; one whose check could not be read says **Not read**. A red Text figure does not change **Pass** or **Fail**, which come from the profile's rules alone. The table has no Clicks column. A value that misses the
 profile's rule is red with a cross; a value the app could not measure (a silent render, or a file too
 short) is a dash, never a number, and never counted as met. A file not measured yet, or one that could not
 be read, says so in place of its values. If the measurement itself breaks on a file, its row says the
 measurement stopped unexpectedly on that file, and the technical error goes to the app's run log, not
 the screen. A long reason wraps inside its own columns: the columns stay where they are whatever the rows say.
-If the chapters or the delivery profile cannot be read, an error message at the corner of the window says so, with **Retry**. With no file asked for, the page opens on the project's last chapter (the one you last chose on Editing, Proof, Master & QC, Pickups or the Booth) when the book still has it, and a link that names a file or a chapter shows it (the click that opened a link naming a chapter made it the project's last chapter; a link that names a file by its path saves no chapter, and the page itself writes nothing). With none kept, the table opens on the first file that fails, else on the first file (with nothing measured nothing is selected and no chapter bar shows), and does not remember that opening pick: only your own pick or step, or the click on a link, makes a chapter the last one; the arrow keys move between files and Enter
+If the chapters, the delivery profile, the last check, the pickups or the recording checks cannot be read, an error message says which, with **Retry**; when several cannot, one message says so for them all. The message leaves after about 20 seconds; **Read again what could not be read**, one button for all of them, stays above the table until the read works, and shows that it is busy while it reads. The **Master to spec**, **Mastering chain** and **Diagnostics** cards keep the same kind of button when they cannot be read. Until then the page says **could not be read** or **not read**, not that something is missing: a file whose recording check could not be read shows **Not read** under **Text**, and with the last check unread no file is listed as unmeasured. If your own delivery profiles cannot be read, or the one this project chose is gone, the files are judged by another profile: a message says so, and the profile pill beside the title turns to the warning colour and names the reason on hover. Pressing it still opens Delivery, where you can choose another. With no file asked for, the page opens on the project's last chapter (the one you last chose on Editing, Proof, Master & QC, Pickups or the Booth) when the book still has it, and a link that names a file or a chapter shows it (the click that opened a link naming a chapter made it the project's last chapter; a link that names a file by its path saves no chapter, and the page itself writes nothing). With none kept, the table opens on the first file that fails, else on the first file (with nothing measured nothing is selected and no chapter bar shows), and does not remember that opening pick: only your own pick or step, or the click on a link, makes a chapter the last one; the arrow keys move between files and Enter
 selects one. Right-click a row for the same actions as the buttons below it.
 
 ![Three files checked against ACX: a 48 kHz render selected with why it fails](../../images/ui/master-measured.webp)
@@ -87,14 +87,24 @@ selects one. Right-click a row for the same actions as the buttons below it.
 
 Below the table, the selected file shows **Why it fails** (or **Checks** when it passes, **Not mastered**
 when it has no measurements): every rule the app measured for it with **Pass** or **Fail**, the value
-measured and the profile's limit. A rule the app could not measure has no row here. Of the buttons
+measured and the profile's limit. A rule the app could not measure has no row here. Under a failed check, one line names the stage
+that puts it right and says how:
+
+| The line starts with | For a failed |
+| - | - |
+| **Mastering** | RMS or peak level ([Mastering to spec](#mastering-to-spec)) |
+| **Recording** | noise floor, which mastering does not lower |
+| **Editing** | room tone at the head or tail, or a length: split a long chapter, choose another passage for the retail sample |
+| **Render** | sample rate or channels: render the file again |
+
+Of the buttons
 beside the heading, **Play the quietest 5 s** plays the 5 seconds around the quietest stretch the measurement found, through your DAW
 without adding anything to the project, and **Open in** your DAW shows the file in the DAW's own file browser without
 importing it. Both are on while the DAW is linked and answering; while it is not, or with a DAW that cannot do it, they stay
 off with the reason on hover. A file with no quiet stretch says so, and a file from an earlier
 check asks you to check the files again. Pressing either button twice while the DAW has not answered sends one request. The buttons
 follow the DAW as it connects or changes, and when the window regains focus; if the app cannot read what the DAW can do, the buttons stay
-off and the page says **Can't tell what your DAW can do right now**, with **Check again**.
+off and the page says **Can't tell what your DAW can do right now**, with **Check again**, which is busy while it asks.
 
 Under it, the same file against the profile rule by rule: the result (**Met**, **Not met**, or why it was
 not judged), this file's value, and what the platform requires with its source under it: whether that requirement was
@@ -110,7 +120,7 @@ another file.
 
 **Book consistency** draws each measured file's RMS as a tick against the profile's RMS range, with a
 failing file's tick in red, and says how far the files spread in dB. The retail sample is left out. With
-nothing measured it says **No measured files yet** rather than a zero.
+nothing measured it says **No measured files yet** rather than a zero, and **The last check could not be read** when that is not known.
 
 ### The delivery package
 
@@ -118,7 +128,7 @@ nothing measured it says **No measured files yet** rather than a zero.
 file each, every file under the profile's longest length, the channels, sample rate and MP3 format), the files that
 fail and how many checks each fails, and how many chapters are not ready (the same count Delivery's **Before you
 build** gives: the opening and closing credits files count like a chapter). A retail sample that is measured is checked against the profile's range and named with it, as **Retail sample 4:40 (1 to 5 min)**; a profile that gives only a maximum reads **(up to 5 min)**. A rule the profile lacks or
-has turned off has no row. The MP3 format cannot be judged from a WAV render, so that row waits (with "the MP3
+has turned off has no row. When the chapters, the last check or the last export could not be read, the card says so in place of the count it would give (**Chapters: not read**, **Encoded: not read**). The MP3 format cannot be judged from a WAV render, so that row waits (with "the MP3
 format is checked on the MP3 you upload") instead of showing a tick. A check not judged yet has a hollow circle (**○**)
 where a tick or a cross will go. **Open Delivery** goes on to build the package; it waits while the profile and the
 chapters are still being read. The card stays in view at the top of the right column as you scroll the page; in a
@@ -182,7 +192,8 @@ refused until you import the script again from the app's REAPER folder. A projec
 check in one go is refused too, and the message says so. A retail sample has no region, so an export through your DAW's FX chain that includes one is refused
 the same way, naming the file: remove it, or untick **Master before encoding** to encode it without mastering. A chapter with
 no title is refused too. For Audacity, type the macro's name as Audacity's Macro Manager lists it (letters, digits, spaces,
-hyphens and underscores); a name Audacity cannot run is refused in the dialog.
+hyphens and underscores); a name Audacity cannot run is refused in the dialog. With a name
+typed, **Cancel**, Escape and the close button ask before they drop it (**Keep editing** or **Discard**).
 
 **Approve and master** starts the export; **Cancel** sends nothing. The approval covers this one export and the chain you were
 shown, so the next export asks again. If the chain changes in your DAW after you approve (an effect's setting, a track muted or soloed, a send added or a
@@ -200,7 +211,7 @@ From the press of **Master & encode** until the export ends, the files, **Add fi
 are locked, and **Cancel** shows it is busy until the app answers. When the export ends, finished, cancelled or failed,
 they unlock: each row keeps its **Status** from that run until you remove it, and you can change the files, the roles,
 the titles or the checkbox and press **Master & encode** again. If you come back to Master & QC while the app is still
-open, the last export's files are listed again with their status. Remove them to dismiss that run. Picking a file that
+open, the last export's files are listed again with their status. If the app cannot read the export, a message says so and **Read the export again** stays in the card's title until it can. Remove them to dismiss that run. Picking a file that
 is already listed adds no row, and a message says so.
 
 ![The Master to spec card before any file is picked: Choose files to master… and Master before encoding](../../images/ui/master-to-spec-empty.webp)
@@ -233,7 +244,7 @@ Under it, each finding gives its time in the file, what it is with its severity 
 threshold that raised it, and the file and the kind of source it was measured in. Listen at those times in
 REAPER: the section plays nothing, changes nothing and saves nothing, so every finding is a candidate to
 listen to, not a verdict. When nothing reaches a threshold, the section says so without calling the file
-a pass. **Thresholds**, below it, lists every threshold the check uses, even before you check anything. They are
+a pass. **Thresholds**, below it, lists every threshold the check uses, even before you check anything (**The thresholds could not be read** when the diagnostics could not be read). They are
 fixed in this version; only the silence cleanup values below can be changed. Each of these cards has a **?** by its buttons that says in a
 line what it lists; the rest is here, not on the page.
 

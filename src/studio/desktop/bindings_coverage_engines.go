@@ -45,7 +45,7 @@ type coverageEngines struct {
 func (h *Host) CoverageEngines() (string, error) {
 	registry := h.registry()
 	if registry.whisper == nil {
-		return "", registry.catalogUnavailable("Whisper")
+		return "", registry.catalogUnavailable("transcription model")
 	}
 	engines := make([]coverageEngine, 0)
 	for _, model := range registry.whisper.Models() {

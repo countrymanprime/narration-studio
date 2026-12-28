@@ -1,6 +1,6 @@
 import type { RecordedThrough } from '../../../api/contracts/manuscript';
 import type { ReadingParagraph } from '../reading/boothUnits';
-import type { ChapterPlace } from '../page/lastPlace';
+import type { ChapterPlace, ChosenStart } from '../page/lastPlace';
 import type { OpenedResume } from './resumeOfferModel';
 import { clamp } from '../../../clamp';
 
@@ -8,7 +8,7 @@ import { clamp } from '../../../clamp';
  * Why the Booth opened a chapter where it did: a target the narrator came with (a pickup line, a flagged line, a go-to link, Start
  * from here), the word after the last one recorded, the place the narrator last read to in the chapter, or its top.
  */
-type ResumeReason = 'explicit' | 'recorded' | 'kept' | 'start';
+type ResumeReason = 'explicit' | 'chosen' | 'recorded' | 'kept' | 'start';
 
 export type ResumeStart = { place: ChapterPlace | null; reason: ResumeReason };
 
@@ -31,7 +31,8 @@ function after(paragraphs: readonly ReadingParagraph[], place: ChapterPlace): Ch
 }
 
 /**
- * Where the Booth opens a chapter (the owner's order, #2251): an explicit target always wins and is placed by its own code; then the
+ * Where the Booth opens a chapter (the owner's order, #2251): an explicit target always wins and is placed by its own code; then a start
+ * the narrator chose by hand in a chapter with nothing recorded, while its paragraph's words are as they were (#3858); then the
  * word after the last one the recording reaches (`recordedThrough`, the host's one value), so a half-recorded chapter reopens at the
  * half; a chapter the host is sure has nothing recorded opens at its top (#3858); else the place the narrator last read to in this chapter (kept
  * per project and chapter); then the top. A complete chapter has
@@ -43,11 +44,16 @@ export function resumeStart(args: {
   explicit?: boolean;
   recorded?: RecordedThrough;
   kept?: ChapterPlace | null;
+  /** The word the narrator chose to start at, in a chapter with nothing recorded. */
+  chosen?: ChosenStart | null;
   /** The host is sure the chapter has no recording (`nothingRecorded`); false when it has one or cannot say. */
   nothingRecorded?: boolean;
 }): ResumeStart {
-  const { paragraphs, explicit, recorded, kept, nothingRecorded } = args;
+  const { paragraphs, explicit, recorded, kept, chosen, nothingRecorded } = args;
   if (explicit) return { place: null, reason: 'explicit' };
+  if (!recorded && chosen && paragraphs.some((item) => item.id === chosen.paragraphId && item.text === chosen.paragraph)) {
+    return { place: { paragraphId: chosen.paragraphId, word: chosen.word }, reason: 'chosen' };
+  }
   if (recorded && !recorded.complete) {
     const last = within(paragraphs, recorded);
     if (last) return { place: after(paragraphs, last), reason: 'recorded' };

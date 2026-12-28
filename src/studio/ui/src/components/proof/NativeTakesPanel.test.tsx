@@ -56,11 +56,32 @@ describe('native takes on the Proof chapter page', () => {
     expect(screen.getByRole('heading', { name: 'Not yet assigned to a line' })).toBeTruthy();
     const row = screen.getByText('Take 001').closest('li')!;
     fireEvent.change(within(row).getByLabelText("Take 001's line"), { target: { value: 'p-000002' } });
-    fireEvent.click(within(row).getByRole('button', { name: 'Assign' }));
+    const assign = within(row).getByRole('button', { name: 'Assign' });
+    assign.focus();
+    fireEvent.click(assign);
 
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Paragraph 2' })).toBeTruthy());
     expect(within(screen.getByLabelText('Native takes of Paragraph 2')).getByText('Take 001')).toBeTruthy();
     expect((await api.recorderState()).takes.find((take) => take.name === 'Take 001')?.lineId).toBe('p-000002@mock-sha');
+    // The row went with its button: focus is on a take's Play, not on the page (#4513).
+    await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^Play /));
+  });
+
+  it('numbers paragraphs within the chapter, not through the whole book', async () => {
+    const api = mockApi({ engine: 'builtin' });
+    await api.recorderSetTakeLine('Take 001', 'p-000043');
+    renderPanel(api, {
+      ...chapter,
+      index: 3,
+      paragraphIds: [
+        { id: 'p-000042', index: 98 },
+        { id: 'p-000043', index: 99 },
+      ],
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Paragraph 2' })).toBeTruthy();
+    const options = within(screen.getByLabelText("Take 002's line")).getAllByRole('option');
+    expect(options.map((option) => option.textContent)).toEqual(['Choose a paragraph…', 'Paragraph 1', 'Paragraph 2']);
   });
 
   it('a take with no chapter paragraphs to offer is left out of "not yet assigned"', async () => {

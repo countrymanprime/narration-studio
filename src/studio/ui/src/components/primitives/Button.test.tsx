@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
+import './dialogClosed';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Button } from './Button';
 import { IconButton } from './IconButton';
@@ -278,5 +280,72 @@ describe('Button disabledReason', () => {
     expect(onClick).not.toHaveBeenCalled();
     button.focus();
     expect(await screen.findByRole('tooltip')).toHaveProperty('textContent', 'Choose a region first.');
+  });
+});
+
+describe('a held key and a double click act once (#4611, #4618, #4619)', () => {
+  it('a repeat of Enter or Space is not a press; a new press is', () => {
+    render(<Button>Rescan</Button>);
+    const button = screen.getByRole('button');
+    for (const key of ['Enter', ' ']) {
+      expect(fireEvent.keyDown(button, { key, repeat: true })).toBe(false);
+      expect(fireEvent.keyDown(button, { key })).toBe(true);
+    }
+  });
+
+  function Swaps({ onPress }: { onPress: (name: string) => void }) {
+    const [done, setDone] = useState(false);
+    const name = done ? 'Mark open again' : 'Mark recorded';
+    return (
+      <Button
+        onClick={() => {
+          onPress(name);
+          setDone(!done);
+        }}
+      >
+        {name}
+      </Button>
+    );
+  }
+
+  it('the second click of a double click leaves a button that now says the opposite alone', async () => {
+    const onPress = vi.fn();
+    render(<Swaps onPress={onPress} />);
+    await userEvent.dblClick(screen.getByRole('button'));
+    expect(onPress).toHaveBeenCalledExactlyOnceWith('Mark recorded');
+    await userEvent.click(screen.getByRole('button'));
+    expect(onPress).toHaveBeenCalledTimes(2);
+  });
+
+  it('a button that stays as it was takes both clicks', async () => {
+    const onClick = vi.fn();
+    render(<Button onClick={onClick}>Next chapter</Button>);
+    await userEvent.dblClick(screen.getByRole('button'));
+    expect(onClick).toHaveBeenCalledTimes(2);
+  });
+
+  it('an arrow that repeats takes every click, though its step draws it again', async () => {
+    const onClick = vi.fn();
+    function Redrawn() {
+      const [step, setStep] = useState(0);
+      return (
+        <IconButton
+          key={step}
+          label="Next note"
+          repeats
+          onClick={() => {
+            onClick();
+            setStep(step + 1);
+          }}
+        />
+      );
+    }
+    render(<Redrawn />);
+    // Each click lands on the arrow drawn by the one before, as a real pointer's does.
+    for (const detail of [1, 2, 3]) {
+      fireEvent.mouseDown(screen.getByRole('button'), { detail });
+      fireEvent.click(screen.getByRole('button'), { detail });
+    }
+    expect(onClick).toHaveBeenCalledTimes(3);
   });
 });

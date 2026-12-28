@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { useApi } from '../../api/ApiContext';
 import { apiErrorMessage } from '../../api/errorMessage';
 import type { DeliveryReportExport } from '../../types';
+import { CHECK_UNREAD } from '../masterqc/page/MeasureRun';
 import { useErrorToast } from '../../hooks/useErrorToast';
 import { Button } from '../primitives/Button';
 import { Checkbox } from '../primitives/Checkbox';
@@ -18,7 +19,16 @@ const MUTED = { color: 'var(--text-muted)' };
  * sidecar folder. File locations stay out unless the narrator ticks the box. The host refuses while a job runs, without a project, or
  * with nothing measured; the button is off while a job runs or nothing is measured, and any refusal that remains is shown.
  */
-export function ReportExportPanel({ busy, measured }: { busy: boolean; measured: boolean }) {
+export function ReportExportPanel({
+  busy,
+  measured,
+  unread = false,
+}: {
+  busy: boolean;
+  measured: boolean;
+  /** The last check could not be read, so whether files are measured is not known. */
+  unread?: boolean;
+}) {
   const api = useApi();
   const [includePaths, setIncludePaths] = useState(false);
   const [pending, setPending] = useState(false);
@@ -42,8 +52,14 @@ export function ReportExportPanel({ busy, measured }: { busy: boolean; measured:
 
   // The option, the button and why it is off sit together at the foot of the card, in the order they are used (R4TB-4, R4MS1-11,
   // R4MS2-3): the reason is the line beside the dead button, and the option that only changes what it writes is off with it.
-  const off = busy || !measured;
-  const reason = busy ? 'Wait for the running check to end.' : !measured ? 'Check some files first: the report covers the files measured here.' : undefined;
+  const off = busy || unread || !measured;
+  const reason = busy
+    ? 'Wait for the running check to end.'
+    : unread
+      ? CHECK_UNREAD
+      : !measured
+        ? 'Check some files first: the report covers the files measured here.'
+        : undefined;
   return (
     <Panel
       title="Report"

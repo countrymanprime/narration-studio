@@ -7,7 +7,7 @@ import { searchRank } from '../../../../nameSearch.selectors';
 import type { GuideDialogueCue, GuideEntity, GuidePronunciation, GuideType } from '../../../../api/contracts/storyBible';
 import type { ManuscriptParagraph } from '../../../../api/contracts/manuscript';
 import type { Mark, MarkThreadAuthor, MarkType } from '../../../../api/contracts/marks';
-import { cueSpeakerEntries, cueSpeakerState, cueSuggestionReason, type CueSpeakerState } from '../../../manuscript/dialogueCues.selectors';
+import { cueSpeakerEntries, cueSpeakerState, cueSuggestionReason, isPlainNarration, type CueSpeakerState } from '../../../manuscript/dialogueCues.selectors';
 import { plural } from '../../../../plural';
 
 /** A flagged word's key as the host stores it: the text trimmed and lower-cased. */
@@ -183,7 +183,7 @@ export function speakerCandidates(entries: readonly GuideEntity[], types: readon
 export type Phrase = { cueId: string; start: number; end: number; text: string; speaker: GuideEntity | null; state: CueSpeakerState; reason?: string };
 
 const phraseOf = (speakers: readonly GuideEntity[], cue: GuideDialogueCue): Phrase => {
-  const speaker = entryById(speakers, cue.speaker_entity_id) ?? null;
+  const speaker = cue.speaker_source === 'narration' ? null : (entryById(speakers, cue.speaker_entity_id) ?? null);
   const state = cueSpeakerState(cue, speaker);
   const reason = state === 'suggested' ? cueSuggestionReason(cue) : undefined;
   return { cueId: cue.id, start: cue.quote_start, end: cue.quote_end, text: cue.quote_text, speaker, state, ...(reason ? { reason } : {}) };
@@ -199,7 +199,7 @@ export function phrasesOf(
   paragraph: Pick<ManuscriptParagraph, 'id' | 'chapterId'>,
 ): Phrase[] {
   return cues
-    .filter((cue) => cue.paragraphId === paragraph.id && cue.chapterId === paragraph.chapterId)
+    .filter((cue) => cue.paragraphId === paragraph.id && cue.chapterId === paragraph.chapterId && !isPlainNarration(cue))
     .map((cue) => phraseOf(speakers, cue))
     .sort((a, b) => a.start - b.start);
 }

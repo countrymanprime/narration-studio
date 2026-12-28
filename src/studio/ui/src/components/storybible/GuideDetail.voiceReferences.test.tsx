@@ -110,6 +110,12 @@ describe('Story Bible character detail: voice references', () => {
   });
 });
 
+/** Opens the cue's speaker list and chooses a row of it. */
+async function pickSpeaker(user: ReturnType<typeof userEvent.setup>, row: RegExp) {
+  await user.click(screen.getByRole('button', { name: /^Speaker for “Have some wine\.”/ }));
+  await user.click(within(await screen.findByRole('listbox', { name: 'Speakers' })).getByRole('option', { name: row }));
+}
+
 describe('Story Bible character detail: dialogue cue attribution', () => {
   it('shows an unknown cue and lets the narrator attribute it', async () => {
     const alice = WIRE_ENTITIES.find((row) => row.id === 'alice');
@@ -118,8 +124,10 @@ describe('Story Bible character detail: dialogue cue attribution', () => {
     const api = renderDetail(alice);
     expect(await screen.findByText('“Have some wine.”')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Edit this entry' }));
-    const select = screen.getByRole('combobox', { name: 'Speaker for “Have some wine.”' });
-    await user.selectOptions(select, 'Alice');
+    await pickSpeaker(user, /^Alice/);
+    // Held in the edit until Save (#3447).
+    expect((await api.guideDialogueCues()).find((cue) => cue.id === 'cue-2')?.speaker_entity_id).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Save changes to this entry' }));
     await waitFor(async () => expect((await api.guideDialogueCues()).find((cue) => cue.id === 'cue-2')?.speaker_entity_id).toBe('alice'));
   });
 
@@ -128,5 +136,99 @@ describe('Story Bible character detail: dialogue cue attribution', () => {
     if (!hatter) throw new Error('fixture must include mad-hatter');
     renderDetail(hatter);
     expect(await screen.findByText('“Oh dear!”')).toBeTruthy();
+  });
+});
+
+// The one speaker list of the Booth and Script (#4258): search, the two that are no character, and a suggestion can be confirmed.
+describe('Story Bible cue speaker list', () => {
+  const open = async () => {
+    const alice = WIRE_ENTITIES.find((row) => row.id === 'alice')!;
+    const user = userEvent.setup();
+    const api = renderDetail(alice);
+    await screen.findByText('“Have some wine.”');
+    await user.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    await user.click(screen.getByRole('button', { name: /^Speaker for “Have some wine\.”: Unknown/ }));
+    return { user, api };
+  };
+
+  it('finds a speaker by typing, and holds Narration until Save', async () => {
+    const { user, api } = await open();
+    await user.type(screen.getByRole('combobox', { name: 'Search speakers' }), 'narr');
+    expect(within(screen.getByRole('listbox', { name: 'Speakers' })).getAllByRole('option')).toHaveLength(1);
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: /^Speaker for “Have some wine\.”: Narration/ })).toBeTruthy();
+    expect((await api.guideDialogueCues()).find((cue) => cue.id === 'cue-2')?.speaker_source).toBe('unknown');
+    await user.click(screen.getByRole('button', { name: 'Save changes to this entry' }));
+    await waitFor(async () => expect((await api.guideDialogueCues()).find((cue) => cue.id === 'cue-2')?.speaker_source).toBe('narration'));
+  });
+});
+
+// Confirming a suggested speaker is a change the entry's Save writes, and until then the line says so (#4258).
+describe('Story Bible cue speaker, confirming a suggestion', () => {
+  const confirm = async () => {
+    const hatter = WIRE_ENTITIES.find((row) => row.id === 'mad-hatter')!;
+    const user = userEvent.setup();
+    const api = renderDetail(hatter);
+    await screen.findByText('“Oh dear!”');
+    await user.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    const trigger = () => screen.getByRole('button', { name: /^Speaker for “Oh dear!”/ });
+    await user.click(trigger());
+    await user.click(await screen.findByRole('option', { name: /^Confirm/ }));
+    expect(screen.getByText('Not saved yet')).toBeTruthy();
+    const corrected = async () => (await api.guideDialogueCues()).find((cue) => cue.id === 'cue-1')?.corrected;
+    return { user, trigger, corrected };
+  };
+
+  it('writes it on Save, and offers no second Confirm while it is held', async () => {
+    const { user, trigger, corrected } = await confirm();
+    await user.click(trigger());
+    await screen.findByRole('listbox', { name: 'Speakers' });
+    expect(screen.queryByRole('option', { name: /^Confirm/ })).toBeNull();
+    await user.keyboard('{Escape}');
+    expect(await corrected()).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Save changes to this entry' }));
+    await waitFor(async () => expect(await corrected()).toBe(true));
+  });
+
+  it('drops it on Cancel', async () => {
+    const { user, corrected } = await confirm();
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(screen.queryByText('Not saved yet')).toBeNull();
+    expect(await corrected()).toBe(false);
+  });
+});
+
+describe('Story Bible entry: cue speakers saved with the entry (#3447)', () => {
+  const alice = WIRE_ENTITIES.find((row) => row.id === 'alice')!;
+  const pickAlice = async (user: ReturnType<typeof userEvent.setup>) => {
+    await screen.findByText('“Have some wine.”');
+    await user.click(screen.getByRole('button', { name: 'Edit this entry' }));
+    await pickSpeaker(user, /^Alice/);
+  };
+
+  it('closes the editor after Save of a cue alone', async () => {
+    const user = userEvent.setup();
+    renderDetail(alice);
+    await pickAlice(user);
+    await user.click(screen.getByRole('button', { name: 'Save changes to this entry' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save changes to this entry' })).toBeNull());
+  });
+
+  it('keeps the editor with only the unwritten cue to send again when a cue fails', async () => {
+    const user = userEvent.setup();
+    const api = createMockApi();
+    const correct = vi.spyOn(api, 'guideCorrectCue').mockRejectedValueOnce(new Error('The file is in use.'));
+    const notify = vi.fn();
+    render(
+      <ApiProvider api={api}>
+        <GuideDetail entity={alice} entities={WIRE_ENTITIES} reload={vi.fn().mockResolvedValue(undefined)} notify={notify} goToManuscript={vi.fn()} />
+      </ApiProvider>,
+    );
+    await pickAlice(user);
+    await user.click(screen.getByRole('button', { name: 'Save changes to this entry' }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/^The entry was saved, but a cue’s speaker was not: /), 'error'));
+    await user.click(screen.getByRole('button', { name: 'Save changes to this entry' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save changes to this entry' })).toBeNull());
+    expect(correct).toHaveBeenCalledTimes(2);
   });
 });

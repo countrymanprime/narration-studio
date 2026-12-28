@@ -35,87 +35,18 @@ local event = core.event
 
 local LEDGER_FILE = 'narration_solo_ledger.txt'
 local SOLO_IN_PLACE = 2
-local MAX_ROWS = 64
-local MAX_RETRY_WAIT = 256
 local SAVE_WHILE_BUSY =
   'The project was not saved because a chapter is soloed while REAPER waits to record or plays one track, and the file would hold the solo. Save again once it has started or stopped.'
 local NO_LEDGER = "The chapter's track could not be soloed because REAPER's resource folder is not writable, so nothing was soloed."
 
-local function normalize_guid(guid)
-  local bare = tostring(guid or ''):gsub('[{}%s]', ''):upper()
-  if bare == '' then
-    return ''
-  end
-  return '{' .. bare .. '}'
-end
-local function find_track(guid_text)
-  local wanted = normalize_guid(guid_text)
-  for index = 0, reaper.CountTracks(0) - 1 do
-    local track = reaper.GetTrack(0, index)
-    if normalize_guid(reaper.GetTrackGUID(track)) == wanted then
-      return track
-    end
-  end
-  return nil
-end
+local normalize_guid, find_track = core.normalize_guid, core.find_track
 local function recording()
   return math.floor(reaper.GetPlayState() / 4) % 2 == 1
 end
-local function ledger_path()
-  return core.join(reaper.GetResourcePath(), LEDGER_FILE)
-end
 
--- Writes the rows (or removes the file when there are none). Answers false when the file could not be written.
-local function save(rows)
-  if #rows == 0 then
-    -- A file that is still there after the remove (a folder of that name, a file held open) still lists rows that were put back: not saved.
-    os.remove(ledger_path())
-    local left = io.open(ledger_path(), 'r')
-    if left then
-      left:close()
-      return false
-    end
-    return true
-  end
-  local out = io.open(ledger_path(), 'w')
-  if not out then
-    return false
-  end
-  local written = true
-  for _, row in ipairs(rows) do
-    written = out:write(row.guid, '\t', row.was, '\n') and written
-  end
-  return out:close() and written and true or false
-end
-
--- Puts back the rows whose track is in the project in front and still reads the solo this file set. Answers how many were put back, how many were
--- kept (the track reads something else now), and the rows whose track is not there. A row whose track resolves is done either way.
-local function put_back(rows)
-  local restored, kept, left = 0, 0, {}
-  for _, row in ipairs(rows) do
-    local track = find_track(row.guid)
-    if not track then
-      left[#left + 1] = row
-    elseif reaper.GetMediaTrackInfo_Value(track, 'I_SOLO') == SOLO_IN_PLACE then
-      reaper.SetMediaTrackInfo_Value(track, 'I_SOLO', row.was)
-      restored = restored + 1
-    else
-      kept = kept + 1
-    end
-  end
-  return restored, kept, left
-end
-
--- The project in front, as its pointer and path: two tabs that were never saved differ by the pointer.
-local function project_place()
-  local front, path = reaper.EnumProjects(-1, '')
-  return tostring(front) .. '|' .. (path or '')
-end
+local project_place = core.project_place
 
 return function(registry)
-  -- rows are the chapters this bridge soloed, ghosts the rows whose track was not in the project in front when they were tried.
-  local state = { rows = {}, ghosts = {} }
-
   -- A record_start waits for REAPER to say so.
   local function start_waits()
     local take = registry.transport_recording and registry.transport_recording()
@@ -138,77 +69,21 @@ return function(registry)
     return recording() and not start_waits() and not (registry.transport_isolated ~= nil and registry.transport_isolated())
   end
 
-  -- Adds rows to the ghosts, the oldest dropped past MAX_ROWS (together with the chapters this bridge holds).
-  local function add_ghosts(rows)
-    for _, row in ipairs(rows) do
-      state.ghosts[#state.ghosts + 1] = row
-    end
-    while #state.ghosts > 0 and #state.rows + #state.ghosts > MAX_ROWS do
-      table.remove(state.ghosts, 1)
-    end
-  end
-
-  -- A write that failed is tried again on the ticks that follow, spaced out by a count of ticks that doubles up to MAX_RETRY_WAIT, so a ledger that
-  -- stays unwritable (a full disk, a folder of that name) is not opened thirty times a second. A command that changes the rows tries at once.
-  local function persist(from_tick)
-    if state.in_tick and state.tick_wrote and state.unsaved then
-      return false
-    end
-    local all = {}
-    for _, row in ipairs(state.ghosts) do
-      all[#all + 1] = row
-    end
-    for _, row in ipairs(state.rows) do
-      all[#all + 1] = row
-    end
-    state.unsaved = not save(all)
-    if state.in_tick then
-      state.tick_wrote = true
-    end
-    if not state.unsaved then
-      state.misses, state.wait = nil, nil
-    elseif from_tick or state.in_tick then
-      state.misses = (state.misses or 0) + 1
-      state.wait = state.misses <= 1 and 0 or math.min(2 ^ (state.misses - 2), MAX_RETRY_WAIT)
-    else
-      state.misses, state.wait = 0, 0
-    end
-    return not state.unsaved
-  end
-
-  -- Once per bridge start: puts back the rows a closed or crashed REAPER left in the file, after the transport has put back a play's isolation it left.
-  -- Every path that writes the file runs it first, since a write would replace the file; this bridge has written nothing yet when it runs, so every
-  -- row in the file is a leftover.
-  local function recover()
-    if state.recovered then
-      return
-    end
-    state.recovered = true
-    if registry.transport_recover then
-      registry.transport_recover()
-    end
-    local input = io.open(ledger_path(), 'r')
-    if not input then
-      return
-    end
-    local rows = {}
-    -- A file that cannot be read (a folder of that name) has no rows, and only its first 64 KB is read.
-    pcall(function()
-      for line in (input:read(65536) or ''):gmatch('[^\n]+') do
-        -- Only a 0 is something this file soloes from, so no other value is ever written back.
-        local guid = line:match('^([^\t]+)\t0$')
-        if guid then
-          rows[#rows + 1] = { guid = guid, was = 0 }
-        end
+  local ledger = core.track_ledger({
+    file = LEDGER_FILE,
+    field = 'I_SOLO',
+    set = SOLO_IN_PLACE,
+    -- The transport first puts back a play's isolation it left.
+    before_recover = function()
+      if registry.transport_recover then
+        registry.transport_recover()
       end
-    end)
-    input:close()
-    if #rows > 0 then
-      local _, _, left = put_back(rows)
-      add_ghosts(left)
-      persist()
-    end
-  end
+    end,
+  })
+  -- rows are the chapters this bridge soloed, ghosts the rows whose track was not in the project in front when they were tried.
+  local state, put_back, add_ghosts = ledger.state, ledger.put_back, ledger.add_ghosts
+  local persist, recover, claim = ledger.persist, ledger.recover, ledger.claim
+  local ledger_path = ledger.path
 
   -- Soloes `track` when it is not soloed, after putting back the chapters this file soloed before. Answers 1 when it changed the track. The ledger is
   -- written first: nothing is soloed when it cannot be (a REAPER that crashed with a chapter soloed and no row would leave it so for good), except
@@ -220,24 +95,7 @@ return function(registry)
       registry.transport_recover()
     end
     local guid = normalize_guid(reaper.GetTrackGUID(track))
-    local mine, others = nil, {}
-    -- The same chapter can be a ghost (its track was not in front when it was tried): it is the live row again, not a second one the tick would put back.
-    local kept_ghosts = {}
-    for _, row in ipairs(state.ghosts) do
-      if row.guid == guid then
-        mine = row
-      else
-        kept_ghosts[#kept_ghosts + 1] = row
-      end
-    end
-    state.ghosts = kept_ghosts
-    for _, row in ipairs(state.rows) do
-      if row.guid == guid then
-        mine = row
-      else
-        others[#others + 1] = row
-      end
-    end
+    local mine, others = claim(guid)
     local needs = reaper.GetMediaTrackInfo_Value(track, 'I_SOLO') == 0
     local before = state.rows
     state.rows = { mine or (needs and { guid = guid, was = 0 }) or nil }
@@ -427,14 +285,7 @@ return function(registry)
     state.in_tick = true
     state.tick_wrote = false
     recover()
-    -- A ledger that could not be written after chapters were put back would still list them: it is written again.
-    if state.unsaved then
-      if (state.wait or 0) <= 0 then
-        persist(true)
-      else
-        state.wait = state.wait - 1
-      end
-    end
+    ledger.retry_unsaved()
     -- A chapter this bridge soloed whose track is not in the project in front any more (another tab was switched to): its row becomes a ghost, which
     -- is put back whenever its project is in front again, so a restore that could not be sent is not owed forever. Looked at when the project in
     -- front or its track count changes, never on every tick.
@@ -477,21 +328,7 @@ return function(registry)
       state.waiting = false
       release()
     end
-    if #state.ghosts > 0 then
-      -- The project pointer tells apart two tabs that were never saved and hold as many tracks. That tostring(ReaProject) is the same on every call
-      -- is not verified in a real REAPER (reaper-verification-pass.md); if it is not, the ghosts are tried on every tick, never a wrong track.
-      local place = project_place() .. '|' .. reaper.CountTracks(0)
-      if place ~= state.tried then
-        state.tried = place
-        local _, _, left = put_back(state.ghosts)
-        -- Stays although no test pins it: a record_start wait in the same tick after a save can leave a stale ghost, and the rewrite drops it.
-        if #left ~= #state.ghosts then
-          state.ghosts = {}
-          add_ghosts(left)
-          persist()
-        end
-      end
-    end
+    ledger.retry_ghosts()
     state.in_tick = false
   end
 end

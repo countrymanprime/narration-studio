@@ -54,6 +54,9 @@ import type { VoiceSamplesSeed } from '../voiceSamplesMock';
 // manuscriptCandidate boots a project with no imported manuscript but a
 // manuscript file waiting in its folder (Home offers to import it).
 // teleprompter boots with a session already part-way through the first chapter.
+export const MOCK_BIBLE_READS = ['entries', 'suggestions', 'sources', 'scan', 'prompts'] as const;
+export type MockBibleRead = (typeof MOCK_BIBLE_READS)[number];
+
 export type MockApiSeed = {
   projectFolder?: string;
   tracksCandidates?: string[];
@@ -74,6 +77,12 @@ export type MockApiSeed = {
    * `?mockNestedChapters=1`): the Chapter links panel offers to move them out. */
   nestedChapters?: boolean;
   noManuscript?: boolean;
+  /** With `noManuscript`: the host holds one the page has not heard of, so the first commit asks for a reset (#4922). */
+  unseenManuscript?: boolean;
+  /** `?mockImportHangs=1`: the host never answers the import's commit, for the review while it waits (#4940). */
+  importHangs?: boolean;
+  /** `?mockImportFails=1`: the import fails because its file has gone, for the open window's words (#4958). */
+  importFails?: boolean;
   /** The Pickups list cannot be read: every read is refused with a reason (`unreadable`), or never answers (`loading`). */
   pickupList?: 'unreadable' | 'loading';
   /** The sample open pickups are spread over every chapter, one each, so Next up has several chapters to name (`?mockPickupChapters=many`, #4304). */
@@ -146,10 +155,20 @@ export type MockApiSeed = {
   /** `?mockChapters=`: the read of the manuscript's chapters never answers (`loading`) or fails (`fails`), so a page that reads them shows its loading skeleton or its error.
    * `reread-hangs` answers while the app is on `/` and never once it has moved to another page, so a link to a chapter the list lacks stays on the address gate's "Checking this link…". */
   chaptersRead?: 'loading' | 'fails' | 'reread-hangs';
-  /** `?mockProfileRead=`: the read of the delivery profiles fails (`fails`), so Master & QC says so and offers Retry. */
-  profileRead?: 'fails';
+  /** `?mockProfileRead=`: the read of the delivery profiles fails (`fails`), or the narrator's own profiles cannot be read, so the host judges by the default
+   * and says why (`unreadable`, delivery_profiles.go): Master & QC says so and offers Retry. */
+  profileRead?: 'fails' | 'unreadable';
   /** `?mockCuesRead=`: the read of the dialogue cues of the chapters a reader draws fails (`fails`), so Script says so and offers Retry. */
   cuesRead?: 'fails';
+  /** The credit template library cannot be read, so the chapter list holds no credits either (creditschapters.go). */
+  creditsRead?: 'fails';
+  /**
+   * `?mockBibleReads=`: the Story Bible's reads that fail. `entries` fails every read of the entries after the first. `suggestions` is a suggestions
+   * file that cannot be read, which refuses everything the host does with that file (extraction/store).
+   */
+  bibleReads?: readonly MockBibleRead[];
+  /** `?mockGuideSave=fails`: an entry's Save is refused a moment after it is pressed, so a failure can land once the narrator has moved on. */
+  guideSave?: 'fails';
   /** `?mockSettings=`: how the settings file behaves (see `MockSettingsSeed`). */
   settings?: MockSettingsSeed;
   /** What `teleprompterDevices` reports; defaults to `WIRE_TELEPROMPTER_DEVICES`. An empty array exercises the picker's no-devices fallback. */
@@ -269,7 +288,7 @@ export type MockApiSeed = {
    * subtitle, a long subtitle, a title already ending in a colon - for chapterName()/TitleSubtitle.
    * Off by default so every existing screenshot is unchanged.
    */
-  mockManuscript?: 'mixed';
+  mockManuscript?: 'mixed' | 'long';
   /** Boots with a custom delivery profile chosen for the project; ACX judges otherwise. */
   deliveryProfile?: MockDeliveryProfileSeed;
   /** Seeds the DAW capabilities mock (which DAW, reachability, per-capability toggles), see `DawMockSeed`. */

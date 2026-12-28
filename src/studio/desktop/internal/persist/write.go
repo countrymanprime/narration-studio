@@ -69,7 +69,11 @@ func flushTemporary(file *os.File, data []byte, perm os.FileMode) error {
 // uses it for the final step of a save.
 func Rename(from, to string) error {
 	defer Advance()
-	return renameWithRetry(from, to)
+	err := renameWithRetry(from, to)
+	if err == nil {
+		syncFolder(filepath.Dir(to)) // so the move itself survives a power cut, as WriteFile's does
+	}
+	return err
 }
 
 // generation counts the changes the host made to its own files in this process.

@@ -311,12 +311,16 @@ func correctCue(document map[string]any, cueID, speaker string) (bool, error) {
 			continue
 		}
 		value := pythonStrip(speaker)
-		if value == "" || strings.ToLower(value) == "unknown" {
+		source := "correction"
+		switch {
+		case value == NarrationSpeaker:
+			cue["speaker_entity_id"], source = nil, cueSourceNarration
+		case value == "" || strings.ToLower(value) == "unknown":
 			cue["speaker_entity_id"] = nil
-		} else {
+		default:
 			cue["speaker_entity_id"] = value
 		}
-		cue["speaker_source"] = "correction"
+		cue["speaker_source"] = source
 		cue["corrected"] = true
 		// A local model's reason was for its own suggestion, not for the narrator's choice.
 		if evidence, ok := cue["evidence"].(map[string]any); ok {

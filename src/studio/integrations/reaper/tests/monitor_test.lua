@@ -784,3 +784,27 @@ H.test('a restore after a start the watch gave up on puts the monitoring back an
   H.eq(s:events(), { { 'MONITOR_RESTORED', 'm1', '1', '0', '0' } })
   H.eq(monitors(s), { 0, 0, 0 })
 end)
+
+-- A ledger with no rows is removed; while the file is still there it lists rows already put back, and a later bridge start would
+-- switch off a monitoring the narrator turned on since (#3711).
+H.test('a ledger that cannot be removed is not saved, and is removed on a later tick', function()
+  local s, narrator = new_session()
+  s:send('arm_lane', 'a1', narrator.guid, 'monitor')
+  local blocked = true
+  local real_remove = os.remove
+  os.remove = function(path, ...)
+    if blocked and tostring(path):find('narration_monitor_ledger.txt', 1, true) then
+      return nil, 'held open'
+    end
+    return real_remove(path, ...)
+  end
+  s:send('monitor_restore', 'm1')
+  local held = ledger(s)
+  blocked = false
+  for _ = 1, 8 do
+    s:tick()
+  end
+  os.remove = real_remove
+  H.eq(held, row(nil, narrator), 'the file could not be removed')
+  H.eq(ledger(s), nil, 'the bridge went on trying until it was gone')
+end)

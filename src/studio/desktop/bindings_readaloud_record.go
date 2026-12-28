@@ -156,6 +156,8 @@ func readAloudRecordRefusal(name string, err error) ReadAloudRecording {
 		return readAloudRefused("timeout", lateAnswerSentence(name))
 	case errors.Is(err, context.DeadlineExceeded):
 		return readAloudRefused("timeout", fmt.Sprintf("%s did not confirm it in time, so nothing started.", name))
+	case errors.Is(err, bridge.ErrScriptOutdated):
+		return readAloudRefused(refusedScriptOutdated, fmt.Sprintf("The app's script in %s is out of date. Restart %s, then try again.", name, name))
 	case errors.Is(err, bridge.ErrNoTrackArmed):
 		return readAloudRefused("not_armed", fmt.Sprintf("No track is armed in %s.", name))
 	case errors.Is(err, bridge.ErrSeveralTracksArmed):
@@ -185,7 +187,7 @@ func readAloudRecordRefusal(name string, err error) ReadAloudRecording {
 // track being armed is no longer a refusal. Sent only from Play with the Record toggle on (the Booth's reading control bar) and
 // the Companion's Record; TeleprompterStart follows only once this answers "started".
 func readAloudRecordStartIn(ctx context.Context, svc hostServices, recorder dawport.Recorder, reader trackStateReader, chapterID string) (ReadAloudRecording, error) {
-	return readAloudRecordStartFrom(ctx, svc, recorder, nil, reader, chapterID, nil)
+	return readAloudRecordStartFrom(ctx, svc, recorder, nil, reader, chapterID, nil, false)
 }
 
 // readAloudRecordStartAtIn is Record at a punch: the same arms, preconditions and refusals as readAloudRecordStartIn,
@@ -198,15 +200,15 @@ func readAloudRecordStartAtIn(ctx context.Context, svc hostServices, recorder da
 	if math.IsNaN(at) || math.IsInf(at, 0) || at < 0 {
 		return readAloudRefused(readAloudBadTime, readAloudBadTimeSentence), nil
 	}
-	return readAloudRecordStartFrom(ctx, svc, recorder, puncher, reader, chapterID, &at)
+	return readAloudRecordStartFrom(ctx, svc, recorder, puncher, reader, chapterID, &at, false)
 }
 
 // readAloudRecordStartFrom is both starts: from the end of the track's last item when at is nil, else from *at, placed
 // with puncher. Each step is stamped on the record-press timeline, which ends with what the start answered.
-func readAloudRecordStartFrom(ctx context.Context, svc hostServices, recorder dawport.Recorder, puncher dawport.Puncher, reader trackStateReader, chapterID string, at *float64) (ReadAloudRecording, error) {
+func readAloudRecordStartFrom(ctx context.Context, svc hostServices, recorder dawport.Recorder, puncher dawport.Puncher, reader trackStateReader, chapterID string, at *float64, endOnly bool) (ReadAloudRecording, error) {
 	timeline := presstimeline.From(ctx)
 	timeline.Mark("record_call")
-	result, err := readAloudRecordStartSteps(ctx, svc, recorder, puncher, reader, chapterID, at)
+	result, err := readAloudRecordStartSteps(ctx, svc, recorder, puncher, reader, chapterID, at, endOnly)
 	outcome := result.Outcome
 	switch {
 	case err != nil:
@@ -218,7 +220,7 @@ func readAloudRecordStartFrom(ctx context.Context, svc hostServices, recorder da
 	return result, err
 }
 
-func readAloudRecordStartSteps(ctx context.Context, svc hostServices, recorder dawport.Recorder, puncher dawport.Puncher, reader trackStateReader, chapterID string, at *float64) (ReadAloudRecording, error) {
+func readAloudRecordStartSteps(ctx context.Context, svc hostServices, recorder dawport.Recorder, puncher dawport.Puncher, reader trackStateReader, chapterID string, at *float64, endOnly bool) (ReadAloudRecording, error) {
 	timeline := presstimeline.From(ctx)
 	name := readAloudAdapterName(svc)
 	if status := reaperStatus(svc); status.Connection != reaperConnected {
@@ -274,6 +276,13 @@ func readAloudRecordStartSteps(ctx context.Context, svc hostServices, recorder d
 		// A voice of the chapter's folder: the take goes on after the latest item of the whole folder, not of this voice alone (#3025), and not after a
 		// track the narrator marked as not a voice (a music bed that runs on past the narration, #3559).
 		opts = dawport.RecordOptions{Start: bridge.ChapterEnd, Folder: link, NotVoice: notVoiceTracksUnder(svc, link)}
+	}
+	if endOnly {
+		if opts.Start == bridge.ChapterEnd {
+			opts.Start = bridge.ChapterEndOnly
+		} else {
+			opts.Start = bridge.AtEndOnly
+		}
 	}
 	if at != nil {
 		_, err := puncher.PunchTo(ctx, *at, 0)
@@ -348,6 +357,10 @@ func putArmsBack(recorder dawport.Recorder) {
 }
 
 func (h *Host) ReadAloudRecordStart(chapterID string) (string, error) {
+	return h.readAloudRecordStart(chapterID, false)
+}
+
+func (h *Host) readAloudRecordStart(chapterID string, endOnly bool) (string, error) {
 	svc := h.services()
 	if h.recordsInApp(svc) {
 		ctx, cancel := context.WithTimeout(context.Background(), recorderDevicesTimeout)
@@ -358,11 +371,17 @@ func (h *Host) ReadAloudRecordStart(chapterID string) (string, error) {
 	ctx, cancel := context.WithTimeout(presstimeline.With(context.Background(), h.timeline), readAloudVoiceStartTimeout)
 	defer cancel()
 	defer h.startingRecording(cancel, recorder)()
-	result, err := readAloudRecordStartIn(ctx, h.services(), recorder, trackStateReaderFrom(svc), chapterID)
+	result, err := readAloudRecordStartFrom(ctx, h.services(), recorder, nil, trackStateReaderFrom(svc), chapterID, nil, endOnly)
 	if err == nil && result.Outcome == "started" {
 		h.setReadAloudRecording(chapterID, recorder)
 	}
 	return encodeBinding(result, err)
+}
+
+// ReadAloudRecordStartAtEnd is ReadAloudRecordStart for "Record from the end": the take starts after the chapter's last item wherever the DAW's
+// cursor stands, never where the last take stopped. The app's own recorder always records at the end of its audio.
+func (h *Host) ReadAloudRecordStartAtEnd(chapterID string) (string, error) {
+	return h.readAloudRecordStart(chapterID, true)
 }
 
 // readAloudStartOut is a DAW record start that has not answered: how to end its wait, and the recorder it was asked of. The recorder is
@@ -398,6 +417,22 @@ func (h *Host) recordStarting() bool {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	return h.readAloudStarting > 0
+}
+
+// takeRunningOrStarting is whether closing the window would end a take of this app's: one in the DAW it started or is starting, or one of
+// the built-in recorder. A take started in the DAW itself is not one: closing does not touch it. A DAW take whose end never reached the host (the
+// DAW crashed) is not one either, once a fresh heartbeat says the DAW does not record.
+func (h *Host) takeRunningOrStarting() bool {
+	if h.recordStarting() {
+		return true
+	}
+	svc := h.services()
+	if h.readAloudRecordingActive() {
+		if _, recording, known := heartbeatTransport(svc); !known || recording {
+			return true
+		}
+	}
+	return svc.recorder != nil && svc.recorder.Recording()
 }
 
 // puncherFrom asks svc's DAW port resolver for the punch role, as recorderFrom asks for Record: nil when there is no

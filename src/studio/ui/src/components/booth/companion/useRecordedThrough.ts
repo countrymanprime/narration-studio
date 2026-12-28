@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChapterStatus } from '../../../api/contracts/manuscript';
 import { recordedAtOf, type RecordedAt } from '../../../recordedThrough';
-import { useReadChapters } from '../../../studio/useChapters';
+import { useStaleRecordedNotice } from '../../../hooks/useStaleRecordedNotice';
+import { useOnChapterListChange, useReadChapters } from '../../../studio/useChapters';
+import { unchanged } from '../../../studio/unchanged';
 
 /** What "This chapter" draws from the shared list: the chapter's stage and its measured recorded length (null when none). */
 export type ThisChapterRead = { status: ChapterStatus; recordedSeconds: number | null };
@@ -20,12 +22,34 @@ export function useRecordedThrough(
   const [recorded, setRecorded] = useState<RecordedAt>();
   const [chapter, setChapter] = useState<ThisChapterRead | null>();
   const [read, setRead] = useState(false);
+  // A read after a take that failed leaves the figures from before it: said with a Retry, which reads again (#3848).
+  const [stale, setStale] = useState(false);
+  const [again, setAgain] = useState(0);
+  useStaleRecordedNotice({ stale, taking: active, chapterId, retry: () => setAgain((n) => n + 1), forget: () => setStale(false) });
+  // Audio saved, moved or deleted while the Companion sits open (#3848): taken from the store's new list, never read again here.
+  const shown = useRef(chapterId);
+  shown.current = chapterId;
+  useOnChapterListChange(() => {
+    if (active) return;
+    void readChapters().then(
+      (chapters) => {
+        // The read can wait for one in flight: an answer for a chapter the Companion has left is dropped.
+        if (shown.current !== chapterId) return;
+        setStale(false);
+        const found = chapters.find((chapter) => chapter.id === chapterId);
+        setRecorded((held) => unchanged(held, found ? recordedAtOf(found) : undefined));
+        setChapter((held) => unchanged(held, found ? { status: found.status, recordedSeconds: found.recordedSeconds ?? null } : null));
+      },
+      () => undefined,
+    );
+  });
   useEffect(() => {
     if (active) return;
     let live = true;
     // Active ends when a take ends: that read is of what the take changed, so it reads now; the first one serves what the store holds.
     const fresh = ran.current;
     ran.current = true;
+    setStale(false);
     readChapters(fresh ? 'afterWrite' : false).then(
       (chapters) => {
         if (!live) return;
@@ -34,9 +58,11 @@ export function useRecordedThrough(
         setChapter(found ? { status: found.status, recordedSeconds: found.recordedSeconds ?? null } : null);
         setRead(true);
       },
-      () => {
+      (error: unknown) => {
         if (!live) return;
-        // A first read that fails says nothing was measured; a re-read that fails keeps the lines it had.
+        // A first read that fails says nothing was measured; a re-read that fails keeps the lines it had, and says so.
+        console.warn('How far the chapter is recorded could not be read after the take.', error);
+        if (fresh) setStale(true);
         setChapter((before) => before ?? null);
         setRead(true);
       },
@@ -44,6 +70,6 @@ export function useRecordedThrough(
     return () => {
       live = false;
     };
-  }, [readChapters, chapterId, active]);
+  }, [readChapters, chapterId, active, again]);
   return { recorded, chapter, reading: !read };
 }

@@ -62,12 +62,12 @@ describe('RadioGroup', () => {
     expect(screen.getByRole('radio', { name: 'Keep for later' }).getAttribute('aria-checked')).toBe('true');
   });
 
-  it('draws an unselected option with --surface-3 and a --border rim', () => {
+  // The rim is the token paletteContrast.test.ts holds at 3:1, so a choice not taken does not look switched off (#4390).
+  it('draws an unselected option with a --surface fill and a --line-strong rim', () => {
     render(<Controlled />);
-    const unselected = screen.getByRole('radio', { name: 'Keep for later' });
-    expect(unselected.className).toContain('bg-[var(--surface-3)]');
-    expect(unselected.className).toContain('border-[var(--border)]');
-    expect(unselected.className).not.toContain('bg-[var(--surface)]');
+    const classes = screen.getByRole('radio', { name: 'Keep for later' }).className.split(' ');
+    expect(classes).toContain('bg-[var(--surface)]');
+    expect(classes).toContain('border-[var(--line-strong)]');
   });
 
   it('arrow keys skip a disabled radio', async () => {

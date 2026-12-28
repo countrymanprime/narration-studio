@@ -64,7 +64,7 @@ export const deliveryStates: StateEntry[] = [
     page: 'delivery',
     state: 'failing-chapter',
     description:
-      'Delivery after Master & QC measured three files (the first at 48 kHz, the second silent, the third unreadable) - Build off, "1 failing, ..." and, in red under it, the first failing chapter with its rule, value and limit ("Chapter 1 — Down the Rabbit-Hole: sample rate 48 kHz (limit 44.1 kHz).")',
+      'Delivery after Master & QC measured three files (the first at 48 kHz, the second silent, the third unreadable) - Build off, "1 failing, ..." and, in red under it, the first failing chapter with its rule, value and limit ("Chapter 1: Down the Rabbit-Hole: sample rate 48 kHz (limit 44.1 kHz).")',
   },
   {
     page: 'delivery',

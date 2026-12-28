@@ -1,7 +1,8 @@
+import { useCommandKey } from '../../../input/commandKey';
+import { tooltipWithKey } from '../../../icons.catalog';
 import type { KeyboardEventHandler, ReactNode } from 'react';
 import { Heading } from '../../primitives/Heading';
 import { IconButton } from '../../primitives/IconButton';
-import { TooltipTarget } from '../../primitives/Tooltip';
 import { DawToolsButton } from '../../engine/DawToolsButton';
 import { CheckRecordingsButton } from '../../recordingcheck/CheckRecordingsButton';
 import { StripToggle } from '../strip/TimelineStrip';
@@ -46,6 +47,7 @@ export function EditingHeader({
   checkRecording,
   checkReason,
 }: EditingHeaderProps) {
+  const drawerKey = useCommandKey('editing.drawer');
   return (
     <header className="@container/hd flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-3 pb-2">
       <Heading title="Editing" />
@@ -60,20 +62,26 @@ export function EditingHeader({
       </div>
       <div className="flex items-center gap-2 @max-[36rem]/hd:order-1 @max-[36rem]/hd:ml-auto">
         {checkRecording ? (
-          <CheckRecordingsButton variant="icon" chapterIds={checkRecording.chapterIds} onClosed={checkRecording.onClosed} reason={checkReason} />
+          <CheckRecordingsButton
+            variant="icon"
+            chapterIds={checkRecording.chapterIds}
+            onClosed={checkRecording.onClosed}
+
+            reason={checkReason}
+          />
         ) : null}
         {stripFits ? <StripToggle open={strip.open} onToggle={strip.toggle} /> : null}
-        <TooltipTarget text="Clean up and effects (Ctrl+Shift+C)">
-          <IconButton
-            action="cleanUpAndEffects"
-            label="Clean up and effects"
-            id="drawertoggle"
-            aria-pressed={drawerOpen}
-            aria-keyshortcuts="Control+Shift+C"
-            onClick={onDrawer}
-            onKeyDown={onDrawerKeyDown}
-          />
-        </TooltipTarget>
+        <IconButton
+          action="cleanUpAndEffects"
+          label="Clean up and effects"
+          id="drawertoggle"
+          data-keeps-after-click="" // it opens a drawer (#4932, point 3)
+          aria-pressed={drawerOpen}
+          hint={tooltipWithKey('Clean up and effects', drawerKey.label)}
+          aria-keyshortcuts={drawerKey.aria}
+          onClick={onDrawer}
+          onKeyDown={onDrawerKeyDown}
+        />
         {/* #2820: the DAW's structure tools (chapter regions, render prep) where a chapter is finished; the same menu as the Engine panel's tools. */}
         {dawTools && <DawToolsButton groups={['structure']} />}
       </div>

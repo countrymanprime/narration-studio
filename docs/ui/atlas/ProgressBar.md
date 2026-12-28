@@ -13,12 +13,14 @@ Storybook title: `Primitives/ProgressBar`. Source: `src/components/primitives/Pr
 - Done
 - Thin
 - Thin Warn
+- Outlined
 
 ## Used by
 
 - `src/components/booth/side/VoicesInChapter.tsx`
 - `src/components/delivery/page/OutputPanel.tsx`
 - `src/components/editing/EditingCheckPanel.tsx`
+- `src/components/editing/takes/TakeLines.tsx`
 - `src/components/master/DiagnosticsSection.tsx`
 - `src/components/master/MasterToSpecPanel.tsx`
 - `src/components/master/MultiPlatformExportPanel.tsx`

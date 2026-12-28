@@ -2,16 +2,8 @@
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { faCircle, faHouse, faPlay } from '@fortawesome/free-solid-svg-icons';
 import { describe, expect, test } from 'vitest';
-import {
-  CATALOG,
-  TOOLTIP_VERBS,
-  iconNamed,
-  tooltipFor,
-  tooltipWithShortcut,
-  findSharedIconConflicts,
-  findPageIconMisuse,
-  type CatalogRow,
-} from './icons.catalog';
+import { CATALOG, TOOLTIP_VERBS, iconNamed, tooltipWithKey, findSharedIconConflicts, findPageIconMisuse, type CatalogRow } from './icons.catalog';
+import { COMMAND_CATALOG } from './input/commands.catalog';
 
 // The vocabulary is data (SNF-Q1): these tests are what keeps two pages from giving one action two icons, and
 // one icon two meanings (icon-audit.md section 3a and rules 1, 6 and 10).
@@ -87,10 +79,14 @@ describe('every-action-has-a-tooltip', () => {
     expect(row.tooltip, key).not.toMatch(/\(/);
   });
 
-  test('a row with a shortcut lists it in parentheses at the end', () => {
-    expect(tooltipWithShortcut({ kind: 'action', icon: faPlay, meaning: 'm', tooltip: 'Play', shortcut: 'Space' })).toBe('Play (Space)');
-    expect(tooltipFor('undo')).toBe('Undo (Ctrl+Z)');
-    expect(tooltipFor('close')).toBe('Close');
+  test('a tip lists the key it is given in parentheses at the end, and none without one', () => {
+    expect(tooltipWithKey('Play', 'Space')).toBe('Play (Space)');
+    expect(tooltipWithKey('Close', '')).toBe('Close');
+  });
+
+  test('a row names a command, never a key', () => {
+    const ids = new Set(COMMAND_CATALOG.map((command) => command.id));
+    for (const [key, row] of rows) if (row.command !== undefined) expect(ids, key).toContain(row.command);
   });
 
   test('a shortcut is not already written into the tooltip', () => {

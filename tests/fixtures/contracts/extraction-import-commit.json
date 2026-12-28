@@ -15,6 +15,7 @@
       "entryId": "e2",
       "evidence": [],
       "fp": "entry|the cheshire cat",
+      "fromId": "e2",
       "id": "s10",
       "kind": "entry",
       "payload": {
@@ -45,6 +46,7 @@
         }
       ],
       "fp": "claim|the cheshire cat|act|grins",
+      "fromId": "e2",
       "id": "s11",
       "kind": "claim",
       "payload": {
@@ -68,6 +70,7 @@
       "entryId": "white-rabbit",
       "evidence": [],
       "fp": "entry|white rabbit",
+      "fromId": "white-rabbit",
       "id": "s12",
       "kind": "entry",
       "payload": {
@@ -117,7 +120,10 @@
     {
       "applied": {
         "entryId": "white-rabbit",
-        "phraseKey": "cue-1"
+        "phraseKey": "cue-1",
+        "prior": {
+          "source": ""
+        }
       },
       "confidence": 0.9,
       "createdAt": "2026-09-21T10:00:00Z",
@@ -131,6 +137,7 @@
         }
       ],
       "fp": "speaker|\"oh dear! oh dear! i shall be late!\"|white rabbit",
+      "fromId": "white-rabbit",
       "id": "s15",
       "kind": "speaker",
       "payload": {

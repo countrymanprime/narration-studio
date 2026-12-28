@@ -4,12 +4,15 @@ import { isCreditsChapter, isNarrationChapter } from '../../chapterKinds';
 import { headingName } from '../../chapterHeading';
 import { chapterRecordedDetail } from '../../recordedThrough';
 import { CommandScope } from '../../input/router';
+import { useCommand } from '../../input/useCommand';
 import { useUserKeymap } from '../../input/useUserKeymap';
-import { useReadChapters } from '../../studio/useChapters';
+import { useOnChapterListChange, useReadChapters } from '../../studio/useChapters';
+import { unchanged } from '../../studio/unchanged';
 import { folderKey } from '../../projectFolder';
 import { ProjectChangedError } from '../../studio/store/createStudioStore';
 import type { ManuscriptChapter } from '../../types';
 import { ChapterStepper } from '../primitives/ChapterStepper';
+import { PANEL_FRAME_CLASS } from '../primitives/panelStyles';
 import { Panel } from '../primitives/Panel';
 import { LoadErrorPanel } from '../layout/LoadError';
 import { NeedManuscript } from '../layout/NeedManuscript';
@@ -17,6 +20,7 @@ import type { DrawerTab } from './drawer/drawerTabs';
 import { STRIP_MIN_WIDTH } from './drawer/drawerTabs';
 import { useWindowWidth } from './drawer/useDrawer';
 import { EditingPageProvider } from './script/EditingPageState';
+import { loadEditingCursor, saveEditingCursor } from './script/editingPlace';
 import { Skeleton } from '../primitives/Skeleton';
 import { EditingBody, type DeepLink, type PanelsState } from './page/EditingBody';
 import { EditingHeader } from './page/EditingHeader';
@@ -25,6 +29,8 @@ import { useChapterSource } from './page/useChapterSource';
 import { useDawStatus } from '../connection/useDawStatus';
 import { useDawConnection } from '../connection/useDawConnection';
 import { DAW_CONNECT_GRACE_MS } from '../connection/useDawConnecting';
+import { useOwnStepAddress } from './ownStep';
+import { useKeptBar } from './page/useKeptBar';
 import { useEditingChapterCommands } from './page/useEditingPageCommands';
 import type { DawRead } from '../../playback/providers';
 import { apiErrorDetails, apiErrorMessage } from '../../api/errorMessage';
@@ -72,10 +78,19 @@ function usePanels(initial?: DrawerTab): PanelsState {
   }, []);
   const toggle = useCallback(() => setOpen((o) => !o), []);
   const close = useCallback(() => setOpen(false), []);
+  // A link followed while the page is up opens its tab too: the page is not drawn anew for it.
+  useEffect(() => {
+    if (initial) openTab(initial);
+  }, [initial, openTab]);
   return useMemo(
     () => ({ strip: { open: strip, toggle: toggleStrip }, drawer: { open, want, setWant, openTab, toggle, close } }),
     [strip, toggleStrip, open, want, openTab, toggle, close],
   );
+}
+
+// The page's card, in every state: the panel's own frame at the height of the page.
+function EditorCard({ children }: { children: ReactNode }) {
+  return <div className={`flex h-full min-h-0 flex-col ${PANEL_FRAME_CLASS}`}>{children}</div>;
 }
 
 /**
@@ -115,8 +130,24 @@ function EditingLoaded({
   const [errorDetails, setErrorDetails] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const [chosen, setChosen] = useState<string | undefined>(asked);
-  // A chapter the narrator chose in one project is not the choice in another: the project changing under the page starts from the address again.
-  useEffect(() => setChosen(asked), [asked, folderId]);
+  // The chapter the narrator's last step or choice opened, where the chapter dialog is left to its mark (#4643). Kept apart from `moved`, which a step
+  // from a link clears as it drops the link's parameters.
+  const [steppedTo, setSteppedTo] = useState<string>();
+  const ownStep = useOwnStepAddress();
+  // Any other address starts from the address again. The page's own step coming back does not: it may be older than the last key press (#4704).
+  useEffect(() => {
+    if (ownStep) return;
+    setChosen(asked);
+    setSteppedTo((id) => (id === asked ? id : undefined));
+    // Only a new address counts: `ownStep` is read as it is when one arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked]);
+  // A chapter chosen in one project is not the choice in another, however the address got there.
+  useEffect(() => {
+    setChosen(asked);
+    setSteppedTo(undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folderId]);
   // Once the narrator moves to another chapter the link has been used: coming back does not open it again. A new link applies afresh.
   const [moved, setMoved] = useState(false);
   useEffect(() => setMoved(false), [passageId, findingId, t]);
@@ -143,6 +174,26 @@ function EditingLoaded({
       live = false;
     };
   }, [readChapters, attempt, folderId]);
+  // The chapter menu's notes follow the shared list: how far a chapter is recorded changes while the page sits open (#3848).
+  useOnChapterListChange(() => {
+    if (chaptersOf !== folderId) return;
+    // Only the recorded figures: which chapters there are stays as this page read them, so the one on screen is never swapped under the narrator.
+    void readChapters().then(
+      (all) =>
+        setChapters((held) => {
+          if (!held) return held;
+          const now = new Map(all.map((c) => [c.id, c]));
+          return unchanged(
+            held,
+            held.map((c) => {
+              const read = now.get(c.id);
+              return read ? { ...c, recordedSeconds: read.recordedSeconds, recordedThrough: read.recordedThrough } : c;
+            }),
+          );
+        }),
+      () => undefined,
+    );
+  });
   // Retry: forgets the error first, so the skeleton shows with no stale sentence under it, then reads the chapters again.
   const retry = useCallback(() => {
     setError(null);
@@ -163,7 +214,9 @@ function EditingLoaded({
   const first = list.find((c) => !chapters?.find((item) => item.id === c.id && isCreditsChapter(item))) ?? list[0];
   // With no chapter in the address, the chapter the narrator was last on in this project comes first, so the DAW is taken back to it after a restart
   // (#3428, A12); a chapter the book no longer has opens the first one. An address always wins, and a bad one opens the first chapter.
-  const remembered = useMemo(() => loadSharedChapter(projectFolder), [projectFolder]);
+  // Read again when the address changes: the page stays drawn from `/editing/:chapterId` to `/editing`, where the last chapter is the one it was just on.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const remembered = useMemo(() => loadSharedChapter(projectFolder), [projectFolder, asked]);
   const landing = (asked === undefined ? list.find((c) => c.id === remembered) : undefined) ?? first;
   const chapter = list.find((c) => c.id === chosen) ?? landing;
   // The other chapters' waveforms are read in the background, the nearest first, so a step or a jump is drawn at once.
@@ -178,6 +231,7 @@ function EditingLoaded({
       if (projectFolder && id) saveSharedChapter(projectFolder, id);
       setChosen(id);
       setMoved(true);
+      setSteppedTo(id);
       onChapter?.(id);
     },
     [onChapter, projectFolder],
@@ -192,7 +246,20 @@ function EditingLoaded({
   );
 
   useEditingChapterCommands(list, chapter?.id, choose);
-  const stepper = chapter ? <ChapterStepper chapters={list} value={chapter.id} stepKeys={['Alt+↑', 'Alt+↓']} onChange={choose} onStep={step} /> : null;
+  // Bound here for as long as the stepper is drawn, not by the script: a chapter still being read, or that could not be read, has arrows too (#4704).
+  useCommand('editing.chapter.next', () => step(1), chapter !== undefined && !error);
+  useCommand('editing.chapter.prev', () => step(-1), chapter !== undefined && !error);
+  const { kept, slot: stepper } = useKeptBar(
+    chapter && !error ? (
+      <ChapterStepper
+        chapters={list}
+        value={chapter.id}
+        stepKeys={[keymap['editing.chapter.prev'] ?? [], keymap['editing.chapter.next'] ?? []]}
+        onChange={choose}
+        onStep={step}
+      />
+    ) : null,
+  );
   const connection = useDawConnection({
     graceMs: dawConnectGraceMs,
     onDialogOpen: setDawDialogOpen,
@@ -204,12 +271,13 @@ function EditingLoaded({
   return (
     <CommandScope kind="page">
       {connection.dialog}
+      {kept}
       <section aria-label="Script editor" className="flex h-full min-h-0 flex-col">
         <div className="flex h-full min-h-0 flex-col">
           {error ? (
             // The same card and header as every other state, so the title does not move when the read fails (XED-30, R3ED-11).
             <div className="min-h-0 flex-1 pb-3">
-              <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--surface)]">
+              <EditorCard>
                 <EditingHeader
                   stepper={null}
                   legend={null}
@@ -221,14 +289,16 @@ function EditingLoaded({
                 <div className="px-4">
                   <LoadErrorPanel message={error} details={errorDetails} retry={retry} />
                 </div>
-              </div>
+              </EditorCard>
             </div>
           ) : chapter ? (
             <EditingChapter
               key={chapter.id}
+              projectFolder={projectFolder}
               chapterId={chapter.id}
               chapterName={chapter.name}
               link={link}
+              stepped={steppedTo === chapter.id}
               stepper={stepper}
               dawDialogOpen={dawDialogOpen}
               panels={panels}
@@ -247,7 +317,7 @@ function EditingLoaded({
           ) : (
             // Still reading the chapters: the page's own header stays, the script is blocks.
             <div className="min-h-0 flex-1 pb-3">
-              <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--surface)]">
+              <EditorCard>
                 <EditingHeader
                   stepper={<Skeleton className="h-8 w-56 max-w-full" />}
                   legend={null}
@@ -257,7 +327,7 @@ function EditingLoaded({
                   onDrawer={panels.drawer.toggle}
                 />
                 <EditingBodySkeleton label="Loading the editor" status="Reading the chapters…" />
-              </div>
+              </EditorCard>
             </div>
           )}
         </div>
@@ -267,9 +337,12 @@ function EditingLoaded({
 }
 
 type ChapterProps = {
+  projectFolder: string;
   chapterId: string;
   chapterName: string;
   link: DeepLink;
+  /** The narrator stepped or chose a chapter on this page, so the chapter dialog does not open by itself (#4643). */
+  stepped: boolean;
   stepper: ReactNode;
   /** The DAW dialog is up: the chapter dialog waits for it. */
   dawDialogOpen: boolean;
@@ -286,9 +359,11 @@ type ChapterProps = {
 
 /** One chapter on the page. Keyed by it, so a chapter change starts with no cursor, selection, card or playhead. */
 function EditingChapter({
+  projectFolder,
   chapterId,
   chapterName: name,
   link,
+  stepped,
   stepper,
   dawDialogOpen,
   panels,
@@ -305,6 +380,8 @@ function EditingChapter({
   useDawPullBack(chapterId);
   const { source, setCuts, setEffects, reloadAccepted, reread, retry } = useChapterSource(chapterId, name);
   const stripFits = width >= STRIP_MIN_WIDTH;
+  // A link that asks for a place of its own wins over where the narrator left this chapter.
+  const [linked] = useState(() => link.passageId !== undefined || link.findingId !== undefined || link.t !== undefined);
   // A page that opens where a link asked (a passage, a finding, a time) opens on the words and the playhead as they will stay, which the chapter's audio and its items decide:
   // it waits for them as before. A page opened on its own paints the text at once and learns the audio after.
   const opensAt = link.passageId !== undefined || link.findingId !== undefined || link.t !== undefined;
@@ -312,7 +389,7 @@ function EditingChapter({
   if (source.status !== 'ready' || holding) {
     return (
       <div className="min-h-0 flex-1 pb-3">
-        <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--surface)]">
+        <EditorCard>
           <EditingHeader
             stepper={stepper}
             legend={null}
@@ -328,12 +405,16 @@ function EditingChapter({
           ) : (
             <EditingBodySkeleton label="Loading the chapter" status="Reading the chapter…" />
           )}
-        </div>
+        </EditorCard>
       </div>
     );
   }
   return (
-    <EditingPageProvider doc={source.doc}>
+    <EditingPageProvider
+      doc={source.doc}
+      cursorAt={linked ? undefined : () => loadEditingCursor(projectFolder, chapterId)}
+      onCursor={(key) => saveEditingCursor(projectFolder, chapterId, key)}
+    >
       <EditingBody
         chapterId={chapterId}
         chapterName={name}
@@ -356,6 +437,7 @@ function EditingChapter({
         panels={panels}
         chapterStep={step}
         link={link}
+        stepped={stepped}
         stepper={stepper}
         dawDialogOpen={dawDialogOpen}
       />

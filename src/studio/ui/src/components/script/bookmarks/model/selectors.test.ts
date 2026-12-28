@@ -6,6 +6,7 @@ import {
   bookmarkSnippet,
   bookmarkTip,
   bookmarkTitle,
+  nowhereToGo,
   sortedBookmarks,
   stepBookmarks,
   stepBookmarksWrapped,
@@ -113,4 +114,49 @@ describe('steps-forward-and-back-wrapping', () => {
     expect(at(stepBookmarks([list[0], stale, list[2]], chapters, 1, from(list[0])))).toBe('c3:3:5');
     expect(stepBookmarks([stale], chapters, 1, null)).toBeNull();
   });
+});
+
+describe('a step with nowhere to go says why (#4788)', () => {
+  const only = make('a', 'c1', 0, 4);
+  const from = { chapterId: 'c1', paragraph: 0, offset: 4 };
+  for (const [name, list, sentence, goTo] of [
+    ['no bookmark at all', [], 'No bookmarks yet.', undefined],
+    ['the only one where the narrator is', [only], 'You are at your only bookmark.', only],
+    [
+      'only bookmarks on changed lines',
+      [make('b', 'c1', 0, 4, { stale: true }), make('c', 'c2', null, 0)],
+      'Your bookmarks are on lines that have changed, so there is no place to go to.',
+      undefined,
+    ],
+  ] as const) {
+    for (const [direction, dir] of [
+      ['forward', 1],
+      ['back', -1],
+    ] as const) {
+      it(`${name}, ${direction}`, () => {
+        expect(stepBookmarksWrapped(list, chapters, dir, from)).toBeNull();
+        expect(nowhereToGo(list)).toEqual(goTo ? { sentence, goTo } : { sentence });
+      });
+    }
+  }
+});
+
+describe('a step with one place to go says what else there is (#4788)', () => {
+  const only = make('a', 'c1', 0, 4);
+  const stop = make('s', 'c1', 0, 4, { kind: 'stop' });
+  const changed = (id: string) => make(id, 'c2', 1, 0, { stale: true });
+  for (const [name, list, sentence, goTo] of [
+    ['a lone stopping place', [stop], 'You are at your stopping place. There are no other bookmarks.', stop],
+    ['a stopping place sharing its spot with a bookmark', [stop, only], 'You are at your only bookmark.', only],
+    ['one changed line beside it', [only, changed('b')], 'This is the only bookmark you can go to. The other is on a line that has changed.', only],
+    [
+      'two changed lines beside it',
+      [only, changed('b'), changed('c')],
+      'This is the only bookmark you can go to. The others are on lines that have changed.',
+      only,
+    ],
+    ['a stopping place and a changed line', [stop, changed('b')], 'This is the only place you can go to. The other is on a line that has changed.', stop],
+  ] as const) {
+    it(name, () => expect(nowhereToGo(list)).toEqual({ sentence, goTo }));
+  }
 });

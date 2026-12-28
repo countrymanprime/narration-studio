@@ -52,6 +52,7 @@ import {
   dawPunchPrerollSchema,
   dawPlaceSchema,
   dawPositionSchema,
+  dawPreviewSchema,
   dawProjectStateSchema,
   dawResultSchema,
   dawProjectEditedSchema,
@@ -78,6 +79,7 @@ import {
   restoredSpeakersSchema,
   speakerAttributionSchema,
   guideEntitiesSchema,
+  guideAliasRemoveResultSchema,
   guideMergeResultSchema,
   guidePreviewSchema,
   guidePronunciationSchema,
@@ -377,6 +379,8 @@ export const wailsClient: NarrationApi = {
   guideCreate: (name, category, aliases) => decode(guideCreatedSchema, 'GuideCreate', host.GuideCreate(name, category, aliases)).then((value) => value.id),
   guideMerge: (sourceId, targetId) => decode(guideMergeResultSchema, 'GuideMerge', host.GuideMerge(sourceId, targetId)),
   guideUnmerge: (undoId) => decode(voidResult, 'GuideUnmerge', host.GuideUnmerge(undoId)),
+  guideAliasRemove: (id, text) => decode(guideAliasRemoveResultSchema, 'GuideAliasRemove', host.GuideAliasRemove(id, text)),
+  guideAliasRestore: (id, undoId) => decode(voidResult, 'GuideAliasRestore', host.GuideAliasRestore(id, undoId)),
   guideDelete: (id) => decode(voidResult, 'GuideDelete', host.GuideDelete(id)),
   guideDeleteAll: () => decode(guideDeletedSchema, 'GuideDeleteAll', host.GuideDeleteAll(true)),
   guideRelate: (id, otherId, label) => decode(voidResult, 'GuideRelate', host.GuideRelate(id, otherId, label)),
@@ -389,6 +393,7 @@ export const wailsClient: NarrationApi = {
   guideDialogueCues: () => decode(guideDialogueCuesSchema, 'GuideDialogueCues', host.GuideDialogueCues()),
   guideDialogueCuesIn: (chapterIds) => decode(guideDialogueCuesSchema, 'GuideDialogueCuesIn', host.GuideDialogueCuesIn([...chapterIds])),
   guideCorrectCue: (cueId, speakerEntityId) => decode(voidResult, 'GuideCorrectCue', host.GuideCorrectCue(cueId, speakerEntityId)),
+  guideRestoreCue: (cueId, state) => decode(voidResult, 'GuideRestoreCue', host.GuideRestoreCue(cueId, state)),
   guideAttributeSpeakers: () => decode(speakerAttributionSchema, 'GuideAttributeSpeakers', host.GuideAttributeSpeakers()),
   // The name's whole pronunciation as Undo writes it back; `status` is read from an older file only and is never written (the host answers the value it stored).
   guidePronunciationRestore: async (id, { status: _status, ...value }, aliasIndex) => {
@@ -469,7 +474,7 @@ export const wailsClient: NarrationApi = {
   windowCloseGuard: (held) => decode(voidResult, 'WindowCloseGuard', host.WindowCloseGuard(held)),
   windowCloseAsked: () => decode(voidResult, 'WindowCloseAsked', host.WindowCloseAsked()),
   windowCloseAnswer: (closeWindow) => decode(voidResult, 'WindowCloseAnswer', host.WindowCloseAnswer(closeWindow)),
-  subscribeWindowCloseRequested: (onRequested) => subscribeChecked('window:close-requested', windowCloseRequestedSchema, () => onRequested()),
+  subscribeWindowCloseRequested: (onRequested) => subscribeChecked('window:close-requested', windowCloseRequestedSchema, onRequested),
   subscribeProjectAttach: (onUpdate) => subscribeChecked('system:attached', projectAttachStateSchema, onUpdate),
   subscribeLiveUpdateHealth: (onDegraded) => liveHealth.subscribe(onDegraded),
   subscribeNotices: (onNotice) => subscribeChecked('system:notice', noticeSchema, (event) => onNotice(event.text)),
@@ -535,8 +540,24 @@ export const wailsClient: NarrationApi = {
   marksEditMessage: (id, index, text) => decode(markSchema, 'MarksEditMessage', host.MarksEditMessage(id, index, text)),
   marksDeleteMessage: (id, index) => decode(markThreadDeletedSchema, 'MarksDeleteMessage', host.MarksDeleteMessage(id, index)),
   marksRestoreMessage: (id, index, message) => decode(markSchema, 'MarksRestoreMessage', host.MarksRestoreMessage(id, index, message)),
+  marksChange: (id, type, text) => decode(markSchema, 'MarksChange', host.MarksChange(id, type, text)),
+  // The stored fields only: where the mark is now (its line, whether it is stale) is worked out again by the host.
+  marksRestore: ({ paragraph: _line, stale: _stale, staleReason: _reason, status, ...mark }) =>
+    decode(markSchema, 'MarksRestore', host.MarksRestore({ ...mark, status: status ?? '' })),
+  // `stale` goes too: the host puts a mark that was already stale back as it was, and refuses one that has become so.
+  marksRestoreType: (type, index, marks) =>
+    decode(
+      marksSchema,
+      'MarksRestoreType',
+      host.MarksRestoreType(
+        type,
+        index,
+        marks.map((mark) => ({ ...mark, status: mark.status ?? '' })),
+      ),
+    ),
   marksSetStatus: (id, status) => decode(markSchema, 'MarksSetStatus', host.MarksSetStatus(id, status)),
   editingCutsList: (chapterId) => decode(editCutsSchema, 'EditingCutsList', host.EditingCutsList(chapterId)),
+  editingCutCheck: (chapterId, cut) => decode(editCutsSchema, 'EditingCutCheck', host.EditingCutCheck(chapterId, cut)),
   editingCutRecord: (chapterId, cut) => decode(editCutsChangeSchema, 'EditingCutRecord', host.EditingCutRecord(chapterId, cut)),
   editingCutRemove: (chapterId, id) => decode(editCutsChangeSchema, 'EditingCutRemove', host.EditingCutRemove(chapterId, id)),
   editingWordFxList: (chapterId) => decode(wordFxListSchema, 'EditingWordFxList', host.EditingWordFxList(chapterId)),
@@ -678,11 +699,11 @@ export const wailsClient: NarrationApi = {
   creditsProjectValues: () => decode(creditsProjectValuesResultSchema, 'CreditsProjectValues', host.CreditsProjectValues()),
   creditsSetupState: () => decode(creditsSetupStateSchema, 'CreditsSetupState', host.CreditsSetupState()),
   creditsSetupDismiss: (scope) => decode(creditsSetupStateSchema, 'CreditsSetupDismiss', host.CreditsSetupDismiss(scope)),
-  creditsSetupSave: (values) =>
+  creditsSetupSave: (values, useForAll) =>
     decode(
       creditsSetupStateSchema,
       'CreditsSetupSave',
-      host.CreditsSetupSave(Object.fromEntries(Object.entries(values).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))),
+      host.CreditsSetupSave(Object.fromEntries(Object.entries(values).filter((entry): entry is [string, string] => typeof entry[1] === 'string')), useForAll),
     ),
   saveCreditsProjectValues: (values) =>
     decode(
@@ -698,7 +719,6 @@ export const wailsClient: NarrationApi = {
         values.year ?? '',
         values.copyrightHolder ?? '',
         values.publisher ?? '',
-        values.narrator ?? '',
       ),
     ),
   creditsPreview: (body) => decode(creditsRenderResultSchema, 'CreditsPreview', host.CreditsPreview(body)),
@@ -796,6 +816,7 @@ export const wailsClient: NarrationApi = {
   dawTransportSync: (action, seconds, until = 0, chapterId = '') =>
     decode(dawResultSchema, 'DawTransportSync', host.DawTransportSync(action, seconds, until, chapterId)),
   subscribeDawPosition: (onUpdate) => subscribeChecked('daw_position_changed', dawPositionSchema, onUpdate),
+  subscribeDawPreview: (onUpdate) => subscribeChecked('daw_preview_position', dawPreviewSchema, onUpdate),
   dawBackupAround: (chapterId, firstToken, lastToken, label, said) =>
     decode(dawResultSchema, 'DawBackupAround', host.DawBackupAround(chapterId, firstToken, lastToken, label, said)),
   dawRestoreBackup: (backupId) => decode(dawResultSchema, 'DawRestoreBackup', host.DawRestoreBackup(backupId)),
@@ -879,6 +900,7 @@ export const wailsClient: NarrationApi = {
   readAloudReaperState: (chapterId) => decode(readAloudReaperStateSchema, 'ReadAloudReaperState', host.ReadAloudReaperState(chapterId)),
   readAloudRecordStart: (chapterId) => decode(readAloudRecordingSchema, 'ReadAloudRecordStart', host.ReadAloudRecordStart(chapterId)),
   readAloudRecordStartAt: (chapterId, at) => decode(readAloudRecordingSchema, 'ReadAloudRecordStartAt', host.ReadAloudRecordStartAt(chapterId, at)),
+  readAloudRecordStartAtEnd: (chapterId) => decode(readAloudRecordingSchema, 'ReadAloudRecordStartAtEnd', host.ReadAloudRecordStartAtEnd(chapterId)),
   readAloudRecordStop: () => decode(readAloudRecordingSchema, 'ReadAloudRecordStop', host.ReadAloudRecordStop()),
   teleprompterReaperInput: (chapterId) => decode(teleprompterReaperInputSchema, 'TeleprompterReaperInput', host.TeleprompterReaperInput(chapterId)),
   teleprompterLocate: (chapterId, options) =>

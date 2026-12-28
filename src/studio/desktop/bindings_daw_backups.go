@@ -116,7 +116,7 @@ func backupSourcesIn(svc hostServices) backupSources {
 			if err != nil {
 				return 0, 0, nil, err
 			}
-			resolved, refused := passagetakes.ResolveRange(view, chapterID, first, last, said...)
+			resolved, refused := passagetakes.ResolveWindow(view, chapterID, first, last, said...)
 			if refused != nil {
 				return 0, 0, refused, nil
 			}
@@ -177,7 +177,12 @@ func dawRestoreBackupIn(ctx context.Context, name string, support dawport.Suppor
 	}
 	result, err := keeper.RestoreBackup(ctx, backupID)
 	if err != nil {
-		return backupRefusal(name, err, "put the backup back"), nil
+		refused := backupRefusal(name, err, "put the backup back")
+		// No answer in time is not a refusal: the audio may be back, so the page says it is not known.
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, audacitybridge.ErrTimeout) {
+			refused.Code = dawport.CodeUnconfirmed
+		}
+		return refused, nil
 	}
 	return result, nil
 }

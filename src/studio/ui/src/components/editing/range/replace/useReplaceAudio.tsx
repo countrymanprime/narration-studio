@@ -8,9 +8,10 @@ import { SelectionActionButton } from '../../bar/SelectionActionButton';
 import { registerSelectionAction } from '../../bar/selectionActions';
 import { registerWordMenuSection } from '../../menu/wordMenuRegistry';
 import { noAudioFor, summarize, type SelSummary } from '../../model';
+import type { ExitGuard } from '../../../../studio/drafts/exitGuard';
 import { useEditingPage } from '../../script/EditingPageState';
 import { returnToScript } from '../../script/returnToScript';
-import { cutScope, tokensOf, type RangeLocator } from '../common/locate';
+import { cutScope, tokensOf, type RangeLocator, inTitle, inTitleReason } from '../common/locate';
 import { ReplaceDialog, replaceTitle } from './ReplaceDialog';
 import { replaceCommand } from './replaceCommand';
 import type { ReplacementMarks } from './replacementMarks';
@@ -37,6 +38,7 @@ export function replaceRefusal(
 ): string {
   if (!available) return CHECKING;
   if (!available.ok) return available.reason;
+  if (inTitle(sum)) return inTitleReason('REAPER');
   if (sum.hasCut) return CUT;
   if (!sum.audible.length) return noAudioFor(sum);
   if (sum.ranges.some((r) => !tokensOf(locator, r))) return ONLY_SAID;
@@ -88,9 +90,11 @@ export function useReplaceAudio({ journal, chapterId, locator }: ReplaceAudioOpt
       const from = first ? tokensOf(locator, first) : null;
       const to = last ? tokensOf(locator, last) : null;
       if (!from || !to) return overlay.toast(ONLY_SAID, { tone: 'error' });
+      const exit: ExitGuard = { current: null };
       overlay.open({
         kind: 'dialog',
         dismissOnOutsidePress: false,
+        beforeClose: () => exit.current?.() ?? true,
         returnFocus: returnToScript,
         title: replaceTitle(sum.audible.length),
         render: ({ close }) => (
@@ -105,6 +109,7 @@ export function useReplaceAudio({ journal, chapterId, locator }: ReplaceAudioOpt
             end={sum.end}
             dawName={dawName}
             onCancel={close}
+            exitGuard={exit}
             onConfirm={(request) => {
               close();
               void (async () => {

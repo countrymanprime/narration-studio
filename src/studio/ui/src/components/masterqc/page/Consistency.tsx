@@ -1,5 +1,6 @@
 import type { DeliveryProfile, MeasureFileResult } from '../../../types';
 import { formatLevel } from '../../master/deliveryFormat';
+import { CHECK_UNREAD } from './MeasureRun';
 import { isSample, profileName } from './packageItems';
 import { plural } from '../../../plural';
 
@@ -16,7 +17,16 @@ const TICK_OVER = 5;
  * Book consistency (the research mock's `Consistency`): each measured file's RMS as a tick against the profile's RMS range, red when
  * the host judged the file's RMS as not met, and the spread across files in dB. A profile with no RMS range draws the ticks without a band.
  */
-export function Consistency({ files, profile }: { files: readonly MeasureFileResult[]; profile: DeliveryProfile | undefined }) {
+export function Consistency({
+  files,
+  profile,
+  unread = false,
+}: {
+  files: readonly MeasureFileResult[];
+  profile: DeliveryProfile | undefined;
+  /** The last check could not be read, so which files are measured is not known. */
+  unread?: boolean;
+}) {
   const rule = profile?.rules.find((candidate) => candidate.metric === 'rms_dbfs' && candidate.scope === 'file' && !candidate.off);
   const rows = files
     .filter((file) => file.status === 'measured' && file.report?.rms_dbfs != null && !isSample(file))
@@ -25,7 +35,7 @@ export function Consistency({ files, profile }: { files: readonly MeasureFileRes
       rms: file.report!.rms_dbfs as number,
       missed: file.rules.some((result) => result.ruleId === rule?.id && result.status === 'not_met'),
     }));
-  if (rows.length === 0) return <p className="text-sm text-[var(--text-muted)]">No measured files yet.</p>;
+  if (rows.length === 0) return <p className="text-sm text-[var(--text-muted)]">{unread ? CHECK_UNREAD : 'No measured files yet.'}</p>;
 
   const values = rows.map((row) => row.rms);
   const band = rule && rule.min !== null && rule.max !== null ? { lo: rule.min, hi: rule.max } : undefined;

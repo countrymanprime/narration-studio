@@ -1,3 +1,4 @@
+import { CHECK_RECORDINGS_KEYWORDS } from '../recordingcheck/CheckRecordingsButton';
 import { usePageCommands, type PageItem } from '../../input/pageCommands';
 import { addMarkersLabel } from '../engine/AddMarkers';
 import type { PickupItem } from '../../api/contracts/pickups';
@@ -37,7 +38,8 @@ export function usePickupsPageCommands(page: {
         hint: nameOf(pickup.chapterId),
         icon: 'locate',
         run: () => {
-          page.onScope(pickup.chapterId);
+          // From every chapter the line is already listed, so the list is left as it is (#4395); from another chapter's view it goes to the line's.
+          if (page.scope !== ALL_SCOPE && page.scope !== pickup.chapterId) page.onScope(pickup.chapterId);
           page.onReveal(pickup.id);
         },
       });
@@ -71,6 +73,7 @@ export function usePickupsPageCommands(page: {
         label: 'Check recordings',
         group: 'Actions',
         icon: 'checkRecordings',
+        keywords: CHECK_RECORDINGS_KEYWORDS,
         disabledReason: page.checkReason,
         run: () => page.onCheck([...page.chaptersToCheck]),
       },

@@ -2,10 +2,12 @@ import { trackName as readable } from '../tracks/trackName';
 import { useDawState } from '../../daw/useDawSession';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import { faArrowRightArrowLeft, faCircleCheck, faCircleNotch, faClockRotateLeft, faLocationCrosshairs } from '@fortawesome/free-solid-svg-icons';
+import { faArrowRightArrowLeft, faCircleCheck, faClockRotateLeft, faLocationCrosshairs } from '@fortawesome/free-solid-svg-icons';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { EnginePanelLink } from '../engine/EnginePanelContext';
 import { useApi } from '../../api/ApiContext';
+import { useErrorToast } from '../../hooks/useErrorToast';
+import { UnreadLine } from '../layout/UnreadLine';
 import { Button } from '../primitives/Button';
 import { InsetCard } from '../primitives/InsetCard';
 import type { RecordedStart } from './companion/companionResume';
@@ -37,7 +39,7 @@ const TRACK_PROBLEM_REASON: Record<ChapterTrackMatch['warnings'][number], string
 
 type Props = {
   chapterId: string;
-  /** The session's Whisper model, which the lookup transcribes the recording's tail with. */
+  /** The session's model, which the lookup transcribes the recording's tail with. */
   model: string;
   /** True once a session is running: the prompt settles (and stays hidden) the moment one starts. */
   active: boolean;
@@ -54,6 +56,8 @@ type Props = {
   recorded?: RecordedStart | null;
   /** The recorded place is still being read: the lookup waits for it, so a recorded chapter never starts a Whisper pass first. */
   recordedPending?: boolean;
+  /** The chapter's text could not be read: the card says so in its one line and offers nothing. */
+  textUnread?: boolean;
 };
 
 /** The start-point chip's text: a short quote beginning at the resume word, truncated with an ellipsis. */
@@ -317,35 +321,19 @@ function PromptBody({
 }: {
   state: LocateState;
   onChoose: (word: number | null, label?: string) => void;
-  onRetry: () => void;
+  onRetry: () => Promise<unknown>;
   onAskForModel: () => void;
 }) {
-  if (state.kind === 'loading')
-    return (
-      <p role="status" className="flex items-center gap-2">
-        <FontAwesomeIcon icon={faCircleNotch} className="motion-ok:animate-spin" style={{ color: 'var(--text-muted)' }} />
-        Checking where REAPER and your last reading are… You can press Play now to start from the top.
-      </p>
-    );
-  if (state.kind === 'failed')
-    return (
-      <Actions
-        buttons={
-          <Button variant="secondary" onClick={onRetry}>
-            Retry
-          </Button>
-        }
-      >
-        <p role="alert">{state.message} Reading starts from the top unless you try again.</p>
-      </Actions>
-    );
+  // One line for both, so a failed lookup moves nothing: the failure itself is the toast's.
+  if (state.kind === 'loading' || state.kind === 'failed')
+    return <UnreadLine failed={state.kind === 'failed'} reading="Checking where you stopped…" unread="Play starts at the top." retry={onRetry} />;
   const { result } = state;
   if (result.status === 'asset_required')
     return (
       <Actions buttons={<Button onClick={onAskForModel}>Download model…</Button>}>
         <p>
-          Finding where you stopped listens to the end of your recording with the {result.model.displayName} Whisper model, which is not downloaded yet. Until
-          then reading starts from the top.
+          Finding where you stopped listens to the end of your recording with the {result.model.displayName} transcription model, which is not downloaded yet.
+          Until then reading starts from the top.
         </p>
       </Actions>
     );
@@ -509,7 +497,7 @@ function unreadableText(result: Located): string {
  * from a fresh lookup with the earlier choice cleared (Start begins at the top until one is made), so the narrator who
  * stopped reading can resume from where that session left the recording (#2649, which reverses #2553's "does not come back").
  */
-export function ResumePrompt({ chapterId, model, active, onStartWord, recorded = null, recordedPending = false }: Props) {
+export function ResumePrompt({ chapterId, model, active, onStartWord, recorded = null, recordedPending = false, textUnread = false }: Props) {
   const api = useApi();
   // The recorded place is the first offer; Change hands over to the lookup of the recording itself.
   const [changed, setChanged] = useState(false);
@@ -529,7 +517,7 @@ export function ResumePrompt({ chapterId, model, active, onStartWord, recorded =
       onStartWord(null);
       setSettled(false);
       setChanged(false);
-      retry();
+      void retry();
     }
     wasActive.current = active;
   }, [active, onStartWord, retry]);
@@ -564,7 +552,7 @@ export function ResumePrompt({ chapterId, model, active, onStartWord, recorded =
         return;
       }
       preset.current = false;
-      retry();
+      void retry();
     });
     void api.teleprompterResumeFollow(chapterId, followTrack).catch(() => undefined);
     return () => {
@@ -585,6 +573,9 @@ export function ResumePrompt({ chapterId, model, active, onStartWord, recorded =
     onStartWord(result.verdict.start, daw?.sentence ? chipLabel(daw.sentence, result.verdict.start) : undefined);
   }, [lookup.state, onStartWord]);
 
+  const failure = shown && !offerRecorded && lookup.state.kind === 'failed' ? `Where you stopped was not checked: ${lookup.state.message}` : null;
+  const sayAgain = useErrorToast(failure, () => void retry());
+
   if (settled || active) return null;
 
   const choose = (word: number | null, label?: string) => {
@@ -595,10 +586,13 @@ export function ResumePrompt({ chapterId, model, active, onStartWord, recorded =
   return (
     // A compact bordered notice, not a Panel.
     <InsetCard role="region" aria-label="Where you stopped" className="flex flex-wrap items-start gap-x-3 gap-y-2 text-sm">
-      {offerRecorded && recorded ? (
+      {textUnread ? (
+        // The card stays, as tall as its reading line, so the script box under it does not move; the box says what failed.
+        <p className="flex min-h-8 items-center text-[0.8125rem] text-[var(--text-muted)]">Not checked: the text was not read.</p>
+      ) : offerRecorded && recorded ? (
         <RecordedNotice recorded={recorded} onChange={() => setChanged(true)} onTop={() => choose(null)} />
       ) : (
-        <PromptBody state={lookup.state} onChoose={choose} onRetry={lookup.retry} onAskForModel={lookup.askForModel} />
+        <PromptBody state={lookup.state} onChoose={choose} onRetry={() => retry().then(sayAgain)} onAskForModel={lookup.askForModel} />
       )}
       {lookup.prompt && (
         <WhisperModelPrompt
